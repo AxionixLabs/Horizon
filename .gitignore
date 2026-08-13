@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .env
+.idea/
 coverage/
 postgres/data/
 redis/data/
