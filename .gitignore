@@ -4,3 +4,4 @@ dist/
 coverage/
 postgres/data/
 redis/data/
+*.tar.gz

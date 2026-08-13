@@ -31,6 +31,24 @@ docker compose up -d --build
 curl http://127.0.0.1:8000/health
 ```
 
+### Windows 一键部署
+
+根目录的 `deploy.bat` 默认部署到 `root@192.168.2.82:2033` 的 `/service/relayhub`。直接双击，或在 PowerShell 中运行：
+
+```powershell
+.\deploy.bat
+```
+
+脚本会依次执行测试、类型检查、构建、打包和上传。远端部署会先执行 `docker compose down --remove-orphans` 删除本项目的旧容器，再创建新容器。该操作不会附带 `--volumes`，PostgreSQL 和 Redis 的数据目录会保留。服务在重建期间会短暂不可用。
+
+当前使用交互式密码登录，上传和远端执行时会各提示一次 SSH 密码；密码不会写入脚本。首次部署会在服务器生成 `/service/relayhub/.env`，后续部署保留已有密码和数据。
+
+部署完成后在服务器读取管理密钥：
+
+```bash
+grep '^ADMIN_API_KEY=' /service/relayhub/.env
+```
+
 ## 配置渠道和 Webhook
 
 所有管理请求使用 `Authorization: Bearer <ADMIN_API_KEY>`。
