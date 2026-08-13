@@ -1,41 +1,27 @@
-export interface AppConfig {
-  env: string;
+export interface Config {
   host: string;
   port: number;
-  databaseUrl: string;
-  redisUrl: string;
-  adminApiKey: string;
-  webhookMaxAgeSeconds: number;
-  workerConcurrency: number;
-  deliveryTimeoutMs: number;
-  maxAttempts: number;
-  retryBaseMs: number;
+  dingTalkAccessToken: string;
+  dingTalkSecret: string;
+  timeoutMs: number;
 }
 
-function integer(name: string, fallback: number): number {
-  const raw = process.env[name];
-  if (!raw) return fallback;
-  const value = Number.parseInt(raw, 10);
-  if (!Number.isFinite(value) || value <= 0) throw new Error(`${name} must be a positive integer`);
+function required(name: string): string {
+  const value = process.env[name]?.trim();
+  if (!value) throw new Error(`${name} is required`);
   return value;
 }
 
-export function loadConfig(): AppConfig {
-  const config: AppConfig = {
-    env: process.env.APP_ENV ?? "development",
+export function loadConfig(): Config {
+  const port = Number.parseInt(process.env.APP_PORT ?? "8000", 10);
+  const timeoutMs = Number.parseInt(process.env.DELIVERY_TIMEOUT_MS ?? "10000", 10);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("APP_PORT must be a valid port");
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1) throw new Error("DELIVERY_TIMEOUT_MS must be positive");
+  return {
     host: process.env.APP_HOST ?? "0.0.0.0",
-    port: integer("APP_PORT", 8000),
-    databaseUrl: process.env.DATABASE_URL ?? "",
-    redisUrl: process.env.REDIS_URL ?? "",
-    adminApiKey: process.env.ADMIN_API_KEY ?? "",
-    webhookMaxAgeSeconds: integer("WEBHOOK_MAX_AGE_SECONDS", 300),
-    workerConcurrency: integer("WORKER_CONCURRENCY", 5),
-    deliveryTimeoutMs: integer("DELIVERY_TIMEOUT_MS", 10_000),
-    maxAttempts: integer("MAX_ATTEMPTS", 5),
-    retryBaseMs: integer("RETRY_BASE_MS", 1_000),
+    port,
+    dingTalkAccessToken: required("DINGTALK_ACCESS_TOKEN"),
+    dingTalkSecret: required("DINGTALK_SECRET"),
+    timeoutMs,
   };
-  if (!config.databaseUrl) throw new Error("DATABASE_URL is required");
-  if (!config.redisUrl) throw new Error("REDIS_URL is required");
-  if (!config.adminApiKey) throw new Error("ADMIN_API_KEY is required");
-  return config;
 }

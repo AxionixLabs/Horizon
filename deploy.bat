@@ -25,6 +25,14 @@ where tar >nul 2>&1 || (
   echo [ERROR] tar was not found.
   exit /b 1
 )
+if not exist ".env" (
+  echo [ERROR] .env was not found. Create it and set the webhook and DingTalk secrets.
+  exit /b 1
+)
+findstr /i /c:"replace-with" /c:"SECxxxxxxxx" ".env" >nul && (
+  echo [ERROR] .env still contains placeholder values. Set DINGTALK_ACCESS_TOKEN and DINGTALK_SECRET first.
+  exit /b 1
+)
 
 echo [1/5] Running tests...
 call npm test
@@ -37,7 +45,7 @@ call npm run build
 if errorlevel 1 goto :failed
 
 echo [3/5] Creating deployment archive...
-tar -czf "%LOCAL_ARCHIVE%" --exclude=node_modules --exclude=dist --exclude=.git --exclude=.idea --exclude=.env --exclude=postgres/data --exclude=redis/data .dockerignore Dockerfile docker-compose.yml package.json package-lock.json tsconfig.json src deploy
+tar -czf "%LOCAL_ARCHIVE%" --exclude=node_modules --exclude=dist --exclude=.git --exclude=.idea .dockerignore .env Dockerfile docker-compose.yml package.json package-lock.json tsconfig.json src deploy
 if errorlevel 1 goto :failed
 
 echo [4/5] Uploading to %DEPLOY_USER%@%DEPLOY_HOST%:%DEPLOY_PORT%...

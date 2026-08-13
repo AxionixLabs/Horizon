@@ -13,52 +13,35 @@ if ! docker compose version >/dev/null 2>&1; then
   exit 1
 fi
 
-generate_secret() {
-  if command -v openssl >/dev/null 2>&1; then
-    openssl rand -hex "$1"
-  else
-    head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'
-  fi
-}
-
 if [ ! -f .env ]; then
-  umask 077
-  POSTGRES_PASSWORD="$(generate_secret 24)"
-  REDIS_PASSWORD="$(generate_secret 24)"
-  ADMIN_API_KEY="$(generate_secret 32)"
-  cat > .env <<EOF
-APP_ENV=production
-APP_PORT=8000
-POSTGRES_DB=notifications
-POSTGRES_USER=relayhub
-POSTGRES_PASSWORD=$POSTGRES_PASSWORD
-REDIS_PASSWORD=$REDIS_PASSWORD
-ADMIN_API_KEY=$ADMIN_API_KEY
-WEBHOOK_MAX_AGE_SECONDS=300
-WORKER_CONCURRENCY=5
-DELIVERY_TIMEOUT_MS=10000
-MAX_ATTEMPTS=5
-RETRY_BASE_MS=1000
-EOF
-  chmod 600 .env
-  echo "[INFO] Generated production secrets in $DEPLOY_DIR/.env"
+  echo "[ERROR] $DEPLOY_DIR/.env does not exist." >&2
+  echo "[ERROR] Configure the local .env and deploy again." >&2
+  exit 1
 else
-  echo "[INFO] Preserving existing $DEPLOY_DIR/.env"
+  echo "[INFO] Using uploaded $DEPLOY_DIR/.env"
 fi
 
-mkdir -p postgres/data redis/data
-
-echo "[INFO] Pulling infrastructure images..."
-docker compose pull postgres redis
+for key in DINGTALK_ACCESS_TOKEN DINGTALK_SECRET; do
+  if ! grep -q "^${key}=..*" .env; then
+    echo "[ERROR] $key is missing or empty in $DEPLOY_DIR/.env" >&2
+    exit 1
+  fi
+done
 
 echo "[INFO] Building RelayHub images..."
-docker compose build api worker
+docker compose build api
 
 echo "[INFO] Removing existing RelayHub containers..."
 docker compose down --remove-orphans
 
-echo "[INFO] Starting PostgreSQL, Redis, and API with new containers..."
-docker compose up -d postgres redis api
+echo "[INFO] Starting webhook relay..."
+if ! docker compose up -d api; then
+  echo "[ERROR] API failed during startup. Container status:" >&2
+  docker compose ps --all >&2 || true
+  echo "[ERROR] Recent API logs:" >&2
+  docker compose logs --tail=100 api >&2 || true
+  exit 1
+fi
 
 echo "[INFO] Waiting for the API health check..."
 attempt=0
@@ -76,9 +59,6 @@ until docker compose exec -T api node -e \
   sleep 2
 done
 
-echo "[INFO] Starting worker with a new container..."
-docker compose up -d worker
-
 docker compose ps
 echo "[OK] RelayHub is healthy at http://127.0.0.1:8000/health"
-echo "[INFO] Read ADMIN_API_KEY with: grep '^ADMIN_API_KEY=' '$DEPLOY_DIR/.env'"
+echo "[OK] Webhook URL: http://127.0.0.1:8000/webhook"

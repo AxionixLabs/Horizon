@@ -3,6 +3,4 @@ dist/
 .env
 .idea/
 coverage/
-postgres/data/
-redis/data/
 *.tar.gz
