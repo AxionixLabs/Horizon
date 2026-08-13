@@ -55,13 +55,14 @@ if errorlevel 1 goto :failed
 
 echo [5/5] Replacing containers on the server...
 echo Enter the SSH password again when prompted.
-ssh -p %DEPLOY_PORT% -o StrictHostKeyChecking=accept-new "%DEPLOY_USER%@%DEPLOY_HOST%" "mkdir -p '%DEPLOY_DIR%' && tar -xzf '%REMOTE_ARCHIVE%' -C '%DEPLOY_DIR%' && chmod 700 '%DEPLOY_DIR%/deploy/remote-deploy.sh' && '%DEPLOY_DIR%/deploy/remote-deploy.sh' '%DEPLOY_DIR%' && rm -f '%REMOTE_ARCHIVE%'"
+ssh -p %DEPLOY_PORT% -o StrictHostKeyChecking=accept-new "%DEPLOY_USER%@%DEPLOY_HOST%" "mkdir -p '%DEPLOY_DIR%' && if [ -f '%DEPLOY_DIR%/docker-compose.yml' ]; then cd '%DEPLOY_DIR%' && docker compose down --remove-orphans; fi && rm -rf '%DEPLOY_DIR%/src' '%DEPLOY_DIR%/deploy' '%DEPLOY_DIR%/dist' && tar -xzf '%REMOTE_ARCHIVE%' -C '%DEPLOY_DIR%' && chmod 700 '%DEPLOY_DIR%/deploy/remote-deploy.sh' && '%DEPLOY_DIR%/deploy/remote-deploy.sh' '%DEPLOY_DIR%' && rm -f '%REMOTE_ARCHIVE%'"
 if errorlevel 1 goto :failed
 
 del /q "%LOCAL_ARCHIVE%" >nul 2>&1
 echo.
 echo [OK] RelayHub deployment completed.
 echo Health endpoint on server: http://127.0.0.1:8000/health
+echo Webhook endpoint on server: http://127.0.0.1:8000/webhook
 echo Deployment directory: %DEPLOY_DIR%
 exit /b 0
 

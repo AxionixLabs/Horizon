@@ -31,9 +31,6 @@ done
 echo "[INFO] Building RelayHub images..."
 docker compose build api
 
-echo "[INFO] Removing existing RelayHub containers..."
-docker compose down --remove-orphans
-
 echo "[INFO] Starting webhook relay..."
 if ! docker compose up -d api; then
   echo "[ERROR] API failed during startup. Container status:" >&2
