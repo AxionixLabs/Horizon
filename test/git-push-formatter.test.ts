@@ -7,9 +7,13 @@ describe("Git push formatter", () => {
     const result = formatGitPush({ ref: "refs/heads/main", repository: { name: "relay_hub" },
       pusher: { name: "alice" }, commits: [{ id: "abcdef123456", message: "feat: notify\n\n## Details\n  - first" }] });
     assert.equal(result.title, "relay_hub · main");
+    assert.match(result.markdown, /\*\*📦 relay\\_hub · main\*\*/);
+    assert.match(result.markdown, /👤.*提交人/);
+    assert.match(result.markdown, /🔖.*Commit/);
+    assert.match(result.markdown, /\*\*📝 提交信息\*\*/);
     assert.match(result.markdown, /提交人：.*alice/);
     assert.match(result.markdown, /\*\*feat: notify\*\*/);
-    assert.match(result.markdown, /#### Details/);
+    assert.match(result.markdown, /\*\*Details\*\*/);
     assert.equal(result.commitCount, 1);
   });
 
@@ -21,6 +25,6 @@ describe("Git push formatter", () => {
   });
 
   it("normalizes headings, lists and blank lines", () => {
-    assert.equal(normalizeCommitMarkdown("## Header\n   - item\n\n\n\ntext"), "#### Header\n- item\n\ntext");
+    assert.equal(normalizeCommitMarkdown("## Header\n   - item\n\n\n\ntext"), "**Header**\n- item\n\ntext");
   });
 });

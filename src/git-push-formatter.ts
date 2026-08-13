@@ -26,7 +26,7 @@ function escapeInline(value: string): string {
 
 export function normalizeCommitMarkdown(value: string): string {
   return value.replace(/\r\n/g, "\n")
-    .replace(/^##\s+(.+)$/gm, "#### $1")
+    .replace(/^#{1,6}\s+(.+)$/gm, "**$1**")
     .replace(/^[ \t]+[-*]\s+/gm, "- ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -47,7 +47,7 @@ export function formatGitPush(payload: unknown): DingTalkMessage {
     const description = lines.join("\n").trim();
     const hash = text(commit.id, text(commit.sha)).slice(0, 8) || "未知";
     const block: string[] = [];
-    if (commits.length > 1) block.push(`#### ${index + 1}. \`${hash}\``);
+    if (commits.length > 1) block.push(`**🔹 ${index + 1}.** \`${hash}\``);
     block.push(`**${commitTitle}**`);
     if (description) block.push("", normalizeCommitMarkdown(description));
     return block.join("\n");
@@ -55,11 +55,11 @@ export function formatGitPush(payload: unknown): DingTalkMessage {
   const firstHash = commits.length ? text(commits[0]?.id, text(commits[0]?.sha)).slice(0, 8) || "未知" : "未知";
   const title = `${repository} · ${branch}`;
   const metadata = [
-    `> **提交人：** ${escapeInline(operator)}  `,
-    commits.length === 1 ? `> **Commit：** \`${firstHash}\`` : `> **提交数量：** ${commits.length}`,
+    `> 👤 **提交人：** ${escapeInline(operator)}  `,
+    commits.length === 1 ? `> 🔖 **Commit：** \`${firstHash}\`` : `> 🔖 **提交数量：** ${commits.length}`,
   ].join("\n");
   const markdown = [
-    `#### ${escapeInline(title)}`, "", metadata, "", "##### 提交信息", "", blocks || "无提交信息",
+    `**📦 ${escapeInline(title)}**`, "", metadata, "", "**📝 提交信息**", "", blocks || "无提交信息",
     commits.length > 10 ? `\n\n> 另有 ${commits.length - 10} 条提交未展示` : "",
   ].join("\n");
   return { title, markdown, commitCount: commits.length };
