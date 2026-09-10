@@ -2,6 +2,10 @@ services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
+    # The intranet host runs a 3.10 kernel whose Docker seccomp profile blocks
+    # syscalls used by current PostgreSQL images during initdb.
+    security_opt:
+      - seccomp=unconfined
     environment:
       POSTGRES_DB: relayhub
       POSTGRES_USER: relayhub

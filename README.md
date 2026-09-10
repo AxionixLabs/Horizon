@@ -128,6 +128,8 @@ Compose 环境中的通知使用 Redis/BullMQ 异步投递：Redis 确认入队�
 
 生产 Compose 使用 PostgreSQL 保存领域事件、通知任务、每次投递结果和 CI 测试运行。API 与 Worker 启动时使用 PostgreSQL advisory lock 自动创建或升级表结构，两个进程可以并行启动。`GET /api/v1/storage/status` 用于检查数据库连通性。
 
+当前内网宿主机使用 CentOS 7 的 3.10 内核，Compose 仅为 PostgreSQL 容器关闭 seccomp 系统调用过滤，以兼容新版镜像的 `initdb`；PostgreSQL 不发布宿主机端口，仍只在 Compose 内部网络提供服务。
+
 队列状态可通过 `GET /api/v1/notifications/queue` 或能力 `notifications.queue.status` 查询，返回 Worker 数量以及等待、执行中、延迟、完成和失败任务数量。
 
 失败任务管理提供：
