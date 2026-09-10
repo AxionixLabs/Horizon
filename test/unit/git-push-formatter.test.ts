@@ -15,10 +15,27 @@ describe("Git push formatter", () => {
     assert.match(result.markdown, /\*\*feat: notify\*\*/);
     assert.match(result.markdown, /\*\*Details\*\*/);
     assert.match(result.text, /^📦 relay_hub · main/m);
-    assert.match(result.text, /^👤 提交人：alice$/m);
-    assert.match(result.text, /^🔖 Commit：abcdef12$/m);
+    assert.match(result.text, /^👤 提交人： alice$/m);
+    assert.match(result.text, /^🔖 Commit： abcdef12$/m);
     assert.match(result.text, /^📝 提交信息$/m);
     assert.equal(result.commitCount, 1);
+  });
+
+  it("keeps the single-commit DingTalk text layout stable", () => {
+    const result = formatGitPush({
+      ref: "refs/heads/main",
+      project: { name: "RelayHub" },
+      user_name: "王铖",
+      commits: [{ id: "d4ccd29c1234", message: "fix: preserve emoji in DingTalk notifications" }],
+    });
+
+    assert.equal(result.text, [
+      "📦 RelayHub · main",
+      "👤 提交人： 王铖",
+      "🔖 Commit： d4ccd29c",
+      "📝 提交信息",
+      "fix: preserve emoji in DingTalk notifications",
+    ].join("\n"));
   });
 
   it("limits output to ten commits", () => {

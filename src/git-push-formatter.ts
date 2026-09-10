@@ -72,12 +72,9 @@ export function formatGitPush(payload: unknown): DingTalkMessage {
   ].join("\n");
   const plainLines = [
     `📦 ${title}`,
-    "",
-    `👤 提交人：${operator}`,
-    commits.length === 1 ? `🔖 Commit：${firstHash}` : `🔖 提交数量：${commits.length}`,
-    "",
+    `👤 提交人： ${operator}`,
+    commits.length === 1 ? `🔖 Commit： ${firstHash}` : `🔖 提交数量： ${commits.length}`,
     "📝 提交信息",
-    "",
     textBlocks || "无提交信息",
   ];
   if (commits.length > 10) plainLines.push("", `另有 ${commits.length - 10} 条提交未展示`);
