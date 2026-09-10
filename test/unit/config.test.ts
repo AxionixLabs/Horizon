@@ -8,6 +8,12 @@ const ENVIRONMENT_KEYS = [
   "DINGTALK_ACCESS_TOKEN",
   "DINGTALK_SECRET",
   "DELIVERY_TIMEOUT_MS",
+  "NOTIFICATION_QUEUE_DRIVER",
+  "NOTIFICATION_QUEUE_NAME",
+  "NOTIFICATION_QUEUE_ATTEMPTS",
+  "NOTIFICATION_QUEUE_BACKOFF_MS",
+  "NOTIFICATION_WORKER_CONCURRENCY",
+  "REDIS_URL",
 ] as const;
 
 function withEnvironment(values: Partial<Record<(typeof ENVIRONMENT_KEYS)[number], string>>, action: () => void): void {
@@ -34,6 +40,36 @@ describe("configuration", () => {
         dingTalkAccessToken: "token",
         dingTalkSecret: "secret",
         timeoutMs: 10000,
+        notificationQueue: {
+          driver: "inline",
+          name: "relayhub-notifications",
+          redisUrl: "redis://127.0.0.1:6379",
+          attempts: 5,
+          backoffMs: 1000,
+          workerConcurrency: 5,
+        },
+      });
+    });
+  });
+
+  it("loads Redis queue and worker settings", () => {
+    withEnvironment({
+      DINGTALK_ACCESS_TOKEN: "token",
+      DINGTALK_SECRET: "secret",
+      NOTIFICATION_QUEUE_DRIVER: "redis",
+      NOTIFICATION_QUEUE_NAME: "notifications-prod",
+      NOTIFICATION_QUEUE_ATTEMPTS: "7",
+      NOTIFICATION_QUEUE_BACKOFF_MS: "2500",
+      NOTIFICATION_WORKER_CONCURRENCY: "3",
+      REDIS_URL: "rediss://queue.internal:6380",
+    }, () => {
+      assert.deepEqual(loadConfig().notificationQueue, {
+        driver: "redis",
+        name: "notifications-prod",
+        redisUrl: "rediss://queue.internal:6380",
+        attempts: 7,
+        backoffMs: 2500,
+        workerConcurrency: 3,
       });
     });
   });
@@ -44,5 +80,13 @@ describe("configuration", () => {
       () => assert.throws(loadConfig, /APP_PORT/));
     withEnvironment({ DINGTALK_ACCESS_TOKEN: "token", DINGTALK_SECRET: "secret", DELIVERY_TIMEOUT_MS: "0" },
       () => assert.throws(loadConfig, /DELIVERY_TIMEOUT_MS/));
+    withEnvironment({ DINGTALK_ACCESS_TOKEN: "token", DINGTALK_SECRET: "secret",
+      NOTIFICATION_QUEUE_DRIVER: "kafka" }, () => assert.throws(loadConfig, /NOTIFICATION_QUEUE_DRIVER/));
+    withEnvironment({ DINGTALK_ACCESS_TOKEN: "token", DINGTALK_SECRET: "secret", REDIS_URL: "http://redis" },
+      () => assert.throws(loadConfig, /REDIS_URL/));
+    withEnvironment({ DINGTALK_ACCESS_TOKEN: "token", DINGTALK_SECRET: "secret",
+      NOTIFICATION_WORKER_CONCURRENCY: "0" }, () => assert.throws(loadConfig, /NOTIFICATION_WORKER_CONCURRENCY/));
+    withEnvironment({ DINGTALK_ACCESS_TOKEN: "token", DINGTALK_SECRET: "secret",
+      NOTIFICATION_QUEUE_ATTEMPTS: "2x" }, () => assert.throws(loadConfig, /NOTIFICATION_QUEUE_ATTEMPTS/));
   });
 });

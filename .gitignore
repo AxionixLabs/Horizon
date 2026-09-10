@@ -3,4 +3,5 @@ dist/
 .env
 .idea/
 coverage/
+redis/
 *.tar.gz

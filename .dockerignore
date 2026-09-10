@@ -4,4 +4,5 @@ dist
 .git
 .idea
 test
+redis
 *.md

@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { request as httpRequest } from "node:http";
 import { describe, it } from "node:test";
+import { createRelayApplication, type RelayApplication } from "../../src/application.js";
+import type { Config } from "../../src/config.js";
 import { createRelayServer } from "../../src/server.js";
 
 const config = { host: "127.0.0.1", port: 8000,
-  dingTalkAccessToken: "token", dingTalkSecret: "SECsecret", timeoutMs: 1000 };
+  dingTalkAccessToken: "token", dingTalkSecret: "SECsecret", timeoutMs: 1000,
+  notificationQueue: { driver: "inline" as const, name: "test-notifications", redisUrl: "redis://127.0.0.1:6379",
+    attempts: 2, backoffMs: 10, workerConcurrency: 1 } };
 
 interface TestResponse {
   status: number;
@@ -31,8 +35,8 @@ function request(
   });
 }
 
-async function listen() {
-  const server = createRelayServer(config);
+async function listen(serverConfig: Config = config, application?: RelayApplication) {
+  const server = createRelayServer(serverConfig, application);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
@@ -57,10 +61,53 @@ describe("webhook relay", () => {
       const response = await request(`${url}/webhook`, { method: "POST", body,
         headers: { "x-github-event": "push" } });
       assert.equal(response.status, 200);
+      assert.equal(response.json<{ queued: boolean }>().queued, false);
       assert.match(dingText, /feat: relay/);
       assert.match(dingText, /📦 relayhub · main/);
     } finally {
       globalThis.fetch = originalFetch;
+      server.close();
+      await once(server, "close");
+    }
+  });
+
+  it("acknowledges a persisted queue submission with 202", async () => {
+    const application = createRelayApplication();
+    const redisConfig: Config = {
+      ...config,
+      notificationQueue: { ...config.notificationQueue, driver: "redis" },
+    };
+    const { server, url } = await listen(redisConfig, application);
+    try {
+      const body = JSON.stringify({ ref: "refs/heads/main", project: { name: "relayhub" }, commits: [] });
+      const response = await request(`${url}/webhook`, {
+        method: "POST",
+        body,
+        headers: { "x-gitlab-event": "Push Hook" },
+      });
+      assert.equal(response.status, 202);
+      assert.equal(response.json<{ queued: boolean }>().queued, true);
+    } finally {
+      server.close();
+      await once(server, "close");
+      await application.dispose();
+    }
+  });
+
+  it("exposes notification queue status", async () => {
+    const { server, url } = await listen();
+    try {
+      const response = await request(`${url}/api/v1/notifications/queue`);
+      assert.equal(response.status, 200);
+      assert.deepEqual(response.json(), {
+        driver: "inline",
+        name: "inline",
+        ready: true,
+        paused: false,
+        workers: 0,
+        counts: { waiting: 0, active: 0, delayed: 0, completed: 0, failed: 0 },
+      });
+    } finally {
       server.close();
       await once(server, "close");
     }

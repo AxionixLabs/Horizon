@@ -1,15 +1,61 @@
+export type NotificationQueueDriver = "inline" | "redis";
+
+export interface NotificationQueueConfig {
+  driver: NotificationQueueDriver;
+  name: string;
+  redisUrl: string;
+  attempts: number;
+  backoffMs: number;
+  workerConcurrency: number;
+}
+
 export interface Config {
   host: string;
   port: number;
   dingTalkAccessToken: string;
   dingTalkSecret: string;
   timeoutMs: number;
+  notificationQueue: NotificationQueueConfig;
 }
 
 function required(name: string): string {
   const value = process.env[name]?.trim();
   if (!value) throw new Error(`${name} is required`);
   return value;
+}
+
+function positiveInteger(name: string, fallback: string): number {
+  const raw = process.env[name] ?? fallback;
+  if (!/^\d+$/.test(raw)) throw new Error(`${name} must be a positive integer`);
+  const value = Number.parseInt(raw, 10);
+  if (!Number.isSafeInteger(value) || value < 1) throw new Error(`${name} must be a positive integer`);
+  return value;
+}
+
+function notificationQueueConfig(): NotificationQueueConfig {
+  const driver = process.env.NOTIFICATION_QUEUE_DRIVER?.trim() || "inline";
+  if (driver !== "inline" && driver !== "redis") {
+    throw new Error("NOTIFICATION_QUEUE_DRIVER must be 'inline' or 'redis'");
+  }
+  const name = process.env.NOTIFICATION_QUEUE_NAME?.trim() || "relayhub-notifications";
+  if (!/^[a-zA-Z0-9_-]+$/.test(name)) {
+    throw new Error("NOTIFICATION_QUEUE_NAME may only contain letters, numbers, underscores, and hyphens");
+  }
+  const redisUrl = process.env.REDIS_URL?.trim() || "redis://127.0.0.1:6379";
+  let parsedRedisUrl: URL;
+  try { parsedRedisUrl = new URL(redisUrl); }
+  catch { throw new Error("REDIS_URL must be a valid URL"); }
+  if (parsedRedisUrl.protocol !== "redis:" && parsedRedisUrl.protocol !== "rediss:") {
+    throw new Error("REDIS_URL must use the redis or rediss protocol");
+  }
+  return {
+    driver,
+    name,
+    redisUrl,
+    attempts: positiveInteger("NOTIFICATION_QUEUE_ATTEMPTS", "5"),
+    backoffMs: positiveInteger("NOTIFICATION_QUEUE_BACKOFF_MS", "1000"),
+    workerConcurrency: positiveInteger("NOTIFICATION_WORKER_CONCURRENCY", "5"),
+  };
 }
 
 export function loadConfig(): Config {
@@ -23,5 +69,6 @@ export function loadConfig(): Config {
     dingTalkAccessToken: required("DINGTALK_ACCESS_TOKEN"),
     dingTalkSecret: required("DINGTALK_SECRET"),
     timeoutMs,
+    notificationQueue: notificationQueueConfig(),
   };
 }

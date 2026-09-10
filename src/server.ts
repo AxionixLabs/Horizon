@@ -84,7 +84,8 @@ export function createRelayServer(config: Config, application: RelayApplication 
       await application.events.publish(event);
       const commitCount = Array.isArray((payload as { commits?: unknown }).commits)
         ? (payload as { commits: unknown[] }).commits.length : 0;
-      json(response, 200, { success: true, commits: commitCount, eventId: event.id });
+      const queued = config.notificationQueue.driver === "redis";
+      json(response, queued ? 202 : 200, { success: true, queued, commits: commitCount, eventId: event.id });
     } catch (error) {
       console.error(error);
       const status = error instanceof RequestBodyTooLargeError ? 413 : 502;

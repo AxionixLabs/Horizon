@@ -1,10 +1,17 @@
 import type { Config } from "../config.js";
 import { formatGitPush } from "../git-push-formatter.js";
+import { BullMqNotificationQueue } from "./bullmq-queue.js";
 import { NotificationCenter } from "./notification-center.js";
 import { InlineNotificationQueue, NotificationService } from "./queue.js";
 import { NotificationRuleEngine } from "./rule-engine.js";
 import { DingTalkChannel } from "./channels/dingtalk.js";
 import type { NotificationRule } from "./types.js";
+
+export function createDefaultNotificationCenter(config: Config): NotificationCenter {
+  return new NotificationCenter([
+    new DingTalkChannel(config.dingTalkAccessToken, config.dingTalkSecret, config.timeoutMs),
+  ]);
+}
 
 export function createDefaultNotificationService(config: Config): NotificationService {
   const pushRule: NotificationRule = {
@@ -16,8 +23,8 @@ export function createDefaultNotificationService(config: Config): NotificationSe
     render: (event) => formatGitPush(event.payload),
   };
 
-  const center = new NotificationCenter([
-    new DingTalkChannel(config.dingTalkAccessToken, config.dingTalkSecret, config.timeoutMs),
-  ]);
-  return new NotificationService(new NotificationRuleEngine([pushRule]), new InlineNotificationQueue(center));
+  const queue = config.notificationQueue.driver === "redis"
+    ? new BullMqNotificationQueue(config.notificationQueue)
+    : new InlineNotificationQueue(createDefaultNotificationCenter(config));
+  return new NotificationService(new NotificationRuleEngine([pushRule]), queue);
 }

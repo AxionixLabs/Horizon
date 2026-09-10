@@ -73,6 +73,7 @@ RelayHub 将确定性业务逻辑放在模块和能力中，将自然语言理�
 ```text
 notifications.preview-push        预览 Push 通知
 notifications.channels.list       查询通知渠道
+notifications.queue.status        查询队列、Worker 和任务数量
 tests.runs.ingest                 接入 CI 测试运行
 tests.runs.get                    查询单次测试运行
 tests.runs.query                  筛选测试运行
@@ -90,7 +91,7 @@ MCP Server 负责把这些能力转换为 Agent 可调用的工具，并执行�
 | 模块         | 职责                                         | 当前状态                   |
 |--------------|----------------------------------------------|----------------------------|
 | 事件接入     | Webhook/API/CI 接入、标准化、幂等            | GitHub/GitLab Push 已实现  |
-| 通知中心     | 规则、模板、任务、队列、渠道、去重、投递状态 | 基础架构和钉钉已实现       |
+| 通知中心     | 规则、模板、任务、队列、渠道、去重、投递状态 | 钉钉与 Redis 队列已实现    |
 | 测试管理     | 测试运行、套件/用例结果、统计、质量门禁      | 基础架构和 HTTP API 已实现 |
 | 发布管理     | 版本、变更、审批、发布检查、回滚             | 规划中                     |
 | 研发知识库   | 代码、文档、测试、发布和故障知识检索         | 规划中                     |
@@ -105,6 +106,8 @@ MCP Server 负责把这些能力转换为 Agent 可调用的工具，并执行�
 GitHub / GitLab Push -> Webhook -> DomainEvent -> RelayRuntime / EventBus
                                                    |-> notifications
                                                    |      -> NotificationTask
+                                                   |      -> Redis / BullMQ
+                                                   |      -> Notification Worker
                                                    |      -> NotificationCenter
                                                    |      -> DingTalkChannel
                                                    |
@@ -113,7 +116,9 @@ CI Test Run --------> HTTP API -> test_run --------|-> test-management
                                                           -> 查询 / 汇总 / 质量门禁
 ```
 
-当前通知使用同步投递：钉钉发送成功后 Webhook 返回 `200`，失败返回 `502`。同一 Push 默认在五分钟内去重。队列、投递记录和去重状态目前位于进程内，后续需要接入持久化存储与 worker，才能提供可靠重试、死信和跨重启状态恢复。
+Compose 环境中的通知使用 Redis/BullMQ 异步投递：Redis 确认入队后 Webhook 返回 `202`，独立 Worker 负责调用钉钉。投递失败默认最多尝试五次并使用指数退避，最终失败的任务保留七天；成功任务保留一天。同一 Push 默认在五分钟内通过 Redis 去重。Redis 开启 AOF 并每秒刷盘，队列数据和去重状态可以跨进程重启恢复。本地不配置 Redis 时仍可使用内联队列。
+
+队列状态可通过 `GET /api/v1/notifications/queue` 或能力 `notifications.queue.status` 查询，返回 Worker 数量以及等待、执行中、延迟、完成和失败任务数量。
 
 测试管理当前提供：
 
@@ -158,7 +163,7 @@ CI Test Run --------> HTTP API -> test_run --------|-> test-management
 
 ## 演进路线
 
-1. 持久化事件、通知任务、投递结果，增加异步 worker、重试和死信。
+1. 持久化领域事件和通知投递明细，在现有异步 Worker 与失败任务保留机制上增加人工重放。
 2. 建立身份、项目、权限、审批和统一审计模型。
 3. 实现 MCP Server，将能力注册表发布为带 Schema 的工具。
 4. 为测试管理增加 JUnit/覆盖率适配器，并实现发布管理模块与发布门禁。
@@ -176,6 +181,12 @@ APP_PORT=8000
 DINGTALK_ACCESS_TOKEN=<钉钉机器人 access_token>
 DINGTALK_SECRET=<钉钉机器人 SEC 加签密钥>
 DELIVERY_TIMEOUT_MS=10000
+NOTIFICATION_QUEUE_DRIVER=inline
+NOTIFICATION_QUEUE_NAME=relayhub-notifications
+NOTIFICATION_QUEUE_ATTEMPTS=5
+NOTIFICATION_QUEUE_BACKOFF_MS=1000
+NOTIFICATION_WORKER_CONCURRENCY=5
+REDIS_URL=redis://127.0.0.1:6379
 ```
 
 ## 运行与部署
@@ -188,6 +199,14 @@ npm run build
 ```
 
 默认部署目标为 `root@192.168.2.82:2033:/service/relayhub`。
+
+部署脚本会启动三个 Compose 服务：`api`、`worker` 和 `redis`。生产 Compose 会覆盖队列驱动和 Redis 地址，无需修改现有 `.env`。常用观测命令：
+
+```bash
+docker compose ps
+docker compose logs -f api worker redis
+curl http://127.0.0.1:8000/api/v1/notifications/queue
+```
 
 ```text
 Webhook: http://192.168.2.82:8000/webhook

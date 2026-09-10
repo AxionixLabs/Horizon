@@ -14,6 +14,31 @@ export interface DeliveryResult {
   error?: string;
 }
 
+export interface NotificationQueueResult {
+  taskId: string;
+  channel: string;
+  status: "queued" | DeliveryResult["status"];
+  recordedAt: string;
+  jobId?: string;
+  reason?: string;
+  error?: string;
+}
+
+export interface NotificationQueueStatus {
+  driver: "inline" | "redis";
+  name: string;
+  ready: boolean;
+  paused: boolean;
+  workers: number;
+  counts: {
+    waiting: number;
+    active: number;
+    delayed: number;
+    completed: number;
+    failed: number;
+  };
+}
+
 export interface NotificationChannel {
   readonly name: string;
   send(message: RenderedMessage, event: DomainEvent): Promise<DeliveryResult>;
