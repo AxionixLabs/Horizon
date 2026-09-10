@@ -48,11 +48,11 @@ async function listen(serverConfig: Config = config, application?: RelayApplicat
 describe("webhook relay", () => {
   it("relays a GitHub push without authentication", async () => {
     const originalFetch = globalThis.fetch;
-    let dingText = "";
+    let dingMarkdown = "";
     globalThis.fetch = async (_input, init) => {
-      const value = JSON.parse(String(init?.body)) as { msgtype: string; text: { content: string } };
-      assert.equal(value.msgtype, "text");
-      dingText = value.text.content;
+      const value = JSON.parse(String(init?.body)) as { msgtype: string; markdown: { text: string } };
+      assert.equal(value.msgtype, "markdown");
+      dingMarkdown = value.markdown.text;
       return new Response(JSON.stringify({ errcode: 0 }), { status: 200 });
     };
     const { server, url } = await listen();
@@ -63,8 +63,10 @@ describe("webhook relay", () => {
         headers: { "x-github-event": "push" } });
       assert.equal(response.status, 200);
       assert.equal(response.json<{ queued: boolean }>().queued, false);
-      assert.match(dingText, /feat: relay/);
-      assert.match(dingText, /📦 relayhub · main/);
+      assert.match(dingMarkdown, /\*\*📦 relayhub · main\*\*/);
+      assert.match(dingMarkdown, /\*\*📝 提交信息\*\*/);
+      assert.match(dingMarkdown, /\n\nfeat: relay$/);
+      assert.doesNotMatch(dingMarkdown, /\*\*feat: relay\*\*/);
     } finally {
       globalThis.fetch = originalFetch;
       server.close();

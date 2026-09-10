@@ -27,9 +27,10 @@ function escapeInline(value: string): string {
 
 export function normalizeCommitMarkdown(value: string): string {
   return value.replace(/\r\n/g, "\n")
-    .replace(/^#{1,6}\s+(.+)$/gm, "**$1**")
-    .replace(/^[ \t]+[-*]\s+/gm, "- ")
     .replace(/\n{3,}/g, "\n\n")
+    .split("\n")
+    .map(escapeInline)
+    .join("\n")
     .trim();
 }
 
@@ -49,7 +50,7 @@ export function formatGitPush(payload: unknown): DingTalkMessage {
     const hash = text(commit.id, text(commit.sha)).slice(0, 8) || "未知";
     const block: string[] = [];
     if (commits.length > 1) block.push(`**🔹 ${index + 1}.** \`${hash}\``);
-    block.push(`**${commitTitle}**`);
+    block.push(normalizeCommitMarkdown(commitTitle));
     if (description) block.push("", normalizeCommitMarkdown(description));
     const plainBlock = [
       commits.length > 1 ? `🔹 ${index + 1}. ${hash}` : "",
@@ -66,10 +67,11 @@ export function formatGitPush(payload: unknown): DingTalkMessage {
     `> 👤 **提交人：** ${escapeInline(operator)}  `,
     commits.length === 1 ? `> 🔖 **Commit：** \`${firstHash}\`` : `> 🔖 **提交数量：** ${commits.length}`,
   ].join("\n");
-  const markdown = [
+  const markdownLines = [
     `**📦 ${escapeInline(title)}**`, "", metadata, "", "**📝 提交信息**", "", blocks || "无提交信息",
-    commits.length > 10 ? `\n\n> 另有 ${commits.length - 10} 条提交未展示` : "",
-  ].join("\n");
+  ];
+  if (commits.length > 10) markdownLines.push("", `> 另有 ${commits.length - 10} 条提交未展示`);
+  const markdown = markdownLines.join("\n");
   const plainLines = [
     `📦 ${title}`,
     `👤 提交人： ${operator}`,

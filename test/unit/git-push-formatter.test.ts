@@ -12,8 +12,8 @@ describe("Git push formatter", () => {
     assert.match(result.markdown, /🔖.*Commit/);
     assert.match(result.markdown, /\*\*📝 提交信息\*\*/);
     assert.match(result.markdown, /提交人：.*alice/);
-    assert.match(result.markdown, /\*\*feat: notify\*\*/);
-    assert.match(result.markdown, /\*\*Details\*\*/);
+    assert.match(result.markdown, /\n\nfeat: notify\n\n\\#\\# Details/);
+    assert.doesNotMatch(result.markdown, /\*\*(?:feat: notify|Details)\*\*/);
     assert.match(result.text, /^📦 relay_hub · main/m);
     assert.match(result.text, /^👤 提交人： alice$/m);
     assert.match(result.text, /^🔖 Commit： abcdef12$/m);
@@ -21,7 +21,7 @@ describe("Git push formatter", () => {
     assert.equal(result.commitCount, 1);
   });
 
-  it("keeps the single-commit DingTalk text layout stable", () => {
+  it("keeps the single-commit DingTalk layout stable without bold details", () => {
     const result = formatGitPush({
       ref: "refs/heads/main",
       project: { name: "RelayHub" },
@@ -36,6 +36,17 @@ describe("Git push formatter", () => {
       "📝 提交信息",
       "fix: preserve emoji in DingTalk notifications",
     ].join("\n"));
+    assert.equal(result.markdown, [
+      "**📦 RelayHub · main**",
+      "",
+      "> 👤 **提交人：** 王铖  ",
+      "> 🔖 **Commit：** `d4ccd29c`",
+      "",
+      "**📝 提交信息**",
+      "",
+      "fix: preserve emoji in DingTalk notifications",
+    ].join("\n"));
+    assert.doesNotMatch(result.markdown, /\*\*fix: preserve emoji in DingTalk notifications\*\*/);
   });
 
   it("limits output to ten commits", () => {
@@ -47,7 +58,8 @@ describe("Git push formatter", () => {
     assert.doesNotMatch(result.text, /commit 11/);
   });
 
-  it("normalizes headings, lists and blank lines", () => {
-    assert.equal(normalizeCommitMarkdown("## Header\n   - item\n\n\n\ntext"), "**Header**\n- item\n\ntext");
+  it("normalizes blank lines and escapes commit Markdown", () => {
+    assert.equal(normalizeCommitMarkdown("## Header\n   - item\n\n\n\ntext"), "\\#\\# Header\n   \\- item\n\ntext");
+    assert.equal(normalizeCommitMarkdown("**important**"), "\\*\\*important\\*\\*");
   });
 });
