@@ -3,6 +3,7 @@ type Json = Record<string, unknown>;
 export interface DingTalkMessage {
   title: string;
   markdown: string;
+  text: string;
   commitCount: number;
 }
 
@@ -41,7 +42,7 @@ export function formatGitPush(payload: unknown): DingTalkMessage {
     text(body.user_username,
       text(at(body, "head_commit", "author", "name"),
         text(at(body, "pusher", "name"), text(at(body, "sender", "login"), "未知用户")))));
-  const blocks = commits.slice(0, 10).map((commit, index) => {
+  const renderedCommits = commits.slice(0, 10).map((commit, index) => {
     const lines = text(commit.message, "无提交说明").replace(/\r\n/g, "\n").trim().split("\n");
     const commitTitle = lines.shift()?.trim() || "无提交说明";
     const description = lines.join("\n").trim();
@@ -50,8 +51,15 @@ export function formatGitPush(payload: unknown): DingTalkMessage {
     if (commits.length > 1) block.push(`**🔹 ${index + 1}.** \`${hash}\``);
     block.push(`**${commitTitle}**`);
     if (description) block.push("", normalizeCommitMarkdown(description));
-    return block.join("\n");
-  }).join("\n\n---\n\n");
+    const plainBlock = [
+      commits.length > 1 ? `🔹 ${index + 1}. ${hash}` : "",
+      commitTitle,
+      description.replace(/\n{3,}/g, "\n\n"),
+    ].filter(Boolean).join("\n");
+    return { markdown: block.join("\n"), text: plainBlock };
+  });
+  const blocks = renderedCommits.map((commit) => commit.markdown).join("\n\n---\n\n");
+  const textBlocks = renderedCommits.map((commit) => commit.text).join("\n\n");
   const firstHash = commits.length ? text(commits[0]?.id, text(commits[0]?.sha)).slice(0, 8) || "未知" : "未知";
   const title = `${repository} · ${branch}`;
   const metadata = [
@@ -62,5 +70,17 @@ export function formatGitPush(payload: unknown): DingTalkMessage {
     `**📦 ${escapeInline(title)}**`, "", metadata, "", "**📝 提交信息**", "", blocks || "无提交信息",
     commits.length > 10 ? `\n\n> 另有 ${commits.length - 10} 条提交未展示` : "",
   ].join("\n");
-  return { title, markdown, commitCount: commits.length };
+  const plainLines = [
+    `📦 ${title}`,
+    "",
+    `👤 提交人：${operator}`,
+    commits.length === 1 ? `🔖 Commit：${firstHash}` : `🔖 提交数量：${commits.length}`,
+    "",
+    "📝 提交信息",
+    "",
+    textBlocks || "无提交信息",
+  ];
+  if (commits.length > 10) plainLines.push("", `另有 ${commits.length - 10} 条提交未展示`);
+  const plainText = plainLines.join("\n");
+  return { title, markdown, text: plainText, commitCount: commits.length };
 }

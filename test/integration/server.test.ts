@@ -45,8 +45,9 @@ describe("webhook relay", () => {
     const originalFetch = globalThis.fetch;
     let dingText = "";
     globalThis.fetch = async (_input, init) => {
-      const value = JSON.parse(String(init?.body)) as { markdown: { text: string } };
-      dingText = value.markdown.text;
+      const value = JSON.parse(String(init?.body)) as { msgtype: string; text: { content: string } };
+      assert.equal(value.msgtype, "text");
+      dingText = value.text.content;
       return new Response(JSON.stringify({ errcode: 0 }), { status: 200 });
     };
     const { server, url } = await listen();
@@ -57,6 +58,7 @@ describe("webhook relay", () => {
         headers: { "x-github-event": "push" } });
       assert.equal(response.status, 200);
       assert.match(dingText, /feat: relay/);
+      assert.match(dingText, /📦 relayhub · main/);
     } finally {
       globalThis.fetch = originalFetch;
       server.close();

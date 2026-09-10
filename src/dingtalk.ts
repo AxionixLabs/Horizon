@@ -1,12 +1,29 @@
 import { createHmac } from "node:crypto";
 
-export async function sendDingTalk(
+type DingTalkPayload =
+  | { msgtype: "markdown"; markdown: { title: string; text: string } }
+  | { msgtype: "text"; text: { content: string } };
+
+async function deliverDingTalk(
   accessToken: string,
   secret: string,
   title: string,
-  markdown: string,
+  content: string,
+  payload: DingTalkPayload,
   timeoutMs: number,
 ): Promise<void> {
+  const supplementaryCodePoints = [...new Set(Array.from(content)
+    .map((character) => character.codePointAt(0) ?? 0)
+    .filter((codePoint) => codePoint > 0xffff)
+    .map((codePoint) => `U+${codePoint.toString(16).toUpperCase()}`))];
+  console.info(JSON.stringify({
+    event: "dingtalk.delivery.request",
+    msgtype: payload.msgtype,
+    title,
+    contentBytes: Buffer.byteLength(content, "utf8"),
+    supplementaryCodePoints,
+  }));
+
   const timestamp = Date.now().toString();
   const signature = createHmac("sha256", secret)
     .update(`${timestamp}\n${secret}`, "utf8")
@@ -19,14 +36,46 @@ export async function sendDingTalk(
   const response = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json; charset=utf-8" },
-    body: JSON.stringify({ msgtype: "markdown", markdown: { title, text: markdown } }),
+    body: JSON.stringify(payload),
     signal: AbortSignal.timeout(timeoutMs),
   });
   const raw = await response.text();
   let result: { errcode?: number; errmsg?: string };
   try { result = JSON.parse(raw) as typeof result; }
   catch { throw new Error(`DingTalk returned invalid JSON (HTTP ${response.status})`); }
+  console.info(JSON.stringify({
+    event: "dingtalk.delivery.response",
+    msgtype: payload.msgtype,
+    httpStatus: response.status,
+    errcode: result.errcode ?? null,
+  }));
   if (!response.ok || result.errcode !== 0) {
     throw new Error(`DingTalk failed (HTTP ${response.status}, errcode ${result.errcode ?? "unknown"}): ${result.errmsg ?? "unknown error"}`);
   }
+}
+
+export async function sendDingTalk(
+  accessToken: string,
+  secret: string,
+  title: string,
+  markdown: string,
+  timeoutMs: number,
+): Promise<void> {
+  await deliverDingTalk(accessToken, secret, title, markdown, {
+    msgtype: "markdown",
+    markdown: { title, text: markdown },
+  }, timeoutMs);
+}
+
+export async function sendDingTalkText(
+  accessToken: string,
+  secret: string,
+  title: string,
+  content: string,
+  timeoutMs: number,
+): Promise<void> {
+  await deliverDingTalk(accessToken, secret, title, content, {
+    msgtype: "text",
+    text: { content },
+  }, timeoutMs);
 }

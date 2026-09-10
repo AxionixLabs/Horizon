@@ -14,6 +14,10 @@ describe("Git push formatter", () => {
     assert.match(result.markdown, /提交人：.*alice/);
     assert.match(result.markdown, /\*\*feat: notify\*\*/);
     assert.match(result.markdown, /\*\*Details\*\*/);
+    assert.match(result.text, /^📦 relay_hub · main/m);
+    assert.match(result.text, /^👤 提交人：alice$/m);
+    assert.match(result.text, /^🔖 Commit：abcdef12$/m);
+    assert.match(result.text, /^📝 提交信息$/m);
     assert.equal(result.commitCount, 1);
   });
 
@@ -22,6 +26,8 @@ describe("Git push formatter", () => {
     const result = formatGitPush({ ref: "refs/tags/v1", project: { name: "app" }, commits });
     assert.match(result.markdown, /另有 2 条提交未展示/);
     assert.doesNotMatch(result.markdown, /commit 11/);
+    assert.match(result.text, /另有 2 条提交未展示/);
+    assert.doesNotMatch(result.text, /commit 11/);
   });
 
   it("normalizes headings, lists and blank lines", () => {
