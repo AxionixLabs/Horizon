@@ -1,9 +1,12 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Config } from "./config.js";
-import { sendDingTalk } from "./dingtalk.js";
-import { formatGitPush } from "./git-push-formatter.js";
+import { createDefaultRelayApplication, type RelayApplication } from "./application.js";
+import { normalizePushEvent } from "./events/normalizer.js";
 
 const MAX_BODY_BYTES = 1024 * 1024;
+
+class RequestBodyTooLargeError extends Error {}
+class InvalidJsonError extends SyntaxError {}
 
 function json(response: ServerResponse, status: number, value: unknown): void {
   response.writeHead(status, { "content-type": "application/json; charset=utf-8" });
@@ -16,13 +19,20 @@ async function readBody(request: IncomingMessage): Promise<Buffer> {
   for await (const chunk of request) {
     const value = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += value.length;
-    if (size > MAX_BODY_BYTES) throw new Error("request body exceeds 1 MiB");
+    if (size > MAX_BODY_BYTES) throw new RequestBodyTooLargeError("request body exceeds 1 MiB");
     chunks.push(value);
   }
   return Buffer.concat(chunks);
 }
 
-export function createRelayServer(config: Config): Server {
+async function readJson(request: IncomingMessage): Promise<unknown> {
+  const body = await readBody(request);
+  if (body.length === 0) return {};
+  try { return JSON.parse(body.toString("utf8")); }
+  catch { throw new InvalidJsonError("invalid JSON"); }
+}
+
+export function createRelayServer(config: Config, application: RelayApplication = createDefaultRelayApplication(config)): Server {
   return createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://localhost");
     if (request.method === "GET" && url.pathname === "/health") {
@@ -30,7 +40,25 @@ export function createRelayServer(config: Config): Server {
       return;
     }
     if (request.method !== "POST" || url.pathname !== "/webhook") {
-      json(response, 404, { error: "not found" });
+      try {
+        const route = application.http.resolve(request.method ?? "GET", url.pathname);
+        if (!route) { json(response, 404, { error: "not found" }); return; }
+        const body = request.method === "GET" || request.method === "HEAD" ? {} : await readJson(request);
+        const result = await route.handle({
+          method: request.method ?? "GET",
+          url,
+          headers: request.headers,
+          body,
+        });
+        json(response, result.status, result.body);
+      } catch (error) {
+        if (error instanceof InvalidJsonError || error instanceof URIError) {
+          json(response, 400, { error: error.message }); return;
+        }
+        if (error instanceof RequestBodyTooLargeError) { json(response, 413, { error: error.message }); return; }
+        console.error(error);
+        json(response, 500, { error: error instanceof Error ? error.message : "request failed" });
+      }
       return;
     }
 
@@ -51,12 +79,16 @@ export function createRelayServer(config: Config): Server {
       let payload: unknown;
       try { payload = JSON.parse(body.toString("utf8")); }
       catch { json(response, 400, { error: "invalid JSON" }); return; }
-      const message = formatGitPush(payload);
-      await sendDingTalk(config.dingTalkAccessToken, config.dingTalkSecret, message.title, message.markdown, config.timeoutMs);
-      json(response, 200, { success: true, commits: message.commitCount });
+      const source = githubEvent ? "github" : "gitlab";
+      const event = normalizePushEvent(payload, source);
+      await application.events.publish(event);
+      const commitCount = Array.isArray((payload as { commits?: unknown }).commits)
+        ? (payload as { commits: unknown[] }).commits.length : 0;
+      json(response, 200, { success: true, commits: commitCount, eventId: event.id });
     } catch (error) {
       console.error(error);
-      json(response, 502, { error: error instanceof Error ? error.message : "relay failed" });
+      const status = error instanceof RequestBodyTooLargeError ? 413 : 502;
+      json(response, status, { error: error instanceof Error ? error.message : "relay failed" });
     }
   });
 }

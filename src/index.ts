@@ -1,14 +1,18 @@
 import { loadConfig } from "./config.js";
+import { createDefaultRelayApplication } from "./application.js";
 import { createRelayServer } from "./server.js";
 
 const config = loadConfig();
-const server = createRelayServer(config);
+const application = createDefaultRelayApplication(config);
+const server = createRelayServer(config, application);
 server.listen(config.port, config.host, () => {
   console.log(`RelayHub listening on http://${config.host}:${config.port}/webhook`);
 });
 
 function shutdown(): void {
-  server.close(() => process.exit(0));
+  server.close(() => application.dispose()
+    .catch((error: unknown) => console.error(error))
+    .finally(() => process.exit(0)));
 }
 process.once("SIGINT", shutdown);
 process.once("SIGTERM", shutdown);

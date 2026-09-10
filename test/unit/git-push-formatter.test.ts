@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { formatGitPush, normalizeCommitMarkdown } from "../src/git-push-formatter.js";
+import { formatGitPush, normalizeCommitMarkdown } from "../../src/git-push-formatter.js";
 
 describe("Git push formatter", () => {
   it("formats GitHub and GitLab compatible fields", () => {

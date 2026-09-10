@@ -1,0 +1,146 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { request as httpRequest } from "node:http";
+import { describe, it } from "node:test";
+import { createRelayServer } from "../../src/server.js";
+
+const config = { host: "127.0.0.1", port: 8000,
+  dingTalkAccessToken: "token", dingTalkSecret: "SECsecret", timeoutMs: 1000 };
+
+interface TestResponse {
+  status: number;
+  json<T>(): T;
+}
+
+function request(
+  url: string,
+  options: { method?: string; headers?: Record<string, string>; body?: string } = {},
+): Promise<TestResponse> {
+  return new Promise((resolve, reject) => {
+    const outgoing = httpRequest(url, { method: options.method, headers: options.headers }, (incoming) => {
+      const chunks: Buffer[] = [];
+      incoming.on("data", (chunk: Buffer | string) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+      incoming.on("end", () => {
+        const body = Buffer.concat(chunks).toString("utf8");
+        resolve({ status: incoming.statusCode ?? 0, json: <T>() => JSON.parse(body) as T });
+      });
+    });
+    outgoing.on("error", reject);
+    if (options.body !== undefined) outgoing.write(options.body);
+    outgoing.end();
+  });
+}
+
+async function listen() {
+  const server = createRelayServer(config);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert(address && typeof address === "object");
+  return { server, url: `http://127.0.0.1:${address.port}` };
+}
+
+describe("webhook relay", () => {
+  it("relays a GitHub push without authentication", async () => {
+    const originalFetch = globalThis.fetch;
+    let dingText = "";
+    globalThis.fetch = async (_input, init) => {
+      const value = JSON.parse(String(init?.body)) as { markdown: { text: string } };
+      dingText = value.markdown.text;
+      return new Response(JSON.stringify({ errcode: 0 }), { status: 200 });
+    };
+    const { server, url } = await listen();
+    try {
+      const body = JSON.stringify({ ref: "refs/heads/main", repository: { name: "relayhub" },
+        commits: [{ id: "abcdef123", message: "feat: relay" }] });
+      const response = await request(`${url}/webhook`, { method: "POST", body,
+        headers: { "x-github-event": "push" } });
+      assert.equal(response.status, 200);
+      assert.match(dingText, /feat: relay/);
+    } finally {
+      globalThis.fetch = originalFetch;
+      server.close();
+      await once(server, "close");
+    }
+  });
+
+  it("relays a GitLab push without authentication", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(JSON.stringify({ errcode: 0 }), { status: 200 });
+    const { server, url } = await listen();
+    try {
+      const response = await request(`${url}/webhook`, { method: "POST", body: "{}",
+        headers: { "x-gitlab-event": "Push Hook" } });
+      assert.equal(response.status, 200);
+    } finally {
+      globalThis.fetch = originalFetch;
+      server.close();
+      await once(server, "close");
+    }
+  });
+
+  it("ingests, queries, and evaluates test runs over the module HTTP API", async () => {
+    const { server, url } = await listen();
+    try {
+      const input = {
+        externalId: "pipeline-42",
+        project: "relayhub",
+        source: "jenkins",
+        repository: "relayhub",
+        branch: "main",
+        startedAt: "2026-01-01T00:00:00Z",
+        completedAt: "2026-01-01T00:00:01Z",
+        suites: [{ name: "unit", cases: [{ name: "works", status: "passed", durationMs: 100 }] }],
+      };
+      const created = await request(`${url}/api/v1/test-runs`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      assert.equal(created.status, 201);
+      const run = created.json<{ id: string }>();
+
+      const queried = await request(`${url}/api/v1/test-runs?project=relayhub&branch=main`);
+      assert.equal(queried.status, 200);
+      assert.equal(queried.json<unknown[]>().length, 1);
+
+      const found = await request(`${url}/api/v1/test-runs/${encodeURIComponent(run.id)}`);
+      assert.equal(found.status, 200);
+
+      const gate = await request(`${url}/api/v1/test-runs/${encodeURIComponent(run.id)}/quality-gate`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ minPassRate: 100 }),
+      });
+      assert.equal(gate.status, 200);
+      assert.equal(gate.json<{ passed: boolean }>().passed, true);
+
+      const invalid = await request(`${url}/api/v1/test-runs?status=unknown`);
+      assert.equal(invalid.status, 400);
+    } finally {
+      server.close();
+      await once(server, "close");
+    }
+  });
+
+  it("handles health checks, unknown routes, ignored events, and invalid JSON", async () => {
+    const { server, url } = await listen();
+    try {
+      const health = await request(`${url}/health`);
+      assert.equal(health.status, 200);
+      assert.deepEqual(health.json(), { status: "ok" });
+
+      assert.equal((await request(`${url}/unknown`)).status, 404);
+      assert.equal((await request(`${url}/webhook`, {
+        method: "POST", body: "{}", headers: { "x-github-event": "issues" },
+      })).status, 202);
+      assert.equal((await request(`${url}/webhook`, { method: "POST", body: "{}" })).status, 400);
+      assert.equal((await request(`${url}/api/v1/test-runs`, {
+        method: "POST", body: "{", headers: { "content-type": "application/json" },
+      })).status, 400);
+    } finally {
+      server.close();
+      await once(server, "close");
+    }
+  });
+});

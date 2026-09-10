@@ -1,12 +1,172 @@
 # RelayHub
 
-将 GitHub/GitLab Push Webhook 转发到钉钉机器人。
+RelayHub 是面向 AI Agent 的研发事件与能力中枢。它统一接入代码、CI、测试、发布和运维事件，将业务能力注册为可发现、可审计的工具，再通过 API、MCP Server、Cloud Skill 和 ChatOps 提供给人或 Agent 使用。
 
-```text
-GitHub / GitLab -> RelayHub -> DingTalk
+通知中心是首个落地模块，不是 RelayHub 的整体边界。测试管理、发布管理、研发知识、自动化工作流、审计与统计都以平级模块接入同一个运行时。
+
+## 整体架构
+
+```mermaid
+flowchart LR
+    subgraph Sources[事件来源]
+        Git[GitHub / GitLab]
+        CI[CI / 测试平台]
+        Ops[监控 / 工单 / 运维系统]
+    end
+
+    subgraph EventPlane[事件平面]
+        Ingress[Webhook / API / Connector]
+        Normalize[事件标准化]
+        Bus[事件总线 / 消息队列]
+    end
+
+    subgraph Modules[业务能力模块]
+        Notify[通知中心]
+        Tests[测试管理]
+        Releases[发布管理]
+        Knowledge[研发知识库]
+        Workflow[自动化工作流]
+        Audit[审计与统计]
+    end
+
+    subgraph AILayer[AI 接入层]
+        Registry[能力注册表]
+        API[Agent API]
+        MCP[MCP Server]
+        Skills[Cloud Skills]
+        Agents[AI Agent / ChatOps]
+    end
+
+    Sources --> Ingress --> Normalize --> Bus
+    Bus --> Notify
+    Bus --> Tests
+    Bus --> Releases
+    Bus --> Knowledge
+    Bus --> Workflow
+    Bus --> Audit
+    Notify <--> Registry
+    Tests <--> Registry
+    Releases <--> Registry
+    Knowledge <--> Registry
+    Workflow <--> Registry
+    Audit <--> Registry
+    Agents --> Skills --> MCP --> Registry
+    Agents --> MCP
+    Agents --> API --> Registry
 ```
 
-## 配置
+### 核心分层
+
+- **接入层**：接收 Webhook、HTTP API、CI 回调和外部 Connector 数据。
+- **事件平面**：把不同来源转换为统一 `DomainEvent`，通过事件总线分发给所有业务模块。持久化队列可以替换当前进程内实现。
+- **核心运行时**：负责模块注册、生命周期、事件总线和能力注册表，不依赖任何具体业务模块。
+- **业务模块**：通知、测试、发布、知识、工作流和审计是平级模块，可以订阅事件，也可以注册供外部调用的能力。
+- **AI 接入层**：API 和 MCP Server 将能力注册表暴露为结构化工具；Cloud Skill 组合工具、提示词、规则和组织流程；Agent 负责理解意图与编排。
+- **治理层**：统一处理身份、权限、审批、幂等、审计、模型评测、成本和敏感数据边界。
+
+## AI 能力模型
+
+RelayHub 将确定性业务逻辑放在模块和能力中，将自然语言理解与任务编排交给 Agent。Agent 不直接操作数据库、消息队列或第三方密钥。
+
+每项能力包含稳定名称、用途、读写属性和 JSON Schema。例如：
+
+```text
+notifications.preview-push       预览 Push 通知
+notifications.channels.list      查询通知渠道
+tests.runs.ingest                 接入 CI 测试运行
+tests.runs.get                    查询单次测试运行
+tests.runs.query                  筛选测试运行
+tests.runs.summary                汇总通过率与失败情况
+tests.quality-gate.evaluate       执行确定性质量门禁
+releases.readiness.evaluate       评估发布就绪度
+knowledge.search                  搜索研发知识
+audit.events.query                查询操作与事件轨迹
+```
+
+MCP Server 负责把这些能力转换为 Agent 可调用的工具，并执行鉴权、参数校验和审计。Cloud Skill 则表达更高层的组织流程，例如“分析 CI 失败并通知负责人”“生成发布说明并发起审批”“根据代码变更推荐测试范围”。
+
+## 业务模块
+
+| 模块 | 职责 | 当前状态 |
+| --- | --- | --- |
+| 事件接入 | Webhook/API/CI 接入、标准化、幂等 | GitHub/GitLab Push 已实现 |
+| 通知中心 | 规则、模板、任务、队列、渠道、去重、投递状态 | 基础架构和钉钉已实现 |
+| 测试管理 | 测试运行、套件/用例结果、统计、质量门禁 | 基础架构和 HTTP API 已实现 |
+| 发布管理 | 版本、变更、审批、发布检查、回滚 | 规划中 |
+| 研发知识库 | 代码、文档、测试、发布和故障知识检索 | 规划中 |
+| 自动化工作流 | 事件触发、Agent 编排、人工审批、补偿动作 | 规划中 |
+| 审计与统计 | 事件轨迹、工具调用、投递指标、质量趋势 | 规划中 |
+| MCP Server | 能力发现、工具调用、鉴权和审计适配 | 规划中 |
+| Cloud Skills | 可复用的诊断、测试、发布和通知流程 | 规划中 |
+
+## 当前实现
+
+```text
+GitHub / GitLab Push -> Webhook -> DomainEvent -> RelayRuntime / EventBus
+                                                   |-> notifications
+                                                   |      -> NotificationTask
+                                                   |      -> NotificationCenter
+                                                   |      -> DingTalkChannel
+                                                   |
+CI Test Run --------> HTTP API -> test_run --------|-> test-management
+                                                          -> TestRunRepository
+                                                          -> 查询 / 汇总 / 质量门禁
+```
+
+当前通知使用同步投递：钉钉发送成功后 Webhook 返回 `200`，失败返回 `502`。同一 Push 默认在五分钟内去重。队列、投递记录和去重状态目前位于进程内，后续需要接入持久化存储与 worker，才能提供可靠重试、死信和跨重启状态恢复。
+
+测试管理当前提供：
+
+- `POST /api/v1/test-runs`：接入一条标准化 CI 测试运行。
+- `GET /api/v1/test-runs`：按 `project`、`repository`、`branch`、`status` 和 `limit` 查询。
+- `GET /api/v1/test-runs/{id}`：读取单次测试运行及其套件、用例和统计。
+- `POST /api/v1/test-runs/{id}/quality-gate`：按失败数、错误数、通过率和耗时执行质量门禁。
+
+测试运行使用 `source + project + externalId` 作为幂等标识。当前仓储为内存实现，服务重启后数据会丢失；生产阶段需要实现 `TestRunRepository` 的 PostgreSQL 适配器。CI 接入示例：
+
+```json
+{
+  "externalId": "pipeline-42",
+  "project": "relayhub",
+  "source": "jenkins",
+  "repository": "relayhub",
+  "branch": "main",
+  "commit": "abcdef12",
+  "startedAt": "2026-01-01T00:00:00Z",
+  "completedAt": "2026-01-01T00:00:02Z",
+  "suites": [
+    {
+      "name": "unit",
+      "cases": [
+        { "name": "formats push", "status": "passed", "durationMs": 120 }
+      ]
+    }
+  ]
+}
+```
+
+代码边界：
+
+- `src/core`：模块契约、能力注册表和服务运行时。
+- `src/events`：标准事件模型、事件标准化和事件总线。
+- `src/notifications`：通知业务模块、规则、任务、队列和渠道适配器。
+- `src/testing`：测试运行模型、标准化、仓储、统计、质量门禁、能力和 HTTP 接入。
+- `src/server.ts`：HTTP 接入层。
+- `src/application.ts`：应用装配入口，只负责选择启用哪些模块。
+
+新增业务域时实现 `RelayModule`，通过上下文订阅事件并注册能力。新增通知渠道时实现 `NotificationChannel`。MCP、API 和 Cloud Skill 面向能力注册表开发，不依赖模块内部实现。
+
+## 演进路线
+
+1. 持久化事件、通知任务、投递结果，增加异步 worker、重试和死信。
+2. 建立身份、项目、权限、审批和统一审计模型。
+3. 实现 MCP Server，将能力注册表发布为带 Schema 的工具。
+4. 为测试管理增加 JUnit/覆盖率适配器，并实现发布管理模块与发布门禁。
+5. 建设研发知识索引和检索能力，为诊断、测试推荐和发布评估提供上下文。
+6. 发布 Cloud Skills，沉淀 CI 诊断、测试选择、发布检查、通知摘要和故障复盘流程。
+7. 增加模型评测、提示词版本、调用成本、执行回放和风险控制。
+
+## 本地配置
 
 编辑根目录 `.env`：
 
@@ -18,19 +178,42 @@ DINGTALK_SECRET=<钉钉机器人 SEC 加签密钥>
 DELIVERY_TIMEOUT_MS=10000
 ```
 
-## 部署
+## 运行与部署
 
 ```powershell
+npm test
+npm run typecheck
+npm run build
 .\deploy.bat
 ```
 
-部署目标：`root@192.168.2.82:2033:/service/relayhub`。
-
-## 地址
+默认部署目标为 `root@192.168.2.82:2033:/service/relayhub`。
 
 ```text
 Webhook: http://192.168.2.82:8000/webhook
 Health:  http://192.168.2.82:8000/health
 ```
 
-GitHub 选择 Push 事件，GitLab 选择 Push events。服务不验证调用方身份，仅限可信内网使用。
+GitHub 选择 Push 事件，GitLab 选择 Push events。当前服务不验证 Webhook 调用方身份，只应部署在可信内网；身份验证与权限治理属于下一阶段基础设施。
+
+## 工程测试体系
+
+测试按职责分层：
+
+- `test/unit`：纯函数、标准化、规则和领域服务。
+- `test/integration`：HTTP、模块能力、仓储和跨组件流程。
+- `test/architecture`：模块隔离、能力注册与运行时生命周期约束。
+- `test/helpers`：共享测试数据构造器，不包含测试用例。
+
+常用命令：
+
+```powershell
+npm run test:unit
+npm run test:integration
+npm run test:architecture
+npm run typecheck:test
+npm run test:coverage
+npm run verify
+```
+
+`npm run verify` 依次检查源码类型、测试代码类型、测试与覆盖率、生产构建。覆盖率最低门槛为行 85%、分支 75%、函数 90%。内网 Jenkins 或其他 CI 流水线直接执行 `npm ci` 和 `npm run verify` 即可复用同一质量门禁。

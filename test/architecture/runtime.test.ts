@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { createDefaultRelayApplication } from "../../src/application.js";
+import type { RelayModule } from "../../src/core/module.js";
+import { RelayRuntime } from "../../src/core/runtime.js";
+import type { DomainEvent } from "../../src/events/types.js";
+
+const config = {
+  host: "127.0.0.1",
+  port: 8000,
+  dingTalkAccessToken: "token",
+  dingTalkSecret: "SECsecret",
+  timeoutMs: 1000,
+};
+
+function testRunEvent(): DomainEvent {
+  return {
+    id: "event-1",
+    type: "test_run",
+    source: "jenkins",
+    occurredAt: "2026-01-01T00:00:00Z",
+    repository: "relayhub",
+    branch: "main",
+    commit: "abcdef12",
+    dedupKey: "jenkins:test:relayhub:1",
+    payload: { passed: 10, failed: 1 },
+  };
+}
+
+describe("Relay runtime", () => {
+  it("hosts independent domain modules and their AI-facing capabilities", async () => {
+    const received: string[] = [];
+    const testingModule: RelayModule = {
+      name: "test-management",
+      register({ events, capabilities }) {
+        const unsubscribe = events.subscribe("test_run", (event) => { received.push(event.id); });
+        const unregister = capabilities.register({
+          name: "tests.summary",
+          description: "Summarize a test run.",
+          access: "read",
+          inputSchema: { type: "object" },
+          execute: () => ({ passed: 10, failed: 1 }),
+        });
+        return () => { unsubscribe(); unregister(); };
+      },
+    };
+    const runtime = new RelayRuntime().register(testingModule);
+
+    await runtime.events.publish(testRunEvent());
+    const summary = await runtime.capabilities.invoke("tests.summary", {});
+
+    assert.deepEqual(runtime.listModules(), ["test-management"]);
+    assert.deepEqual(received, ["event-1"]);
+    assert.deepEqual(summary, { passed: 10, failed: 1 });
+    assert.equal(runtime.capabilities.list()[0]?.access, "read");
+
+    await runtime.dispose();
+    await assert.rejects(runtime.capabilities.invoke("tests.summary", {}), /not registered/);
+  });
+
+  it("registers the default domain modules and their capabilities", async () => {
+    const application = createDefaultRelayApplication(config);
+
+    assert.deepEqual(application.listModules(), ["notifications", "test-management"]);
+    const capabilities = application.capabilities.list().map((capability) => capability.name);
+    assert(capabilities.includes("notifications.preview-push"));
+    assert(capabilities.includes("tests.runs.ingest"));
+    const preview = await application.capabilities.invoke("notifications.preview-push", {
+      payload: { ref: "refs/heads/main", repository: { name: "relayhub" }, commits: [] },
+    }) as { markdown: string };
+    assert.match(preview.markdown, /relayhub/);
+
+    await application.dispose();
+    assert.equal(application.http.resolve("GET", "/api/v1/test-runs"), undefined);
+  });
+
+  it("rejects duplicate module and capability names", () => {
+    const runtime = new RelayRuntime();
+    const module: RelayModule = { name: "audit", register() {} };
+    runtime.register(module);
+    assert.throws(() => runtime.register(module), /already registered/);
+
+    runtime.capabilities.register({
+      name: "audit.query",
+      description: "Query audit entries.",
+      access: "read",
+      inputSchema: { type: "object" },
+      execute: () => [],
+    });
+    assert.throws(() => runtime.capabilities.register({
+      name: "audit.query",
+      description: "Duplicate.",
+      access: "read",
+      inputSchema: { type: "object" },
+      execute: () => [],
+    }), /already registered/);
+  });
+
+  it("runs every module cleanup even when one fails", async () => {
+    const cleaned: string[] = [];
+    const runtime = new RelayRuntime()
+      .register({ name: "first", register: () => () => { cleaned.push("first"); } })
+      .register({ name: "second", register: () => () => { throw new Error("cleanup failed"); } });
+
+    await assert.rejects(runtime.dispose(), AggregateError);
+    assert.deepEqual(cleaned, ["first"]);
+    assert.deepEqual(runtime.listModules(), []);
+  });
+});
