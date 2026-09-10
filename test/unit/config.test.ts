@@ -14,6 +14,8 @@ const ENVIRONMENT_KEYS = [
   "NOTIFICATION_QUEUE_BACKOFF_MS",
   "NOTIFICATION_WORKER_CONCURRENCY",
   "REDIS_URL",
+  "STORAGE_DRIVER",
+  "DATABASE_URL",
 ] as const;
 
 function withEnvironment(values: Partial<Record<(typeof ENVIRONMENT_KEYS)[number], string>>, action: () => void): void {
@@ -48,6 +50,20 @@ describe("configuration", () => {
           backoffMs: 1000,
           workerConcurrency: 5,
         },
+        storage: {
+          driver: "memory",
+          databaseUrl: "postgres://relayhub:relayhub@127.0.0.1:5432/relayhub",
+        },
+      });
+    });
+  });
+
+  it("loads PostgreSQL storage settings", () => {
+    withEnvironment({ DINGTALK_ACCESS_TOKEN: "token", DINGTALK_SECRET: "secret", STORAGE_DRIVER: "postgres",
+      DATABASE_URL: "postgresql://relayhub:secret@postgres:5432/relayhub" }, () => {
+      assert.deepEqual(loadConfig().storage, {
+        driver: "postgres",
+        databaseUrl: "postgresql://relayhub:secret@postgres:5432/relayhub",
       });
     });
   });
@@ -88,5 +104,9 @@ describe("configuration", () => {
       NOTIFICATION_WORKER_CONCURRENCY: "0" }, () => assert.throws(loadConfig, /NOTIFICATION_WORKER_CONCURRENCY/));
     withEnvironment({ DINGTALK_ACCESS_TOKEN: "token", DINGTALK_SECRET: "secret",
       NOTIFICATION_QUEUE_ATTEMPTS: "2x" }, () => assert.throws(loadConfig, /NOTIFICATION_QUEUE_ATTEMPTS/));
+    withEnvironment({ DINGTALK_ACCESS_TOKEN: "token", DINGTALK_SECRET: "secret", STORAGE_DRIVER: "sqlite" },
+      () => assert.throws(loadConfig, /STORAGE_DRIVER/));
+    withEnvironment({ DINGTALK_ACCESS_TOKEN: "token", DINGTALK_SECRET: "secret", DATABASE_URL: "redis://db" },
+      () => assert.throws(loadConfig, /DATABASE_URL/));
   });
 });

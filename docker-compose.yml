@@ -1,10 +1,25 @@
 services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: relayhub
+      POSTGRES_USER: relayhub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-relayhub}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U relayhub -d relayhub"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   redis:
     image: redis:8-alpine
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
     volumes:
-      - ./redis:/data
+      - ./redis/data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -23,7 +38,11 @@ services:
       APP_PORT: 8000
       NOTIFICATION_QUEUE_DRIVER: redis
       REDIS_URL: redis://redis:6379
+      STORAGE_DRIVER: postgres
+      DATABASE_URL: postgres://relayhub:${POSTGRES_PASSWORD:-relayhub}@postgres:5432/relayhub
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
 
@@ -35,6 +54,13 @@ services:
     environment:
       NOTIFICATION_QUEUE_DRIVER: redis
       REDIS_URL: redis://redis:6379
+      STORAGE_DRIVER: postgres
+      DATABASE_URL: postgres://relayhub:${POSTGRES_PASSWORD:-relayhub}@postgres:5432/relayhub
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
+
+volumes:
+  postgres_data:

@@ -17,7 +17,14 @@ export interface BullMqQueueClient {
   isPaused(): Promise<boolean>;
   waitUntilReady(): Promise<unknown>;
   close(): Promise<void>;
+  getJob?(jobId: string): Promise<BullMqJobClient | undefined>;
   on?(event: "error", listener: (error: Error) => void): unknown;
+}
+
+export interface BullMqJobClient {
+  getState(): Promise<string>;
+  retry(state?: "completed" | "failed", options?: { resetAttemptsMade?: boolean; resetAttemptsStarted?: boolean }): Promise<void>;
+  remove(options?: { removeChildren?: boolean }): Promise<void>;
 }
 
 const STATUS_TIMEOUT_MS = 3_000;
@@ -79,13 +86,18 @@ export class BullMqNotificationQueue implements NotificationQueue {
       opts: jobOptions(task, this.config),
     })));
     const recordedAt = new Date().toISOString();
-    return tasks.map((task, index) => ({
-      taskId: task.id,
-      channel: task.channel,
-      status: "queued",
-      recordedAt,
-      jobId: jobs[index]?.id ?? task.id,
-    }));
+    return tasks.map((task, index) => {
+      const jobId = jobs[index]?.id ?? task.id;
+      const duplicate = jobId !== task.id;
+      return {
+        taskId: task.id,
+        channel: task.channel,
+        status: duplicate ? "skipped" : "queued",
+        recordedAt,
+        jobId,
+        reason: duplicate ? "duplicate event" : undefined,
+      };
+    });
   }
 
   async status(): Promise<NotificationQueueStatus> {
@@ -109,6 +121,22 @@ export class BullMqNotificationQueue implements NotificationQueue {
         failed: counts.failed ?? 0,
       },
     };
+  }
+
+  async retry(jobId: string): Promise<void> {
+    const job = await this.queue.getJob?.(jobId);
+    if (!job) throw new Error(`notification queue job '${jobId}' was not found`);
+    const state = await job.getState();
+    if (state !== "failed") throw new Error(`notification queue job '${jobId}' is '${state}' and cannot be retried`);
+    await job.retry("failed", { resetAttemptsMade: true, resetAttemptsStarted: true });
+  }
+
+  async cancel(jobId: string): Promise<void> {
+    const job = await this.queue.getJob?.(jobId);
+    if (!job) throw new Error(`notification queue job '${jobId}' was not found`);
+    const state = await job.getState();
+    if (state === "active") throw new Error(`notification queue job '${jobId}' is active and cannot be cancelled`);
+    await job.remove({ removeChildren: true });
   }
 
   async close(): Promise<void> {

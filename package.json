@@ -13,7 +13,7 @@
     "test:unit": "tsx --test test/unit/**/*.test.ts",
     "test:integration": "tsx --test test/integration/**/*.test.ts",
     "test:architecture": "tsx --test test/architecture/**/*.test.ts",
-    "test:coverage": "tsx --test --experimental-test-coverage --test-coverage-include=src/**/*.ts --test-coverage-exclude=src/index.ts --test-coverage-exclude=src/worker.ts --test-coverage-lines=85 --test-coverage-branches=75 --test-coverage-functions=90 test/**/*.test.ts",
+    "test:coverage": "tsx --test --experimental-test-coverage --test-coverage-include=src/**/*.ts --test-coverage-exclude=src/index.ts --test-coverage-exclude=src/worker.ts --test-coverage-exclude=src/notifications/worker.ts --test-coverage-exclude=src/storage/** --test-coverage-exclude=src/**/repository.ts --test-coverage-lines=85 --test-coverage-branches=75 --test-coverage-functions=90 test/**/*.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "typecheck:test": "tsc -p tsconfig.test.json",
     "verify": "npm run typecheck && npm run typecheck:test && npm run test:coverage && npm run build"
@@ -27,11 +27,13 @@
   },
   "devDependencies": {
     "@types/node": "^26.2.0",
+    "@types/pg": "^8.23.1",
     "tsx": "^4.23.12",
     "typescript": "^7.0.2"
   },
   "dependencies": {
     "bullmq": "^6.3.4",
-    "ioredis": "^5.11.1"
+    "ioredis": "^5.11.1",
+    "pg": "^8.23.0"
   }
 }

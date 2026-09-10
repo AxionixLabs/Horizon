@@ -4,6 +4,7 @@ import { createRelayServer } from "./server.js";
 
 const config = loadConfig();
 const application = createDefaultRelayApplication(config);
+await application.initialize();
 const server = createRelayServer(config, application);
 server.listen(config.port, config.host, () => {
   console.log(`RelayHub listening on http://${config.host}:${config.port}/webhook`);

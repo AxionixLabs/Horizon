@@ -74,6 +74,12 @@ RelayHub 将确定性业务逻辑放在模块和能力中，将自然语言理�
 notifications.preview-push        预览 Push 通知
 notifications.channels.list       查询通知渠道
 notifications.queue.status        查询队列、Worker 和任务数量
+notifications.tasks.get           查询通知任务和历次投递
+notifications.failures.list       查询最终失败任务
+notifications.tasks.retry         重试单个失败任务
+notifications.tasks.cancel        取消通知任务
+notifications.failures.retry      批量重试失败任务
+notifications.metrics             查询通知投递指标
 tests.runs.ingest                 接入 CI 测试运行
 tests.runs.get                    查询单次测试运行
 tests.runs.query                  筛选测试运行
@@ -91,34 +97,49 @@ MCP Server 负责把这些能力转换为 Agent 可调用的工具，并执行�
 | 模块         | 职责                                         | 当前状态                   |
 |--------------|----------------------------------------------|----------------------------|
 | 事件接入     | Webhook/API/CI 接入、标准化、幂等            | GitHub/GitLab Push 已实现  |
-| 通知中心     | 规则、模板、任务、队列、渠道、去重、投递状态 | 钉钉与 Redis 队列已实现    |
-| 测试管理     | 测试运行、套件/用例结果、统计、质量门禁      | 基础架构和 HTTP API 已实现 |
+| 通知中心     | 规则、模板、任务、队列、渠道、去重、投递状态 | 钉钉、Redis、失败管理已实现 |
+| 测试管理     | 测试运行、套件/用例结果、统计、质量门禁      | PostgreSQL 仓储与 API 已实现 |
 | 发布管理     | 版本、变更、审批、发布检查、回滚             | 规划中                     |
 | 研发知识库   | 代码、文档、测试、发布和故障知识检索         | 规划中                     |
 | 自动化工作流 | 事件触发、Agent 编排、人工审批、补偿动作     | 规划中                     |
-| 审计与统计   | 事件轨迹、工具调用、投递指标、质量趋势       | 规划中                     |
+| 审计与统计   | 事件轨迹、工具调用、投递指标、质量趋势       | 事件审计与投递指标已实现   |
 | MCP Server   | 能力发现、工具调用、鉴权和审计适配           | 规划中                     |
 | Cloud Skills | 可复用的诊断、测试、发布和通知流程           | 规划中                     |
 
 ## 当前实现
 
 ```text
-GitHub / GitLab Push -> Webhook -> DomainEvent -> RelayRuntime / EventBus
+GitHub / GitLab Push -> Webhook -> DomainEvent -> RelayRuntime / EventBus -> PostgreSQL
                                                    |-> notifications
                                                    |      -> NotificationTask
                                                    |      -> Redis / BullMQ
                                                    |      -> Notification Worker
+                                                   |      -> PostgreSQL 任务 / 投递明细
                                                    |      -> NotificationCenter
                                                    |      -> DingTalkChannel
                                                    |
 CI Test Run --------> HTTP API -> test_run --------|-> test-management
                                                           -> TestRunRepository
+                                                          -> PostgreSQL
                                                           -> 查询 / 汇总 / 质量门禁
 ```
 
 Compose 环境中的通知使用 Redis/BullMQ 异步投递：Redis 确认入队后 Webhook 返回 `202`，独立 Worker 负责调用钉钉。投递失败默认最多尝试五次并使用指数退避，最终失败的任务保留七天；成功任务保留一天。同一 Push 默认在五分钟内通过 Redis 去重。Redis 开启 AOF 并每秒刷盘，队列数据和去重状态可以跨进程重启恢复。本地不配置 Redis 时仍可使用内联队列。
 
+生产 Compose 使用 PostgreSQL 保存领域事件、通知任务、每次投递结果和 CI 测试运行。API 与 Worker 启动时使用 PostgreSQL advisory lock 自动创建或升级表结构，两个进程可以并行启动。`GET /api/v1/storage/status` 用于检查数据库连通性。
+
 队列状态可通过 `GET /api/v1/notifications/queue` 或能力 `notifications.queue.status` 查询，返回 Worker 数量以及等待、执行中、延迟、完成和失败任务数量。
+
+失败任务管理提供：
+
+- `GET /api/v1/notifications/failures`：按渠道查询已耗尽自动重试的任务。
+- `GET /api/v1/notifications/tasks/{id}`：查询任务、当前状态和历次投递明细。
+- `POST /api/v1/notifications/tasks/{id}/retry`：将单个失败任务重新放回 BullMQ。
+- `POST /api/v1/notifications/tasks/{id}/cancel`：移除可取消的队列任务并记录取消状态。
+- `POST /api/v1/notifications/failures/retry`：按 `channel` 和 `limit` 批量重试。
+- `GET /api/v1/notifications/metrics`：查询累计任务状态指标。
+
+每次失败都会输出 `notification.job.failed` 结构化日志；达到最大次数时输出 `notification.dead-letter`，其中包含任务、渠道、尝试次数和错误，可由现有日志平台直接配置最终失败告警。
 
 测试管理当前提供：
 
@@ -127,7 +148,7 @@ Compose 环境中的通知使用 Redis/BullMQ 异步投递：Redis 确认入队�
 - `GET /api/v1/test-runs/{id}`：读取单次测试运行及其套件、用例和统计。
 - `POST /api/v1/test-runs/{id}/quality-gate`：按失败数、错误数、通过率和耗时执行质量门禁。
 
-测试运行使用 `source + project + externalId` 作为幂等标识。当前仓储为内存实现，服务重启后数据会丢失；生产阶段需要实现 `TestRunRepository` 的 PostgreSQL 适配器。CI 接入示例：
+测试运行使用 `source + project + externalId` 作为幂等标识。生产环境写入 PostgreSQL，本地 `STORAGE_DRIVER=memory` 时使用内存仓储。CI 接入示例：
 
 ```json
 {
@@ -154,6 +175,7 @@ Compose 环境中的通知使用 Redis/BullMQ 异步投递：Redis 确认入队�
 
 - `src/core`：模块契约、能力注册表和服务运行时。
 - `src/events`：标准事件模型、事件标准化和事件总线。
+- `src/storage`：PostgreSQL 连接、生命周期与数据库结构迁移。
 - `src/notifications`：通知业务模块、规则、任务、队列和渠道适配器。
 - `src/testing`：测试运行模型、标准化、仓储、统计、质量门禁、能力和 HTTP 接入。
 - `src/server.ts`：HTTP 接入层。
@@ -163,13 +185,12 @@ Compose 环境中的通知使用 Redis/BullMQ 异步投递：Redis 确认入队�
 
 ## 演进路线
 
-1. 持久化领域事件和通知投递明细，在现有异步 Worker 与失败任务保留机制上增加人工重放。
-2. 建立身份、项目、权限、审批和统一审计模型。
-3. 实现 MCP Server，将能力注册表发布为带 Schema 的工具。
-4. 为测试管理增加 JUnit/覆盖率适配器，并实现发布管理模块与发布门禁。
-5. 建设研发知识索引和检索能力，为诊断、测试推荐和发布评估提供上下文。
-6. 发布 Cloud Skills，沉淀 CI 诊断、测试选择、发布检查、通知摘要和故障复盘流程。
-7. 增加模型评测、提示词版本、调用成本、执行回放和风险控制。
+1. 建立身份、项目、权限、审批和统一审计模型。
+2. 实现 MCP Server，将能力注册表发布为带 Schema 的工具。
+3. 为测试管理增加 JUnit/覆盖率适配器，并实现发布管理模块与发布门禁。
+4. 建设研发知识索引和检索能力，为诊断、测试推荐和发布评估提供上下文。
+5. 发布 Cloud Skills，沉淀 CI 诊断、测试选择、发布检查、通知摘要和故障复盘流程。
+6. 增加模型评测、提示词版本、调用成本、执行回放和风险控制。
 
 ## 本地配置
 
@@ -187,6 +208,9 @@ NOTIFICATION_QUEUE_ATTEMPTS=5
 NOTIFICATION_QUEUE_BACKOFF_MS=1000
 NOTIFICATION_WORKER_CONCURRENCY=5
 REDIS_URL=redis://127.0.0.1:6379
+STORAGE_DRIVER=memory
+DATABASE_URL=postgres://relayhub:relayhub@127.0.0.1:5432/relayhub
+POSTGRES_PASSWORD=relayhub
 ```
 
 ## 运行与部署
@@ -200,12 +224,14 @@ npm run build
 
 默认部署目标为 `root@192.168.2.82:2033:/service/relayhub`。
 
-部署脚本会启动三个 Compose 服务：`api`、`worker` 和 `redis`。生产 Compose 会覆盖队列驱动和 Redis 地址，无需修改现有 `.env`。常用观测命令：
+部署脚本会启动四个 Compose 服务：`api`、`worker`、`redis` 和 `postgres`。生产 Compose 会覆盖队列驱动、Redis 地址和存储驱动；`POSTGRES_PASSWORD` 可以在 `.env` 中覆盖。常用观测命令：
 
 ```bash
 docker compose ps
-docker compose logs -f api worker redis
+docker compose logs -f api worker redis postgres
 curl http://127.0.0.1:8000/api/v1/notifications/queue
+curl http://127.0.0.1:8000/api/v1/storage/status
+curl http://127.0.0.1:8000/api/v1/notifications/failures
 ```
 
 ```text

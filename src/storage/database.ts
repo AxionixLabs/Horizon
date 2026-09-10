@@ -1,0 +1,135 @@
+import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from "pg";
+
+export interface SqlExecutor {
+  query<Row extends QueryResultRow = QueryResultRow>(text: string, values?: unknown[]): Promise<QueryResult<Row>>;
+}
+
+const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS domain_events (
+  id text PRIMARY KEY,
+  type text NOT NULL,
+  source text NOT NULL,
+  occurred_at timestamptz NOT NULL,
+  repository text,
+  branch text,
+  actor text,
+  commit_sha text,
+  dedup_key text NOT NULL UNIQUE,
+  payload jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS domain_events_occurred_at_idx ON domain_events (occurred_at DESC);
+CREATE INDEX IF NOT EXISTS domain_events_type_source_idx ON domain_events (type, source);
+
+CREATE TABLE IF NOT EXISTS notification_tasks (
+  id text PRIMARY KEY,
+  event_id text NOT NULL,
+  rule_id text NOT NULL,
+  channel text NOT NULL,
+  task jsonb NOT NULL,
+  dedup_key text NOT NULL,
+  status text NOT NULL,
+  queue_job_id text,
+  attempts_made integer NOT NULL DEFAULT 0,
+  last_error text,
+  created_at timestamptz NOT NULL,
+  queued_at timestamptz,
+  completed_at timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS notification_tasks_status_updated_idx ON notification_tasks (status, updated_at DESC);
+CREATE INDEX IF NOT EXISTS notification_tasks_event_idx ON notification_tasks (event_id);
+
+CREATE TABLE IF NOT EXISTS notification_deliveries (
+  id bigserial PRIMARY KEY,
+  task_id text NOT NULL REFERENCES notification_tasks(id) ON DELETE CASCADE,
+  attempt integer NOT NULL,
+  status text NOT NULL,
+  error text,
+  result jsonb NOT NULL,
+  recorded_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS notification_deliveries_task_idx ON notification_deliveries (task_id, attempt DESC);
+
+CREATE TABLE IF NOT EXISTS test_runs (
+  id text PRIMARY KEY,
+  external_id text NOT NULL,
+  project text NOT NULL,
+  source text NOT NULL,
+  status text NOT NULL,
+  repository text,
+  branch text,
+  completed_at timestamptz NOT NULL,
+  data jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (source, project, external_id)
+);
+CREATE INDEX IF NOT EXISTS test_runs_completed_at_idx ON test_runs (completed_at DESC);
+CREATE INDEX IF NOT EXISTS test_runs_filter_idx ON test_runs (project, repository, branch, status);
+`;
+
+const MIGRATIONS = [{ version: 1, sql: SCHEMA_SQL }];
+
+async function migrate(client: PoolClient): Promise<void> {
+  await client.query("SELECT pg_advisory_lock(hashtext('relayhub-schema-v1'))");
+  try {
+    await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
+      version integer PRIMARY KEY,
+      applied_at timestamptz NOT NULL DEFAULT now()
+    )`);
+    const result = await client.query<{ version: number }>("SELECT version FROM schema_migrations");
+    const applied = new Set(result.rows.map((row) => row.version));
+    for (const migration of MIGRATIONS) {
+      if (applied.has(migration.version)) continue;
+      try {
+        await client.query("BEGIN");
+        await client.query(migration.sql);
+        await client.query("INSERT INTO schema_migrations (version) VALUES ($1)", [migration.version]);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      }
+    }
+  } finally {
+    await client.query("SELECT pg_advisory_unlock(hashtext('relayhub-schema-v1'))");
+  }
+}
+
+export class PostgresDatabase implements SqlExecutor {
+  private readonly pool: Pool;
+  private initialization?: Promise<void>;
+
+  constructor(databaseUrl: string) {
+    this.pool = new Pool({ connectionString: databaseUrl, max: 10, connectionTimeoutMillis: 5_000 });
+    this.pool.on("error", (error) => {
+      console.error(JSON.stringify({ event: "storage.postgres.error", error: error.message }));
+    });
+  }
+
+  initialize(): Promise<void> {
+    this.initialization ??= this.runMigrations();
+    return this.initialization;
+  }
+
+  private async runMigrations(): Promise<void> {
+    const client = await this.pool.connect();
+    try { await migrate(client); }
+    finally { client.release(); }
+  }
+
+  async query<Row extends QueryResultRow = QueryResultRow>(text: string, values: unknown[] = []): Promise<QueryResult<Row>> {
+    await this.initialize();
+    return this.pool.query<Row>(text, values);
+  }
+
+  async status(): Promise<{ driver: "postgres"; ready: true; serverTime: string }> {
+    const result = await this.query<{ server_time: Date }>("SELECT now() AS server_time");
+    return { driver: "postgres", ready: true, serverTime: result.rows[0]!.server_time.toISOString() };
+  }
+
+  async close(): Promise<void> {
+    await this.initialization?.catch(() => undefined);
+    await this.pool.end();
+  }
+}

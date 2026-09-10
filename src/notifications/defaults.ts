@@ -5,6 +5,7 @@ import { NotificationCenter } from "./notification-center.js";
 import { InlineNotificationQueue, NotificationService } from "./queue.js";
 import { NotificationRuleEngine } from "./rule-engine.js";
 import { DingTalkChannel } from "./channels/dingtalk.js";
+import { InMemoryNotificationTaskRepository, type NotificationTaskRepository } from "./repository.js";
 import type { NotificationRule } from "./types.js";
 
 export function createDefaultNotificationCenter(config: Config): NotificationCenter {
@@ -13,7 +14,10 @@ export function createDefaultNotificationCenter(config: Config): NotificationCen
   ]);
 }
 
-export function createDefaultNotificationService(config: Config): NotificationService {
+export function createDefaultNotificationService(
+  config: Config,
+  repository: NotificationTaskRepository = new InMemoryNotificationTaskRepository(),
+): NotificationService {
   const pushRule: NotificationRule = {
     id: "push-to-dingtalk",
     name: "Push notifications to DingTalk",
@@ -26,5 +30,5 @@ export function createDefaultNotificationService(config: Config): NotificationSe
   const queue = config.notificationQueue.driver === "redis"
     ? new BullMqNotificationQueue(config.notificationQueue)
     : new InlineNotificationQueue(createDefaultNotificationCenter(config));
-  return new NotificationService(new NotificationRuleEngine([pushRule]), queue);
+  return new NotificationService(new NotificationRuleEngine([pushRule]), queue, repository);
 }

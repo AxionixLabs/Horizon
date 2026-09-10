@@ -9,6 +9,13 @@ export interface NotificationQueueConfig {
   workerConcurrency: number;
 }
 
+export type StorageDriver = "memory" | "postgres";
+
+export interface StorageConfig {
+  driver: StorageDriver;
+  databaseUrl: string;
+}
+
 export interface Config {
   host: string;
   port: number;
@@ -16,6 +23,23 @@ export interface Config {
   dingTalkSecret: string;
   timeoutMs: number;
   notificationQueue: NotificationQueueConfig;
+  storage: StorageConfig;
+}
+
+function storageConfig(): StorageConfig {
+  const driver = process.env.STORAGE_DRIVER?.trim() || "memory";
+  if (driver !== "memory" && driver !== "postgres") {
+    throw new Error("STORAGE_DRIVER must be 'memory' or 'postgres'");
+  }
+  const databaseUrl = process.env.DATABASE_URL?.trim()
+    || "postgres://relayhub:relayhub@127.0.0.1:5432/relayhub";
+  let parsedDatabaseUrl: URL;
+  try { parsedDatabaseUrl = new URL(databaseUrl); }
+  catch { throw new Error("DATABASE_URL must be a valid URL"); }
+  if (parsedDatabaseUrl.protocol !== "postgres:" && parsedDatabaseUrl.protocol !== "postgresql:") {
+    throw new Error("DATABASE_URL must use the postgres or postgresql protocol");
+  }
+  return { driver, databaseUrl };
 }
 
 function required(name: string): string {
@@ -70,5 +94,6 @@ export function loadConfig(): Config {
     dingTalkSecret: required("DINGTALK_SECRET"),
     timeoutMs,
     notificationQueue: notificationQueueConfig(),
+    storage: storageConfig(),
   };
 }

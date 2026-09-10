@@ -1,13 +1,19 @@
 import { Worker, type Job } from "bullmq";
 import type { NotificationQueueConfig } from "../config.js";
 import { NotificationCenter } from "./notification-center.js";
+import type { NotificationTaskRepository } from "./repository.js";
 import type { DeliveryResult, NotificationTask } from "./types.js";
 
 export async function processNotificationTask(
   center: NotificationCenter,
   task: NotificationTask,
+  repository?: NotificationTaskRepository,
+  attempt = 1,
+  maxAttempts = 1,
 ): Promise<DeliveryResult> {
+  await repository?.markProcessing(task.id, attempt);
   const result = await center.deliver(task);
+  await repository?.recordDelivery(task.id, result, attempt, result.status === "failed" && attempt >= maxAttempts);
   if (result.status === "failed") throw new Error(result.error ?? "notification delivery failed");
   return result;
 }
@@ -15,10 +21,12 @@ export async function processNotificationTask(
 export function createNotificationWorker(
   config: NotificationQueueConfig,
   center: NotificationCenter,
+  repository?: NotificationTaskRepository,
 ): Worker<NotificationTask, DeliveryResult> {
   const worker = new Worker<NotificationTask, DeliveryResult>(
     config.name,
-    (job) => processNotificationTask(center, job.data),
+    (job) => processNotificationTask(center, job.data, repository, job.attemptsMade + 1,
+      typeof job.opts.attempts === "number" ? job.opts.attempts : config.attempts),
     {
       connection: { url: config.redisUrl, maxRetriesPerRequest: null },
       prefix: "relayhub",
@@ -35,13 +43,16 @@ export function createNotificationWorker(
     }));
   });
   worker.on("failed", (job: Job<NotificationTask, DeliveryResult> | undefined, error: Error) => {
+    const maxAttempts = typeof job?.opts.attempts === "number" ? job.opts.attempts : config.attempts;
+    const finalFailure = (job?.attemptsMade ?? 0) >= maxAttempts;
     console.error(JSON.stringify({
-      event: "notification.job.failed",
+      event: finalFailure ? "notification.dead-letter" : "notification.job.failed",
       jobId: job?.id ?? null,
       taskId: job?.data.id ?? null,
       channel: job?.data.channel ?? null,
       attemptsMade: job?.attemptsMade ?? null,
-      maxAttempts: job?.opts.attempts ?? config.attempts,
+      maxAttempts,
+      finalFailure,
       error: error.message,
     }));
   });

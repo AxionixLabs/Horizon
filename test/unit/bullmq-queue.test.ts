@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import type { JobType, JobsOptions } from "bullmq";
 import type { NotificationQueueConfig } from "../../src/config.js";
 import type { DomainEvent } from "../../src/events/types.js";
-import { BullMqNotificationQueue, type BullMqQueueClient } from "../../src/notifications/bullmq-queue.js";
+import { BullMqNotificationQueue, type BullMqJobClient, type BullMqQueueClient } from "../../src/notifications/bullmq-queue.js";
 import { NotificationCenter } from "../../src/notifications/notification-center.js";
 import type { NotificationTask } from "../../src/notifications/types.js";
 import { processNotificationTask } from "../../src/notifications/worker.js";
@@ -44,6 +44,7 @@ function task(overrides: Partial<NotificationTask> = {}): NotificationTask {
 class FakeQueue implements BullMqQueueClient {
   jobs: Array<{ name: string; data: NotificationTask; opts?: JobsOptions }> = [];
   closed = false;
+  job?: BullMqJobClient;
 
   async addBulk(jobs: Array<{ name: string; data: NotificationTask; opts?: JobsOptions }>) {
     this.jobs.push(...jobs);
@@ -57,6 +58,7 @@ class FakeQueue implements BullMqQueueClient {
   async getWorkersCount() { return 1; }
   async isPaused() { return false; }
   async waitUntilReady() {}
+  async getJob() { return this.job; }
   async close() { this.closed = true; }
 }
 
@@ -102,6 +104,47 @@ describe("BullMQ notification queue", () => {
 
     assert.equal(client.jobs.length, 1);
     assert.equal(client.jobs[0]?.opts?.deduplication, undefined);
+  });
+
+  it("records a BullMQ deduplication hit as skipped", async () => {
+    const client = new FakeQueue();
+    client.addBulk = async () => [{ id: "existing-task" }];
+    const queue = new BullMqNotificationQueue(config, client);
+
+    const result = await queue.enqueue([task()]);
+
+    assert.equal(result[0]?.status, "skipped");
+    assert.equal(result[0]?.reason, "duplicate event");
+    assert.equal(result[0]?.jobId, "existing-task");
+  });
+
+  it("retries failed jobs and removes cancellable jobs", async () => {
+    const client = new FakeQueue();
+    let state = "failed";
+    let removed = false;
+    let resetAttempts = false;
+    client.job = {
+      async getState() { return state; },
+      async retry(_state, options) { state = "waiting"; resetAttempts = options?.resetAttemptsMade === true
+        && options.resetAttemptsStarted === true; },
+      async remove() { removed = true; },
+    };
+    const queue = new BullMqNotificationQueue(config, client);
+
+    await queue.retry("task-1");
+    await queue.cancel("task-1");
+
+    assert.equal(state, "waiting");
+    assert.equal(resetAttempts, true);
+    assert.equal(removed, true);
+  });
+
+  it("rejects missing or active jobs during manual operations", async () => {
+    const client = new FakeQueue();
+    const queue = new BullMqNotificationQueue(config, client);
+    await assert.rejects(queue.retry("missing"), /was not found/);
+    client.job = { async getState() { return "active"; }, async retry() {}, async remove() {} };
+    await assert.rejects(queue.cancel("task-1"), /active and cannot be cancelled/);
   });
 
   it("turns delivery failures into worker errors so BullMQ retries them", async () => {

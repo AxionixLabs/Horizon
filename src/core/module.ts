@@ -12,5 +12,6 @@ export interface RelayModuleContext {
 
 export interface RelayModule {
   readonly name: string;
+  initialize?(context: RelayModuleContext): Promise<void> | void;
   register(context: RelayModuleContext): ModuleCleanup | void;
 }

@@ -13,6 +13,7 @@ const config = {
   timeoutMs: 1000,
   notificationQueue: { driver: "inline" as const, name: "test-notifications", redisUrl: "redis://127.0.0.1:6379",
     attempts: 2, backoffMs: 10, workerConcurrency: 1 },
+  storage: { driver: "memory" as const, databaseUrl: "postgres://relayhub:relayhub@127.0.0.1:5432/relayhub" },
 };
 
 function testRunEvent(): DomainEvent {
@@ -63,10 +64,11 @@ describe("Relay runtime", () => {
   it("registers the default domain modules and their capabilities", async () => {
     const application = createDefaultRelayApplication(config);
 
-    assert.deepEqual(application.listModules(), ["notifications", "test-management"]);
+    assert.deepEqual(application.listModules(), ["event-history", "notifications", "test-management"]);
     const capabilities = application.capabilities.list().map((capability) => capability.name);
     assert(capabilities.includes("notifications.preview-push"));
     assert(capabilities.includes("notifications.queue.status"));
+    assert(capabilities.includes("audit.events.query"));
     assert(capabilities.includes("tests.runs.ingest"));
     const preview = await application.capabilities.invoke("notifications.preview-push", {
       payload: { ref: "refs/heads/main", repository: { name: "relayhub" }, commits: [] },

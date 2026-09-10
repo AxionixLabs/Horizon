@@ -9,7 +9,8 @@ import { createRelayServer } from "../../src/server.js";
 const config = { host: "127.0.0.1", port: 8000,
   dingTalkAccessToken: "token", dingTalkSecret: "SECsecret", timeoutMs: 1000,
   notificationQueue: { driver: "inline" as const, name: "test-notifications", redisUrl: "redis://127.0.0.1:6379",
-    attempts: 2, backoffMs: 10, workerConcurrency: 1 } };
+    attempts: 2, backoffMs: 10, workerConcurrency: 1 },
+  storage: { driver: "memory" as const, databaseUrl: "postgres://relayhub:relayhub@127.0.0.1:5432/relayhub" } };
 
 interface TestResponse {
   status: number;
@@ -108,6 +109,38 @@ describe("webhook relay", () => {
         counts: { waiting: 0, active: 0, delayed: 0, completed: 0, failed: 0 },
       });
     } finally {
+      server.close();
+      await once(server, "close");
+    }
+  });
+
+  it("lists failed notification tasks with delivery detail and supports cancellation", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => { throw new Error("DingTalk unavailable"); };
+    const { server, url } = await listen();
+    try {
+      const delivery = await request(`${url}/webhook`, {
+        method: "POST",
+        body: JSON.stringify({ ref: "refs/heads/main", project: { name: "relayhub" }, commits: [] }),
+        headers: { "x-gitlab-event": "Push Hook" },
+      });
+      assert.equal(delivery.status, 502);
+
+      const failures = await request(`${url}/api/v1/notifications/failures?channel=dingtalk&limit=10`);
+      assert.equal(failures.status, 200);
+      const tasks = failures.json<Array<{ task: { id: string }; status: string }>>();
+      assert.equal(tasks.length, 1);
+      assert.equal(tasks[0]?.status, "failed");
+
+      const detail = await request(`${url}/api/v1/notifications/tasks/${tasks[0]!.task.id}`);
+      assert.equal(detail.status, 200);
+      assert.equal(detail.json<{ deliveries: unknown[] }>().deliveries.length, 1);
+
+      const cancelled = await request(`${url}/api/v1/notifications/tasks/${tasks[0]!.task.id}/cancel`, { method: "POST" });
+      assert.equal(cancelled.status, 200);
+      assert.equal(cancelled.json<{ status: string }>().status, "cancelled");
+    } finally {
+      globalThis.fetch = originalFetch;
       server.close();
       await once(server, "close");
     }

@@ -1,3 +1,5 @@
+import type { QueryResultRow } from "pg";
+import type { SqlExecutor } from "../storage/database.js";
 import type { TestRun, TestRunQuery } from "./types.js";
 
 export interface TestRunRepository {
@@ -35,5 +37,56 @@ export class InMemoryTestRunRepository implements TestRunRepository {
       .sort((left, right) => Date.parse(right.completedAt) - Date.parse(left.completedAt))
       .slice(0, limit)
       .map((run) => structuredClone(run));
+  }
+}
+
+interface TestRunRow extends QueryResultRow {
+  data: TestRun;
+}
+
+export class PostgresTestRunRepository implements TestRunRepository {
+  constructor(private readonly database: SqlExecutor) {}
+
+  async save(run: TestRun): Promise<void> {
+    await this.database.query(
+      `INSERT INTO test_runs
+        (id, external_id, project, source, status, repository, branch, completed_at, data)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
+       ON CONFLICT (source, project, external_id) DO UPDATE SET
+         id = EXCLUDED.id,
+         status = EXCLUDED.status,
+         repository = EXCLUDED.repository,
+         branch = EXCLUDED.branch,
+         completed_at = EXCLUDED.completed_at,
+         data = EXCLUDED.data,
+         updated_at = now()`,
+      [run.id, run.externalId, run.project, run.source, run.status, run.repository ?? null,
+        run.branch ?? null, run.completedAt, JSON.stringify(run)],
+    );
+  }
+
+  async findById(id: string): Promise<TestRun | undefined> {
+    const result = await this.database.query<TestRunRow>("SELECT data FROM test_runs WHERE id = $1", [id]);
+    return result.rows[0]?.data;
+  }
+
+  async query(filter: TestRunQuery): Promise<TestRun[]> {
+    const conditions: string[] = [];
+    const values: unknown[] = [];
+    const add = (column: string, value: unknown): void => {
+      values.push(value);
+      conditions.push(`${column} = $${values.length}`);
+    };
+    if (filter.project) add("project", filter.project);
+    if (filter.repository) add("repository", filter.repository);
+    if (filter.branch) add("branch", filter.branch);
+    if (filter.status) add("status", filter.status);
+    values.push(Math.max(1, Math.min(filter.limit ?? 20, 100)));
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+    const result = await this.database.query<TestRunRow>(
+      `SELECT data FROM test_runs ${where} ORDER BY completed_at DESC LIMIT $${values.length}`,
+      values,
+    );
+    return result.rows.map((row) => row.data);
   }
 }

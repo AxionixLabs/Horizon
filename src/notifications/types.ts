@@ -66,3 +66,50 @@ export interface NotificationTask {
   dedupWindowMs: number;
   createdAt: string;
 }
+
+export type NotificationTaskStatus =
+  | "pending"
+  | "queued"
+  | "processing"
+  | "retrying"
+  | "sent"
+  | "skipped"
+  | "failed"
+  | "cancelled"
+  | "enqueue_failed";
+
+export interface NotificationDeliveryRecord {
+  id?: string;
+  attempt: number;
+  status: DeliveryResult["status"];
+  error?: string;
+  recordedAt: string;
+  result: DeliveryResult;
+}
+
+export interface NotificationTaskRecord {
+  task: NotificationTask;
+  status: NotificationTaskStatus;
+  jobId?: string;
+  attemptsMade: number;
+  lastError?: string;
+  queuedAt?: string;
+  completedAt?: string;
+  updatedAt: string;
+  deliveries?: NotificationDeliveryRecord[];
+}
+
+export interface NotificationTaskQuery {
+  status?: NotificationTaskStatus;
+  channel?: string;
+  limit?: number;
+}
+
+export interface NotificationTaskMetrics {
+  total: number;
+  queued: number;
+  processing: number;
+  sent: number;
+  failed: number;
+  cancelled: number;
+}

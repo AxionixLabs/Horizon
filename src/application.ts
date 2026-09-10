@@ -1,8 +1,14 @@
 import type { Config } from "./config.js";
 import type { RelayModule } from "./core/module.js";
 import { RelayRuntime } from "./core/runtime.js";
+import { createEventHistoryModule } from "./events/module.js";
+import { InMemoryEventRepository, PostgresEventRepository } from "./events/repository.js";
 import { createNotificationModule } from "./notifications/module.js";
+import { InMemoryNotificationTaskRepository, PostgresNotificationTaskRepository } from "./notifications/repository.js";
+import { PostgresDatabase } from "./storage/database.js";
+import { createStorageModule } from "./storage/module.js";
 import { createTestManagementModule } from "./testing/module.js";
+import { InMemoryTestRunRepository, PostgresTestRunRepository } from "./testing/repository.js";
 
 export type RelayApplication = RelayRuntime;
 
@@ -13,8 +19,17 @@ export function createRelayApplication(modules: Iterable<RelayModule> = []): Rel
 }
 
 export function createDefaultRelayApplication(config: Config): RelayApplication {
-  return createRelayApplication([
-    createNotificationModule(config),
-    createTestManagementModule(),
-  ]);
+  const database = config.storage.driver === "postgres" ? new PostgresDatabase(config.storage.databaseUrl) : undefined;
+  const eventRepository = database ? new PostgresEventRepository(database) : new InMemoryEventRepository();
+  const notificationRepository = database
+    ? new PostgresNotificationTaskRepository(database) : new InMemoryNotificationTaskRepository();
+  const testRunRepository = database ? new PostgresTestRunRepository(database) : new InMemoryTestRunRepository();
+  const modules: RelayModule[] = [];
+  if (database) modules.push(createStorageModule(database));
+  modules.push(
+    createEventHistoryModule(eventRepository),
+    createNotificationModule(config, notificationRepository),
+    createTestManagementModule(testRunRepository),
+  );
+  return createRelayApplication(modules);
 }
