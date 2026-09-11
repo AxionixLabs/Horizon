@@ -196,31 +196,39 @@ Compose 环境中的通知使用 Redis/BullMQ 异步投递：Redis 确认入队�
 
 ## 本地配置
 
-编辑根目录 `.env`：
+需要 Node.js 24 或更高版本和 npm。首次初始化：
 
-```dotenv
-APP_HOST=0.0.0.0
-APP_PORT=8000
-DINGTALK_ACCESS_TOKEN=<钉钉机器人 access_token>
-DINGTALK_SECRET=<钉钉机器人 SEC 加签密钥>
-DELIVERY_TIMEOUT_MS=10000
-NOTIFICATION_QUEUE_DRIVER=inline
-NOTIFICATION_QUEUE_NAME=relayhub-notifications
-NOTIFICATION_QUEUE_ATTEMPTS=5
-NOTIFICATION_QUEUE_BACKOFF_MS=1000
-NOTIFICATION_WORKER_CONCURRENCY=5
-REDIS_URL=redis://127.0.0.1:6379
-STORAGE_DRIVER=memory
-DATABASE_URL=postgres://relayhub:relayhub@127.0.0.1:5432/relayhub
-POSTGRES_PASSWORD=relayhub
+```powershell
+npm ci
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+npm run dev
 ```
+
+开发和生产 npm 启动命令会自动加载根目录 `.env`，已有系统环境变量优先。默认监听 `127.0.0.1:8000`，使用内存仓储和内联队列，无需 Redis、PostgreSQL 或独立 Worker；内存数据在进程退出后清空。
+
+`.env.example` 中的钉钉凭据是占位值，仅用于本地启动和 API 开发。发送实际通知前，在 `.env` 中填写真实的 `DINGTALK_ACCESS_TOKEN` 和 `DINGTALK_SECRET`。`.env` 已被 Git 忽略。
+
+服务启动后，可在另一终端验证：
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/notifications/queue
+```
+
+需要 Redis 队列时，将 `NOTIFICATION_QUEUE_DRIVER` 改为 `redis`，配置 `REDIS_URL`，并额外运行 `npm run dev:worker`。需要持久化存储时，将 `STORAGE_DRIVER` 改为 `postgres` 并配置 `DATABASE_URL`。这两种模式需先准备对应服务。
 
 ## 运行与部署
 
+本地检查和构建后启动：
+
 ```powershell
-npm test
-npm run typecheck
-npm run build
+npm run verify
+npm start
+```
+
+部署到内网服务器：
+
+```powershell
 .\deploy.bat
 ```
 
