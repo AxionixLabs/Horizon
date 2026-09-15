@@ -272,3 +272,14 @@ npm run verify
 ```
 
 `npm run verify` 依次检查源码类型、测试代码类型、测试与覆盖率、生产构建。覆盖率最低门槛为行 85%、分支 75%、函数 90%。内网 Jenkins 或其他 CI 流水线直接执行 `npm ci` 和 `npm run verify` 即可复用同一质量门禁。
+
+
+## NEEWER 发布通知
+
+`POST /webhook` 支持 `X-RelayHub-Event: release` 请求头，用于接收已经通过健康检查的正式发布结果。请求为 JSON，包含 `status: "success"`、`repository`、`branch`、`version`、`commit`、`summary`、`actor`、`url`、`pipelineUrl`、`documents` 和 ISO 时间 `occurredAt`。版本格式为 `release-` 加 20 位十六进制字符，提交为完整 Git 标识。
+
+发布事件使用独立规则生成 NEEWER 品牌 ActionCard，包含更新摘要、手册数量、北京时间及“打开说明中心”“查看发布记录”两个按钮。Push 继续使用原有模板。通知共用现有 Redis 队列、投递记录和失败重试；同项目同版本在 24 小时内去重。
+
+接口成功返回 `success: true`、`type: "release"` 和 `eventId`。Redis 模式的 `202` 表示已入队，最终发送结果由通知任务及 Worker 日志确认；调用方不能把 `ignored: true` 当作发布通知成功。
+
+更新已部署的服务时执行 `deploy.bat --use-server-env`，沿用服务器 `.env`。部署仅重建 API 和 Worker，运行中的 Redis/PostgreSQL 保持运行；启动验收失败时恢复上一应用镜像。

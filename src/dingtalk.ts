@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 
 type DingTalkPayload =
+  | { msgtype: "actionCard"; actionCard: { title: string; text: string; btnOrientation: "1"; btns: Array<{ title: string; actionURL: string }> } }
   | { msgtype: "markdown"; markdown: { title: string; text: string } }
   | { msgtype: "text"; text: { content: string } };
 
@@ -77,5 +78,17 @@ export async function sendDingTalkText(
   await deliverDingTalk(accessToken, secret, title, content, {
     msgtype: "text",
     text: { content },
+  }, timeoutMs);
+}
+
+/** NEEWER 双按钮卡片复用现有签名、超时和响应校验。 */
+export async function sendDingTalkCard(
+  accessToken: string, secret: string, title: string, markdown: string,
+  actions: Array<{ title: string; url: string }>, timeoutMs: number,
+): Promise<void> {
+  await deliverDingTalk(accessToken, secret, title, markdown, {
+    msgtype: "actionCard",
+    actionCard: { title, text: markdown, btnOrientation: "1",
+      btns: actions.map((action) => ({ title: action.title, actionURL: action.url })) },
   }, timeoutMs);
 }

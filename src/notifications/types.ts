@@ -4,6 +4,7 @@ export interface RenderedMessage {
   title: string;
   markdown: string;
   text?: string;
+  actions?: Array<{ title: string; url: string }>;
 }
 
 export interface DeliveryResult {

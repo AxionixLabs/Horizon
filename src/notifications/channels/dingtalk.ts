@@ -1,5 +1,5 @@
 import type { DomainEvent } from "../../events/types.js";
-import { sendDingTalk } from "../../dingtalk.js";
+import { sendDingTalk, sendDingTalkCard } from "../../dingtalk.js";
 import type { DeliveryResult, NotificationChannel, RenderedMessage } from "../types.js";
 
 export class DingTalkChannel implements NotificationChannel {
@@ -12,7 +12,11 @@ export class DingTalkChannel implements NotificationChannel {
   ) {}
 
   async send(message: RenderedMessage, _event: DomainEvent): Promise<DeliveryResult> {
-    await sendDingTalk(this.accessToken, this.secret, message.title, message.markdown, this.timeoutMs);
+    if (message.actions?.length) {
+      await sendDingTalkCard(this.accessToken, this.secret, message.title, message.markdown, message.actions, this.timeoutMs);
+    } else {
+      await sendDingTalk(this.accessToken, this.secret, message.title, message.markdown, this.timeoutMs);
+    }
     return { channel: this.name, status: "sent", sentAt: new Date().toISOString() };
   }
 }

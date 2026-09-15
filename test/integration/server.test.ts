@@ -46,6 +46,51 @@ async function listen(serverConfig: Config = config, application?: RelayApplicat
 }
 
 describe("webhook relay", () => {
+  it("NEEWER 发布事件通过签名卡片发送，重复事件只通知一次", async () => {
+    const originalFetch = globalThis.fetch;
+    const messages: Array<{ msgtype: string; actionCard: { text: string; btns: Array<{ title: string; actionURL: string }> } }> = [];
+    globalThis.fetch = async (_input, init) => {
+      messages.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify({ errcode: 0 }), { status: 200 });
+    };
+    const { server, url } = await listen();
+    try {
+      const body = JSON.stringify({ status: "success", repository: "neewer/manuals", branch: "master",
+        version: "release-1234567890abcdef1234", commit: "a".repeat(40), summary: "更新采购操作说明", actor: "王工",
+        url: "http://192.168.2.83:8000/", pipelineUrl: "http://192.168.2.105:8000/project/-/pipelines/1",
+        documents: 76, occurredAt: "2026-09-15T12:00:00Z" });
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const response = await request(`${url}/webhook`, { method: "POST", body,
+          headers: { "x-relayhub-event": "release" } });
+        assert.equal(response.status, 200);
+        assert.equal(response.json<{ type: string }>().type, "release");
+      }
+      assert.equal(messages.length, 1);
+      assert.equal(messages[0]?.msgtype, "actionCard");
+      assert.match(messages[0]!.actionCard.text, /发布成功/);
+      assert.deepEqual(messages[0]?.actionCard.btns.map((button) => button.title), ["打开说明中心", "查看发布记录"]);
+      assert.equal(messages[0]?.actionCard.btns[0]?.actionURL, "http://192.168.2.83:8000/");
+    } finally {
+      globalThis.fetch = originalFetch;
+      server.close();
+      await once(server, "close");
+    }
+  });
+
+  it("NEEWER 无效发布事件返回明确错误", async () => {
+    const { server, url } = await listen();
+    try {
+      for (const body of ["not-json", "{}", '{"status":"failed"}']) {
+        const response = await request(`${url}/webhook`, { method: "POST", body,
+          headers: { "x-relayhub-event": "release" } });
+        assert.equal(response.status, 400);
+      }
+    } finally {
+      server.close();
+      await once(server, "close");
+    }
+  });
+
   it("relays a GitHub push without authentication", async () => {
     const originalFetch = globalThis.fetch;
     let dingMarkdown = "";

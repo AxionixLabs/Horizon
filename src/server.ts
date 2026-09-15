@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { Config } from "./config.js";
 import { createDefaultRelayApplication, type RelayApplication } from "./application.js";
 import { normalizePushEvent } from "./events/normalizer.js";
+import { InvalidReleaseEventError, normalizeReleaseEvent } from "./events/release.js";
 
 const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -64,6 +65,16 @@ export function createRelayServer(config: Config, application: RelayApplication 
 
     try {
       const body = await readBody(request);
+      if (request.headers["x-relayhub-event"] === "release") {
+        let payload: unknown;
+        try { payload = JSON.parse(body.toString("utf8")); }
+        catch { json(response, 400, { error: "invalid JSON" }); return; }
+        const event = normalizeReleaseEvent(payload);
+        await application.events.publish(event);
+        const queued = config.notificationQueue.driver === "redis";
+        json(response, queued ? 202 : 200, { success: true, queued, eventId: event.id, type: "release" });
+        return;
+      }
       const githubEvent = request.headers["x-github-event"];
       const gitlabEvent = request.headers["x-gitlab-event"];
       if (githubEvent) {
@@ -88,7 +99,7 @@ export function createRelayServer(config: Config, application: RelayApplication 
       json(response, queued ? 202 : 200, { success: true, queued, commits: commitCount, eventId: event.id });
     } catch (error) {
       console.error(error);
-      const status = error instanceof RequestBodyTooLargeError ? 413 : 502;
+      const status = error instanceof RequestBodyTooLargeError ? 413 : error instanceof InvalidReleaseEventError ? 400 : 502;
       json(response, status, { error: error instanceof Error ? error.message : "relay failed" });
     }
   });
