@@ -46,6 +46,41 @@ async function listen(serverConfig: Config = config, application?: RelayApplicat
 }
 
 describe("webhook relay", () => {
+  it("NEEWER 原生 Pipeline Hook 自动发送失败卡片并忽略其他状态", async () => {
+    const originalFetch = globalThis.fetch;
+    let deliveries = 0;
+    globalThis.fetch = async (_input, init) => {
+      const message = JSON.parse(String(init?.body)) as { msgtype: string; actionCard: { text: string } };
+      deliveries++;
+      assert.equal(message.msgtype, "actionCard");
+      assert.match(message.actionCard.text, /流水线未通过/);
+      return new Response(JSON.stringify({ errcode: 0 }), { status: 200 });
+    };
+    const { server, url } = await listen();
+    try {
+      const payload = { object_attributes: { id: 34, status: "failed", sha: "a".repeat(40) },
+        project: { path_with_namespace: "neewer/manuals", web_url: "http://gitlab.example/manuals" } };
+      const options = { method: "POST", headers: { "x-gitlab-event": "Pipeline Hook" } };
+      const failed = await request(`${url}/webhook`, { ...options, body: JSON.stringify(payload) });
+      assert.equal(failed.status, 200);
+      assert.equal(failed.json<{ type: string }>().type, "pipeline");
+      for (const status of ["success", "running", "pending"]) {
+        const response = await request(`${url}/webhook`, { ...options,
+          body: JSON.stringify({ ...payload, object_attributes: { ...payload.object_attributes, status } }) });
+        assert.equal(response.status, 202);
+        assert.equal(response.json<{ ignored: boolean }>().ignored, true);
+      }
+      for (const body of ["not-json", JSON.stringify({ ...payload, project: {} })]) {
+        assert.equal((await request(`${url}/webhook`, { ...options, body })).status, 400);
+      }
+      assert.equal(deliveries, 1);
+    } finally {
+      globalThis.fetch = originalFetch;
+      server.close();
+      await once(server, "close");
+    }
+  });
+
   it("NEEWER 发布事件通过签名卡片发送，重复事件只通知一次", async () => {
     const originalFetch = globalThis.fetch;
     const messages: Array<{ msgtype: string; actionCard: { text: string; btns: Array<{ title: string; actionURL: string }> } }> = [];

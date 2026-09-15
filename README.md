@@ -283,3 +283,5 @@ npm run verify
 接口成功返回 `success: true`、`type: "release"` 和 `eventId`。Redis 模式的 `202` 表示已入队，最终发送结果由通知任务及 Worker 日志确认；调用方不能把 `ignored: true` 当作发布通知成功。
 
 更新已部署的服务时执行 `deploy.bat --use-server-env`，沿用服务器 `.env`。部署仅重建 API 和 Worker，运行中的 Redis/PostgreSQL 保持运行；启动验收失败时恢复上一应用镜像。
+
+GitLab 项目 Webhook 可勾选 Pipeline events 并指向同一 `/webhook`。服务识别 `X-Gitlab-Event: Pipeline Hook`，只为 `failed` 状态生成失败卡片，展示失败任务并提供流水线和提交入口。失败通知由 GitLab 直接触发，不依赖 Runner 的后续任务；同一流水线五分钟内去重，流水线变量不会进入通知或事件存储。
