@@ -18,7 +18,7 @@ function footer(actor: string, branch: string, occurredAt: string): string[] {
 /** NEEWER 发布卡片使用统一品牌标识、状态图标和纯文字操作按钮。 */
 export function formatRelease(data: ReleasePayload): RenderedMessage {
   const markdown = [
-    `**${brand} · ${manualsName}**`, "", "### ✅ 新版本已上线", "",
+    `**${brand} · ${manualsName}**`, "", "**✅ 新版本已上线**", "",
     "**📦 本次更新**  ", normalizeCommitMarkdown(data.summary), "",
     `📚 **${data.documents} 份内容**已发布  `,
     "🌐 网页与 🤖 AI 操作指引同步更新", "",
@@ -52,7 +52,7 @@ export function formatPipelineFailure(data: PipelineFailurePayload): RenderedMes
   const status = isManuals ? "自动发布未完成" : "流水线未通过";
   const failures = data.failures.length ? data.failures.map(failureDetail).join("\n\n") : "🛠️ 请查看失败详情，确认执行环节。";
   const markdown = [
-    `**${brand} · ${normalizeCommitMarkdown(name)}**`, "", `### 🔴 ${status}`, "",
+    `**${brand} · ${normalizeCommitMarkdown(name)}**`, "", `**🔴 ${status}**`, "",
     "**📦 本次更新**  ", normalizeCommitMarkdown(data.summary), "", failures, "",
     ...footer(data.actor, data.branch, data.occurredAt),
   ].join("\n");
