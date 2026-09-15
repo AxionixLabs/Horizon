@@ -22,7 +22,7 @@ describe("NEEWER 流水线失败事件", () => {
     assert.doesNotMatch(JSON.stringify(event), /SECRET|must-not-be-stored|variables/);
     assert.deepEqual(event.payload.failures, ["manuals_release · 脚本执行失败"]);
     const card = formatPipelineFailure(event.payload);
-    assert.match(card.title, /ERP 操作说明中心流水线失败/);
+    assert.match(card.title, /NEEWER · CI\/CD · ERP文档中心.*流水线失败/);
     assert.match(card.markdown, /21:00/);
     assert.equal(card.actions?.[0]?.title, "查看失败详情");
   });

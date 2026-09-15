@@ -1,24 +1,32 @@
 import type { ReleasePayload } from "./events/release.js";
+import type { PipelineFailurePayload } from "./events/pipeline.js";
 import { normalizeCommitMarkdown } from "./git-push-formatter.js";
 import type { RenderedMessage } from "./notifications/types.js";
-import type { PipelineFailurePayload } from "./events/pipeline.js";
 
-/** NEEWER 发布通知使用品牌标题、简洁摘要与双按钮入口。 */
-export function formatRelease(data: ReleasePayload): RenderedMessage {
+const brand = "NEEWER · CI/CD";
+const manualsName = "ERP文档中心";
+
+/** NEEWER 通知页脚统一展示发起人、分支与北京时间。 */
+function footer(actor: string, branch: string, occurredAt: string): string[] {
   const time = new Intl.DateTimeFormat("zh-CN", {
     timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
-  }).format(new Date(data.occurredAt));
+  }).format(new Date(occurredAt));
+  return ["---", "", `👤 ${normalizeCommitMarkdown(actor)}　·　🌿 ${normalizeCommitMarkdown(branch)}  `,
+    `🕒 ${time}`];
+}
+
+/** NEEWER 发布卡片使用统一品牌标识、状态图标和纯文字操作按钮。 */
+export function formatRelease(data: ReleasePayload): RenderedMessage {
   const markdown = [
-    "### NEEWER", "", "**ERP 操作说明中心**", "", "#### 发布成功", "",
-    normalizeCommitMarkdown(data.summary), "", "---", "",
-    `**${data.documents}** 份内容已同步上线`, "",
-    "网页与 AI 操作指引已更新至同一版本。", "",
-    `> ${normalizeCommitMarkdown(time)} · ${normalizeCommitMarkdown(data.actor)}  `,
-    `> 版本 \`${data.version.slice(-8)}\` · 提交 \`${data.commit.slice(0, 8)}\``,
+    `**${brand} · ${manualsName}**`, "", "### ✅ 新版本已上线", "",
+    "**📦 本次更新**  ", normalizeCommitMarkdown(data.summary), "",
+    `📚 **${data.documents} 份内容**已发布  `,
+    "🌐 网页与 🤖 AI 操作指引同步更新", "",
+    ...footer(data.actor, data.branch, data.occurredAt),
   ].join("\n");
   return {
-    title: "NEEWER｜ERP 操作说明中心发布成功", markdown,
-    text: `NEEWER · ERP 操作说明中心\n发布成功\n${data.summary}\n${data.documents} 份内容已上线\n${data.url}`,
+    title: `${brand} · ${manualsName}｜发布成功`, markdown,
+    text: `${brand} · ${manualsName}\n✅ 新版本已上线\n📦 ${data.summary}\n📚 ${data.documents} 份内容已发布\n👤 ${data.actor} · ${data.branch}\n${data.url}`,
     actions: [
       { title: "打开说明中心", url: data.url },
       { title: "查看发布记录", url: data.pipelineUrl },
@@ -26,16 +34,31 @@ export function formatRelease(data: ReleasePayload): RenderedMessage {
   };
 }
 
-/** NEEWER 失败卡片突出处理入口，保留线上状态的实际核对空间。 */
+/** NEEWER 失败环节使用中文名称，具体日志通过流水线按钮查看。 */
+function failureDetail(failure: string): string {
+  const separator = failure.indexOf(" · ");
+  const task = separator < 0 ? failure : failure.slice(0, separator);
+  const reason = separator < 0 ? "执行失败" : failure.slice(separator + 3);
+  const stages: Record<string, string> = {
+    manuals_check: "内容校验", manuals_release: "构建与发布", manuals_notify: "发布通知",
+  };
+  return `**🛠️ 失败环节：${normalizeCommitMarkdown(stages[task] ?? task)}**  \n${normalizeCommitMarkdown(reason)}，请查看日志定位原因。`;
+}
+
+/** NEEWER 成功与失败卡片保持一致的信息层级及操作入口。 */
 export function formatPipelineFailure(data: PipelineFailurePayload): RenderedMessage {
-  const name = data.repository.endsWith("/Neewer.Project.Docs") ? "ERP 操作说明中心" : data.projectName;
-  const time = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(data.occurredAt));
-  const failures = data.failures.length ? data.failures.map(normalizeCommitMarkdown).join("  \n") : "请查看失败详情，确认执行环节。";
-  const markdown = ["### NEEWER", "", `**${normalizeCommitMarkdown(name)}**`, "", "#### 流水线未通过", "",
-    normalizeCommitMarkdown(data.summary), "", "---", "", "**需要处理**", "", failures, "",
-    `> ${normalizeCommitMarkdown(time)} · ${normalizeCommitMarkdown(data.actor)}  `,
-    `> ${normalizeCommitMarkdown(data.branch)} · 提交 \`${data.commit.slice(0, 8)}\` · 流水线 #${data.pipelineId}`].join("\n");
-  return { title: `NEEWER｜${name}流水线失败`, markdown, text: `${name}流水线失败\n${data.summary}\n${data.pipelineUrl}`,
-    actions: [{ title: "查看失败详情", url: data.pipelineUrl }, { title: "查看本次提交", url: data.commitUrl }] };
+  const isManuals = data.repository.endsWith("/Neewer.Project.Docs");
+  const name = isManuals ? manualsName : data.projectName;
+  const status = isManuals ? "自动发布未完成" : "流水线未通过";
+  const failures = data.failures.length ? data.failures.map(failureDetail).join("\n\n") : "🛠️ 请查看失败详情，确认执行环节。";
+  const markdown = [
+    `**${brand} · ${normalizeCommitMarkdown(name)}**`, "", `### 🔴 ${status}`, "",
+    "**📦 本次更新**  ", normalizeCommitMarkdown(data.summary), "", failures, "",
+    ...footer(data.actor, data.branch, data.occurredAt),
+  ].join("\n");
+  return {
+    title: `${brand} · ${name}｜流水线失败`, markdown,
+    text: `${brand} · ${name}\n🔴 ${status}\n📦 ${data.summary}\n👤 ${data.actor} · ${data.branch}\n${data.pipelineUrl}`,
+    actions: [{ title: "查看失败详情", url: data.pipelineUrl }, { title: "查看本次提交", url: data.commitUrl }],
+  };
 }

@@ -102,7 +102,7 @@ describe("webhook relay", () => {
       }
       assert.equal(messages.length, 1);
       assert.equal(messages[0]?.msgtype, "actionCard");
-      assert.match(messages[0]!.actionCard.text, /发布成功/);
+      assert.match(messages[0]!.actionCard.text, /新版本已上线/);
       assert.deepEqual(messages[0]?.actionCard.btns.map((button) => button.title), ["打开说明中心", "查看发布记录"]);
       assert.equal(messages[0]?.actionCard.btns[0]?.actionURL, "http://192.168.2.83:8000/");
     } finally {
