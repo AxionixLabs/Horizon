@@ -6,6 +6,8 @@ import { InvalidReleaseEventError, normalizeReleaseEvent } from "./events/releas
 import { InvalidPipelineEventError, normalizePipelineFailure } from "./events/pipeline.js";
 
 const MAX_BODY_BYTES = 1024 * 1024;
+// Push hooks include changed file paths even though notifications only use commit summaries.
+const MAX_WEBHOOK_BODY_BYTES = 16 * 1024 * 1024;
 
 class RequestBodyTooLargeError extends Error {}
 class InvalidJsonError extends SyntaxError {}
@@ -15,13 +17,13 @@ function json(response: ServerResponse, status: number, value: unknown): void {
   response.end(JSON.stringify(value));
 }
 
-async function readBody(request: IncomingMessage): Promise<Buffer> {
+async function readBody(request: IncomingMessage, limit = MAX_BODY_BYTES): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
     const value = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += value.length;
-    if (size > MAX_BODY_BYTES) throw new RequestBodyTooLargeError("request body exceeds 1 MiB");
+    if (size > limit) throw new RequestBodyTooLargeError(`request body exceeds ${limit / (1024 * 1024)} MiB`);
     chunks.push(value);
   }
   return Buffer.concat(chunks);
@@ -65,7 +67,7 @@ export function createRelayServer(config: Config, application: RelayApplication 
     }
 
     try {
-      const body = await readBody(request);
+      const body = await readBody(request, MAX_WEBHOOK_BODY_BYTES);
       if (request.headers["x-relayhub-event"] === "release") {
         let payload: unknown;
         try { payload = JSON.parse(body.toString("utf8")); }

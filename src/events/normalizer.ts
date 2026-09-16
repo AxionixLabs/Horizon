@@ -17,6 +17,14 @@ function text(value: unknown, fallback = ""): string {
   return typeof value === "string" && value.trim() ? value.trim() : fallback;
 }
 
+function commitSummary(value: unknown): Json {
+  const summary = { ...object(value) };
+  delete summary.added;
+  delete summary.modified;
+  delete summary.removed;
+  return summary;
+}
+
 export function normalizePushEvent(
   payload: unknown,
   source: Extract<EventSource, "github" | "gitlab">,
@@ -34,6 +42,10 @@ export function normalizePushEvent(
     text(at(body, "head_commit", "id"), text(lastCommit?.id, text(lastCommit?.sha))));
   const occurredAt = text(body.event_created_at,
     text(body.timestamp, text(at(body, "head_commit", "timestamp"), new Date().toISOString())));
+  // File lists are irrelevant to notifications and can dominate event storage and queue payloads.
+  const summary = { ...body };
+  if (Array.isArray(body.commits)) summary.commits = body.commits.map(commitSummary);
+  if (body.head_commit) summary.head_commit = commitSummary(body.head_commit);
 
   return {
     id: randomUUID(),
@@ -45,6 +57,6 @@ export function normalizePushEvent(
     actor,
     commit,
     dedupKey: `${source}:push:${repository}:${text(body.after, commit || randomUUID())}`,
-    payload,
+    payload: summary,
   };
 }

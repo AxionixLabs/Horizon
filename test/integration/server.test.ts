@@ -4,6 +4,7 @@ import { request as httpRequest } from "node:http";
 import { describe, it } from "node:test";
 import { createRelayApplication, type RelayApplication } from "../../src/application.js";
 import type { Config } from "../../src/config.js";
+import { exactPath } from "../../src/core/http-routes.js";
 import { createRelayServer } from "../../src/server.js";
 
 const config = { host: "127.0.0.1", port: 8000,
@@ -46,6 +47,66 @@ async function listen(serverConfig: Config = config, application?: RelayApplicat
 }
 
 describe("webhook relay", () => {
+  it("notifies a large GitLab push and its CI release once each without retaining changed paths", async () => {
+    const originalFetch = globalThis.fetch;
+    const messages: Array<{ msgtype: string; markdown?: { text: string } }> = [];
+    globalThis.fetch = async (_input, init) => {
+      messages.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify({ errcode: 0 }), { status: 200 });
+    };
+    const { server, url } = await listen();
+    try {
+      const commit = "a".repeat(40);
+      const push = JSON.stringify({ ref: "refs/heads/master", after: commit,
+        project: { name: "manuals" }, user_name: "王工",
+        commits: [{ id: commit, message: "恢复历史资料", added: Array.from({ length: 23210 },
+          (_, index) => `新版ERPQ7/需求文档/供应商报价附件和历史测试用例-${index}.docx`) }] });
+      assert(Buffer.byteLength(push) > 1024 * 1024);
+      const release = JSON.stringify({ status: "success", repository: "neewer/manuals", branch: "master",
+        version: "release-1234567890abcdef1234", commit, summary: "恢复历史资料", actor: "王工",
+        url: "http://manuals.example/", pipelineUrl: "http://gitlab.example/manuals/-/pipelines/1",
+        documents: 76, occurredAt: "2026-09-16T08:00:00Z" });
+      for (const [body, headers] of [[push, { "x-gitlab-event": "Push Hook" }],
+        [release, { "x-relayhub-event": "release" }]] as const) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          assert.equal((await request(`${url}/webhook`, { method: "POST", body, headers })).status, 200);
+        }
+      }
+      assert.deepEqual(messages.map((message) => message.msgtype), ["markdown", "actionCard"]);
+      assert.match(messages[0]!.markdown!.text, /恢复历史资料/);
+      assert.doesNotMatch(messages[0]!.markdown!.text, /供应商报价附件/);
+      const history = (await request(`${url}/api/v1/events?type=push`)).json<unknown[]>();
+      assert.equal(history.length, 1);
+      assert(Buffer.byteLength(JSON.stringify(history)) < 2048);
+    } finally {
+      globalThis.fetch = originalFetch;
+      server.close();
+      await once(server, "close");
+    }
+  });
+
+  it("rejects oversized webhook and API bodies before publishing events", async () => {
+    const application = createRelayApplication();
+    let events = 0;
+    application.events.subscribe("*", () => { events++; });
+    application.http.register({ id: "body-limit-test", method: "POST", match: exactPath("/body-limit-test"),
+      handle: async () => ({ status: 200, body: {} }) });
+    const { server, url } = await listen(config, application);
+    try {
+      for (const [path, limit] of [["/webhook", 16], ["/body-limit-test", 1]] as const) {
+        const response = await request(`${url}${path}`, { method: "POST",
+          headers: { "x-gitlab-event": "Push Hook" }, body: "x".repeat(limit * 1024 * 1024 + 1) });
+        assert.equal(response.status, 413);
+        assert.match(response.json<{ error: string }>().error, new RegExp(`${limit} MiB`));
+      }
+      assert.equal(events, 0);
+    } finally {
+      server.close();
+      await once(server, "close");
+      await application.dispose();
+    }
+  });
+
   it("NEEWER 原生 Pipeline Hook 自动发送失败卡片并忽略其他状态", async () => {
     const originalFetch = globalThis.fetch;
     let deliveries = 0;

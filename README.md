@@ -280,6 +280,8 @@ npm run verify
 
 发布事件使用独立规则生成 NEEWER 品牌 ActionCard，包含更新摘要、手册数量、北京时间及“打开说明中心”“查看发布记录”两个按钮。Push 继续使用原有模板。通知共用现有 Redis 队列、投递记录和失败重试；同项目同版本在 24 小时内去重。
 
+同一次提交先发送 Push 通知，CI 完成后再发送发布成功或流水线失败通知，两类事件独立去重。GitLab Push Hook 会附带变更文件路径，批量恢复资料时请求体可能很大；`/webhook` 接收上限为 16 MiB，入库和入队前移除提交中的 `added`、`modified`、`removed` 文件列表，钉钉只展示提交摘要。普通管理 API 仍使用 1 MiB 接收上限。
+
 接口成功返回 `success: true`、`type: "release"` 和 `eventId`。Redis 模式的 `202` 表示已入队，最终发送结果由通知任务及 Worker 日志确认；调用方不能把 `ignored: true` 当作发布通知成功。
 
 更新已部署的服务时执行 `deploy.bat --use-server-env`，沿用服务器 `.env`。部署仅重建 API 和 Worker，运行中的 Redis/PostgreSQL 保持运行；启动验收失败时恢复上一应用镜像。

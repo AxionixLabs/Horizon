@@ -1,8 +1,26 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { normalizePushEvent } from "../../src/events/normalizer.js";
+import { formatGitPush } from "../../src/git-push-formatter.js";
 
 describe("push event normalizer", () => {
+  it("keeps notification content while discarding changed file lists without mutating the webhook", () => {
+    const commit = { id: "a".repeat(40), message: "恢复历史资料", author: { name: "王工" },
+      added: ["需求/资料.docx"], modified: ["README.md"], removed: ["old.txt"] };
+    const payload = { ref: "refs/heads/master", repository: { name: "manuals" },
+      head_commit: commit, commits: [commit] };
+    const result = normalizePushEvent(payload, "github");
+    assert.deepEqual(formatGitPush(result.payload), formatGitPush(payload));
+    const summary = result.payload as { head_commit: Record<string, unknown>; commits: Record<string, unknown>[] };
+    for (const item of [summary.head_commit, summary.commits[0]!]) {
+      for (const field of ["added", "modified", "removed"]) assert.equal(Object.hasOwn(item, field), false);
+      assert.equal(item.id, commit.id);
+    }
+    assert.deepEqual(commit.added, ["需求/资料.docx"]);
+    assert.deepEqual(commit.modified, ["README.md"]);
+    assert.deepEqual(commit.removed, ["old.txt"]);
+  });
+
   it("normalizes GitHub metadata and uses the pushed head for idempotency", () => {
     const result = normalizePushEvent({
       ref: "refs/heads/main",
