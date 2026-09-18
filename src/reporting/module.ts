@@ -5,15 +5,19 @@ import { shanghaiDateTime } from "./calendar.js";
 import { CalendarProvider } from "./calendar-provider.js";
 import { formatQaDigest } from "./digest.js";
 import { QaReportService, processQaReport } from "./service.js";
-import { QA_REPORT_SCHEDULE, startQaReportScheduler } from "./scheduler.js";
+import { QA_REPORT_SCHEDULE, startQaReportScheduler, type QaReportScheduler } from "./scheduler.js";
 
 export function createQaReportModule(config: Config, startScheduler = startQaReportScheduler): RelayModule {
   const service = config.qaReport ? new QaReportService(config.qaReport) : undefined;
   const calendar = new CalendarProvider({ file: config.qaReport?.calendarFile, cacheDir: config.qaReport?.calendarCacheDir });
-  let stop: (() => Promise<void>) | undefined;
-  const status = () => ({ configured: Boolean(service), enabled: config.qaReport?.enabled ?? false,
-    running: Boolean(stop), channel: "dingtalk-astra-qa-app", schedule: QA_REPORT_SCHEDULE,
-    products: config.qaReport?.products ?? [], calendar: calendar.status() });
+  let scheduler: QaReportScheduler | undefined;
+  const status = async () => {
+    const scheduling = await scheduler?.status() ?? { state: "disabled" };
+    return { configured: Boolean(service), enabled: config.qaReport?.enabled ?? false,
+      running: scheduling.state === "running", scheduler: scheduling,
+      channel: "dingtalk-astra-qa-app", schedule: QA_REPORT_SCHEDULE,
+      products: config.qaReport?.products ?? [], calendar: calendar.status() };
+  };
   const preview = async () => {
     if (!service) throw new Error("Configure ZenTao credentials and ZENTAO_PRODUCTS to preview QA reports");
     const digest = await service.collect();
@@ -21,13 +25,13 @@ export function createQaReportModule(config: Config, startScheduler = startQaRep
   };
   return {
     name: "qa-reports",
-    async initialize({ events }) {
+    initialize({ events }) {
       if (!service || !config.qaReport?.enabled) return;
-      try { await calendar.forYear(Number(shanghaiDateTime(new Date()).slice(0, 4))); }
-      catch (error) {
+      // Neither an external calendar fetch nor Redis readiness is an HTTP startup dependency.
+      void calendar.forYear(Number(shanghaiDateTime(new Date()).slice(0, 4))).catch((error: unknown) => {
         console.error(JSON.stringify({ event: "qa-report.calendar.unavailable", error: error instanceof Error ? error.message : "Calendar unavailable" }));
-      }
-      stop = await startScheduler(config.notificationQueue,
+      });
+      scheduler = startScheduler(config.notificationQueue,
         (job) => processQaReport(job, service, calendar, (event) => events.publish(event)));
     },
     register({ http, capabilities }) {
@@ -37,7 +41,7 @@ export function createQaReportModule(config: Config, startScheduler = startQaRep
         capabilities.register({ name: "reports.qa.preview", description: "Query ZenTao and preview the App QA digest without sending it.",
           access: "read", inputSchema: { type: "object", additionalProperties: false }, execute: preview }),
         http.register({ id: "reports.qa.status", method: "GET", match: exactPath("/api/v1/reports/qa/status"),
-          handle: () => ({ status: 200, body: status() }) }),
+          handle: async () => ({ status: 200, body: await status() }) }),
         http.register({ id: "reports.qa.preview", method: "GET", match: exactPath("/api/v1/reports/qa/preview"),
           async handle() {
             try { return { status: 200, body: await preview() }; }
@@ -45,7 +49,10 @@ export function createQaReportModule(config: Config, startScheduler = startQaRep
               body: { error: error instanceof Error ? error.message : "QA report preview failed" } }; }
           } }),
       ];
-      return async () => { await stop?.(); for (const unregister of cleanup) unregister(); };
+      return async () => {
+        try { await scheduler?.close(); }
+        finally { await calendar.close(); for (const unregister of cleanup) unregister(); }
+      };
     },
   };
 }

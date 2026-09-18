@@ -96,15 +96,16 @@ describe("QA report integration", () => {
       ? { status: "success", products: [{ id: 1, name: "Studio" }, { id: 2, name: "NCC" }, { id: 3, name: "Neewer Home" }] }
       : { status: "success", bugs: [] }));
     let stopped = false;
+    let collected: Promise<string>;
     const received: DomainEvent[] = [];
     const app = createRelayApplication([createQaReportModule({ ...config, qaReport: { ...config.qaReport!, enabled: true } },
-      async (_queueConfig, run) => {
-        const result = await run({ scheduledAt: current.getTime(), attemptsMade: 0, maxAttempts: 3, save: async () => {} });
-        assert.equal(result, "queued");
-        return async () => { stopped = true; };
+      (_queueConfig, run) => {
+        collected = run({ scheduledAt: current.getTime(), attemptsMade: 0, maxAttempts: 3, save: async () => {} });
+        return { status: async () => ({ state: "running" }), close: async () => { stopped = true; } };
       })]);
     app.events.subscribe("qa_digest", (event) => { received.push(event); });
     await app.initialize();
+    assert.equal(await collected!, "queued");
     assert.equal(received.length, 1);
     assert.equal((await app.capabilities.invoke("reports.qa.status", {}) as any).running, true);
     await app.dispose();

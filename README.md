@@ -241,6 +241,8 @@ QA_REPORT_ENABLED=false
 
 自动发送需要 Redis。生产 Compose 已提供 Redis 和通知 Worker；启用时将部署环境的 `QA_REPORT_ENABLED` 设为 `true`，部署或重启 API 与 Worker。API 进程维护独立的 BullMQ 日报采集队列，采集结果发布 `qa_digest` 事件，再由现有通知队列投递到 `dingtalk-astra-qa-app` 渠道；Git/CI 通知继续使用 `dingtalk` 渠道。未启用时仍可预览。运行 `deploy.bat --use-server-env` 会保留服务器配置，需事先在服务器 `.env` 配齐新增变量。
 
+日报的 Redis 连接、调度注册和日历预热在后台启动，不阻塞 HTTP 监听；Redis 故障期间健康检查、测试管理等独立接口仍可使用，依赖 Redis 的通知投递仍会报告失败。连接由 BullMQ 自动恢复，注册失败以 1–30 秒指数退避重试。`reports.qa.status` 的 `scheduler.state` 区分 `disabled`、`starting`、`retrying`、`running`、`degraded`、`stopping` 和 `stopped`；`running` 会核对队列是否暂停、Worker 是否存在，查询等待上限为 3 秒。停机取消尚未完成的连接和重试，已开始的采集先处理完，再关闭下游通知和存储模块。
+
 采集失败最多尝试 3 次；最终失败发送简短的失败提示，不把缺失数据显示为零。生成的消息复用现有钉钉投递重试和任务记录，相同产品范围、日期在 24 小时内去重。API 重启时可在当天 17:30–19:30 补采，过期采集及通知都会跳过，避免隔日或假期补发旧日报。钉钉接口超时但实际已接收的情况仍可能导致重试重复，不能保证外部投递严格恰好一次。
 
 工作日日历在启动及每天调度时自动同步当年和次年安排，数据来自[holiday-cn](https://github.com/NateScarlet/holiday-cn)，该项目每日抓取国务院公告并提供带官方文件来源的年度 JSON。新年份公布并进入数据源后自动接入，无需修改代码或重新部署。次年公告可能调整本年 12 月，判断时合并两年的安排。普通周末及放假区间跳过，周末补班照常发送。

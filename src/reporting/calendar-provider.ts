@@ -41,6 +41,7 @@ export class CalendarProvider {
   private readonly pending = new Map<number, Promise<WorkCalendar>>();
   private readonly errors = new Map<number, string>();
   private readonly attempted = new Map<number, number>();
+  private readonly lifetime = new AbortController();
   private custom?: WorkCalendar;
 
   constructor(private readonly options: { file?: string; cacheDir?: string } = {},
@@ -82,7 +83,9 @@ export class CalendarProvider {
     if (this.clock() - (this.attempted.get(year) ?? -Infinity) < 60_000) return cached?.document;
     this.attempted.set(year, this.clock());
     try {
-      const response = await this.request(`${SOURCE}${year}.json`, { signal: AbortSignal.timeout(10_000), redirect: "error" });
+      const response = await this.request(`${SOURCE}${year}.json`, {
+        signal: AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(10_000)]), redirect: "error",
+      });
       if (!response.ok) throw new Error(`Calendar source HTTP ${response.status}`);
       const document = parseHolidayDocument(await response.json(), year);
       const value = { fetchedAt: this.clock(), document };
@@ -97,12 +100,18 @@ export class CalendarProvider {
   }
 
   async forYear(year: number): Promise<WorkCalendar> {
+    this.lifetime.signal.throwIfAborted();
     if (!Number.isInteger(year) || year < 2026 || year > 2100) throw new Error("Invalid calendar year");
     const pending = this.pending.get(year);
     if (pending) return pending;
     const operation = this.resolve(year).finally(() => this.pending.delete(year));
     this.pending.set(year, operation);
     return operation;
+  }
+
+  async close(): Promise<void> {
+    this.lifetime.abort();
+    await Promise.allSettled(this.pending.values());
   }
 
   private async resolve(year: number): Promise<WorkCalendar> {
