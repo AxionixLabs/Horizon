@@ -1,6 +1,6 @@
-export type EventType = "push" | "pull_request" | "pipeline" | "test_run" | "release";
+export type EventType = "push" | "pull_request" | "pipeline" | "test_run" | "release" | "qa_digest";
 
-export type EventSource = "github" | "gitlab" | "jenkins" | "api";
+export type EventSource = "github" | "gitlab" | "jenkins" | "api" | "zentao";
 
 export interface DomainEvent<TPayload = unknown> {
   id: string;

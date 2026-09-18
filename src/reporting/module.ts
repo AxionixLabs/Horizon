@@ -1,0 +1,51 @@
+import type { Config } from "../config.js";
+import type { RelayModule } from "../core/module.js";
+import { exactPath } from "../core/http-routes.js";
+import { shanghaiDateTime } from "./calendar.js";
+import { CalendarProvider } from "./calendar-provider.js";
+import { formatQaDigest } from "./digest.js";
+import { QaReportService, processQaReport } from "./service.js";
+import { QA_REPORT_SCHEDULE, startQaReportScheduler } from "./scheduler.js";
+
+export function createQaReportModule(config: Config, startScheduler = startQaReportScheduler): RelayModule {
+  const service = config.qaReport ? new QaReportService(config.qaReport) : undefined;
+  const calendar = new CalendarProvider({ file: config.qaReport?.calendarFile, cacheDir: config.qaReport?.calendarCacheDir });
+  let stop: (() => Promise<void>) | undefined;
+  const status = () => ({ configured: Boolean(service), enabled: config.qaReport?.enabled ?? false,
+    running: Boolean(stop), channel: "dingtalk-astra-qa-app", schedule: QA_REPORT_SCHEDULE,
+    products: config.qaReport?.products ?? [], calendar: calendar.status() });
+  const preview = async () => {
+    if (!service) throw new Error("Configure ZenTao credentials and ZENTAO_PRODUCTS to preview QA reports");
+    const digest = await service.collect();
+    return { digest, message: formatQaDigest(digest), sendsMessage: false };
+  };
+  return {
+    name: "qa-reports",
+    async initialize({ events }) {
+      if (!service || !config.qaReport?.enabled) return;
+      try { await calendar.forYear(Number(shanghaiDateTime(new Date()).slice(0, 4))); }
+      catch (error) {
+        console.error(JSON.stringify({ event: "qa-report.calendar.unavailable", error: error instanceof Error ? error.message : "Calendar unavailable" }));
+      }
+      stop = await startScheduler(config.notificationQueue,
+        (job) => processQaReport(job, service, calendar, (event) => events.publish(event)));
+    },
+    register({ http, capabilities }) {
+      const cleanup = [
+        capabilities.register({ name: "reports.qa.status", description: "Read the App QA report schedule and configured scope.",
+          access: "read", inputSchema: { type: "object", additionalProperties: false }, execute: status }),
+        capabilities.register({ name: "reports.qa.preview", description: "Query ZenTao and preview the App QA digest without sending it.",
+          access: "read", inputSchema: { type: "object", additionalProperties: false }, execute: preview }),
+        http.register({ id: "reports.qa.status", method: "GET", match: exactPath("/api/v1/reports/qa/status"),
+          handle: () => ({ status: 200, body: status() }) }),
+        http.register({ id: "reports.qa.preview", method: "GET", match: exactPath("/api/v1/reports/qa/preview"),
+          async handle() {
+            try { return { status: 200, body: await preview() }; }
+            catch (error) { return { status: service ? 502 : 503,
+              body: { error: error instanceof Error ? error.message : "QA report preview failed" } }; }
+          } }),
+      ];
+      return async () => { await stop?.(); for (const unregister of cleanup) unregister(); };
+    },
+  };
+}

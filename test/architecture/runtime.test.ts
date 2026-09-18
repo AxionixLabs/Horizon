@@ -64,7 +64,7 @@ describe("Relay runtime", () => {
   it("registers the default domain modules and their capabilities", async () => {
     const application = createDefaultRelayApplication(config);
 
-    assert.deepEqual(application.listModules(), ["event-history", "notifications", "test-management"]);
+    assert.deepEqual(application.listModules(), ["event-history", "notifications", "test-management", "qa-reports"]);
     const capabilities = application.capabilities.list().map((capability) => capability.name);
     assert(capabilities.includes("notifications.preview-push"));
     assert(capabilities.includes("notifications.queue.status"));
@@ -113,5 +113,14 @@ describe("Relay runtime", () => {
     await assert.rejects(runtime.dispose(), AggregateError);
     assert.deepEqual(cleaned, ["first"]);
     assert.deepEqual(runtime.listModules(), []);
+  });
+
+  it("drains producer modules before closing their downstream dependencies", async () => {
+    const order: string[] = [];
+    const runtime = new RelayRuntime()
+      .register({ name: "notifications", register: () => () => { order.push("notifications"); } })
+      .register({ name: "reports", register: () => async () => { await Promise.resolve(); order.push("reports"); } });
+    await runtime.dispose();
+    assert.deepEqual(order, ["reports", "notifications"]);
   });
 });

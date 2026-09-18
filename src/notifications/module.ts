@@ -41,6 +41,7 @@ export function createNotificationModule(
       const unsubscribe = events.subscribe("push", (event) => notificationService.handle(event).then(() => undefined));
       const unsubscribeRelease = events.subscribe("release", (event) => notificationService.handle(event).then(() => undefined));
       const unsubscribePipeline = events.subscribe("pipeline", (event) => notificationService.handle(event).then(() => undefined));
+      const unsubscribeQa = events.subscribe("qa_digest", (event) => notificationService.handle(event).then(() => undefined));
       const unregisterPreview = capabilities.register({
         name: "notifications.preview-push",
         description: "Render a push event as a notification without sending it.",
@@ -58,7 +59,7 @@ export function createNotificationModule(
         description: "List notification channels configured in this RelayHub instance.",
         access: "read",
         inputSchema: { type: "object", additionalProperties: false },
-        execute: () => [{ name: "dingtalk" }],
+        execute: () => [{ name: "dingtalk" }, ...(config.dingTalkApp ? [{ name: "dingtalk-astra-qa-app" }] : [])],
       });
       const unregisterQueueStatus = capabilities.register({
         name: "notifications.queue.status",
@@ -207,6 +208,7 @@ export function createNotificationModule(
         unsubscribe();
         unsubscribeRelease();
         unsubscribePipeline();
+        unsubscribeQa();
         unregisterPreview();
         unregisterChannels();
         unregisterQueueStatus();

@@ -10,10 +10,13 @@ import type { NotificationRule } from "./types.js";
 import type { ReleasePayload } from "../events/release.js";
 import { formatRelease, formatPipelineFailure } from "../release-formatter.js";
 import type { PipelineFailurePayload } from "../events/pipeline.js";
+import { formatQaDigest, type QaDigest } from "../reporting/digest.js";
 
 export function createDefaultNotificationCenter(config: Config): NotificationCenter {
   return new NotificationCenter([
     new DingTalkChannel(config.dingTalkAccessToken, config.dingTalkSecret, config.timeoutMs),
+    ...(config.dingTalkApp ? [new DingTalkChannel(config.dingTalkApp.accessToken, config.dingTalkApp.secret,
+      config.timeoutMs, "dingtalk-astra-qa-app")] : []),
   ]);
 }
 
@@ -43,5 +46,10 @@ export function createDefaultNotificationService(
     eventTypes: ["pipeline"], sources: ["gitlab"], channels: ["dingtalk"], dedupWindowMs: 5 * 60 * 1000,
     render: (event) => formatPipelineFailure(event.payload as PipelineFailurePayload),
   };
-  return new NotificationService(new NotificationRuleEngine([pushRule, releaseRule, failureRule]), queue, repository);
+  const qaRule: NotificationRule = {
+    id: "qa-digest-to-astra-qa-app", name: "App QA 工作日日报", eventTypes: ["qa_digest"], sources: ["zentao"],
+    channels: ["dingtalk-astra-qa-app"], dedupWindowMs: 24 * 60 * 60 * 1000,
+    render: (event) => formatQaDigest(event.payload as QaDigest),
+  };
+  return new NotificationService(new NotificationRuleEngine([pushRule, releaseRule, failureRule, qaRule]), queue, repository);
 }

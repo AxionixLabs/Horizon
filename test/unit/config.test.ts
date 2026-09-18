@@ -5,8 +5,18 @@ import { loadConfig } from "../../src/config.js";
 const ENVIRONMENT_KEYS = [
   "APP_HOST",
   "APP_PORT",
-  "DINGTALK_ACCESS_TOKEN",
-  "DINGTALK_SECRET",
+  "ASTRA_QA_ACCESS_TOKEN",
+  "ASTRA_QA_SECRET",
+  "ASTRA_QA_APP_ACCESS_TOKEN",
+  "ASTRA_QA_APP_SECRET",
+  "QA_REPORT_ENABLED",
+  "ZENTAO_TOKEN",
+  "ZENTAO_ACCOUNT",
+  "ZENTAO_PASSWORD",
+  "ZENTAO_PRODUCTS",
+  "ZENTAO_BASE_URL",
+  "QA_REPORT_CALENDAR_FILE",
+  "QA_REPORT_CALENDAR_CACHE_DIR",
   "DELIVERY_TIMEOUT_MS",
   "NOTIFICATION_QUEUE_DRIVER",
   "NOTIFICATION_QUEUE_NAME",
@@ -34,8 +44,41 @@ function withEnvironment(values: Partial<Record<(typeof ENVIRONMENT_KEYS)[number
 }
 
 describe("configuration", () => {
+  it("supports read-only report previews and validates the enabled schedule dependencies", () => {
+    const credentials = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret" };
+    const reports = { ...credentials, ZENTAO_TOKEN: "zentao-token", ZENTAO_PRODUCTS: "Studio, NCC, Neewer Home, Studio" };
+    withEnvironment(reports, () => {
+      assert.deepEqual(loadConfig().qaReport, { enabled: false, token: "zentao-token",
+        baseUrl: "http://192.168.2.246/zentao/", products: ["Studio", "NCC", "Neewer Home"], calendarFile: undefined, calendarCacheDir: undefined });
+    });
+    withEnvironment({ ...credentials, ZENTAO_PRODUCTS: "Studio" }, () => assert.equal(loadConfig().qaReport, undefined));
+    withEnvironment({ ...credentials, ZENTAO_ACCOUNT: "test", ZENTAO_PASSWORD: "test-password", ZENTAO_PRODUCTS: "Studio" }, () => {
+      assert.equal(loadConfig().qaReport?.account, "test");
+      assert.equal(loadConfig().qaReport?.token, "");
+    });
+    withEnvironment({ ...reports, QA_REPORT_ENABLED: "true" }, () => assert.throws(loadConfig, /require ASTRA_QA_APP/));
+    withEnvironment({ ...reports, QA_REPORT_ENABLED: "true", NOTIFICATION_QUEUE_DRIVER: "redis",
+      ASTRA_QA_APP_ACCESS_TOKEN: "app-token", ASTRA_QA_APP_SECRET: "app-secret", ZENTAO_BASE_URL: "https://zentao.example/zentao",
+      QA_REPORT_CALENDAR_FILE: "calendar.json" }, () => {
+      const config = loadConfig();
+      assert.equal(config.qaReport?.enabled, true);
+      assert.equal(config.qaReport?.baseUrl, "https://zentao.example/zentao/");
+      assert.equal(config.qaReport?.calendarFile, "calendar.json");
+      assert.equal(config.dingTalkApp?.accessToken, "app-token");
+    });
+    for (const [values, expected] of [
+      [{ ASTRA_QA_APP_ACCESS_TOKEN: "app-token" }, /configured together/],
+      [{ ZENTAO_ACCOUNT: "account-only" }, /configured together/],
+      [{ QA_REPORT_ENABLED: "yes" }, /true or false/],
+      [{ QA_REPORT_ENABLED: "true" }, /ZENTAO_TOKEN/],
+      [{ QA_REPORT_ENABLED: "true", ZENTAO_TOKEN: "token" }, /ZENTAO_PRODUCTS/],
+      [{ ...reports, ZENTAO_BASE_URL: "file:///zentao" }, /HTTP/],
+      [{ ...reports, ZENTAO_BASE_URL: "http://user:pass@zentao/" }, /credentials/],
+      [{ ...reports, ZENTAO_PRODUCTS: Array.from({ length: 11 }, (_, i) => String(i)).join(",") }, /1 to 10/],
+    ] as const) withEnvironment({ ...credentials, ...values }, () => assert.throws(loadConfig, expected));
+  });
   it("loads required secrets with operational defaults", () => {
-    withEnvironment({ DINGTALK_ACCESS_TOKEN: "token", DINGTALK_SECRET: "secret" }, () => {
+    withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret" }, () => {
       assert.deepEqual(loadConfig(), {
         host: "0.0.0.0",
         port: 8000,
@@ -59,7 +102,7 @@ describe("configuration", () => {
   });
 
   it("loads PostgreSQL storage settings", () => {
-    withEnvironment({ DINGTALK_ACCESS_TOKEN: "token", DINGTALK_SECRET: "secret", STORAGE_DRIVER: "postgres",
+    withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", STORAGE_DRIVER: "postgres",
       DATABASE_URL: "postgresql://relayhub:secret@postgres:5432/relayhub" }, () => {
       assert.deepEqual(loadConfig().storage, {
         driver: "postgres",
@@ -70,8 +113,8 @@ describe("configuration", () => {
 
   it("loads Redis queue and worker settings", () => {
     withEnvironment({
-      DINGTALK_ACCESS_TOKEN: "token",
-      DINGTALK_SECRET: "secret",
+      ASTRA_QA_ACCESS_TOKEN: "token",
+      ASTRA_QA_SECRET: "secret",
       NOTIFICATION_QUEUE_DRIVER: "redis",
       NOTIFICATION_QUEUE_NAME: "notifications-prod",
       NOTIFICATION_QUEUE_ATTEMPTS: "7",
@@ -91,22 +134,22 @@ describe("configuration", () => {
   });
 
   it("rejects missing secrets and invalid numeric settings", () => {
-    withEnvironment({}, () => assert.throws(loadConfig, /DINGTALK_ACCESS_TOKEN is required/));
-    withEnvironment({ DINGTALK_ACCESS_TOKEN: "token", DINGTALK_SECRET: "secret", APP_PORT: "70000" },
+    withEnvironment({}, () => assert.throws(loadConfig, /ASTRA_QA_ACCESS_TOKEN is required/));
+    withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", APP_PORT: "70000" },
       () => assert.throws(loadConfig, /APP_PORT/));
-    withEnvironment({ DINGTALK_ACCESS_TOKEN: "token", DINGTALK_SECRET: "secret", DELIVERY_TIMEOUT_MS: "0" },
+    withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", DELIVERY_TIMEOUT_MS: "0" },
       () => assert.throws(loadConfig, /DELIVERY_TIMEOUT_MS/));
-    withEnvironment({ DINGTALK_ACCESS_TOKEN: "token", DINGTALK_SECRET: "secret",
+    withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret",
       NOTIFICATION_QUEUE_DRIVER: "kafka" }, () => assert.throws(loadConfig, /NOTIFICATION_QUEUE_DRIVER/));
-    withEnvironment({ DINGTALK_ACCESS_TOKEN: "token", DINGTALK_SECRET: "secret", REDIS_URL: "http://redis" },
+    withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", REDIS_URL: "http://redis" },
       () => assert.throws(loadConfig, /REDIS_URL/));
-    withEnvironment({ DINGTALK_ACCESS_TOKEN: "token", DINGTALK_SECRET: "secret",
+    withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret",
       NOTIFICATION_WORKER_CONCURRENCY: "0" }, () => assert.throws(loadConfig, /NOTIFICATION_WORKER_CONCURRENCY/));
-    withEnvironment({ DINGTALK_ACCESS_TOKEN: "token", DINGTALK_SECRET: "secret",
+    withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret",
       NOTIFICATION_QUEUE_ATTEMPTS: "2x" }, () => assert.throws(loadConfig, /NOTIFICATION_QUEUE_ATTEMPTS/));
-    withEnvironment({ DINGTALK_ACCESS_TOKEN: "token", DINGTALK_SECRET: "secret", STORAGE_DRIVER: "sqlite" },
+    withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", STORAGE_DRIVER: "sqlite" },
       () => assert.throws(loadConfig, /STORAGE_DRIVER/));
-    withEnvironment({ DINGTALK_ACCESS_TOKEN: "token", DINGTALK_SECRET: "secret", DATABASE_URL: "redis://db" },
+    withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", DATABASE_URL: "redis://db" },
       () => assert.throws(loadConfig, /DATABASE_URL/));
   });
 });

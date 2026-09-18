@@ -1,0 +1,141 @@
+import type { QaReportConfig } from "./config.js";
+
+type Json = Record<string, unknown>;
+export interface ZentaoProduct { id: number; name: string }
+export interface ZentaoBug {
+  id: number;
+  product: number;
+  title: string;
+  priority: number;
+  status: "active" | "resolved" | "closed";
+  resolution: string;
+  owner: string;
+  openedAt: number;
+  resolvedAt?: number;
+  closedAt?: number;
+}
+
+function object(value: unknown): Json {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid ZenTao response object");
+  return value as Json;
+}
+
+function id(value: unknown): number {
+  const number = Number(value);
+  if (!Number.isSafeInteger(number) || number < 1) throw new Error("Invalid ZenTao ID");
+  return number;
+}
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+export function zentaoTime(value: unknown): number | undefined {
+  const raw = text(value);
+  if (!raw || raw.startsWith("0000-00-00")) return undefined;
+  const local = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(raw);
+  if (!local && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(raw)) {
+    throw new Error("Invalid ZenTao timestamp");
+  }
+  const timestamp = Date.parse(local ? raw.replace(" ", "T") + "+08:00" : raw);
+  const calendarDate = Date.parse(raw.slice(0, 10));
+  if (!Number.isFinite(timestamp) || !Number.isFinite(calendarDate)
+    || new Date(calendarDate).toISOString().slice(0, 10) !== raw.slice(0, 10)) throw new Error("Invalid ZenTao timestamp");
+  return timestamp;
+}
+
+function bug(value: unknown, productId: number): ZentaoBug {
+  const item = object(value);
+  const product = id(item.product);
+  const title = text(item.title);
+  const openedAt = zentaoTime(item.openedDate);
+  if (product !== productId || !title || openedAt === undefined
+    || !["active", "resolved", "closed"].includes(String(item.status))) {
+    throw new Error("Incomplete or out-of-scope ZenTao bug");
+  }
+  const assigned = item.assignedTo && typeof item.assignedTo === "object" ? object(item.assignedTo) : undefined;
+  const owner = assigned ? text(assigned.realname) || text(assigned.account) || text(assigned.name) : text(item.assignedTo);
+  const priority = Number(item.pri);
+  return { id: id(item.id), product, title, openedAt,
+    priority: Number.isInteger(priority) && priority >= 1 && priority <= 4 ? priority : 0,
+    status: item.status as ZentaoBug["status"], resolution: text(item.resolution), owner,
+    resolvedAt: zentaoTime(item.resolvedDate), closedAt: zentaoTime(item.closedDate) };
+}
+
+/** Ports Craft's paginated API queries; keeps status and dates needed by the digest. */
+export class ZentaoClient {
+  private token: string;
+
+  constructor(private readonly config: Pick<QaReportConfig, "baseUrl" | "token" | "account" | "password">,
+    private readonly request: typeof fetch = fetch) { this.token = config.token; }
+
+  async authenticate(): Promise<void> {
+    if (!this.config.account || !this.config.password) return;
+    // API v2 login returns a session token. Renew for every collection, including retries.
+    let response: Response;
+    try {
+      response = await this.request(new URL("api.php/v2/users/login", this.config.baseUrl), {
+        method: "POST", headers: { "content-type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ account: this.config.account, password: this.config.password }),
+        signal: AbortSignal.timeout(20_000), redirect: "error",
+      });
+    } catch { throw new Error("ZenTao login failed or timed out"); }
+    if (!response.ok) throw new Error(`ZenTao login HTTP ${response.status}`);
+    let result: Json;
+    try { result = object(await response.json()); }
+    catch { throw new Error("Invalid ZenTao login response"); }
+    if (result.status !== "success" || !text(result.token)) throw new Error("ZenTao login rejected");
+    this.token = text(result.token);
+  }
+
+  private async pages(path: string, key: string): Promise<Json[]> {
+    const items = new Map<number, Json>();
+    const pageSize = 1000;
+    for (let page = 1; page <= 100; page++) {
+      const url = new URL(`api.php/v2/${path}`, this.config.baseUrl);
+      url.search = new URLSearchParams({ browseType: "all", orderBy: "id_asc", recPerPage: String(pageSize), pageID: String(page) }).toString();
+      let response: Response;
+      try {
+        response = await this.request(url, { headers: { token: this.token, Accept: "application/json" },
+          signal: AbortSignal.timeout(20_000), redirect: "error" });
+      } catch { throw new Error("ZenTao request failed or timed out"); }
+      if (!response.ok) throw new Error(`ZenTao HTTP ${response.status}`);
+      let data: Json;
+      try { data = object(await response.json()); }
+      catch { throw new Error("Invalid ZenTao JSON response"); }
+      if (data.status !== "success" || !Array.isArray(data[key])) throw new Error(`ZenTao ${key} query failed`);
+      const pageItems = data[key] as unknown[];
+      let added = 0;
+      for (const raw of pageItems) {
+        const item = object(raw);
+        const itemId = id(item.id);
+        if (!items.has(itemId)) added++;
+        items.set(itemId, item);
+      }
+      const pager = data.pager === undefined ? undefined : object(data.pager);
+      const total = pager?.pageTotal === undefined ? 0 : Number(pager.pageTotal);
+      if (!Number.isInteger(total) || total < 0 || total > 100) throw new Error("Invalid or excessive ZenTao page count");
+      if ((total > 0 && page >= total) || (!total && pageItems.length < pageSize)) {
+        return [...items.values()].filter((item) => item.deleted !== true && String(item.deleted) !== "1");
+      }
+      if (!added) throw new Error("ZenTao pagination made no progress");
+    }
+    throw new Error("ZenTao pagination limit exceeded");
+  }
+
+  async products(selectors: string[]): Promise<ZentaoProduct[]> {
+    const products = (await this.pages("products", "products")).map((item) => ({ id: id(item.id), name: text(item.name) }));
+    const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, "");
+    const selected = selectors.map((selector) => {
+      const matches = products.filter((product) => /^\d+$/.test(selector)
+        ? product.id === Number(selector) : normalize(product.name) === normalize(selector));
+      if (matches.length !== 1 || !matches[0]!.name) throw new Error(`Cannot uniquely resolve ZenTao product: ${selector}`);
+      return matches[0]!;
+    });
+    return [...new Map(selected.map((product) => [product.id, product])).values()];
+  }
+
+  async bugs(productId: number): Promise<ZentaoBug[]> {
+    return (await this.pages(`products/${productId}/bugs`, "bugs")).map((item) => bug(item, productId));
+  }
+}

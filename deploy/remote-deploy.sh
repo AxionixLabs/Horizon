@@ -22,7 +22,7 @@ else
   echo "[INFO] Using existing $DEPLOY_DIR/.env"
 fi
 
-for key in DINGTALK_ACCESS_TOKEN DINGTALK_SECRET; do
+for key in ASTRA_QA_ACCESS_TOKEN ASTRA_QA_SECRET; do
   if ! grep -q "^${key}=..*" .env; then
     echo "[ERROR] $key is missing or empty in $DEPLOY_DIR/.env" >&2
     exit 1

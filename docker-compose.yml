@@ -40,10 +40,13 @@ services:
     environment:
       APP_HOST: 0.0.0.0
       APP_PORT: 8000
+      QA_REPORT_CALENDAR_CACHE_DIR: /app/data/calendars
       NOTIFICATION_QUEUE_DRIVER: redis
       REDIS_URL: redis://redis:6379
       STORAGE_DRIVER: postgres
       DATABASE_URL: postgres://relayhub:${POSTGRES_PASSWORD:-relayhub}@postgres:5432/relayhub
+    volumes:
+      - calendar_data:/app/data/calendars
     depends_on:
       postgres:
         condition: service_healthy
@@ -68,3 +71,4 @@ services:
 
 volumes:
   postgres_data:
+  calendar_data:

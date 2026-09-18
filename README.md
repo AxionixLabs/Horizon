@@ -206,7 +206,7 @@ npm run dev
 
 开发和生产 npm 启动命令会自动加载根目录 `.env`，已有系统环境变量优先。默认监听 `127.0.0.1:8000`，使用内存仓储和内联队列，无需 Redis、PostgreSQL 或独立 Worker；内存数据在进程退出后清空。
 
-`.env.example` 中的钉钉凭据是占位值，仅用于本地启动和 API 开发。发送实际通知前，在 `.env` 中填写真实的 `DINGTALK_ACCESS_TOKEN` 和 `DINGTALK_SECRET`。`.env` 已被 Git 忽略。
+`.env.example` 中的钉钉凭据是占位值，仅用于本地启动和 API 开发。发送实际通知前，在 `.env` 中填写真实的 `ASTRA_QA_ACCESS_TOKEN` 和 `ASTRA_QA_SECRET`。`.env` 已被 Git 忽略。
 
 服务启动后，可在另一终端验证：
 
@@ -218,6 +218,38 @@ Invoke-RestMethod http://127.0.0.1:8000/api/v1/notifications/queue
 需要 Redis 队列时，将 `NOTIFICATION_QUEUE_DRIVER` 改为 `redis`，配置 `REDIS_URL`，并额外运行 `npm run dev:worker`。需要持久化存储时，将 `STORAGE_DRIVER` 改为 `postgres` 并配置 `DATABASE_URL`。这两种模式需先准备对应服务。
 
 ## 运行与部署
+
+App QA 工作日日报通过禅道 API v2 查询 NEEWER Studio（19）、NEEWER Control Center（21）和 NEEWER Home（18），每个工作日北京时间 17:30 合并发送至 Astra QA App 群，并 @所有人。日报展示各产品的待修复、待回归、当日新增/解决/关闭数量，全群合计最多 3 条重点问题。产品名与 Bug 编号可点击进入禅道。模板使用 Markdown 和少量 emoji。
+
+本地 `.env` 配置项如下，真实凭据只放在被 Git 忽略的 `.env` 中：
+
+```dotenv
+ASTRA_QA_APP_ACCESS_TOKEN=实际机器人token
+ASTRA_QA_APP_SECRET=实际机器人secret
+ZENTAO_BASE_URL=http://192.168.2.246/zentao/
+ZENTAO_ACCOUNT=实际禅道账号
+ZENTAO_PASSWORD=实际禅道密码
+ZENTAO_PRODUCTS=19,21,18
+QA_REPORT_ENABLED=false
+```
+
+配置账号密码时，每次采集都会通过 `POST /api.php/v2/users/login` 获取新 Token，避免定时任务依赖已过期的会话。也可仅设置 `ZENTAO_TOKEN`。产品支持逗号分隔的 ID 或完整名称，名称必须唯一匹配；上面的 ID 是已核对的本实例范围，不包含 Home AI、Studio AI 或 Studio Tablet。
+
+`GET /api/v1/reports/qa/preview` 返回实时统计和将发送的 Markdown，预览不会发消息。`GET /api/v1/reports/qa/status` 返回配置范围、日历年份与调度状态。对应能力为 `reports.qa.preview` 和 `reports.qa.status`。
+
+待修复指 `active`；待回归指 `resolved` 且解决方案为 `fixed`。今日变化以北京时间当天 00:00 至采集时间为区间，依据记录上的创建、最近解决和关闭时间统计，不代表完整状态流转次数，三项不能相加作为处理总数。17:30 后的变化会反映在下次当前状态中，但不计入下个自然日的“今日变化”。重点问题从当前待修复中选择，优先 P1、未指派、创建满 7 天仍未解决的问题；年龄表示创建至今的天数。所有页面拉取完成后再统计和截取重点。
+
+自动发送需要 Redis。生产 Compose 已提供 Redis 和通知 Worker；启用时将部署环境的 `QA_REPORT_ENABLED` 设为 `true`，部署或重启 API 与 Worker。API 进程维护独立的 BullMQ 日报采集队列，采集结果发布 `qa_digest` 事件，再由现有通知队列投递到 `dingtalk-astra-qa-app` 渠道；Git/CI 通知继续使用 `dingtalk` 渠道。未启用时仍可预览。运行 `deploy.bat --use-server-env` 会保留服务器配置，需事先在服务器 `.env` 配齐新增变量。
+
+采集失败最多尝试 3 次；最终失败发送简短的失败提示，不把缺失数据显示为零。生成的消息复用现有钉钉投递重试和任务记录，相同产品范围、日期在 24 小时内去重。API 重启时可在当天 17:30–19:30 补采，过期采集及通知都会跳过，避免隔日或假期补发旧日报。钉钉接口超时但实际已接收的情况仍可能导致重试重复，不能保证外部投递严格恰好一次。
+
+工作日日历在启动及每天调度时自动同步当年和次年安排，数据来自[holiday-cn](https://github.com/NateScarlet/holiday-cn)，该项目每日抓取国务院公告并提供带官方文件来源的年度 JSON。新年份公布并进入数据源后自动接入，无需修改代码或重新部署。次年公告可能调整本年 12 月，判断时合并两年的安排。普通周末及放假区间跳过，周末补班照常发送。
+
+日历校验年度、政府文件来源、七个节日是否完整、日期与调休冲突；未公布的空文件不算有效日历。有效数据按年缓存在本地，最长 24 小时检查更新，数据源故障时继续使用已验证缓存。生产 Compose 使用 `calendar_data` 持久卷保存缓存；本地默认 `.artifacts/calendars`，可通过 `QA_REPORT_CALENDAR_CACHE_DIR` 设置目录。代码内保留已核对的 2026 年安排作为首次离线启动的备用数据。若某年的安排尚未公布且没有有效缓存，该年的发送暂停并输出错误，调度器保持运行并在后续任务中重新获取，不会猜测调休日期。`reports.qa.status` 可查看已缓存年份和同步错误。
+
+如需使用公司维护的日历，可设置 `QA_REPORT_CALENDAR_FILE` 指向完整 JSON（包含 `years`、`holidays`、`workdays` 数组；日期格式 `YYYY-MM-DD`）。自定义文件会替代自动数据源，每次判断重新读取；容器中使用时需挂载该文件。
+
+消息 @所有人使用钉钉 Markdown 的 `at.isAtAll=true`，参见[钉钉消息接口](https://dingtalk.apifox.cn/api-140275634)。采集接口移植自 Craft 的 `scripts/zentao.py`，保留分页、去重和过滤行为，增加完整时间字段及登录刷新；钉钉发送复用本项目现有实现，运行容器无需额外安装 Python。
 
 本地检查和构建后启动：
 

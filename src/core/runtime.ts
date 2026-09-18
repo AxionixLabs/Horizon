@@ -38,10 +38,12 @@ export class RelayRuntime {
     this.initializers.length = 0;
     this.moduleNames.clear();
     this.initialized = false;
-    const results = await Promise.allSettled(cleanups.map(async (cleanup) => cleanup()));
-    const errors = results
-      .filter((result): result is PromiseRejectedResult => result.status === "rejected")
-      .map((result) => result.reason);
+    // Stop producers before their downstream notification/storage modules.
+    const errors: unknown[] = [];
+    for (const cleanup of cleanups) {
+      try { await cleanup(); }
+      catch (error) { errors.push(error); }
+    }
     if (errors.length > 0) throw new AggregateError(errors, "one or more modules failed to stop");
   }
 }

@@ -1,3 +1,5 @@
+import { loadQaReportConfig, type QaReportConfig } from "./reporting/config.js";
+
 export type NotificationQueueDriver = "inline" | "redis";
 
 export interface NotificationQueueConfig {
@@ -21,6 +23,8 @@ export interface Config {
   port: number;
   dingTalkAccessToken: string;
   dingTalkSecret: string;
+  dingTalkApp?: { accessToken: string; secret: string };
+  qaReport?: QaReportConfig;
   timeoutMs: number;
   notificationQueue: NotificationQueueConfig;
   storage: StorageConfig;
@@ -87,13 +91,23 @@ export function loadConfig(): Config {
   const timeoutMs = Number.parseInt(process.env.DELIVERY_TIMEOUT_MS ?? "10000", 10);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("APP_PORT must be a valid port");
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1) throw new Error("DELIVERY_TIMEOUT_MS must be positive");
+  const appToken = process.env.ASTRA_QA_APP_ACCESS_TOKEN?.trim();
+  const appSecret = process.env.ASTRA_QA_APP_SECRET?.trim();
+  if (Boolean(appToken) !== Boolean(appSecret)) throw new Error("ASTRA_QA_APP_ACCESS_TOKEN and ASTRA_QA_APP_SECRET must be configured together");
+  const qaReport = loadQaReportConfig();
+  const notificationQueue = notificationQueueConfig();
+  if (qaReport?.enabled && (!appToken || !appSecret || notificationQueue.driver !== "redis")) {
+    throw new Error("Enabled QA reports require ASTRA_QA_APP credentials and NOTIFICATION_QUEUE_DRIVER=redis");
+  }
   return {
     host: process.env.APP_HOST ?? "0.0.0.0",
     port,
-    dingTalkAccessToken: required("DINGTALK_ACCESS_TOKEN"),
-    dingTalkSecret: required("DINGTALK_SECRET"),
+    dingTalkAccessToken: required("ASTRA_QA_ACCESS_TOKEN"),
+    dingTalkSecret: required("ASTRA_QA_SECRET"),
+    ...(appToken && appSecret ? { dingTalkApp: { accessToken: appToken, secret: appSecret } } : {}),
+    ...(qaReport ? { qaReport } : {}),
     timeoutMs,
-    notificationQueue: notificationQueueConfig(),
+    notificationQueue,
     storage: storageConfig(),
   };
 }

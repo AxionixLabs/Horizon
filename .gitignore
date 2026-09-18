@@ -3,5 +3,6 @@ dist/
 .env
 .idea/
 coverage/
+.artifacts/
 redis/
 *.tar.gz

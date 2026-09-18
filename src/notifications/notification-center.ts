@@ -15,6 +15,9 @@ export class NotificationCenter {
   }
 
   async deliver(task: NotificationTask): Promise<DeliveryResult> {
+    if (task.message.expiresAt && !(Date.parse(task.message.expiresAt) > Date.now())) {
+      return { channel: task.channel, status: "skipped", sentAt: new Date().toISOString(), reason: "notification expired" };
+    }
     const channel = this.channels.get(task.channel);
     if (!channel) {
       return { channel: task.channel, status: "failed", sentAt: new Date().toISOString(),

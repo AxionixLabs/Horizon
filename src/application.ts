@@ -9,6 +9,7 @@ import { PostgresDatabase } from "./storage/database.js";
 import { createStorageModule } from "./storage/module.js";
 import { createTestManagementModule } from "./testing/module.js";
 import { InMemoryTestRunRepository, PostgresTestRunRepository } from "./testing/repository.js";
+import { createQaReportModule } from "./reporting/module.js";
 
 export type RelayApplication = RelayRuntime;
 
@@ -30,6 +31,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createEventHistoryModule(eventRepository),
     createNotificationModule(config, notificationRepository),
     createTestManagementModule(testRunRepository),
+    createQaReportModule(config),
   );
   return createRelayApplication(modules);
 }

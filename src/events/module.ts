@@ -3,8 +3,8 @@ import type { RelayModule } from "../core/module.js";
 import type { EventQuery, EventRepository } from "./repository.js";
 import type { EventSource, EventType } from "./types.js";
 
-const EVENT_TYPES: EventType[] = ["push", "pull_request", "pipeline", "test_run", "release"];
-const EVENT_SOURCES: EventSource[] = ["github", "gitlab", "jenkins", "api"];
+const EVENT_TYPES: EventType[] = ["push", "pull_request", "pipeline", "test_run", "release", "qa_digest"];
+const EVENT_SOURCES: EventSource[] = ["github", "gitlab", "jenkins", "api", "zentao"];
 
 function queryFrom(input: unknown): EventQuery {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("event query must be an object");

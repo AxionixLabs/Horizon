@@ -32,7 +32,7 @@ if defined ENV_ARCHIVE if not exist ".env" (
   exit /b 1
 )
 if defined ENV_ARCHIVE findstr /i /c:"replace-with" /c:"SECxxxxxxxx" ".env" >nul && (
-  echo [ERROR] .env still contains placeholder values. Set DINGTALK_ACCESS_TOKEN and DINGTALK_SECRET first.
+  echo [ERROR] .env still contains placeholder values. Set ASTRA_QA_ACCESS_TOKEN and ASTRA_QA_SECRET first.
   exit /b 1
 )
 
