@@ -219,7 +219,7 @@ Invoke-RestMethod http://127.0.0.1:8000/api/v1/notifications/queue
 
 ## 运行与部署
 
-App QA 工作日日报通过禅道 API v2 查询 NEEWER Studio（19）、NEEWER Control Center（21）和 NEEWER Home（18），每个工作日北京时间 17:30 合并发送至 Astra QA App 群，并 @所有人。日报展示各产品的待修复、待回归、当日新增/解决/关闭数量，全群合计最多 3 条重点问题。产品名与 Bug 编号可点击进入禅道。模板使用 Markdown 和少量 emoji。
+App QA 工作日日报通过禅道 API v2 查询 NEEWER Studio（19）、NEEWER Control Center（21）、NEEWER Home（18）和 NEEWER Teleprompter（23），每个工作日北京时间 17:30 合并发送至 Astra QA App 群，并 @所有人。日报展示各产品的待修复、待回归、当日新增/解决/关闭数量，全群合计最多 3 条重点问题。产品名与 Bug 编号可点击进入禅道。模板使用 Markdown 和少量 emoji。
 
 本地 `.env` 配置项如下，真实凭据只放在被 Git 忽略的 `.env` 中：
 
@@ -229,7 +229,7 @@ ASTRA_QA_APP_SECRET=实际机器人secret
 ZENTAO_BASE_URL=http://192.168.2.246/zentao/
 ZENTAO_ACCOUNT=实际禅道账号
 ZENTAO_PASSWORD=实际禅道密码
-ZENTAO_PRODUCTS=19,21,18
+ZENTAO_PRODUCTS=19,21,18,23
 QA_REPORT_ENABLED=false
 ```
 
@@ -284,6 +284,34 @@ Health:  http://192.168.2.82:8000/health
 ```
 
 GitHub 选择 Push 事件，GitLab 选择 Push events。当前服务不验证 Webhook 调用方身份，只应部署在可信内网；身份验证与权限治理属于下一阶段基础设施。
+
+## Web任务自动同步
+
+通过钉钉 AI 表格 MCP 读取「智能信息化部项目进度管理 / Web任务管理」，不调用大模型。API 每 5 分钟轮询一次，通知发至主机器人 **AstraQA**（`dingtalk` 渠道），不 @所有人。
+
+```dotenv
+DINGTALK_AI_TABLE_MCP_URL="https://mcp-gw.dingtalk.com/server/你的服务ID?key=你的密钥"
+WEB_TASK_SYNC_ENABLED=true
+```
+
+密钥只放在 `.env`，不提交到 Git。启用必须使用 PostgreSQL 和 Redis；生产 Compose 已配置两者。本地使用内存存储时保持 `WEB_TASK_SYNC_ENABLED=false`，仍可查询预览。
+
+首次成功读完全部分页只建立基线，不发送历史任务。此后检测新增记录，以及任务名称、需求内容、状态、所属系统、需求方、产品和开发人员的变化。通知展示当前内容和三类人员姓名；更新通知额外标出变更字段。人员姓名通过 `search_entities` 查询，并用企业 ID 和人员 ID 精确匹配，不能确认姓名时显示「姓名不可见（详见任务表）」。表格的「人员」字段对应开发人员；多人字段全部读取。
+
+任务字段指纹和待入队事件保存在 PostgreSQL 的 `web_task_sync_state` 中，不跨天清零。删除记录保留其指纹，重新出现且内容相同时不重复通知；删除本身不发消息。无效游标、分页中断或人员查询失败不会推进同步进度。相同人员字段仅顺序变化或姓名展示变化不触发更新。五分钟内的多次修改以轮询时的最终内容为准。
+
+每轮任务合并发送，超过 5 项拆分，过长需求内容截取摘要并附原表链接。发送复用通知队列和失败重试；同步事件在入队成功前留在持久待发列表中，重试使用原事件 ID。记录/字段指纹持久去重，队列另有 30 天的事件重放去重窗口。钉钉机器人不提供端到端幂等保证，远端接收成功但网络响应丢失时，投递重试仍可能重复。
+
+只读检查接口：
+
+```text
+GET /api/v1/sync/web-tasks/status
+GET /api/v1/sync/web-tasks/preview
+```
+
+`status` 返回启用状态、五分钟轮询间隔、已登记任务数、待入队批次数、最近完整扫描时间、下次轮询时间和错误，不包含 MCP 地址或密钥。`preview` 不发送消息、不建立或更改基线；未建立基线时提供前 5 项的样例，已建立基线时预览新增和变化项。对应能力名为 `sync.web-tasks.status` 和 `sync.web-tasks.preview`。
+
+部署沿用 `deploy.bat`。使用 `deploy.bat --use-server-env` 时，需先在服务器 `.env` 补入上述两项。部署后确认 `initialized=true`、`knownTasks` 符合表格记录数，且 `lastScannedAt` 持续更新；队列和 Worker 状态见 `/api/v1/notifications/queue`。
 
 ## 工程测试体系
 

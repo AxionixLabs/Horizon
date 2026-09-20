@@ -68,7 +68,12 @@ CREATE INDEX IF NOT EXISTS test_runs_completed_at_idx ON test_runs (completed_at
 CREATE INDEX IF NOT EXISTS test_runs_filter_idx ON test_runs (project, repository, branch, status);
 `;
 
-const MIGRATIONS = [{ version: 1, sql: SCHEMA_SQL }];
+const MIGRATIONS = [{ version: 1, sql: SCHEMA_SQL }, { version: 2, sql: `
+CREATE TABLE IF NOT EXISTS web_task_sync_state (
+  source_key text PRIMARY KEY,
+  state jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);` }];
 
 async function migrate(client: PoolClient): Promise<void> {
   await client.query("SELECT pg_advisory_lock(hashtext('relayhub-schema-v1'))");
@@ -126,6 +131,15 @@ export class PostgresDatabase implements SqlExecutor {
   async status(): Promise<{ driver: "postgres"; ready: true; serverTime: string }> {
     const result = await this.query<{ server_time: Date }>("SELECT now() AS server_time");
     return { driver: "postgres", ready: true, serverTime: result.rows[0]!.server_time.toISOString() };
+  }
+
+  async withConnection<T>(run: (client: SqlExecutor) => Promise<T>): Promise<T> {
+    await this.initialize();
+    const client = await this.pool.connect();
+    let failed = false;
+    try { return await run(client); }
+    catch (error) { failed = true; throw error; }
+    finally { client.release(failed); }
   }
 
   async close(): Promise<void> {

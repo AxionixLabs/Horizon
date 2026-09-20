@@ -1,4 +1,5 @@
 import { loadQaReportConfig, type QaReportConfig } from "./reporting/config.js";
+import { loadWebTaskSyncConfig, type WebTaskSyncConfig } from "./task-sync/config.js";
 
 export type NotificationQueueDriver = "inline" | "redis";
 
@@ -25,6 +26,7 @@ export interface Config {
   dingTalkSecret: string;
   dingTalkApp?: { accessToken: string; secret: string };
   qaReport?: QaReportConfig;
+  webTaskSync?: WebTaskSyncConfig;
   timeoutMs: number;
   notificationQueue: NotificationQueueConfig;
   storage: StorageConfig;
@@ -96,6 +98,11 @@ export function loadConfig(): Config {
   if (Boolean(appToken) !== Boolean(appSecret)) throw new Error("ASTRA_QA_APP_ACCESS_TOKEN and ASTRA_QA_APP_SECRET must be configured together");
   const qaReport = loadQaReportConfig();
   const notificationQueue = notificationQueueConfig();
+  const storage = storageConfig();
+  const webTaskSync = loadWebTaskSyncConfig();
+  if (webTaskSync?.enabled && (storage.driver !== "postgres" || notificationQueue.driver !== "redis")) {
+    throw new Error("Enabled Web task sync requires STORAGE_DRIVER=postgres and NOTIFICATION_QUEUE_DRIVER=redis");
+  }
   if (qaReport?.enabled && (!appToken || !appSecret || notificationQueue.driver !== "redis")) {
     throw new Error("Enabled QA reports require ASTRA_QA_APP credentials and NOTIFICATION_QUEUE_DRIVER=redis");
   }
@@ -106,8 +113,9 @@ export function loadConfig(): Config {
     dingTalkSecret: required("ASTRA_QA_SECRET"),
     ...(appToken && appSecret ? { dingTalkApp: { accessToken: appToken, secret: appSecret } } : {}),
     ...(qaReport ? { qaReport } : {}),
+    ...(webTaskSync ? { webTaskSync } : {}),
     timeoutMs,
     notificationQueue,
-    storage: storageConfig(),
+    storage,
   };
 }

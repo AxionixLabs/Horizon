@@ -13,11 +13,11 @@ const config: Config = {
   dingTalkApp: { accessToken: "app-token", secret: "app-secret" },
   notificationQueue: { driver: "inline", name: "test", redisUrl: "redis://localhost:6379", attempts: 3, backoffMs: 1, workerConcurrency: 1 },
   storage: { driver: "memory", databaseUrl: "postgres://localhost/test" },
-  qaReport: { enabled: false, baseUrl: "http://zentao.test/", token: "zentao-token", products: ["Studio", "NCC", "Neewer Home"] },
+  qaReport: { enabled: false, baseUrl: "http://zentao.test/", token: "zentao-token", products: ["Studio", "NCC", "Neewer Home", "NEEWER Teleprompter"] },
 };
 
 describe("QA report integration", () => {
-  it("previews all three products without sending, then routes only the digest to the App robot with @all", async (t) => {
+  it("previews all four products including Teleprompter, then routes only the digest to the App robot with @all", async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: current });
     const sent: Array<{ token: string | null; body: any }> = [];
     t.mock.method(globalThis, "fetch", async (input: any, init: any) => {
@@ -27,7 +27,7 @@ describe("QA report integration", () => {
         return Response.json({ errcode: 0 });
       }
       if (url.pathname.endsWith("/products")) return Response.json({ status: "success", products: [
-        { id: 1, name: "Studio" }, { id: 2, name: "NCC" }, { id: 3, name: "Neewer Home" },
+        { id: 1, name: "Studio" }, { id: 2, name: "NCC" }, { id: 3, name: "Neewer Home" }, { id: 23, name: "NEEWER Teleprompter" },
       ] });
       return Response.json({ status: "success", bugs: [] });
     });
@@ -39,6 +39,8 @@ describe("QA report integration", () => {
       assert.equal(result.status, 200);
       const preview = result.body as { digest: QaDigest; sendsMessage: boolean };
       assert.equal(preview.sendsMessage, false);
+      assert.equal(preview.digest.products.length, 4);
+      assert.equal(preview.digest.products[3]?.name, "NEEWER Teleprompter");
       assert.equal(sent.length, 0);
       const event = new QaReportService(config.qaReport!).event(preview.digest);
       await app.events.publish(event);
@@ -48,6 +50,7 @@ describe("QA report integration", () => {
       assert.equal(sent[0]!.body.msgtype, "markdown");
       assert.deepEqual(sent[0]!.body.at, { isAtAll: true });
       assert.match(sent[0]!.body.markdown.text, /Studio/);
+      assert.match(sent[0]!.body.markdown.text, /NEEWER Teleprompter/);
       const history = await app.capabilities.invoke("audit.events.query", { type: "qa_digest", source: "zentao" }) as DomainEvent[];
       assert.equal(history.length, 1);
       const status = await app.capabilities.invoke("reports.qa.status", {});
@@ -93,7 +96,7 @@ describe("QA report integration", () => {
   it("starts and stops the reporting scheduler through the module lifecycle", async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: current });
     t.mock.method(globalThis, "fetch", async (input: any) => Response.json(String(input).includes("/products?")
-      ? { status: "success", products: [{ id: 1, name: "Studio" }, { id: 2, name: "NCC" }, { id: 3, name: "Neewer Home" }] }
+      ? { status: "success", products: [{ id: 1, name: "Studio" }, { id: 2, name: "NCC" }, { id: 3, name: "Neewer Home" }, { id: 23, name: "NEEWER Teleprompter" }] }
       : { status: "success", bugs: [] }));
     let stopped = false;
     let collected: Promise<string>;

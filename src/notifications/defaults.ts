@@ -11,6 +11,7 @@ import type { ReleasePayload } from "../events/release.js";
 import { formatRelease, formatPipelineFailure } from "../release-formatter.js";
 import type { PipelineFailurePayload } from "../events/pipeline.js";
 import { formatQaDigest, type QaDigest } from "../reporting/digest.js";
+import { formatWebTasks, type WebTaskBatch } from "../task-sync/tasks.js";
 
 export function createDefaultNotificationCenter(config: Config): NotificationCenter {
   return new NotificationCenter([
@@ -51,5 +52,10 @@ export function createDefaultNotificationService(
     channels: ["dingtalk-astra-qa-app"], dedupWindowMs: 24 * 60 * 60 * 1000,
     render: (event) => formatQaDigest(event.payload as QaDigest),
   };
-  return new NotificationService(new NotificationRuleEngine([pushRule, releaseRule, failureRule, qaRule]), queue, repository);
+  const webTasksRule: NotificationRule = {
+    id: "web-tasks-to-astra-qa", name: "Web任务新增及变更通知", eventTypes: ["web_tasks"], sources: ["dingtalk_table"],
+    channels: ["dingtalk"], dedupWindowMs: 30 * 24 * 60 * 60 * 1000,
+    render: event => formatWebTasks(event.payload as WebTaskBatch),
+  };
+  return new NotificationService(new NotificationRuleEngine([pushRule, releaseRule, failureRule, qaRule, webTasksRule]), queue, repository);
 }

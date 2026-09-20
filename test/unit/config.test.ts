@@ -26,6 +26,8 @@ const ENVIRONMENT_KEYS = [
   "REDIS_URL",
   "STORAGE_DRIVER",
   "DATABASE_URL",
+  "WEB_TASK_SYNC_ENABLED",
+  "DINGTALK_AI_TABLE_MCP_URL",
 ] as const;
 
 function withEnvironment(values: Partial<Record<(typeof ENVIRONMENT_KEYS)[number], string>>, action: () => void): void {
@@ -44,6 +46,24 @@ function withEnvironment(values: Partial<Record<(typeof ENVIRONMENT_KEYS)[number
 }
 
 describe("configuration", () => {
+  it("requires durable storage and Redis before enabling Web task sync", () => {
+    const credentials = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret" };
+    const source = { DINGTALK_AI_TABLE_MCP_URL: "https://mcp-gw.dingtalk.com/server/test?key=private" };
+    withEnvironment({ ...credentials, ...source }, () => {
+      assert.equal(loadConfig().webTaskSync?.enabled, false);
+      assert.equal(loadConfig().webTaskSync?.intervalMs, 300_000);
+    });
+    withEnvironment({ ...credentials, ...source, WEB_TASK_SYNC_ENABLED: "true", STORAGE_DRIVER: "postgres",
+      NOTIFICATION_QUEUE_DRIVER: "redis" }, () => assert.equal(loadConfig().webTaskSync?.enabled, true));
+    for (const [values, expected] of [
+      [{ WEB_TASK_SYNC_ENABLED: "yes" }, /true or false/],
+      [{ WEB_TASK_SYNC_ENABLED: "true" }, /DINGTALK_AI_TABLE_MCP_URL/],
+      [{ ...source, WEB_TASK_SYNC_ENABLED: "true" }, /STORAGE_DRIVER=postgres/],
+      [{ DINGTALK_AI_TABLE_MCP_URL: "invalid" }, /valid HTTPS/],
+      [{ DINGTALK_AI_TABLE_MCP_URL: "https://mcp-gw.dingtalk.com/server/test" }, /with a key/],
+      [{ DINGTALK_AI_TABLE_MCP_URL: "https://user:pass@mcp-gw.dingtalk.com/server/test?key=private" }, /with a key/],
+    ] as const) withEnvironment({ ...credentials, ...values }, () => assert.throws(loadConfig, expected));
+  });
   it("supports read-only report previews and validates the enabled schedule dependencies", () => {
     const credentials = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret" };
     const reports = { ...credentials, ZENTAO_TOKEN: "zentao-token", ZENTAO_PRODUCTS: "Studio, NCC, Neewer Home, Studio" };

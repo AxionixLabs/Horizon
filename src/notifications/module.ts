@@ -42,6 +42,7 @@ export function createNotificationModule(
       const unsubscribeRelease = events.subscribe("release", (event) => notificationService.handle(event).then(() => undefined));
       const unsubscribePipeline = events.subscribe("pipeline", (event) => notificationService.handle(event).then(() => undefined));
       const unsubscribeQa = events.subscribe("qa_digest", (event) => notificationService.handle(event).then(() => undefined));
+      const unsubscribeWebTasks = events.subscribe("web_tasks", (event) => notificationService.handle(event).then(() => undefined));
       const unregisterPreview = capabilities.register({
         name: "notifications.preview-push",
         description: "Render a push event as a notification without sending it.",
@@ -209,6 +210,7 @@ export function createNotificationModule(
         unsubscribeRelease();
         unsubscribePipeline();
         unsubscribeQa();
+        unsubscribeWebTasks();
         unregisterPreview();
         unregisterChannels();
         unregisterQueueStatus();

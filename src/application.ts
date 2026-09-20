@@ -10,6 +10,8 @@ import { createStorageModule } from "./storage/module.js";
 import { createTestManagementModule } from "./testing/module.js";
 import { InMemoryTestRunRepository, PostgresTestRunRepository } from "./testing/repository.js";
 import { createQaReportModule } from "./reporting/module.js";
+import { createWebTaskSyncModule } from "./task-sync/module.js";
+import { InMemoryWebTaskSyncRepository, PostgresWebTaskSyncRepository } from "./task-sync/repository.js";
 
 export type RelayApplication = RelayRuntime;
 
@@ -32,6 +34,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createNotificationModule(config, notificationRepository),
     createTestManagementModule(testRunRepository),
     createQaReportModule(config),
+    createWebTaskSyncModule(config, database ? new PostgresWebTaskSyncRepository(database) : new InMemoryWebTaskSyncRepository()),
   );
   return createRelayApplication(modules);
 }
