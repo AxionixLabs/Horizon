@@ -1,0 +1,222 @@
+# RelayHub 架构
+
+RelayHub 以领域事件连接研发系统、业务模块与通知渠道。当前实现包括 Git/CI 通知、测试管理、禅道 QA 日报和钉钉 AI 表格任务同步。确定性查询、统计、调度和投递均由普通程序执行，不依赖大模型。
+
+技术栈：Node.js 24+、TypeScript/ESM、原生 HTTP、PostgreSQL、Redis/BullMQ、钉钉机器人。依赖与命令以 [package.json](package.json) 为准，协作规则见 [AGENTS.md](AGENTS.md)。
+
+## 进程与数据流
+
+```mermaid
+flowchart LR
+    Git[GitHub / GitLab / CI] --> HTTP[HTTP 接入]
+    Tests[测试运行上报] --> HTTP
+    HTTP --> Bus[进程内 EventBus]
+    ZenTao[禅道 API] --> QA[QA 日报采集]
+    Schedule[Redis 日报调度队列] --> QA
+    MCP[钉钉 AI 表格 MCP] --> Sync[Web任务轮询]
+    QA --> Bus
+    Sync --> Bus
+    Sync <--> PG[(PostgreSQL)]
+    Bus --> Audit[事件审计 / 测试管理]
+    Audit --> PG
+    Bus --> Notify[通知规则 / 模板 / 任务]
+    Notify --> PG
+    Notify --> Queue[Redis 通知队列]
+    Queue --> Worker[独立通知 Worker]
+    Worker --> PG
+    Worker --> DingTalk[钉钉机器人]
+```
+
+| 进程/服务                    | 职责                                                                          |
+|------------------------------|-------------------------------------------------------------------------------|
+| API：`src/index.ts`          | 装配运行时、初始化存储、监听 HTTP；在进程内启动 QA 采集 Worker 和 Web任务轮询 |
+| 通知 Worker：`src/worker.ts` | 消费通知队列、调用渠道、记录每次投递结果；不启动业务采集                      |
+| PostgreSQL                   | 保存事件、通知任务与投递记录、测试运行、Web任务同步状态                       |
+| Redis                        | 保存 BullMQ 通知队列、QA 日报采集队列及通知去重键                             |
+
+本地默认使用内存仓储和内联通知队列，可只启动 API。生产 [docker-compose.yml](docker-compose.yml) 启动 `api`、`worker`、`postgres`、`redis` 四个服务，覆盖为 PostgreSQL 存储和 Redis 队列。
+
+## 模块边界与生命周期
+
+| 位置                                     | 职责                                                |
+|------------------------------------------|-----------------------------------------------------|
+| [src/application.ts](src/application.ts) | 选择仓储实现，装配模块                              |
+| [src/core](src/core)                     | `RelayModule`、运行时、能力注册表与 HTTP 路由注册表 |
+| [src/server.ts](src/server.ts)           | HTTP 解析、Webhook 分流、调用路由、映射响应         |
+| [src/events](src/events)                 | `DomainEvent`、标准化、进程内事件总线、事件审计     |
+| [src/notifications](src/notifications)   | 规则、模板调用、队列、渠道、任务与失败管理          |
+| [src/storage](src/storage)               | PostgreSQL 连接、迁移、就绪检查                     |
+| [src/testing](src/testing)               | 测试运行标准化、统计、仓储与质量门禁                |
+| [src/reporting](src/reporting)           | 禅道查询、QA 日报、日历与定时采集                   |
+| [src/task-sync](src/task-sync)           | MCP 查询、人员解析、任务变化检测与持久待发列表      |
+| [src/dingtalk.ts](src/dingtalk.ts)       | 钉钉签名、Markdown/ActionCard 发送与结果校验        |
+
+`RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → test-management → qa-reports → web-task-sync`；内存模式省略 `storage` 模块。
+
+运行时按注册顺序初始化，按逆序清理，保证采集停止后再关闭通知和数据库。数据库迁移是启动依赖；日报的 Redis 连接、注册重试、日历预热，以及 Web任务查询都在后台运行，不阻塞 HTTP 监听。
+
+能力注册表保存名称、描述、`read/action` 属性、JSON Schema 和执行函数，供进程内代码发现与调用。参数校验由具体能力处理函数执行；注册表本身不提供通用 Schema 校验或权限控制。
+
+当前只实现了**出站 MCP 客户端**，用于查询钉钉 AI 表格。对外 MCP Server、通用能力调用 API、Cloud Skills、完整发布管理、知识库和工作流编排尚未实现。
+
+## 事件与投递语义
+
+`DomainEvent` 包含 `id`、`type`、`source`、`occurredAt`、`dedupKey`、`payload`，可附带仓库、分支、操作者和提交信息。类型定义见 [src/events/types.ts](src/events/types.ts)。
+
+`EventBus` 在进程内并行等待匹配类型和通配订阅者。它不是持久消息队列：事件落库与通知入队属于不同订阅者，不构成跨数据库/Redis 的原子事务。业务生产者需要自己的恢复策略；Web任务持久保存待发事件，QA 日报将采集结果冻结到 BullMQ 作业后再发布。
+
+通知流程为 `规则匹配 → 渲染消息 → 保存任务 → 入队 → Worker 投递 → 保存投递结果`。生产 Webhook 的 `202` 表示入队受理，最终结果须查看任务明细；被忽略的事件不能作为通知成功。
+
+| 事件        | 来源/场景           | 渠道                                   | @所有人 | 默认队列去重窗口 |
+|-------------|---------------------|----------------------------------------|---------|------------------|
+| `push`      | GitHub/GitLab Push  | `dingtalk`（AstraQA）                  | 否      | 5 分钟           |
+| `pipeline`  | GitLab 流水线失败   | `dingtalk`（AstraQA）                  | 否      | 5 分钟           |
+| `release`   | NEEWER 正式发布成功 | `dingtalk`（AstraQA）                  | 否      | 24 小时          |
+| `qa_digest` | 禅道 QA 日报        | `dingtalk-astra-qa-app`（AstraQA App） | 是      | 24 小时          |
+| `web_tasks` | Web任务新增/变更    | `dingtalk`（AstraQA）                  | 否      | 30 天            |
+
+`test_run` 进入测试管理和事件审计，默认没有通知规则；`pull_request` 目前只在事件类型中预留。渠道和规则实现在 [src/notifications/defaults.ts](src/notifications/defaults.ts)。
+
+通知默认最多尝试 5 次，以 1 秒为起点指数退避，Worker 并发为 5。BullMQ 完成任务按 1 天/最多 1,000 条清理，失败任务按 7 天/最多 5,000 条清理；这些队列保留策略不等同于 PostgreSQL 审计数据保留策略。内联模式的去重只存在于当前进程内存中。
+
+外部机器人接口不提供端到端幂等保证：接收成功但响应丢失时，重试仍可能重复发送。过期通知由 `NotificationCenter` 跳过，结果记录为 `skipped`。
+
+## 持久化与并发
+
+| PostgreSQL 表             | 数据与约束                                           |
+|---------------------------|------------------------------------------------------|
+| `schema_migrations`       | 已应用的迁移版本                                     |
+| `domain_events`           | 领域事件，`dedup_key` 唯一；重复事件不会重复存档     |
+| `notification_tasks`      | 消息、渠道、队列作业 ID、任务状态与尝试次数          |
+| `notification_deliveries` | 每次投递的结果、错误与时间                           |
+| `test_runs`               | 测试运行，以 `source + project + external_id` 唯一   |
+| `web_task_sync_state`     | 每个源表的字段指纹、初始化时间、扫描时间、待发布事件 |
+
+迁移在 [src/storage/database.ts](src/storage/database.ts) 管理，使用 PostgreSQL advisory lock 串行执行，API 与 Worker 可以同时启动。后续结构变更追加迁移版本。
+
+Web任务扫描另用源表级 advisory lock，锁覆盖完整扫描和待发事件入队，使用固定数据库连接持有，避免多个 API 实例同时处理同一张表。
+
+Compose 使用 `postgres_data` 保存数据库，`./redis/data` 保存 Redis AOF，`calendar_data` 保存日历缓存。Redis 按秒刷盘。当前内网宿主机的旧内核需要 PostgreSQL 容器设置 `seccomp=unconfined`；该服务不发布宿主机端口。
+
+## 业务流程
+
+### Web任务新增与变更
+
+数据源为「智能信息化部项目进度管理 / Web任务管理」，源表 ID 固定在 [src/task-sync/config.ts](src/task-sync/config.ts)，字段映射见 [src/task-sync/tasks.ts](src/task-sync/tasks.ts)。
+
+1. 启动时立即扫描，之后每 5 分钟执行一次；单进程不重叠扫描。
+2. 使用 Streamable HTTP 初始化 MCP 会话，通过 `query_records` 每页最多读取 100 条，支持 JSON/SSE 响应。错误、重复或不可恢复游标会使整轮查询失败。
+3. 首次完整扫描保存基线，不通知历史任务。后续按记录 ID 和各字段 SHA-256 指纹检测新增/变化。
+4. 仅为待通知任务解析人员姓名：调用 `search_entities`，按企业 ID 与用户 ID 精确匹配；同一人员的展示姓名或列表顺序变化不触发更新。
+5. 将本轮快照和待发事件一起写入 PostgreSQL，再发布 `web_tasks`；入队失败时保留原事件，下一轮优先重试。
+6. 通知展示当前内容；更新项列出变更字段。每批最多 5 项，摘要过长时截断并提供原表链接。
+
+| 监控字段               | 通知展示                 |
+|------------------------|--------------------------|
+| 功能名称               | 任务名称                 |
+| 优化内容               | 需求摘要                 |
+| 所属系统、状态         | 所属系统、状态           |
+| 需求方、产品人员、人员 | 需求方、产品、开发的姓名 |
+
+日期、附件、父记录当前不参与变化检测。空名称记录暂不作为任务，后续填入名称时算新增。未填人员显示“未填写”，无法确认姓名显示“姓名不可见（详见任务表）”。
+
+同步状态跨天与重启保留。删除任务本身不通知，其指纹仍保留；重新出现且内容相同不会重复发。轮询只能看到扫描时的状态，五分钟内的多次修改可能合并为一次更新。
+
+分页或人员查询失败时不推进本轮快照。`pendingBatches=0` 仅表示没有等待入队的批次，不代表通知已送达。历史补发单独处理，不重置基线。
+
+`preview` 不发送、不修改基线；未初始化时展示最多 5 项样例，初始化后只预览新增/变化项。状态中的 `knownTasks` 包含保留指纹的已删除任务，不能始终等同于表内当前记录数。
+
+### App QA 工作日日报
+
+默认产品范围为 **NEEWER Studio（19）、NEEWER Control Center（21）、NEEWER Home（18）、NEEWER Teleprompter（23）**，通过 `ZENTAO_PRODUCTS` 配置。禅道产品名称采用唯一完整匹配，也支持产品 ID。
+
+API 进程运行独立的 BullMQ 日报采集队列 `${NOTIFICATION_QUEUE_NAME}-qa-reports`，时区为 `Asia/Shanghai`，每天 17:30 触发，再按工作日日历决定是否发送。采集最多尝试 3 次，从 60 秒开始指数退避；最终失败发送失败提示，不将缺失数据填为零。
+
+日报指标：待修复为 `active`，待回归为 `resolved` 且 `resolution=fixed`；当日新增、解决、关闭依据北京时间当天零点到采集时的相关时间字段统计。它们不是完整状态流转次数，不应相加作为总处理量。重点问题跨产品最多 3 条，优先 P1、未指派、长期未解决的问题。
+
+账号密码配置完整时，每次采集登录获取新 Token；也可使用单独 Token。产品和 Bug 完成全部分页后才生成摘要。采集事件包含产品范围和日期，用于同范围当日去重。
+
+启动时可在当天 17:30–19:30 补采；非工作日、窗口外采集和过期通知会跳过，避免次日补发旧日报。17:30 后的变化进入后续状态统计，但不计入下一自然日的“今日变化”。
+
+日历通过 `CalendarProvider` 获取当年和次年的 holiday-cn 年度数据，校验政府来源和完整性，再合并跨年安排。有效缓存 24 小时检查更新，故障时可使用已验证缓存或内置 2026 年数据；缺少有效日历的年份暂停发送。次年尚未公布的日历错误不等于当年日报故障。
+
+可配置 `QA_REPORT_CALENDAR_FILE` 使用自定义 `{ years, holidays, workdays }` 日历；文件模式替代自动来源。调度注册失败后台按 1–30 秒退避重试，Redis 故障不会阻塞独立 HTTP 接口。
+
+### Git、发布与测试管理
+
+`POST /webhook` 按请求头识别 GitHub/GitLab Push、GitLab `Pipeline Hook` 和 `X-RelayHub-Event: release`。流水线仅通知失败；发布仅接受通过健康检查后的成功结果，版本为 `release-` 加 20 位十六进制字符，完整字段和校验见 [src/events/release.ts](src/events/release.ts)。发布通知使用带说明中心/发布记录入口的 ActionCard。
+
+Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook 请求上限为 16 MiB，普通 API 为 1 MiB；同一提交的 Push、流水线失败和正式发布是独立事件。
+
+测试运行经标准化后发布 `test_run`，由测试模块存档。质量门禁按失败数、错误数、通过率、耗时评估，取消的运行不能通过。输入模型见 [src/testing/types.ts](src/testing/types.ts)，完整 HTTP 示例见 [test/integration/test-management.test.ts](test/integration/test-management.test.ts)。
+
+## HTTP 接口与能力入口
+
+当前 Webhook 和管理 API 没有统一鉴权，仅适用于可信内网。能力的 `read/action` 标签不是访问控制，不能据此公开暴露管理接口。
+
+| 接口                                                                                          | 用途                                        |
+|-----------------------------------------------------------------------------------------------|---------------------------------------------|
+| `GET /health`                                                                                 | HTTP 存活检查，不代表全部外部依赖正常       |
+| `GET /api/v1/storage/status`                                                                  | PostgreSQL 就绪检查，仅 PostgreSQL 模式注册 |
+| `POST /webhook`                                                                               | Git/CI/发布事件接入                         |
+| `GET /api/v1/events`                                                                          | 按类型、来源、仓库、数量查询事件            |
+| `GET /api/v1/notifications/queue`                                                             | 队列状态、Worker 数量与作业计数             |
+| `GET /api/v1/notifications/tasks/{id}`                                                        | 任务状态与投递明细                          |
+| `GET /api/v1/notifications/failures`、`GET /api/v1/notifications/metrics`                     | 失败任务与累计指标                          |
+| `POST /api/v1/notifications/tasks/{id}/retry`、`POST /api/v1/notifications/tasks/{id}/cancel` | 重试、取消任务                              |
+| `POST /api/v1/notifications/failures/retry`                                                   | 批量重试失败任务                            |
+| `POST /api/v1/test-runs`、`GET /api/v1/test-runs`                                             | 上报、筛选测试运行                          |
+| `GET /api/v1/test-runs/{id}`、`POST /api/v1/test-runs/{id}/quality-gate`                      | 运行明细、质量门禁                          |
+| `GET /api/v1/reports/qa/status`、`GET /api/v1/reports/qa/preview`                             | 日报调度状态、只读预览                      |
+| `GET /api/v1/sync/web-tasks/status`、`GET /api/v1/sync/web-tasks/preview`                     | Web任务同步状态、只读预览                   |
+
+具体能力在各模块 `module.ts` 注册，包括 `audit.events.query`、`notifications.*`、`tests.runs.*`、`tests.quality-gate.evaluate`、`reports.qa.*`、`sync.web-tasks.*`。能力可包含没有对应 HTTP 路由的操作，例如 `tests.runs.summary`；不要根据能力名称推测 URL。
+
+## 配置与运行
+
+完整变量与开发默认值见 [.env.example](.env.example)。npm 启动命令自动加载 `.env`，系统环境变量优先；Compose 的 `environment` 又覆盖对应容器配置。
+
+| 配置组             | 关键变量                                                                                                        |
+|--------------------|-----------------------------------------------------------------------------------------------------------------|
+| HTTP / 投递超时    | `APP_HOST`、`APP_PORT`、`DELIVERY_TIMEOUT_MS`                                                                   |
+| AstraQA 主机器人   | `ASTRA_QA_ACCESS_TOKEN`、`ASTRA_QA_SECRET`                                                                      |
+| AstraQA App 机器人 | `ASTRA_QA_APP_ACCESS_TOKEN`、`ASTRA_QA_APP_SECRET`，成对配置                                                    |
+| 持久化             | `STORAGE_DRIVER=postgres`、`DATABASE_URL`；Compose 使用 `POSTGRES_PASSWORD`                                     |
+| 通知队列           | `NOTIFICATION_QUEUE_DRIVER=redis`、`REDIS_URL`、`NOTIFICATION_QUEUE_NAME`、尝试次数/退避/并发变量               |
+| Web任务            | `DINGTALK_AI_TABLE_MCP_URL`、`WEB_TASK_SYNC_ENABLED`                                                            |
+| QA 日报            | `QA_REPORT_ENABLED`、`ZENTAO_BASE_URL`、`ZENTAO_PRODUCTS`、`ZENTAO_ACCOUNT`/`ZENTAO_PASSWORD` 或 `ZENTAO_TOKEN` |
+| 日历               | `QA_REPORT_CALENDAR_FILE`、`QA_REPORT_CALENDAR_CACHE_DIR`                                                       |
+
+MCP URL 包含 `key` 凭据，只存入 `.env`，不要记录完整地址。Web任务启用要求 PostgreSQL 与 Redis；QA 日报启用要求 Redis 与 App 机器人凭据。关闭调度开关后，配置完整时仍可预览。
+
+本地复制 `.env.example` 后默认监听 `127.0.0.1:8000`；直接使用代码缺省配置时监听地址为 `0.0.0.0`。内存模式数据在进程退出后丢失。使用 Redis 时另启动 `npm run dev:worker`；构建后对应命令为 `npm start` 和 `npm run start:worker`。
+
+## 部署与排查
+
+Windows 入口为 [deploy.bat](deploy.bat)，目标为 `root@192.168.2.82:2033:/service/relayhub`。脚本依赖 SSH、SCP、tar，先运行测试、源码类型检查和构建，再上传归档并调用 [deploy/remote-deploy.sh](deploy/remote-deploy.sh)。
+
+```powershell
+# 更新现有服务，沿用服务器配置；新增变量需事先补齐。
+.\deploy.bat --use-server-env
+```
+
+不带参数会上传本地 `.env` 并覆盖服务器文件。远端脚本构建镜像，仅重建 API 和 Worker，按需启动 PostgreSQL/Redis，并检查 HTTP、数据库、队列和通知 Worker。验收失败时恢复旧应用镜像；配置和数据库迁移不随镜像自动回滚。
+
+```bash
+cd /service/relayhub
+docker compose ps
+docker compose logs --tail=100 api worker
+curl http://127.0.0.1:8000/api/v1/sync/web-tasks/status
+curl http://127.0.0.1:8000/api/v1/reports/qa/status
+curl http://127.0.0.1:8000/api/v1/notifications/queue
+```
+
+Web任务未收到消息时，依次检查：`initialized` 和 `lastScannedAt` 是否正常、预览是否存在新增/变化、`pendingBatches` 是否积压、通知任务是否入队、最终投递是否成功。首次基线中的历史记录不会自动补发；没有变化时也不会定时发送空通知。
+
+日报检查 `products`、`scheduler.state`、日历年份与发送窗口；`running` 状态会校验队列是否暂停及采集 Worker 是否存活。通知最终失败日志为 `notification.dead-letter`，中间失败为 `notification.job.failed`；MCP 同步错误为 `web-task-sync.error`。
+
+## 验证与扩展
+
+`npm run verify` 依次执行源码类型检查、测试类型检查、覆盖率测试和生产构建；覆盖率门槛为行 85%、分支 75%、函数 90%。测试按 `unit`、`integration`、`architecture` 分层，覆盖范围和排除项以 `package.json` 为准。
+
+新增业务域实现独立模块，通过事件、能力与 HTTP 契约接入；新增通知渠道实现 `NotificationChannel`。扩展时保留生命周期清理、持久化去重、失败恢复和只读预览边界。未来对外 MCP Server 与权限治理应围绕现有能力注册表增加适配，不把业务规则搬到传输层。
