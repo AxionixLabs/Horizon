@@ -8,9 +8,10 @@ export async function summarizeQaDigest(digest: QaDigest, generator: AiSummaryGe
     resolvedToday: product.resolved, closedToday: product.closed }));
   const highlights = digest.highlights.map(bug => ({ ref: `bug:${bug.id}`, product: bug.product.slice(0, 100),
     title: bug.title.slice(0, 250), priority: bug.priority, assigned: Boolean(bug.owner), ageDays: bug.ageDays }));
-  const aiSummary = await generator.summarize({ kind: "qaDigest", maxItems: 3,
+  const aiSummary = await generator.summarize({ kind: "qaDigest", promptVersion: "qaDigest-v2", maxItems: 3,
     refs: [...products, ...highlights].map(item => item.ref), facts: { date: digest.date, products, highlights },
-    instructions: "总结产品修复和回归关注点，最多三条。highlights 只是规则筛选的少量重点，不代表全部缺陷。"
+    instructions: "总结产品修复和回归关注点，最多三条，摘要将替代重点关注正文。"
+      + "有 highlights 时优先概括其中的具体问题，保留关键风险，不只给泛泛建议。highlights 只是规则筛选的少量重点，不代表全部缺陷。"
       + "pendingFix 是当前待修复的存量，不是今日新增；awaitingVerification 是已解决且修复完成、等待测试验证的存量，"
       + "只能称为待回归或待验证，绝不是新发生的回归缺陷，不能由此推断修复质量差或测试覆盖不足。"
       + "openedToday/resolvedToday/closedToday 是当天对应时间字段统计，不能相加、相减或当作历史状态流转；未提供昨日数据，不能描述趋势。"

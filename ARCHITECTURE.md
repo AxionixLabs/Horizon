@@ -153,11 +153,11 @@ const result = await application.capabilities.invoke("ai.text.generate", {
 
 ### QA/Web 通知的 AI 摘要
 
-分别设置 `AI_QA_DIGEST_ENABLED=true`、`AI_WEB_TASKS_ENABLED=true`，并启用 AI 总开关。两类摘要使用当前默认协议。普通程序先完成数据采集与人员解析，再生成附加文字；模型不执行 MCP、不修改原始事实或决定接收人。日报最多三条「AI 观察」，Web每批最多五条「AI 摘要」，每条最多 180 字符。
+分别设置 `AI_QA_DIGEST_ENABLED=true`、`AI_WEB_TASKS_ENABLED=true`，并启用 AI 总开关。两类摘要使用当前默认协议。普通程序先完成数据采集与人员解析，再生成摘要；模型不执行 MCP、不修改原始事实或决定接收人。日报最多三条「AI 摘要」，Web每批最多五条，每条最多 180 字符。Web每条任务有摘要时替代「内容」，没有匹配摘要时显示原文，人员、所属系统、状态和变更字段仍分行展示。QA 日报保留各产品统计，有可显示的 AI 摘要时不再展示「重点关注」正文；没有可显示的摘要则完整保留原模板。原始需求与重点缺陷仍保存在事件中。
 
 业务投影见 [src/reporting/insights.ts](src/reporting/insights.ts) 和 [src/task-sync/insights.ts](src/task-sync/insights.ts)。QA 输入为产品计数和最多三条重点 Bug，只提供是否已指派，不传员工姓名、内网链接或 Token。Web输入为任务当前名称、系统、状态、需求和变更字段，不传人员身份及 MCP 地址；每条需求最多 1,500 字符并标记是否截断。模型没有需求旧值、全量缺陷或历史日报，提示词明确限制前后对比、根因和趋势判断。
 
-[AiSummaryGenerator](src/ai/summary.ts) 要求文本回复为 JSON，校验条数、长度、引用标识和重复引用，拒绝模型生成的 URL。程序用原始产品/Bug/任务标签组织附加段落，对 Markdown 与 @ 字符转义。引用校验不能证明分析语义完全正确，AI 文字仅作观察或建议，不用于自动更改优先级或质量门禁。
+[AiSummaryGenerator](src/ai/summary.ts) 要求文本回复为 JSON，校验条数、长度、引用标识和重复引用，拒绝模型生成的 URL。程序用原始产品/Bug 标签组织日报摘要，Web摘要直接放在对应任务内，对 Markdown 与 @ 字符转义。Web提示词要求只概括需求动作与范围，不重复标题、系统、状态或人员，也不附加建议和验收条件；QA 提示词优先保留重点缺陷的具体问题。两类提示词版本为 `qaDigest-v2`、`webTasks-v2`。引用校验不能证明分析语义完全正确，AI 文字不用于自动更改优先级或质量门禁。
 
 默认每次摘要限时 8 秒（`AI_SUMMARY_TIMEOUT_MS`），输出最多 768 Token，且不超过通用 AI 上限；超时、繁忙、拒绝、上游故障或无效结果记录 `status=unavailable` 和受控原因，照常使用原模板。成功记录条目、模型、协议、用量、生成时间和提示词版本。摘要与 QA 采集结果一起保存到 BullMQ 作业，或与 Web快照和待发事件一起写入 PostgreSQL；后续入队失败、重启及 Worker 重试复用已保存内容，不重新生成。外部模型调用与持久化不是原子操作，结果写入前进程崩溃仍可能再次生成。
 

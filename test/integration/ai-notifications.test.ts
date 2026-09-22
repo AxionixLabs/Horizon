@@ -31,7 +31,7 @@ function generated(input: RequestInit | undefined) {
   const facts = JSON.parse(request.input);
   return Response.json({ id: "generated-1", model: "qwen3.8-max", status: "completed", output: [
     { type: "message", role: "assistant", status: "completed", content: [{ type: "output_text",
-      text: JSON.stringify({ items: [{ ref: facts.allowedRefs[0], text: "建议确认当前任务的验收范围。" }] }) }] }] });
+      text: JSON.stringify({ items: [{ ref: facts.allowedRefs[0], text: "调整任务同步频率。" }] }) }] }] });
 }
 
 const httpInput = { method: "POST", url: new URL("http://localhost/"), headers: {}, body: {} };
@@ -70,7 +70,7 @@ describe("AI-enriched notifications", () => {
       await app.initialize();
       const preview = await app.capabilities.invoke("reports.qa.preview", {});
       assert.equal(aiCalls, 0);
-      assert.doesNotMatch(JSON.stringify(preview), /AI 观察/);
+      assert.doesNotMatch(JSON.stringify(preview), /AI 摘要/);
       const aiPreview = await app.http.resolve("POST", "/api/v1/reports/qa/preview-ai")!.handle(httpInput);
       assert.equal(aiPreview.status, 200);
       assert.equal((aiPreview.body as { sendsMessage: boolean }).sendsMessage, false);
@@ -87,7 +87,7 @@ describe("AI-enriched notifications", () => {
       assert.deepEqual(messages[0], messages[1]);
       assert.deepEqual(messages[1]!.at, { isAtAll: true });
       assert.match(messages[1]!.markdown.text, /Teleprompter/);
-      assert.equal(messages[1]!.markdown.text.includes("AI 观察"), !aiFails);
+      assert.equal(messages[1]!.markdown.text.includes("AI 摘要"), !aiFails);
       const saved = await repository.query({ status: "sent" });
       assert.equal(saved[0]?.task.event.payload && (saved[0].task.event.payload as { aiSummary: { status: string } }).aiSummary.status,
         aiFails ? "unavailable" : "generated");
@@ -147,6 +147,7 @@ describe("AI-enriched notifications", () => {
       assert.deepEqual(messages[0], messages[1]);
       assert.equal(messages[1]!.at, undefined);
       assert.match(messages[1]!.markdown.text, /AI 摘要/);
+      assert.doesNotMatch(messages[1]!.markdown.text, /内容：/);
       assert.match(messages[1]!.markdown.text, /需求方：需求同事/);
       assert.match(messages[1]!.markdown.text, /产品：产品同事/);
       assert.match(messages[1]!.markdown.text, /开发：开发同事/);

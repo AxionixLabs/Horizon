@@ -1,5 +1,5 @@
 import type { RenderedMessage } from "../notifications/types.js";
-import { formatAiSummary, type AiSummary } from "../ai/summary.js";
+import type { AiSummary } from "../ai/summary.js";
 import type { WebTaskSyncConfig } from "./config.js";
 import { DingTalkTableMcp, McpQueryError, object } from "./mcp.js";
 import { PeopleResolver, peopleFrom, type TaskPerson } from "./people.js";
@@ -98,12 +98,14 @@ export function formatWebTasks(batch: WebTaskBatch): RenderedMessage {
   const updated = batch.tasks.filter(task => task.change?.kind === "updated").length;
   const label = updated === 0 ? "新增" : updated === batch.tasks.length ? "更新" : "动态";
   const title = `📋 Web任务${label} · ${batch.tasks.length}项`;
+  const summaries = new Map(batch.aiSummary?.status === "generated"
+    ? batch.aiSummary.items.map(item => [item.ref, item.text.trim()]) : []);
   const items = batch.tasks.map((task, index) => `**${index + 1}. ${safeText(task.name, 80)}**\n\n`
     + (task.change?.kind === "updated" ? `已更新：${task.change.fields.map(field => safeText(field, 20)).join("、")}\n\n`
       : updated ? "新增任务\n\n" : "")
     + `所属系统：${safeText(task.system || "未填写", 40)}｜状态：${safeText(task.status || "未填写", 30)}\n\n`
     + `需求方：${people(task.requesters)}\n\n产品：${people(task.products)}\n\n开发：${people(task.developers)}\n\n`
-    + `内容：${safeText(task.details || "详见任务表", 220)}`);
-  const summary = formatAiSummary(batch.aiSummary, new Map(batch.tasks.map(task => [task.id, task.name.slice(0, 80)])), "AI 摘要");
-  return { title, markdown: `### ${title}\n\n${items.join("\n\n")}${summary}\n\n👉 [查看任务表](${batch.tableUrl})`, atAll: false };
+    + (summaries.get(task.id) ? `AI 摘要：${safeText(summaries.get(task.id)!, 180)}`
+      : `内容：${safeText(task.details || "详见任务表", 220)}`));
+  return { title, markdown: `### ${title}\n\n${items.join("\n\n")}\n\n👉 [查看任务表](${batch.tableUrl})`, atAll: false };
 }

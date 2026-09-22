@@ -57,6 +57,9 @@ function escape(value: string, length: number): string {
 export function formatQaDigest(digest: QaDigest): RenderedMessage {
   const title = `App QA 日报｜${digest.date.slice(5)}`;
   const lines = [`### 📋 ${title}`, `截至 ${shanghaiDateTime(new Date(digest.collectedAt)).slice(11, 16)}`, ""];
+  const labels = new Map([...digest.products.map(product => [`product:${product.id}`, product.name] as const),
+    ...digest.highlights.map(bug => [`bug:${bug.id}`, `${bug.product} #${bug.id}`] as const)]);
+  const summary = digest.failed ? "" : formatAiSummary(digest.aiSummary, labels, "AI 摘要");
   if (digest.failed) {
     lines.push("今日汇总生成失败，禅道数据暂不可用。");
   } else {
@@ -64,7 +67,7 @@ export function formatQaDigest(digest: QaDigest): RenderedMessage {
       lines.push(`**[${escape(product.name, 30)}](${product.url})** · 待修复 **${product.active}**｜待回归 **${product.regression}**`,
         `今日新增 **${product.opened}**｜解决 **${product.resolved}**｜关闭 **${product.closed}**`, "");
     }
-    if (digest.highlights.length) {
+    if (!summary && digest.highlights.length) {
       lines.push("**⚠️ 重点关注**");
       for (const item of digest.highlights) {
         const priority = item.priority ? `P${item.priority}` : "优先级未设置";
@@ -74,8 +77,6 @@ export function formatQaDigest(digest: QaDigest): RenderedMessage {
       }
     }
   }
-  const labels = new Map([...digest.products.map(product => [`product:${product.id}`, product.name] as const),
-    ...digest.highlights.map(bug => [`bug:${bug.id}`, `${bug.product} #${bug.id}`] as const)]);
-  return { title, markdown: lines.join("\n").trim() + (digest.failed ? "" : formatAiSummary(digest.aiSummary, labels, "AI 观察")), atAll: true,
+  return { title, markdown: lines.join("\n").trim() + summary, atAll: true,
     expiresAt: new Date(`${digest.date}T19:30:00+08:00`).toISOString() };
 }

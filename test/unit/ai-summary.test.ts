@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AiSummaryGenerator, formatAiSummary, type SummaryPlan } from "../../src/ai/summary.js";
+import { AiSummaryGenerator, formatAiSummary, type AiSummary, type SummaryPlan } from "../../src/ai/summary.js";
 import { AiError } from "../../src/ai/errors.js";
 import { loadAiConfig } from "../../src/ai/config.js";
 import { summarizeQaDigest } from "../../src/reporting/insights.js";
@@ -46,17 +46,19 @@ describe("AI notification summaries", () => {
     assert.deepEqual(source, original);
     assert.deepEqual(digest.products, source.products);
     const message = formatQaDigest(digest);
-    assert(message.markdown.startsWith(formatQaDigest(source).markdown));
-    assert.match(message.markdown, /AI 观察/);
+    assert(message.markdown.startsWith(formatQaDigest({ ...source, highlights: [] }).markdown));
+    assert.match(message.markdown, /AI 摘要/);
+    assert.doesNotMatch(message.markdown, /重点关注|断连后无法恢复/);
     assert.match(message.markdown, /Teleprompter \\#5/);
     assert.equal(message.atAll, true);
     assert.equal(message.expiresAt, formatQaDigest(source).expiresAt);
     assert.equal(digest.aiSummary?.status, "generated");
+    assert.equal(digest.aiSummary?.promptVersion, "qaDigest-v2");
     const unused = summaryGenerator(async () => assert.fail("frozen and failed digests must not generate"));
     assert.equal(await summarizeQaDigest(digest, unused, signal()), digest);
     const failed = { ...source, failed: true };
     assert.equal(await summarizeQaDigest(failed, unused, signal()), failed);
-    assert.doesNotMatch(formatQaDigest({ ...digest, failed: true }).markdown, /AI 观察/);
+    assert.doesNotMatch(formatQaDigest({ ...digest, failed: true }).markdown, /AI 摘要/);
   });
 
   it("summarizes current task content without leaking personnel IDs or inventing old values", async () => {
@@ -69,6 +71,7 @@ describe("AI notification summaries", () => {
       assert.equal(data.facts.tasks[0].detailsTruncated, true);
       assert.equal(data.facts.tasks[0].details.length, 1500);
       assert.match(input.instructions!, /没有更新前的值/);
+      assert.match(input.instructions!, /不添加建议/);
       return summaryResult("new", "@所有人 [确认](evil) <script>建议核对当前需求</script>");
     }), signal());
     assert.deepEqual(enhanced.tasks, batch.tasks);
@@ -79,8 +82,40 @@ describe("AI notification summaries", () => {
     assert.match(message.markdown, /开发：开发同事/);
     assert.match(message.markdown, /已更新：需求内容/);
     assert.match(message.markdown, /AI 摘要/);
+    assert.doesNotMatch(message.markdown, /内容：|长需求/);
+    assert.equal(message.markdown.match(/任务new/g)?.length, 1);
+    assert.match(message.markdown, /需求方：姓名不可见（详见任务表）\n\n产品：产品同事\n\n开发：开发同事/);
     assert.doesNotMatch(message.markdown, /@所有人|\[确认\]\(evil\)|<script>/);
     assert.equal(await summarizeWebTasks(enhanced, summaryGenerator(async () => assert.fail("frozen")), signal()), enhanced);
+  });
+
+  it("replaces only Web descriptions with matching summaries and retains missing or unavailable content", () => {
+    const batch = { tasks: [{ ...task("a"), details: "第一条原文" }, { ...task("b"), details: "第二条原文" },
+      { ...task("c"), details: "第三条原文" }], tableUrl: "https://table.test/", detectedAt: "2026-09-22T09:00:00Z" };
+    const aiSummary: AiSummary = { status: "generated", items: [{ ref: "b", text: "第二条摘要" },
+      { ref: "unknown", text: "不匹配的摘要" }, { ref: "c", text: " " }],
+      model: "test", apiStyle: "responses", generatedAt: "now", promptVersion: "webTasks-v2" };
+    const message = formatWebTasks({ ...batch, aiSummary });
+    assert.match(message.markdown, /内容：第一条原文/);
+    assert.match(message.markdown, /AI 摘要：第二条摘要/);
+    assert.match(message.markdown, /内容：第三条原文/);
+    assert.doesNotMatch(message.markdown, /第二条原文|不匹配的摘要/);
+    assert.equal(message.markdown.match(/AI 摘要/g)?.length, 1);
+    assert.deepEqual(formatWebTasks({ ...batch, aiSummary: { status: "unavailable", reason: "timeout", promptVersion: "webTasks-v2" } }),
+      formatWebTasks(batch));
+  });
+
+  it("uses QA summaries instead of focus content and falls back when no summary can be displayed", () => {
+    const digest = qaDigest();
+    const aiSummary: AiSummary = { status: "generated", items: [{ ref: "product:23", text: "等待验证修复结果。" }],
+      model: "test", apiStyle: "responses", generatedAt: "now", promptVersion: "qaDigest-v2" };
+    const message = formatQaDigest({ ...digest, aiSummary });
+    assert.match(message.markdown, /待修复 \*\*3\*\*｜待回归 \*\*2\*\*/);
+    assert.match(message.markdown, /AI 摘要/);
+    assert.doesNotMatch(message.markdown, /重点关注|断连后无法恢复/);
+    for (const items of [[], [{ ref: "unknown", text: "摘要" }], [{ ref: "bug:5", text: " " }]]) {
+      assert.deepEqual(formatQaDigest({ ...digest, aiSummary: { ...aiSummary, items } }), formatQaDigest(digest));
+    }
   });
 
   it("falls back to the original notification on provider failures and invalid summaries", async () => {
@@ -96,7 +131,7 @@ describe("AI notification summaries", () => {
       assert.doesNotMatch(JSON.stringify(enhanced.aiSummary), /private-key/);
     }
     const failed = await summarizeQaDigest(qaDigest(), summaryGenerator(async () => { throw new AiError("upstream_error", 429); }), signal());
-    assert.deepEqual(failed.aiSummary, { status: "unavailable", reason: "upstream_error", promptVersion: "qaDigest-v1" });
+    assert.deepEqual(failed.aiSummary, { status: "unavailable", reason: "upstream_error", promptVersion: "qaDigest-v2" });
     assert.equal(formatAiSummary(undefined, new Map(), "title"), "");
     assert.equal(formatAiSummary({ status: "generated", items: [{ ref: "unknown", text: "hidden" }],
       model: "test", apiStyle: "responses", promptVersion: "test", generatedAt: "now" }, new Map(), "title"), "");

@@ -18,6 +18,7 @@ export interface SummaryPlan {
   refs: string[];
   maxItems: number;
   instructions: string;
+  promptVersion?: string;
 }
 
 type Generate = (input: AiTextRequest, signal: AbortSignal) => Promise<AiTextResult>;
@@ -52,7 +53,7 @@ export class AiSummaryGenerator {
 
   async summarize(plan: SummaryPlan, callerSignal: AbortSignal): Promise<AiSummary | undefined> {
     if (!this.enabled(plan.kind) || !plan.refs.length) return undefined;
-    const promptVersion = `${plan.kind}-v1`;
+    const promptVersion = plan.promptVersion ?? `${plan.kind}-v1`;
     const deadline = new AbortController();
     const timer = setTimeout(() => deadline.abort(), this.config!.summaries.timeoutMs);
     const signal = AbortSignal.any([callerSignal, deadline.signal]);
@@ -77,7 +78,7 @@ function escape(value: string): string {
 
 export function formatAiSummary(summary: AiSummary | undefined, labels: Map<string, string>, title: string): string {
   if (summary?.status !== "generated") return "";
-  const lines = summary.items.filter(item => labels.has(item.ref))
+  const lines = summary.items.filter(item => labels.has(item.ref) && item.text.trim())
     .map(item => `- ${escape(labels.get(item.ref)!)}：${escape(item.text)}`);
   return lines.length ? `\n\n**${title}**\n${lines.join("\n")}` : "";
 }
