@@ -41,20 +41,20 @@ flowchart LR
 
 ## 模块边界与生命周期
 
-| 位置                                     | 职责                                                |
-|------------------------------------------|-----------------------------------------------------|
-| [src/application.ts](src/application.ts) | 选择仓储实现，装配模块                              |
-| [src/core](src/core)                     | `RelayModule`、运行时、能力注册表与 HTTP 路由注册表 |
-| [src/ai](src/ai)                         | AI 配置、统一文本生成服务、Responses / Chat Completions 适配器 |
-| [src/server.ts](src/server.ts)           | HTTP 解析、Webhook 分流、调用路由、映射响应         |
-| [src/events](src/events)                 | `DomainEvent`、标准化、进程内事件总线、事件审计     |
-| [src/notifications](src/notifications)   | 规则、模板调用、队列、渠道、任务与失败管理          |
-| [src/storage](src/storage)               | PostgreSQL 连接、迁移、就绪检查                     |
-| [src/testing](src/testing)               | 测试运行标准化、统计、仓储与质量门禁                |
-| [src/publication-review](src/publication-review) | 文档待审核批次校验、定向提醒及审核卡片       |
-| [src/reporting](src/reporting)           | 禅道查询、QA 日报、日历与定时采集                   |
-| [src/task-sync](src/task-sync)           | MCP 查询、人员解析、任务变化检测与持久待发列表      |
-| [src/dingtalk.ts](src/dingtalk.ts)       | 钉钉签名、Markdown/ActionCard 发送与结果校验        |
+| 位置                                             | 职责                                                           |
+|--------------------------------------------------|----------------------------------------------------------------|
+| [src/application.ts](src/application.ts)         | 选择仓储实现，装配模块                                         |
+| [src/core](src/core)                             | `RelayModule`、运行时、能力注册表与 HTTP 路由注册表            |
+| [src/ai](src/ai)                                 | AI 配置、统一文本生成服务、Responses / Chat Completions 适配器 |
+| [src/server.ts](src/server.ts)                   | HTTP 解析、Webhook 分流、调用路由、映射响应                    |
+| [src/events](src/events)                         | `DomainEvent`、标准化、进程内事件总线、事件审计                |
+| [src/notifications](src/notifications)           | 规则、模板调用、队列、渠道、任务与失败管理                     |
+| [src/storage](src/storage)                       | PostgreSQL 连接、迁移、就绪检查                                |
+| [src/testing](src/testing)                       | 测试运行标准化、统计、仓储与质量门禁                           |
+| [src/publication-review](src/publication-review) | 文档待审核批次校验、定向提醒及审核卡片                         |
+| [src/reporting](src/reporting)                   | 禅道查询、QA 日报、日历与定时采集                              |
+| [src/task-sync](src/task-sync)                   | MCP 查询、人员解析、任务变化检测与持久待发列表                 |
+| [src/dingtalk.ts](src/dingtalk.ts)               | 钉钉签名、Markdown/ActionCard 发送与结果校验                   |
 
 `RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → ai → pipeline-evidence → test-management → publication-review → qa-reports → web-task-sync`；内存模式省略 `storage` 模块。
 
@@ -72,14 +72,14 @@ flowchart LR
 
 通知流程为 `规则匹配 → 渲染消息 → 保存任务 → 入队 → Worker 投递 → 保存投递结果`。生产 Webhook 的 `202` 表示入队受理，最终结果须查看任务明细；被忽略的事件不能作为通知成功。
 
-| 事件        | 来源/场景           | 渠道                                   | @所有人 | 默认队列去重窗口 |
-|-------------|---------------------|----------------------------------------|---------|------------------|
-| `push`      | GitHub/GitLab Push  | `dingtalk`（AstraQA）                  | 否      | 5 分钟           |
-| `pipeline`  | GitLab 流水线失败   | `dingtalk`（AstraQA）                  | 否      | 5 分钟           |
-| `release`   | NEEWER 正式发布成功 | `dingtalk`（AstraQA）                  | 否      | 24 小时          |
-| `publication_review` | 文档修改/移除待审核（`api`） | `dingtalk`（AstraQA），定向 @ 配置用户 | 否 | 30 天 |
-| `qa_digest` | 禅道 QA 日报        | `dingtalk-astra-qa-app`（AstraQA App） | 是      | 24 小时          |
-| `web_tasks` | Web任务新增/变更    | `dingtalk`（AstraQA）                  | 否      | 30 天            |
+| 事件                 | 来源/场景                    | 渠道                                   | @所有人 | 默认队列去重窗口 |
+|----------------------|------------------------------|----------------------------------------|---------|------------------|
+| `push`               | GitHub/GitLab Push           | `dingtalk`（AstraQA）                  | 否      | 5 分钟           |
+| `pipeline`           | GitLab 流水线失败            | `dingtalk`（AstraQA）                  | 否      | 5 分钟           |
+| `release`            | NEEWER 正式发布成功          | `dingtalk`（AstraQA）                  | 否      | 24 小时          |
+| `publication_review` | 文档修改/移除待审核（`api`） | `dingtalk`（AstraQA），定向 @ 配置用户 | 否      | 30 天            |
+| `qa_digest`          | 禅道 QA 日报                 | `dingtalk-astra-qa-app`（AstraQA App） | 是      | 24 小时          |
+| `web_tasks`          | Web任务新增/变更             | `dingtalk`（AstraQA）                  | 否      | 30 天            |
 
 `test_run` 进入测试管理和事件审计，默认没有通知规则；`pull_request` 目前只在事件类型中预留。渠道和规则实现在 [src/notifications/defaults.ts](src/notifications/defaults.ts)。
 
@@ -89,14 +89,14 @@ flowchart LR
 
 ## 持久化与并发
 
-| PostgreSQL 表             | 数据与约束                                           |
-|---------------------------|------------------------------------------------------|
-| `schema_migrations`       | 已应用的迁移版本                                     |
-| `domain_events`           | 领域事件，`dedup_key` 唯一；重复事件不会重复存档     |
-| `notification_tasks`      | 消息、渠道、队列作业 ID、任务状态与尝试次数          |
-| `notification_deliveries` | 每次投递的结果、错误与时间                           |
-| `test_runs`               | 测试运行，以 `source + project + external_id` 唯一   |
-| `web_task_sync_state`     | 每个源表的字段指纹、初始化时间、扫描时间、待发布事件 |
+| PostgreSQL 表             | 数据与约束                                                        |
+|---------------------------|-------------------------------------------------------------------|
+| `schema_migrations`       | 已应用的迁移版本                                                  |
+| `domain_events`           | 领域事件，`dedup_key` 唯一；重复事件不会重复存档                  |
+| `notification_tasks`      | 消息、渠道、队列作业 ID、任务状态与尝试次数                       |
+| `notification_deliveries` | 每次投递的结果、错误与时间                                        |
+| `test_runs`               | 测试运行，以 `source + project + external_id` 唯一                |
+| `web_task_sync_state`     | 每个源表的字段指纹、初始化时间、扫描时间、待发布事件              |
 | `pipeline_evidence_state` | 每条流水线的 Job 证据、待处理事件、冻结摘要与完成标记；迁移版本 3 |
 
 迁移在 [src/storage/database.ts](src/storage/database.ts) 管理，使用 PostgreSQL advisory lock 串行执行，API 与 Worker 可以同时启动。后续结构变更追加迁移版本。
@@ -137,13 +137,13 @@ const result = await application.capabilities.invoke("ai.text.generate", {
 
 统一返回 `{ id, model, apiStyle, text, usage? }`，`usage` 包含 `inputTokens/outputTokens/totalTokens`；缺失用量不伪造为零。输入仅接受 `input`、`instructions`、`apiStyle`、`maxOutputTokens`，不允许业务请求覆盖地址、密钥、模型或透传任意上游参数。
 
-| 统一字段/行为 | Responses | Chat Completions |
-|---------------|-----------|------------------|
-| 用户输入与指令 | `input`、`instructions` | `messages` 中的 user、system 消息 |
-| 最大输出 | `max_output_tokens` | `max_completion_tokens` |
-| 推理强度 | `reasoning.effort` | `reasoning_effort` |
-| 完成判定 | `status=completed` | `finish_reason=stop` |
-| 文本提取 | `output` 中的 message/output_text | `choices[0].message.content` |
+| 统一字段/行为  | Responses                         | Chat Completions                  |
+|----------------|-----------------------------------|-----------------------------------|
+| 用户输入与指令 | `input`、`instructions`           | `messages` 中的 user、system 消息 |
+| 最大输出       | `max_output_tokens`               | `max_completion_tokens`           |
+| 推理强度       | `reasoning.effort`                | `reasoning_effort`                |
+| 完成判定       | `status=completed`                | `finish_reason=stop`              |
+| 文本提取       | `output` 中的 message/output_text | `choices[0].message.content`      |
 
 两种协议均固定 `stream=false`、`store=false`，不返回思考内容；拒绝、截断、无文本、异常工具输出均以受控 `AiError` 失败，不当作完整回答。上游 HTTP 状态码可供调用方判断错误，但不暴露原始错误、响应正文或网络错误原因；不自动重试或跨协议回退，避免重复生成和额外计费。请求禁止跟随重定向，响应体上限为 4 MiB。
 
@@ -247,28 +247,28 @@ Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook
 
 当前 Webhook 和管理 API 没有统一鉴权，仅适用于可信内网。能力的 `read/action` 标签不是访问控制，不能据此公开暴露管理接口。
 
-| 接口                                                                                          | 用途                                        |
-|-----------------------------------------------------------------------------------------------|---------------------------------------------|
-| `GET /health`                                                                                 | HTTP 存活检查，不代表全部外部依赖正常       |
-| `GET /api/v1/ai/status`                                                                       | AI 配置、默认/可用协议和当前并发；不请求模型 |
-| `GET /api/v1/storage/status`                                                                  | PostgreSQL 就绪检查，仅 PostgreSQL 模式注册 |
-| `POST /webhook`                                                                               | Git/CI/发布事件接入                         |
-| `GET /api/v1/pipelines/status`                                                               | 证据接入配置、待处理数量与 AI 摘要开关，不请求模型 |
-| `POST /api/v1/pipelines/evidence`                                                            | Bearer 鉴权，接收 CI 证据，仅保存、不通知 |
-| `GET /api/v1/pipelines/evidence?repository=...&pipelineId=...`                                | 同一 Bearer 鉴权，查询证据、冻结结果与完成标记 |
-| `POST /api/v1/publication-reviews`、`POST /api/v1/publication-reviews/preview`                   | 文档审核通知接入、只读消息预览             |
-| `GET /api/v1/publication-reviews/status`                                                      | 审核通知开关、渠道和配置的提醒人           |
-| `GET /api/v1/events`                                                                          | 按类型、来源、仓库、数量查询事件            |
-| `GET /api/v1/notifications/queue`                                                             | 队列状态、Worker 数量与作业计数             |
-| `GET /api/v1/notifications/tasks/{id}`                                                        | 任务状态与投递明细                          |
-| `GET /api/v1/notifications/failures`、`GET /api/v1/notifications/metrics`                     | 失败任务与累计指标                          |
-| `POST /api/v1/notifications/tasks/{id}/retry`、`POST /api/v1/notifications/tasks/{id}/cancel` | 重试、取消任务                              |
-| `POST /api/v1/notifications/failures/retry`                                                   | 批量重试失败任务                            |
-| `POST /api/v1/test-runs`、`GET /api/v1/test-runs`                                             | 上报、筛选测试运行                          |
-| `GET /api/v1/test-runs/{id}`、`POST /api/v1/test-runs/{id}/quality-gate`                      | 运行明细、质量门禁                          |
-| `GET /api/v1/reports/qa/status`、`GET /api/v1/reports/qa/preview`                             | 日报调度状态、只读预览                      |
-| `GET /api/v1/sync/web-tasks/status`、`GET /api/v1/sync/web-tasks/preview`                     | Web任务同步状态、只读预览                   |
-| `POST /api/v1/reports/qa/preview-ai`、`POST /api/v1/sync/web-tasks/preview-ai`                 | 显式生成 AI 预览，可能产生模型费用；不发送、不写基线 |
+| 接口                                                                                          | 用途                                                 |
+|-----------------------------------------------------------------------------------------------|------------------------------------------------------|
+| `GET /health`                                                                                 | HTTP 存活检查，不代表全部外部依赖正常                |
+| `GET /api/v1/ai/status`                                                                       | AI 配置、默认/可用协议和当前并发；不请求模型         |
+| `GET /api/v1/storage/status`                                                                  | PostgreSQL 就绪检查，仅 PostgreSQL 模式注册          |
+| `POST /webhook`                                                                               | Git/CI/发布事件接入                                  |
+| `GET /api/v1/pipelines/status`                                                                | 证据接入配置、待处理数量与 AI 摘要开关，不请求模型   |
+| `POST /api/v1/pipelines/evidence`                                                             | Bearer 鉴权，接收 CI 证据，仅保存、不通知            |
+| `GET /api/v1/pipelines/evidence?repository=...&pipelineId=...`                                | 同一 Bearer 鉴权，查询证据、冻结结果与完成标记       |
+| `POST /api/v1/publication-reviews`、`POST /api/v1/publication-reviews/preview`                | 文档审核通知接入、只读消息预览                       |
+| `GET /api/v1/publication-reviews/status`                                                      | 审核通知开关、渠道和配置的提醒人                     |
+| `GET /api/v1/events`                                                                          | 按类型、来源、仓库、数量查询事件                     |
+| `GET /api/v1/notifications/queue`                                                             | 队列状态、Worker 数量与作业计数                      |
+| `GET /api/v1/notifications/tasks/{id}`                                                        | 任务状态与投递明细                                   |
+| `GET /api/v1/notifications/failures`、`GET /api/v1/notifications/metrics`                     | 失败任务与累计指标                                   |
+| `POST /api/v1/notifications/tasks/{id}/retry`、`POST /api/v1/notifications/tasks/{id}/cancel` | 重试、取消任务                                       |
+| `POST /api/v1/notifications/failures/retry`                                                   | 批量重试失败任务                                     |
+| `POST /api/v1/test-runs`、`GET /api/v1/test-runs`                                             | 上报、筛选测试运行                                   |
+| `GET /api/v1/test-runs/{id}`、`POST /api/v1/test-runs/{id}/quality-gate`                      | 运行明细、质量门禁                                   |
+| `GET /api/v1/reports/qa/status`、`GET /api/v1/reports/qa/preview`                             | 日报调度状态、只读预览                               |
+| `GET /api/v1/sync/web-tasks/status`、`GET /api/v1/sync/web-tasks/preview`                     | Web任务同步状态、只读预览                            |
+| `POST /api/v1/reports/qa/preview-ai`、`POST /api/v1/sync/web-tasks/preview-ai`                | 显式生成 AI 预览，可能产生模型费用；不发送、不写基线 |
 
 具体能力在各模块 `module.ts` 注册，包括 `audit.events.query`、`notifications.*`、`tests.runs.*`、`tests.quality-gate.evaluate`、`reports.qa.*`、`sync.web-tasks.*`、`ai.status` 和 `ai.text.generate`。能力可包含没有对应 HTTP 路由的操作，例如 `tests.runs.summary`、`ai.text.generate`；不要根据能力名称推测 URL。AI 生成标记为 `action`，显式调用可能产生模型费用。
 
@@ -276,21 +276,21 @@ Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook
 
 完整变量与开发默认值见 [.env.example](.env.example)。npm 启动命令自动加载 `.env`，系统环境变量优先；Compose 的 `environment` 又覆盖对应容器配置。
 
-| 配置组             | 关键变量                                                                                                        |
-|--------------------|-----------------------------------------------------------------------------------------------------------------|
-| HTTP / 投递超时    | `APP_HOST`、`APP_PORT`、`DELIVERY_TIMEOUT_MS`                                                                   |
-| AI 连接与协议      | `AI_ENABLED`、`AI_PROVIDER=openai-compatible`、`AI_API_STYLE`、`AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL`           |
+| 配置组             | 关键变量                                                                                                           |
+|--------------------|--------------------------------------------------------------------------------------------------------------------|
+| HTTP / 投递超时    | `APP_HOST`、`APP_PORT`、`DELIVERY_TIMEOUT_MS`                                                                      |
+| AI 连接与协议      | `AI_ENABLED`、`AI_PROVIDER=openai-compatible`、`AI_API_STYLE`、`AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL`             |
 | AI 生成限制        | `AI_REASONING_EFFORT`、`AI_TIMEOUT_MS`、`AI_MAX_OUTPUT_TOKENS`、`AI_MAX_INPUT_CHARS`、`AI_MAX_CONCURRENT_REQUESTS` |
-| AI 通知摘要        | `AI_QA_DIGEST_ENABLED`、`AI_WEB_TASKS_ENABLED`、`AI_PIPELINE_FAILURE_ENABLED`、`AI_SUMMARY_TIMEOUT_MS`，默认关闭 |
-| 流水线证据         | `PIPELINE_EVIDENCE_TOKEN`、`PIPELINE_EVIDENCE_PROJECTS`、`PIPELINE_EVIDENCE_WAIT_MS` |
-| AstraQA 主机器人   | `ASTRA_QA_ACCESS_TOKEN`、`ASTRA_QA_SECRET`                                                                      |
-| AstraQA App 机器人 | `ASTRA_QA_APP_ACCESS_TOKEN`、`ASTRA_QA_APP_SECRET`，成对配置                                                    |
-| 文档审核提醒       | `PUBLICATION_REVIEW_AT_USER_ID`，单个企业 userId；留空关闭接入，修改后重建 API 与 Worker                         |
-| 持久化             | `STORAGE_DRIVER=postgres`、`DATABASE_URL`；Compose 使用 `POSTGRES_PASSWORD`                                     |
-| 通知队列           | `NOTIFICATION_QUEUE_DRIVER=redis`、`REDIS_URL`、`NOTIFICATION_QUEUE_NAME`、尝试次数/退避/并发变量               |
-| Web任务            | `DINGTALK_AI_TABLE_MCP_URL`、`WEB_TASK_SYNC_ENABLED`                                                            |
-| QA 日报            | `QA_REPORT_ENABLED`、`ZENTAO_BASE_URL`、`ZENTAO_PRODUCTS`、`ZENTAO_ACCOUNT`/`ZENTAO_PASSWORD` 或 `ZENTAO_TOKEN` |
-| 日历               | `QA_REPORT_CALENDAR_FILE`、`QA_REPORT_CALENDAR_CACHE_DIR`                                                       |
+| AI 通知摘要        | `AI_QA_DIGEST_ENABLED`、`AI_WEB_TASKS_ENABLED`、`AI_PIPELINE_FAILURE_ENABLED`、`AI_SUMMARY_TIMEOUT_MS`，默认关闭   |
+| 流水线证据         | `PIPELINE_EVIDENCE_TOKEN`、`PIPELINE_EVIDENCE_PROJECTS`、`PIPELINE_EVIDENCE_WAIT_MS`                               |
+| AstraQA 主机器人   | `ASTRA_QA_ACCESS_TOKEN`、`ASTRA_QA_SECRET`                                                                         |
+| AstraQA App 机器人 | `ASTRA_QA_APP_ACCESS_TOKEN`、`ASTRA_QA_APP_SECRET`，成对配置                                                       |
+| 文档审核提醒       | `PUBLICATION_REVIEW_AT_USER_ID`，单个企业 userId；留空关闭接入，修改后重建 API 与 Worker                           |
+| 持久化             | `STORAGE_DRIVER=postgres`、`DATABASE_URL`；Compose 使用 `POSTGRES_PASSWORD`                                        |
+| 通知队列           | `NOTIFICATION_QUEUE_DRIVER=redis`、`REDIS_URL`、`NOTIFICATION_QUEUE_NAME`、尝试次数/退避/并发变量                  |
+| Web任务            | `DINGTALK_AI_TABLE_MCP_URL`、`WEB_TASK_SYNC_ENABLED`                                                               |
+| QA 日报            | `QA_REPORT_ENABLED`、`ZENTAO_BASE_URL`、`ZENTAO_PRODUCTS`、`ZENTAO_ACCOUNT`/`ZENTAO_PASSWORD` 或 `ZENTAO_TOKEN`    |
+| 日历               | `QA_REPORT_CALENDAR_FILE`、`QA_REPORT_CALENDAR_CACHE_DIR`                                                          |
 
 MCP URL 包含 `key` 凭据，只存入 `.env`，不要记录完整地址。Web任务启用要求 PostgreSQL 与 Redis；QA 日报启用要求 Redis 与 App 机器人凭据。关闭调度开关后，配置完整时仍可预览。
 
