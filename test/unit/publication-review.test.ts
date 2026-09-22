@@ -27,7 +27,7 @@ describe("publication review events", () => {
       { ...reviewPayload, url: reviewPayload.url + "&review=" + "a".repeat(32) },
       { ...reviewPayload, url: reviewPayload.url.replace("a".repeat(32), "c".repeat(32)) },
       { ...reviewPayload, counts: [] }, { ...reviewPayload, counts: null },
-      { ...reviewPayload, counts: { modified: 0, removed: 0, added: 2 } },
+      { ...reviewPayload, counts: { modified: 0, removed: 0, added: 0 } },
       ...[-1, 1.5, "3", 1_000_001].map(modified => ({ ...reviewPayload, counts: { ...reviewPayload.counts, modified } })),
       ...[null, [1], [""], ["a".repeat(161)], Array(6).fill("title")].map(examples => ({ ...reviewPayload, examples })),
     ]) assert.throws(() => normalizePublicationReview(input));
@@ -45,6 +45,19 @@ describe("publication review events", () => {
     assert.deepEqual(card.actions, [{ title: "查看并确认", url: reviewPayload.url }]);
     assert.ok(!card.markdown.includes(`[查看并确认]`));
     assert.match(formatPublicationReview({ ...data, examples: [] }, "reviewer-123").markdown, /核对具体变更/);
+  });
+
+  it("shows the deletion summary while retaining human confirmation and accepts AI-reviewed additions", () => {
+    const data = normalizePublicationReview({ ...reviewPayload, aiSummary: "移除旧版采购说明。" }).payload;
+    const card = formatPublicationReview(data, "reviewer-123");
+    assert.match(card.markdown, /AI 变更摘要/);
+    assert.match(card.markdown, /等待管理员确认/);
+    assert.ok(!card.markdown.includes("本次涉及"));
+    assert.throws(() => normalizePublicationReview({ ...data, status: "approved", actor: "AI", reviewMode: "ai" }));
+    assert.throws(() => normalizePublicationReview({ ...data, aiSummary: " " }));
+    assert.throws(() => normalizePublicationReview({ ...data, reviewMode: "other" }));
+    const added = normalizePublicationReview({ ...data, counts: { added: 1, modified: 0, removed: 0 }, status: "approved", actor: "AI", reviewMode: "ai" });
+    assert.match(formatPublicationReview(added.payload, "reviewer-123").markdown, /AI 审核通过/);
   });
 
   it("keeps review decisions separate from reminders and requires the rejection reason", () => {

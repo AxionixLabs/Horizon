@@ -12,6 +12,8 @@ export interface PublicationReviewPayload {
   occurredAt: string;
   actor?: string;
   reason?: string;
+  aiSummary?: string;
+  reviewMode?: "ai" | "human";
 }
 
 export class InvalidPublicationReviewError extends Error {}
@@ -51,8 +53,8 @@ export function normalizePublicationReview(input: unknown): DomainEvent<Publicat
       throw new InvalidPublicationReviewError("审核变更数量无效。");
     }
   }
-  if (Number(counts.modified) + Number(counts.removed) < 1) {
-    throw new InvalidPublicationReviewError("仅新增内容无需审核通知。");
+  if (Number(counts.modified) + Number(counts.removed) + Number(counts.added) < 1) {
+    throw new InvalidPublicationReviewError("审核通知必须包含变更。");
   }
   if (!Array.isArray(value.examples) || value.examples.length > 5
     || value.examples.some(item => typeof item !== "string" || !item.trim() || item.length > 160)) {
@@ -65,6 +67,14 @@ export function normalizePublicationReview(input: unknown): DomainEvent<Publicat
   };
   if (payload.status !== "pending") payload.actor = string("actor", 64);
   if (payload.status === "rejected") payload.reason = string("reason", 1000);
+  if (value.aiSummary !== undefined) payload.aiSummary = string("aiSummary", 2000);
+  if (value.reviewMode !== undefined) {
+    if (value.reviewMode !== "ai" && value.reviewMode !== "human") throw new InvalidPublicationReviewError("审核方式无效。");
+    if (value.reviewMode === "ai" && (payload.counts.removed > 0 || payload.status !== "approved")) {
+      throw new InvalidPublicationReviewError("AI 不能批准移除操作。");
+    }
+    payload.reviewMode = value.reviewMode;
+  }
   const dedupKey = `api:publication_review:${payload.repository}:${requestId}${payload.status === "pending" ? "" : ":" + payload.status}`;
   // 同一批次重试沿用事件 ID，审计与通知任务始终可相互追踪。
   const hash = createHash("sha256").update(dedupKey).digest("hex");

@@ -169,13 +169,17 @@ const result = await application.capabilities.invoke("ai.text.generate", {
 
 ### 文档发布审核提醒
 
-文档服务通过 `POST /api/v1/publication-reviews` 上报待审核批次和管理员审核结果。输入包含仓库、32 位审核 ID、固定快照 ID、发生时间、修改/移除/新增数量、最多五项摘要和携带同一审核 ID 的 `/admin/?review=...` 链接。`status` 支持 `pending`、`approved`、`rejected`，结果必须包含 `actor`，拒绝必须包含 `reason`；纯新增不接受为审核事件。契约见 [src/publication-review/event.ts](src/publication-review/event.ts)。
+文档服务通过 `POST /api/v1/publication-reviews` 上报待审核批次和审核结果。输入包含仓库、32 位审核 ID、固定快照 ID、发生时间、修改/移除/新增数量、最多五项摘要和携带同一审核 ID 的 `/admin/?review=...` 链接。`status` 支持 `pending`、`approved`、`rejected`，结果必须包含 `actor`，拒绝必须包含 `reason`；至少包含一项变更，支持纯新增审批。可选 `aiSummary` 替代文件名摘要，`reviewMode=ai|human` 区分审批方式；AI 同意不允许包含移除。契约见 [src/publication-review/event.ts](src/publication-review/event.ts)。
 
 设置 `PUBLICATION_REVIEW_AT_USER_ID` 后启用，必须是一个企业 userId。通知复用 AstraQA 主机器人及现有队列，待审核、同意、拒绝均只生成一张 ActionCard。待审核正文单独一行写 `@userid`，同时在发送请求中传递 `atUserIds`，摘要下方使用“查看并确认”单按钮跳转；升级后保留原提醒规则 ID，复用既有去重记录。同意或拒绝结果展示审核人，拒绝时展示原因，并提供“查看发布管理”按钮。单按钮使用 `singleTitle` / `singleURL`，已有多按钮卡片继续使用 `btns`；两类卡片均保留提醒参数。不会切换到 App 机器人或 @所有人。
 
 仓库、审核 ID 和决定状态共同决定稳定的事件 ID 和去重键，客户端超时重试仍对应同一事件。待审核去重键沿用旧格式，结果追加决定状态，避免结果被之前的提醒去重。原稿服务持久保存受理收据及待发决定，未受理时自动重试，原稿变化或已发布不会丢失待发结果；受理后由通知 Worker 完成投递。`202/queued` 不代表已送达，最终失败需在通知中心查询任务并重试。
 
-链接只打开文档管理页，登录及审核由文档服务处理；登录保留审核批次，旧批次失效时要求重新核对。同意和拒绝保留二次确认弹窗，无需重复输入密码；修改密码仍验证当前密码。RelayHub 不持有文档管理员密码，也不批准或发布内容。`POST /api/v1/publication-reviews/preview` 只渲染一条消息，不发布事件、不入队、不发送。
+链接只打开文档管理页，登录及最终审批由文档服务处理；登录保留审核批次，旧批次失效时要求重新核对。同意和拒绝保留二次确认弹窗，无需重复输入密码；修改密码仍验证当前密码。RelayHub 不持有文档管理员密码或直接发布内容。`POST /api/v1/publication-reviews/preview` 只渲染一条消息，不发布事件、不入队、不发送。
+
+`POST /api/v1/publication-reviews/assess` 是独立的 AI 审核接口，需要 `Authorization: Bearer <PUBLICATION_REVIEW_AI_TOKEN>`，令牌至少 32 字符，且请求仓库必须匹配 `PUBLICATION_REVIEW_AI_REPOSITORY`；仍需配置提醒人并启用通用 AI。原稿服务提交审核 ID、目标/基线快照、指纹、完整变更数量及正文差异。请求最多 50 项、序列化后 28000 字符，证据不完整必须声明 `incomplete=true`。接口通过 `ai.text.generate` 使用当前 Responses/Chat Completions 配置，返回绑定原版本的 `approved|manual`、摘要、模型和提示词版本 `publicationReview-v1`，不发送通知、不执行模型工具。
+
+删除同样请求 AI 摘要，但服务端强制返回 `manual`；部分正文或非文本内容未完整识别也强制人工确认。失败返回受控 503，不泄露上游错误。原稿服务持久标记每批调用，成功后再次核对当前原稿；非删除且完整证据获批才自动触发原有构建。失败、无效输出或中断恢复均沿用人审，不自动重试模型。关闭该能力需同时调整原稿服务策略；仅 AI 不可用时仍保留人工审批，不放行未经确认的新增。管理页展示 AI 摘要或人工兜底提示；钉钉有 AI 摘要时不再重复文件名摘要，调用失败使用原始变更清单。
 
 ### Web任务新增与变更
 
@@ -258,6 +262,7 @@ Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook
 | `GET /api/v1/pipelines/evidence?repository=...&pipelineId=...`                                | 同一 Bearer 鉴权，查询证据、冻结结果与完成标记       |
 | `POST /api/v1/publication-reviews`、`POST /api/v1/publication-reviews/preview`                | 文档审核通知接入、只读消息预览                       |
 | `GET /api/v1/publication-reviews/status`                                                      | 审核通知开关、渠道和配置的提醒人                     |
+| `POST /api/v1/publication-reviews/assess`                                                    | 独立令牌鉴权的 AI 审核与删除摘要，不发送通知          |
 | `GET /api/v1/events`                                                                          | 按类型、来源、仓库、数量查询事件                     |
 | `GET /api/v1/notifications/queue`                                                             | 队列状态、Worker 数量与作业计数                      |
 | `GET /api/v1/notifications/tasks/{id}`                                                        | 任务状态与投递明细                                   |
@@ -287,6 +292,7 @@ Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook
 | AstraQA App 机器人 | `ASTRA_QA_APP_ACCESS_TOKEN`、`ASTRA_QA_APP_SECRET`，成对配置                                                       |
 | AstraQA Web 机器人 | `ASTRA_QA_WEB_ACCESS_TOKEN`、`ASTRA_QA_WEB_SECRET`，成对配置                                                       |
 | 文档审核提醒       | `PUBLICATION_REVIEW_AT_USER_ID`，单个企业 userId；留空关闭接入，修改后重建 API 与 Worker                           |
+| 文档 AI 审核       | `PUBLICATION_REVIEW_AI_TOKEN`、`PUBLICATION_REVIEW_AI_REPOSITORY`，成对配置；复用通用 AI 连接                       |
 | 持久化             | `STORAGE_DRIVER=postgres`、`DATABASE_URL`；Compose 使用 `POSTGRES_PASSWORD`                                        |
 | 通知队列           | `NOTIFICATION_QUEUE_DRIVER=redis`、`REDIS_URL`、`NOTIFICATION_QUEUE_NAME`、尝试次数/退避/并发变量                  |
 | Web任务            | `DINGTALK_AI_TABLE_MCP_URL`、`WEB_TASK_SYNC_ENABLED`                                                               |
