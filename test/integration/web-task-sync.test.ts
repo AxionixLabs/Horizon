@@ -52,9 +52,10 @@ describe("Web task sync lifecycle and notification routing", () => {
       assert.equal(sent.length, 1);
       assert.equal(sent[0].at, undefined);
       assert.equal(sent[0].msgtype, "actionCard");
-      assert.equal(sent[0].actionCard.singleTitle, "查看任务表");
-      assert.equal(sent[0].actionCard.singleURL, `https://alidocs.dingtalk.com/i/nodes/${syncConfig.baseId}?entrance=data&sheetId=${syncConfig.tableId}`);
-      assert.equal(sent[0].actionCard.btns, undefined);
+      assert.equal(sent[0].actionCard.singleTitle, undefined);
+      assert.equal(sent[0].actionCard.singleURL, undefined);
+      assert.deepEqual(sent[0].actionCard.btns, [{ title: "查看任务表",
+        actionURL: `https://alidocs.dingtalk.com/i/nodes/${syncConfig.baseId}?entrance=data&sheetId=${syncConfig.tableId}` }]);
       assert.equal(sent[0].markdown, undefined);
       assert.match(sent[0].actionCard.text, /Web任务新增/);
       assert.match(sent[0].actionCard.text, /需求方：需求同事/);
@@ -66,7 +67,8 @@ describe("Web task sync lifecycle and notification routing", () => {
       await setImmediate();
       assert.equal(sent.length, 2);
       assert.equal(sent[1].msgtype, "actionCard");
-      assert.equal(sent[1].actionCard.singleURL, sent[0].actionCard.singleURL);
+      assert.equal(sent[1].actionCard.singleURL, undefined);
+      assert.deepEqual(sent[1].actionCard.btns, sent[0].actionCard.btns);
       assert.match(sent[1].actionCard.text, /已更新：需求内容、状态/);
       t.mock.timers.tick(300_000);
       await setImmediate();

@@ -1,4 +1,5 @@
 import type { RenderedMessage } from "../notifications/types.js";
+import { dingTalkBrowserUrl } from "../dingtalk.js";
 import type { AiSummary } from "../ai/summary.js";
 import { shanghaiDateTime } from "./calendar.js";
 import type { ZentaoBug, ZentaoProduct } from "./zentao.js";
@@ -116,7 +117,7 @@ export function formatQaDigest(digest: QaDigest): RenderedMessage {
         const summary = summaries.find(entry => entry.ref === `bug:${item.id}`);
         if (summaries.length && !summary) continue;
         const scope = digest.products.length > 1 ? `${escape(item.product, 24)} · ` : "";
-        lines.push("", `- **${scope}${item.priority ? `P${item.priority}` : "优先级未设置"} · [#${item.id}](${item.url})** ${escape(summary?.text ?? item.title, summary ? 180 : 65)}`,
+        lines.push("", `- **${scope}${item.priority ? `P${item.priority}` : "优先级未设置"} · [#${item.id}](${dingTalkBrowserUrl(item.url)})** ${escape(summary?.text ?? item.title, summary ? 180 : 65)}`,
           `  ${escape(item.owner || "未指派", 30)} · ${item.ageDays ? `创建已 ${item.ageDays} 天` : item.openedToday ? "今日新建" : "创建不足 1 天"}`
           + (item.changes?.length ? ` · ${item.changes.slice(0, 2).join("、")}` : ""));
       }

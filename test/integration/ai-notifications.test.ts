@@ -105,7 +105,7 @@ describe("AI-enriched notifications", () => {
     let aiCalls = 0;
     let deliveryFails = true;
     let collectingFails = false;
-    const messages: Array<{ at?: unknown; msgtype: string; actionCard: { text: string; singleTitle: string; singleURL: string } }> = [];
+    const messages: Array<{ at?: unknown; msgtype: string; actionCard: { text: string; btns: Array<{ title: string; actionURL: string }> } }> = [];
     t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(String(input));
       if (url.hostname === "ai.example") { aiCalls++; return generated(init); }
@@ -148,8 +148,7 @@ describe("AI-enriched notifications", () => {
       assert.deepEqual(messages[0], messages[1]);
       assert.equal(messages[1]!.at, undefined);
       assert.equal(messages[1]!.msgtype, "actionCard");
-      assert.equal(messages[1]!.actionCard.singleTitle, "查看任务表");
-      assert.equal(messages[1]!.actionCard.singleURL, published[0]!.payload.tableUrl);
+      assert.deepEqual(messages[1]!.actionCard.btns, [{ title: "查看任务表", actionURL: published[0]!.payload.tableUrl }]);
       assert.match(messages[1]!.actionCard.text, /AI 摘要/);
       assert.doesNotMatch(messages[1]!.actionCard.text, /内容：|\[查看任务表\]/);
       assert.match(messages[1]!.actionCard.text, /需求方：需求同事/);

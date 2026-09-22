@@ -16,6 +16,7 @@
 - 模块通过上下文中的事件总线、能力注册表和 HTTP 路由注册表接入。HTTP 层负责解析与响应，业务规则放在领域服务中。
 - 外部数据先校验、标准化，再发布 `DomainEvent`。新增事件类型或来源时，同步更新类型定义、审计查询枚举、订阅和测试。
 - 通知复用规则、模板、仓储和队列；新渠道实现 `NotificationChannel`，钉钉发送复用 `src/dingtalk.ts`。
+- 所有 ActionCard 均使用 `btns` 独立跳转，包括只有一个按钮的卡片；禁止 `singleTitle` / `singleURL` 整卡跳转。正文不绑定整卡链接，便于阅读和复制；日报 BUG 编号独立链接通过钉钉协议的 `pc_slide=false` 在 PC 外部浏览器打开。
 - 仓储提供内存与 PostgreSQL 实现。数据库变更在 `src/storage/database.ts` 追加迁移版本，不改写已发布迁移。
 - `register` 返回清理函数；后台任务不要阻塞 HTTP 启动。停机按模块注册的逆序清理，先停生产者，再关闭通知队列和数据库。
 - 延续现有 TypeScript 风格：两空格、双引号、分号、相对导入使用 `.js` 后缀；类型导入用 `import type`，外部输入从 `unknown` 开始校验。

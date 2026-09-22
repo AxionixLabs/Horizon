@@ -174,7 +174,7 @@ const result = await application.capabilities.invoke("ai.text.generate", {
 
 文档服务通过 `POST /api/v1/publication-reviews` 上报待审核批次和审核结果。输入包含仓库、32 位审核 ID、固定快照 ID、发生时间、修改/移除/新增数量、最多五项摘要和携带同一审核 ID 的 `/admin/?review=...` 链接。`status` 支持 `pending`、`approved`、`rejected`，结果必须包含 `actor`，拒绝必须包含 `reason`；至少包含一项变更，支持纯新增审批。可选 `aiSummary` 替代文件名摘要，`reviewMode=ai|human` 区分审批方式；AI 同意不允许包含移除。契约见 [src/publication-review/event.ts](src/publication-review/event.ts)。
 
-设置 `PUBLICATION_REVIEW_AT_USER_ID` 后启用，必须是一个企业 userId。通知复用 AstraQA 主机器人及现有队列，待审核、同意、拒绝均只生成一张 ActionCard。待审核正文单独一行写 `@userid`，同时在发送请求中传递 `atUserIds`，摘要下方使用“查看并确认”单按钮跳转；升级后保留原提醒规则 ID，复用既有去重记录。同意或拒绝结果展示审核人，拒绝时展示原因，并提供“查看发布管理”按钮。单按钮使用 `singleTitle` / `singleURL`，已有多按钮卡片继续使用 `btns`；两类卡片均保留提醒参数。不会切换到 App 机器人或 @所有人。
+设置 `PUBLICATION_REVIEW_AT_USER_ID` 后启用，必须是一个企业 userId。通知复用 AstraQA 主机器人及现有队列，待审核、同意、拒绝均只生成一张 ActionCard。待审核正文单独一行写 `@userid`，同时在发送请求中传递 `atUserIds`，摘要下方使用“查看并确认”单按钮跳转；升级后保留原提醒规则 ID，复用既有去重记录。同意或拒绝结果展示审核人，拒绝时展示原因，并提供“查看发布管理”按钮。单按钮和多按钮均使用 `btns` 独立跳转，统一发送层不生成 `singleTitle` / `singleURL`，正文不绑定整卡链接，便于阅读和复制；保留提醒参数。不会切换到 App 机器人或 @所有人。
 
 仓库、审核 ID 和决定状态共同决定稳定的事件 ID 和去重键，客户端超时重试仍对应同一事件。待审核去重键沿用旧格式，结果追加决定状态，避免结果被之前的提醒去重。原稿服务持久保存受理收据及待发决定，未受理时自动重试，原稿变化或已发布不会丢失待发结果；受理后由通知 Worker 完成投递。`202/queued` 不代表已送达，最终失败需在通知中心查询任务并重试。
 
@@ -193,7 +193,7 @@ const result = await application.capabilities.invoke("ai.text.generate", {
 3. 首次完整扫描保存基线，不通知历史任务。后续按记录 ID 和各字段 SHA-256 指纹检测新增/变化。
 4. 仅为待通知任务解析人员姓名：调用 `search_entities`，按企业 ID 与用户 ID 精确匹配；同一人员的展示姓名或列表顺序变化不触发更新。
 5. 将本轮快照和待发事件一起写入 PostgreSQL，再发布 `web_tasks`；入队失败时保留原事件，下一轮优先重试。
-6. 通知展示当前内容；更新项列出变更字段。每批最多 5 项，摘要过长时截断。使用整体跳转 ActionCard，底部「查看任务表」单按钮通过 `singleTitle` / `singleURL` 打开原钉钉 AI 表格地址，保留 `entrance=data` 和 `sheetId` 参数；正文不重复放链接，访问仍遵循表格自身权限。
+6. 通知展示当前内容；更新项列出变更字段。每批最多 5 项，摘要过长时截断。使用独立跳转 ActionCard，底部「查看任务表」单按钮通过 `btns` 打开原钉钉 AI 表格地址，保留 `entrance=data` 和 `sheetId` 参数；正文不重复放链接，访问仍遵循表格自身权限。
 
 | 监控字段               | 通知展示                 |
 |------------------------|--------------------------|
@@ -218,7 +218,7 @@ App 产品为 **Studio（19）、Control Center（21）、Home（18）、Telepro
 
 API 进程分别运行 `${NOTIFICATION_QUEUE_NAME}-qa-reports` 和 `...-qa-reports-web`，时区为 `Asia/Shanghai`，每天 17:30 完整采集并持久保存快照，周末和节假日也采集；工作日日历仅决定是否通知。两个报告独立开关、范围、队列和渠道。采集最多尝试 3 次，从 60 秒开始指数退避；工作日最终失败发送不可用提示，不将缺失数据填为零。
 
-日报指标：待修复为 `active`，待回归为 `resolved/fixed`，延期为 `resolved/postponed`；其他解决方式且未关闭单列。统一 ActionCard 显示当前存量、较昨日净增减、系统分布和最多三条重点，不使用横线和宽表格。有有效 AI 摘要时隐藏原始重点正文。重点优先 P1、重新激活、优先级变化、新建和未指派；普通旧问题仅变化或跨越 7/30/90 天阈值时展开，周五另展示创建满 30 天的遗留项与上周同期净变化，仍只发一条。
+日报指标：待修复为 `active`，待回归为 `resolved/fixed`，延期为 `resolved/postponed`；其他解决方式且未关闭单列。统一独立跳转 ActionCard 显示当前存量、较昨日净增减、系统分布和最多三条重点，不使用横线和宽表格。正文不绑定整卡跳转，底部「查看日报明细」是独立按钮；BUG 编号保留独立链接，以 `dingtalk://dingtalkclient/page/link` 包装并编码禅道地址，使用 `pc_slide=false` 在 PC 外部浏览器打开（[钉钉消息链接说明](https://open.dingtalk.com/document/orgapp/message-link-description)）。原始快照和历史页面仍保留普通禅道地址。有有效 AI 摘要时隐藏原始重点正文。重点优先 P1、重新激活、优先级变化、新建和未指派；普通旧问题仅变化或跨越 7/30/90 天阈值时展开，周五另展示创建满 30 天的遗留项与上周同期净变化，仍只发一条。
 
 账号密码配置完整时，每次采集登录获取新 Token；也可使用单独 Token。产品、BUG 和必要的人员查询全部成功后才保存快照。人员按账号精确解析，不可见姓名保留账号。缺失页、错误记录或人员查询失败不推进基线。
 

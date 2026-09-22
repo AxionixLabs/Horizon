@@ -80,7 +80,9 @@ describe("App QA workday digest", () => {
     assert.match(message.markdown, /NCC/);
     assert.match(message.markdown, /Neewer Home/);
     assert.match(message.markdown, /未指派/);
-    assert.match(message.markdown, /http:\/\/zentao.test\/zentao\/bug-view-1\.html/);
+    const link = new URL(message.markdown.match(/\[#1\]\(([^)]+)\)/)![1]!);
+    assert.equal(link.searchParams.get("url"), "http://zentao.test/zentao/bug-view-1.html");
+    assert.equal(link.searchParams.get("pc_slide"), "false");
     assert.equal(digest.products[0]?.url, "http://zentao.test/zentao/bug-browse-1-all-all.html");
     assert.doesNotMatch(message.markdown, /\n---|今日新增.*解决/);
   });

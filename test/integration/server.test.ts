@@ -111,10 +111,16 @@ describe("webhook relay", () => {
     const originalFetch = globalThis.fetch;
     let deliveries = 0;
     globalThis.fetch = async (_input, init) => {
-      const message = JSON.parse(String(init?.body)) as { msgtype: string; actionCard: { text: string } };
+      const message = JSON.parse(String(init?.body)) as { msgtype: string; actionCard: { text: string; btns: Array<{ title: string; actionURL: string }> } };
       deliveries++;
       assert.equal(message.msgtype, "actionCard");
       assert.match(message.actionCard.text, /流水线未通过/);
+      assert.equal("singleURL" in message.actionCard, false);
+      assert.equal("singleTitle" in message.actionCard, false);
+      assert.deepEqual(message.actionCard.btns, [
+        { title: "查看失败详情", actionURL: "http://gitlab.example/manuals/-/pipelines/34" },
+        { title: "查看本次提交", actionURL: `http://gitlab.example/manuals/-/commit/${"a".repeat(40)}` },
+      ]);
       return new Response(JSON.stringify({ errcode: 0 }), { status: 200 });
     };
     const { server, url } = await listen();
@@ -164,8 +170,11 @@ describe("webhook relay", () => {
       assert.equal(messages.length, 1);
       assert.equal(messages[0]?.msgtype, "actionCard");
       assert.match(messages[0]!.actionCard.text, /新版本已上线/);
+      assert.equal("singleURL" in messages[0]!.actionCard, false);
+      assert.equal("singleTitle" in messages[0]!.actionCard, false);
       assert.deepEqual(messages[0]?.actionCard.btns.map((button) => button.title), ["打开说明中心", "查看发布记录"]);
       assert.equal(messages[0]?.actionCard.btns[0]?.actionURL, "http://192.168.2.83:8000/");
+      assert.equal(messages[0]?.actionCard.btns[1]?.actionURL, "http://192.168.2.105:8000/project/-/pipelines/1");
     } finally {
       globalThis.fetch = originalFetch;
       server.close();

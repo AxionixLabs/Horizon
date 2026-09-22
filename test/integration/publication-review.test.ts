@@ -68,9 +68,9 @@ describe("publication review notification center", () => {
       assert.deepEqual(mention.body.at, { isAtAll: false, atUserIds: ["reviewer-123"] });
       assert.match(mention.body.actionCard.text, /@reviewer-123/);
       assert.match(mention.body.actionCard.text, /修改 3 项 · 移除 1 项 · 新增 2 项/);
-      assert.equal(mention.body.actionCard.singleTitle, "查看并确认");
-      assert.equal(mention.body.actionCard.singleURL, reviewPayload.url);
-      assert.equal(mention.body.actionCard.btns, undefined);
+      assert.equal(mention.body.actionCard.singleTitle, undefined);
+      assert.equal(mention.body.actionCard.singleURL, undefined);
+      assert.deepEqual(mention.body.actionCard.btns, [{ title: "查看并确认", actionURL: reviewPayload.url }]);
       assert.equal(mention.body.markdown, undefined);
       assert.equal((await request(f.base + "/api/v1/events?type=publication_review&source=api")).body.length, 1);
       assert.equal((await request(endpoint, { ...reviewPayload, requestId: "bad" })).status, 400);
@@ -83,6 +83,11 @@ describe("publication review notification center", () => {
     let fail = true;
     globalThis.fetch = async (_url, init) => {
       const body = JSON.parse(String(init?.body)); attempts.push(body.msgtype);
+      assert.equal(body.actionCard.singleTitle, undefined);
+      assert.equal(body.actionCard.singleURL, undefined);
+      assert.deepEqual(body.actionCard.btns, fail || attempts.length < 3
+        ? [{ title: "查看并确认", actionURL: reviewPayload.url }]
+        : [{ title: "查看发布管理", actionURL: new URL("/admin/", reviewPayload.url).href }]);
       if (fail) throw new Error("unavailable");
       return new Response(JSON.stringify({ errcode: 0 }), { status: 200 });
     };

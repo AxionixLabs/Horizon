@@ -49,7 +49,9 @@ describe("AI notification summaries", () => {
     assert(message.markdown.startsWith(formatQaDigest({ ...source, highlights: [] }).markdown));
     assert.match(message.markdown, /AI 摘要/);
     assert.doesNotMatch(message.markdown, /重点关注|断连后无法恢复/);
-    assert.match(message.markdown, /\[#5\]\(http:\/\/zentao.test\/bug\/5\)/);
+    const bugLink = new URL(message.markdown.match(/\[#5\]\(([^)]+)\)/)![1]!);
+    assert.equal(bugLink.searchParams.get("url"), "http://zentao.test/bug/5");
+    assert.equal(bugLink.searchParams.get("pc_slide"), "false");
     assert.match(message.markdown, /private-owner/);
     assert.equal(message.atAll, true);
     assert.equal(message.expiresAt, formatQaDigest(source).expiresAt);

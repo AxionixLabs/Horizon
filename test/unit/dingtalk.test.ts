@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { sendDingTalk, sendDingTalkText, sendDingTalkCard } from "../../src/dingtalk.js";
+import { sendDingTalk, sendDingTalkText, sendDingTalkCard, dingTalkBrowserUrl } from "../../src/dingtalk.js";
 
 describe("DingTalk client", () => {
   it("sends UTF-8 markdown with signed query parameters", async () => {
@@ -59,6 +59,36 @@ describe("DingTalk client", () => {
       await sendDingTalkCard("token", "secret", "title", "content", actions, 1000);
       assert.equal(body.at, undefined);
     } finally { globalThis.fetch = originalFetch; }
+  });
+
+  it("keeps a single button independent from selectable card text and preserves mentions", async t => {
+    let body: any;
+    t.mock.method(globalThis, "fetch", async (_input: unknown, init?: RequestInit) => {
+      body = JSON.parse(String(init?.body));
+      return Response.json({ errcode: 0 });
+    });
+    const markdown = "正文可以复制\n[#42](dingtalk://dingtalkclient/page/link?url=https%3A%2F%2Fzentao.test%2Fbug%2F42&pc_slide=false)";
+    for (const [atAll, users] of [[false, []], [false, ["reviewer"]], [true, []]] as const) {
+      await sendDingTalkCard("token", "secret", "title", markdown,
+        [{ title: "查看明细", url: "https://example.com/report?date=2026-09-22" }], 1000, atAll, [...users]);
+      assert.deepEqual(body.actionCard, { title: "title", text: markdown, btnOrientation: "1",
+        btns: [{ title: "查看明细", actionURL: "https://example.com/report?date=2026-09-22" }] });
+      assert.deepEqual(body.at, atAll ? { isAtAll: true }
+        : users.length ? { isAtAll: false, atUserIds: ["reviewer"] } : undefined);
+    }
+  });
+
+  it("opens BUG links in the PC browser without losing query, fragment or Markdown-sensitive characters", () => {
+    const target = "http://zentao.test/zentao/bug-view-42.html?name=问题(待修复)&filter=a+b%20c&note=!'*#history";
+    const href = dingTalkBrowserUrl(target);
+    const link = new URL(href);
+    assert.equal(link.protocol, "dingtalk:");
+    assert.equal(link.hostname, "dingtalkclient");
+    assert.equal(link.pathname, "/page/link");
+    assert.equal(link.searchParams.get("url"), target);
+    assert.equal(link.searchParams.get("pc_slide"), "false");
+    assert.equal(link.searchParams.size, 2);
+    assert.doesNotMatch(href, /[()!'*\s]/);
   });
 
   it("rejects malformed and unsuccessful DingTalk responses", async () => {

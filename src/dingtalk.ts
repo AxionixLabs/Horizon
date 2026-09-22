@@ -3,10 +3,8 @@ import { createHmac } from "node:crypto";
 type DingTalkAt = { isAtAll: boolean; atUserIds?: string[] };
 
 type DingTalkPayload =
-  | { msgtype: "actionCard"; actionCard: { title: string; text: string } & (
-      { singleTitle: string; singleURL: string } |
-      { btnOrientation: "1"; btns: Array<{ title: string; actionURL: string }> }
-    ); at?: DingTalkAt }
+  | { msgtype: "actionCard"; actionCard: { title: string; text: string;
+      btnOrientation: "1"; btns: Array<{ title: string; actionURL: string }> }; at?: DingTalkAt }
   | { msgtype: "markdown"; markdown: { title: string; text: string }; at?: DingTalkAt }
   | { msgtype: "text"; text: { content: string } };
 
@@ -89,7 +87,13 @@ export async function sendDingTalkText(
   }, timeoutMs);
 }
 
-/** 单按钮使用整体跳转，多个按钮独立跳转；卡片保留定向提醒。 */
+/** PC 端在外部浏览器打开；编码括号，避免截断 Markdown 链接。 */
+export function dingTalkBrowserUrl(url: string): string {
+  const encoded = encodeURIComponent(url).replace(/[!'()*]/g, character => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `dingtalk://dingtalkclient/page/link?url=${encoded}&pc_slide=false`;
+}
+
+/** 所有按钮独立跳转，单按钮也不设置整卡链接；保留原提醒规则。 */
 export async function sendDingTalkCard(
   accessToken: string, secret: string, title: string, markdown: string,
   actions: Array<{ title: string; url: string }>, timeoutMs: number,
@@ -97,9 +101,8 @@ export async function sendDingTalkCard(
 ): Promise<void> {
   await deliverDingTalk(accessToken, secret, title, markdown, {
     msgtype: "actionCard",
-    actionCard: { title, text: markdown, ...(actions.length === 1
-      ? { singleTitle: actions[0]!.title, singleURL: actions[0]!.url }
-      : { btnOrientation: "1" as const, btns: actions.map((action) => ({ title: action.title, actionURL: action.url })) }) },
+    actionCard: { title, text: markdown, btnOrientation: "1",
+      btns: actions.map((action) => ({ title: action.title, actionURL: action.url })) },
     ...(atAll || atUserIds.length ? { at: { isAtAll: atAll, ...(atUserIds.length ? { atUserIds } : {}) } } : {}),
   }, timeoutMs);
 }

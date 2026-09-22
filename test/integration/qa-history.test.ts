@@ -55,8 +55,15 @@ describe("App/Web QA cards and read-only history", () => {
       assert.equal(sent[1]?.body.at, undefined);
       for (const { body } of sent) {
         assert.equal(body.msgtype, "actionCard");
-        assert.equal(body.actionCard.singleTitle, "查看日报明细");
-        assert.match(body.actionCard.singleURL, /date=2026-09-22/);
+        assert.equal(body.actionCard.singleTitle, undefined);
+        assert.equal(body.actionCard.singleURL, undefined);
+        assert.equal(body.actionCard.btns.length, 1);
+        assert.equal(body.actionCard.btns[0].title, "查看日报明细");
+        assert.match(body.actionCard.btns[0].actionURL, /date=2026-09-22/);
+        const bugLink = new URL(body.actionCard.text.match(/\[#1\]\(([^)]+)\)/)![1]);
+        assert.equal(bugLink.protocol, "dingtalk:");
+        assert.equal(bugLink.searchParams.get("pc_slide"), "false");
+        assert.equal(bugLink.searchParams.get("url"), "http://zentao.test/zentao/bug-view-1.html");
         assert.doesNotMatch(body.actionCard.text, /补发|\n---/);
       }
       const history = await app.capabilities.invoke("audit.events.query", { type: "qa_web_digest" }) as unknown[];
