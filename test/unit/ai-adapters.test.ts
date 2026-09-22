@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { ChatCompletionsAdapter } from "../../src/ai/adapters/chat-completions.js";
+import { ResponsesAdapter } from "../../src/ai/adapters/responses.js";
+import { AiError } from "../../src/ai/errors.js";
+import { aiConfig, aiResponse } from "../helpers/ai-fixture.js";
+
+const request = { input: "你好", instructions: "简短回答", maxOutputTokens: 64 };
+const signal = () => new AbortController().signal;
+
+describe("AI protocol adapters", () => {
+  for (const Adapter of [ResponsesAdapter, ChatCompletionsAdapter]) {
+    const apiStyle = new Adapter(aiConfig).apiStyle;
+
+    it(`maps requests and normalizes text/usage for ${apiStyle}`, async () => {
+      const adapter = new Adapter(aiConfig, async (url, init) => {
+        assert.equal(url, `${aiConfig.baseUrl}/${apiStyle === "responses" ? "responses" : "chat/completions"}`);
+        assert.equal(init?.method, "POST");
+        assert.equal(init?.redirect, "error");
+        assert.equal(new Headers(init?.headers).get("authorization"), "Bearer test-private-key");
+        assert(init?.signal);
+        const body = JSON.parse(String(init?.body));
+        assert.deepEqual(body, apiStyle === "responses" ? {
+          model: "qwen3.8-max", input: "你好", instructions: "简短回答", stream: false, store: false,
+          max_output_tokens: 64, reasoning: { effort: "none" },
+        } : { model: "qwen3.8-max", messages: [{ role: "system", content: "简短回答" }, { role: "user", content: "你好" }],
+          stream: false, store: false, max_completion_tokens: 64, reasoning_effort: "none" });
+        return Response.json(aiResponse(apiStyle));
+      });
+      const result = await adapter.generate(request, signal());
+      assert.deepEqual(result, { id: apiStyle === "responses" ? "response-1" : "chat-1", model: "qwen3.8-max", apiStyle,
+        text: "连接成功", usage: { inputTokens: 10, outputTokens: 2, totalTokens: 12 } });
+      assert.doesNotMatch(JSON.stringify(result), /private reasoning|test-private-key/);
+    });
+
+    it(`allows optional instructions, reasoning and absent usage for ${apiStyle}`, async () => {
+      const adapter = new Adapter({ ...aiConfig, reasoningEffort: undefined }, async (_url, init) => {
+        const body = JSON.parse(String(init?.body));
+        assert.equal(body.reasoning, undefined);
+        assert.equal(body.reasoning_effort, undefined);
+        assert.equal(body.instructions, undefined);
+        if (apiStyle === "chat-completions") assert.deepEqual(body.messages, [{ role: "user", content: "你好" }]);
+        return Response.json({ ...aiResponse(apiStyle), usage: null });
+      });
+      assert.equal((await adapter.generate({ input: "你好", maxOutputTokens: 64 }, signal())).usage, undefined);
+    });
+
+    it(`does not retry or expose HTTP/network error details for ${apiStyle}`, async () => {
+      for (const status of [401, 429, 500, 302]) {
+        let calls = 0;
+        const adapter = new Adapter(aiConfig, async () => {
+          calls++;
+          return new Response("private-key request body", { status, headers: { location: "https://other.example" } });
+        });
+        await assert.rejects(adapter.generate(request, signal()), error => {
+          assert(error instanceof AiError);
+          assert.equal(error.code, "upstream_error");
+          assert.equal(error.httpStatus, status);
+          assert.doesNotMatch(error.message, /private-key|other.example/);
+          return true;
+        });
+        assert.equal(calls, 1);
+      }
+      const broken = new Adapter(aiConfig, async () => { throw new Error("private-key at https://ai.example"); });
+      await assert.rejects(broken.generate(request, signal()), { code: "upstream_error", message: "AI provider request failed" });
+      const aborted = new AbortController();
+      aborted.abort(new Error("private-key"));
+      await assert.rejects(broken.generate(request, aborted.signal), { code: "cancelled" });
+    });
+
+    it(`rejects malformed, oversized and failed successful-HTTP replies for ${apiStyle}`, async () => {
+      const invalid = [null, [], {}, { ...aiResponse(apiStyle), id: "" }, { ...aiResponse(apiStyle), model: 4 },
+        { ...aiResponse(apiStyle), usage: [] }, { ...aiResponse(apiStyle), usage: { total_tokens: -1 } }];
+      for (const payload of invalid) {
+        await assert.rejects(new Adapter(aiConfig, async () => Response.json(payload)).generate(request, signal()), AiError);
+      }
+      for (const response of [new Response("private-key invalid JSON"), new Response(null), new Response("x".repeat(4 * 1024 * 1024 + 1))]) {
+        await assert.rejects(new Adapter(aiConfig, async () => response).generate(request, signal()), { code: "invalid_response" });
+      }
+      await assert.rejects(new Adapter(aiConfig, async () => Response.json({ error: { message: "private-key" } })).generate(request, signal()),
+        { code: "upstream_error" });
+    });
+  }
+
+  it("rejects partial Responses text, refusals and unexpected tools instead of returning a successful answer", async () => {
+    const message = (content: unknown) => ({ type: "message", role: "assistant", status: "completed", content });
+    const failures = [
+      [{ status: "incomplete" }, "incomplete_response"], [{ output: null }, "invalid_response"],
+      [{ output: [null] }, "invalid_response"], [{ output: [] }, "invalid_response"],
+      [{ output: [message([{ type: "refusal", refusal: "private-key" }])] }, "refused"],
+      [{ output: [message([{ type: "audio" }])] }, "unsupported_output"],
+      [{ output: [message([{ type: "output_text", text: 42 }])] }, "invalid_response"],
+      [{ output: [{ ...message([]), role: "user" }] }, "invalid_response"],
+      [{ output: [{ ...message([]), status: "in_progress" }] }, "invalid_response"],
+      [{ output: [message(null)] }, "invalid_response"],
+      [{ output: [message([{ type: "output_text", text: "partial" }]), { type: "function_call", name: "send_message" }] }, "unsupported_output"],
+    ] as const;
+    for (const [override, code] of failures) await assert.rejects(new ResponsesAdapter(aiConfig,
+      async () => Response.json({ ...aiResponse("responses"), ...override })).generate(request, signal()), { code });
+  });
+
+  it("rejects truncated Chat Completions text, refusals and tool calls", async () => {
+    const failures = [
+      [{ finish_reason: "length", message: { role: "assistant", content: "partial" } }, "incomplete_response"],
+      [{ finish_reason: "content_filter", message: {} }, "refused"],
+      [{ finish_reason: "stop", message: { refusal: "private-key" } }, "refused"],
+      [{ finish_reason: "tool_calls", message: {} }, "unsupported_output"],
+      [{ finish_reason: "function_call", message: {} }, "unsupported_output"],
+      [{ finish_reason: "stop", message: { tool_calls: [{ name: "send_message" }] } }, "unsupported_output"],
+      [{ finish_reason: "stop", message: { tool_calls: {} } }, "invalid_response"],
+      [{ finish_reason: "stop", message: { function_call: { name: "send_message" } } }, "unsupported_output"],
+      [{ finish_reason: "stop", message: { role: "user", content: "wrong role" } }, "invalid_response"],
+      [{ finish_reason: "stop", message: { role: "assistant", content: null } }, "invalid_response"],
+      [{ message: null }, "invalid_response"],
+    ] as const;
+    for (const [choice, code] of failures) await assert.rejects(new ChatCompletionsAdapter(aiConfig,
+      async () => Response.json({ ...aiResponse("chat-completions"), choices: [choice] })).generate(request, signal()), { code });
+    for (const choices of [null, [], [{}, {}]]) await assert.rejects(new ChatCompletionsAdapter(aiConfig,
+      async () => Response.json({ ...aiResponse("chat-completions"), choices })).generate(request, signal()), { code: "invalid_response" });
+  });
+
+  it("accepts an empty tool list on an otherwise complete text response", async () => {
+    for (const tool_calls of [[], null]) {
+      const adapter = new ChatCompletionsAdapter(aiConfig, async () => Response.json({ ...aiResponse("chat-completions"),
+        choices: [{ finish_reason: "stop", message: { role: "assistant", content: "OK", tool_calls } }] }));
+      assert.equal((await adapter.generate(request, signal())).text, "OK");
+    }
+  });
+});

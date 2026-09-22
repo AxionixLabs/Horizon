@@ -2,6 +2,8 @@ import type { ReleasePayload } from "./events/release.js";
 import type { PipelineFailurePayload } from "./events/pipeline.js";
 import { normalizeCommitMarkdown } from "./git-push-formatter.js";
 import type { RenderedMessage } from "./notifications/types.js";
+import { deploymentDescription } from "./pipeline/evidence.js";
+import { formatAiSummary } from "./ai/summary.js";
 
 const brand = "NEEWER · CI/CD";
 const manualsName = "ERP文档中心";
@@ -51,14 +53,23 @@ export function formatPipelineFailure(data: PipelineFailurePayload): RenderedMes
   const name = isManuals ? manualsName : data.projectName;
   const status = isManuals ? "自动发布未完成" : "流水线未通过";
   const failures = data.failures.length ? data.failures.map(failureDetail).join("\n\n") : "🛠️ 请查看失败详情，确认执行环节。";
+  const safe = (value: string) => normalizeCommitMarkdown(value.replace(/@/g, "＠").replace(/\r?\n/g, " "));
+  const evidence = (data.evidence ?? []).map(item => `**失败证据 · ${safe(item.jobName)}**  \n`
+    + `步骤：${safe(item.step)} · 退出码：${item.exitCode ?? "未知"}  \n`
+    + (item.script ? `位置：${safe(item.script)}${item.line ? `:${item.line}` : ""}  \n` : "")
+    + `输出片段：${safe(item.excerpt.slice(0, 500)) || "未取得日志"}${item.truncated || item.excerpt.length > 500 ? "（已截断）" : ""}  \n`
+    + `部署结果：${safe(deploymentDescription(item.deployment))}`).join("\n\n");
+  const missing = data.evidenceStatus && data.evidenceStatus !== "complete" ? "部分或全部失败 Job 未取得步骤日志，请查看原始执行记录。" : "";
+  const ai = formatAiSummary(data.aiSummary, new Map((data.evidence ?? []).map(item => [`job:${item.jobId}`, `${item.jobName} / ${item.step}`])), "AI 排查建议");
   const markdown = [
     `**${brand} · ${normalizeCommitMarkdown(name)}**`, "", `**🔴 ${status}**`, "",
-    "**📦 本次更新**  ", normalizeCommitMarkdown(data.summary), "", failures, "",
+    "**📦 本次更新**  ", normalizeCommitMarkdown(data.summary), "", failures, "", evidence, missing, ai, "",
     ...footer(data.actor, data.branch, data.occurredAt),
   ].join("\n");
   return {
     title: `${brand} · ${name}｜流水线失败`, markdown,
     text: `${brand} · ${name}\n🔴 ${status}\n📦 ${data.summary}\n👤 ${data.actor} · ${data.branch}\n${data.pipelineUrl}`,
-    actions: [{ title: "查看失败详情", url: data.pipelineUrl }, { title: "查看本次提交", url: data.commitUrl }],
+    actions: [{ title: "查看失败详情", url: data.pipelineUrl },
+      ...(data.jobs?.[0] ? [{ title: "查看失败 Job", url: data.jobs[0].url }] : [{ title: "查看本次提交", url: data.commitUrl }])],
   };
 }

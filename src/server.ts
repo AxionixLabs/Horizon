@@ -84,6 +84,11 @@ export function createRelayServer(config: Config, application: RelayApplication 
         let payload: unknown;
         try { payload = JSON.parse(body.toString("utf8")); }
         catch { json(response, 400, { error: "invalid JSON" }); return; }
+        if (application.capabilities.list().some(capability => capability.name === "pipelines.failures.accept")) {
+          const result = await application.capabilities.invoke("pipelines.failures.accept", payload) as { queued?: boolean; ignored?: boolean };
+          json(response, result.queued || result.ignored ? 202 : 200, result);
+          return;
+        }
         const event = normalizePipelineFailure(payload);
         if (!event) { json(response, 202, { ignored: true, reason: "not a failed pipeline" }); return; }
         await application.events.publish(event);

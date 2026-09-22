@@ -1,4 +1,5 @@
 import type { RenderedMessage } from "../notifications/types.js";
+import { formatAiSummary, type AiSummary } from "../ai/summary.js";
 import type { WebTaskSyncConfig } from "./config.js";
 import { DingTalkTableMcp, McpQueryError, object } from "./mcp.js";
 import { PeopleResolver, peopleFrom, type TaskPerson } from "./people.js";
@@ -8,7 +9,7 @@ export interface WebTask {
   requesters?: TaskPerson[]; products?: TaskPerson[]; developers?: TaskPerson[];
   change?: { kind: "created" | "updated"; fields: string[] };
 }
-export interface WebTaskBatch { tasks: WebTask[]; tableUrl: string; detectedAt: string }
+export interface WebTaskBatch { tasks: WebTask[]; tableUrl: string; detectedAt: string; aiSummary?: AiSummary }
 export interface WebTaskSource {
   collect(signal: AbortSignal): Promise<WebTask[]>;
   enrich?(tasks: WebTask[], signal: AbortSignal): Promise<WebTask[]>;
@@ -103,5 +104,6 @@ export function formatWebTasks(batch: WebTaskBatch): RenderedMessage {
     + `所属系统：${safeText(task.system || "未填写", 40)}｜状态：${safeText(task.status || "未填写", 30)}\n\n`
     + `需求方：${people(task.requesters)}\n\n产品：${people(task.products)}\n\n开发：${people(task.developers)}\n\n`
     + `内容：${safeText(task.details || "详见任务表", 220)}`);
-  return { title, markdown: `### ${title}\n\n${items.join("\n\n")}\n\n👉 [查看任务表](${batch.tableUrl})`, atAll: false };
+  const summary = formatAiSummary(batch.aiSummary, new Map(batch.tasks.map(task => [task.id, task.name.slice(0, 80)])), "AI 摘要");
+  return { title, markdown: `### ${title}\n\n${items.join("\n\n")}${summary}\n\n👉 [查看任务表](${batch.tableUrl})`, atAll: false };
 }

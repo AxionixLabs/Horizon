@@ -1,5 +1,7 @@
 import { loadQaReportConfig, type QaReportConfig } from "./reporting/config.js";
 import { loadWebTaskSyncConfig, type WebTaskSyncConfig } from "./task-sync/config.js";
+import { loadAiConfig, type AiConfig } from "./ai/config.js";
+import { loadPipelineEvidenceConfig, type PipelineEvidenceConfig } from "./pipeline/config.js";
 
 import { loadPublicationReviewConfig, type PublicationReviewConfig } from "./publication-review/config.js";
 
@@ -30,6 +32,8 @@ export interface Config {
   qaReport?: QaReportConfig;
   webTaskSync?: WebTaskSyncConfig;
   publicationReview?: PublicationReviewConfig;
+  ai?: AiConfig;
+  pipelineEvidence?: PipelineEvidenceConfig;
   timeoutMs: number;
   notificationQueue: NotificationQueueConfig;
   storage: StorageConfig;
@@ -104,6 +108,10 @@ export function loadConfig(): Config {
   const storage = storageConfig();
   const webTaskSync = loadWebTaskSyncConfig();
   const publicationReview = loadPublicationReviewConfig();
+  const pipelineEvidence = loadPipelineEvidenceConfig();
+  if (pipelineEvidence && (storage.driver !== "postgres" || notificationQueue.driver !== "redis")) {
+    throw new Error("Configured pipeline evidence requires STORAGE_DRIVER=postgres and NOTIFICATION_QUEUE_DRIVER=redis");
+  }
   if (webTaskSync?.enabled && (storage.driver !== "postgres" || notificationQueue.driver !== "redis")) {
     throw new Error("Enabled Web task sync requires STORAGE_DRIVER=postgres and NOTIFICATION_QUEUE_DRIVER=redis");
   }
@@ -119,6 +127,8 @@ export function loadConfig(): Config {
     ...(qaReport ? { qaReport } : {}),
     ...(webTaskSync ? { webTaskSync } : {}),
     ...(publicationReview ? { publicationReview } : {}),
+    ai: loadAiConfig(),
+    ...(pipelineEvidence ? { pipelineEvidence } : {}),
     timeoutMs,
     notificationQueue,
     storage,

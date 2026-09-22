@@ -1,0 +1,19 @@
+import type { AiSummaryGenerator } from "../ai/summary.js";
+import type { QaDigest } from "./digest.js";
+
+export async function summarizeQaDigest(digest: QaDigest, generator: AiSummaryGenerator, signal: AbortSignal): Promise<QaDigest> {
+  if (digest.failed || digest.aiSummary) return digest;
+  const products = digest.products.map(product => ({ ref: `product:${product.id}`, name: product.name.slice(0, 100),
+    pendingFix: product.active, awaitingVerification: product.regression, openedToday: product.opened,
+    resolvedToday: product.resolved, closedToday: product.closed }));
+  const highlights = digest.highlights.map(bug => ({ ref: `bug:${bug.id}`, product: bug.product.slice(0, 100),
+    title: bug.title.slice(0, 250), priority: bug.priority, assigned: Boolean(bug.owner), ageDays: bug.ageDays }));
+  const aiSummary = await generator.summarize({ kind: "qaDigest", maxItems: 3,
+    refs: [...products, ...highlights].map(item => item.ref), facts: { date: digest.date, products, highlights },
+    instructions: "总结产品修复和回归关注点，最多三条。highlights 只是规则筛选的少量重点，不代表全部缺陷。"
+      + "pendingFix 是当前待修复的存量，不是今日新增；awaitingVerification 是已解决且修复完成、等待测试验证的存量，"
+      + "只能称为待回归或待验证，绝不是新发生的回归缺陷，不能由此推断修复质量差或测试覆盖不足。"
+      + "openedToday/resolvedToday/closedToday 是当天对应时间字段统计，不能相加、相减或当作历史状态流转；未提供昨日数据，不能描述趋势。"
+      + "ageDays 只是创建至今的天数，不能断言期间无人处理。不要重复罗列计数，重点给出建议核对的事项，不作发布通过或质量门禁结论。", }, signal);
+  return aiSummary ? { ...digest, aiSummary } : digest;
+}

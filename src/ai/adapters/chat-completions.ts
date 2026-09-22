@@ -1,0 +1,37 @@
+import type { AiConfig } from "../config.js";
+import { AiError } from "../errors.js";
+import type { AiGenerationRequest, AiTextAdapter, AiTextResult } from "../types.js";
+import { nonemptyText, object, postJson, tokenUsage } from "./http.js";
+
+export class ChatCompletionsAdapter implements AiTextAdapter {
+  readonly apiStyle = "chat-completions";
+
+  constructor(private readonly config: AiConfig, private readonly request: typeof fetch = fetch) {}
+
+  async generate(input: AiGenerationRequest, signal: AbortSignal): Promise<AiTextResult> {
+    const data = await postJson(this.config, "/chat/completions", {
+      model: this.config.model,
+      messages: [
+        ...(input.instructions ? [{ role: "system", content: input.instructions }] : []),
+        { role: "user", content: input.input },
+      ],
+      stream: false, store: false, max_completion_tokens: input.maxOutputTokens,
+      ...(this.config.reasoningEffort ? { reasoning_effort: this.config.reasoningEffort } : {}),
+    }, signal, this.request);
+    if (!Array.isArray(data.choices) || data.choices.length !== 1) throw new AiError("invalid_response");
+    const choice = object(data.choices[0]);
+    const message = object(choice.message);
+    if (message.refusal || choice.finish_reason === "content_filter") throw new AiError("refused");
+    if (message.tool_calls !== undefined && message.tool_calls !== null && !Array.isArray(message.tool_calls)) {
+      throw new AiError("invalid_response");
+    }
+    if ((Array.isArray(message.tool_calls) && message.tool_calls.length > 0) || message.function_call
+      || ["tool_calls", "function_call"].includes(String(choice.finish_reason))) {
+      throw new AiError("unsupported_output");
+    }
+    if (choice.finish_reason !== "stop") throw new AiError("incomplete_response");
+    if (message.role !== "assistant") throw new AiError("invalid_response");
+    return { id: nonemptyText(data.id), model: nonemptyText(data.model), apiStyle: this.apiStyle,
+      text: nonemptyText(message.content), usage: tokenUsage(data.usage, "prompt_tokens", "completion_tokens") };
+  }
+}

@@ -2,6 +2,8 @@
 
 RelayHub 以领域事件连接研发系统、业务模块与通知渠道。当前实现包括 Git/CI 通知、文档发布审核提醒、测试管理、禅道 QA 日报和钉钉 AI 表格任务同步。确定性查询、统计、调度和投递均由普通程序执行，不依赖大模型。
 
+另提供默认关闭的 AI 文本生成模块，支持 OpenAI Compatible 的 Responses 与 Chat Completions 两种协议，可按请求选择适配器。QA 日报、Web任务新增/更新和有证据的流水线失败可分别启用 AI 观察或摘要；原始查询、统计、去重和投递由程序处理。
+
 技术栈：Node.js 24+、TypeScript/ESM、原生 HTTP、PostgreSQL、Redis/BullMQ、钉钉机器人。依赖与命令以 [package.json](package.json) 为准，协作规则见 [AGENTS.md](AGENTS.md)。
 
 ## 进程与数据流
@@ -43,6 +45,7 @@ flowchart LR
 |------------------------------------------|-----------------------------------------------------|
 | [src/application.ts](src/application.ts) | 选择仓储实现，装配模块                              |
 | [src/core](src/core)                     | `RelayModule`、运行时、能力注册表与 HTTP 路由注册表 |
+| [src/ai](src/ai)                         | AI 配置、统一文本生成服务、Responses / Chat Completions 适配器 |
 | [src/server.ts](src/server.ts)           | HTTP 解析、Webhook 分流、调用路由、映射响应         |
 | [src/events](src/events)                 | `DomainEvent`、标准化、进程内事件总线、事件审计     |
 | [src/notifications](src/notifications)   | 规则、模板调用、队列、渠道、任务与失败管理          |
@@ -53,7 +56,7 @@ flowchart LR
 | [src/task-sync](src/task-sync)           | MCP 查询、人员解析、任务变化检测与持久待发列表      |
 | [src/dingtalk.ts](src/dingtalk.ts)       | 钉钉签名、Markdown/ActionCard 发送与结果校验        |
 
-`RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → test-management → publication-review → qa-reports → web-task-sync`；内存模式省略 `storage` 模块。
+`RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → ai → pipeline-evidence → test-management → publication-review → qa-reports → web-task-sync`；内存模式省略 `storage` 模块。
 
 运行时按注册顺序初始化，按逆序清理，保证采集停止后再关闭通知和数据库。数据库迁移是启动依赖；日报的 Redis 连接、注册重试、日历预热，以及 Web任务查询都在后台运行，不阻塞 HTTP 监听。
 
@@ -94,6 +97,7 @@ flowchart LR
 | `notification_deliveries` | 每次投递的结果、错误与时间                           |
 | `test_runs`               | 测试运行，以 `source + project + external_id` 唯一   |
 | `web_task_sync_state`     | 每个源表的字段指纹、初始化时间、扫描时间、待发布事件 |
+| `pipeline_evidence_state` | 每条流水线的 Job 证据、待处理事件、冻结摘要与完成标记；迁移版本 3 |
 
 迁移在 [src/storage/database.ts](src/storage/database.ts) 管理，使用 PostgreSQL advisory lock 串行执行，API 与 Worker 可以同时启动。后续结构变更追加迁移版本。
 
@@ -102,6 +106,66 @@ Web任务扫描另用源表级 advisory lock，锁覆盖完整扫描和待发事
 Compose 使用 `postgres_data` 保存数据库，`./redis/data` 保存 Redis AOF，`calendar_data` 保存日历缓存。Redis 按秒刷盘。当前内网宿主机的旧内核需要 PostgreSQL 容器设置 `seccomp=unconfined`；该服务不发布宿主机端口。
 
 ## 业务流程
+
+### AI 接入层与协议切换
+
+```mermaid
+flowchart LR
+    Business[QA 日报 / Web任务摘要] --> Capability[ai.text.generate]
+    Capability --> Service[AiService 校验 / 限流 / 取消]
+    Service --> Responses[ResponsesAdapter]
+    Service --> Chat[ChatCompletionsAdapter]
+    Responses --> ResponsesAPI[POST /responses]
+    Chat --> ChatAPI[POST /chat/completions]
+```
+
+`AiService` 通过 `AiTextAdapter` 接口选择适配器；传输、请求字段映射和上游响应校验位于 `src/ai/adapters/`。两种协议共用配置的服务地址、模型和密钥，使用 Node.js 原生 `fetch`，不引入模型 SDK。`src/core` 不依赖 AI 模块。
+
+启用需要 `AI_ENABLED=true` 和 `AI_API_KEY`。只填写密钥不会启用；状态查询和普通预览不发起模型请求。通用生成仅提供进程内能力 `ai.text.generate`，无直接 HTTP 路由；业务 AI 预览另有显式 POST 入口。`GET /api/v1/ai/status` 仅展示配置是否齐备、是否接受请求、默认/可用协议、模型、并发数和限制；不包含密钥、服务 URL 或提示词，也不代表已探测上游连通性。
+
+默认协议由 `AI_API_STYLE=responses` 或 `chat-completions` 决定，修改 `.env` 后重启 API 生效。每次调用也可用 `apiStyle` 临时选择协议，立即生效，不修改全局默认值或其他进行中的请求：
+
+```typescript
+// application 已通过 createDefaultRelayApplication(config) 装配，且 AI 已启用。
+const result = await application.capabilities.invoke("ai.text.generate", {
+  input: "请将以下内容整理为摘要：……",
+  instructions: "保留原文事实，使用中文简要回答。",
+  apiStyle: "chat-completions", // 改为 responses，或省略以使用默认值。
+  maxOutputTokens: 512,
+});
+```
+
+统一返回 `{ id, model, apiStyle, text, usage? }`，`usage` 包含 `inputTokens/outputTokens/totalTokens`；缺失用量不伪造为零。输入仅接受 `input`、`instructions`、`apiStyle`、`maxOutputTokens`，不允许业务请求覆盖地址、密钥、模型或透传任意上游参数。
+
+| 统一字段/行为 | Responses | Chat Completions |
+|---------------|-----------|------------------|
+| 用户输入与指令 | `input`、`instructions` | `messages` 中的 user、system 消息 |
+| 最大输出 | `max_output_tokens` | `max_completion_tokens` |
+| 推理强度 | `reasoning.effort` | `reasoning_effort` |
+| 完成判定 | `status=completed` | `finish_reason=stop` |
+| 文本提取 | `output` 中的 message/output_text | `choices[0].message.content` |
+
+两种协议均固定 `stream=false`、`store=false`，不返回思考内容；拒绝、截断、无文本、异常工具输出均以受控 `AiError` 失败，不当作完整回答。上游 HTTP 状态码可供调用方判断错误，但不暴露原始错误、响应正文或网络错误原因；不自动重试或跨协议回退，避免重复生成和额外计费。请求禁止跟随重定向，响应体上限为 4 MiB。
+
+默认每次最多 32,000 字符（输入与指令合计，按 JavaScript 字符串长度）、2,048 个输出 Token、30 秒超时，同进程最多 2 个请求，两种协议共享限额。单次输出上限可降低至 16 Token，不能超过配置值；推理 Token 的计算和可用强度依模型/供应商而定。并发达到上限直接返回 `busy`，不建立等待队列；限额不跨实例共享。直接使用 `AiService.generate(input, signal)` 的代码可主动取消，模块停机会中止并等待进行中的请求，再释放下游模块。
+
+扩展新供应商时实现 `AiTextAdapter` 并在 AI 模块装配；业务模块组织输入并调用统一能力。能力调用可通过第三个参数 `{ signal }` 传递取消信号。通用生成本身不发布事件、不保存会话；业务摘要作为已有事件的可选 `aiSummary` 字段进入审计和通知队列。流式生成、多轮会话、供应商原生结构化输出、工具执行、MCP 工具映射和费用报表尚未实现；后续工具接入需独立的允许列表和执行策略。
+
+### QA/Web 通知的 AI 摘要
+
+分别设置 `AI_QA_DIGEST_ENABLED=true`、`AI_WEB_TASKS_ENABLED=true`，并启用 AI 总开关。两类摘要使用当前默认协议。普通程序先完成数据采集与人员解析，再生成附加文字；模型不执行 MCP、不修改原始事实或决定接收人。日报最多三条「AI 观察」，Web每批最多五条「AI 摘要」，每条最多 180 字符。
+
+业务投影见 [src/reporting/insights.ts](src/reporting/insights.ts) 和 [src/task-sync/insights.ts](src/task-sync/insights.ts)。QA 输入为产品计数和最多三条重点 Bug，只提供是否已指派，不传员工姓名、内网链接或 Token。Web输入为任务当前名称、系统、状态、需求和变更字段，不传人员身份及 MCP 地址；每条需求最多 1,500 字符并标记是否截断。模型没有需求旧值、全量缺陷或历史日报，提示词明确限制前后对比、根因和趋势判断。
+
+[AiSummaryGenerator](src/ai/summary.ts) 要求文本回复为 JSON，校验条数、长度、引用标识和重复引用，拒绝模型生成的 URL。程序用原始产品/Bug/任务标签组织附加段落，对 Markdown 与 @ 字符转义。引用校验不能证明分析语义完全正确，AI 文字仅作观察或建议，不用于自动更改优先级或质量门禁。
+
+默认每次摘要限时 8 秒（`AI_SUMMARY_TIMEOUT_MS`），输出最多 768 Token，且不超过通用 AI 上限；超时、繁忙、拒绝、上游故障或无效结果记录 `status=unavailable` 和受控原因，照常使用原模板。成功记录条目、模型、协议、用量、生成时间和提示词版本。摘要与 QA 采集结果一起保存到 BullMQ 作业，或与 Web快照和待发事件一起写入 PostgreSQL；后续入队失败、重启及 Worker 重试复用已保存内容，不重新生成。外部模型调用与持久化不是原子操作，结果写入前进程崩溃仍可能再次生成。
+
+首次 Web扫描只建立基线，不生成摘要；后续只处理新增/变更批次。QA 数据采集失败只发送原失败提示，不要求 AI 解释；AI 生成时间也计入当天发送窗口。渠道、@所有人、去重键和过期跳过规则保持原有定义。
+
+普通 `GET .../preview` 和对应 `read` 能力只查询、渲染原模板。`POST .../preview-ai` 和对应 `action` 能力显式尝试 AI 摘要，可产生费用；不发送、不入队、不写基线或待发结果，反复预览可能再次调用模型。业务状态返回 `aiSummaryEnabled`；生成失败原因可从 AI 预览或已保存事件/任务的 `aiSummary` 查看。
+
+协议参考：[OpenAI Chat API](https://developers.openai.com/api/reference/cli/resources/chat)、[阿里云 Responses](https://help.aliyun.com/zh/model-studio/qwen-api-via-openai-responses)、[阿里云 Chat Completions](https://help.aliyun.com/zh/model-studio/qwen-api-via-openai-chat-completions)。
 
 ### 文档发布审核提醒
 
@@ -135,6 +199,8 @@ Compose 使用 `postgres_data` 保存数据库，`./redis/data` 保存 Redis AOF
 
 同步状态跨天与重启保留。删除任务本身不通知，其指纹仍保留；重新出现且内容相同不会重复发。轮询只能看到扫描时的状态，五分钟内的多次修改可能合并为一次更新。
 
+启用 AI 时，在第 5 步写入前按最多五项一批生成摘要或记录失败结果。源表锁也覆盖该过程；较大批次会增加本轮耗时，同一进程不会重叠扫描。
+
 分页或人员查询失败时不推进本轮快照。`pendingBatches=0` 仅表示没有等待入队的批次，不代表通知已送达。历史补发单独处理，不重置基线。
 
 `preview` 不发送、不修改基线；未初始化时展示最多 5 项样例，初始化后只预览新增/变化项。状态中的 `knownTasks` 包含保留指纹的已删除任务，不能始终等同于表内当前记录数。
@@ -157,6 +223,18 @@ API 进程运行独立的 BullMQ 日报采集队列 `${NOTIFICATION_QUEUE_NAME}-
 
 ### Git、发布与测试管理
 
+流水线证据模块位于 [src/pipeline](src/pipeline)。同时配置 `PIPELINE_EVIDENCE_TOKEN`（至少 32 个非空白字符）和 `PIPELINE_EVIDENCE_PROJECTS`（逗号分隔的精确仓库路径）启用；配置加载要求 PostgreSQL 和 Redis，测试可注入内存实现。CI 向 `POST /api/v1/pipelines/evidence` 上报，使用 `Authorization: Bearer <token>`；该接口仅保存证据，返回 `stored: true`，不触发群通知。不需要 GitLab API 读取 Token。
+
+接收契约 `schemaVersion=1`，字段见 [src/pipeline/evidence.ts](src/pipeline/evidence.ts)：repository、pipelineId、jobId、jobName、stage、commit、step、exitCode、occurredAt、excerpt、truncated，可选脚本位置、耗时及部署结果。未知退出码使用 null；错误片段最多 200 行 / 16 KiB，入库前再次脱敏。来源匹配要求仓库、流水线、Job、提交及 Job 名一致；同一 Job 的最终证据不可被重复上报改写。
+
+原生失败 webhook 经 `pipelines.failures.accept` 持久保存。后台每秒扫描最多 100 条待处理记录，证据齐备即可处理；缺少证据时默认等 30 秒（`PIPELINE_EVIDENCE_WAIT_MS`，0–60000），超过期限使用原始失败信息。数据库使用每流水线 advisory lock 串行处理，HTTP 受理不等待模型。迟到证据只补充详情，不自动再发消息。入队失败保留冻结事件并在至少 5 秒后重试；已完成标记不跨天清空，重复 webhook 返回已保存事件 ID。
+
+设置 `AI_PIPELINE_FAILURE_ENABLED=true` 并启用 AI 总开关后，有非空日志的失败 Job 可生成最多三条「AI 排查建议」。模型仅接收步骤、退出码、每 Job 最多 4000 字符的错误片段及部署结果，不接收凭据、提交人或原始 Job URL。生成与 QA/Web 共用摘要超时、引用校验和协议适配器；缺少日志、超时及无效回答不影响原始通知。结果先冻结、持久保存再发布原 `pipeline` 事件，通知仍到 AstraQA、不 @所有人。
+
+流水线通知任务 ID 由规则、渠道和事件 ID 确定，入队确认失败时复用队列 Job；完成标记防止正常重启后的历史重发。模型调用与结果落库、数据库与 Redis、钉钉响应与投递记账各自不是跨系统原子事务，不能承诺外部投递严格 exactly-once。证据、完成标记当前保留在数据库，尚无自动清理策略。
+
+部署状态是报告时间点的观测：只有激活/回滚报告确认成功才展示已启用/已恢复；缺少报告标记未知。激活后原稿登记失败可能发生在新版已启用之后。Git checkout 失败、Runner 失联及硬超时可能没有步骤日志，继续保留 GitLab 原始失败原因；`allow_failure` Job 不进入失败通知。
+
 `POST /webhook` 按请求头识别 GitHub/GitLab Push、GitLab `Pipeline Hook` 和 `X-RelayHub-Event: release`。流水线仅通知失败；发布仅接受通过健康检查后的成功结果，版本为 `release-` 加 20 位十六进制字符，完整字段和校验见 [src/events/release.ts](src/events/release.ts)。发布通知使用带说明中心/发布记录入口的 ActionCard。
 
 发布成功按仓库、正文版本和代码提交去重：同一部署重试不重复通知，复用正文的代码更新仍发送新发布通知。Z 盘自动流水线沿用 GitLab 项目的通知配置，审核同意不等同于发布成功。
@@ -172,8 +250,12 @@ Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook
 | 接口                                                                                          | 用途                                        |
 |-----------------------------------------------------------------------------------------------|---------------------------------------------|
 | `GET /health`                                                                                 | HTTP 存活检查，不代表全部外部依赖正常       |
+| `GET /api/v1/ai/status`                                                                       | AI 配置、默认/可用协议和当前并发；不请求模型 |
 | `GET /api/v1/storage/status`                                                                  | PostgreSQL 就绪检查，仅 PostgreSQL 模式注册 |
 | `POST /webhook`                                                                               | Git/CI/发布事件接入                         |
+| `GET /api/v1/pipelines/status`                                                               | 证据接入配置、待处理数量与 AI 摘要开关，不请求模型 |
+| `POST /api/v1/pipelines/evidence`                                                            | Bearer 鉴权，接收 CI 证据，仅保存、不通知 |
+| `GET /api/v1/pipelines/evidence?repository=...&pipelineId=...`                                | 同一 Bearer 鉴权，查询证据、冻结结果与完成标记 |
 | `POST /api/v1/publication-reviews`、`POST /api/v1/publication-reviews/preview`                   | 文档审核通知接入、只读消息预览             |
 | `GET /api/v1/publication-reviews/status`                                                      | 审核通知开关、渠道和配置的提醒人           |
 | `GET /api/v1/events`                                                                          | 按类型、来源、仓库、数量查询事件            |
@@ -186,8 +268,9 @@ Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook
 | `GET /api/v1/test-runs/{id}`、`POST /api/v1/test-runs/{id}/quality-gate`                      | 运行明细、质量门禁                          |
 | `GET /api/v1/reports/qa/status`、`GET /api/v1/reports/qa/preview`                             | 日报调度状态、只读预览                      |
 | `GET /api/v1/sync/web-tasks/status`、`GET /api/v1/sync/web-tasks/preview`                     | Web任务同步状态、只读预览                   |
+| `POST /api/v1/reports/qa/preview-ai`、`POST /api/v1/sync/web-tasks/preview-ai`                 | 显式生成 AI 预览，可能产生模型费用；不发送、不写基线 |
 
-具体能力在各模块 `module.ts` 注册，包括 `audit.events.query`、`notifications.*`、`tests.runs.*`、`tests.quality-gate.evaluate`、`reports.qa.*`、`sync.web-tasks.*`。能力可包含没有对应 HTTP 路由的操作，例如 `tests.runs.summary`；不要根据能力名称推测 URL。
+具体能力在各模块 `module.ts` 注册，包括 `audit.events.query`、`notifications.*`、`tests.runs.*`、`tests.quality-gate.evaluate`、`reports.qa.*`、`sync.web-tasks.*`、`ai.status` 和 `ai.text.generate`。能力可包含没有对应 HTTP 路由的操作，例如 `tests.runs.summary`、`ai.text.generate`；不要根据能力名称推测 URL。AI 生成标记为 `action`，显式调用可能产生模型费用。
 
 ## 配置与运行
 
@@ -196,6 +279,10 @@ Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook
 | 配置组             | 关键变量                                                                                                        |
 |--------------------|-----------------------------------------------------------------------------------------------------------------|
 | HTTP / 投递超时    | `APP_HOST`、`APP_PORT`、`DELIVERY_TIMEOUT_MS`                                                                   |
+| AI 连接与协议      | `AI_ENABLED`、`AI_PROVIDER=openai-compatible`、`AI_API_STYLE`、`AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL`           |
+| AI 生成限制        | `AI_REASONING_EFFORT`、`AI_TIMEOUT_MS`、`AI_MAX_OUTPUT_TOKENS`、`AI_MAX_INPUT_CHARS`、`AI_MAX_CONCURRENT_REQUESTS` |
+| AI 通知摘要        | `AI_QA_DIGEST_ENABLED`、`AI_WEB_TASKS_ENABLED`、`AI_PIPELINE_FAILURE_ENABLED`、`AI_SUMMARY_TIMEOUT_MS`，默认关闭 |
+| 流水线证据         | `PIPELINE_EVIDENCE_TOKEN`、`PIPELINE_EVIDENCE_PROJECTS`、`PIPELINE_EVIDENCE_WAIT_MS` |
 | AstraQA 主机器人   | `ASTRA_QA_ACCESS_TOKEN`、`ASTRA_QA_SECRET`                                                                      |
 | AstraQA App 机器人 | `ASTRA_QA_APP_ACCESS_TOKEN`、`ASTRA_QA_APP_SECRET`，成对配置                                                    |
 | 文档审核提醒       | `PUBLICATION_REVIEW_AT_USER_ID`，单个企业 userId；留空关闭接入，修改后重建 API 与 Worker                         |
@@ -206,6 +293,8 @@ Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook
 | 日历               | `QA_REPORT_CALENDAR_FILE`、`QA_REPORT_CALENDAR_CACHE_DIR`                                                       |
 
 MCP URL 包含 `key` 凭据，只存入 `.env`，不要记录完整地址。Web任务启用要求 PostgreSQL 与 Redis；QA 日报启用要求 Redis 与 App 机器人凭据。关闭调度开关后，配置完整时仍可预览。
+
+AI 默认地址为 `https://dashscope.aliyuncs.com/compatible-mode/v1`，模型为 `qwen3.8-max`。`AI_BASE_URL` 只填写 HTTPS API 根路径，不带 `/responses` 或 `/chat/completions`，不允许 URL 凭据、查询参数或 fragment。`.env.example` 对此模型设置 `AI_REASONING_EFFORT=none`，留空时不发送推理强度参数；切换模型/供应商前需确认其参数支持。AI 密钥只放 `.env` 或部署环境，部署时继续使用 `--use-server-env` 保留服务器配置。
 
 本地复制 `.env.example` 后默认监听 `127.0.0.1:8000`；直接使用代码缺省配置时监听地址为 `0.0.0.0`。内存模式数据在进程退出后丢失。使用 Redis 时另启动 `npm run dev:worker`；构建后对应命令为 `npm start` 和 `npm run start:worker`。
 

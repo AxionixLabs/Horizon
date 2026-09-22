@@ -29,6 +29,10 @@ const ENVIRONMENT_KEYS = [
   "WEB_TASK_SYNC_ENABLED",
   "DINGTALK_AI_TABLE_MCP_URL",
   "PUBLICATION_REVIEW_AT_USER_ID",
+  "AI_ENABLED", "AI_PROVIDER", "AI_API_STYLE", "AI_BASE_URL", "AI_API_KEY", "AI_MODEL", "AI_REASONING_EFFORT",
+  "AI_TIMEOUT_MS", "AI_MAX_OUTPUT_TOKENS", "AI_MAX_INPUT_CHARS", "AI_MAX_CONCURRENT_REQUESTS",
+  "AI_QA_DIGEST_ENABLED", "AI_WEB_TASKS_ENABLED", "AI_SUMMARY_TIMEOUT_MS",
+  "AI_PIPELINE_FAILURE_ENABLED", "PIPELINE_EVIDENCE_TOKEN", "PIPELINE_EVIDENCE_PROJECTS", "PIPELINE_EVIDENCE_WAIT_MS",
 ] as const;
 
 function withEnvironment(values: Partial<Record<(typeof ENVIRONMENT_KEYS)[number], string>>, action: () => void): void {
@@ -47,6 +51,13 @@ function withEnvironment(values: Partial<Record<(typeof ENVIRONMENT_KEYS)[number
 }
 
 describe("configuration", () => {
+  it("requires durable storage and Redis for pipeline evidence", () => {
+    const values = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret",
+      PIPELINE_EVIDENCE_TOKEN: "x".repeat(32), PIPELINE_EVIDENCE_PROJECTS: "team/docs" };
+    withEnvironment(values, () => assert.throws(loadConfig, /Configured pipeline evidence requires/));
+    withEnvironment({ ...values, STORAGE_DRIVER: "postgres", NOTIFICATION_QUEUE_DRIVER: "redis" },
+      () => assert.deepEqual(loadConfig().pipelineEvidence?.projects, ["team/docs"]));
+  });
   it("configures one review recipient without hardcoding an employee", () => {
     const credentials = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret" };
     withEnvironment(credentials, () => assert.equal(loadConfig().publicationReview, undefined));
@@ -116,6 +127,10 @@ describe("configuration", () => {
         dingTalkAccessToken: "token",
         dingTalkSecret: "secret",
         timeoutMs: 10000,
+        ai: { enabled: false, provider: "openai-compatible", apiStyle: "responses",
+          baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", apiKey: "", model: "qwen3.8-max",
+          timeoutMs: 30000, maxOutputTokens: 2048, maxInputChars: 32000, maxConcurrentRequests: 2,
+          summaries: { qaDigest: false, webTasks: false, pipelineFailure: false, timeoutMs: 8000 } },
         notificationQueue: {
           driver: "inline",
           name: "relayhub-notifications",

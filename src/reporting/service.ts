@@ -7,14 +7,16 @@ import { ZentaoClient } from "./zentao.js";
 
 export class QaReportService {
   constructor(readonly config: QaReportConfig, private readonly client = new ZentaoClient(config),
-    private readonly clock: () => Date = () => new Date()) {}
+    private readonly clock: () => Date = () => new Date(),
+    private readonly summarize?: (digest: QaDigest) => Promise<QaDigest>) {}
 
-  async collect(): Promise<QaDigest> {
+  async collect(includeAi = false): Promise<QaDigest> {
     await this.client.authenticate();
     const products = await this.client.products(this.config.products);
     const data = [];
     for (const product of products) data.push({ product, bugs: await this.client.bugs(product.id) });
-    return buildDigest(data, this.config.baseUrl, this.clock());
+    const digest = buildDigest(data, this.config.baseUrl, this.clock());
+    return includeAi && this.summarize ? this.summarize(digest) : digest;
   }
 
   event(digest: QaDigest): DomainEvent<QaDigest> {
@@ -49,7 +51,7 @@ export async function processQaReport(
   let event = job.event;
   if (!event) {
     let digest: QaDigest;
-    try { digest = await service.collect(); }
+    try { digest = await service.collect(true); }
     catch (error) {
       if (job.attemptsMade + 1 < job.maxAttempts) throw error;
       digest = { date, collectedAt: now().toISOString(), products: [], highlights: [], failed: true };

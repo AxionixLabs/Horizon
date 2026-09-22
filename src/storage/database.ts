@@ -73,7 +73,14 @@ CREATE TABLE IF NOT EXISTS web_task_sync_state (
   source_key text PRIMARY KEY,
   state jsonb NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT now()
-);` }];
+);` }, { version: 3, sql: `
+CREATE TABLE IF NOT EXISTS pipeline_evidence_state (
+  source_key text PRIMARY KEY,
+  state jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS pipeline_evidence_pending_idx ON pipeline_evidence_state (updated_at)
+  WHERE state ? 'event' AND NOT state ? 'completedAt';` }];
 
 async function migrate(client: PoolClient): Promise<void> {
   await client.query("SELECT pg_advisory_lock(hashtext('relayhub-schema-v1'))");

@@ -1,4 +1,5 @@
 import type { RenderedMessage } from "../notifications/types.js";
+import { formatAiSummary, type AiSummary } from "../ai/summary.js";
 import { shanghaiDateTime } from "./calendar.js";
 import type { ZentaoBug, ZentaoProduct } from "./zentao.js";
 
@@ -17,6 +18,7 @@ export interface QaDigest {
   products: ProductDigest[];
   highlights: Array<{ id: number; product: string; title: string; priority: number; owner: string; ageDays: number; url: string }>;
   failed?: boolean;
+  aiSummary?: AiSummary;
 }
 
 export function buildDigest(
@@ -72,6 +74,8 @@ export function formatQaDigest(digest: QaDigest): RenderedMessage {
       }
     }
   }
-  return { title, markdown: lines.join("\n").trim(), atAll: true,
+  const labels = new Map([...digest.products.map(product => [`product:${product.id}`, product.name] as const),
+    ...digest.highlights.map(bug => [`bug:${bug.id}`, `${bug.product} #${bug.id}`] as const)]);
+  return { title, markdown: lines.join("\n").trim() + (digest.failed ? "" : formatAiSummary(digest.aiSummary, labels, "AI 观察")), atAll: true,
     expiresAt: new Date(`${digest.date}T19:30:00+08:00`).toISOString() };
 }

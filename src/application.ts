@@ -14,6 +14,9 @@ import { createWebTaskSyncModule } from "./task-sync/module.js";
 import { InMemoryWebTaskSyncRepository, PostgresWebTaskSyncRepository } from "./task-sync/repository.js";
 
 import { createPublicationReviewModule } from "./publication-review/module.js";
+import { createAiModule } from "./ai/module.js";
+import { createPipelineEvidenceModule } from "./pipeline/module.js";
+import { InMemoryPipelineRepository, PostgresPipelineRepository } from "./pipeline/repository.js";
 
 export type RelayApplication = RelayRuntime;
 
@@ -34,6 +37,8 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
   modules.push(
     createEventHistoryModule(eventRepository),
     createNotificationModule(config, notificationRepository),
+    createAiModule(config),
+    createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
     createTestManagementModule(testRunRepository),
     createPublicationReviewModule(config),
     createQaReportModule(config),
