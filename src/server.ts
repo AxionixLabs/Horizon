@@ -54,7 +54,11 @@ export function createRelayServer(config: Config, application: RelayApplication 
           headers: request.headers,
           body,
         });
-        json(response, result.status, result.body);
+        if (result.contentType === "text/html" && typeof result.body === "string") {
+          response.writeHead(result.status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
+            "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" });
+          response.end(result.body);
+        } else json(response, result.status, result.body);
       } catch (error) {
         if (error instanceof InvalidJsonError || error instanceof URIError) {
           json(response, 400, { error: error.message }); return;

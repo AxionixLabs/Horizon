@@ -55,7 +55,7 @@ export function createDefaultNotificationService(
   const qaRule: NotificationRule = {
     id: "qa-digest-to-astra-qa-app", name: "App QA 工作日日报", eventTypes: ["qa_digest"], sources: ["zentao"],
     channels: ["dingtalk-astra-qa-app"], dedupWindowMs: 24 * 60 * 60 * 1000,
-    render: (event) => formatQaDigest(event.payload as QaDigest),
+    render: (event) => formatQaDigest({ ...event.payload as QaDigest, profile: "app" }),
   };
   const webTasksRule: NotificationRule = {
     // Keep the existing rule identity when changing the destination robot.
@@ -63,11 +63,16 @@ export function createDefaultNotificationService(
     channels: ["dingtalk-astra-qa-web"], dedupWindowMs: 30 * 24 * 60 * 60 * 1000,
     render: event => formatWebTasks(event.payload as WebTaskBatch),
   };
+  const webQaRule: NotificationRule = {
+    id: "qa-digest-to-astra-qa-web", name: "Web QA 工作日日报", eventTypes: ["qa_web_digest"], sources: ["zentao"],
+    channels: ["dingtalk-astra-qa-web"], dedupWindowMs: 24 * 60 * 60 * 1000,
+    render: event => formatQaDigest({ ...event.payload as QaDigest, profile: "web" }),
+  };
   // 保留提醒规则 ID，升级为单条消息后仍复用已发送批次的去重记录。
   const reviewRules: NotificationRule[] = config.publicationReview ? [
     { id: "publication-review-mention", name: "文档审核及结果通知", eventTypes: ["publication_review"], sources: ["api"],
       channels: ["dingtalk"], dedupWindowMs: 30 * 24 * 60 * 60 * 1000,
       render: event => formatPublicationReview(event.payload as PublicationReviewPayload, config.publicationReview!.atUserId) },
   ] : [];
-  return new NotificationService(new NotificationRuleEngine([pushRule, releaseRule, failureRule, qaRule, webTasksRule, ...reviewRules]), queue, repository);
+  return new NotificationService(new NotificationRuleEngine([pushRule, releaseRule, failureRule, qaRule, webQaRule, webTasksRule, ...reviewRules]), queue, repository);
 }

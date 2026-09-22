@@ -82,7 +82,7 @@ describe("App QA workday digest", () => {
     assert.match(message.markdown, /未指派/);
     assert.match(message.markdown, /http:\/\/zentao.test\/zentao\/bug-view-1\.html/);
     assert.equal(digest.products[0]?.url, "http://zentao.test/zentao/bug-browse-1-all-all.html");
-    assert.equal((message.markdown.match(/📋|⚠️/gu) ?? []).length, 2);
+    assert.doesNotMatch(message.markdown, /\n---|今日新增.*解决/);
   });
 
   it("escapes source text, bounds long titles and labels age precisely without inventing priority", () => {
@@ -96,7 +96,7 @@ describe("App QA workday digest", () => {
     assert.match(message.markdown, /\\\*张三\\\*/);
     const empty = formatQaDigest(buildDigest([{ product: { id: 1, name: "Studio" }, bugs: [] }], settings.baseUrl, current));
     assert.doesNotMatch(empty.markdown, /重点关注/);
-    assert.match(empty.markdown, /待修复 \*\*0\*\*/);
+    assert.match(empty.markdown, /待修复 0/);
   });
 
   it("parses ZenTao wall-clock timestamps as Shanghai time and treats zero dates as absent", () => {
@@ -126,7 +126,7 @@ describe("App QA workday digest", () => {
     assert.equal(service.event(item.event!.payload).id, id);
   });
 
-  it("skips holidays and stale jobs before calling ZenTao, and handles makeup Sundays", async () => {
+  it("collects on holidays without delivery, skips stale jobs and sends on makeup Sundays", async () => {
     const service = new QaReportService(settings);
     let called = 0;
     let at = current;
@@ -134,15 +134,15 @@ describe("App QA workday digest", () => {
     const publish = async () => {};
     for (const date of ["2026-09-19", "2026-09-25", "2026-10-01"]) {
       at = new Date(`${date}T17:30:00+08:00`);
-      assert.equal(await processQaReport(job(date), service, CHINA_CALENDAR, publish, () => at), "non-workday");
+      assert.equal(await processQaReport(job(date), service, CHINA_CALENDAR, publish, () => at), "snapshot-saved");
     }
-    assert.equal(called, 0);
+    assert.equal(called, 3);
     for (const time of ["2026-09-18T09:29:59Z", "2026-09-18T11:30:00Z", "2026-09-19T09:30:00Z"]) {
       assert.equal(await processQaReport(job(), service, CHINA_CALENDAR, publish, () => new Date(time)), "outside-delivery-window");
     }
     at = new Date("2026-09-20T09:30:00Z");
     assert.equal(await processQaReport(job("2026-09-20"), service, CHINA_CALENDAR, publish, () => at), "queued");
-    assert.equal(called, 1);
+    assert.equal(called, 4);
     await assert.rejects(processQaReport({ ...job(), scheduledAt: NaN }, service, CHINA_CALENDAR, publish), /scheduled time/);
   });
 
@@ -170,7 +170,7 @@ describe("App QA workday digest", () => {
     assert.equal(result, "outside-delivery-window");
   });
 
-  it("asks for the report year's calendar and retries missing schedules without querying or notifying", async () => {
+  it("collects evidence before requiring a valid calendar for delivery", async () => {
     const service = new QaReportService(settings);
     let collected = 0;
     const at = new Date("2027-01-04T09:30:00Z");
@@ -182,9 +182,9 @@ describe("App QA workday digest", () => {
       return { years: [2027], holidays: [], workdays: [] };
     } };
     await assert.rejects(processQaReport(job("2027-01-04"), service, calendar, async () => assert.fail("must not send"), () => at), /No published/);
-    assert.equal(collected, 0);
+    assert.equal(collected, 1);
     published = true;
     assert.equal(await processQaReport(job("2027-01-04"), service, calendar, async () => {}, () => at), "queued");
-    assert.equal(collected, 1);
+    assert.equal(collected, 2);
   });
 });

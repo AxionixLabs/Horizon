@@ -90,7 +90,7 @@ describe("QA report integration", () => {
         method: "GET", url: new URL("http://localhost/"), headers: {}, body: {},
       });
       assert.equal(result.status, 502);
-      assert.deepEqual(result.body, { error: "ZenTao HTTP 401" });
+      assert.deepEqual(result.body, { error: "QA report preview unavailable" });
     } finally { await failing.dispose(); }
   });
 

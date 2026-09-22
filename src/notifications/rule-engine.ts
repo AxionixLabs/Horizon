@@ -25,7 +25,8 @@ export class NotificationRuleEngine {
       for (const channel of rule.channels) {
         tasks.push({
           // A persisted pipeline event reuses its queue job after an enqueue/ack crash.
-          id: event.type === "pipeline" ? createHash("sha256").update(`${rule.id}:${channel}:${event.id}`).digest("hex") : randomUUID(),
+          id: ["pipeline", "qa_digest", "qa_web_digest"].includes(event.type)
+            ? createHash("sha256").update(`${rule.id}:${channel}:${event.id}`).digest("hex") : randomUUID(),
           ruleId: rule.id,
           channel,
           message,

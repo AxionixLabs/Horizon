@@ -8,6 +8,7 @@ export interface ApiRequest {
 export interface ApiResponse {
   status: number;
   body: unknown;
+  contentType?: "text/html";
 }
 
 export interface ApiRoute {

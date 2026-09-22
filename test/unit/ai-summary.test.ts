@@ -49,11 +49,12 @@ describe("AI notification summaries", () => {
     assert(message.markdown.startsWith(formatQaDigest({ ...source, highlights: [] }).markdown));
     assert.match(message.markdown, /AI 摘要/);
     assert.doesNotMatch(message.markdown, /重点关注|断连后无法恢复/);
-    assert.match(message.markdown, /Teleprompter \\#5/);
+    assert.match(message.markdown, /\[#5\]\(http:\/\/zentao.test\/bug\/5\)/);
+    assert.match(message.markdown, /private-owner/);
     assert.equal(message.atAll, true);
     assert.equal(message.expiresAt, formatQaDigest(source).expiresAt);
     assert.equal(digest.aiSummary?.status, "generated");
-    assert.equal(digest.aiSummary?.promptVersion, "qaDigest-v2");
+    assert.equal(digest.aiSummary?.promptVersion, "qaDigest-v3");
     const unused = summaryGenerator(async () => assert.fail("frozen and failed digests must not generate"));
     assert.equal(await summarizeQaDigest(digest, unused, signal()), digest);
     const failed = { ...source, failed: true };
@@ -110,7 +111,7 @@ describe("AI notification summaries", () => {
     const aiSummary: AiSummary = { status: "generated", items: [{ ref: "product:23", text: "等待验证修复结果。" }],
       model: "test", apiStyle: "responses", generatedAt: "now", promptVersion: "qaDigest-v2" };
     const message = formatQaDigest({ ...digest, aiSummary });
-    assert.match(message.markdown, /待修复 \*\*3\*\*｜待回归 \*\*2\*\*/);
+    assert.match(message.markdown, /待修复 3 ｜ 待回归 2/);
     assert.match(message.markdown, /AI 摘要/);
     assert.doesNotMatch(message.markdown, /重点关注|断连后无法恢复/);
     for (const items of [[], [{ ref: "unknown", text: "摘要" }], [{ ref: "bug:5", text: " " }]]) {
@@ -131,7 +132,7 @@ describe("AI notification summaries", () => {
       assert.doesNotMatch(JSON.stringify(enhanced.aiSummary), /private-key/);
     }
     const failed = await summarizeQaDigest(qaDigest(), summaryGenerator(async () => { throw new AiError("upstream_error", 429); }), signal());
-    assert.deepEqual(failed.aiSummary, { status: "unavailable", reason: "upstream_error", promptVersion: "qaDigest-v2" });
+    assert.deepEqual(failed.aiSummary, { status: "unavailable", reason: "upstream_error", promptVersion: "qaDigest-v3" });
     assert.equal(formatAiSummary(undefined, new Map(), "title"), "");
     assert.equal(formatAiSummary({ status: "generated", items: [{ ref: "unknown", text: "hidden" }],
       model: "test", apiStyle: "responses", promptVersion: "test", generatedAt: "now" }, new Map(), "title"), "");

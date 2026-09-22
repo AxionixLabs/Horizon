@@ -38,12 +38,13 @@ export function startQaReportScheduler(
   process: (job: QaReportJob) => Promise<string>,
   clients = { Queue, Worker },
   now: () => Date = () => new Date(),
+  profile: "app" | "web" = "app",
 ): QaReportScheduler {
   const lifetime = new AbortController();
   let state: QaSchedulerStatus["state"] = "starting";
   let started = false;
   let closing: Promise<void> | undefined;
-  const name = `${config.name}-qa-reports`;
+  const name = `${config.name}-qa-reports${profile === "web" ? "-web" : ""}`;
   const queue = new clients.Queue<{ event?: DomainEvent<QaDigest>; scheduledAt?: number }>(name, {
     prefix: "relayhub", connection: { url: config.redisUrl, maxRetriesPerRequest: 1, enableOfflineQueue: false },
   });
@@ -59,7 +60,7 @@ export function startQaReportScheduler(
     attemptsMade: job?.attemptsMade, error: error.message })));
   worker.on("completed", (job, result) => console.info(JSON.stringify({ event: "qa-report.completed", jobId: job.id, result })));
   async function registerSchedule(): Promise<void> {
-    await queue.upsertJobScheduler(SCHEDULER_ID, QA_REPORT_SCHEDULE, {
+    await queue.upsertJobScheduler(profile === "app" ? SCHEDULER_ID : "astra-qa-web-daily", QA_REPORT_SCHEDULE, {
       name: "qa-digest", data: {}, opts: { attempts: 3, backoff: { type: "exponential", delay: 60_000 },
         removeOnComplete: { age: 7 * 86_400 }, removeOnFail: { age: 30 * 86_400 } },
     });
@@ -70,7 +71,7 @@ export function startQaReportScheduler(
     const due = Date.parse(`${date}T17:30:00+08:00`);
     if (current.getTime() >= due && current.getTime() < due + 2 * 60 * 60 * 1000) {
       await queue.add("qa-digest-catchup", { scheduledAt: due }, {
-        jobId: `qa-app-${date}`, attempts: 3, backoff: { type: "exponential", delay: 60_000 },
+        jobId: `qa-${profile}-${date}`, attempts: 3, backoff: { type: "exponential", delay: 60_000 },
         removeOnComplete: { age: 7 * 86_400 }, removeOnFail: { age: 30 * 86_400 },
       });
     }

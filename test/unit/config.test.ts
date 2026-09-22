@@ -12,6 +12,7 @@ const ENVIRONMENT_KEYS = [
   "ASTRA_QA_WEB_ACCESS_TOKEN",
   "ASTRA_QA_WEB_SECRET",
   "QA_REPORT_ENABLED",
+  "WEB_QA_REPORT_ENABLED", "ZENTAO_WEB_PRODUCTS", "QA_REPORT_PUBLIC_URL",
   "ZENTAO_TOKEN",
   "ZENTAO_ACCOUNT",
   "ZENTAO_PASSWORD",
@@ -54,6 +55,27 @@ function withEnvironment(values: Partial<Record<(typeof ENVIRONMENT_KEYS)[number
 }
 
 describe("configuration", () => {
+  it("validates independent Web QA scope, credentials, durable snapshots and safe report links", () => {
+    const base = { ASTRA_QA_ACCESS_TOKEN: "main", ASTRA_QA_SECRET: "secret", ZENTAO_TOKEN: "token",
+      WEB_QA_REPORT_ENABLED: "true", ZENTAO_WEB_PRODUCTS: "12,14,15,17,32" };
+    withEnvironment(base, () => assert.throws(loadConfig, /require ASTRA_QA_WEB/));
+    const ready = { ...base, ASTRA_QA_WEB_ACCESS_TOKEN: "web", ASTRA_QA_WEB_SECRET: "web-secret",
+      NOTIFICATION_QUEUE_DRIVER: "redis", STORAGE_DRIVER: "postgres", QA_REPORT_PUBLIC_URL: "http://relayhub.test:8000" };
+    withEnvironment(ready, () => {
+      const config = loadConfig();
+      assert.equal(config.qaReport, undefined);
+      assert.equal(config.webQaReport?.profile, "web");
+      assert.deepEqual(config.webQaReport?.products, ["12", "14", "15", "17", "32"]);
+      assert.equal(config.webQaReport?.publicUrl, "http://relayhub.test:8000");
+    });
+    for (const value of ["garbage", "javascript:alert(1)", "https://user:secret@host", "https://host/?key=secret", "https://host/path"]) {
+      withEnvironment({ ...ready, QA_REPORT_PUBLIC_URL: value }, () => assert.throws(loadConfig, /QA_REPORT_PUBLIC_URL/));
+    }
+    withEnvironment({ ...ready, STORAGE_DRIVER: "memory" }, () => assert.throws(loadConfig, /persistent daily baselines/));
+    withEnvironment({ ...ready, QA_REPORT_PUBLIC_URL: "" }, () => assert.throws(loadConfig, /persistent daily baselines/));
+    withEnvironment({ ...ready, WEB_QA_REPORT_ENABLED: "yes" }, () => assert.throws(loadConfig, /true or false/));
+    withEnvironment({ ...ready, ZENTAO_WEB_PRODUCTS: "" }, () => assert.throws(loadConfig, /ZENTAO_WEB_PRODUCTS/));
+  });
   it("requires a scoped independent token for publication assessment", () => {
     const base = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", PUBLICATION_REVIEW_AT_USER_ID: "reviewer" };
     for (const value of [
@@ -121,7 +143,7 @@ describe("configuration", () => {
     withEnvironment({ ...reports, QA_REPORT_ENABLED: "true" }, () => assert.throws(loadConfig, /require ASTRA_QA_APP/));
     withEnvironment({ ...reports, QA_REPORT_ENABLED: "true", NOTIFICATION_QUEUE_DRIVER: "redis",
       ASTRA_QA_APP_ACCESS_TOKEN: "app-token", ASTRA_QA_APP_SECRET: "app-secret", ZENTAO_BASE_URL: "https://zentao.example/zentao",
-      QA_REPORT_CALENDAR_FILE: "calendar.json" }, () => {
+      QA_REPORT_CALENDAR_FILE: "calendar.json", STORAGE_DRIVER: "postgres", QA_REPORT_PUBLIC_URL: "http://relayhub.test" }, () => {
       const config = loadConfig();
       assert.equal(config.qaReport?.enabled, true);
       assert.equal(config.qaReport?.baseUrl, "https://zentao.example/zentao/");

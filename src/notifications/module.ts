@@ -42,6 +42,7 @@ export function createNotificationModule(
       const unsubscribeRelease = events.subscribe("release", (event) => notificationService.handle(event).then(() => undefined));
       const unsubscribePipeline = events.subscribe("pipeline", (event) => notificationService.handle(event).then(() => undefined));
       const unsubscribeQa = events.subscribe("qa_digest", (event) => notificationService.handle(event).then(() => undefined));
+      const unsubscribeWebQa = events.subscribe("qa_web_digest", (event) => notificationService.handle(event).then(() => undefined));
       const unsubscribeWebTasks = events.subscribe("web_tasks", (event) => notificationService.handle(event).then(() => undefined));
       const unsubscribeReview = events.subscribe("publication_review", (event) => notificationService.handle(event).then(() => undefined));
       const unregisterPreview = capabilities.register({
@@ -212,6 +213,7 @@ export function createNotificationModule(
         unsubscribeRelease();
         unsubscribePipeline();
         unsubscribeQa();
+        unsubscribeWebQa();
         unsubscribeWebTasks();
         unsubscribeReview();
         unregisterPreview();

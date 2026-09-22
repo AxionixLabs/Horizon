@@ -10,9 +10,13 @@ export interface ZentaoBug {
   status: "active" | "resolved" | "closed";
   resolution: string;
   owner: string;
+  ownerAccount?: string;
+  severity?: number;
   openedAt: number;
   resolvedAt?: number;
   closedAt?: number;
+  activatedAt?: number;
+  editedAt?: number;
 }
 
 function object(value: unknown): Json {
@@ -55,11 +59,14 @@ function bug(value: unknown, productId: number): ZentaoBug {
   }
   const assigned = item.assignedTo && typeof item.assignedTo === "object" ? object(item.assignedTo) : undefined;
   const owner = assigned ? text(assigned.realname) || text(assigned.account) || text(assigned.name) : text(item.assignedTo);
+  const ownerAccount = assigned ? text(assigned.account) : text(item.assignedTo);
   const priority = Number(item.pri);
   return { id: id(item.id), product, title, openedAt,
     priority: Number.isInteger(priority) && priority >= 1 && priority <= 4 ? priority : 0,
-    status: item.status as ZentaoBug["status"], resolution: text(item.resolution), owner,
-    resolvedAt: zentaoTime(item.resolvedDate), closedAt: zentaoTime(item.closedDate) };
+    status: item.status as ZentaoBug["status"], resolution: text(item.resolution), owner, ownerAccount,
+    severity: Number.isInteger(Number(item.severity)) ? Number(item.severity) : 0,
+    resolvedAt: zentaoTime(item.resolvedDate), closedAt: zentaoTime(item.closedDate),
+    activatedAt: zentaoTime(item.activatedDate), editedAt: zentaoTime(item.lastEditedDate) };
 }
 
 /** Ports Craft's paginated API queries; keeps status and dates needed by the digest. */
@@ -115,6 +122,7 @@ export class ZentaoClient {
       const pager = data.pager === undefined ? undefined : object(data.pager);
       const total = pager?.pageTotal === undefined ? 0 : Number(pager.pageTotal);
       if (!Number.isInteger(total) || total < 0 || total > 100) throw new Error("Invalid or excessive ZenTao page count");
+      if (total > 0 && page <= total && pageItems.length === 0 && total > 1) throw new Error("Incomplete ZenTao page");
       if ((total > 0 && page >= total) || (!total && pageItems.length < pageSize)) {
         return [...items.values()].filter((item) => item.deleted !== true && String(item.deleted) !== "1");
       }
@@ -137,5 +145,12 @@ export class ZentaoClient {
 
   async bugs(productId: number): Promise<ZentaoBug[]> {
     return (await this.pages(`products/${productId}/bugs`, "bugs")).map((item) => bug(item, productId));
+  }
+
+  async resolveOwners(bugs: ZentaoBug[]): Promise<void> {
+    const unresolved = bugs.filter(item => item.status !== "closed" && item.ownerAccount && item.owner === item.ownerAccount);
+    if (!unresolved.length) return;
+    const people = new Map((await this.pages("users", "users")).map(person => [text(person.account), text(person.realname)]));
+    for (const item of unresolved) item.owner = people.get(item.ownerAccount!) || item.ownerAccount!;
   }
 }

@@ -80,7 +80,17 @@ CREATE TABLE IF NOT EXISTS pipeline_evidence_state (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS pipeline_evidence_pending_idx ON pipeline_evidence_state (updated_at)
-  WHERE state ? 'event' AND NOT state ? 'completedAt';` }];
+  WHERE state ? 'event' AND NOT state ? 'completedAt';` }, { version: 4, sql: `
+CREATE TABLE IF NOT EXISTS qa_daily_snapshots (
+  scope text NOT NULL,
+  report_date text NOT NULL,
+  snapshot jsonb NOT NULL,
+  PRIMARY KEY (scope, report_date)
+);
+CREATE TABLE IF NOT EXISTS qa_report_baselines (
+  scope text PRIMARY KEY,
+  baseline jsonb NOT NULL
+);` }];
 
 async function migrate(client: PoolClient): Promise<void> {
   await client.query("SELECT pg_advisory_lock(hashtext('relayhub-schema-v1'))");

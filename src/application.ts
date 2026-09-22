@@ -10,6 +10,7 @@ import { createStorageModule } from "./storage/module.js";
 import { createTestManagementModule } from "./testing/module.js";
 import { InMemoryTestRunRepository, PostgresTestRunRepository } from "./testing/repository.js";
 import { createQaReportModule } from "./reporting/module.js";
+import { InMemoryQaReportRepository, PostgresQaReportRepository } from "./reporting/repository.js";
 import { createWebTaskSyncModule } from "./task-sync/module.js";
 import { InMemoryWebTaskSyncRepository, PostgresWebTaskSyncRepository } from "./task-sync/repository.js";
 
@@ -41,7 +42,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
     createTestManagementModule(testRunRepository),
     createPublicationReviewModule(config),
-    createQaReportModule(config),
+    createQaReportModule(config, undefined, database ? new PostgresQaReportRepository(database) : new InMemoryQaReportRepository()),
     createWebTaskSyncModule(config, database ? new PostgresWebTaskSyncRepository(database) : new InMemoryWebTaskSyncRepository()),
   );
   return createRelayApplication(modules);

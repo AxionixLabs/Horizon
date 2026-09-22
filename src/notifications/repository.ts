@@ -42,7 +42,7 @@ export class InMemoryNotificationTaskRepository implements NotificationTaskRepos
   async recordQueueResults(results: NotificationQueueResult[]): Promise<void> {
     for (const result of results) {
       const record = this.records.get(result.taskId);
-      if (!record) continue;
+      if (!record || record.status === "sent" || record.status === "cancelled") continue;
       record.status = statusForResult(result);
       record.jobId = result.jobId;
       record.queuedAt = result.status === "queued" ? result.recordedAt : record.queuedAt;
@@ -178,7 +178,7 @@ export class PostgresNotificationTaskRepository implements NotificationTaskRepos
         `UPDATE notification_tasks SET status = $2, queue_job_id = COALESCE($3, queue_job_id),
            queued_at = CASE WHEN $2 = 'queued' THEN $4::timestamptz ELSE queued_at END,
            completed_at = $5::timestamptz, attempts_made = CASE WHEN $2 = 'queued' THEN attempts_made ELSE 1 END,
-           last_error = $6, updated_at = $4::timestamptz WHERE id = $1`,
+           last_error = $6, updated_at = $4::timestamptz WHERE id = $1 AND status NOT IN ('sent', 'cancelled')`,
         [result.taskId, statusForResult(result), result.jobId ?? null, result.recordedAt, completedAt, result.error ?? null],
       );
       if (result.status !== "queued") {

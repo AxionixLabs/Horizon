@@ -79,13 +79,22 @@ export class NotificationService {
   async handle(event: DomainEvent): Promise<NotificationQueueResult[]> {
     const tasks = this.ruleEngine.evaluate(event);
     await this.repository.saveTasks(tasks);
+    const completed: NotificationQueueResult[] = [];
+    const pending: NotificationTask[] = [];
+    for (const task of tasks) {
+      const record = await this.repository.findById(task.id);
+      if (record?.status === "sent" || record?.status === "cancelled") {
+        completed.push({ taskId: task.id, channel: task.channel, status: record.status === "sent" ? "sent" : "skipped",
+          recordedAt: record.completedAt ?? record.updatedAt, jobId: record.jobId, reason: "already completed" });
+      } else pending.push(task);
+    }
     try {
-      const results = await this.queue.enqueue(tasks);
+      const results = await this.queue.enqueue(pending);
       await this.repository.recordQueueResults(results);
-      return results;
+      return [...completed, ...results];
     } catch (error) {
       if (error instanceof NotificationDeliveryError) {
-        const results: NotificationQueueResult[] = tasks.map((task, index) => {
+        const results: NotificationQueueResult[] = pending.map((task, index) => {
           const result = error.results[index];
           return {
             taskId: task.id,
@@ -98,7 +107,7 @@ export class NotificationService {
         });
         await this.repository.recordQueueResults(results);
       } else {
-        await this.repository.markEnqueueFailed(tasks.map((task) => task.id),
+        await this.repository.markEnqueueFailed(pending.map((task) => task.id),
           error instanceof Error ? error.message : "notification enqueue failed");
       }
       throw error;

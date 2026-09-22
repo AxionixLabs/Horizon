@@ -1,6 +1,6 @@
 # RelayHub
 
-研发事件与通知服务：接收 Git/CI 事件和测试结果，生成 QA 日报，同步 Web任务变更，通过钉钉发送通知。
+研发事件与通知服务：接收 Git/CI 事件和测试结果，生成带历史对比的 App/Web QA 日报，同步 Web任务变更，通过钉钉发送通知。
 
 ## 本地启动
 
@@ -28,3 +28,4 @@ npm run verify
 - [架构、业务规则与运维](ARCHITECTURE.md)
 - [开发与 Agent 协作约定](AGENTS.md)
 - [环境变量示例](.env.example)
+- [QA 日报回顾（内网）](http://192.168.2.82:8000/reports/qa?profile=web)

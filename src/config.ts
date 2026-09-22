@@ -31,6 +31,7 @@ export interface Config {
   dingTalkApp?: { accessToken: string; secret: string };
   dingTalkWeb?: { accessToken: string; secret: string };
   qaReport?: QaReportConfig;
+  webQaReport?: QaReportConfig;
   webTaskSync?: WebTaskSyncConfig;
   publicationReview?: PublicationReviewConfig;
   ai?: AiConfig;
@@ -108,6 +109,7 @@ export function loadConfig(): Config {
   const webSecret = process.env.ASTRA_QA_WEB_SECRET?.trim();
   if (Boolean(webToken) !== Boolean(webSecret)) throw new Error("ASTRA_QA_WEB_ACCESS_TOKEN and ASTRA_QA_WEB_SECRET must be configured together");
   const qaReport = loadQaReportConfig();
+  const webQaReport = loadQaReportConfig("web");
   const notificationQueue = notificationQueueConfig();
   const storage = storageConfig();
   const webTaskSync = loadWebTaskSyncConfig();
@@ -125,6 +127,12 @@ export function loadConfig(): Config {
   if (qaReport?.enabled && (!appToken || !appSecret || notificationQueue.driver !== "redis")) {
     throw new Error("Enabled QA reports require ASTRA_QA_APP credentials and NOTIFICATION_QUEUE_DRIVER=redis");
   }
+  if (webQaReport?.enabled && (!webToken || !webSecret || notificationQueue.driver !== "redis")) {
+    throw new Error("Enabled Web QA reports require ASTRA_QA_WEB credentials and NOTIFICATION_QUEUE_DRIVER=redis");
+  }
+  if ((qaReport?.enabled || webQaReport?.enabled) && (storage.driver !== "postgres" || !(qaReport ?? webQaReport)?.publicUrl)) {
+    throw new Error("Enabled QA reports require STORAGE_DRIVER=postgres and QA_REPORT_PUBLIC_URL for persistent daily baselines");
+  }
   return {
     host: process.env.APP_HOST ?? "0.0.0.0",
     port,
@@ -133,6 +141,7 @@ export function loadConfig(): Config {
     ...(appToken && appSecret ? { dingTalkApp: { accessToken: appToken, secret: appSecret } } : {}),
     ...(webToken && webSecret ? { dingTalkWeb: { accessToken: webToken, secret: webSecret } } : {}),
     ...(qaReport ? { qaReport } : {}),
+    ...(webQaReport ? { webQaReport } : {}),
     ...(webTaskSync ? { webTaskSync } : {}),
     ...(publicationReview ? { publicationReview } : {}),
     ai: loadAiConfig(),

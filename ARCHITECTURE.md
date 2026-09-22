@@ -34,7 +34,7 @@ flowchart LR
 |------------------------------|-------------------------------------------------------------------------------|
 | API：`src/index.ts`          | 装配运行时、初始化存储、监听 HTTP；在进程内启动 QA 采集 Worker 和 Web任务轮询 |
 | 通知 Worker：`src/worker.ts` | 消费通知队列、调用渠道、记录每次投递结果；不启动业务采集                      |
-| PostgreSQL                   | 保存事件、通知任务与投递记录、测试运行、Web任务同步状态                       |
+| PostgreSQL                   | 保存事件、通知任务与投递记录、测试运行、Web任务同步状态、QA 日快照与初始清单 |
 | Redis                        | 保存 BullMQ 通知队列、QA 日报采集队列及通知去重键                             |
 
 本地默认使用内存仓储和内联通知队列，可只启动 API。生产 [docker-compose.yml](docker-compose.yml) 启动 `api`、`worker`、`postgres`、`redis` 四个服务，覆盖为 PostgreSQL 存储和 Redis 队列。
@@ -68,7 +68,7 @@ flowchart LR
 
 `DomainEvent` 包含 `id`、`type`、`source`、`occurredAt`、`dedupKey`、`payload`，可附带仓库、分支、操作者和提交信息。类型定义见 [src/events/types.ts](src/events/types.ts)。
 
-`EventBus` 在进程内并行等待匹配类型和通配订阅者。它不是持久消息队列：事件落库与通知入队属于不同订阅者，不构成跨数据库/Redis 的原子事务。业务生产者需要自己的恢复策略；Web任务持久保存待发事件，QA 日报将采集结果冻结到 BullMQ 作业后再发布。
+`EventBus` 在进程内并行等待匹配类型和通配订阅者。它不是持久消息队列：事件落库与通知入队属于不同订阅者，不构成跨数据库/Redis 的原子事务。业务生产者需要自己的恢复策略；Web任务持久保存待发事件，QA 日报先持久保存完整快照，再冻结通知事件到 PostgreSQL 和 BullMQ 作业后发布。
 
 通知流程为 `规则匹配 → 渲染消息 → 保存任务 → 入队 → Worker 投递 → 保存投递结果`。生产 Webhook 的 `202` 表示入队受理，最终结果须查看任务明细；被忽略的事件不能作为通知成功。
 
@@ -79,6 +79,7 @@ flowchart LR
 | `release`            | NEEWER 正式发布成功          | `dingtalk`（AstraQA）                  | 否      | 24 小时          |
 | `publication_review` | 文档修改/移除待审核（`api`） | `dingtalk`（AstraQA），定向 @ 配置用户 | 否      | 30 天            |
 | `qa_digest`          | 禅道 QA 日报                 | `dingtalk-astra-qa-app`（AstraQA App） | 是      | 24 小时          |
+| `qa_web_digest`      | 禅道 Web QA 日报             | `dingtalk-astra-qa-web`（AstraQA Web） | 否      | 24 小时          |
 | `web_tasks`          | Web任务新增/变更             | `dingtalk-astra-qa-web`（AstraQA Web） | 否      | 30 天            |
 
 `test_run` 进入测试管理和事件审计，默认没有通知规则；`pull_request` 目前只在事件类型中预留。渠道和规则实现在 [src/notifications/defaults.ts](src/notifications/defaults.ts)。
@@ -155,11 +156,11 @@ const result = await application.capabilities.invoke("ai.text.generate", {
 
 分别设置 `AI_QA_DIGEST_ENABLED=true`、`AI_WEB_TASKS_ENABLED=true`，并启用 AI 总开关。两类摘要使用当前默认协议。普通程序先完成数据采集与人员解析，再生成摘要；模型不执行 MCP、不修改原始事实或决定接收人。日报最多三条「AI 摘要」，Web每批最多五条，每条最多 180 字符。Web每条任务有摘要时替代「内容」，没有匹配摘要时显示原文，人员、所属系统、状态和变更字段仍分行展示。QA 日报保留各产品统计，有可显示的 AI 摘要时不再展示「重点关注」正文；没有可显示的摘要则完整保留原模板。原始需求与重点缺陷仍保存在事件中。
 
-业务投影见 [src/reporting/insights.ts](src/reporting/insights.ts) 和 [src/task-sync/insights.ts](src/task-sync/insights.ts)。QA 输入为产品计数和最多三条重点 Bug，只提供是否已指派，不传员工姓名、内网链接或 Token。Web输入为任务当前名称、系统、状态、需求和变更字段，不传人员身份及 MCP 地址；每条需求最多 1,500 字符并标记是否截断。模型没有需求旧值、全量缺陷或历史日报，提示词明确限制前后对比、根因和趋势判断。
+业务投影见 [src/reporting/insights.ts](src/reporting/insights.ts) 和 [src/task-sync/insights.ts](src/task-sync/insights.ts)。QA 输入为产品计数、最多三条重点 Bug、程序核验的昨日净变化与初始清单进度；只提供是否已指派，不传员工姓名、内网链接或 Token。没有有效昨日快照时禁止描述趋势，有对比时也不能把净减少当作修复量。Web输入为任务当前名称、系统、状态、需求和变更字段，不传人员身份及 MCP 地址；每条需求最多 1,500 字符并标记是否截断，模型没有需求旧值。
 
-[AiSummaryGenerator](src/ai/summary.ts) 要求文本回复为 JSON，校验条数、长度、引用标识和重复引用，拒绝模型生成的 URL。程序用原始产品/Bug 标签组织日报摘要，Web摘要直接放在对应任务内，对 Markdown 与 @ 字符转义。Web提示词要求只概括需求动作与范围，不重复标题、系统、状态或人员，也不附加建议和验收条件；QA 提示词优先保留重点缺陷的具体问题。两类提示词版本为 `qaDigest-v2`、`webTasks-v2`。引用校验不能证明分析语义完全正确，AI 文字不用于自动更改优先级或质量门禁。
+[AiSummaryGenerator](src/ai/summary.ts) 要求文本回复为 JSON，校验条数、长度、引用标识和重复引用，拒绝模型生成的 URL。程序用原始产品/Bug 标签组织日报摘要，保留对应人员、优先级、创建时间与链接；Web摘要直接放在对应任务内，对 Markdown 与 @ 字符转义。两类提示词要求概括具体问题或需求，避免重复计数与已展示元信息，不附加无证据的建议。提示词版本为 `qaDigest-v3`、`webTasks-v2`。引用校验不能证明分析语义完全正确，AI 文字不用于自动更改优先级或质量门禁。
 
-默认每次摘要限时 8 秒（`AI_SUMMARY_TIMEOUT_MS`），输出最多 768 Token，且不超过通用 AI 上限；超时、繁忙、拒绝、上游故障或无效结果记录 `status=unavailable` 和受控原因，照常使用原模板。成功记录条目、模型、协议、用量、生成时间和提示词版本。摘要与 QA 采集结果一起保存到 BullMQ 作业，或与 Web快照和待发事件一起写入 PostgreSQL；后续入队失败、重启及 Worker 重试复用已保存内容，不重新生成。外部模型调用与持久化不是原子操作，结果写入前进程崩溃仍可能再次生成。
+默认每次摘要限时 8 秒（`AI_SUMMARY_TIMEOUT_MS`），输出最多 768 Token，且不超过通用 AI 上限；超时、繁忙、拒绝、上游故障或无效结果记录 `status=unavailable` 和受控原因，照常使用原模板。成功记录条目、模型、协议、用量、生成时间和提示词版本。QA 摘要随冻结事件持久保存到 PostgreSQL，再写入 BullMQ；Web摘要随待发事件写入 PostgreSQL。后续入队失败、重启及 Worker 重试复用已保存内容，不重新生成。外部模型调用与持久化不是原子操作，结果写入前进程崩溃仍可能再次生成。
 
 首次 Web扫描只建立基线，不生成摘要；后续只处理新增/变更批次。QA 数据采集失败只发送原失败提示，不要求 AI 解释；AI 生成时间也计入当天发送窗口。渠道、@所有人、去重键和过期跳过规则保持原有定义。
 
@@ -211,17 +212,23 @@ const result = await application.capabilities.invoke("ai.text.generate", {
 
 `preview` 不发送、不修改基线；未初始化时展示最多 5 项样例，初始化后只预览新增/变化项。状态中的 `knownTasks` 包含保留指纹的已删除任务，不能始终等同于表内当前记录数。
 
-### App QA 工作日日报
+### App / Web QA 日报与回顾
 
-默认产品范围为 **NEEWER Studio（19）、NEEWER Control Center（21）、NEEWER Home（18）、NEEWER Teleprompter（23）**，通过 `ZENTAO_PRODUCTS` 配置。禅道产品名称采用唯一完整匹配，也支持产品 ID。
+App 产品为 **Studio（19）、Control Center（21）、Home（18）、Teleprompter（23）**，通过 `ZENTAO_PRODUCTS` 配置；Web 产品为 **ERPQ7（12）、SZQ8WMS（14）、工厂ERPQ9（15）、P1财务系统（17）、项目管理系统（32）**，通过 `ZENTAO_WEB_PRODUCTS` 配置。名称采用唯一完整匹配，也支持 ID；按产品全量读取，不用项目 ID 排除未关联项目的历史问题。
 
-API 进程运行独立的 BullMQ 日报采集队列 `${NOTIFICATION_QUEUE_NAME}-qa-reports`，时区为 `Asia/Shanghai`，每天 17:30 触发，再按工作日日历决定是否发送。采集最多尝试 3 次，从 60 秒开始指数退避；最终失败发送失败提示，不将缺失数据填为零。
+API 进程分别运行 `${NOTIFICATION_QUEUE_NAME}-qa-reports` 和 `...-qa-reports-web`，时区为 `Asia/Shanghai`，每天 17:30 完整采集并持久保存快照，周末和节假日也采集；工作日日历仅决定是否通知。两个报告独立开关、范围、队列和渠道。采集最多尝试 3 次，从 60 秒开始指数退避；工作日最终失败发送不可用提示，不将缺失数据填为零。
 
-日报指标：待修复为 `active`，待回归为 `resolved` 且 `resolution=fixed`；当日新增、解决、关闭依据北京时间当天零点到采集时的相关时间字段统计。它们不是完整状态流转次数，不应相加作为总处理量。重点问题跨产品最多 3 条，优先 P1、未指派、长期未解决的问题。
+日报指标：待修复为 `active`，待回归为 `resolved/fixed`，延期为 `resolved/postponed`；其他解决方式且未关闭单列。统一 ActionCard 显示当前存量、较昨日净增减、系统分布和最多三条重点，不使用横线和宽表格。有有效 AI 摘要时隐藏原始重点正文。重点优先 P1、重新激活、优先级变化、新建和未指派；普通旧问题仅变化或跨越 7/30/90 天阈值时展开，周五另展示创建满 30 天的遗留项与上周同期净变化，仍只发一条。
 
-账号密码配置完整时，每次采集登录获取新 Token；也可使用单独 Token。产品和 Bug 完成全部分页后才生成摘要。采集事件包含产品范围和日期，用于同范围当日去重。
+账号密码配置完整时，每次采集登录获取新 Token；也可使用单独 Token。产品、BUG 和必要的人员查询全部成功后才保存快照。人员按账号精确解析，不可见姓名保留账号。缺失页、错误记录或人员查询失败不推进基线。
 
-启动时可在当天 17:30–19:30 补采；非工作日、窗口外采集和过期通知会跳过，避免次日补发旧日报。17:30 后的变化进入后续状态统计，但不计入下一自然日的“今日变化”。
+数据库迁移 4 增加 `qa_daily_snapshots` 和 `qa_report_baselines`。前者按范围版本、自然日冻结完整 BUG 事实、摘要、通知事件和入队时间；后者冻结首次成功采集的未关闭 BUG 集合，不加入后续新建。范围版本包含报告类型、禅道安装地址、产品配置和分类版本。快照与首日清单原子写入，同范围 advisory lock 避免并发采集；日报入队失败不丢弃快照。每次完整写入清理超过 90 天的日快照，首日清单长期保留；未提供修改或重置基线接口。
+
+昨日比较只使用同范围前一自然日的完整快照，展示两端实际采集时间；没有昨日、范围改变时不伪造趋势。按 BUG ID 计算新建、进入/移出范围、转待回归、关闭、重新激活、改派和优先级等净状态差异；移出范围只标待核实。双快照不能重建期间反复流转次数。初始集合仅明确 `closed` 才计闭环，重新激活恢复未闭环计数。节假日后的重点变化覆盖上次已入队日报以来的区间，昨日存量仍独立对比。
+
+启动时可在当天 17:30–19:30 补采；窗口外和过期通知跳过，不在次日发送旧日报。原 App 日报去重前缀保持兼容；App/Web 事件类型与渠道独立，通知任务 ID 稳定，重试复用原任务并保留最终送达状态。日报快照里的 `queuedAt` 只表示入队，不表示已经送达。
+
+「查看日报明细」通过 `QA_REPORT_PUBLIC_URL` 指向 `GET /reports/qa`。页面按日期选择报告与对比日，展示完整清单、逐项变化、初始遗留进度和最近 30 个采集日统计；`all=1` 包含已关闭项。HTML 在服务端渲染并转义外部文本，无浏览器脚本或禅道凭据，沿用现有内网访问边界。API `GET /api/v1/reports/qa/history` 返回同一冻结数据。参数 `profile=app|web`、`date=YYYY-MM-DD`、可选 `compare` 和范围版本 `scope`；默认 App、最新快照、前一自然日。页面、历史查询和预览均不改变基线，不触发通知。
 
 日历通过 `CalendarProvider` 获取当年和次年的 holiday-cn 年度数据，校验政府来源和完整性，再合并跨年安排。有效缓存 24 小时检查更新，故障时可使用已验证缓存或内置 2026 年数据；缺少有效日历的年份暂停发送。次年尚未公布的日历错误不等于当年日报故障。
 
@@ -274,6 +281,7 @@ Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook
 | `POST /api/v1/test-runs`、`GET /api/v1/test-runs`                                             | 上报、筛选测试运行                                   |
 | `GET /api/v1/test-runs/{id}`、`POST /api/v1/test-runs/{id}/quality-gate`                      | 运行明细、质量门禁                                   |
 | `GET /api/v1/reports/qa/status`、`GET /api/v1/reports/qa/preview`                             | 日报调度状态、只读预览                               |
+| `GET /api/v1/reports/qa/history`、`GET /reports/qa`                                        | 冻结日报与日期对比 API、只读 HTML 回顾页             |
 | `GET /api/v1/sync/web-tasks/status`、`GET /api/v1/sync/web-tasks/preview`                     | Web任务同步状态、只读预览                            |
 | `POST /api/v1/reports/qa/preview-ai`、`POST /api/v1/sync/web-tasks/preview-ai`                | 显式生成 AI 预览，可能产生模型费用；不发送、不写基线 |
 
@@ -298,10 +306,11 @@ Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook
 | 持久化             | `STORAGE_DRIVER=postgres`、`DATABASE_URL`；Compose 使用 `POSTGRES_PASSWORD`                                        |
 | 通知队列           | `NOTIFICATION_QUEUE_DRIVER=redis`、`REDIS_URL`、`NOTIFICATION_QUEUE_NAME`、尝试次数/退避/并发变量                  |
 | Web任务            | `DINGTALK_AI_TABLE_MCP_URL`、`WEB_TASK_SYNC_ENABLED`                                                               |
-| QA 日报            | `QA_REPORT_ENABLED`、`ZENTAO_BASE_URL`、`ZENTAO_PRODUCTS`、`ZENTAO_ACCOUNT`/`ZENTAO_PASSWORD` 或 `ZENTAO_TOKEN`    |
+| QA 日报            | `QA_REPORT_ENABLED`、`WEB_QA_REPORT_ENABLED`、`QA_REPORT_PUBLIC_URL`、`ZENTAO_PRODUCTS`、`ZENTAO_WEB_PRODUCTS` |
+| 禅道数据源         | `ZENTAO_BASE_URL`、`ZENTAO_ACCOUNT`/`ZENTAO_PASSWORD` 或 `ZENTAO_TOKEN`                                            |
 | 日历               | `QA_REPORT_CALENDAR_FILE`、`QA_REPORT_CALENDAR_CACHE_DIR`                                                          |
 
-MCP URL 包含 `key` 凭据，只存入 `.env`，不要记录完整地址。Web任务启用要求 PostgreSQL、Redis 与 Web 机器人凭据；缺少凭据不回退到主机器人。API 与 Worker 均通过 `.env` 注册独立的 `dingtalk-astra-qa-web` 渠道。QA 日报启用要求 Redis 与 App 机器人凭据。关闭调度开关后，数据源配置完整时仍可预览。
+MCP URL 包含 `key` 凭据，只存入 `.env`，不要记录完整地址。Web任务启用要求 PostgreSQL、Redis 与 Web 机器人凭据；缺少凭据不回退到主机器人。API 与 Worker 均通过 `.env` 注册独立的 `dingtalk-astra-qa-web` 渠道。任一 QA 日报启用都要求 PostgreSQL、Redis、对应机器人凭据和可访问的 `QA_REPORT_PUBLIC_URL`（纯 HTTP(S) origin，无路径、查询参数或凭据）。关闭调度开关后，数据源配置完整时仍可预览；预览通过 `profile=web` 选择 Web，默认 App。
 
 AI 默认地址为 `https://dashscope.aliyuncs.com/compatible-mode/v1`，模型为 `qwen3.8-max`。`AI_BASE_URL` 只填写 HTTPS API 根路径，不带 `/responses` 或 `/chat/completions`，不允许 URL 凭据、查询参数或 fragment。`.env.example` 对此模型设置 `AI_REASONING_EFFORT=none`，留空时不发送推理强度参数；切换模型/供应商前需确认其参数支持。AI 密钥只放 `.env` 或部署环境，部署时继续使用 `--use-server-env` 保留服务器配置。
 
