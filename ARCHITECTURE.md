@@ -79,7 +79,7 @@ flowchart LR
 | `release`            | NEEWER 正式发布成功          | `dingtalk`（AstraQA）                  | 否      | 24 小时          |
 | `publication_review` | 文档修改/移除待审核（`api`） | `dingtalk`（AstraQA），定向 @ 配置用户 | 否      | 30 天            |
 | `qa_digest`          | 禅道 QA 日报                 | `dingtalk-astra-qa-app`（AstraQA App） | 是      | 24 小时          |
-| `web_tasks`          | Web任务新增/变更             | `dingtalk-astra-qa-web`（AstraQAWeb） | 否      | 30 天            |
+| `web_tasks`          | Web任务新增/变更             | `dingtalk-astra-qa-web`（AstraQA Web） | 否      | 30 天            |
 
 `test_run` 进入测试管理和事件审计，默认没有通知规则；`pull_request` 目前只在事件类型中预留。渠道和规则实现在 [src/notifications/defaults.ts](src/notifications/defaults.ts)。
 
@@ -285,7 +285,7 @@ Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook
 | 流水线证据         | `PIPELINE_EVIDENCE_TOKEN`、`PIPELINE_EVIDENCE_PROJECTS`、`PIPELINE_EVIDENCE_WAIT_MS`                               |
 | AstraQA 主机器人   | `ASTRA_QA_ACCESS_TOKEN`、`ASTRA_QA_SECRET`                                                                         |
 | AstraQA App 机器人 | `ASTRA_QA_APP_ACCESS_TOKEN`、`ASTRA_QA_APP_SECRET`，成对配置                                                       |
-| AstraQAWeb 机器人 | `ASTRA_QA_WEB_ACCESS_TOKEN`、`ASTRA_QA_WEB_SECRET`，成对配置                                                       |
+| AstraQA Web 机器人 | `ASTRA_QA_WEB_ACCESS_TOKEN`、`ASTRA_QA_WEB_SECRET`，成对配置                                                       |
 | 文档审核提醒       | `PUBLICATION_REVIEW_AT_USER_ID`，单个企业 userId；留空关闭接入，修改后重建 API 与 Worker                           |
 | 持久化             | `STORAGE_DRIVER=postgres`、`DATABASE_URL`；Compose 使用 `POSTGRES_PASSWORD`                                        |
 | 通知队列           | `NOTIFICATION_QUEUE_DRIVER=redis`、`REDIS_URL`、`NOTIFICATION_QUEUE_NAME`、尝试次数/退避/并发变量                  |

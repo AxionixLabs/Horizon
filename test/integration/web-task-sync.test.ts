@@ -22,7 +22,7 @@ const config: Config = {
 const request = { method: "GET", url: new URL("http://localhost/"), headers: {}, body: {} };
 
 describe("Web task sync lifecycle and notification routing", () => {
-  it("previews without side effects, baselines, sends changes to AstraQAWeb without @all and persists audit events", async (t) => {
+  it("previews without side effects, baselines, sends changes to AstraQA Web without @all and persists audit events", async (t) => {
     t.mock.timers.enable({ apis: ["Date", "setInterval"], now: new Date("2026-09-20T08:00:00Z") });
     const sent: any[] = [];
     t.mock.method(globalThis, "fetch", async (input: any, init: any) => {
@@ -69,7 +69,7 @@ describe("Web task sync lifecycle and notification routing", () => {
       assert.equal(status.intervalMs, 300_000);
       assert.equal(status.atAll, false);
       assert.equal(status.channel, "dingtalk-astra-qa-web");
-      assert.equal(status.robot, "AstraQAWeb");
+      assert.equal(status.robot, "AstraQA Web");
       assert.doesNotMatch(JSON.stringify(status), /private-key|main-token|web-token|web-secret|mcpUrl/);
       const history = await app.capabilities.invoke("audit.events.query", { type: "web_tasks", source: "dingtalk_table" }) as any[];
       assert.equal(history.length, 2);
