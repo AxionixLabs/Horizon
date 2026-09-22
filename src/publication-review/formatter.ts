@@ -13,10 +13,11 @@ export function formatPublicationReview(data: PublicationReviewPayload, atUserId
     : data.status === "approved" ? "审核已通过，将自动构建发布；成功上线后另行通知。"
     : `**拒绝原因：** ${normalizeCommitMarkdown(data.reason!)}\n\n本批次不发布，网站保留当前版本。修改原稿后重新审核。`;
   const url = pending ? data.url : new URL("/admin/", data.url).href;
+  const reviewer = data.reviewMode === "ai" ? "AstraQA" : data.actor!;
   return {
     title: pending ? "NEEWER · 文档发布审核" : "NEEWER · 文档审核结果",
     markdown: ["**NEEWER · 文档发布审核**", "", status, "",
-      pending ? `@${atUserId}` : `审核人：${normalizeCommitMarkdown(data.actor!)}`, "", `**${counts}**`, "",
+      pending ? `@${atUserId}` : `审核人：${normalizeCommitMarkdown(reviewer)}`, "", `**${counts}**`, "",
       examples, "", detail, "", "请在公司内网打开管理页。"].join("\n"),
     actions: [{ title: pending ? "查看并确认" : "查看发布管理", url }],
     ...(pending ? { atUserIds: [atUserId] } : {}),

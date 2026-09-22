@@ -169,6 +169,8 @@ const result = await application.capabilities.invoke("ai.text.generate", {
 
 ### 文档发布审核提醒
 
+自动审核通过时，审核人统一显示为 **AstraQA**；人工审核显示实际管理员。
+
 文档服务通过 `POST /api/v1/publication-reviews` 上报待审核批次和审核结果。输入包含仓库、32 位审核 ID、固定快照 ID、发生时间、修改/移除/新增数量、最多五项摘要和携带同一审核 ID 的 `/admin/?review=...` 链接。`status` 支持 `pending`、`approved`、`rejected`，结果必须包含 `actor`，拒绝必须包含 `reason`；至少包含一项变更，支持纯新增审批。可选 `aiSummary` 替代文件名摘要，`reviewMode=ai|human` 区分审批方式；AI 同意不允许包含移除。契约见 [src/publication-review/event.ts](src/publication-review/event.ts)。
 
 设置 `PUBLICATION_REVIEW_AT_USER_ID` 后启用，必须是一个企业 userId。通知复用 AstraQA 主机器人及现有队列，待审核、同意、拒绝均只生成一张 ActionCard。待审核正文单独一行写 `@userid`，同时在发送请求中传递 `atUserIds`，摘要下方使用“查看并确认”单按钮跳转；升级后保留原提醒规则 ID，复用既有去重记录。同意或拒绝结果展示审核人，拒绝时展示原因，并提供“查看发布管理”按钮。单按钮使用 `singleTitle` / `singleURL`，已有多按钮卡片继续使用 `btns`；两类卡片均保留提醒参数。不会切换到 App 机器人或 @所有人。
