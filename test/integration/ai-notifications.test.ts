@@ -105,7 +105,7 @@ describe("AI-enriched notifications", () => {
     let aiCalls = 0;
     let deliveryFails = true;
     let collectingFails = false;
-    const messages: Array<{ at?: unknown; markdown: { text: string } }> = [];
+    const messages: Array<{ at?: unknown; msgtype: string; actionCard: { text: string; singleTitle: string; singleURL: string } }> = [];
     t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(String(input));
       if (url.hostname === "ai.example") { aiCalls++; return generated(init); }
@@ -147,15 +147,18 @@ describe("AI-enriched notifications", () => {
       assert.equal(published[0]?.id, published[1]?.id);
       assert.deepEqual(messages[0], messages[1]);
       assert.equal(messages[1]!.at, undefined);
-      assert.match(messages[1]!.markdown.text, /AI 摘要/);
-      assert.doesNotMatch(messages[1]!.markdown.text, /内容：/);
-      assert.match(messages[1]!.markdown.text, /需求方：需求同事/);
-      assert.match(messages[1]!.markdown.text, /产品：产品同事/);
-      assert.match(messages[1]!.markdown.text, /开发：开发同事/);
+      assert.equal(messages[1]!.msgtype, "actionCard");
+      assert.equal(messages[1]!.actionCard.singleTitle, "查看任务表");
+      assert.equal(messages[1]!.actionCard.singleURL, published[0]!.payload.tableUrl);
+      assert.match(messages[1]!.actionCard.text, /AI 摘要/);
+      assert.doesNotMatch(messages[1]!.actionCard.text, /内容：|\[查看任务表\]/);
+      assert.match(messages[1]!.actionCard.text, /需求方：需求同事/);
+      assert.match(messages[1]!.actionCard.text, /产品：产品同事/);
+      assert.match(messages[1]!.actionCard.text, /开发：开发同事/);
       tasks = [tasks[0]!, { ...tasks[1]!, details: "更新同步内容", status: "进行中" }];
       await createService().poll(signal);
       assert.equal(aiCalls, 3);
-      assert.match(messages.at(-1)!.markdown.text, /已更新：需求内容、状态/);
+      assert.match(messages.at(-1)!.actionCard.text, /已更新：需求内容、状态/);
       const before = await service.status();
       collectingFails = true;
       await assert.rejects(service.poll(signal), /page unavailable/);
