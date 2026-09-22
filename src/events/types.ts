@@ -1,4 +1,4 @@
-export type EventType = "push" | "pull_request" | "pipeline" | "test_run" | "release" | "qa_digest" | "web_tasks";
+export type EventType = "push" | "pull_request" | "pipeline" | "test_run" | "release" | "qa_digest" | "web_tasks" | "publication_review";
 
 export type EventSource = "github" | "gitlab" | "jenkins" | "api" | "zentao" | "dingtalk_table";
 

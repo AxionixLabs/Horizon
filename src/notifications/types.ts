@@ -5,6 +5,7 @@ export interface RenderedMessage {
   markdown: string;
   text?: string;
   atAll?: boolean;
+  atUserIds?: string[];
   expiresAt?: string;
   actions?: Array<{ title: string; url: string }>;
 }

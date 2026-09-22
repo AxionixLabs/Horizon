@@ -1,6 +1,6 @@
 # RelayHub 架构
 
-RelayHub 以领域事件连接研发系统、业务模块与通知渠道。当前实现包括 Git/CI 通知、测试管理、禅道 QA 日报和钉钉 AI 表格任务同步。确定性查询、统计、调度和投递均由普通程序执行，不依赖大模型。
+RelayHub 以领域事件连接研发系统、业务模块与通知渠道。当前实现包括 Git/CI 通知、文档发布审核提醒、测试管理、禅道 QA 日报和钉钉 AI 表格任务同步。确定性查询、统计、调度和投递均由普通程序执行，不依赖大模型。
 
 技术栈：Node.js 24+、TypeScript/ESM、原生 HTTP、PostgreSQL、Redis/BullMQ、钉钉机器人。依赖与命令以 [package.json](package.json) 为准，协作规则见 [AGENTS.md](AGENTS.md)。
 
@@ -10,6 +10,7 @@ RelayHub 以领域事件连接研发系统、业务模块与通知渠道。当�
 flowchart LR
     Git[GitHub / GitLab / CI] --> HTTP[HTTP 接入]
     Tests[测试运行上报] --> HTTP
+    Docs[文档待审核批次] --> HTTP
     HTTP --> Bus[进程内 EventBus]
     ZenTao[禅道 API] --> QA[QA 日报采集]
     Schedule[Redis 日报调度队列] --> QA
@@ -47,11 +48,12 @@ flowchart LR
 | [src/notifications](src/notifications)   | 规则、模板调用、队列、渠道、任务与失败管理          |
 | [src/storage](src/storage)               | PostgreSQL 连接、迁移、就绪检查                     |
 | [src/testing](src/testing)               | 测试运行标准化、统计、仓储与质量门禁                |
+| [src/publication-review](src/publication-review) | 文档待审核批次校验、定向提醒及审核卡片       |
 | [src/reporting](src/reporting)           | 禅道查询、QA 日报、日历与定时采集                   |
 | [src/task-sync](src/task-sync)           | MCP 查询、人员解析、任务变化检测与持久待发列表      |
 | [src/dingtalk.ts](src/dingtalk.ts)       | 钉钉签名、Markdown/ActionCard 发送与结果校验        |
 
-`RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → test-management → qa-reports → web-task-sync`；内存模式省略 `storage` 模块。
+`RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → test-management → publication-review → qa-reports → web-task-sync`；内存模式省略 `storage` 模块。
 
 运行时按注册顺序初始化，按逆序清理，保证采集停止后再关闭通知和数据库。数据库迁移是启动依赖；日报的 Redis 连接、注册重试、日历预热，以及 Web任务查询都在后台运行，不阻塞 HTTP 监听。
 
@@ -72,6 +74,7 @@ flowchart LR
 | `push`      | GitHub/GitLab Push  | `dingtalk`（AstraQA）                  | 否      | 5 分钟           |
 | `pipeline`  | GitLab 流水线失败   | `dingtalk`（AstraQA）                  | 否      | 5 分钟           |
 | `release`   | NEEWER 正式发布成功 | `dingtalk`（AstraQA）                  | 否      | 24 小时          |
+| `publication_review` | 文档修改/移除待审核（`api`） | `dingtalk`（AstraQA），定向 @ 配置用户 | 否 | 30 天 |
 | `qa_digest` | 禅道 QA 日报        | `dingtalk-astra-qa-app`（AstraQA App） | 是      | 24 小时          |
 | `web_tasks` | Web任务新增/变更    | `dingtalk`（AstraQA）                  | 否      | 30 天            |
 
@@ -99,6 +102,16 @@ Web任务扫描另用源表级 advisory lock，锁覆盖完整扫描和待发事
 Compose 使用 `postgres_data` 保存数据库，`./redis/data` 保存 Redis AOF，`calendar_data` 保存日历缓存。Redis 按秒刷盘。当前内网宿主机的旧内核需要 PostgreSQL 容器设置 `seccomp=unconfined`；该服务不发布宿主机端口。
 
 ## 业务流程
+
+### 文档发布审核提醒
+
+文档服务在共享盘原稿稳定后，通过 `POST /api/v1/publication-reviews` 上报待审核批次。输入包含仓库、32 位审核 ID、固定快照 ID、发生时间、修改/移除/新增数量、最多五项摘要和携带同一审核 ID 的 `/admin/?review=...` 链接；纯新增不接受为审核事件。契约见 [src/publication-review/event.ts](src/publication-review/event.ts)。
+
+设置 `PUBLICATION_REVIEW_AT_USER_ID` 后启用，必须是一个企业 userId。通知复用 AstraQA 主机器人及现有队列，每批生成两项独立任务：Markdown 用 `atUserIds` 定向提醒，ActionCard 提供“查看并确认”按钮。两项任务分别去重和重试，不保证显示先后顺序。不会切换到 App 机器人或 @所有人。
+
+仓库与审核 ID 决定稳定的事件 ID 和去重键，客户端超时重试仍对应同一事件。原稿服务持久保存最新批次受理收据，未受理时自动重试；受理后由通知 Worker 完成投递。`202/queued` 不代表已送达，最终失败需在通知中心查询任务并重试。
+
+按钮只打开文档管理页，登录及密码确认由文档服务处理；登录保留审核批次，旧批次失效时要求重新核对。RelayHub 不持有文档管理员密码，也不批准或发布内容。`POST /api/v1/publication-reviews/preview` 只渲染两条消息，不发布事件、不入队、不发送。
 
 ### Web任务新增与变更
 
@@ -159,6 +172,8 @@ Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook
 | `GET /health`                                                                                 | HTTP 存活检查，不代表全部外部依赖正常       |
 | `GET /api/v1/storage/status`                                                                  | PostgreSQL 就绪检查，仅 PostgreSQL 模式注册 |
 | `POST /webhook`                                                                               | Git/CI/发布事件接入                         |
+| `POST /api/v1/publication-reviews`、`POST /api/v1/publication-reviews/preview`                   | 文档审核通知接入、只读消息预览             |
+| `GET /api/v1/publication-reviews/status`                                                      | 审核通知开关、渠道和配置的提醒人           |
 | `GET /api/v1/events`                                                                          | 按类型、来源、仓库、数量查询事件            |
 | `GET /api/v1/notifications/queue`                                                             | 队列状态、Worker 数量与作业计数             |
 | `GET /api/v1/notifications/tasks/{id}`                                                        | 任务状态与投递明细                          |
@@ -181,6 +196,7 @@ Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook
 | HTTP / 投递超时    | `APP_HOST`、`APP_PORT`、`DELIVERY_TIMEOUT_MS`                                                                   |
 | AstraQA 主机器人   | `ASTRA_QA_ACCESS_TOKEN`、`ASTRA_QA_SECRET`                                                                      |
 | AstraQA App 机器人 | `ASTRA_QA_APP_ACCESS_TOKEN`、`ASTRA_QA_APP_SECRET`，成对配置                                                    |
+| 文档审核提醒       | `PUBLICATION_REVIEW_AT_USER_ID`，单个企业 userId；留空关闭接入，修改后重建 API 与 Worker                         |
 | 持久化             | `STORAGE_DRIVER=postgres`、`DATABASE_URL`；Compose 使用 `POSTGRES_PASSWORD`                                     |
 | 通知队列           | `NOTIFICATION_QUEUE_DRIVER=redis`、`REDIS_URL`、`NOTIFICATION_QUEUE_NAME`、尝试次数/退避/并发变量               |
 | Web任务            | `DINGTALK_AI_TABLE_MCP_URL`、`WEB_TASK_SYNC_ENABLED`                                                            |

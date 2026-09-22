@@ -1,0 +1,69 @@
+import { createHash } from "node:crypto";
+import type { DomainEvent } from "../events/types.js";
+
+export interface PublicationReviewPayload {
+  status: "pending";
+  repository: string;
+  requestId: string;
+  snapshotId: string;
+  url: string;
+  counts: { modified: number; removed: number; added: number };
+  examples: string[];
+  occurredAt: string;
+}
+
+export class InvalidPublicationReviewError extends Error {}
+
+export function normalizePublicationReview(input: unknown): DomainEvent<PublicationReviewPayload> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new InvalidPublicationReviewError("审核通知必须为对象。");
+  }
+  const value = input as Record<string, unknown>;
+  const string = (key: string, maximum = 500): string => {
+    const item = value[key];
+    if (typeof item !== "string" || !item.trim() || item.length > maximum) {
+      throw new InvalidPublicationReviewError(`审核字段无效：${key}`);
+    }
+    return item.trim();
+  };
+  const requestId = string("requestId", 32);
+  const snapshotId = string("snapshotId", 27);
+  const occurredAt = string("occurredAt", 40);
+  if (value.status !== "pending" || !/^[a-f0-9]{32}$/.test(requestId)
+    || !/^source-[a-f0-9]{20}$/.test(snapshotId) || !Number.isFinite(Date.parse(occurredAt))) {
+    throw new InvalidPublicationReviewError("审核状态、批次、快照或时间格式无效。");
+  }
+  let url: URL;
+  try { url = new URL(string("url", 2000)); }
+  catch { throw new InvalidPublicationReviewError("审核链接无效。"); }
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.hash
+    || url.pathname !== "/admin/" || url.searchParams.size !== 1 || url.searchParams.get("review") !== requestId) {
+    throw new InvalidPublicationReviewError("审核链接必须指向对应批次的管理页面。");
+  }
+  if (!value.counts || typeof value.counts !== "object" || Array.isArray(value.counts)) {
+    throw new InvalidPublicationReviewError("审核变更数量无效。");
+  }
+  const counts = value.counts as Record<string, unknown>;
+  for (const key of ["modified", "removed", "added"]) {
+    if (!Number.isSafeInteger(counts[key]) || Number(counts[key]) < 0 || Number(counts[key]) > 1_000_000) {
+      throw new InvalidPublicationReviewError("审核变更数量无效。");
+    }
+  }
+  if (Number(counts.modified) + Number(counts.removed) < 1) {
+    throw new InvalidPublicationReviewError("仅新增内容无需审核通知。");
+  }
+  if (!Array.isArray(value.examples) || value.examples.length > 5
+    || value.examples.some(item => typeof item !== "string" || !item.trim() || item.length > 160)) {
+    throw new InvalidPublicationReviewError("审核摘要最多包含五项，每项不超过 160 个字符。");
+  }
+  const payload: PublicationReviewPayload = {
+    status: "pending", repository: string("repository"), requestId, snapshotId, occurredAt, url: url.href,
+    counts: { modified: Number(counts.modified), removed: Number(counts.removed), added: Number(counts.added) },
+    examples: value.examples.map(item => (item as string).trim()),
+  };
+  const dedupKey = `api:publication_review:${payload.repository}:${requestId}`;
+  // 同一批次重试沿用事件 ID，审计与通知任务始终可相互追踪。
+  const hash = createHash("sha256").update(dedupKey).digest("hex");
+  const id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+  return { id, type: "publication_review", source: "api", occurredAt, repository: payload.repository, dedupKey, payload };
+}

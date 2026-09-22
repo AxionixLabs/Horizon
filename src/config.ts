@@ -1,6 +1,8 @@
 import { loadQaReportConfig, type QaReportConfig } from "./reporting/config.js";
 import { loadWebTaskSyncConfig, type WebTaskSyncConfig } from "./task-sync/config.js";
 
+import { loadPublicationReviewConfig, type PublicationReviewConfig } from "./publication-review/config.js";
+
 export type NotificationQueueDriver = "inline" | "redis";
 
 export interface NotificationQueueConfig {
@@ -27,6 +29,7 @@ export interface Config {
   dingTalkApp?: { accessToken: string; secret: string };
   qaReport?: QaReportConfig;
   webTaskSync?: WebTaskSyncConfig;
+  publicationReview?: PublicationReviewConfig;
   timeoutMs: number;
   notificationQueue: NotificationQueueConfig;
   storage: StorageConfig;
@@ -100,6 +103,7 @@ export function loadConfig(): Config {
   const notificationQueue = notificationQueueConfig();
   const storage = storageConfig();
   const webTaskSync = loadWebTaskSyncConfig();
+  const publicationReview = loadPublicationReviewConfig();
   if (webTaskSync?.enabled && (storage.driver !== "postgres" || notificationQueue.driver !== "redis")) {
     throw new Error("Enabled Web task sync requires STORAGE_DRIVER=postgres and NOTIFICATION_QUEUE_DRIVER=redis");
   }
@@ -114,6 +118,7 @@ export function loadConfig(): Config {
     ...(appToken && appSecret ? { dingTalkApp: { accessToken: appToken, secret: appSecret } } : {}),
     ...(qaReport ? { qaReport } : {}),
     ...(webTaskSync ? { webTaskSync } : {}),
+    ...(publicationReview ? { publicationReview } : {}),
     timeoutMs,
     notificationQueue,
     storage,

@@ -13,6 +13,8 @@ import { createQaReportModule } from "./reporting/module.js";
 import { createWebTaskSyncModule } from "./task-sync/module.js";
 import { InMemoryWebTaskSyncRepository, PostgresWebTaskSyncRepository } from "./task-sync/repository.js";
 
+import { createPublicationReviewModule } from "./publication-review/module.js";
+
 export type RelayApplication = RelayRuntime;
 
 export function createRelayApplication(modules: Iterable<RelayModule> = []): RelayApplication {
@@ -33,6 +35,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createEventHistoryModule(eventRepository),
     createNotificationModule(config, notificationRepository),
     createTestManagementModule(testRunRepository),
+    createPublicationReviewModule(config),
     createQaReportModule(config),
     createWebTaskSyncModule(config, database ? new PostgresWebTaskSyncRepository(database) : new InMemoryWebTaskSyncRepository()),
   );

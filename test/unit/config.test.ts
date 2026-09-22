@@ -28,6 +28,7 @@ const ENVIRONMENT_KEYS = [
   "DATABASE_URL",
   "WEB_TASK_SYNC_ENABLED",
   "DINGTALK_AI_TABLE_MCP_URL",
+  "PUBLICATION_REVIEW_AT_USER_ID",
 ] as const;
 
 function withEnvironment(values: Partial<Record<(typeof ENVIRONMENT_KEYS)[number], string>>, action: () => void): void {
@@ -46,6 +47,16 @@ function withEnvironment(values: Partial<Record<(typeof ENVIRONMENT_KEYS)[number
 }
 
 describe("configuration", () => {
+  it("configures one review recipient without hardcoding an employee", () => {
+    const credentials = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret" };
+    withEnvironment(credentials, () => assert.equal(loadConfig().publicationReview, undefined));
+    withEnvironment({ ...credentials, PUBLICATION_REVIEW_AT_USER_ID: " reviewer-123 " },
+      () => assert.deepEqual(loadConfig().publicationReview, { atUserId: "reviewer-123" }));
+    for (const value of ["one,two", "@everyone", "bad user", "a".repeat(129)]) {
+      withEnvironment({ ...credentials, PUBLICATION_REVIEW_AT_USER_ID: value },
+        () => assert.throws(loadConfig, /PUBLICATION_REVIEW_AT_USER_ID/));
+    }
+  });
   it("requires durable storage and Redis before enabling Web task sync", () => {
     const credentials = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret" };
     const source = { DINGTALK_AI_TABLE_MCP_URL: "https://mcp-gw.dingtalk.com/server/test?key=private" };

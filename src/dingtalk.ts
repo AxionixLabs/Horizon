@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 
 type DingTalkPayload =
   | { msgtype: "actionCard"; actionCard: { title: string; text: string; btnOrientation: "1"; btns: Array<{ title: string; actionURL: string }> } }
-  | { msgtype: "markdown"; markdown: { title: string; text: string }; at?: { isAtAll: boolean } }
+  | { msgtype: "markdown"; markdown: { title: string; text: string }; at?: { isAtAll: boolean; atUserIds?: string[] } }
   | { msgtype: "text"; text: { content: string } };
 
 async function deliverDingTalk(
@@ -62,11 +62,12 @@ export async function sendDingTalk(
   markdown: string,
   timeoutMs: number,
   atAll = false,
+  atUserIds: string[] = [],
 ): Promise<void> {
   await deliverDingTalk(accessToken, secret, title, markdown, {
     msgtype: "markdown",
     markdown: { title, text: markdown },
-    ...(atAll ? { at: { isAtAll: true } } : {}),
+    ...(atAll || atUserIds.length ? { at: { isAtAll: atAll, ...(atUserIds.length ? { atUserIds } : {}) } } : {}),
   }, timeoutMs);
 }
 

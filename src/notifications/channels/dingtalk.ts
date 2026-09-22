@@ -14,7 +14,7 @@ export class DingTalkChannel implements NotificationChannel {
     if (message.actions?.length) {
       await sendDingTalkCard(this.accessToken, this.secret, message.title, message.markdown, message.actions, this.timeoutMs);
     } else {
-      await sendDingTalk(this.accessToken, this.secret, message.title, message.markdown, this.timeoutMs, message.atAll);
+      await sendDingTalk(this.accessToken, this.secret, message.title, message.markdown, this.timeoutMs, message.atAll, message.atUserIds);
     }
     return { channel: this.name, status: "sent", sentAt: new Date().toISOString() };
   }
