@@ -18,6 +18,8 @@ describe("NEEWER 发布事件", () => {
     assert.equal(first.dedupKey, retry.dedupKey);
     assert.notEqual(first.id, retry.id);
     assert.notEqual(first.dedupKey, normalizeReleaseEvent({ ...releasePayload, version: "release-1234567890abcdef1235" }).dedupKey);
+    // 复用正文的程序更新仍是一次新发布，不能被旧正文版本的通知吞掉。
+    assert.notEqual(first.dedupKey, normalizeReleaseEvent({ ...releasePayload, commit: "b".repeat(40) }).dedupKey);
   });
 
   it("拒绝无效发布状态、元数据和按钮链接", () => {

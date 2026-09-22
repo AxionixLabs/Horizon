@@ -105,13 +105,13 @@ Compose 使用 `postgres_data` 保存数据库，`./redis/data` 保存 Redis AOF
 
 ### 文档发布审核提醒
 
-文档服务在共享盘原稿稳定后，通过 `POST /api/v1/publication-reviews` 上报待审核批次。输入包含仓库、32 位审核 ID、固定快照 ID、发生时间、修改/移除/新增数量、最多五项摘要和携带同一审核 ID 的 `/admin/?review=...` 链接；纯新增不接受为审核事件。契约见 [src/publication-review/event.ts](src/publication-review/event.ts)。
+文档服务通过 `POST /api/v1/publication-reviews` 上报待审核批次和管理员审核结果。输入包含仓库、32 位审核 ID、固定快照 ID、发生时间、修改/移除/新增数量、最多五项摘要和携带同一审核 ID 的 `/admin/?review=...` 链接。`status` 支持 `pending`、`approved`、`rejected`，结果必须包含 `actor`，拒绝必须包含 `reason`；纯新增不接受为审核事件。契约见 [src/publication-review/event.ts](src/publication-review/event.ts)。
 
-设置 `PUBLICATION_REVIEW_AT_USER_ID` 后启用，必须是一个企业 userId。通知复用 AstraQA 主机器人及现有队列，每批生成两项独立任务：Markdown 用 `atUserIds` 定向提醒，ActionCard 提供“查看并确认”按钮。两项任务分别去重和重试，不保证显示先后顺序。不会切换到 App 机器人或 @所有人。
+设置 `PUBLICATION_REVIEW_AT_USER_ID` 后启用，必须是一个企业 userId。通知复用 AstraQA 主机器人及现有队列，每次只生成一条 Markdown 消息。待审核消息正文单独一行写 `@userid`，同时设置 `atUserIds`，在同一条消息中展示摘要和“查看并确认”链接；升级后保留原提醒规则 ID，复用既有去重记录。同意或拒绝结果分别发送一条消息，展示审核人，拒绝时展示原因。不会切换到 App 机器人或 @所有人。
 
-仓库与审核 ID 决定稳定的事件 ID 和去重键，客户端超时重试仍对应同一事件。原稿服务持久保存最新批次受理收据，未受理时自动重试；受理后由通知 Worker 完成投递。`202/queued` 不代表已送达，最终失败需在通知中心查询任务并重试。
+仓库、审核 ID 和决定状态共同决定稳定的事件 ID 和去重键，客户端超时重试仍对应同一事件。待审核去重键沿用旧格式，结果追加决定状态，避免结果被之前的提醒去重。原稿服务持久保存受理收据及待发决定，未受理时自动重试，原稿变化或已发布不会丢失待发结果；受理后由通知 Worker 完成投递。`202/queued` 不代表已送达，最终失败需在通知中心查询任务并重试。
 
-按钮只打开文档管理页，登录及密码确认由文档服务处理；登录保留审核批次，旧批次失效时要求重新核对。RelayHub 不持有文档管理员密码，也不批准或发布内容。`POST /api/v1/publication-reviews/preview` 只渲染两条消息，不发布事件、不入队、不发送。
+链接只打开文档管理页，登录及审核由文档服务处理；登录保留审核批次，旧批次失效时要求重新核对。同意和拒绝保留二次确认弹窗，无需重复输入密码；修改密码仍验证当前密码。RelayHub 不持有文档管理员密码，也不批准或发布内容。`POST /api/v1/publication-reviews/preview` 只渲染一条消息，不发布事件、不入队、不发送。
 
 ### Web任务新增与变更
 
@@ -158,6 +158,8 @@ API 进程运行独立的 BullMQ 日报采集队列 `${NOTIFICATION_QUEUE_NAME}-
 ### Git、发布与测试管理
 
 `POST /webhook` 按请求头识别 GitHub/GitLab Push、GitLab `Pipeline Hook` 和 `X-RelayHub-Event: release`。流水线仅通知失败；发布仅接受通过健康检查后的成功结果，版本为 `release-` 加 20 位十六进制字符，完整字段和校验见 [src/events/release.ts](src/events/release.ts)。发布通知使用带说明中心/发布记录入口的 ActionCard。
+
+发布成功按仓库、正文版本和代码提交去重：同一部署重试不重复通知，复用正文的代码更新仍发送新发布通知。Z 盘自动流水线沿用 GitLab 项目的通知配置，审核同意不等同于发布成功。
 
 Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook 请求上限为 16 MiB，普通 API 为 1 MiB；同一提交的 Push、流水线失败和正式发布是独立事件。
 

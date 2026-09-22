@@ -57,6 +57,6 @@ export function normalizeReleaseEvent(payload: unknown): DomainEvent<ReleasePayl
   return {
     id: randomUUID(), type: "release", source: "gitlab", occurredAt: data.occurredAt,
     repository: data.repository, branch: data.branch, actor: data.actor, commit: data.commit,
-    dedupKey: `gitlab:release:${data.repository}:${data.version}`, payload: data,
+    dedupKey: `gitlab:release:${data.repository}:${data.version}:${data.commit}`, payload: data,
   };
 }

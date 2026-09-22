@@ -14,7 +14,7 @@ import { formatQaDigest, type QaDigest } from "../reporting/digest.js";
 import { formatWebTasks, type WebTaskBatch } from "../task-sync/tasks.js";
 
 import type { PublicationReviewPayload } from "../publication-review/event.js";
-import { formatPublicationReviewCard, formatPublicationReviewMention } from "../publication-review/formatter.js";
+import { formatPublicationReview } from "../publication-review/formatter.js";
 
 export function createDefaultNotificationCenter(config: Config): NotificationCenter {
   return new NotificationCenter([
@@ -60,14 +60,11 @@ export function createDefaultNotificationService(
     channels: ["dingtalk"], dedupWindowMs: 30 * 24 * 60 * 60 * 1000,
     render: event => formatWebTasks(event.payload as WebTaskBatch),
   };
-  // 定向 @ 使用 Markdown，按钮使用 ActionCard；各自独立去重、投递和重试。
+  // 保留提醒规则 ID，升级为单条消息后仍复用已发送批次的去重记录。
   const reviewRules: NotificationRule[] = config.publicationReview ? [
-    { id: "publication-review-mention", name: "文档审核定向提醒", eventTypes: ["publication_review"], sources: ["api"],
+    { id: "publication-review-mention", name: "文档审核及结果通知", eventTypes: ["publication_review"], sources: ["api"],
       channels: ["dingtalk"], dedupWindowMs: 30 * 24 * 60 * 60 * 1000,
-      render: event => formatPublicationReviewMention(event.payload as PublicationReviewPayload, config.publicationReview!.atUserId) },
-    { id: "publication-review-card", name: "文档审核确认卡片", eventTypes: ["publication_review"], sources: ["api"],
-      channels: ["dingtalk"], dedupWindowMs: 30 * 24 * 60 * 60 * 1000,
-      render: event => formatPublicationReviewCard(event.payload as PublicationReviewPayload) },
+      render: event => formatPublicationReview(event.payload as PublicationReviewPayload, config.publicationReview!.atUserId) },
   ] : [];
   return new NotificationService(new NotificationRuleEngine([pushRule, releaseRule, failureRule, qaRule, webTasksRule, ...reviewRules]), queue, repository);
 }

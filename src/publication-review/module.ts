@@ -2,7 +2,7 @@ import type { Config } from "../config.js";
 import { exactPath } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
 import { InvalidPublicationReviewError, normalizePublicationReview } from "./event.js";
-import { formatPublicationReviewCard, formatPublicationReviewMention } from "./formatter.js";
+import { formatPublicationReview } from "./formatter.js";
 
 export function createPublicationReviewModule(config: Config): RelayModule {
   return {
@@ -25,8 +25,7 @@ export function createPublicationReviewModule(config: Config): RelayModule {
             try {
               const event = normalizePublicationReview(request.body);
               if (preview) return { status: 200, body: { preview: true, channel: "dingtalk", messages: [
-                formatPublicationReviewMention(event.payload, config.publicationReview.atUserId),
-                formatPublicationReviewCard(event.payload),
+                formatPublicationReview(event.payload, config.publicationReview.atUserId),
               ] } };
               await events.publish(event);
               const queued = config.notificationQueue.driver === "redis";

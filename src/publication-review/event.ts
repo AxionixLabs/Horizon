@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { DomainEvent } from "../events/types.js";
 
 export interface PublicationReviewPayload {
-  status: "pending";
+  status: "pending" | "approved" | "rejected";
   repository: string;
   requestId: string;
   snapshotId: string;
@@ -10,6 +10,8 @@ export interface PublicationReviewPayload {
   counts: { modified: number; removed: number; added: number };
   examples: string[];
   occurredAt: string;
+  actor?: string;
+  reason?: string;
 }
 
 export class InvalidPublicationReviewError extends Error {}
@@ -29,7 +31,7 @@ export function normalizePublicationReview(input: unknown): DomainEvent<Publicat
   const requestId = string("requestId", 32);
   const snapshotId = string("snapshotId", 27);
   const occurredAt = string("occurredAt", 40);
-  if (value.status !== "pending" || !/^[a-f0-9]{32}$/.test(requestId)
+  if (!["pending", "approved", "rejected"].includes(String(value.status)) || !/^[a-f0-9]{32}$/.test(requestId)
     || !/^source-[a-f0-9]{20}$/.test(snapshotId) || !Number.isFinite(Date.parse(occurredAt))) {
     throw new InvalidPublicationReviewError("审核状态、批次、快照或时间格式无效。");
   }
@@ -57,11 +59,13 @@ export function normalizePublicationReview(input: unknown): DomainEvent<Publicat
     throw new InvalidPublicationReviewError("审核摘要最多包含五项，每项不超过 160 个字符。");
   }
   const payload: PublicationReviewPayload = {
-    status: "pending", repository: string("repository"), requestId, snapshotId, occurredAt, url: url.href,
+    status: value.status as PublicationReviewPayload["status"], repository: string("repository"), requestId, snapshotId, occurredAt, url: url.href,
     counts: { modified: Number(counts.modified), removed: Number(counts.removed), added: Number(counts.added) },
     examples: value.examples.map(item => (item as string).trim()),
   };
-  const dedupKey = `api:publication_review:${payload.repository}:${requestId}`;
+  if (payload.status !== "pending") payload.actor = string("actor", 64);
+  if (payload.status === "rejected") payload.reason = string("reason", 1000);
+  const dedupKey = `api:publication_review:${payload.repository}:${requestId}${payload.status === "pending" ? "" : ":" + payload.status}`;
   // 同一批次重试沿用事件 ID，审计与通知任务始终可相互追踪。
   const hash = createHash("sha256").update(dedupKey).digest("hex");
   const id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
