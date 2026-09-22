@@ -12,7 +12,8 @@ export class DingTalkChannel implements NotificationChannel {
 
   async send(message: RenderedMessage, _event: DomainEvent): Promise<DeliveryResult> {
     if (message.actions?.length) {
-      await sendDingTalkCard(this.accessToken, this.secret, message.title, message.markdown, message.actions, this.timeoutMs);
+      await sendDingTalkCard(this.accessToken, this.secret, message.title, message.markdown, message.actions, this.timeoutMs,
+        message.atAll, message.atUserIds);
     } else {
       await sendDingTalk(this.accessToken, this.secret, message.title, message.markdown, this.timeoutMs, message.atAll, message.atUserIds);
     }

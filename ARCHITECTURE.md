@@ -171,7 +171,7 @@ const result = await application.capabilities.invoke("ai.text.generate", {
 
 文档服务通过 `POST /api/v1/publication-reviews` 上报待审核批次和管理员审核结果。输入包含仓库、32 位审核 ID、固定快照 ID、发生时间、修改/移除/新增数量、最多五项摘要和携带同一审核 ID 的 `/admin/?review=...` 链接。`status` 支持 `pending`、`approved`、`rejected`，结果必须包含 `actor`，拒绝必须包含 `reason`；纯新增不接受为审核事件。契约见 [src/publication-review/event.ts](src/publication-review/event.ts)。
 
-设置 `PUBLICATION_REVIEW_AT_USER_ID` 后启用，必须是一个企业 userId。通知复用 AstraQA 主机器人及现有队列，每次只生成一条 Markdown 消息。待审核消息正文单独一行写 `@userid`，同时设置 `atUserIds`，在同一条消息中展示摘要和“查看并确认”链接；升级后保留原提醒规则 ID，复用既有去重记录。同意或拒绝结果分别发送一条消息，展示审核人，拒绝时展示原因。不会切换到 App 机器人或 @所有人。
+设置 `PUBLICATION_REVIEW_AT_USER_ID` 后启用，必须是一个企业 userId。通知复用 AstraQA 主机器人及现有队列，待审核、同意、拒绝均只生成一张 ActionCard。待审核正文单独一行写 `@userid`，同时在发送请求中传递 `atUserIds`，摘要下方使用“查看并确认”单按钮跳转；升级后保留原提醒规则 ID，复用既有去重记录。同意或拒绝结果展示审核人，拒绝时展示原因，并提供“查看发布管理”按钮。单按钮使用 `singleTitle` / `singleURL`，已有多按钮卡片继续使用 `btns`；两类卡片均保留提醒参数。不会切换到 App 机器人或 @所有人。
 
 仓库、审核 ID 和决定状态共同决定稳定的事件 ID 和去重键，客户端超时重试仍对应同一事件。待审核去重键沿用旧格式，结果追加决定状态，避免结果被之前的提醒去重。原稿服务持久保存受理收据及待发决定，未受理时自动重试，原稿变化或已发布不会丢失待发结果；受理后由通知 Worker 完成投递。`202/queued` 不代表已送达，最终失败需在通知中心查询任务并重试。
 

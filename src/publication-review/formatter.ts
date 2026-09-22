@@ -15,7 +15,8 @@ export function formatPublicationReview(data: PublicationReviewPayload, atUserId
     title: pending ? "NEEWER · 文档发布审核" : "NEEWER · 文档审核结果",
     markdown: ["**NEEWER · 文档发布审核**", "", status, "",
       pending ? `@${atUserId}` : `审核人：${normalizeCommitMarkdown(data.actor!)}`, "", `**${counts}**`, "",
-      examples, "", detail, "", `**[${pending ? "查看并确认" : "查看发布管理"}](${url})**`].join("\n"),
+      examples, "", detail, "", "请在公司内网打开管理页。"].join("\n"),
+    actions: [{ title: pending ? "查看并确认" : "查看发布管理", url }],
     ...(pending ? { atUserIds: [atUserId] } : {}),
   };
 }

@@ -63,13 +63,15 @@ describe("publication review notification center", () => {
       assert.equal(first.body.eventId, retry.body.eventId);
       assert.equal(first.body.queued, false);
       assert.equal(messages.length, 1);
-      const mention = messages.find(item => item.body.msgtype === "markdown")!;
+      const mention = messages.find(item => item.body.msgtype === "actionCard")!;
       assert.equal(new URL(mention.url).searchParams.get("access_token"), "astra-token");
       assert.deepEqual(mention.body.at, { isAtAll: false, atUserIds: ["reviewer-123"] });
-      assert.match(mention.body.markdown.text, /@reviewer-123/);
-      assert.match(mention.body.markdown.text, /修改 3 项 · 移除 1 项 · 新增 2 项/);
-      assert.ok(mention.body.markdown.text.includes(`[查看并确认](${reviewPayload.url})`));
-      assert.equal(mention.body.actionCard, undefined);
+      assert.match(mention.body.actionCard.text, /@reviewer-123/);
+      assert.match(mention.body.actionCard.text, /修改 3 项 · 移除 1 项 · 新增 2 项/);
+      assert.equal(mention.body.actionCard.singleTitle, "查看并确认");
+      assert.equal(mention.body.actionCard.singleURL, reviewPayload.url);
+      assert.equal(mention.body.actionCard.btns, undefined);
+      assert.equal(mention.body.markdown, undefined);
       assert.equal((await request(f.base + "/api/v1/events?type=publication_review&source=api")).body.length, 1);
       assert.equal((await request(endpoint, { ...reviewPayload, requestId: "bad" })).status, 400);
     } finally { globalThis.fetch = original; await f.close(); }
@@ -99,7 +101,7 @@ describe("publication review notification center", () => {
         assert.equal((await request(endpoint, decision)).status, 200);
         assert.equal((await request(endpoint, decision)).status, 200);
       }
-      assert.deepEqual(attempts, ["markdown", "markdown", "markdown", "markdown"]);
+      assert.deepEqual(attempts, ["actionCard", "actionCard", "actionCard", "actionCard"]);
     } finally { globalThis.fetch = original; await f.close(); }
   });
 

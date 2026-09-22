@@ -33,7 +33,7 @@ describe("publication review events", () => {
     ]) assert.throws(() => normalizePublicationReview(input));
   });
 
-  it("combines the userId mention, changes and review link into one Markdown message", () => {
+  it("combines the userId mention, changes and review button into one ActionCard", () => {
     const data = normalizePublicationReview({ ...reviewPayload, examples: ["采购 [更新](https://example.com)"] }).payload;
     const card = formatPublicationReview(data, "reviewer-123");
     assert.deepEqual(card.atUserIds, ["reviewer-123"]);
@@ -42,8 +42,8 @@ describe("publication review events", () => {
     assert.equal(card.title, "NEEWER · 文档发布审核");
     assert.match(card.markdown, /修改 3 项 · 移除 1 项 · 新增 2 项/);
     assert.match(card.markdown, /\\\[更新\\\]/);
-    assert.equal(card.actions, undefined);
-    assert.ok(card.markdown.includes(`[查看并确认](${reviewPayload.url})`));
+    assert.deepEqual(card.actions, [{ title: "查看并确认", url: reviewPayload.url }]);
+    assert.ok(!card.markdown.includes(`[查看并确认]`));
     assert.match(formatPublicationReview({ ...data, examples: [] }, "reviewer-123").markdown, /核对具体变更/);
   });
 
@@ -58,11 +58,12 @@ describe("publication review events", () => {
     assert.ok(accepted.markdown.includes("审核人：" + "admin"));
     assert.match(accepted.markdown, /将自动构建发布/);
     assert.equal(accepted.atUserIds, undefined);
+    assert.deepEqual(accepted.actions, [{ title: "查看发布管理", url: "http://manuals.example/admin/" }]);
     const denied = formatPublicationReview(rejected.payload, "reviewer-123");
     assert.match(denied.markdown, /管理员已拒绝/);
     assert.match(denied.markdown, /\\\[截图\\\]/);
     assert.match(denied.markdown, /本批次不发布/);
-    assert.ok(denied.markdown.includes('[查看发布管理](http://manuals.example/admin/)'));
+    assert.deepEqual(denied.actions, [{ title: "查看发布管理", url: "http://manuals.example/admin/" }]);
     for (const input of [{ ...reviewPayload, status: "other" },
       { ...reviewPayload, status: "approved", actor: "" },
       { ...reviewPayload, status: "rejected", actor: "admin" },

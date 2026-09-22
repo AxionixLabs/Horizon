@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { sendDingTalk, sendDingTalkText } from "../../src/dingtalk.js";
+import { sendDingTalk, sendDingTalkText, sendDingTalkCard } from "../../src/dingtalk.js";
 
 describe("DingTalk client", () => {
   it("sends UTF-8 markdown with signed query parameters", async () => {
@@ -40,6 +40,25 @@ describe("DingTalk client", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  it("preserves group mentions and independent buttons on ActionCards", async () => {
+    const originalFetch = globalThis.fetch;
+    let body: any;
+    globalThis.fetch = async (_input, init) => {
+      body = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ errcode: 0 }), { status: 200 });
+    };
+    try {
+      const actions = [{ title: "网站", url: "https://example.com/" }, { title: "记录", url: "https://example.com/history" }];
+      await sendDingTalkCard("token", "secret", "title", "content", actions, 1000, true);
+      assert.equal(body.msgtype, "actionCard");
+      assert.deepEqual(body.at, { isAtAll: true });
+      assert.deepEqual(body.actionCard.btns, actions.map(action => ({ title: action.title, actionURL: action.url })));
+      assert.equal(body.actionCard.singleURL, undefined);
+      await sendDingTalkCard("token", "secret", "title", "content", actions, 1000);
+      assert.equal(body.at, undefined);
+    } finally { globalThis.fetch = originalFetch; }
   });
 
   it("rejects malformed and unsuccessful DingTalk responses", async () => {

@@ -1,8 +1,13 @@
 import { createHmac } from "node:crypto";
 
+type DingTalkAt = { isAtAll: boolean; atUserIds?: string[] };
+
 type DingTalkPayload =
-  | { msgtype: "actionCard"; actionCard: { title: string; text: string; btnOrientation: "1"; btns: Array<{ title: string; actionURL: string }> } }
-  | { msgtype: "markdown"; markdown: { title: string; text: string }; at?: { isAtAll: boolean; atUserIds?: string[] } }
+  | { msgtype: "actionCard"; actionCard: { title: string; text: string } & (
+      { singleTitle: string; singleURL: string } |
+      { btnOrientation: "1"; btns: Array<{ title: string; actionURL: string }> }
+    ); at?: DingTalkAt }
+  | { msgtype: "markdown"; markdown: { title: string; text: string }; at?: DingTalkAt }
   | { msgtype: "text"; text: { content: string } };
 
 async function deliverDingTalk(
@@ -84,14 +89,17 @@ export async function sendDingTalkText(
   }, timeoutMs);
 }
 
-/** NEEWER 双按钮卡片复用现有签名、超时和响应校验。 */
+/** 单按钮使用整体跳转，多个按钮独立跳转；卡片保留定向提醒。 */
 export async function sendDingTalkCard(
   accessToken: string, secret: string, title: string, markdown: string,
   actions: Array<{ title: string; url: string }>, timeoutMs: number,
+  atAll = false, atUserIds: string[] = [],
 ): Promise<void> {
   await deliverDingTalk(accessToken, secret, title, markdown, {
     msgtype: "actionCard",
-    actionCard: { title, text: markdown, btnOrientation: "1",
-      btns: actions.map((action) => ({ title: action.title, actionURL: action.url })) },
+    actionCard: { title, text: markdown, ...(actions.length === 1
+      ? { singleTitle: actions[0]!.title, singleURL: actions[0]!.url }
+      : { btnOrientation: "1" as const, btns: actions.map((action) => ({ title: action.title, actionURL: action.url })) }) },
+    ...(atAll || atUserIds.length ? { at: { isAtAll: atAll, ...(atUserIds.length ? { atUserIds } : {}) } } : {}),
   }, timeoutMs);
 }
