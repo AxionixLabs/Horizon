@@ -4,6 +4,7 @@ import { createDefaultRelayApplication, type RelayApplication } from "./applicat
 import { normalizePushEvent } from "./events/normalizer.js";
 import { InvalidReleaseEventError, normalizeReleaseEvent } from "./events/release.js";
 import { InvalidPipelineEventError, normalizePipelineFailure } from "./events/pipeline.js";
+import { authorizeAdmin, authorizeWebhook } from "./security/http.js";
 
 const MAX_BODY_BYTES = 1024 * 1024;
 // Push hooks include changed file paths even though notifications only use commit summaries.
@@ -43,10 +44,18 @@ export function createRelayServer(config: Config, application: RelayApplication 
       json(response, 200, { status: "ok" });
       return;
     }
+    if (request.method === "GET" && url.pathname === "/api/v1/runtime") {
+      json(response, 200, { releaseId: config.releaseId ?? "development", modules: application.listModules() });
+      return;
+    }
     if (request.method !== "POST" || url.pathname !== "/webhook") {
       try {
         const route = application.http.resolve(request.method ?? "GET", url.pathname);
         if (!route) { json(response, 404, { error: "not found" }); return; }
+        if (route.access === "admin") {
+          const denied = authorizeAdmin(config.access, request.headers.authorization);
+          if (denied) { json(response, denied, { error: denied === 503 ? "Management API is not configured" : "Unauthorized" }); return; }
+        }
         const body = request.method === "GET" || request.method === "HEAD" ? {} : await readJson(request);
         const result = await route.handle({
           method: request.method ?? "GET",
@@ -72,6 +81,12 @@ export function createRelayServer(config: Config, application: RelayApplication 
 
     try {
       const body = await readBody(request, MAX_WEBHOOK_BODY_BYTES);
+      if (!request.headers["x-relayhub-event"] && !request.headers["x-github-event"] && !request.headers["x-gitlab-event"]) {
+        json(response, 400, { error: "unsupported webhook provider" }); return;
+      }
+      if (!authorizeWebhook(config.access, request.headers, body, request.socket.remoteAddress)) {
+        json(response, 401, { error: "Webhook source is not authorized" }); return;
+      }
       if (request.headers["x-relayhub-event"] === "release") {
         let payload: unknown;
         try { payload = JSON.parse(body.toString("utf8")); }

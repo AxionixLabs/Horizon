@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { createRelayApplication } from "../../src/application.js";
 import { createAiModule } from "../../src/ai/module.js";
 import type { Config } from "../../src/config.js";
-import { createNotificationModule } from "../../src/notifications/module.js";
+import { createApplicationNotificationModule as createNotificationModule } from "../../src/notification-assembly.js";
 import { InMemoryNotificationTaskRepository } from "../../src/notifications/repository.js";
 import { createPipelineEvidenceModule } from "../../src/pipeline/module.js";
 import { InMemoryPipelineRepository } from "../../src/pipeline/repository.js";

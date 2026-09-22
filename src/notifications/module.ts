@@ -1,17 +1,11 @@
 import type { Config } from "../config.js";
 import { exactPath } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
-import { formatGitPush } from "../git-push-formatter.js";
-import { createDefaultNotificationService } from "./defaults.js";
+import { createNotificationService } from "./defaults.js";
 import { InMemoryNotificationTaskRepository, type NotificationTaskRepository } from "./repository.js";
 import { NotificationTaskNotFoundError, NotificationTaskStateError } from "./queue.js";
-
-function payloadFrom(input: unknown): unknown {
-  if (input === null || typeof input !== "object" || !("payload" in input)) {
-    throw new Error("notifications.preview-push requires a payload");
-  }
-  return input.payload;
-}
+import { NotificationRecovery } from "./recovery.js";
+import type { NotificationRule } from "./types.js";
 
 function limit(value: unknown): number {
   const result = value === undefined ? 20 : Number(value);
@@ -33,30 +27,17 @@ function inputObject(value: unknown): Record<string, unknown> {
 export function createNotificationModule(
   config: Config,
   repository: NotificationTaskRepository = new InMemoryNotificationTaskRepository(),
+  rules: NotificationRule[] = [],
 ): RelayModule {
-  const notificationService = createDefaultNotificationService(config, repository);
+  const notificationService = createNotificationService(config, rules, repository);
+  const recovery = new NotificationRecovery(notificationService, config.notificationQueue.recoveryIntervalMs);
   return {
     name: "notifications",
+    initialize() { if (config.notificationQueue.driver === "redis" && config.storage.driver === "postgres") recovery.start(); },
     register({ events, capabilities, http }) {
-      const unsubscribe = events.subscribe("push", (event) => notificationService.handle(event).then(() => undefined));
-      const unsubscribeRelease = events.subscribe("release", (event) => notificationService.handle(event).then(() => undefined));
-      const unsubscribePipeline = events.subscribe("pipeline", (event) => notificationService.handle(event).then(() => undefined));
-      const unsubscribeQa = events.subscribe("qa_digest", (event) => notificationService.handle(event).then(() => undefined));
-      const unsubscribeWebQa = events.subscribe("qa_web_digest", (event) => notificationService.handle(event).then(() => undefined));
-      const unsubscribeWebTasks = events.subscribe("web_tasks", (event) => notificationService.handle(event).then(() => undefined));
-      const unsubscribeReview = events.subscribe("publication_review", (event) => notificationService.handle(event).then(() => undefined));
-      const unregisterPreview = capabilities.register({
-        name: "notifications.preview-push",
-        description: "Render a push event as a notification without sending it.",
-        access: "read",
-        inputSchema: {
-          type: "object",
-          properties: { payload: { type: "object" } },
-          required: ["payload"],
-          additionalProperties: false,
-        },
-        execute: (input) => formatGitPush(payloadFrom(input)),
-      });
+      const subscriptions = new Set(rules.flatMap(rule => rule.eventTypes ?? ["*" as const]));
+      const unsubscribes = [...subscriptions].map(type => events.subscribe(type,
+        event => notificationService.handle(event).then(() => undefined)));
       const unregisterChannels = capabilities.register({
         name: "notifications.channels.list",
         description: "List notification channels configured in this RelayHub instance.",
@@ -141,7 +122,7 @@ export function createNotificationModule(
         method: "GET",
         match: exactPath("/api/v1/notifications/queue"),
         async handle() {
-          return { status: 200, body: await notificationService.status() };
+          return { status: 200, body: { ...await notificationService.status(), recovery: recovery.status() } };
         },
       });
       const api = async (operation: () => Promise<unknown>, successStatus = 200) => {
@@ -185,6 +166,7 @@ export function createNotificationModule(
         }),
       });
       const taskAction = (action: "retry" | "cancel") => http.register({
+        access: "admin",
         id: `notifications.tasks.${action}`,
         method: "POST",
         match(pathname: string) {
@@ -199,6 +181,7 @@ export function createNotificationModule(
       const unregisterRetryRoute = taskAction("retry");
       const unregisterCancelRoute = taskAction("cancel");
       const unregisterBulkRetryRoute = http.register({
+        access: "admin",
         id: "notifications.failures.retry",
         method: "POST",
         match: exactPath("/api/v1/notifications/failures/retry"),
@@ -209,14 +192,8 @@ export function createNotificationModule(
       });
 
       return async () => {
-        unsubscribe();
-        unsubscribeRelease();
-        unsubscribePipeline();
-        unsubscribeQa();
-        unsubscribeWebQa();
-        unsubscribeWebTasks();
-        unsubscribeReview();
-        unregisterPreview();
+        await recovery.close();
+        unsubscribes.forEach(remove => remove());
         unregisterChannels();
         unregisterQueueStatus();
         unregisterTaskGet();

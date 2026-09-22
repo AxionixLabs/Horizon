@@ -1,5 +1,6 @@
 import type { QueryResultRow } from "pg";
 import type { SqlExecutor } from "../storage/database.js";
+import { AWAITING_QUEUE_STATES, FINAL_TASK_STATES, countTask, emptyMetrics } from "./state.js";
 import type {
   DeliveryResult,
   NotificationQueueResult,
@@ -11,14 +12,14 @@ import type {
 } from "./types.js";
 
 export interface NotificationTaskRepository {
-  saveTasks(tasks: NotificationTask[]): Promise<void>;
+  saveTasks(tasks: NotificationTask[]): Promise<NotificationTask[]>;
   recordQueueResults(results: NotificationQueueResult[]): Promise<void>;
   markEnqueueFailed(taskIds: string[], error: string): Promise<void>;
-  markProcessing(taskId: string, attempt: number): Promise<void>;
+  markProcessing(taskId: string, attempt: number): Promise<boolean>;
   recordDelivery(taskId: string, result: DeliveryResult, attempt: number, finalFailure: boolean): Promise<void>;
   findById(id: string): Promise<NotificationTaskRecord | undefined>;
   query(filter: NotificationTaskQuery): Promise<NotificationTaskRecord[]>;
-  markQueuedForRetry(id: string): Promise<void>;
+  prepareRetry(id: string): Promise<boolean>;
   markCancelled(id: string): Promise<void>;
   metrics(): Promise<NotificationTaskMetrics>;
 }
@@ -30,24 +31,30 @@ function statusForResult(result: NotificationQueueResult): NotificationTaskStatu
 export class InMemoryNotificationTaskRepository implements NotificationTaskRepository {
   private readonly records = new Map<string, NotificationTaskRecord>();
 
-  async saveTasks(tasks: NotificationTask[]): Promise<void> {
+  async saveTasks(tasks: NotificationTask[]): Promise<NotificationTask[]> {
+    const saved: NotificationTask[] = [];
     for (const task of tasks) {
-      if (!this.records.has(task.id)) {
-        this.records.set(task.id, { task: structuredClone(task), status: "pending", attemptsMade: 0,
-          updatedAt: task.createdAt, deliveries: [] });
-      }
+      const existing = [...this.records.values()].filter(record => record.task.event.id === task.event.id
+        && record.task.ruleId === task.ruleId && record.task.channel === task.channel)
+        .sort((a, b) => Number(FINAL_TASK_STATES.includes(b.status)) - Number(FINAL_TASK_STATES.includes(a.status)))[0];
+      if (existing) { saved.push(structuredClone(existing.task)); continue; }
+      if (!this.records.has(task.id)) this.records.set(task.id, { task: structuredClone(task), status: "pending",
+        attemptsMade: 0, updatedAt: task.createdAt, deliveries: [] });
+      saved.push(structuredClone(this.records.get(task.id)!.task));
     }
+    return saved;
   }
 
   async recordQueueResults(results: NotificationQueueResult[]): Promise<void> {
     for (const result of results) {
       const record = this.records.get(result.taskId);
-      if (!record || record.status === "sent" || record.status === "cancelled") continue;
+      if (!record || !AWAITING_QUEUE_STATES.includes(record.status)) continue;
       record.status = statusForResult(result);
       record.jobId = result.jobId;
       record.queuedAt = result.status === "queued" ? result.recordedAt : record.queuedAt;
       record.completedAt = result.status === "sent" || result.status === "skipped" ? result.recordedAt : undefined;
       record.lastError = result.error;
+      record.skipReason = result.status === "skipped" ? result.reason : undefined;
       record.updatedAt = result.recordedAt;
       if (result.status !== "queued") {
         record.attemptsMade = 1;
@@ -61,21 +68,24 @@ export class InMemoryNotificationTaskRepository implements NotificationTaskRepos
   async markEnqueueFailed(taskIds: string[], error: string): Promise<void> {
     for (const id of taskIds) {
       const record = this.records.get(id);
-      if (record) { record.status = "enqueue_failed"; record.lastError = error; record.updatedAt = new Date().toISOString(); }
+      if (record && AWAITING_QUEUE_STATES.includes(record.status)) { record.status = "enqueue_failed"; record.lastError = error; record.updatedAt = new Date().toISOString(); }
     }
   }
 
-  async markProcessing(taskId: string, attempt: number): Promise<void> {
+  async markProcessing(taskId: string, attempt: number): Promise<boolean> {
     const record = this.records.get(taskId);
-    if (record) { record.status = "processing"; record.attemptsMade = attempt; record.updatedAt = new Date().toISOString(); }
+    if (!record || FINAL_TASK_STATES.includes(record.status)) return false;
+    record.status = "processing"; record.attemptsMade = attempt; record.updatedAt = new Date().toISOString();
+    return true;
   }
 
   async recordDelivery(taskId: string, result: DeliveryResult, attempt: number, finalFailure: boolean): Promise<void> {
     const record = this.records.get(taskId);
-    if (!record) return;
+    if (!record || FINAL_TASK_STATES.includes(record.status)) return;
     record.status = result.status === "failed" && !finalFailure ? "retrying" : result.status;
     record.attemptsMade = attempt;
     record.lastError = result.error;
+    record.skipReason = result.status === "skipped" ? result.reason : undefined;
     record.completedAt = result.status !== "failed" || finalFailure ? result.sentAt : undefined;
     record.updatedAt = result.sentAt;
     record.deliveries!.push({ attempt, status: result.status, error: result.error, recordedAt: result.sentAt,
@@ -91,34 +101,31 @@ export class InMemoryNotificationTaskRepository implements NotificationTaskRepos
     const limit = Math.max(1, Math.min(filter.limit ?? 20, 100));
     return [...this.records.values()]
       .filter((record) => !filter.status || record.status === filter.status)
+      .filter((record) => !filter.statuses || filter.statuses.includes(record.status))
+      .filter((record) => !filter.updatedBefore || record.updatedAt < filter.updatedBefore)
       .filter((record) => !filter.channel || record.task.channel === filter.channel)
-      .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))
+      .sort((left, right) => (filter.oldestFirst ? 1 : -1) * (Date.parse(left.updatedAt) - Date.parse(right.updatedAt)))
       .slice(0, limit)
       .map((record) => structuredClone(record));
   }
 
-  async markQueuedForRetry(id: string): Promise<void> {
+  async prepareRetry(id: string): Promise<boolean> {
     const record = this.records.get(id);
-    if (record) { record.status = "queued"; record.lastError = undefined; record.completedAt = undefined;
-      record.updatedAt = new Date().toISOString(); }
+    if (!record || !["failed", "enqueue_failed"].includes(record.status)) return false;
+    record.status = "pending"; record.lastError = undefined; record.completedAt = undefined;
+    record.updatedAt = new Date().toISOString();
+    return true;
   }
 
   async markCancelled(id: string): Promise<void> {
     const record = this.records.get(id);
-    if (record) { record.status = "cancelled"; record.completedAt = new Date().toISOString();
+    if (record && !FINAL_TASK_STATES.includes(record.status) && record.status !== "processing") { record.status = "cancelled"; record.completedAt = new Date().toISOString();
       record.updatedAt = record.completedAt; }
   }
 
   async metrics(): Promise<NotificationTaskMetrics> {
-    const result: NotificationTaskMetrics = { total: 0, queued: 0, processing: 0, sent: 0, failed: 0, cancelled: 0 };
-    for (const record of this.records.values()) {
-      result.total += 1;
-      if (record.status === "queued" || record.status === "retrying") result.queued += 1;
-      else if (record.status === "processing") result.processing += 1;
-      else if (record.status === "sent" || record.status === "skipped") result.sent += 1;
-      else if (record.status === "failed" || record.status === "enqueue_failed") result.failed += 1;
-      else if (record.status === "cancelled") result.cancelled += 1;
-    }
+    const result = emptyMetrics();
+    for (const record of this.records.values()) countTask(result, record.status, 1, record.skipReason);
     return result;
   }
 }
@@ -129,6 +136,7 @@ interface TaskRow extends QueryResultRow {
   queue_job_id: string | null;
   attempts_made: number;
   last_error: string | null;
+  skip_reason: string | null;
   queued_at: Date | null;
   completed_at: Date | null;
   updated_at: Date;
@@ -150,6 +158,7 @@ function fromTaskRow(row: TaskRow): NotificationTaskRecord {
     jobId: row.queue_job_id ?? undefined,
     attemptsMade: row.attempts_made,
     lastError: row.last_error ?? undefined,
+    skipReason: row.skip_reason ?? undefined,
     queuedAt: row.queued_at?.toISOString(),
     completedAt: row.completed_at?.toISOString(),
     updatedAt: row.updated_at.toISOString(),
@@ -159,73 +168,69 @@ function fromTaskRow(row: TaskRow): NotificationTaskRecord {
 export class PostgresNotificationTaskRepository implements NotificationTaskRepository {
   constructor(private readonly database: SqlExecutor) {}
 
-  async saveTasks(tasks: NotificationTask[]): Promise<void> {
-    for (const task of tasks) {
-      await this.database.query(
-        `INSERT INTO notification_tasks
-          (id, event_id, rule_id, channel, task, dedup_key, status, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5::jsonb, $6, 'pending', $7, $7)
-         ON CONFLICT (id) DO NOTHING`,
-        [task.id, task.event.id, task.ruleId, task.channel, JSON.stringify(task), task.dedupKey, task.createdAt],
-      );
-    }
+  async saveTasks(tasks: NotificationTask[]): Promise<NotificationTask[]> {
+    if (!tasks.length) return [];
+    // Reuse pre-upgrade UUID tasks and preserve their frozen messages.
+    const result = await this.database.query<{ task: NotificationTask }>(`WITH incoming AS (
+      SELECT value FROM jsonb_array_elements($1::jsonb)
+    ), canonical AS (
+      SELECT COALESCE((SELECT task FROM notification_tasks
+        WHERE event_id = value #>> '{event,id}' AND rule_id = value->>'ruleId' AND channel = value->>'channel'
+        ORDER BY (status IN ('sent', 'skipped', 'cancelled')) DESC, created_at LIMIT 1), value) AS task FROM incoming
+    ) INSERT INTO notification_tasks (id, event_id, rule_id, channel, task, dedup_key, status, created_at, updated_at)
+      SELECT task->>'id', task #>> '{event,id}', task->>'ruleId', task->>'channel', task, task->>'dedupKey',
+        'pending', (task->>'createdAt')::timestamptz, (task->>'createdAt')::timestamptz FROM canonical
+      ON CONFLICT (id) DO UPDATE SET id = notification_tasks.id RETURNING task`, [JSON.stringify(tasks)]);
+    return result.rows.map(row => row.task);
   }
 
   async recordQueueResults(results: NotificationQueueResult[]): Promise<void> {
     for (const result of results) {
       const completedAt = result.status === "sent" || result.status === "skipped" ? result.recordedAt : null;
       await this.database.query(
-        `UPDATE notification_tasks SET status = $2, queue_job_id = COALESCE($3, queue_job_id),
+        `WITH changed AS (UPDATE notification_tasks SET status = $2, queue_job_id = COALESCE($3, queue_job_id),
            queued_at = CASE WHEN $2 = 'queued' THEN $4::timestamptz ELSE queued_at END,
            completed_at = $5::timestamptz, attempts_made = CASE WHEN $2 = 'queued' THEN attempts_made ELSE 1 END,
-           last_error = $6, updated_at = $4::timestamptz WHERE id = $1 AND status NOT IN ('sent', 'cancelled')`,
-        [result.taskId, statusForResult(result), result.jobId ?? null, result.recordedAt, completedAt, result.error ?? null],
+           last_error = $6, skip_reason = CASE WHEN $2 = 'skipped' THEN $7 ELSE NULL END,
+           updated_at = $4::timestamptz WHERE id = $1 AND status IN ('pending', 'enqueue_failed') RETURNING id)
+         INSERT INTO notification_deliveries (task_id, attempt, status, error, result, recorded_at)
+           SELECT id, 1, $2, $6, $8::jsonb, $4::timestamptz FROM changed WHERE $2 <> 'queued'`,
+        [result.taskId, statusForResult(result), result.jobId ?? null, result.recordedAt, completedAt, result.error ?? null,
+          result.reason ?? null, JSON.stringify({ channel: result.channel, status: result.status, sentAt: result.recordedAt,
+            reason: result.reason, error: result.error })],
       );
-      if (result.status !== "queued") {
-        const delivery: DeliveryResult = { channel: result.channel, status: result.status, sentAt: result.recordedAt,
-          reason: result.reason, error: result.error };
-        await this.insertDelivery(result.taskId, delivery, 1);
-      }
     }
   }
 
   async markEnqueueFailed(taskIds: string[], error: string): Promise<void> {
-    if (taskIds.length === 0) return;
-    await this.database.query(
-      `UPDATE notification_tasks SET status = 'enqueue_failed', last_error = $2, updated_at = now()
-       WHERE id = ANY($1::text[])`, [taskIds, error],
-    );
+    if (!taskIds.length) return;
+    await this.database.query(`UPDATE notification_tasks SET status = 'enqueue_failed', last_error = $2, updated_at = now()
+      WHERE id = ANY($1::text[]) AND status IN ('pending', 'enqueue_failed')`, [taskIds, error]);
   }
 
-  async markProcessing(taskId: string, attempt: number): Promise<void> {
-    await this.database.query(
-      "UPDATE notification_tasks SET status = 'processing', attempts_made = $2, updated_at = now() WHERE id = $1",
-      [taskId, attempt],
-    );
+  async markProcessing(taskId: string, attempt: number): Promise<boolean> {
+    const result = await this.database.query(`UPDATE notification_tasks SET status = 'processing', attempts_made = $2, updated_at = now()
+      WHERE id = $1 AND status NOT IN ('sent', 'skipped', 'cancelled') RETURNING id`, [taskId, attempt]);
+    return Boolean(result.rowCount);
   }
 
   async recordDelivery(taskId: string, result: DeliveryResult, attempt: number, finalFailure: boolean): Promise<void> {
-    await this.insertDelivery(taskId, result, attempt);
     const status = result.status === "failed" && !finalFailure ? "retrying" : result.status;
-    const completed = result.status !== "failed" || finalFailure;
     await this.database.query(
-      `UPDATE notification_tasks SET status = $2, attempts_made = $3, last_error = $4,
-       completed_at = CASE WHEN $5 THEN $6::timestamptz ELSE NULL END, updated_at = $6::timestamptz WHERE id = $1`,
-      [taskId, status, attempt, result.error ?? null, completed, result.sentAt],
-    );
-  }
-
-  private async insertDelivery(taskId: string, result: DeliveryResult, attempt: number): Promise<void> {
-    await this.database.query(
-      `INSERT INTO notification_deliveries (task_id, attempt, status, error, result, recorded_at)
-       VALUES ($1, $2, $3, $4, $5::jsonb, $6)`,
-      [taskId, attempt, result.status, result.error ?? null, JSON.stringify(result), result.sentAt],
+      `WITH changed AS (UPDATE notification_tasks SET status = $2, attempts_made = $3, last_error = $4,
+       completed_at = CASE WHEN $5 THEN $6::timestamptz ELSE NULL END, updated_at = $6::timestamptz,
+       skip_reason = CASE WHEN $2 = 'skipped' THEN $7 ELSE NULL END
+       WHERE id = $1 AND status NOT IN ('sent', 'skipped', 'cancelled') RETURNING id)
+       INSERT INTO notification_deliveries (task_id, attempt, status, error, result, recorded_at)
+         SELECT id, $3, $8, $4, $9::jsonb, $6::timestamptz FROM changed`,
+      [taskId, status, attempt, result.error ?? null, result.status !== "failed" || finalFailure,
+        result.sentAt, result.reason ?? null, result.status, JSON.stringify(result)],
     );
   }
 
   async findById(id: string): Promise<NotificationTaskRecord | undefined> {
     const taskResult = await this.database.query<TaskRow>(
-      `SELECT task, status, queue_job_id, attempts_made, last_error, queued_at, completed_at, updated_at
+      `SELECT task, status, queue_job_id, attempts_made, last_error, skip_reason, queued_at, completed_at, updated_at
        FROM notification_tasks WHERE id = $1`, [id],
     );
     const row = taskResult.rows[0];
@@ -252,43 +257,37 @@ export class PostgresNotificationTaskRepository implements NotificationTaskRepos
       conditions.push(`${column} = $${values.length}`);
     };
     if (filter.status) add("status", filter.status);
+    if (filter.statuses) { values.push(filter.statuses); conditions.push(`status = ANY($${values.length}::text[])`); }
+    if (filter.updatedBefore) { values.push(filter.updatedBefore); conditions.push(`updated_at < $${values.length}::timestamptz`); }
     if (filter.channel) add("channel", filter.channel);
     values.push(Math.max(1, Math.min(filter.limit ?? 20, 100)));
     const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
     const result = await this.database.query<TaskRow>(
-      `SELECT task, status, queue_job_id, attempts_made, last_error, queued_at, completed_at, updated_at
-       FROM notification_tasks ${where} ORDER BY updated_at DESC LIMIT $${values.length}`, values,
+      `SELECT task, status, queue_job_id, attempts_made, last_error, skip_reason, queued_at, completed_at, updated_at
+       FROM notification_tasks ${where} ORDER BY updated_at ${filter.oldestFirst ? "ASC" : "DESC"} LIMIT $${values.length}`, values,
     );
     return result.rows.map(fromTaskRow);
   }
 
-  async markQueuedForRetry(id: string): Promise<void> {
-    await this.database.query(
-      `UPDATE notification_tasks SET status = 'queued', last_error = NULL, completed_at = NULL, updated_at = now()
-       WHERE id = $1`, [id],
-    );
+  async prepareRetry(id: string): Promise<boolean> {
+    const result = await this.database.query(`UPDATE notification_tasks SET status = 'pending', last_error = NULL,
+      completed_at = NULL, updated_at = now() WHERE id = $1 AND status IN ('failed', 'enqueue_failed') RETURNING id`, [id]);
+    return Boolean(result.rowCount);
   }
 
   async markCancelled(id: string): Promise<void> {
     await this.database.query(
-      `UPDATE notification_tasks SET status = 'cancelled', completed_at = now(), updated_at = now() WHERE id = $1`, [id],
+      `UPDATE notification_tasks SET status = 'cancelled', completed_at = now(), updated_at = now()
+       WHERE id = $1 AND status NOT IN ('sent', 'skipped', 'cancelled', 'processing')`, [id],
     );
   }
 
   async metrics(): Promise<NotificationTaskMetrics> {
-    const result = await this.database.query<{ status: NotificationTaskStatus; count: string }>(
-      "SELECT status, count(*)::text AS count FROM notification_tasks GROUP BY status",
+    const result = await this.database.query<{ status: NotificationTaskStatus; count: string; skip_reason: string | null }>(
+      "SELECT status, skip_reason, count(*)::text AS count FROM notification_tasks GROUP BY status, skip_reason",
     );
-    const metrics: NotificationTaskMetrics = { total: 0, queued: 0, processing: 0, sent: 0, failed: 0, cancelled: 0 };
-    for (const row of result.rows) {
-      const count = Number.parseInt(row.count, 10);
-      metrics.total += count;
-      if (row.status === "queued" || row.status === "retrying") metrics.queued += count;
-      else if (row.status === "processing") metrics.processing += count;
-      else if (row.status === "sent" || row.status === "skipped") metrics.sent += count;
-      else if (row.status === "failed" || row.status === "enqueue_failed") metrics.failed += count;
-      else if (row.status === "cancelled") metrics.cancelled += count;
-    }
+    const metrics = emptyMetrics();
+    for (const row of result.rows) countTask(metrics, row.status, Number.parseInt(row.count, 10), row.skip_reason ?? undefined);
     return metrics;
   }
 }

@@ -18,10 +18,10 @@ npm run dev
 
 ```powershell
 npm run verify
-.\deploy.bat --use-server-env
+.\deploy.bat
 ```
 
-部署命令沿用服务器 `.env`，目标为 `192.168.2.82:2033:/service/relayhub`。新增配置需提前补入服务器环境。
+默认部署根目录 `.env`，目标为 `192.168.2.82:2033:/service/relayhub`；沿用服务器配置时加 `--use-server-env`。脚本先验证，失败时恢复旧镜像与配置。
 
 ## 文档
 

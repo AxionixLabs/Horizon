@@ -7,6 +7,9 @@ COPY src ./src
 RUN npm run build
 
 FROM node:24-alpine AS runtime
+ARG RELAYHUB_RELEASE_ID=development
+LABEL org.opencontainers.image.revision=$RELAYHUB_RELEASE_ID
+ENV RELAYHUB_RELEASE_ID=$RELAYHUB_RELEASE_ID
 ENV NODE_ENV=production
 WORKDIR /app
 COPY package.json package-lock.json ./

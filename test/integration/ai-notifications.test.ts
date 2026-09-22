@@ -6,7 +6,7 @@ import { AiSummaryGenerator } from "../../src/ai/summary.js";
 import type { AiTextResult } from "../../src/ai/types.js";
 import type { Config } from "../../src/config.js";
 import type { DomainEvent } from "../../src/events/types.js";
-import { createNotificationModule } from "../../src/notifications/module.js";
+import { createApplicationNotificationModule as createNotificationModule } from "../../src/notification-assembly.js";
 import { InMemoryNotificationTaskRepository } from "../../src/notifications/repository.js";
 import { CalendarProvider } from "../../src/reporting/calendar-provider.js";
 import { CHINA_CALENDAR } from "../../src/reporting/calendar.js";

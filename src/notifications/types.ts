@@ -1,5 +1,10 @@
 import type { DomainEvent, EventSource, EventType } from "../events/types.js";
 
+export interface NotificationLink {
+  url: string;
+  openIn?: "browser" | "sidebar";
+}
+
 export interface RenderedMessage {
   title: string;
   markdown: string;
@@ -7,7 +12,8 @@ export interface RenderedMessage {
   atAll?: boolean;
   atUserIds?: string[];
   expiresAt?: string;
-  actions?: Array<{ title: string; url: string }>;
+  actions?: Array<NotificationLink & { title: string }>;
+  links?: NotificationLink[];
 }
 
 export interface DeliveryResult {
@@ -69,6 +75,7 @@ export interface NotificationTask {
   dedupKey: string;
   dedupWindowMs: number;
   createdAt: string;
+  deliveryReceipt?: DeliveryResult;
 }
 
 export type NotificationTaskStatus =
@@ -97,6 +104,7 @@ export interface NotificationTaskRecord {
   jobId?: string;
   attemptsMade: number;
   lastError?: string;
+  skipReason?: string;
   queuedAt?: string;
   completedAt?: string;
   updatedAt: string;
@@ -105,8 +113,11 @@ export interface NotificationTaskRecord {
 
 export interface NotificationTaskQuery {
   status?: NotificationTaskStatus;
+  statuses?: NotificationTaskStatus[];
   channel?: string;
   limit?: number;
+  updatedBefore?: string;
+  oldestFirst?: boolean;
 }
 
 export interface NotificationTaskMetrics {
@@ -116,4 +127,8 @@ export interface NotificationTaskMetrics {
   sent: number;
   failed: number;
   cancelled: number;
+  pending: number;
+  skipped: number;
+  expired: number;
+  duplicates: number;
 }

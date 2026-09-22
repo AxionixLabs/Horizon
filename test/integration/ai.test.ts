@@ -78,7 +78,7 @@ describe("AI module integration", () => {
       }
       assert.deepEqual(calls, ["responses", "chat-completions", "responses"]);
       assert.equal(events, 0);
-      assert.deepEqual(await app.capabilities.invoke("notifications.metrics", {}), { total: 0, queued: 0, processing: 0, sent: 0, failed: 0, cancelled: 0 });
+      assert.deepEqual(await app.capabilities.invoke("notifications.metrics", {}), { total: 0, queued: 0, processing: 0, sent: 0, failed: 0, cancelled: 0, pending: 0, skipped: 0, expired: 0, duplicates: 0 });
     } finally { await app.dispose(); }
   });
 

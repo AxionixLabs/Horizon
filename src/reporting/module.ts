@@ -3,7 +3,7 @@ import type { RelayModule } from "../core/module.js";
 import { exactPath } from "../core/http-routes.js";
 import { shanghaiDateTime } from "./calendar.js";
 import { CalendarProvider } from "./calendar-provider.js";
-import { formatQaDigest } from "./digest.js";
+import { formatQaDigest } from "./formatter.js";
 import { QaReportService, processQaReport } from "./service.js";
 import { QA_REPORT_SCHEDULE, startQaReportScheduler, type QaReportScheduler } from "./scheduler.js";
 import { AiSummaryGenerator } from "../ai/summary.js";
@@ -103,6 +103,7 @@ export function createQaReportModule(config: Config, startScheduler = startQaRep
         http.register({ id: "reports.qa.status", method: "GET", match: exactPath("/api/v1/reports/qa/status"),
           handle: async () => ({ status: 200, body: await status() }) }),
         ...([false, true] as const).map(includeAi => http.register({ id: `reports.qa.preview${includeAi ? "-ai" : ""}`,
+          ...(includeAi ? { access: "admin" as const } : {}),
           method: includeAi ? "POST" : "GET", match: exactPath(`/api/v1/reports/qa/preview${includeAi ? "-ai" : ""}`),
           async handle(request) {
             let id: QaProfile;

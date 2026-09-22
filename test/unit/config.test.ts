@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 import { loadConfig } from "../../src/config.js";
 
 const ENVIRONMENT_KEYS = [
+  "RELAYHUB_RELEASE_ID", "ADMIN_API_TOKEN", "WEBHOOK_GITLAB_TOKEN", "WEBHOOK_GITHUB_SECRET", "WEBHOOK_RELEASE_TOKEN", "WEBHOOK_TRUSTED_IPS",
+  "NOTIFICATION_RECOVERY_INTERVAL_MS",
   "APP_HOST",
   "APP_PORT",
   "ASTRA_QA_ACCESS_TOKEN",
@@ -164,6 +166,9 @@ describe("configuration", () => {
   it("loads required secrets with operational defaults", () => {
     withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret" }, () => {
       assert.deepEqual(loadConfig(), {
+        releaseId: "development",
+        access: { adminToken: undefined, gitlabToken: undefined, githubSecret: undefined, releaseToken: undefined,
+          trustedWebhookIps: ["127.0.0.1", "::1"] },
         host: "0.0.0.0",
         port: 8000,
         dingTalkAccessToken: "token",
@@ -180,6 +185,7 @@ describe("configuration", () => {
           attempts: 5,
           backoffMs: 1000,
           workerConcurrency: 5,
+          recoveryIntervalMs: 30000,
         },
         storage: {
           driver: "memory",
@@ -217,6 +223,7 @@ describe("configuration", () => {
         attempts: 7,
         backoffMs: 2500,
         workerConcurrency: 3,
+        recoveryIntervalMs: 30000,
       });
     });
   });

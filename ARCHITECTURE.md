@@ -70,7 +70,7 @@ flowchart LR
 
 `EventBus` 在进程内并行等待匹配类型和通配订阅者。它不是持久消息队列：事件落库与通知入队属于不同订阅者，不构成跨数据库/Redis 的原子事务。业务生产者需要自己的恢复策略；Web任务持久保存待发事件，QA 日报先持久保存完整快照，再冻结通知事件到 PostgreSQL 和 BullMQ 作业后发布。
 
-通知流程为 `规则匹配 → 渲染消息 → 保存任务 → 入队 → Worker 投递 → 保存投递结果`。生产 Webhook 的 `202` 表示入队受理，最终结果须查看任务明细；被忽略的事件不能作为通知成功。
+通知流程为 `规则匹配 → 冻结消息与链接用途 → 保存任务 → 入队 → 渠道渲染 → Worker 投递 → 保存回执与投递结果`。所有事件按规则、渠道和事件 ID 生成稳定任务 ID；已有 UUID 任务按相同业务身份复用，保留原始消息。生产 Webhook 的 `202` 表示入队受理，最终结果须查看任务明细；被忽略的事件不能作为通知成功。
 
 | 事件                 | 来源/场景                    | 渠道                                   | @所有人 | 默认队列去重窗口 |
 |----------------------|------------------------------|----------------------------------------|---------|------------------|
@@ -82,11 +82,15 @@ flowchart LR
 | `qa_web_digest`      | 禅道 Web QA 日报             | `dingtalk-astra-qa-web`（AstraQA Web） | 否      | 24 小时          |
 | `web_tasks`          | Web任务新增/变更             | `dingtalk-astra-qa-web`（AstraQA Web） | 否      | 30 天            |
 
-`test_run` 进入测试管理和事件审计，默认没有通知规则；`pull_request` 目前只在事件类型中预留。渠道和规则实现在 [src/notifications/defaults.ts](src/notifications/defaults.ts)。
+`test_run` 进入测试管理和事件审计，默认没有通知规则；`pull_request` 目前只在事件类型中预留。各业务目录的 `notification-rules.ts` 定义规则，由 [src/notification-assembly.ts](src/notification-assembly.ts) 组合；[src/notifications/defaults.ts](src/notifications/defaults.ts) 只装配渠道与队列。通知基础设施不导入业务模板。
 
 通知默认最多尝试 5 次，以 1 秒为起点指数退避，Worker 并发为 5。BullMQ 完成任务按 1 天/最多 1,000 条清理，失败任务按 7 天/最多 5,000 条清理；这些队列保留策略不等同于 PostgreSQL 审计数据保留策略。内联模式的去重只存在于当前进程内存中。
 
-外部机器人接口不提供端到端幂等保证：接收成功但响应丢失时，重试仍可能重复发送。过期通知由 `NotificationCenter` 跳过，结果记录为 `skipped`。
+通知任务表同时作为持久待发入口。生产 API 每 `NOTIFICATION_RECOVERY_INTERVAL_MS`（默认 30 秒）扫描超过观察间隔且至少 30 秒未更新的 `pending`、`enqueue_failed`、`queued`、`retrying`、`processing`，核对 Redis 作业：缺失则重新入队，运行中保持原任务，有最终回执则恢复记账，耗尽重试则进入人工处理。恢复不重新采集或调用 AI。HTTP 队列状态附带 `recovery`，停机先等待恢复器结束再关闭队列。
+
+任务最终状态 `sent/skipped/cancelled` 不被晚到的入队结果或错误覆盖；`processing/retrying` 也不因入队确认倒退。Worker 投递前检查最终状态。收到渠道成功响应后，先将回执保存进 Redis 作业，再写 PostgreSQL；数据库写回失败后复用回执，Redis 回执保存失败时尝试先写数据库。外部接收成功但响应丢失，或回执未能保存到任一存储时，重试仍可能重复发送，不能承诺外部 exactly-once。
+
+失败列表与批量重试同时覆盖 `failed` 和 `enqueue_failed`；手动重试复用冻结内容，队列作业被清理后可重建。指标分别统计 `pending/queued/processing/sent/failed/cancelled/skipped`；`expired`、`duplicates` 是 `skipped` 的原因子集，不能再次加进总数。过期通知由 `NotificationCenter` 跳过。
 
 ## 持久化与并发
 
@@ -100,7 +104,7 @@ flowchart LR
 | `web_task_sync_state`     | 每个源表的字段指纹、初始化时间、扫描时间、待发布事件              |
 | `pipeline_evidence_state` | 每条流水线的 Job 证据、待处理事件、冻结摘要与完成标记；迁移版本 3 |
 
-迁移在 [src/storage/database.ts](src/storage/database.ts) 管理，使用 PostgreSQL advisory lock 串行执行，API 与 Worker 可以同时启动。后续结构变更追加迁移版本。
+迁移 5 为通知任务增加 `skip_reason` 和业务身份索引，回填旧跳过原因；任务状态与投递记录通过同一 SQL 语句原子写入。迁移在 [src/storage/database.ts](src/storage/database.ts) 管理，使用 PostgreSQL advisory lock 串行执行，API 与 Worker 可以同时启动。后续结构变更追加迁移版本。
 
 Web任务扫描另用源表级 advisory lock，锁覆盖完整扫描和待发事件入队，使用固定数据库连接持有，避免多个 API 实例同时处理同一张表。
 
@@ -218,7 +222,7 @@ App 产品为 **Studio（19）、Control Center（21）、Home（18）、Telepro
 
 API 进程分别运行 `${NOTIFICATION_QUEUE_NAME}-qa-reports` 和 `...-qa-reports-web`，时区为 `Asia/Shanghai`，每天 17:30 完整采集并持久保存快照，周末和节假日也采集；工作日日历仅决定是否通知。两个报告独立开关、范围、队列和渠道。采集最多尝试 3 次，从 60 秒开始指数退避；工作日最终失败发送不可用提示，不将缺失数据填为零。
 
-日报指标：待修复为 `active`，待回归为 `resolved/fixed`，延期为 `resolved/postponed`；其他解决方式且未关闭单列。统一独立跳转 ActionCard 显示当前存量、较昨日净增减、系统分布和最多三条重点，不使用横线和宽表格。正文不绑定整卡跳转，底部「查看日报明细」是独立按钮；BUG 编号保留独立链接，以 `dingtalk://dingtalkclient/page/link` 包装并编码禅道地址，使用 `pc_slide=false` 在 PC 外部浏览器打开（[钉钉消息链接说明](https://open.dingtalk.com/document/orgapp/message-link-description)）。原始快照和历史页面仍保留普通禅道地址。有有效 AI 摘要时隐藏原始重点正文。重点优先 P1、重新激活、优先级变化、新建和未指派；普通旧问题仅变化或跨越 7/30/90 天阈值时展开，周五另展示创建满 30 天的遗留项与上周同期净变化，仍只发一条。
+日报指标：待修复为 `active`，待回归为 `resolved/fixed`，延期为 `resolved/postponed`；其他解决方式且未关闭单列。统一独立跳转 ActionCard 显示当前存量、较昨日净增减、系统分布和最多三条重点，不使用横线和宽表格。正文不绑定整卡跳转，底部「查看日报明细」是独立按钮；BUG 编号保留独立链接，以 `dingtalk://dingtalkclient/page/link` 包装并编码禅道地址，使用 `pc_slide=false` 在 PC 外部浏览器打开（[钉钉消息链接说明](https://open.dingtalk.com/document/orgapp/message-link-description)）。[src/reporting/digest.ts](src/reporting/digest.ts) 只构造事实，[src/reporting/formatter.ts](src/reporting/formatter.ts) 组织业务展示；消息保留普通链接及 `openIn` 用途，[钉钉渲染器](src/notifications/channels/dingtalk-renderer.ts) 在发送时转换链接，业务层不依赖钉钉协议。原始快照和历史页面仍保留普通禅道地址。有有效 AI 摘要时隐藏原始重点正文。重点优先 P1、重新激活、优先级变化、新建和未指派；普通旧问题仅变化或跨越 7/30/90 天阈值时展开，周五另展示创建满 30 天的遗留项与上周同期净变化，仍只发一条。
 
 账号密码配置完整时，每次采集登录获取新 Token；也可使用单独 Token。产品、BUG 和必要的人员查询全部成功后才保存快照。人员按账号精确解析，不可见姓名保留账号。缺失页、错误记录或人员查询失败不推进基线。
 
@@ -258,7 +262,9 @@ Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook
 
 ## HTTP 接口与能力入口
 
-当前 Webhook 和管理 API 没有统一鉴权，仅适用于可信内网。能力的 `read/action` 标签不是访问控制，不能据此公开暴露管理接口。
+通知重试、取消、批量重试和两个 `preview-ai` HTTP 入口声明 `access=admin`，由 HTTP 层在读取请求正文前验证 `Authorization: Bearer <ADMIN_API_TOKEN>`。令牌未配置返回 503，缺失或不匹配返回 401；只读日报、状态和查询保持可读。能力注册表是进程内调用，不因 `read/action` 标签获得 HTTP 权限。测试上报与手册通知接入仍按既有内网边界运行；流水线证据和手册 AI 审核继续使用各自独立令牌。
+
+Webhook 根据来源选择认证：GitLab 使用 `WEBHOOK_GITLAB_TOKEN` 匹配 `X-Gitlab-Token`；GitHub 使用 `WEBHOOK_GITHUB_SECRET` 校验原始请求体的 `X-Hub-Signature-256` HMAC；发布事件使用 `WEBHOOK_RELEASE_TOKEN` Bearer。某来源未配置密钥时，仅允许 `WEBHOOK_TRUSTED_IPS` 中的精确 socket IP，默认只有回环地址；不信任 `X-Forwarded-For`。配置了来源密钥后，即使 IP 匹配也必须通过密钥验证，冲突来源头拒绝。生产旧调用方需明确列入来源 IP，切换密钥认证时先配置调用方。
 
 | 接口                                                                                          | 用途                                                 |
 |-----------------------------------------------------------------------------------------------|------------------------------------------------------|
@@ -275,6 +281,7 @@ Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook
 | `GET /api/v1/events`                                                                          | 按类型、来源、仓库、数量查询事件                     |
 | `GET /api/v1/notifications/queue`                                                             | 队列状态、Worker 数量与作业计数                      |
 | `GET /api/v1/notifications/tasks/{id}`                                                        | 任务状态与投递明细                                   |
+| `GET /api/v1/runtime` | 当前镜像的发布版本和已装配模块 |
 | `GET /api/v1/notifications/failures`、`GET /api/v1/notifications/metrics`                     | 失败任务与累计指标                                   |
 | `POST /api/v1/notifications/tasks/{id}/retry`、`POST /api/v1/notifications/tasks/{id}/cancel` | 重试、取消任务                                       |
 | `POST /api/v1/notifications/failures/retry`                                                   | 批量重试失败任务                                     |
@@ -293,6 +300,10 @@ Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook
 
 | 配置组             | 关键变量                                                                                                           |
 |--------------------|--------------------------------------------------------------------------------------------------------------------|
+| 管理接口 | `ADMIN_API_TOKEN`，至少 32 字符；仅写入忽略的 `.env` 或部署环境 |
+| Webhook 来源 | `WEBHOOK_GITLAB_TOKEN`、`WEBHOOK_GITHUB_SECRET`、`WEBHOOK_RELEASE_TOKEN`、`WEBHOOK_TRUSTED_IPS` |
+| 通知恢复 | `NOTIFICATION_RECOVERY_INTERVAL_MS`，默认 30000 |
+| 发布标识 | `RELAYHUB_RELEASE_ID`，由部署镜像注入；通过 `/api/v1/runtime` 查询 |
 | HTTP / 投递超时    | `APP_HOST`、`APP_PORT`、`DELIVERY_TIMEOUT_MS`                                                                      |
 | AI 连接与协议      | `AI_ENABLED`、`AI_PROVIDER=openai-compatible`、`AI_API_STYLE`、`AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL`             |
 | AI 生成限制        | `AI_REASONING_EFFORT`、`AI_TIMEOUT_MS`、`AI_MAX_OUTPUT_TOKENS`、`AI_MAX_INPUT_CHARS`、`AI_MAX_CONCURRENT_REQUESTS` |
@@ -318,14 +329,16 @@ AI 默认地址为 `https://dashscope.aliyuncs.com/compatible-mode/v1`，模型�
 
 ## 部署与排查
 
-Windows 入口为 [deploy.bat](deploy.bat)，目标为 `root@192.168.2.82:2033:/service/relayhub`。脚本依赖 SSH、SCP、tar，先运行测试、源码类型检查和构建，再上传归档并调用 [deploy/remote-deploy.sh](deploy/remote-deploy.sh)。
+Windows 入口为 [deploy.bat](deploy.bat)，目标为 `root@192.168.2.82:2033:/service/relayhub`。脚本依赖 SSH、SCP、tar，先运行完整 `npm run verify`，再将归档解压到独立暂存目录并调用 [deploy/remote-deploy.sh](deploy/remote-deploy.sh)。
 
 ```powershell
 # 更新现有服务，沿用服务器配置；新增变量需事先补齐。
 .\deploy.bat --use-server-env
 ```
 
-不带参数会上传本地 `.env` 并覆盖服务器文件。远端脚本构建镜像，仅重建 API 和 Worker，按需启动 PostgreSQL/Redis，并检查 HTTP、数据库、队列和通知 Worker。验收失败时恢复旧应用镜像；配置和数据库迁移不随镜像自动回滚。
+不带参数使用本地 `.env`；`--use-server-env` 使用服务器现有配置。两种模式均先暂存、构建带版本的镜像并验证候选配置，通过后才替换线上文件。发布 ID 包含提交号、未提交状态标记和本次部署标识，写入镜像环境与标签。
+
+远端以 `flock` 防止同时部署，使用受限权限的 `.deployments/<releaseId>/` 保存上一版运行文件与配置、发布清单；清单只记录版本、镜像、配置 SHA-256 和时间。只重建 API/Worker，按需启动数据服务。验收校验预期版本、数据库、队列、通知 Worker、恢复器和启用的 QA/Web任务/流水线模块。失败时一起恢复上一镜像、`.env` 和 Compose 配置，并再次检查基础健康；首次部署无旧镜像时明确报告失败。数据库迁移不自动反向执行，本轮迁移为兼容旧镜像的追加字段与索引。
 
 ```bash
 cd /service/relayhub
@@ -344,4 +357,6 @@ Web任务未收到消息时，依次检查：`initialized` 和 `lastScannedAt` �
 
 `npm run verify` 依次执行源码类型检查、测试类型检查、覆盖率测试和生产构建；覆盖率门槛为行 85%、分支 75%、函数 90%。测试按 `unit`、`integration`、`architecture` 分层，覆盖范围和排除项以 `package.json` 为准。
 
-新增业务域实现独立模块，通过事件、能力与 HTTP 契约接入；新增通知渠道实现 `NotificationChannel`。扩展时保留生命周期清理、持久化去重、失败恢复和只读预览边界。未来对外 MCP Server 与权限治理应围绕现有能力注册表增加适配，不把业务规则搬到传输层。
+新增业务域实现独立模块，通过事件、能力与 HTTP 契约接入；新增通知渠道实现 `NotificationChannel`。扩展时保留生命周期清理、持久化去重、失败恢复和只读预览边界。架构测试校验通知基础设施不依赖业务模块、业务模块不导入钉钉发送或渲染。
+
+真实服务测试通过 `RELAYHUB_TEST_DATABASE_URL` 和 `RELAYHUB_TEST_REDIS_URL` 显式指定测试连接后运行 `npm run test:services`，自动建立独立 PostgreSQL schema 和唯一 Redis 队列，使用模拟通知渠道，结束后仅清理本次测试数据；未设置连接时该测试跳过。部署脚本测试使用模拟 Docker 命令验证构建失败与健康失败后的配置/镜像恢复。未来对外 MCP Server 与权限治理应围绕现有能力注册表增加适配，不把业务规则搬到传输层。

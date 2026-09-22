@@ -95,7 +95,7 @@ describe("persistent event and notification lifecycle", () => {
     assert.deepEqual(queue.cancelled, ["task-1"]);
     assert.equal((await service.task(notificationTask.id))?.status, "cancelled");
     assert.deepEqual(await service.metrics(), {
-      total: 1, queued: 0, processing: 0, sent: 0, failed: 0, cancelled: 1,
+      total: 1, queued: 0, processing: 0, sent: 0, failed: 0, cancelled: 1, pending: 0, skipped: 0, expired: 0, duplicates: 0,
     });
   });
 

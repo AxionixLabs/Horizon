@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { Queue, type JobType, type JobsOptions } from "bullmq";
 import type { NotificationQueueConfig } from "../config.js";
 import type { DeliveryResult, NotificationQueueResult, NotificationQueueStatus, NotificationTask } from "./types.js";
-import type { NotificationQueue } from "./queue.js";
+import type { NotificationJobState, NotificationQueue } from "./queue.js";
 
 interface QueueJobInput {
   name: string;
@@ -22,6 +22,10 @@ export interface BullMqQueueClient {
 }
 
 export interface BullMqJobClient {
+  data?: { deliveryReceipt?: unknown };
+  returnvalue?: unknown;
+  attemptsMade?: number;
+  failedReason?: string;
   getState(): Promise<string>;
   retry(state?: "completed" | "failed", options?: { resetAttemptsMade?: boolean; resetAttemptsStarted?: boolean }): Promise<void>;
   remove(options?: { removeChildren?: boolean }): Promise<void>;
@@ -129,6 +133,17 @@ export class BullMqNotificationQueue implements NotificationQueue {
     const state = await job.getState();
     if (state !== "failed") throw new Error(`notification queue job '${jobId}' is '${state}' and cannot be retried`);
     await job.retry("failed", { resetAttemptsMade: true, resetAttemptsStarted: true });
+  }
+
+  async inspect(jobId: string): Promise<NotificationJobState | undefined> {
+    const job = await this.queue.getJob?.(jobId);
+    if (!job) return undefined;
+    const value = job.returnvalue ?? job.data?.deliveryReceipt;
+    const result = value && typeof value === "object" && "status" in value
+      && ["sent", "skipped", "failed"].includes(String(value.status))
+      && "channel" in value && typeof value.channel === "string"
+      && "sentAt" in value && typeof value.sentAt === "string" ? value as DeliveryResult : undefined;
+    return { state: await job.getState(), result, attemptsMade: job.attemptsMade ?? 0, error: job.failedReason };
   }
 
   async cancel(jobId: string): Promise<void> {

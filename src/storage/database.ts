@@ -90,7 +90,13 @@ CREATE TABLE IF NOT EXISTS qa_daily_snapshots (
 CREATE TABLE IF NOT EXISTS qa_report_baselines (
   scope text PRIMARY KEY,
   baseline jsonb NOT NULL
-);` }];
+);` }, { version: 5, sql: `
+ALTER TABLE notification_tasks ADD COLUMN IF NOT EXISTS skip_reason text;
+CREATE INDEX IF NOT EXISTS notification_tasks_identity_idx ON notification_tasks (event_id, rule_id, channel);
+UPDATE notification_tasks AS tasks SET skip_reason = (
+  SELECT result->>'reason' FROM notification_deliveries WHERE task_id = tasks.id AND status = 'skipped'
+  ORDER BY id DESC LIMIT 1
+) WHERE status = 'skipped' AND skip_reason IS NULL;` }];
 
 async function migrate(client: PoolClient): Promise<void> {
   await client.query("SELECT pg_advisory_lock(hashtext('relayhub-schema-v1'))");

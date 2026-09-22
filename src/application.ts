@@ -3,7 +3,7 @@ import type { RelayModule } from "./core/module.js";
 import { RelayRuntime } from "./core/runtime.js";
 import { createEventHistoryModule } from "./events/module.js";
 import { InMemoryEventRepository, PostgresEventRepository } from "./events/repository.js";
-import { createNotificationModule } from "./notifications/module.js";
+import { createApplicationNotificationModule } from "./notification-assembly.js";
 import { InMemoryNotificationTaskRepository, PostgresNotificationTaskRepository } from "./notifications/repository.js";
 import { PostgresDatabase } from "./storage/database.js";
 import { createStorageModule } from "./storage/module.js";
@@ -37,7 +37,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
   if (database) modules.push(createStorageModule(database));
   modules.push(
     createEventHistoryModule(eventRepository),
-    createNotificationModule(config, notificationRepository),
+    createApplicationNotificationModule(config, notificationRepository),
     createAiModule(config),
     createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
     createTestManagementModule(testRunRepository),

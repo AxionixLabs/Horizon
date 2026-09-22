@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { DomainEvent } from "../events/types.js";
 import type { NotificationRule, NotificationTask } from "./types.js";
 
@@ -24,9 +24,7 @@ export class NotificationRuleEngine {
       const message = rule.render(event);
       for (const channel of rule.channels) {
         tasks.push({
-          // A persisted pipeline event reuses its queue job after an enqueue/ack crash.
-          id: ["pipeline", "qa_digest", "qa_web_digest"].includes(event.type)
-            ? createHash("sha256").update(`${rule.id}:${channel}:${event.id}`).digest("hex") : randomUUID(),
+          id: createHash("sha256").update(`${rule.id}:${channel}:${event.id}`).digest("hex"),
           ruleId: rule.id,
           channel,
           message,

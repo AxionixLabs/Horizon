@@ -12,6 +12,7 @@ export interface ApiResponse {
 }
 
 export interface ApiRoute {
+  access?: "admin";
   id: string;
   method: string;
   match(pathname: string): Record<string, string> | undefined;
@@ -19,6 +20,7 @@ export interface ApiRoute {
 }
 
 export interface ResolvedApiRoute {
+  access?: "admin";
   handle(request: ApiRequest): Promise<ApiResponse>;
 }
 
@@ -35,7 +37,7 @@ export class HttpRouteRegistry {
     for (const route of this.routes.values()) {
       if (route.method !== method) continue;
       const params = route.match(pathname);
-      if (params) return { handle: async (request) => route.handle(request, params) };
+      if (params) return { access: route.access, handle: async (request) => route.handle(request, params) };
     }
     return undefined;
   }

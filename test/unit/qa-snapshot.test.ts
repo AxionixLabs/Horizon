@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { formatQaDigest } from "../../src/reporting/digest.js";
+import { formatQaDigest } from "../../src/reporting/formatter.js";
 import { InMemoryQaReportRepository } from "../../src/reporting/repository.js";
 import { backlog, compareSnapshots, createSnapshot, initialBaseline, reportScope, totals } from "../../src/reporting/snapshot.js";
 import { qaAt, qaBug, qaData, qaSettings } from "../helpers/qa-snapshot-fixture.js";

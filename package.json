@@ -12,6 +12,7 @@
     "test": "tsx --test test/**/*.test.ts",
     "test:unit": "tsx --test test/unit/**/*.test.ts",
     "test:integration": "tsx --test test/integration/**/*.test.ts",
+    "test:services": "tsx --test test/integration/notification-services.test.ts",
     "test:architecture": "tsx --test test/architecture/**/*.test.ts",
     "test:coverage": "tsx --test --experimental-test-coverage --test-coverage-include=src/**/*.ts --test-coverage-exclude=src/index.ts --test-coverage-exclude=src/worker.ts --test-coverage-exclude=src/notifications/worker.ts --test-coverage-exclude=src/storage/** --test-coverage-exclude=src/**/repository.ts --test-coverage-lines=85 --test-coverage-branches=75 --test-coverage-functions=90 test/**/*.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",

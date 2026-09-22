@@ -9,7 +9,7 @@ import { createSnapshot, initialBaseline, reportScope } from "../../src/reportin
 import { QaReportService } from "../../src/reporting/service.js";
 import { CalendarProvider } from "../../src/reporting/calendar-provider.js";
 import { CHINA_CALENDAR } from "../../src/reporting/calendar.js";
-import { createDefaultNotificationService } from "../../src/notifications/defaults.js";
+import { createDefaultNotificationService } from "../../src/notification-assembly.js";
 import { InMemoryNotificationTaskRepository } from "../../src/notifications/repository.js";
 import { qaAppConfig, qaAt, qaBug, qaData, qaSettings } from "../helpers/qa-snapshot-fixture.js";
 

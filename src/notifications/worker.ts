@@ -10,9 +10,23 @@ export async function processNotificationTask(
   repository?: NotificationTaskRepository,
   attempt = 1,
   maxAttempts = 1,
+  saveReceipt?: (result: DeliveryResult) => Promise<void>,
 ): Promise<DeliveryResult> {
-  await repository?.markProcessing(task.id, attempt);
-  const result = await center.deliver(task);
+  if (repository && !await repository.markProcessing(task.id, attempt)) {
+    const record = await repository.findById(task.id);
+    if (!record) throw new Error("notification task is missing from durable storage");
+    return { channel: task.channel, status: record.status === "sent" ? "sent" : "skipped",
+      sentAt: record.completedAt ?? record.updatedAt, reason: "already completed" };
+  }
+  const result = task.deliveryReceipt ?? await center.deliver(task);
+  if (!task.deliveryReceipt && result.status !== "failed" && saveReceipt) {
+    try { await saveReceipt(result); }
+    catch (error) {
+      // If Redis cannot retain the receipt, preserve it in PostgreSQL before allowing a retry.
+      await repository?.recordDelivery(task.id, result, attempt, false);
+      throw error;
+    }
+  }
   await repository?.recordDelivery(task.id, result, attempt, result.status === "failed" && attempt >= maxAttempts);
   if (result.status === "failed") throw new Error(result.error ?? "notification delivery failed");
   return result;
@@ -26,7 +40,8 @@ export function createNotificationWorker(
   const worker = new Worker<NotificationTask, DeliveryResult>(
     config.name,
     (job) => processNotificationTask(center, job.data, repository, job.attemptsMade + 1,
-      typeof job.opts.attempts === "number" ? job.opts.attempts : config.attempts),
+      typeof job.opts.attempts === "number" ? job.opts.attempts : config.attempts,
+      result => job.updateData({ ...job.data, deliveryReceipt: result })),
     {
       connection: { url: config.redisUrl, maxRetriesPerRequest: null },
       prefix: "relayhub",

@@ -4,6 +4,7 @@ import { loadAiConfig, type AiConfig } from "./ai/config.js";
 import { loadPipelineEvidenceConfig, type PipelineEvidenceConfig } from "./pipeline/config.js";
 
 import { loadPublicationReviewConfig, type PublicationReviewConfig } from "./publication-review/config.js";
+import { loadAccessConfig, type AccessConfig } from "./security/config.js";
 
 export type NotificationQueueDriver = "inline" | "redis";
 
@@ -14,6 +15,7 @@ export interface NotificationQueueConfig {
   attempts: number;
   backoffMs: number;
   workerConcurrency: number;
+  recoveryIntervalMs?: number;
 }
 
 export type StorageDriver = "memory" | "postgres";
@@ -24,6 +26,7 @@ export interface StorageConfig {
 }
 
 export interface Config {
+  releaseId?: string;
   host: string;
   port: number;
   dingTalkAccessToken: string;
@@ -39,6 +42,7 @@ export interface Config {
   timeoutMs: number;
   notificationQueue: NotificationQueueConfig;
   storage: StorageConfig;
+  access?: AccessConfig;
 }
 
 function storageConfig(): StorageConfig {
@@ -94,6 +98,7 @@ function notificationQueueConfig(): NotificationQueueConfig {
     attempts: positiveInteger("NOTIFICATION_QUEUE_ATTEMPTS", "5"),
     backoffMs: positiveInteger("NOTIFICATION_QUEUE_BACKOFF_MS", "1000"),
     workerConcurrency: positiveInteger("NOTIFICATION_WORKER_CONCURRENCY", "5"),
+    recoveryIntervalMs: positiveInteger("NOTIFICATION_RECOVERY_INTERVAL_MS", "30000"),
   };
 }
 
@@ -135,6 +140,7 @@ export function loadConfig(): Config {
   }
   return {
     host: process.env.APP_HOST ?? "0.0.0.0",
+    releaseId: process.env.RELAYHUB_RELEASE_ID?.trim() || "development",
     port,
     dingTalkAccessToken: required("ASTRA_QA_ACCESS_TOKEN"),
     dingTalkSecret: required("ASTRA_QA_SECRET"),
@@ -149,5 +155,6 @@ export function loadConfig(): Config {
     timeoutMs,
     notificationQueue,
     storage,
+    access: loadAccessConfig(),
   };
 }

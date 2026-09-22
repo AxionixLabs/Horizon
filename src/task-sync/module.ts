@@ -54,7 +54,7 @@ export function createWebTaskSyncModule(config: Config,
             catch (error) { return { status: service ? 502 : 503, body: { error: error instanceof McpQueryError
               ? error.message : service ? "Web task preview failed" : "DINGTALK_AI_TABLE_MCP_URL is not configured" } }; }
           } }),
-        http.register({ id: "sync.web-tasks.preview-ai", method: "POST", match: exactPath("/api/v1/sync/web-tasks/preview-ai"),
+        http.register({ id: "sync.web-tasks.preview-ai", method: "POST", access: "admin", match: exactPath("/api/v1/sync/web-tasks/preview-ai"),
           async handle() {
             try { return { status: 200, body: await preview(true) }; }
             catch { return { status: service ? 502 : 503, body: { error: "Web task preview unavailable" } }; }

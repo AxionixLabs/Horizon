@@ -259,6 +259,7 @@ describe("webhook relay", () => {
         paused: false,
         workers: 0,
         counts: { waiting: 0, active: 0, delayed: 0, completed: 0, failed: 0 },
+        recovery: { running: false, checking: false, checked: 0 },
       });
     } finally {
       server.close();
@@ -269,7 +270,7 @@ describe("webhook relay", () => {
   it("lists failed notification tasks with delivery detail and supports cancellation", async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async () => { throw new Error("DingTalk unavailable"); };
-    const { server, url } = await listen();
+    const { server, url } = await listen({ ...config, access: { adminToken: "test-admin-token".repeat(3), trustedWebhookIps: ["127.0.0.1"] } });
     try {
       const delivery = await request(`${url}/webhook`, {
         method: "POST",
@@ -288,7 +289,7 @@ describe("webhook relay", () => {
       assert.equal(detail.status, 200);
       assert.equal(detail.json<{ deliveries: unknown[] }>().deliveries.length, 1);
 
-      const cancelled = await request(`${url}/api/v1/notifications/tasks/${tasks[0]!.task.id}/cancel`, { method: "POST" });
+      const cancelled = await request(`${url}/api/v1/notifications/tasks/${tasks[0]!.task.id}/cancel`, { method: "POST", headers: { authorization: `Bearer ${"test-admin-token".repeat(3)}` } });
       assert.equal(cancelled.status, 200);
       assert.equal(cancelled.json<{ status: string }>().status, "cancelled");
     } finally {
@@ -298,7 +299,7 @@ describe("webhook relay", () => {
     }
   });
 
-  it("relays a GitLab push without authentication", async () => {
+  it("accepts a legacy GitLab push from the explicitly trusted loopback source", async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async () => new Response(JSON.stringify({ errcode: 0 }), { status: 200 });
     const { server, url } = await listen();

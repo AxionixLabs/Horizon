@@ -1,14 +1,23 @@
 import type { DomainEvent } from "../events/types.js";
-import type { NotificationQueueResult, NotificationQueueStatus, NotificationTask } from "./types.js";
+import type { DeliveryResult, NotificationQueueResult, NotificationQueueStatus, NotificationTask, NotificationTaskRecord } from "./types.js";
 import { NotificationCenter, NotificationDeliveryError } from "./notification-center.js";
 import { InMemoryNotificationTaskRepository, type NotificationTaskRepository } from "./repository.js";
 import { NotificationRuleEngine } from "./rule-engine.js";
+import { FINAL_TASK_STATES } from "./state.js";
+
+export interface NotificationJobState {
+  state: string;
+  result?: DeliveryResult;
+  attemptsMade: number;
+  error?: string;
+}
 
 export interface NotificationQueue {
   enqueue(tasks: NotificationTask[]): Promise<NotificationQueueResult[]>;
   status(): Promise<NotificationQueueStatus>;
   retry(jobId: string): Promise<void>;
   cancel(jobId: string): Promise<void>;
+  inspect?(jobId: string): Promise<NotificationJobState | undefined>;
   close(): Promise<void>;
 }
 
@@ -77,15 +86,19 @@ export class NotificationService {
   ) {}
 
   async handle(event: DomainEvent): Promise<NotificationQueueResult[]> {
-    const tasks = this.ruleEngine.evaluate(event);
-    await this.repository.saveTasks(tasks);
+    const tasks = await this.repository.saveTasks(this.ruleEngine.evaluate(event));
     const completed: NotificationQueueResult[] = [];
     const pending: NotificationTask[] = [];
     for (const task of tasks) {
       const record = await this.repository.findById(task.id);
-      if (record?.status === "sent" || record?.status === "cancelled") {
-        completed.push({ taskId: task.id, channel: task.channel, status: record.status === "sent" ? "sent" : "skipped",
+      if (record?.status === "failed" && this.queue instanceof InlineNotificationQueue) {
+        if (await this.repository.prepareRetry(task.id)) pending.push(record.task);
+      } else if (record && (FINAL_TASK_STATES.includes(record.status) || record.status === "failed")) {
+        completed.push({ taskId: task.id, channel: task.channel,
+          status: record.status === "sent" ? "sent" : record.status === "failed" ? "failed" : "skipped",
           recordedAt: record.completedAt ?? record.updatedAt, jobId: record.jobId, reason: "already completed" });
+      } else if (record && ["queued", "processing", "retrying"].includes(record.status)) {
+        completed.push({ taskId: task.id, channel: task.channel, status: "queued", recordedAt: record.updatedAt, jobId: record.jobId });
       } else pending.push(task);
     }
     try {
@@ -123,7 +136,7 @@ export class NotificationService {
   }
 
   failures(channel?: string, limit = 20) {
-    return this.repository.query({ status: "failed", channel, limit });
+    return this.repository.query({ statuses: ["failed", "enqueue_failed"], channel, limit });
   }
 
   metrics() {
@@ -136,12 +149,17 @@ export class NotificationService {
     if (record.status !== "failed" && record.status !== "enqueue_failed") {
       throw new NotificationTaskStateError(`notification task '${id}' is '${record.status}' and cannot be retried`);
     }
-    if (record.jobId) {
-      await this.queue.retry(record.jobId);
-      await this.repository.markQueuedForRetry(id);
-    } else {
-      const results = await this.queue.enqueue([record.task]);
-      await this.repository.recordQueueResults(results);
+    if (!await this.repository.prepareRetry(id)) throw new NotificationTaskStateError("task changed before retry");
+    try {
+      const job = this.queue.inspect ? await this.queue.inspect(record.jobId ?? id) : undefined;
+      if ((job?.state === "failed" && !job.result) || (!this.queue.inspect && record.jobId)) {
+        await this.queue.retry(record.jobId ?? id);
+        await this.repository.recordQueueResults([{ taskId: id, channel: record.task.channel,
+          status: "queued", recordedAt: new Date().toISOString(), jobId: record.jobId ?? id }]);
+      } else await this.recoverRecord(record, job);
+    } catch (error) {
+      await this.repository.markEnqueueFailed([id], "notification retry failed");
+      throw error;
     }
     return this.repository.findById(id);
   }
@@ -152,7 +170,7 @@ export class NotificationService {
     if (!["queued", "retrying", "failed", "enqueue_failed"].includes(record.status)) {
       throw new NotificationTaskStateError(`notification task '${id}' is '${record.status}' and cannot be cancelled`);
     }
-    if (record.jobId) await this.queue.cancel(record.jobId);
+    if (record.jobId && (!this.queue.inspect || await this.queue.inspect(record.jobId))) await this.queue.cancel(record.jobId);
     await this.repository.markCancelled(id);
     return this.repository.findById(id);
   }
@@ -162,6 +180,43 @@ export class NotificationService {
     const results = [];
     for (const failure of failures) results.push(await this.retry(failure.task.id));
     return results;
+  }
+
+  /** Reconcile the durable task with Redis; completed jobs restore their receipt without sending again. */
+  private async recoverRecord(record: NotificationTaskRecord, job?: NotificationJobState): Promise<void> {
+    if (job?.result && job.result.status !== "failed") {
+      await this.repository.recordDelivery(record.task.id, job.result, Math.max(1, job.attemptsMade), true);
+    } else if (job?.state === "completed") {
+      if (!job.result) throw new NotificationTaskStateError("completed queue job has no delivery receipt");
+      await this.repository.recordDelivery(record.task.id, job.result, Math.max(1, job.attemptsMade), true);
+    } else if (job?.state === "failed") {
+      await this.repository.recordDelivery(record.task.id, { channel: record.task.channel, status: "failed",
+        sentAt: new Date().toISOString(), error: job.error ?? "notification queue job failed" }, Math.max(1, job.attemptsMade), true);
+    } else if (job) {
+      await this.repository.recordQueueResults([{ taskId: record.task.id, channel: record.task.channel,
+        status: "queued", recordedAt: new Date().toISOString(), jobId: record.jobId ?? record.task.id }]);
+    } else {
+      // The worker also checks the database, so a stale replay cannot resend a terminal task.
+      const current = await this.repository.findById(record.task.id);
+      if (!current || FINAL_TASK_STATES.includes(current.status)) return;
+      await this.repository.recordQueueResults(await this.queue.enqueue([current.task]));
+    }
+  }
+
+  async recover(updatedBefore: string): Promise<{ checked: number; errors: number }> {
+    const records = await this.repository.query({ statuses: ["pending", "enqueue_failed", "queued", "retrying", "processing"],
+      updatedBefore, oldestFirst: true, limit: 100 });
+    let errors = 0;
+    for (const record of records) {
+      try {
+        const job = await this.queue.inspect?.(record.jobId ?? record.task.id);
+        await this.recoverRecord(record, job);
+      } catch {
+        errors++;
+        await this.repository.markEnqueueFailed([record.task.id], "notification recovery failed");
+      }
+    }
+    return { checked: records.length, errors };
   }
 
   close(): Promise<void> {

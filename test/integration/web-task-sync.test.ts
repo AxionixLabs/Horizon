@@ -5,7 +5,7 @@ import { createRelayApplication } from "../../src/application.js";
 import type { Config } from "../../src/config.js";
 import { createEventHistoryModule } from "../../src/events/module.js";
 import { InMemoryEventRepository } from "../../src/events/repository.js";
-import { createNotificationModule } from "../../src/notifications/module.js";
+import { createApplicationNotificationModule as createNotificationModule } from "../../src/notification-assembly.js";
 import { createWebTaskSyncModule } from "../../src/task-sync/module.js";
 import { McpQueryError } from "../../src/task-sync/mcp.js";
 import { InMemoryWebTaskSyncRepository } from "../../src/task-sync/repository.js";
