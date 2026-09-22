@@ -29,6 +29,7 @@ export interface Config {
   dingTalkAccessToken: string;
   dingTalkSecret: string;
   dingTalkApp?: { accessToken: string; secret: string };
+  dingTalkWeb?: { accessToken: string; secret: string };
   qaReport?: QaReportConfig;
   webTaskSync?: WebTaskSyncConfig;
   publicationReview?: PublicationReviewConfig;
@@ -103,6 +104,9 @@ export function loadConfig(): Config {
   const appToken = process.env.ASTRA_QA_APP_ACCESS_TOKEN?.trim();
   const appSecret = process.env.ASTRA_QA_APP_SECRET?.trim();
   if (Boolean(appToken) !== Boolean(appSecret)) throw new Error("ASTRA_QA_APP_ACCESS_TOKEN and ASTRA_QA_APP_SECRET must be configured together");
+  const webToken = process.env.ASTRA_QA_WEB_ACCESS_TOKEN?.trim();
+  const webSecret = process.env.ASTRA_QA_WEB_SECRET?.trim();
+  if (Boolean(webToken) !== Boolean(webSecret)) throw new Error("ASTRA_QA_WEB_ACCESS_TOKEN and ASTRA_QA_WEB_SECRET must be configured together");
   const qaReport = loadQaReportConfig();
   const notificationQueue = notificationQueueConfig();
   const storage = storageConfig();
@@ -115,6 +119,9 @@ export function loadConfig(): Config {
   if (webTaskSync?.enabled && (storage.driver !== "postgres" || notificationQueue.driver !== "redis")) {
     throw new Error("Enabled Web task sync requires STORAGE_DRIVER=postgres and NOTIFICATION_QUEUE_DRIVER=redis");
   }
+  if (webTaskSync?.enabled && (!webToken || !webSecret)) {
+    throw new Error("Enabled Web task sync requires ASTRA_QA_WEB credentials");
+  }
   if (qaReport?.enabled && (!appToken || !appSecret || notificationQueue.driver !== "redis")) {
     throw new Error("Enabled QA reports require ASTRA_QA_APP credentials and NOTIFICATION_QUEUE_DRIVER=redis");
   }
@@ -124,6 +131,7 @@ export function loadConfig(): Config {
     dingTalkAccessToken: required("ASTRA_QA_ACCESS_TOKEN"),
     dingTalkSecret: required("ASTRA_QA_SECRET"),
     ...(appToken && appSecret ? { dingTalkApp: { accessToken: appToken, secret: appSecret } } : {}),
+    ...(webToken && webSecret ? { dingTalkWeb: { accessToken: webToken, secret: webSecret } } : {}),
     ...(qaReport ? { qaReport } : {}),
     ...(webTaskSync ? { webTaskSync } : {}),
     ...(publicationReview ? { publicationReview } : {}),

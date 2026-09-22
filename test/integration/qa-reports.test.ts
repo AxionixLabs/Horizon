@@ -11,6 +11,7 @@ const current = new Date("2026-09-18T09:30:00Z");
 const config: Config = {
   host: "127.0.0.1", port: 8000, dingTalkAccessToken: "main-token", dingTalkSecret: "main-secret", timeoutMs: 1000,
   dingTalkApp: { accessToken: "app-token", secret: "app-secret" },
+  dingTalkWeb: { accessToken: "web-token", secret: "web-secret" },
   notificationQueue: { driver: "inline", name: "test", redisUrl: "redis://localhost:6379", attempts: 3, backoffMs: 1, workerConcurrency: 1 },
   storage: { driver: "memory", databaseUrl: "postgres://localhost/test" },
   qaReport: { enabled: false, baseUrl: "http://zentao.test/", token: "zentao-token", products: ["Studio", "NCC", "Neewer Home", "NEEWER Teleprompter"] },
@@ -56,7 +57,7 @@ describe("QA report integration", () => {
       const status = await app.capabilities.invoke("reports.qa.status", {});
       assert.doesNotMatch(JSON.stringify(status), /zentao-token|app-token|secret/);
       assert.deepEqual(await app.capabilities.invoke("notifications.channels.list", {}), [
-        { name: "dingtalk" }, { name: "dingtalk-astra-qa-app" },
+        { name: "dingtalk" }, { name: "dingtalk-astra-qa-app" }, { name: "dingtalk-astra-qa-web" },
       ]);
       await app.events.publish({ id: "push", source: "gitlab", type: "push", occurredAt: current.toISOString(), dedupKey: "push",
         payload: { ref: "refs/heads/main", repository: { name: "relayhub" }, commits: [] } });

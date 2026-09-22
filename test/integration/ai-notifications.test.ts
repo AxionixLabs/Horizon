@@ -22,6 +22,7 @@ import { syncConfig, task } from "../helpers/web-task-fixture.js";
 
 const config: Config = { host: "127.0.0.1", port: 0, dingTalkAccessToken: "main-token", dingTalkSecret: "main-secret", timeoutMs: 500,
   dingTalkApp: { accessToken: "app-token", secret: "app-secret" }, ai: summaryConfig,
+  dingTalkWeb: { accessToken: "web-token", secret: "web-secret" },
   notificationQueue: { driver: "inline", name: "test", redisUrl: "redis://localhost:6379", attempts: 3, backoffMs: 1, workerConcurrency: 1 },
   storage: { driver: "memory", databaseUrl: "postgres://localhost/test" }, webTaskSync: syncConfig,
   qaReport: { enabled: true, baseUrl: "http://zentao.test/", token: "private-zentao-token", products: ["23"] } };
@@ -109,7 +110,7 @@ describe("AI-enriched notifications", () => {
       const url = new URL(String(input));
       if (url.hostname === "ai.example") { aiCalls++; return generated(init); }
       assert.equal(url.hostname, "oapi.dingtalk.com");
-      assert.equal(url.searchParams.get("access_token"), "main-token");
+      assert.equal(url.searchParams.get("access_token"), "web-token");
       messages.push(JSON.parse(String(init?.body)));
       return deliveryFails ? new Response("unavailable", { status: 503 }) : Response.json({ errcode: 0 });
     });

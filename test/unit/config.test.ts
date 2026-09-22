@@ -9,6 +9,8 @@ const ENVIRONMENT_KEYS = [
   "ASTRA_QA_SECRET",
   "ASTRA_QA_APP_ACCESS_TOKEN",
   "ASTRA_QA_APP_SECRET",
+  "ASTRA_QA_WEB_ACCESS_TOKEN",
+  "ASTRA_QA_WEB_SECRET",
   "QA_REPORT_ENABLED",
   "ZENTAO_TOKEN",
   "ZENTAO_ACCOUNT",
@@ -76,11 +78,17 @@ describe("configuration", () => {
       assert.equal(loadConfig().webTaskSync?.intervalMs, 300_000);
     });
     withEnvironment({ ...credentials, ...source, WEB_TASK_SYNC_ENABLED: "true", STORAGE_DRIVER: "postgres",
-      NOTIFICATION_QUEUE_DRIVER: "redis" }, () => assert.equal(loadConfig().webTaskSync?.enabled, true));
+      NOTIFICATION_QUEUE_DRIVER: "redis", ASTRA_QA_WEB_ACCESS_TOKEN: " web-token ", ASTRA_QA_WEB_SECRET: " web-secret " }, () => {
+      assert.equal(loadConfig().webTaskSync?.enabled, true);
+      assert.deepEqual(loadConfig().dingTalkWeb, { accessToken: "web-token", secret: "web-secret" });
+    });
     for (const [values, expected] of [
       [{ WEB_TASK_SYNC_ENABLED: "yes" }, /true or false/],
       [{ WEB_TASK_SYNC_ENABLED: "true" }, /DINGTALK_AI_TABLE_MCP_URL/],
       [{ ...source, WEB_TASK_SYNC_ENABLED: "true" }, /STORAGE_DRIVER=postgres/],
+      [{ ...source, WEB_TASK_SYNC_ENABLED: "true", STORAGE_DRIVER: "postgres", NOTIFICATION_QUEUE_DRIVER: "redis" }, /requires ASTRA_QA_WEB/],
+      [{ ASTRA_QA_WEB_ACCESS_TOKEN: "web-token" }, /configured together/],
+      [{ ASTRA_QA_WEB_SECRET: "web-secret" }, /configured together/],
       [{ DINGTALK_AI_TABLE_MCP_URL: "invalid" }, /valid HTTPS/],
       [{ DINGTALK_AI_TABLE_MCP_URL: "https://mcp-gw.dingtalk.com/server/test" }, /with a key/],
       [{ DINGTALK_AI_TABLE_MCP_URL: "https://user:pass@mcp-gw.dingtalk.com/server/test?key=private" }, /with a key/],

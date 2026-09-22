@@ -19,7 +19,7 @@ export function createWebTaskSyncModule(config: Config,
   let summaries: AiSummaryGenerator;
   const previews = new Set<Promise<unknown>>();
   const status = async () => ({ configured: Boolean(settings), enabled: settings?.enabled ?? false,
-    channel: "dingtalk", robot: "AstraQA", atAll: false, intervalMs: settings?.intervalMs ?? 300_000,
+    channel: "dingtalk-astra-qa-web", robot: "AstraQAWeb", atAll: false, intervalMs: settings?.intervalMs ?? 300_000,
     ...(service ? await service.status() : {}), ...(poller?.status() ?? { running: false }), aiSummaryEnabled: summaries.enabled("webTasks") });
   const preview = async (includeAi = false) => {
     if (!service) throw new Error("DINGTALK_AI_TABLE_MCP_URL is not configured");

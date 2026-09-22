@@ -79,7 +79,7 @@ flowchart LR
 | `release`            | NEEWER 正式发布成功          | `dingtalk`（AstraQA）                  | 否      | 24 小时          |
 | `publication_review` | 文档修改/移除待审核（`api`） | `dingtalk`（AstraQA），定向 @ 配置用户 | 否      | 30 天            |
 | `qa_digest`          | 禅道 QA 日报                 | `dingtalk-astra-qa-app`（AstraQA App） | 是      | 24 小时          |
-| `web_tasks`          | Web任务新增/变更             | `dingtalk`（AstraQA）                  | 否      | 30 天            |
+| `web_tasks`          | Web任务新增/变更             | `dingtalk-astra-qa-web`（AstraQAWeb） | 否      | 30 天            |
 
 `test_run` 进入测试管理和事件审计，默认没有通知规则；`pull_request` 目前只在事件类型中预留。渠道和规则实现在 [src/notifications/defaults.ts](src/notifications/defaults.ts)。
 
@@ -285,6 +285,7 @@ Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook
 | 流水线证据         | `PIPELINE_EVIDENCE_TOKEN`、`PIPELINE_EVIDENCE_PROJECTS`、`PIPELINE_EVIDENCE_WAIT_MS`                               |
 | AstraQA 主机器人   | `ASTRA_QA_ACCESS_TOKEN`、`ASTRA_QA_SECRET`                                                                         |
 | AstraQA App 机器人 | `ASTRA_QA_APP_ACCESS_TOKEN`、`ASTRA_QA_APP_SECRET`，成对配置                                                       |
+| AstraQAWeb 机器人 | `ASTRA_QA_WEB_ACCESS_TOKEN`、`ASTRA_QA_WEB_SECRET`，成对配置                                                       |
 | 文档审核提醒       | `PUBLICATION_REVIEW_AT_USER_ID`，单个企业 userId；留空关闭接入，修改后重建 API 与 Worker                           |
 | 持久化             | `STORAGE_DRIVER=postgres`、`DATABASE_URL`；Compose 使用 `POSTGRES_PASSWORD`                                        |
 | 通知队列           | `NOTIFICATION_QUEUE_DRIVER=redis`、`REDIS_URL`、`NOTIFICATION_QUEUE_NAME`、尝试次数/退避/并发变量                  |
@@ -292,7 +293,7 @@ Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook
 | QA 日报            | `QA_REPORT_ENABLED`、`ZENTAO_BASE_URL`、`ZENTAO_PRODUCTS`、`ZENTAO_ACCOUNT`/`ZENTAO_PASSWORD` 或 `ZENTAO_TOKEN`    |
 | 日历               | `QA_REPORT_CALENDAR_FILE`、`QA_REPORT_CALENDAR_CACHE_DIR`                                                          |
 
-MCP URL 包含 `key` 凭据，只存入 `.env`，不要记录完整地址。Web任务启用要求 PostgreSQL 与 Redis；QA 日报启用要求 Redis 与 App 机器人凭据。关闭调度开关后，配置完整时仍可预览。
+MCP URL 包含 `key` 凭据，只存入 `.env`，不要记录完整地址。Web任务启用要求 PostgreSQL、Redis 与 Web 机器人凭据；缺少凭据不回退到主机器人。API 与 Worker 均通过 `.env` 注册独立的 `dingtalk-astra-qa-web` 渠道。QA 日报启用要求 Redis 与 App 机器人凭据。关闭调度开关后，数据源配置完整时仍可预览。
 
 AI 默认地址为 `https://dashscope.aliyuncs.com/compatible-mode/v1`，模型为 `qwen3.8-max`。`AI_BASE_URL` 只填写 HTTPS API 根路径，不带 `/responses` 或 `/chat/completions`，不允许 URL 凭据、查询参数或 fragment。`.env.example` 对此模型设置 `AI_REASONING_EFFORT=none`，留空时不发送推理强度参数；切换模型/供应商前需确认其参数支持。AI 密钥只放 `.env` 或部署环境，部署时继续使用 `--use-server-env` 保留服务器配置。
 

@@ -21,6 +21,8 @@ export function createDefaultNotificationCenter(config: Config): NotificationCen
     new DingTalkChannel(config.dingTalkAccessToken, config.dingTalkSecret, config.timeoutMs),
     ...(config.dingTalkApp ? [new DingTalkChannel(config.dingTalkApp.accessToken, config.dingTalkApp.secret,
       config.timeoutMs, "dingtalk-astra-qa-app")] : []),
+    ...(config.dingTalkWeb ? [new DingTalkChannel(config.dingTalkWeb.accessToken, config.dingTalkWeb.secret,
+      config.timeoutMs, "dingtalk-astra-qa-web")] : []),
   ]);
 }
 
@@ -56,8 +58,9 @@ export function createDefaultNotificationService(
     render: (event) => formatQaDigest(event.payload as QaDigest),
   };
   const webTasksRule: NotificationRule = {
+    // Keep the existing rule identity when changing the destination robot.
     id: "web-tasks-to-astra-qa", name: "Web任务新增及变更通知", eventTypes: ["web_tasks"], sources: ["dingtalk_table"],
-    channels: ["dingtalk"], dedupWindowMs: 30 * 24 * 60 * 60 * 1000,
+    channels: ["dingtalk-astra-qa-web"], dedupWindowMs: 30 * 24 * 60 * 60 * 1000,
     render: event => formatWebTasks(event.payload as WebTaskBatch),
   };
   // 保留提醒规则 ID，升级为单条消息后仍复用已发送批次的去重记录。

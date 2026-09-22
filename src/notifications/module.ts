@@ -61,7 +61,8 @@ export function createNotificationModule(
         description: "List notification channels configured in this RelayHub instance.",
         access: "read",
         inputSchema: { type: "object", additionalProperties: false },
-        execute: () => [{ name: "dingtalk" }, ...(config.dingTalkApp ? [{ name: "dingtalk-astra-qa-app" }] : [])],
+        execute: () => [{ name: "dingtalk" }, ...(config.dingTalkApp ? [{ name: "dingtalk-astra-qa-app" }] : []),
+          ...(config.dingTalkWeb ? [{ name: "dingtalk-astra-qa-web" }] : [])],
       });
       const unregisterQueueStatus = capabilities.register({
         name: "notifications.queue.status",

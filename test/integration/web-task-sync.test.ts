@@ -15,17 +15,18 @@ import { syncConfig, task } from "../helpers/web-task-fixture.js";
 const config: Config = {
   host: "127.0.0.1", port: 0, dingTalkAccessToken: "main-token", dingTalkSecret: "main-secret", timeoutMs: 1000,
   dingTalkApp: { accessToken: "app-token", secret: "app-secret" },
+  dingTalkWeb: { accessToken: "web-token", secret: "web-secret" },
   notificationQueue: { driver: "inline", name: "test", redisUrl: "redis://localhost:6379", attempts: 3, backoffMs: 1, workerConcurrency: 1 },
   storage: { driver: "memory", databaseUrl: "postgres://localhost/test" }, webTaskSync: syncConfig,
 };
 const request = { method: "GET", url: new URL("http://localhost/"), headers: {}, body: {} };
 
 describe("Web task sync lifecycle and notification routing", () => {
-  it("previews without side effects, baselines, sends changes to AstraQA without @all and persists audit events", async (t) => {
+  it("previews without side effects, baselines, sends changes to AstraQAWeb without @all and persists audit events", async (t) => {
     t.mock.timers.enable({ apis: ["Date", "setInterval"], now: new Date("2026-09-20T08:00:00Z") });
     const sent: any[] = [];
     t.mock.method(globalThis, "fetch", async (input: any, init: any) => {
-      assert.equal(new URL(String(input)).searchParams.get("access_token"), "main-token");
+      assert.equal(new URL(String(input)).searchParams.get("access_token"), "web-token");
       sent.push(JSON.parse(init.body));
       return Response.json({ errcode: 0 });
     });
@@ -67,11 +68,26 @@ describe("Web task sync lifecycle and notification routing", () => {
       assert.equal(status.pendingBatches, 0);
       assert.equal(status.intervalMs, 300_000);
       assert.equal(status.atAll, false);
-      assert.doesNotMatch(JSON.stringify(status), /private-key|main-token|mcpUrl/);
+      assert.equal(status.channel, "dingtalk-astra-qa-web");
+      assert.equal(status.robot, "AstraQAWeb");
+      assert.doesNotMatch(JSON.stringify(status), /private-key|main-token|web-token|web-secret|mcpUrl/);
       const history = await app.capabilities.invoke("audit.events.query", { type: "web_tasks", source: "dingtalk_table" }) as any[];
       assert.equal(history.length, 2);
     } finally { await app.dispose(); }
     assert.equal(app.http.resolve("GET", "/api/v1/sync/web-tasks/status"), undefined);
+  });
+
+  it("does not send Web notifications to another robot when the Web channel is missing", async t => {
+    let sent = 0;
+    t.mock.method(globalThis, "fetch", async () => { sent++; return Response.json({ errcode: 0 }); });
+    const app = createRelayApplication([createNotificationModule({ ...config, dingTalkWeb: undefined })]);
+    try {
+      await assert.rejects(app.events.publish({ id: "web-missing-channel", type: "web_tasks", source: "dingtalk_table",
+        dedupKey: "web-missing-channel", occurredAt: new Date().toISOString(), payload: {
+          tasks: [task("new")], tableUrl: "https://table.test/", detectedAt: new Date().toISOString(),
+        } }), /deliveries failed/);
+      assert.equal(sent, 0);
+    } finally { await app.dispose(); }
   });
 
   it("reports unconfigured status and safe preview errors", async () => {
