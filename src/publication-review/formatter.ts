@@ -1,25 +1,66 @@
-import { normalizeCommitMarkdown } from "../git-push-formatter.js";
 import type { RenderedMessage } from "../notifications/types.js";
 import type { PublicationReviewPayload } from "./event.js";
 
+/** Bound the actual Markdown payload, keeping escapes and Unicode characters intact. */
+function inline(value: string, maximum: number): string {
+  const plain = value.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(?:https?:\/\/|dingtalk:\/\/)\S+/gi, "")
+    .replace(/<[^>]*>/g, "").replace(/@/g, "＠").replace(/\s+/g, " ").trim();
+  const characters = Array.from(plain, character => character.replace(/([\\`*_{}\[\]()#+.!|>~-])/g, "\\$1"));
+  if (Array.from(characters.join("")).length <= maximum) return characters.join("");
+  let output = "";
+  for (const character of characters) {
+    if (Array.from(output + character).length > maximum - 1) break;
+    output += character;
+  }
+  return output.trimEnd() + "…";
+}
+
+/** Select excerpts from existing evidence; never invent reasons or call AI again when rendering. */
+function pendingSummary(data: PublicationReviewPayload): { overview: string; concerns: string[] } {
+  const summary = data.aiSummary?.trim();
+  const overview = summary?.split(/[。！？\n]+/).find(line => line.trim())
+    ?.replace(/^(?:变更(?:摘要|概况)?|摘要)[：:]\s*/, "").trim()
+    || data.examples.slice(0, 2).join("、") || "请查看管理页中的变更清单。";
+  const concerns = data.counts.removed ? ["包含移除操作，须由人工确认。"] : [];
+  const section = summary?.match(/(?:需人工介入的原因|人工确认原因|待确认(?:事项)?|关注(?:事项)?|风险提示)[：:]\s*([\s\S]+)/)?.[1];
+  if (section) {
+    const items = section.replace(/(?:^|[。；;\n])\s*(?:第[一二三四五六七八九十]+|\d+[.、])[,，、：:]?\s*/g, "\n")
+      .split(/[。；;\n]+/).map(item => item.trim()).filter(Boolean);
+    for (const item of items) {
+      if (/^(?:综上|因此|总之)/.test(item)) break;
+      if (!concerns.includes(item) && item !== overview) concerns.push(item);
+    }
+  }
+  return { overview, concerns: concerns.length ? concerns.slice(0, 2) : ["请核对完整变更与审核详情。"] };
+}
+
 export function formatPublicationReview(data: PublicationReviewPayload, atUserId: string): RenderedMessage {
-  const counts = `修改 ${data.counts.modified} 项 · 移除 ${data.counts.removed} 项 · 新增 ${data.counts.added} 项`;
-  const examples = data.aiSummary ? `**AI 变更摘要**\n${normalizeCommitMarkdown(data.aiSummary)}`
-    : data.examples.length ? `本次涉及：${data.examples.map(normalizeCommitMarkdown).join("、")}等内容。` : "请进入管理页核对具体变更。";
   const pending = data.status === "pending";
-  const status = pending ? "🟠 **等待管理员确认**" : data.status === "approved"
-    ? (data.reviewMode === "ai" ? "✅ **AI 审核通过**" : "✅ **管理员已同意**") : "⛔ **管理员已拒绝**";
-  const detail = pending ? "确认前保留线上版本；同批次新增内容一起等待。确认后自动构建发布。"
-    : data.status === "approved" ? "审核已通过，将自动构建发布；成功上线后另行通知。"
-    : `**拒绝原因：** ${normalizeCommitMarkdown(data.reason!)}\n\n本批次不发布，网站保留当前版本。修改原稿后重新审核。`;
-  const url = pending ? data.url : new URL("/admin/", data.url).href;
-  const reviewer = data.reviewMode === "ai" ? "AstraQA" : data.actor!;
-  return {
-    title: pending ? "NEEWER · 文档发布审核" : "NEEWER · 文档审核结果",
-    markdown: ["**NEEWER · 文档发布审核**", "", status, "",
-      pending ? `@${atUserId}` : `审核人：${normalizeCommitMarkdown(reviewer)}`, "", `**${counts}**`, "",
-      examples, "", detail, "", "请在公司内网打开管理页。"].join("\n"),
-    actions: [{ title: pending ? "查看并确认" : "查看发布管理", url }],
+  const title = `NEEWER · ${pending ? "文档待审" : data.status === "approved"
+    ? (data.reviewMode === "ai" ? "AI审核通过" : "审核通过") : "审核未通过"}`;
+  const counts = ([["added", "新增"], ["modified", "修改"], ["removed", "移除"]] as const)
+    .filter(([key]) => data.counts[key] > 0).map(([key, label]) => `${label} ${data.counts[key]} 项`).join(" · ");
+  const reviewer = data.reviewMode === "ai" ? "AstraQA" : inline(data.actor ?? "", 24);
+  const lines = [`### ${title}`, "", pending ? `@${atUserId}` : `审核人：${reviewer}`, "", counts];
+  if (pending) {
+    const { overview, concerns } = pendingSummary(data);
+    const ending = "确认后自动构建发布。";
+    const fixed = [...lines, "", "**变更**：", "", "**待确认**", ...concerns.map(() => "- "), "", ending].join("\n");
+    const available = 300 - Array.from(fixed).length;
+    const concernLimit = Math.min(40, Math.floor(available / (concerns.length + 2)));
+    const overviewLimit = Math.min(80, available - concernLimit * concerns.length);
+    lines.push("", `**变更**：${inline(overview, overviewLimit)}`, "", "**待确认**",
+      ...concerns.map(item => `- ${inline(item, concernLimit)}`), "", ending);
+  } else if (data.status === "approved") {
+    lines.push("", "将自动构建发布，上线后另行通知。");
+  } else {
+    const ending = "本批次不发布，请修改后重审。";
+    const fixed = [...lines, "", "**原因**：", "", ending].join("\n");
+    lines.push("", `**原因**：${inline(data.reason ?? "请查看管理页。", Math.min(80, 180 - Array.from(fixed).length))}`, "", ending);
+  }
+  return { title, markdown: lines.join("\n"),
+    actions: [{ title: pending ? "查看并确认" : "查看发布管理", url: pending ? data.url : new URL("/admin/", data.url).href }],
     ...(pending ? { atUserIds: [atUserId] } : {}),
   };
 }

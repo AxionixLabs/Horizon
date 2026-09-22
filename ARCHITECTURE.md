@@ -176,7 +176,9 @@ const result = await application.capabilities.invoke("ai.text.generate", {
 
 自动审核通过时，审核人统一显示为 **AstraQA**；人工审核显示实际管理员。
 
-文档服务通过 `POST /api/v1/publication-reviews` 上报待审核批次和审核结果。输入包含仓库、32 位审核 ID、固定快照 ID、发生时间、修改/移除/新增数量、最多五项摘要和携带同一审核 ID 的 `/admin/?review=...` 链接。`status` 支持 `pending`、`approved`、`rejected`，结果必须包含 `actor`，拒绝必须包含 `reason`；至少包含一项变更，支持纯新增审批。可选 `aiSummary` 替代文件名摘要，`reviewMode=ai|human` 区分审批方式；AI 同意不允许包含移除。契约见 [src/publication-review/event.ts](src/publication-review/event.ts)。
+审核卡片使用固定简版模板，字数由渲染代码强制限制，并按 Unicode 字符统计，包含 Markdown 与提醒 ID。待审正文最多 300 字、8 个非空行：标题、提醒人、非零变更数量、一条变更概况（最多 80 字）、至多两条待确认事项（每条最多 40 字）和下一步。旧版长摘要提取开头概况及明确标记的人工确认原因；没有明确原因时引导核对管理页，不猜测失败原因。结果正文最多 180 字、5 个非空行，展示审核结果、审核人、数量、拒绝原因（如有）与发布状态，不重复 AI 摘要或已过时的待确认事项。输入中的链接、换行及 Markdown 不能扩展卡片结构，按钮继续独立跳转。完整输入摘要保留在原审核记录与事件中，通知渲染不修改原数据。
+
+文档服务通过 `POST /api/v1/publication-reviews` 上报待审核批次和审核结果。输入包含仓库、32 位审核 ID、固定快照 ID、发生时间、修改/移除/新增数量、最多五项摘要和携带同一审核 ID 的 `/admin/?review=...` 链接。`status` 支持 `pending`、`approved`、`rejected`，结果必须包含 `actor`，拒绝必须包含 `reason`；至少包含一项变更，支持纯新增审批。待审卡片中可选 `aiSummary` 替代文件名摘要，`reviewMode=ai|human` 区分审批方式；AI 同意不允许包含移除。契约见 [src/publication-review/event.ts](src/publication-review/event.ts)。
 
 设置 `PUBLICATION_REVIEW_AT_USER_ID` 后启用，必须是一个企业 userId。通知复用 AstraQA 主机器人及现有队列，待审核、同意、拒绝均只生成一张 ActionCard。待审核正文单独一行写 `@userid`，同时在发送请求中传递 `atUserIds`，摘要下方使用“查看并确认”单按钮跳转；升级后保留原提醒规则 ID，复用既有去重记录。同意或拒绝结果展示审核人，拒绝时展示原因，并提供“查看发布管理”按钮。单按钮和多按钮均使用 `btns` 独立跳转，统一发送层不生成 `singleTitle` / `singleURL`，正文不绑定整卡链接，便于阅读和复制；保留提醒参数。不会切换到 App 机器人或 @所有人。
 
@@ -184,9 +186,9 @@ const result = await application.capabilities.invoke("ai.text.generate", {
 
 链接只打开文档管理页，登录及最终审批由文档服务处理；登录保留审核批次，旧批次失效时要求重新核对。同意和拒绝保留二次确认弹窗，无需重复输入密码；修改密码仍验证当前密码。RelayHub 不持有文档管理员密码或直接发布内容。`POST /api/v1/publication-reviews/preview` 只渲染一条消息，不发布事件、不入队、不发送。
 
-`POST /api/v1/publication-reviews/assess` 是独立的 AI 审核接口，需要 `Authorization: Bearer <PUBLICATION_REVIEW_AI_TOKEN>`，令牌至少 32 字符，且请求仓库必须匹配 `PUBLICATION_REVIEW_AI_REPOSITORY`；仍需配置提醒人并启用通用 AI。原稿服务提交审核 ID、目标/基线快照、指纹、完整变更数量及正文差异。请求最多 50 项、序列化后 28000 字符，证据不完整必须声明 `incomplete=true`。接口通过 `ai.text.generate` 使用当前 Responses/Chat Completions 配置，返回绑定原版本的 `approved|manual`、摘要、模型和提示词版本 `publicationReview-v1`，不发送通知、不执行模型工具。
+`POST /api/v1/publication-reviews/assess` 是独立的 AI 审核接口，需要 `Authorization: Bearer <PUBLICATION_REVIEW_AI_TOKEN>`，令牌至少 32 字符，且请求仓库必须匹配 `PUBLICATION_REVIEW_AI_REPOSITORY`；仍需配置提醒人并启用通用 AI。原稿服务提交审核 ID、目标/基线快照、指纹、完整变更数量及正文差异。请求最多 50 项、序列化后 28000 字符，证据不完整必须声明 `incomplete=true`。接口通过 `ai.text.generate` 使用当前 Responses/Chat Completions 配置，返回绑定原版本的 `approved|manual`、摘要、模型和提示词版本 `publicationReview-v1`，不发送通知、不执行模型工具。摘要要求“变更：一句概括”，需要人工确认时附“待确认：原因一；原因二”；渲染层仍独立执行长度限制，兼容旧的长摘要，接口字段及调用方契约保持兼容。
 
-删除同样请求 AI 摘要，但服务端强制返回 `manual`；部分正文或非文本内容未完整识别也强制人工确认。失败返回受控 503，不泄露上游错误。原稿服务持久标记每批调用，成功后再次核对当前原稿；非删除且完整证据获批才自动触发原有构建。失败、无效输出或中断恢复均沿用人审，不自动重试模型。关闭该能力需同时调整原稿服务策略；仅 AI 不可用时仍保留人工审批，不放行未经确认的新增。管理页展示 AI 摘要或人工兜底提示；钉钉有 AI 摘要时不再重复文件名摘要，调用失败使用原始变更清单。
+删除同样请求 AI 摘要，但服务端强制返回 `manual`；部分正文或非文本内容未完整识别也强制人工确认。失败返回受控 503，不泄露上游错误。原稿服务持久标记每批调用，成功后再次核对当前原稿；非删除且完整证据获批才自动触发原有构建。失败、无效输出或中断恢复均沿用人审，不自动重试模型。关闭该能力需同时调整原稿服务策略；仅 AI 不可用时仍保留人工审批，不放行未经确认的新增。管理页展示 AI 摘要或人工兜底提示；钉钉待审卡片有 AI 摘要时不再重复文件名摘要，调用失败使用原始变更清单的简短摘录；结果卡片不重复摘要。
 
 ### Web任务新增与变更
 

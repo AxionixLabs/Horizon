@@ -67,7 +67,7 @@ describe("publication review notification center", () => {
       assert.equal(new URL(mention.url).searchParams.get("access_token"), "astra-token");
       assert.deepEqual(mention.body.at, { isAtAll: false, atUserIds: ["reviewer-123"] });
       assert.match(mention.body.actionCard.text, /@reviewer-123/);
-      assert.match(mention.body.actionCard.text, /修改 3 项 · 移除 1 项 · 新增 2 项/);
+      assert.match(mention.body.actionCard.text, /新增 2 项 · 修改 3 项 · 移除 1 项/);
       assert.equal(mention.body.actionCard.singleTitle, undefined);
       assert.equal(mention.body.actionCard.singleURL, undefined);
       assert.deepEqual(mention.body.actionCard.btns, [{ title: "查看并确认", actionURL: reviewPayload.url }]);
