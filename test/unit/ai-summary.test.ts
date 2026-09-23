@@ -37,8 +37,10 @@ describe("AI notification summaries", () => {
       assert.doesNotMatch(input.input, /private-owner|zentao.test|test-private-key/);
       assert.match(input.instructions!, /不能描述趋势/);
       assert.match(input.instructions!, /绝不是新发生的回归缺陷/);
-      assert.match(input.instructions!, /最多 50 个字符/);
+      assert.match(input.instructions!, /最多 30 个字符/);
       assert.match(input.instructions!, /不分点、不换行/);
+      assert.match(input.instructions!, /保留区分问题所必需的平台、条件和否定词/);
+      assert.match(input.instructions!, /不添加风险推演、影响分析或建议/);
       const facts = JSON.parse(input.input).facts;
       assert.equal(facts.products[0].pendingFix, 3);
       assert.equal(facts.products[0].awaitingVerification, 2);
@@ -57,7 +59,7 @@ describe("AI notification summaries", () => {
     assert.equal(message.atAll, true);
     assert.equal(message.expiresAt, formatQaDigest(source).expiresAt);
     assert.equal(digest.aiSummary?.status, "generated");
-    assert.equal(digest.aiSummary?.promptVersion, "qaDigest-v4");
+    assert.equal(digest.aiSummary?.promptVersion, "qaDigest-v5");
     const unused = summaryGenerator(async () => assert.fail("frozen and failed digests must not generate"));
     assert.equal(await summarizeQaDigest(digest, unused, signal()), digest);
     const failed = { ...source, failed: true };
@@ -136,7 +138,7 @@ describe("AI notification summaries", () => {
     source.highlights[0] = { ...source.highlights[0]!, product: names[1]!, openedToday: true, ageDays: 0,
       changes: ["新建", "改派", "改派"] };
     source.detailUrl = "http://reports.test/reports/qa?profile=app";
-    for (const length of [50, 51]) {
+    for (const length of [30, 31, 50]) {
       const summaryText = "🔧".repeat(length);
       const digest = { ...source, aiSummary: { status: "generated" as const, items: [{ ref: "bug:5", text: summaryText }],
         model: "test", apiStyle: "responses" as const, generatedAt: "now", promptVersion: "qaDigest-v3" } };
@@ -151,8 +153,8 @@ describe("AI notification summaries", () => {
       assert(paragraphs.includes("09-21 首日清单：已闭环 2/99"));
       const heading = paragraphs.indexOf("**[#5](http://zentao.test/bug/5) · NCC · P1**");
       assert(heading > 0);
-      assert.equal(Array.from(paragraphs[heading + 1]!).length, 50);
-      assert.equal(paragraphs[heading + 1]!.endsWith("…"), length > 50);
+      assert.equal(Array.from(paragraphs[heading + 1]!).length, 30);
+      assert.equal(paragraphs[heading + 1]!.endsWith("…"), length > 30);
       assert.equal(paragraphs[heading + 2], "private-owner · 今日新建 · 改派");
       assert.doesNotMatch(card.markdown, /NEEWER|Control Center|延期 0|待回归 0|待核实 0|重新激活 0|今日新建 · 新建|断连后无法恢复|\n---/);
       assert.equal(card.atAll, true);
@@ -161,7 +163,7 @@ describe("AI notification summaries", () => {
       assert.deepEqual(digest, frozen);
       const productCard = formatQaDigest({ ...digest, aiSummary: { ...digest.aiSummary, items: [{ ref: "product:2", text: summaryText }] } });
       const productParagraphs = productCard.markdown.split("\n\n");
-      assert.equal(Array.from(productParagraphs[productParagraphs.indexOf("**NCC**") + 1]!).length, 50);
+      assert.equal(Array.from(productParagraphs[productParagraphs.indexOf("**NCC**") + 1]!).length, 30);
     }
   });
 
@@ -178,7 +180,7 @@ describe("AI notification summaries", () => {
       assert.doesNotMatch(JSON.stringify(enhanced.aiSummary), /private-key/);
     }
     const failed = await summarizeQaDigest(qaDigest(), summaryGenerator(async () => { throw new AiError("upstream_error", 429); }), signal());
-    assert.deepEqual(failed.aiSummary, { status: "unavailable", reason: "upstream_error", promptVersion: "qaDigest-v4" });
+    assert.deepEqual(failed.aiSummary, { status: "unavailable", reason: "upstream_error", promptVersion: "qaDigest-v5" });
     assert.equal(formatAiSummary(undefined, new Map(), "title"), "");
     assert.equal(formatAiSummary({ status: "generated", items: [{ ref: "unknown", text: "hidden" }],
       model: "test", apiStyle: "responses", promptVersion: "test", generatedAt: "now" }, new Map(), "title"), "");

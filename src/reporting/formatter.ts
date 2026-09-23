@@ -67,12 +67,12 @@ export function formatQaDigest(digest: QaDigest): RenderedMessage {
         const age = item.openedToday ? "今日新建" : item.ageDays ? `创建已 ${item.ageDays} 天` : "创建不足 1 天";
         const changes = [...new Set(item.changes)].filter(label => !(item.openedToday && label === "新建")).slice(0, 2);
         blocks.push(`**[#${item.id}](${item.url}) · ${scope}${item.priority ? `P${item.priority}` : "优先级未设置"}**`,
-          escape(summary?.text ?? item.title, summary ? 50 : 65),
+          escape(summary?.text ?? item.title, summary ? 30 : 65),
           `${escape(item.owner || "未指派", 30)} · ${age}` + (changes.length ? ` · ${escape(changes.join("、"), 40)}` : ""));
       }
       for (const summary of summaries.filter(item => item.ref.startsWith("product:"))) {
         const product = digest.products.find(item => summary.ref === `product:${item.id}`)!;
-        blocks.push(`**${productName(product.name)}**`, escape(summary.text, 50));
+        blocks.push(`**${productName(product.name)}**`, escape(summary.text, 30));
       }
     }
   }
