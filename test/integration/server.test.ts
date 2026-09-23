@@ -1,3 +1,4 @@
+import { assertActionNavigation } from "../helpers/dingtalk-navigation.js";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { request as httpRequest } from "node:http";
@@ -117,10 +118,9 @@ describe("webhook relay", () => {
       assert.match(message.actionCard.text, /流水线未通过/);
       assert.equal("singleURL" in message.actionCard, false);
       assert.equal("singleTitle" in message.actionCard, false);
-      assert.deepEqual(message.actionCard.btns, [
-        { title: "查看失败详情", actionURL: "http://gitlab.example/manuals/-/pipelines/34" },
-        { title: "查看本次提交", actionURL: `http://gitlab.example/manuals/-/commit/${"a".repeat(40)}` },
-      ]);
+      assert.equal(message.actionCard.btns.length, 2);
+      assertActionNavigation(message.actionCard.btns[0]!, "查看失败详情", "http://gitlab.example/manuals/-/pipelines/34", "browser");
+      assertActionNavigation(message.actionCard.btns[1]!, "查看本次提交", `http://gitlab.example/manuals/-/commit/${"a".repeat(40)}`, "browser");
       return new Response(JSON.stringify({ errcode: 0 }), { status: 200 });
     };
     const { server, url } = await listen();
@@ -173,8 +173,8 @@ describe("webhook relay", () => {
       assert.equal("singleURL" in messages[0]!.actionCard, false);
       assert.equal("singleTitle" in messages[0]!.actionCard, false);
       assert.deepEqual(messages[0]?.actionCard.btns.map((button) => button.title), ["打开说明中心", "查看发布记录"]);
-      assert.equal(messages[0]?.actionCard.btns[0]?.actionURL, "http://192.168.2.83:8000/");
-      assert.equal(messages[0]?.actionCard.btns[1]?.actionURL, "http://192.168.2.105:8000/project/-/pipelines/1");
+      assertActionNavigation(messages[0]!.actionCard.btns[0]!, "打开说明中心", "http://192.168.2.83:8000/", "browser");
+      assertActionNavigation(messages[0]!.actionCard.btns[1]!, "查看发布记录", "http://192.168.2.105:8000/project/-/pipelines/1", "browser");
     } finally {
       globalThis.fetch = originalFetch;
       server.close();

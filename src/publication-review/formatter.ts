@@ -68,7 +68,7 @@ export function formatPublicationReview(data: PublicationReviewPayload, atUserId
     lines.push("", `**原因**：${inline(data.reason ?? "请查看管理页。", Math.min(80, 180 - Array.from(fixed).length))}`, "", ending);
   }
   return { title, markdown: lines.join("\n"),
-    actions: [{ title: pending ? "查看并确认" : "查看发布管理", url: pending ? data.url : new URL("/admin/", data.url).href }],
+    actions: [{ title: pending ? "查看并确认" : "查看发布管理", url: pending ? data.url : new URL("/admin/", data.url).href, openIn: "workspace" }],
     ...(pending ? { atUserIds: [atUserId] } : {}),
   };
 }

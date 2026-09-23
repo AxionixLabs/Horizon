@@ -1,3 +1,4 @@
+import { assertActionNavigation } from "../helpers/dingtalk-navigation.js";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { request as httpRequest } from "node:http";
@@ -70,7 +71,8 @@ describe("publication review notification center", () => {
       assert.match(mention.body.actionCard.text, /新增 2 项 · 修改 3 项 · 移除 1 项/);
       assert.equal(mention.body.actionCard.singleTitle, undefined);
       assert.equal(mention.body.actionCard.singleURL, undefined);
-      assert.deepEqual(mention.body.actionCard.btns, [{ title: "查看并确认", actionURL: reviewPayload.url }]);
+      assert.equal(mention.body.actionCard.btns.length, 1);
+      assertActionNavigation(mention.body.actionCard.btns[0], "查看并确认", reviewPayload.url, "workspace");
       assert.equal(mention.body.markdown, undefined);
       assert.equal((await request(f.base + "/api/v1/events?type=publication_review&source=api")).body.length, 1);
       assert.equal((await request(endpoint, { ...reviewPayload, requestId: "bad" })).status, 400);
@@ -85,9 +87,10 @@ describe("publication review notification center", () => {
       const body = JSON.parse(String(init?.body)); attempts.push(body.msgtype);
       assert.equal(body.actionCard.singleTitle, undefined);
       assert.equal(body.actionCard.singleURL, undefined);
-      assert.deepEqual(body.actionCard.btns, fail || attempts.length < 3
-        ? [{ title: "查看并确认", actionURL: reviewPayload.url }]
-        : [{ title: "查看发布管理", actionURL: new URL("/admin/", reviewPayload.url).href }]);
+      assert.equal(body.actionCard.btns.length, 1);
+      const pending = fail || attempts.length < 3;
+      assertActionNavigation(body.actionCard.btns[0], pending ? "查看并确认" : "查看发布管理",
+        pending ? reviewPayload.url : new URL("/admin/", reviewPayload.url).href, "workspace");
       if (fail) throw new Error("unavailable");
       return new Response(JSON.stringify({ errcode: 0 }), { status: 200 });
     };

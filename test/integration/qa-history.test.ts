@@ -1,3 +1,4 @@
+import { assertActionNavigation } from "../helpers/dingtalk-navigation.js";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { describe, it } from "node:test";
@@ -59,7 +60,10 @@ describe("App/Web QA cards and read-only history", () => {
         assert.equal(body.actionCard.singleURL, undefined);
         assert.equal(body.actionCard.btns.length, 1);
         assert.equal(body.actionCard.btns[0].title, "查看日报明细");
-        assert.match(body.actionCard.btns[0].actionURL, /date=2026-09-22/);
+        const navigation = new URL(body.actionCard.btns[0].actionURL);
+        const target = new URL(navigation.searchParams.get("mobileLink")!).searchParams.get("url")!;
+        assert.match(target, /date=2026-09-22/);
+        assertActionNavigation(body.actionCard.btns[0], "查看日报明细", target, "window");
         const bugLink = new URL(body.actionCard.text.match(/\[#1\]\(([^)]+)\)/)![1]);
         assert.equal(bugLink.protocol, "dingtalk:");
         assert.equal(bugLink.searchParams.get("pc_slide"), "false");

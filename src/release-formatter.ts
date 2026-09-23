@@ -30,8 +30,8 @@ export function formatRelease(data: ReleasePayload): RenderedMessage {
     title: `${brand} · ${manualsName}｜发布成功`, markdown,
     text: `${brand} · ${manualsName}\n✅ 新版本已上线\n📦 ${data.summary}\n📚 ${data.documents} 份内容已发布\n👤 ${data.actor} · ${data.branch}\n${data.url}`,
     actions: [
-      { title: "打开说明中心", url: data.url },
-      { title: "查看发布记录", url: data.pipelineUrl },
+      { title: "打开说明中心", url: data.url, openIn: "browser" },
+      { title: "查看发布记录", url: data.pipelineUrl, openIn: "browser" },
     ],
   };
 }
@@ -69,7 +69,7 @@ export function formatPipelineFailure(data: PipelineFailurePayload): RenderedMes
   return {
     title: `${brand} · ${name}｜流水线失败`, markdown,
     text: `${brand} · ${name}\n🔴 ${status}\n📦 ${data.summary}\n👤 ${data.actor} · ${data.branch}\n${data.pipelineUrl}`,
-    actions: [{ title: "查看失败详情", url: data.pipelineUrl },
-      ...(data.jobs?.[0] ? [{ title: "查看失败 Job", url: data.jobs[0].url }] : [{ title: "查看本次提交", url: data.commitUrl }])],
+    actions: [{ title: "查看失败详情", url: data.pipelineUrl, openIn: "browser" },
+      { title: data.jobs?.[0] ? "查看失败 Job" : "查看本次提交", url: data.jobs?.[0]?.url ?? data.commitUrl, openIn: "browser" }],
   };
 }

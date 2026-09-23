@@ -69,6 +69,6 @@ export function formatQaDigest(digest: QaDigest): RenderedMessage {
   }
   return { title, markdown: lines.join("\n").trim(),
     links: digest.failed ? [] : digest.highlights.map(item => ({ url: item.url, openIn: "browser" as const })), atAll: digest.profile !== "web",
-    ...(digest.detailUrl && !digest.failed ? { actions: [{ title: "查看日报明细", url: digest.detailUrl }] } : {}),
+    ...(digest.detailUrl && !digest.failed ? { actions: [{ title: "查看日报明细", url: digest.detailUrl, openIn: "window" as const }] } : {}),
     expiresAt: new Date(`${digest.date}T19:30:00+08:00`).toISOString() };
 }

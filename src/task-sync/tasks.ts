@@ -108,5 +108,5 @@ export function formatWebTasks(batch: WebTaskBatch): RenderedMessage {
     + (summaries.get(task.id) ? `AI 摘要：${safeText(summaries.get(task.id)!, 180)}`
       : `内容：${safeText(task.details || "详见任务表", 220)}`));
   return { title, markdown: `### ${title}\n\n${items.join("\n\n")}`, atAll: false,
-    actions: [{ title: "查看任务表", url: batch.tableUrl }] };
+    actions: [{ title: "查看任务表", url: batch.tableUrl, openIn: "workspace" }] };
 }

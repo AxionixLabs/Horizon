@@ -2,7 +2,7 @@ import type { DomainEvent, EventSource, EventType } from "../events/types.js";
 
 export interface NotificationLink {
   url: string;
-  openIn?: "browser" | "sidebar";
+  openIn?: "browser" | "sidebar" | "window" | "workspace";
 }
 
 export interface RenderedMessage {

@@ -1,3 +1,4 @@
+import { assertActionNavigation } from "../helpers/dingtalk-navigation.js";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createRelayApplication } from "../../src/application.js";
@@ -148,7 +149,8 @@ describe("AI-enriched notifications", () => {
       assert.deepEqual(messages[0], messages[1]);
       assert.equal(messages[1]!.at, undefined);
       assert.equal(messages[1]!.msgtype, "actionCard");
-      assert.deepEqual(messages[1]!.actionCard.btns, [{ title: "查看任务表", actionURL: published[0]!.payload.tableUrl }]);
+      assert.equal(messages[1]!.actionCard.btns.length, 1);
+      assertActionNavigation(messages[1]!.actionCard.btns[0]!, "查看任务表", published[0]!.payload.tableUrl, "workspace");
       assert.match(messages[1]!.actionCard.text, /AI 摘要/);
       assert.doesNotMatch(messages[1]!.actionCard.text, /内容：|\[查看任务表\]/);
       assert.match(messages[1]!.actionCard.text, /需求方：需求同事/);

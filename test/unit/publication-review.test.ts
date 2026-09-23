@@ -43,7 +43,7 @@ describe("publication review events", () => {
     assert.match(card.markdown, /新增 2 项 · 修改 3 项 · 移除 1 项/);
     assert.match(card.markdown, /采购 更新/);
     assert.doesNotMatch(card.markdown, /https?:|\]\(/);
-    assert.deepEqual(card.actions, [{ title: "查看并确认", url: reviewPayload.url }]);
+    assert.deepEqual(card.actions, [{ title: "查看并确认", url: reviewPayload.url, openIn: "workspace" }]);
     assert.ok(!card.markdown.includes(`[查看并确认]`));
     assert.match(formatPublicationReview({ ...data, examples: [] }, "reviewer-123").markdown, /管理页中的变更清单/);
   });
@@ -72,13 +72,13 @@ describe("publication review events", () => {
     assert.ok(accepted.markdown.includes("审核人：" + "admin"));
     assert.match(accepted.markdown, /将自动构建发布/);
     assert.equal(accepted.atUserIds, undefined);
-    assert.deepEqual(accepted.actions, [{ title: "查看发布管理", url: "http://manuals.example/admin/" }]);
+    assert.deepEqual(accepted.actions, [{ title: "查看发布管理", url: "http://manuals.example/admin/", openIn: "workspace" }]);
     const denied = formatPublicationReview(rejected.payload, "reviewer-123");
     assert.match(denied.markdown, /审核未通过/);
     assert.match(denied.markdown, /请更新 截图/);
     assert.doesNotMatch(denied.markdown, /https?:|\]\(/);
     assert.match(denied.markdown, /本批次不发布/);
-    assert.deepEqual(denied.actions, [{ title: "查看发布管理", url: "http://manuals.example/admin/" }]);
+    assert.deepEqual(denied.actions, [{ title: "查看发布管理", url: "http://manuals.example/admin/", openIn: "workspace" }]);
     for (const input of [{ ...reviewPayload, status: "other" },
       { ...reviewPayload, status: "approved", actor: "" },
       { ...reviewPayload, status: "rejected", actor: "admin" },
@@ -143,7 +143,7 @@ describe("publication review updates", () => {
     assert.match(card.markdown, /较上次通知：修改 2 项/);
     assert.match(card.markdown, /采购订单、登录指南/);
     assert.doesNotMatch(card.markdown, /整批摘要|修改 0|待确认/);
-    assert.deepEqual(card.actions, [{ title: "查看并确认", url: reviewPayload.url }]);
+    assert.deepEqual(card.actions, [{ title: "查看并确认", url: reviewPayload.url, openIn: "workspace" }]);
     for (const examples of [[], ["😀*".repeat(70), "x".repeat(160)]]) {
       const huge = { added: 1_000_000, modified: 1_000_000, removed: 1_000_000 };
       const rendered = formatPublicationReview({ ...data, counts: huge, update: { ...update, counts: huge, examples } }, "u".repeat(128));

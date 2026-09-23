@@ -1,3 +1,4 @@
+import { assertActionNavigation } from "../helpers/dingtalk-navigation.js";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { describe, it } from "node:test";
@@ -54,8 +55,9 @@ describe("Web task sync lifecycle and notification routing", () => {
       assert.equal(sent[0].msgtype, "actionCard");
       assert.equal(sent[0].actionCard.singleTitle, undefined);
       assert.equal(sent[0].actionCard.singleURL, undefined);
-      assert.deepEqual(sent[0].actionCard.btns, [{ title: "查看任务表",
-        actionURL: `https://alidocs.dingtalk.com/i/nodes/${syncConfig.baseId}?entrance=data&sheetId=${syncConfig.tableId}` }]);
+      assert.equal(sent[0].actionCard.btns.length, 1);
+      assertActionNavigation(sent[0].actionCard.btns[0], "查看任务表",
+        `https://alidocs.dingtalk.com/i/nodes/${syncConfig.baseId}?entrance=data&sheetId=${syncConfig.tableId}`, "workspace");
       assert.equal(sent[0].markdown, undefined);
       assert.match(sent[0].actionCard.text, /Web任务新增/);
       assert.match(sent[0].actionCard.text, /需求方：需求同事/);
