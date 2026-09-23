@@ -22,7 +22,7 @@ export function assertActionNavigation(action: { title: string; actionURL: strin
   assert.equal(pc.searchParams.get("pc_slide"), mode === "browser" ? "false" : mode === "sidebar" ? "true" : null);
   assert.equal(pc.searchParams.get("popup_wnd"), mode === "window" ? "true" : null);
   if (mode === "window") {
-    assert.equal(pc.searchParams.get("width"), "1100");
+    assert.equal(pc.searchParams.get("width"), "1400");
     assert.equal(pc.searchParams.get("height"), "800");
     assert.equal(pc.searchParams.get("title"), title);
   }

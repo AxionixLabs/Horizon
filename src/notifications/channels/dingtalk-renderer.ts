@@ -13,7 +13,7 @@ function destination(link: NotificationLink, title = ""): string {
     url.searchParams.set("ddtab", "true");
     return page(url.href);
   }
-  if (link.openIn === "window") return `${page(link.url)}&popup_wnd=true&width=1100&height=800&title=${encode(title)}`;
+  if (link.openIn === "window") return `${page(link.url)}&popup_wnd=true&width=1400&height=800&title=${encode(title)}`;
   if (link.openIn === "sidebar") return `${page(link.url)}&pc_slide=true`;
   return dingTalkBrowserUrl(link.url);
 }
