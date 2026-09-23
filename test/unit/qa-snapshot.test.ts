@@ -32,6 +32,7 @@ describe("QA daily evidence and fixed backlog", () => {
     ]);
     assert.equal(next.digest.baselineStatus, "available");
     assert.match(formatQaDigest(next.digest).markdown, /待修复 2（持平）/);
+    assert.match(formatQaDigest(next.digest).markdown, /09-22 首日清单：已闭环 1\/5 · 待核实 1/);
     const reopened = qaData([qaBug(1)]);
     assert.equal(backlog(reopened, baseline).closed, 0);
     assert.equal(backlog(reopened, baseline).missing, 4);
@@ -57,6 +58,7 @@ describe("QA daily evidence and fixed backlog", () => {
     assert.equal(today.digest.comparison?.items.length, 0);
     assert.equal(today.digest.sinceReport?.date, "2026-09-18");
     assert.deepEqual(today.digest.sinceReport?.items[0]?.changes, ["新增进入范围"]);
+    assert.match(formatQaDigest(today.digest).markdown, /自 09-18 快照：新建、转待回归、关闭、重新激活均为 0/);
     const missing = createSnapshot(qaData(), qaSettings, qaAt("2026-09-22"), baseline, first);
     assert.equal(missing.digest.baselineStatus, "missing");
     assert.equal(missing.digest.comparison, undefined);

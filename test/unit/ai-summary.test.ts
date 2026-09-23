@@ -37,6 +37,8 @@ describe("AI notification summaries", () => {
       assert.doesNotMatch(input.input, /private-owner|zentao.test|test-private-key/);
       assert.match(input.instructions!, /不能描述趋势/);
       assert.match(input.instructions!, /绝不是新发生的回归缺陷/);
+      assert.match(input.instructions!, /最多 50 个字符/);
+      assert.match(input.instructions!, /不分点、不换行/);
       const facts = JSON.parse(input.input).facts;
       assert.equal(facts.products[0].pendingFix, 3);
       assert.equal(facts.products[0].awaitingVerification, 2);
@@ -55,7 +57,7 @@ describe("AI notification summaries", () => {
     assert.equal(message.atAll, true);
     assert.equal(message.expiresAt, formatQaDigest(source).expiresAt);
     assert.equal(digest.aiSummary?.status, "generated");
-    assert.equal(digest.aiSummary?.promptVersion, "qaDigest-v3");
+    assert.equal(digest.aiSummary?.promptVersion, "qaDigest-v4");
     const unused = summaryGenerator(async () => assert.fail("frozen and failed digests must not generate"));
     assert.equal(await summarizeQaDigest(digest, unused, signal()), digest);
     const failed = { ...source, failed: true };
@@ -112,11 +114,54 @@ describe("AI notification summaries", () => {
     const aiSummary: AiSummary = { status: "generated", items: [{ ref: "product:23", text: "等待验证修复结果。" }],
       model: "test", apiStyle: "responses", generatedAt: "now", promptVersion: "qaDigest-v2" };
     const message = formatQaDigest({ ...digest, aiSummary });
-    assert.match(message.markdown, /待修复 3 ｜ 待回归 2/);
+    assert.match(message.markdown, /待修复 3 · 待回归 2/);
     assert.match(message.markdown, /AI 摘要/);
     assert.doesNotMatch(message.markdown, /重点关注|断连后无法恢复/);
     for (const items of [[], [{ ref: "unknown", text: "摘要" }], [{ ref: "bug:5", text: " " }]]) {
       assert.deepEqual(formatQaDigest({ ...digest, aiSummary: { ...aiSummary, items } }), formatQaDigest(digest));
+    }
+  });
+
+  it("separates narrow QA card paragraphs, bounds legacy summaries and keeps baseline and link facts", () => {
+    const source = qaDigest();
+    const names = ["NEEWER Studio", "NEEWER Control Center", "NEEWER Home", "NEEWER Teleprompter"];
+    const counts = [[13, 8, 0], [15, 0, 0], [27, 25, 8], [4, 0, 0]] as const;
+    source.products = names.map((name, i) => ({ ...source.products[0]!, id: i + 1, name,
+      active: counts[i]![0], regression: counts[i]![1], other: counts[i]![2] }));
+    source.comparison = { date: "2026-09-21", collectedAt: "2026-09-21T10:05:00Z",
+      delta: { active: 2, regression: -1, postponed: 0, other: 0 }, items: [
+        { id: 5, product: names[0]!, title: "原文", url: source.highlights[0]!.url, changes: ["新建"] },
+      ] };
+    source.backlog = { date: "2026-09-21", total: 99, closed: 2, active: 56, regression: 33, postponed: 0, other: 8, missing: 0 };
+    source.highlights[0] = { ...source.highlights[0]!, product: names[1]!, openedToday: true, ageDays: 0,
+      changes: ["新建", "改派", "改派"] };
+    source.detailUrl = "http://reports.test/reports/qa?profile=app";
+    for (const length of [50, 51]) {
+      const summaryText = "🔧".repeat(length);
+      const digest = { ...source, aiSummary: { status: "generated" as const, items: [{ ref: "bug:5", text: summaryText }],
+        model: "test", apiStyle: "responses" as const, generatedAt: "now", promptVersion: "qaDigest-v3" } };
+      const frozen = structuredClone(digest);
+      const card = formatQaDigest(digest);
+      const paragraphs = card.markdown.split("\n\n");
+      assert(paragraphs.includes("**待修复 59（+2） · 待回归 33（-1）**"));
+      assert(paragraphs.includes("其他处置未关闭 8"));
+      assert(paragraphs.includes("- Studio：待修复 13 · 待回归 8\n- NCC：待修复 15\n"
+        + "- Home：待修复 27 · 待回归 25 · 其他 8\n- Teleprompter：待修复 4"));
+      assert(paragraphs.includes("自 09-21 快照：新建 1"));
+      assert(paragraphs.includes("09-21 首日清单：已闭环 2/99"));
+      const heading = paragraphs.indexOf("**[#5](http://zentao.test/bug/5) · NCC · P1**");
+      assert(heading > 0);
+      assert.equal(Array.from(paragraphs[heading + 1]!).length, 50);
+      assert.equal(paragraphs[heading + 1]!.endsWith("…"), length > 50);
+      assert.equal(paragraphs[heading + 2], "private-owner · 今日新建 · 改派");
+      assert.doesNotMatch(card.markdown, /NEEWER|Control Center|延期 0|待回归 0|待核实 0|重新激活 0|今日新建 · 新建|断连后无法恢复|\n---/);
+      assert.equal(card.atAll, true);
+      assert.deepEqual(card.actions, [{ title: "查看日报明细", url: source.detailUrl, openIn: "window" }]);
+      assert.deepEqual(card.links, [{ url: source.highlights[0]!.url, openIn: "browser" }]);
+      assert.deepEqual(digest, frozen);
+      const productCard = formatQaDigest({ ...digest, aiSummary: { ...digest.aiSummary, items: [{ ref: "product:2", text: summaryText }] } });
+      const productParagraphs = productCard.markdown.split("\n\n");
+      assert.equal(Array.from(productParagraphs[productParagraphs.indexOf("**NCC**") + 1]!).length, 50);
     }
   });
 
@@ -133,7 +178,7 @@ describe("AI notification summaries", () => {
       assert.doesNotMatch(JSON.stringify(enhanced.aiSummary), /private-key/);
     }
     const failed = await summarizeQaDigest(qaDigest(), summaryGenerator(async () => { throw new AiError("upstream_error", 429); }), signal());
-    assert.deepEqual(failed.aiSummary, { status: "unavailable", reason: "upstream_error", promptVersion: "qaDigest-v3" });
+    assert.deepEqual(failed.aiSummary, { status: "unavailable", reason: "upstream_error", promptVersion: "qaDigest-v4" });
     assert.equal(formatAiSummary(undefined, new Map(), "title"), "");
     assert.equal(formatAiSummary({ status: "generated", items: [{ ref: "unknown", text: "hidden" }],
       model: "test", apiStyle: "responses", promptVersion: "test", generatedAt: "now" }, new Map(), "title"), "");

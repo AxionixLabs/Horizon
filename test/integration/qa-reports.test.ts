@@ -51,7 +51,7 @@ describe("QA report integration", () => {
       assert.equal(sent[0]!.body.msgtype, "markdown");
       assert.deepEqual(sent[0]!.body.at, { isAtAll: true });
       assert.match(sent[0]!.body.markdown.text, /Studio/);
-      assert.match(sent[0]!.body.markdown.text, /NEEWER Teleprompter/);
+      assert.match(sent[0]!.body.markdown.text, /Teleprompter/);
       const history = await app.capabilities.invoke("audit.events.query", { type: "qa_digest", source: "zentao" }) as DomainEvent[];
       assert.equal(history.length, 1);
       const status = await app.capabilities.invoke("reports.qa.status", {});
