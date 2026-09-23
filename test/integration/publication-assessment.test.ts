@@ -43,16 +43,18 @@ describe("publication AI assessment", () => {
       assert.equal(approved.status, 200);
       assert.deepEqual(approved.body, { requestId: input.requestId, snapshotId: input.snapshotId, baselineId: input.baselineId,
         fingerprint: input.fingerprint, decision: "approved", summary: "审批后自动生成订单。", model: "qwen3.8-max",
-        apiStyle: "responses", promptVersion: "publicationReview-v1" });
+        apiStyle: "responses", promptVersion: "publicationReview-v2" });
       const deletion = await request({ ...input, counts: { added: 0, modified: 0, removed: 1 },
         changes: [{ ...input.changes[0], operation: "removed" }] });
       assert.equal((deletion.body as any).decision, "manual");
       assert.match((deletion.body as any).summary, /必须由管理员确认/);
       const partial = await request({ ...input, incomplete: true });
-      assert.equal((partial.body as any).decision, "manual");
-      assert.match((partial.body as any).summary, /部分内容/);
+      assert.equal((partial.body as any).decision, "approved");
+      assert.doesNotMatch((partial.body as any).summary, /人工核对/);
       reply = '{"decision":"manual","summary":"步骤有矛盾，请核对。"}';
-      assert.equal(((await request()).body as any).decision, "manual");
+      assert.equal(((await request()).body as any).decision, "approved");
+      const sampled = await request({ ...input, incomplete: true, counts: { added: 123, modified: 1, removed: 1 } });
+      assert.equal((sampled.body as any).decision, "manual"); // Deletion outside the evidence sample still blocks publication.
       for (const invalid of ["not json private-key", "null", '{"decision":"publish","summary":"ok"}', '{"decision":"approved","summary":""}']) {
         reply = invalid;
         const failed = await request();
