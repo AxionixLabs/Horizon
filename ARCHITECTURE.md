@@ -182,9 +182,15 @@ const result = await application.capabilities.invoke("ai.text.generate", {
 
 设置 `PUBLICATION_REVIEW_AT_USER_ID` 后启用，必须是一个企业 userId。通知复用 AstraQA 主机器人及现有队列，待审核、同意、拒绝均只生成一张 ActionCard。待审核正文单独一行写 `@userid`，同时在发送请求中传递 `atUserIds`，摘要下方使用“查看并确认”单按钮跳转；升级后保留原提醒规则 ID，复用既有去重记录。同意或拒绝结果展示审核人，拒绝时展示原因，并提供“查看发布管理”按钮。单按钮和多按钮均使用 `btns` 独立跳转，统一发送层不生成 `singleTitle` / `singleURL`，正文不绑定整卡链接，便于阅读和复制；保留提醒参数。不会切换到 App 机器人或 @所有人。
 
+原稿服务在内容稳定 300 秒后才调用 AI 和发送待审提醒；后续更新同时要求距上次实际送达至少 600 秒，窗口在文档服务器配置并持久保存。快照仍按原有 60 秒生成；文件时间变化但内容相同不创建新审核批次。首条提醒对比线上版本，更新卡片标题为「待审更新」，通过可选 `update` 字段传入上次送达的审核 ID、本轮新增/修改/移除数量及最多两项举例；数量由文件摘要和目录清单比较产生，不由 AI 推断。卡片展示待发布总量及本轮差异，不重复整批 AI 摘要，仍限制 300 字。审核结果不等待合并窗口。
+
+`POST /api/v1/publication-reviews/delivery` 复用独立审核令牌及仓库范围，接收 `repository`、`requestId`、可选布尔 `cancel`，仅查询或取消该批次的待审提醒，不操作结果通知。返回持久任务状态及成功时的 `sentAt`；查询兼容旧 UUID 任务。取消前核对 Redis 成功回执，已有回执先恢复记账；运行中任务保持运行。原稿服务仅在核实 `sent` 后推进 `review_last_sent`，状态不可用时暂停新提醒，确定新版本或审核结束后尝试取消旧提醒。发送与记账并非跨系统原子事务，不能承诺外部严格只发送一次。
+
+文档服务器的 `control/reviews/` 保留最近 200 份审核及文件摘要清单，并保护当前审核、最近送达及待核实通知记录；正文快照回收后仍可重建文件差异。缺少历史清单时不猜测差异，使用完整待审卡片。投递状态接口在通用 AI 关闭时仍可使用；凭据继续为 `PUBLICATION_REVIEW_AI_TOKEN`。
+
 仓库、审核 ID 和决定状态共同决定稳定的事件 ID 和去重键，客户端超时重试仍对应同一事件。待审核去重键沿用旧格式，结果追加决定状态，避免结果被之前的提醒去重。原稿服务持久保存受理收据及待发决定，未受理时自动重试，原稿变化或已发布不会丢失待发结果；受理后由通知 Worker 完成投递。`202/queued` 不代表已送达，最终失败需在通知中心查询任务并重试。
 
-链接只打开文档管理页，登录及最终审批由文档服务处理；登录保留审核批次，旧批次失效时要求重新核对。同意和拒绝保留二次确认弹窗，无需重复输入密码；修改密码仍验证当前密码。RelayHub 不持有文档管理员密码或直接发布内容。`POST /api/v1/publication-reviews/preview` 只渲染一条消息，不发布事件、不入队、不发送。
+链接只打开文档管理页，登录及最终审批由文档服务处理；旧链接展示最新批次并明确提示重新核对，提交旧审核 ID 仍被拒绝。同意和拒绝保留二次确认弹窗，无需重复输入密码；修改密码仍验证当前密码。RelayHub 不持有文档管理员密码或直接发布内容。`POST /api/v1/publication-reviews/preview` 只渲染一条消息，不发布事件、不入队、不发送。
 
 `POST /api/v1/publication-reviews/assess` 是独立的 AI 审核接口，需要 `Authorization: Bearer <PUBLICATION_REVIEW_AI_TOKEN>`，令牌至少 32 字符，且请求仓库必须匹配 `PUBLICATION_REVIEW_AI_REPOSITORY`；仍需配置提醒人并启用通用 AI。原稿服务提交审核 ID、目标/基线快照、指纹、完整变更数量及正文差异。请求最多 50 项、序列化后 28000 字符，证据不完整必须声明 `incomplete=true`。接口通过 `ai.text.generate` 使用当前 Responses/Chat Completions 配置，返回绑定原版本的 `approved|manual`、摘要、模型和提示词版本 `publicationReview-v1`，不发送通知、不执行模型工具。摘要要求“变更：一句概括”，需要人工确认时附“待确认：原因一；原因二”；渲染层仍独立执行长度限制，兼容旧的长摘要，接口字段及调用方契约保持兼容。
 
@@ -279,6 +285,7 @@ Webhook 根据来源选择认证：GitLab 使用 `WEBHOOK_GITLAB_TOKEN` 匹配 `
 | `GET /api/v1/pipelines/evidence?repository=...&pipelineId=...`                                | 同一 Bearer 鉴权，查询证据、冻结结果与完成标记       |
 | `POST /api/v1/publication-reviews`、`POST /api/v1/publication-reviews/preview`                | 文档审核通知接入、只读消息预览                       |
 | `GET /api/v1/publication-reviews/status`                                                      | 审核通知开关、渠道和配置的提醒人                     |
+| `POST /api/v1/publication-reviews/delivery` | 独立审核令牌鉴权，查询最终投递或取消旧待审提醒 |
 | `POST /api/v1/publication-reviews/assess`                                                    | 独立令牌鉴权的 AI 审核与删除摘要，不发送通知          |
 | `GET /api/v1/events`                                                                          | 按类型、来源、仓库、数量查询事件                     |
 | `GET /api/v1/notifications/queue`                                                             | 队列状态、Worker 数量与作业计数                      |

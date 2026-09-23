@@ -14,6 +14,7 @@ export interface PublicationReviewPayload {
   reason?: string;
   aiSummary?: string;
   reviewMode?: "ai" | "human";
+  update?: { previousRequestId: string; counts: { added: number; modified: number; removed: number }; examples: string[] };
 }
 
 export class InvalidPublicationReviewError extends Error {}
@@ -75,9 +76,27 @@ export function normalizePublicationReview(input: unknown): DomainEvent<Publicat
     }
     payload.reviewMode = value.reviewMode;
   }
-  const dedupKey = `api:publication_review:${payload.repository}:${requestId}${payload.status === "pending" ? "" : ":" + payload.status}`;
-  // 同一批次重试沿用事件 ID，审计与通知任务始终可相互追踪。
+  if (value.update !== undefined) {
+    const update = value.update as Partial<NonNullable<PublicationReviewPayload["update"]>> | null;
+    if (payload.status !== "pending" || !update || typeof update !== "object" || Array.isArray(update)
+      || typeof update.previousRequestId !== "string" || !/^[a-f0-9]{32}$/.test(update.previousRequestId)
+      || update.previousRequestId === requestId || !update.counts
+      || ["added", "modified", "removed"].some(key => !Number.isSafeInteger(update.counts![key as keyof typeof update.counts])
+        || Number(update.counts![key as keyof typeof update.counts]) < 0 || Number(update.counts![key as keyof typeof update.counts]) > 1_000_000)
+      || !Array.isArray(update.examples) || update.examples.length > 2
+      || update.examples.some(item => typeof item !== "string" || !item.trim() || item.length > 160)
+      || update.counts.added + update.counts.modified + update.counts.removed < 1) {
+      throw new InvalidPublicationReviewError("审核更新摘要无效。");
+    }
+    payload.update = { previousRequestId: update.previousRequestId,
+      counts: { added: update.counts.added, modified: update.counts.modified, removed: update.counts.removed }, examples: update.examples };
+  }
+  return { ...publicationReviewIdentity(payload.repository, requestId, payload.status), type: "publication_review", source: "api",
+    occurredAt, repository: payload.repository, payload };
+}
+
+export function publicationReviewIdentity(repository: string, requestId: string, status = "pending") {
+  const dedupKey = `api:publication_review:${repository}:${requestId}${status === "pending" ? "" : ":" + status}`;
   const hash = createHash("sha256").update(dedupKey).digest("hex");
-  const id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
-  return { id, type: "publication_review", source: "api", occurredAt, repository: payload.repository, dedupKey, payload };
+  return { dedupKey, id: `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}` };
 }

@@ -53,6 +53,15 @@ export function createNotificationModule(
         inputSchema: { type: "object", additionalProperties: false },
         execute: () => notificationService.status(),
       });
+      const unregisterEventTasks = capabilities.register({
+        name: "notifications.tasks.for-event", access: "read", description: "Find persisted notification tasks by their event ID.",
+        inputSchema: { type: "object", properties: { eventId: { type: "string" } }, required: ["eventId"], additionalProperties: false },
+        execute(input) {
+          const eventId = inputObject(input).eventId;
+          if (typeof eventId !== "string" || !eventId) throw new Error("eventId is required");
+          return repository.query({ eventId, limit: 100 });
+        },
+      });
       const unregisterTaskGet = capabilities.register({
         name: "notifications.tasks.get",
         description: "Get a notification task and its delivery attempts.",
@@ -197,6 +206,7 @@ export function createNotificationModule(
         unregisterChannels();
         unregisterQueueStatus();
         unregisterTaskGet();
+        unregisterEventTasks();
         unregisterFailureList();
         unregisterRetry();
         unregisterCancel();

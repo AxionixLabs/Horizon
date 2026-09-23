@@ -59,6 +59,14 @@ it("recovers notification crashes and protects final receipts using real Postgre
       assert.equal(sends, 1);
       await worker.close(); worker = undefined;
 
+      const obsolete = notificationTask("obsolete-review");
+      await repository.saveTasks([obsolete]);
+      await queue.enqueue([obsolete]); // Simulate losing the database enqueue acknowledgement.
+      assert.equal((await repository.query({ eventId: obsolete.event.id })).length, 1);
+      assert.equal((await repository.query({ eventId: "absent-event" })).length, 0);
+      assert.equal((await service.cancel(obsolete.id))?.status, "cancelled");
+      assert.equal(await rawQueue.getJob(obsolete.id), undefined);
+
       // A successful external send followed by repeated database write failures must not send twice.
       const receipt = notificationTask("receipt-before-database");
       await repository.saveTasks([receipt]);

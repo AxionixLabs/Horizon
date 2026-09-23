@@ -177,3 +177,19 @@ describe("durable notification recovery", () => {
     assert.equal(sends, 2);
   });
 });
+
+
+it("cancels pending tasks despite lost enqueue acknowledgements and preserves successful queue receipts", async () => {
+  const { repository, queue, service } = fixture();
+  const stale = notificationTask("obsolete-review"), sent = notificationTask("delivered-review");
+  await repository.saveTasks([stale, sent]);
+  await queue.enqueue([stale]); // Queue accepted the job, DB has no jobId yet.
+  assert.equal((await service.cancel(stale.id))?.status, "cancelled");
+  assert.equal(queue.jobs.has(stale.id), false);
+  queue.jobs.set(sent.id, { state: "failed", attemptsMade: 2,
+    result: { channel: "test", status: "sent", sentAt: later() } });
+  assert.equal((await service.cancel(sent.id))?.status, "sent");
+  assert.equal(queue.jobs.has(sent.id), true);
+  assert.equal((await repository.query({ eventId: sent.event.id })).length, 1);
+  assert.equal((await repository.query({ eventId: "unrelated-event" })).length, 0);
+});

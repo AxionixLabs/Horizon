@@ -167,10 +167,16 @@ export class NotificationService {
   async cancel(id: string) {
     const record = await this.repository.findById(id);
     if (!record) throw new NotificationTaskNotFoundError(`notification task '${id}' was not found`);
-    if (!["queued", "retrying", "failed", "enqueue_failed"].includes(record.status)) {
+    if (!["pending", "queued", "retrying", "failed", "enqueue_failed"].includes(record.status)) {
       throw new NotificationTaskStateError(`notification task '${id}' is '${record.status}' and cannot be cancelled`);
     }
-    if (record.jobId && (!this.queue.inspect || await this.queue.inspect(record.jobId))) await this.queue.cancel(record.jobId);
+    const jobId = record.jobId ?? id;
+    const job = this.queue.inspect ? await this.queue.inspect(jobId) : undefined;
+    if (job?.result && job.result.status !== "failed") {
+      await this.recoverRecord(record, job);
+      return this.repository.findById(id);
+    }
+    if (job || (record.jobId && !this.queue.inspect)) await this.queue.cancel(jobId);
     await this.repository.markCancelled(id);
     return this.repository.findById(id);
   }

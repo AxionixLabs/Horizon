@@ -6,6 +6,8 @@ import type { RelayModule } from "../core/module.js";
 import { InvalidPublicationReviewError, normalizePublicationReview } from "./event.js";
 import { formatPublicationReview } from "./formatter.js";
 import { assessPublication, InvalidAssessmentError, parseAssessment } from "./assessment.js";
+import { reviewDelivery } from "./delivery.js";
+import { matchesSecret } from "../security/http.js";
 
 export function createPublicationReviewModule(config: Config): RelayModule {
   return {
@@ -19,6 +21,23 @@ export function createPublicationReviewModule(config: Config): RelayModule {
           ...(config.publicationReview?.ai ? { aiReviewEnabled: Boolean(config.ai?.enabled), deletionApproval: "human" } : {}),
         } }),
       })];
+      cleanups.push(http.register({
+        id: "publication-reviews.delivery", method: "POST", match: exactPath("/api/v1/publication-reviews/delivery"),
+        async handle(request) {
+          const settings = config.publicationReview?.ai;
+          if (!settings || !matchesSecret(request.headers.authorization, `Bearer ${settings.token}`)) {
+            return { status: 401, body: { error: "Unauthorized" } };
+          }
+          const value = request.body as { repository?: unknown; requestId?: unknown; cancel?: unknown } | null;
+          if (!value || typeof value !== "object" || value.repository !== settings.repository
+            || typeof value.requestId !== "string" || !/^[a-f0-9]{32}$/.test(value.requestId)
+            || (value.cancel !== undefined && typeof value.cancel !== "boolean")) {
+            return { status: 400, body: { error: "Invalid review identity" } };
+          }
+          try { return { status: 200, body: await reviewDelivery(capabilities, settings.repository, value.requestId, value.cancel === true) }; }
+          catch { return { status: 503, body: { error: "Review delivery status unavailable" } }; }
+        },
+      }));
       cleanups.push(http.register({
         id: "publication-reviews.assess", method: "POST", match: exactPath("/api/v1/publication-reviews/assess"),
         async handle(request) {

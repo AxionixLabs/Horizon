@@ -37,13 +37,21 @@ function pendingSummary(data: PublicationReviewPayload): { overview: string; con
 
 export function formatPublicationReview(data: PublicationReviewPayload, atUserId: string): RenderedMessage {
   const pending = data.status === "pending";
-  const title = `NEEWER · ${pending ? "文档待审" : data.status === "approved"
+  const title = `NEEWER · ${pending ? (data.update ? "待审更新" : "文档待审") : data.status === "approved"
     ? (data.reviewMode === "ai" ? "AI审核通过" : "审核通过") : "审核未通过"}`;
-  const counts = ([["added", "新增"], ["modified", "修改"], ["removed", "移除"]] as const)
-    .filter(([key]) => data.counts[key] > 0).map(([key, label]) => `${label} ${data.counts[key]} 项`).join(" · ");
+  const countText = (counts: PublicationReviewPayload["counts"]) => ([["added", "新增"], ["modified", "修改"], ["removed", "移除"]] as const)
+    .filter(([key]) => counts[key] > 0).map(([key, label]) => `${label} ${counts[key]} 项`).join(" · ");
+  const counts = (data.update ? "待发布：" : "") + countText(data.counts);
   const reviewer = data.reviewMode === "ai" ? "AstraQA" : inline(data.actor ?? "", 24);
   const lines = [`### ${title}`, "", pending ? `@${atUserId}` : `审核人：${reviewer}`, "", counts];
-  if (pending) {
+  if (pending && data.update) {
+    lines.push("", `较上次通知：${countText(data.update.counts)}`);
+    if (data.update.examples.length) {
+      const fixed = [...lines, "", "**本轮变更**：", "", "请以最新批次为准。"].join("\n");
+      lines.push("", `**本轮变更**：${inline(data.update.examples.join("、"), Math.min(80, 300 - Array.from(fixed).length))}`);
+    }
+    lines.push("", "请以最新批次为准。");
+  } else if (pending) {
     const { overview, concerns } = pendingSummary(data);
     const ending = "确认后自动构建发布。";
     const fixed = [...lines, "", "**变更**：", "", "**待确认**", ...concerns.map(() => "- "), "", ending].join("\n");

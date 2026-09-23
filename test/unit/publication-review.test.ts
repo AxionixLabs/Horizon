@@ -130,3 +130,35 @@ describe("publication review events", () => {
     }
   });
 });
+
+
+describe("publication review updates", () => {
+  const update = { previousRequestId: "c".repeat(32), counts: { added: 0, modified: 2, removed: 0 }, examples: ["采购订单", "登录指南"] };
+  it("separates true changes since delivery from total pending items within the card budget", () => {
+    const data = normalizePublicationReview({ ...reviewPayload, counts: { added: 123, modified: 0, removed: 0 },
+      update, aiSummary: "不应该重复整批摘要。" }).payload;
+    const card = formatPublicationReview(data, "reviewer");
+    assert.equal(card.title, "NEEWER · 待审更新");
+    assert.match(card.markdown, /待发布：新增 123 项/);
+    assert.match(card.markdown, /较上次通知：修改 2 项/);
+    assert.match(card.markdown, /采购订单、登录指南/);
+    assert.doesNotMatch(card.markdown, /整批摘要|修改 0|待确认/);
+    assert.deepEqual(card.actions, [{ title: "查看并确认", url: reviewPayload.url }]);
+    for (const examples of [[], ["😀*".repeat(70), "x".repeat(160)]]) {
+      const huge = { added: 1_000_000, modified: 1_000_000, removed: 1_000_000 };
+      const rendered = formatPublicationReview({ ...data, counts: huge, update: { ...update, counts: huge, examples } }, "u".repeat(128));
+      assert.ok(Array.from(rendered.markdown).length <= 300);
+      assert.ok(rendered.markdown.split("\n").filter(Boolean).length <= 6);
+      assert.doesNotThrow(() => encodeURIComponent(rendered.markdown));
+    }
+  });
+  it("rejects unbound, empty, malformed and result-attached update summaries", () => {
+    for (const value of [null, [], {}, { ...update, previousRequestId: reviewPayload.requestId },
+      { ...update, previousRequestId: "bad" }, { ...update, counts: null },
+      ...[-1, "1", 1.5, 1_000_001].map(added => ({ ...update, counts: { ...update.counts, added } })),
+      { ...update, counts: { added: 0, modified: 0, removed: 0 } },
+      ...[null, [""], ["x".repeat(161)], ["a", "b", "c"]].map(examples => ({ ...update, examples })),
+    ]) assert.throws(() => normalizePublicationReview({ ...reviewPayload, update: value }));
+    assert.throws(() => normalizePublicationReview({ ...reviewPayload, update, status: "approved", actor: "admin" }));
+  });
+});
