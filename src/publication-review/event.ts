@@ -15,6 +15,7 @@ export interface PublicationReviewPayload {
   actor?: string;
   reason?: string;
   aiSummary?: string;
+  aiUnavailable?: boolean;
   reviewMode?: "ai" | "human";
   update?: { previousRequestId: string; counts: { added: number; modified: number; removed: number }; examples: string[] };
 }
@@ -75,6 +76,10 @@ export function normalizePublicationReview(input: unknown): DomainEvent<Publicat
   if (payload.status !== "pending") payload.actor = string("actor", 64);
   if (payload.status === "rejected") payload.reason = string("reason", 1000);
   if (value.aiSummary !== undefined) payload.aiSummary = string("aiSummary", 2000);
+  if (value.aiUnavailable !== undefined) {
+    if (typeof value.aiUnavailable !== "boolean" || payload.status !== "pending") throw new InvalidPublicationReviewError("AI 审核状态无效。");
+    payload.aiUnavailable = value.aiUnavailable;
+  }
   if (value.reviewMode !== undefined) {
     if (value.reviewMode !== "ai" && value.reviewMode !== "human") throw new InvalidPublicationReviewError("审核方式无效。");
     if (value.reviewMode === "ai" && (payload.counts.removed > 0 || payload.status !== "approved")) {

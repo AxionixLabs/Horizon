@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { normalizePipelineFailure } from "../../src/events/pipeline.js";
 import { formatPipelineFailure } from "../../src/release-formatter.js";
+import { failureEvidence } from "../helpers/pipeline-fixture.js";
 
 const fixture = {
   object_attributes: { id: 34, status: "failed", ref: "master", sha: "a".repeat(40), finished_at: "2026-09-15T13:00:00Z",
@@ -12,6 +13,26 @@ const fixture = {
 };
 
 describe("NEEWER 流水线失败事件", () => {
+  it("keeps project failure cards brief without repeating AI advice and raw logs", () => {
+    const event = normalizePipelineFailure({ ...fixture, builds: [{ id: 12, name: "app_release", status: "failed", failure_reason: "script_failure" }] })!;
+    const evidence = { ...failureEvidence(), jobName: "app_release", excerpt: "原始长日志".repeat(100) };
+    event.payload.evidence = [evidence];
+    event.payload.evidenceStatus = "complete";
+    event.payload.aiSummary = { status: "generated", items: [{ ref: `job:${evidence.jobId}`, text: "建议检查报告文件格式。" }],
+      apiStyle: "responses", model: "test", generatedAt: event.occurredAt, promptVersion: "test" };
+    const card = formatPipelineFailure(event.payload);
+    assert.match(card.markdown, /建议检查报告文件格式/);
+    assert.match(card.markdown, /部署结果/);
+    assert.match(card.markdown, /\n---\n/);
+    assert.doesNotMatch(card.markdown, /原始长日志/);
+    assert(Array.from(card.markdown).length < 400);
+    event.payload.aiSummary = undefined;
+    const fallback = formatPipelineFailure(event.payload);
+    assert.match(fallback.markdown, /线索：原始长日志/);
+    assert.match(fallback.markdown, /…/);
+    assert(Array.from(fallback.markdown).length < 450);
+    assert.equal(evidence.excerpt, "原始长日志".repeat(100));
+  });
   it("labels independent project failures and distinguishes notification failures from deployment failures", () => {
     for (const [prefix, name] of [["web", "Web 操作手册"], ["app", "App 测试报告"], ["ai", "AI 测试报告"]]) {
       const event = normalizePipelineFailure({ ...fixture, builds: [{ id: 1, name: prefix + "_notify", status: "failed" }] })!;

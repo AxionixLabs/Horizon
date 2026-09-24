@@ -15,7 +15,7 @@ export function publicationGroup(value: unknown, pathname: string, suffix: strin
   return value ?? fromPath;
 }
 
-export function publicationJob(name: string): { group: PublicationGroup; stage: string } | undefined {
+export function publicationJob(name: string): { group: PublicationGroup; stage: "check" | "release" | "notify" } | undefined {
   const match = /^(web|app|ai)_(check|release|notify)$/.exec(name);
-  return match ? { group: match[1] as PublicationGroup, stage: match[2]! } : undefined;
+  return match ? { group: match[1] as PublicationGroup, stage: match[2] as "check" | "release" | "notify" } : undefined;
 }

@@ -24,6 +24,7 @@ function pendingSummary(data: PublicationReviewPayload): { overview: string; con
     ?.replace(/^(?:变更(?:摘要|概况)?|摘要)[：:]\s*/, "").trim()
     || data.examples.slice(0, 2).join("、") || "请查看管理页中的变更清单。";
   const concerns = data.counts.removed ? ["包含移除操作，须由人工确认。"] : [];
+  if (data.aiUnavailable) concerns.push("AI 暂不可用，已转人工确认。");
   const section = summary?.match(/(?:需人工介入的原因|人工确认原因|待确认(?:事项)?|关注(?:事项)?|风险提示)[：:]\s*([\s\S]+)/)?.[1];
   if (section) {
     const items = section.replace(/(?:^|[。；;\n])\s*(?:第[一二三四五六七八九十]+|\d+[.、])[,，、：:]?\s*/g, "\n")
@@ -44,7 +45,8 @@ export function formatPublicationReview(data: PublicationReviewPayload, atUserId
     .filter(([key]) => counts[key] > 0).map(([key, label]) => `${label} ${counts[key]} 项`).join(" · ");
   const counts = (data.update ? "待发布：" : "") + countText(data.counts);
   const reviewer = data.reviewMode === "ai" ? "AstraQA" : inline(data.actor ?? "", 24);
-  const lines = [`### ${title}`, "", pending ? (atUserId ? `@${atUserId}` : "等待管理员确认") : `审核人：${reviewer}`, "", counts];
+  const icon = pending ? "⏳" : data.status === "approved" ? "✅" : "❌";
+  const lines = [`### ${icon} ${title}`, "", pending ? (atUserId ? `@${atUserId}` : "等待管理员确认") : `审核人：${reviewer}`, "", counts, "", "---"];
   if (pending && data.update) {
     lines.push("", `较上次通知：${countText(data.update.counts)}`);
     if (data.update.examples.length) {
@@ -55,11 +57,11 @@ export function formatPublicationReview(data: PublicationReviewPayload, atUserId
   } else if (pending) {
     const { overview, concerns } = pendingSummary(data);
     const ending = "确认后自动构建发布。";
-    const fixed = [...lines, "", "**变更**：", "", "**待确认**", ...concerns.map(() => "- "), "", ending].join("\n");
+    const fixed = [...lines, "", "**变更**：", "", ...concerns.map(() => "- "), "", ending].join("\n");
     const available = 300 - Array.from(fixed).length;
     const concernLimit = Math.min(40, Math.floor(available / (concerns.length + 2)));
     const overviewLimit = Math.min(80, available - concernLimit * concerns.length);
-    lines.push("", `**变更**：${inline(overview, overviewLimit)}`, "", "**待确认**",
+    lines.push("", `**变更**：${inline(overview, overviewLimit)}`, "",
       ...concerns.map(item => `- ${inline(item, concernLimit)}`), "", ending);
   } else if (data.status === "approved") {
     lines.push("", "将自动构建发布，上线后另行通知。");

@@ -65,15 +65,35 @@ it("keeps review links inside their project and avoids inheriting the Web recipi
     assert.equal(card.actions![0]!.url, event.payload.url);
     assert.deepEqual(card.atUserIds, reviewer ? [reviewer] : undefined);
     assert.match(card.title, new RegExp(publicationProjects[group].name));
+    assert.match(card.markdown, /\n---\n/);
     const approved = formatPublicationReview({ ...event.payload, status: "approved", actor: "admin" }, reviewer);
     assert.equal(approved.actions![0]!.url, `http://docs.test/${group}/admin/`);
     for (const status of ["pending", "approved", "rejected"] as const) {
       const large = formatPublicationReview({ ...event.payload, status, counts: { added: 1000000, modified: 1000000, removed: 1000000 },
         actor: "人".repeat(64), reason: "原因".repeat(100), aiSummary: "变更：" + "内容".repeat(100) }, "u".repeat(128));
       assert(Array.from(large.markdown).length <= (status === "pending" ? 300 : 180));
+      assert.match(large.markdown, /\n---\n/);
     }
   }
   for (const url of ["/app/admin/", "/other/admin/", "/web/other/", "/web/admin/extra"]) {
     assert.throws(() => normalizePublicationReview({ ...reviewPayload, group: "web", url: `http://docs.test${url}?review=${reviewPayload.requestId}` }));
   }
+});
+
+it("shows real report titles instead of repeating a technical commit and bounds untrusted title text", () => {
+  const data = { ...release, group: "app", url: "http://docs.test/app/", documents: 4,
+    summary: "technical deployment commit", reportTitles: ["Studio · V2.1 · 兼容性测试报告", "Home · 功能测试报告", "长标题😀".repeat(20)] };
+  const card = formatRelease(normalizeReleaseEvent(data).payload);
+  assert.match(card.markdown, /Studio · V2/);
+  assert.match(card.markdown, /兼容性测试报告/);
+  assert.match(card.markdown, /📄 测试报告/);
+  assert.match(card.markdown, /4 份报告/);
+  assert.match(card.markdown, /…/);
+  assert.doesNotMatch(card.markdown, /technical deployment commit|本次更新/);
+  assert(Array.from(card.markdown).length < 400);
+  for (const reportTitles of [null, "title", [""], [1], ["x".repeat(161)], ["a", "b", "c", "d"]]) {
+    assert.throws(() => normalizeReleaseEvent({ ...data, reportTitles }));
+  }
+  assert.throws(() => normalizeReleaseEvent({ ...data, documents: 0 }));
+  assert.throws(() => normalizeReleaseEvent({ ...data, group: "web", url: "http://docs.test/web/" }));
 });

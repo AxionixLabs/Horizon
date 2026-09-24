@@ -16,6 +16,7 @@ export interface ReleasePayload {
   documents: number;
   occurredAt: string;
   group?: PublicationGroup;
+  reportTitles?: string[];
 }
 
 export class InvalidReleaseEventError extends Error {}
@@ -56,6 +57,14 @@ export function normalizeReleaseEvent(payload: unknown): DomainEvent<ReleasePayl
     url, pipelineUrl: httpUrl("pipelineUrl"), ...(group ? { group } : {}),
     documents: Number(value.documents), occurredAt: required("occurredAt", 40),
   };
+  if (value.reportTitles !== undefined) {
+    if ((group !== "app" && group !== "ai") || !Array.isArray(value.reportTitles) || value.reportTitles.length > 3
+      || value.reportTitles.length > data.documents || value.reportTitles.some(title => typeof title !== "string"
+        || !title.trim() || Array.from(title).length > 160)) {
+      throw new InvalidReleaseEventError("NEEWER 测试报告标题无效。");
+    }
+    data.reportTitles = [...new Set(value.reportTitles.map(title => (title as string).trim()))];
+  }
   if (!/^[a-f0-9]{40,64}$/.test(data.commit) || !/^release-[a-f0-9]{20}$/.test(data.version)
     || !Number.isFinite(Date.parse(data.occurredAt))) {
     throw new InvalidReleaseEventError("NEEWER 发布版本、提交或时间格式无效。");
