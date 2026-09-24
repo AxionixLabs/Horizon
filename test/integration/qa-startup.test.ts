@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer as createTcpServer, type AddressInfo, type Socket } from "node:net";
+import { get } from "node:http";
 import { it } from "node:test";
 import { createDefaultRelayApplication } from "../../src/application.js";
 import type { Config } from "../../src/config.js";
@@ -44,10 +45,20 @@ it("serves HTTP and shuts down while real Redis connections and calendar request
     await app.initialize();
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    assert.equal((await request(`${base}/health`)).status, 200);
-    assert.equal((await request(`${base}/api/v1/test-runs`)).status, 200);
-    const response = await request(`${base}/api/v1/reports/qa/status`);
-    const status = await response.json() as { running: boolean; scheduler: { state: string } };
+    // OS-assigned local ports can appear on fetch's browser denylist; use an HTTP client without that browser restriction.
+    const probe = (path: string) => new Promise<{ status: number; body: string }>((resolve, reject) => {
+      get(base + path, response => {
+        let body = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk: string) => { body += chunk; });
+        response.on("end", () => resolve({ status: response.statusCode!, body }));
+        response.on("error", reject);
+      }).on("error", reject);
+    });
+    assert.equal((await probe("/health")).status, 200);
+    assert.equal((await probe("/api/v1/test-runs")).status, 200);
+    const response = await probe("/api/v1/reports/qa/status");
+    const status = JSON.parse(response.body) as { running: boolean; scheduler: { state: string } };
     assert.equal(response.status, 200);
     assert.equal(status.running, false);
     assert.equal(status.scheduler.state, "starting");
