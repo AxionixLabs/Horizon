@@ -35,10 +35,13 @@ it("identifies all three releases, keeps their deduplication separate and sends 
     assert.match(card.title, new RegExp(publicationProjects[group].name));
     assert.equal(card.actions![0]!.url, data.url);
     assert.equal(card.actions![0]!.title, publicationProjects[group].action);
-    assert.doesNotMatch(card.markdown, /ERP文档中心|同步更新|\n---|WEB ·|APP ·|AI ·/);
+    assert.doesNotMatch(card.markdown, /ERP文档中心|同步更新|WEB ·|APP ·|AI ·/);
+    assert.match(card.markdown, /✅ 新版本已上线/);
+    assert.match(card.markdown, /📦 本次更新/);
+    assert.match(card.markdown, /👤 发布人：发布人/);
     assert.equal(card.atAll, undefined);
     const empty = formatRelease(normalizeReleaseEvent({ ...data, documents: 0 }).payload);
-    assert.match(empty.markdown, /站点发布成功/);
+    assert.match(empty.markdown, /新版本已上线/);
     assert.match(empty.markdown, /当前暂无已发布/);
   }
   assert.equal(keys.size, 3);

@@ -27,10 +27,11 @@ export function formatRelease(data: ReleasePayload): RenderedMessage {
     const title = `NEEWER · ${project.name}｜发布成功`;
     const time = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit",
       hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(data.occurredAt));
-    const blocks = [`### NEEWER · ${project.name}`, data.documents ? "✅ 发布成功" : "✅ 站点发布成功",
-      `**更新**：${safe(summary, 80)}`, data.documents ? `在线${project.unit}：${data.documents} 份` : `当前暂无已发布${project.unit}。`,
-      `发布人：${safe(data.actor, 30)} · ${safe(data.branch, 30)}`, `发布时间：${time}`];
-    return { title, markdown: blocks.join("\n\n"), actions: [
+    const lines = [`**NEEWER · ${project.name}**`, "", "**✅ 新版本已上线**", "",
+      "**📦 本次更新**  ", safe(summary, 80), "",
+      data.documents ? `📚 **${data.documents} 份${project.unit}**已发布` : `📚 当前暂无已发布${project.unit}。`, "",
+      "---", "", `👤 发布人：${safe(data.actor, 30)}　·　🌿 ${safe(data.branch, 30)}  `, `🕒 ${time}`];
+    return { title, markdown: lines.join("\n"), actions: [
       { title: project.action, url: data.url, openIn: "browser" },
       { title: "查看发布记录", url: data.pipelineUrl, openIn: "browser" },
     ] };
