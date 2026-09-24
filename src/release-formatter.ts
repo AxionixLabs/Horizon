@@ -34,7 +34,7 @@ export function formatRelease(data: ReleasePayload): RenderedMessage {
     const time = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit",
       hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(data.occurredAt));
     const lines = [`**NEEWER · ${project.name}**`, "", "**✅ 新版本已上线**", "",
-      ...(data.reportTitles?.length ? ["**📄 测试报告**", ...data.reportTitles.map(name => `- ${brief(name, 48)}`)]
+      ...(data.reportTitles?.length ? ["**📄 测试报告**", "", ...data.reportTitles.map(name => `- ${brief(name, 48)}`)]
         : ["**📦 本次更新**  ", brief(summary, 80)]), "",
       data.documents ? `📚 **${data.documents} 份${project.unit}**已发布` : `📚 当前暂无已发布${project.unit}。`, "",
       "---", "", `👤 发布人：${brief(data.actor, 30)}　·　🌿 ${brief(data.branch, 30)}  `, `🕒 ${time}`];
@@ -90,12 +90,12 @@ export function formatPipelineFailure(data: PipelineFailurePayload): RenderedMes
       const job = publicationJob(jobName!);
       const stage = job ? ({ check: "内容校验", release: "构建与发布", notify: "发布通知" }[job.stage] ?? job.stage) : jobName!;
       const label = job ? `${publicationProjects[job.group].name} · ${stage}` : stage;
-      lines.push(`**${brief(label, 40)}**：${brief(reason ?? "执行失败", 30)}`);
+      lines.push(`**${brief(label, 40)}**：${brief(reason ?? "执行失败", 30)}  `);
       const evidence = data.evidence?.find(item => item.jobName === jobName);
       const insight = evidence && data.aiSummary?.status === "generated"
         ? data.aiSummary.items.find(item => item.ref === `job:${evidence.jobId}` && item.text.trim())?.text : undefined;
-      if (insight) lines.push(`排查：${brief(insight, 70)}`);
-      else if (evidence?.excerpt.trim()) lines.push(`线索：${brief(evidence.excerpt, 70)}`);
+      if (insight) lines.push(`排查：${brief(insight, 70)}  `);
+      else if (evidence?.excerpt.trim()) lines.push(`线索：${brief(evidence.excerpt, 70)}  `);
       if (evidence) lines.push(`部署结果：${brief(deploymentDescription(evidence.deployment), 70)}`);
       lines.push("");
     }
