@@ -12,6 +12,25 @@ const fixture = {
 };
 
 describe("NEEWER 流水线失败事件", () => {
+  it("labels independent project failures and distinguishes notification failures from deployment failures", () => {
+    for (const [prefix, name] of [["web", "Web 操作手册"], ["app", "App 测试报告"], ["ai", "AI 测试报告"]]) {
+      const event = normalizePipelineFailure({ ...fixture, builds: [{ id: 1, name: prefix + "_notify", status: "failed" }] })!;
+      const card = formatPipelineFailure(event.payload);
+      assert(card.title.includes(name!));
+      assert.match(card.markdown, /上线通知未完成/);
+      assert.match(card.markdown, /发布通知/);
+      assert.doesNotMatch(card.markdown, /自动发布未完成|ERP文档中心/);
+    }
+    const mixed = normalizePipelineFailure({ ...fixture, builds: [
+      { id: 1, name: "web_check", status: "failed" }, { id: 2, name: "app_release", status: "failed" },
+      { id: 3, name: "ai_check", status: "success" },
+    ] })!;
+    const card = formatPipelineFailure(mixed.payload);
+    assert.match(card.title, /Web 操作手册.*App 测试报告/);
+    assert.doesNotMatch(card.title, /AI 测试报告/);
+    assert.match(card.markdown, /内容校验/);
+    assert.match(card.markdown, /构建与发布/);
+  });
   it("仅通知失败状态，按流水线去重并排除敏感变量", () => {
     for (const status of ["success", "running", "pending", "canceled"]) {
       assert.equal(normalizePipelineFailure({ ...fixture, object_attributes: { ...fixture.object_attributes, status } }), undefined);

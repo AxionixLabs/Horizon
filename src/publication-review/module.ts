@@ -8,6 +8,7 @@ import { formatPublicationReview } from "./formatter.js";
 import { assessPublication, InvalidAssessmentError, parseAssessment } from "./assessment.js";
 import { reviewDelivery } from "./delivery.js";
 import { matchesSecret } from "../security/http.js";
+import { publicationReviewer } from "./config.js";
 
 export function createPublicationReviewModule(config: Config): RelayModule {
   return {
@@ -19,13 +20,17 @@ export function createPublicationReviewModule(config: Config): RelayModule {
         handle: () => ({ status: 200, body: {
           enabled: Boolean(config.publicationReview), channel: "dingtalk", atUserId: config.publicationReview?.atUserId ?? null,
           ...(config.publicationReview?.ai ? { aiReviewEnabled: Boolean(config.ai?.enabled), deletionApproval: "human" } : {}),
+          ...(config.publicationReview?.groups ? { groups: Object.entries(config.publicationReview.groups).map(([group, settings]) => ({
+            group, repository: settings.repository, atUserId: settings.atUserId ?? null, channel: "dingtalk", deliveryConfigured: true,
+          })) } : {}),
         } }),
       })];
       cleanups.push(http.register({
         id: "publication-reviews.delivery", method: "POST", match: exactPath("/api/v1/publication-reviews/delivery"),
         async handle(request) {
-          const settings = config.publicationReview?.ai;
-          if (!settings || !matchesSecret(request.headers.authorization, `Bearer ${settings.token}`)) {
+          const scopes = [config.publicationReview?.ai, ...Object.values(config.publicationReview?.groups ?? {})];
+          const settings = scopes.find(scope => scope && matchesSecret(request.headers.authorization, `Bearer ${scope.token}`));
+          if (!settings) {
             return { status: 401, body: { error: "Unauthorized" } };
           }
           const value = request.body as { repository?: unknown; requestId?: unknown; cancel?: unknown } | null;
@@ -72,8 +77,13 @@ export function createPublicationReviewModule(config: Config): RelayModule {
             }
             try {
               const event = normalizePublicationReview(request.body);
+              if (event.payload.group === "app" || event.payload.group === "ai") {
+                const scope = config.publicationReview.groups?.[event.payload.group];
+                if (!scope) return { status: 503, body: { error: "请先配置本项目审核通知的投递查询范围。" } };
+                if (scope.repository !== event.repository) return { status: 400, body: { error: "审核项目与仓库范围不匹配。" } };
+              }
               if (preview) return { status: 200, body: { preview: true, channel: "dingtalk", messages: [
-                formatPublicationReview(event.payload, config.publicationReview.atUserId),
+                formatPublicationReview(event.payload, publicationReviewer(config.publicationReview, event.payload.group)),
               ] } };
               await events.publish(event);
               const queued = config.notificationQueue.driver === "redis";

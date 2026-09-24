@@ -1,5 +1,6 @@
 import type { RenderedMessage } from "../notifications/types.js";
 import type { PublicationReviewPayload } from "./event.js";
+import { publicationProjects } from "../events/publication-project.js";
 
 /** Bound the actual Markdown payload, keeping escapes and Unicode characters intact. */
 function inline(value: string, maximum: number): string {
@@ -35,15 +36,15 @@ function pendingSummary(data: PublicationReviewPayload): { overview: string; con
   return { overview, concerns: concerns.length ? concerns.slice(0, 2) : ["请核对完整变更与审核详情。"] };
 }
 
-export function formatPublicationReview(data: PublicationReviewPayload, atUserId: string): RenderedMessage {
+export function formatPublicationReview(data: PublicationReviewPayload, atUserId?: string): RenderedMessage {
   const pending = data.status === "pending";
-  const title = `NEEWER · ${pending ? (data.update ? "待审更新" : "文档待审") : data.status === "approved"
-    ? (data.reviewMode === "ai" ? "AI审核通过" : "审核通过") : "审核未通过"}`;
+  const title = `NEEWER · ${data.group ? publicationProjects[data.group].name + " · " : ""}${pending ? (data.update ? "待审更新" : "文档待审") : data.status === "approved"
+    ? (data.reviewMode === "ai" ? (data.group ? "自动审核通过" : "AI审核通过") : "审核通过") : "审核未通过"}`;
   const countText = (counts: PublicationReviewPayload["counts"]) => ([["added", "新增"], ["modified", "修改"], ["removed", "移除"]] as const)
     .filter(([key]) => counts[key] > 0).map(([key, label]) => `${label} ${counts[key]} 项`).join(" · ");
   const counts = (data.update ? "待发布：" : "") + countText(data.counts);
   const reviewer = data.reviewMode === "ai" ? "AstraQA" : inline(data.actor ?? "", 24);
-  const lines = [`### ${title}`, "", pending ? `@${atUserId}` : `审核人：${reviewer}`, "", counts];
+  const lines = [`### ${title}`, "", pending ? (atUserId ? `@${atUserId}` : "等待管理员确认") : `审核人：${reviewer}`, "", counts];
   if (pending && data.update) {
     lines.push("", `较上次通知：${countText(data.update.counts)}`);
     if (data.update.examples.length) {
@@ -68,7 +69,7 @@ export function formatPublicationReview(data: PublicationReviewPayload, atUserId
     lines.push("", `**原因**：${inline(data.reason ?? "请查看管理页。", Math.min(80, 180 - Array.from(fixed).length))}`, "", ending);
   }
   return { title, markdown: lines.join("\n"),
-    actions: [{ title: pending ? "查看并确认" : "查看发布管理", url: pending ? data.url : new URL("/admin/", data.url).href, openIn: "workspace" }],
-    ...(pending ? { atUserIds: [atUserId] } : {}),
+    actions: [{ title: pending ? "查看并确认" : "查看发布管理", url: pending ? data.url : new URL("./", data.url).href, openIn: "workspace" }],
+    ...(pending && atUserId ? { atUserIds: [atUserId] } : {}),
   };
 }

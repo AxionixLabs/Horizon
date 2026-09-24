@@ -178,9 +178,9 @@ const result = await application.capabilities.invoke("ai.text.generate", {
 
 审核卡片使用固定简版模板，字数由渲染代码强制限制，并按 Unicode 字符统计，包含 Markdown 与提醒 ID。待审正文最多 300 字、8 个非空行：标题、提醒人、非零变更数量、一条变更概况（最多 80 字）、至多两条待确认事项（每条最多 40 字）和下一步。旧版长摘要提取开头概况及明确标记的人工确认原因；没有明确原因时引导核对管理页，不猜测失败原因。结果正文最多 180 字、5 个非空行，展示审核结果、审核人、数量、拒绝原因（如有）与发布状态，不重复 AI 摘要或已过时的待确认事项。输入中的链接、换行及 Markdown 不能扩展卡片结构，按钮继续独立跳转。完整输入摘要保留在原审核记录与事件中，通知渲染不修改原数据。
 
-文档服务通过 `POST /api/v1/publication-reviews` 上报待审核批次和审核结果。输入包含仓库、32 位审核 ID、固定快照 ID、发生时间、修改/移除/新增数量、最多五项摘要和携带同一审核 ID 的 `/admin/?review=...` 链接。`status` 支持 `pending`、`approved`、`rejected`，结果必须包含 `actor`，拒绝必须包含 `reason`；至少包含一项变更，支持纯新增审批。待审卡片中可选 `aiSummary` 替代文件名摘要，`reviewMode=ai|human` 区分审批方式；AI 同意不允许包含移除。契约见 [src/publication-review/event.ts](src/publication-review/event.ts)。
+文档服务通过 `POST /api/v1/publication-reviews` 上报待审核批次和审核结果。输入包含仓库、32 位审核 ID、固定快照 ID、发生时间、修改/移除/新增数量、最多五项摘要和携带同一审核 ID 的 `/<组>/admin/?review=...` 链接，兼容旧 `/admin/` 入口。可选 `group=web|app|ai` 必须与链接路径一致，旧调用可由路径识别项目。`status` 支持 `pending`、`approved`、`rejected`，结果必须包含 `actor`，拒绝必须包含 `reason`；至少包含一项变更，支持纯新增审批。待审卡片中可选 `aiSummary` 替代文件名摘要，`reviewMode=ai|human` 区分审批方式；AI 同意不允许包含移除。契约见 [src/publication-review/event.ts](src/publication-review/event.ts)。
 
-设置 `PUBLICATION_REVIEW_AT_USER_ID` 后启用，必须是一个企业 userId。通知复用 AstraQA 主机器人及现有队列，待审核、同意、拒绝均只生成一张 ActionCard。待审核正文单独一行写 `@userid`，同时在发送请求中传递 `atUserIds`，摘要下方使用“查看并确认”单按钮跳转；升级后保留原提醒规则 ID，复用既有去重记录。同意或拒绝结果展示审核人，拒绝时展示原因，并提供“查看发布管理”按钮。单按钮和多按钮均使用 `btns` 独立跳转，统一发送层不生成 `singleTitle` / `singleURL`，正文不绑定整卡链接，便于阅读和复制；保留提醒参数。不会切换到 App 机器人或 @所有人。
+Web 设置 `PUBLICATION_REVIEW_AT_USER_ID` 后启用，必须是一个企业 userId；App/AI 可用各自的 `DELIVERY_TOKEN` 和 `DELIVERY_REPOSITORY` 启用通知接入，并通过各自 `AT_USER_ID` 指定待审提醒人，未填时不 @任何人。通知复用 AstraQA 主机器人及现有队列，待审核、同意、拒绝均只生成一张 ActionCard。待审核正文单独一行写 `@userid`，同时在发送请求中传递 `atUserIds`，摘要下方使用“查看并确认”单按钮跳转；升级后保留原提醒规则 ID，复用既有去重记录。同意或拒绝结果展示审核人，拒绝时展示原因，并提供“查看发布管理”按钮。单按钮和多按钮均使用 `btns` 独立跳转，统一发送层不生成 `singleTitle` / `singleURL`，正文不绑定整卡链接，便于阅读和复制；保留提醒参数。不会切换到 App 机器人或 @所有人。
 
 电脑端审核卡片（待审、待审更新、通过及拒绝）进入钉钉工作台大页面，App/Web 日报使用 1400 × 800 独立窗口，正文随窗口宽度伸缩，窄屏表格在容器内横向滚动，发布成功及流水线失败使用系统默认浏览器，Web 任务表进入工作台并保留子表参数。ActionCard 按钮通过 `open_platform_link` 分别提供电脑端和手机端目标；手机端均打开原始链接的完整页面，不携带桌面窗口参数。说明中心按钮直达首页，无浏览器中转页。正文 BUG 链接继续在电脑默认浏览器打开。协议仅由渠道渲染器生成，持久化消息保留原 URL 与 `openIn` 用途；已发送的历史卡片不会被改写。参考[钉钉协议示例](https://docs.aliwork.com/docs/yida_subject/_3/nd52murgz78n9wwd)。
 
@@ -188,13 +188,13 @@ const result = await application.capabilities.invoke("ai.text.generate", {
 
 `POST /api/v1/publication-reviews/delivery` 复用独立审核令牌及仓库范围，接收 `repository`、`requestId`、可选布尔 `cancel`，仅查询或取消该批次的待审提醒，不操作结果通知。返回持久任务状态及成功时的 `sentAt`；查询兼容旧 UUID 任务。取消前核对 Redis 成功回执，已有回执先恢复记账；运行中任务保持运行。原稿服务仅在核实 `sent` 后推进 `review_last_sent`，状态不可用时暂停新提醒，确定新版本或审核结束后尝试取消旧提醒。发送与记账并非跨系统原子事务，不能承诺外部严格只发送一次。
 
-文档服务器的 `control/reviews/` 保留最近 200 份审核及文件摘要清单，并保护当前审核、最近送达及待核实通知记录；正文快照回收后仍可重建文件差异。缺少历史清单时不猜测差异，使用完整待审卡片。投递状态接口在通用 AI 关闭时仍可使用；凭据继续为 `PUBLICATION_REVIEW_AI_TOKEN`。
+文档服务器的 `control/reviews/` 保留最近 200 份审核及文件摘要清单，并保护当前审核、最近送达及待核实通知记录；正文快照回收后仍可重建文件差异。缺少历史清单时不猜测差异，使用完整待审卡片。投递状态接口在通用 AI 关闭时仍可使用。Web 兼容 `PUBLICATION_REVIEW_AI_TOKEN`，App/AI 分别使用独立的 `PUBLICATION_REVIEW_APP_DELIVERY_TOKEN`、`PUBLICATION_REVIEW_AI_DELIVERY_TOKEN`；令牌仅能查询或取消各自仓库范围的待审提醒，不能调用模型审批接口。
 
 仓库、审核 ID 和决定状态共同决定稳定的事件 ID 和去重键，客户端超时重试仍对应同一事件。待审核去重键沿用旧格式，结果追加决定状态，避免结果被之前的提醒去重。原稿服务持久保存受理收据及待发决定，未受理时自动重试，原稿变化或已发布不会丢失待发结果；受理后由通知 Worker 完成投递。`202/queued` 不代表已送达，最终失败需在通知中心查询任务并重试。
 
 链接只打开文档管理页，登录及最终审批由文档服务处理；旧链接展示最新批次并明确提示重新核对，提交旧审核 ID 仍被拒绝。同意和拒绝保留二次确认弹窗，无需重复输入密码；修改密码仍验证当前密码。RelayHub 不持有文档管理员密码或直接发布内容。`POST /api/v1/publication-reviews/preview` 只渲染一条消息，不发布事件、不入队、不发送。
 
-`POST /api/v1/publication-reviews/assess` 是独立的 AI 审核接口，需要 `Authorization: Bearer <PUBLICATION_REVIEW_AI_TOKEN>`，令牌至少 32 字符，且请求仓库必须匹配 `PUBLICATION_REVIEW_AI_REPOSITORY`；仍需配置提醒人并启用通用 AI。原稿服务提交审核 ID、目标/基线快照、指纹、完整变更数量及正文差异。请求最多 50 项、序列化后 28000 字符，证据不完整必须声明 `incomplete=true`。接口通过 `ai.text.generate` 使用当前 Responses/Chat Completions 配置，返回绑定原版本的 `approved|manual`、摘要、模型和提示词版本 `publicationReview-v2`，不发送通知、不执行模型工具。摘要要求“变更：一句概括”，需要人工确认时附“待确认：原因一；原因二”；渲染层仍独立执行长度限制，兼容旧的长摘要，接口字段及调用方契约保持兼容。
+`POST /api/v1/publication-reviews/assess` 是独立的 AI 审核接口，需要 `Authorization: Bearer <PUBLICATION_REVIEW_AI_TOKEN>`，令牌至少 32 字符，且请求仓库必须匹配 `PUBLICATION_REVIEW_AI_REPOSITORY`；仍需启用审核模块和通用 AI，仅 Web 原稿服务接入此审批能力。原稿服务提交审核 ID、目标/基线快照、指纹、完整变更数量及正文差异。请求最多 50 项、序列化后 28000 字符，证据不完整必须声明 `incomplete=true`。接口通过 `ai.text.generate` 使用当前 Responses/Chat Completions 配置，返回绑定原版本的 `approved|manual`、摘要、模型和提示词版本 `publicationReview-v2`，不发送通知、不执行模型工具。摘要要求“变更：一句概括”，需要人工确认时附“待确认：原因一；原因二”；渲染层仍独立执行长度限制，兼容旧的长摘要，接口字段及调用方契约保持兼容。
 
 发布审批采用宽松规则：AI 正常返回有效摘要后，非删除批次由代码统一返回 `approved`，模型的质量建议不拦截发布。正文截断、抽样、截图未识别、系统报错说明、空列表、未验证业务步骤和排版问题均可发布；摘要只说明可见内容，不宣称已完成业务验证。含文件或目录移除时仍由代码强制返回 `manual`，包含抽样范围之外的移除。失败返回受控 503，不泄露上游错误。原稿服务持久标记每批调用，成功后再次核对当前原稿；非删除且摘要有效即自动触发原有构建，审核人仍为 AstraQA。调用失败、无效输出、快照损坏或调用中断均沿用人审，不自动重试模型。仍在待审的非删除批次若已有绑定同一快照的成功摘要，可直接按宽松策略批准，记录 `approvalPolicy=non-deletion-v1` 及此前决定；已被管理员拒绝或 AI 调用失败的批次不改判。摘要已保存但批准写入中断时，重启复用成功结果完成批准，不再调用模型。关闭该能力需同时调整原稿服务策略；仅 AI 不可用时仍保留人工审批，不放行未经确认的新增。管理页展示 AI 摘要或人工兜底提示；钉钉待审卡片有 AI 摘要时不再重复文件名摘要，调用失败使用原始变更清单的简短摘录；结果卡片不重复摘要。
 
@@ -266,7 +266,9 @@ API 进程分别运行 `${NOTIFICATION_QUEUE_NAME}-qa-reports` 和 `...-qa-repor
 
 `POST /webhook` 按请求头识别 GitHub/GitLab Push、GitLab `Pipeline Hook` 和 `X-RelayHub-Event: release`。流水线仅通知失败；发布仅接受通过健康检查后的成功结果，版本为 `release-` 加 20 位十六进制字符，完整字段和校验见 [src/events/release.ts](src/events/release.ts)。发布通知使用带说明中心/发布记录入口的 ActionCard。
 
-发布成功按仓库、正文版本和代码提交去重：同一部署重试不重复通知，复用正文的代码更新仍发送新发布通知。Z 盘自动流水线沿用 GitLab 项目的通知配置，审核同意不等同于发布成功。
+文档仓库的 Web、App、AI 是三个独立发布项目，通知均发往 AstraQA（`dingtalk`），不 @所有人。发布与审核事件携带 `group=web|app|ai`，与 `/<组>/`、`/<组>/admin/` 路径严格一致；过渡期可从这些固定路径识别项目，旧根路径仍按旧契约处理。标题分别为「Web 操作手册」「App 测试报告」「AI 测试报告」，成功卡片只说明本项目已上线及在线内容总量，不把总量写成新增量，不再声称其他项目同步更新。空站点允许数量为 0，明确显示站点发布成功、暂无内容。成功按钮直接打开对应站点；审核结果按钮保留项目路径。原始摘要和业务记录仍完整保存。
+
+发布成功按仓库、项目、正文版本和代码提交去重：同一部署重试不重复通知，复用正文的代码更新仍发送新发布通知；未分组的旧发布保留原去重键。审核继续使用独立 `review_repository`，Web 为原仓库，App/AI 分别追加 `/app`、`/ai`，保留已有审核收据。GitLab 失败按实际失败的 `web_*`、`app_*`、`ai_*` Job 标明项目和校验/构建发布/通知环节，同一流水线多组失败汇总在一张卡片。只有通知 Job 失败时显示「上线通知未完成」，不能据此断言部署失败。审核同意不等同于发布成功。
 
 Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook 请求上限为 16 MiB，普通 API 为 1 MiB；同一提交的 Push、流水线失败和正式发布是独立事件。
 
@@ -325,7 +327,8 @@ Webhook 根据来源选择认证：GitLab 使用 `WEBHOOK_GITLAB_TOKEN` 匹配 `
 | AstraQA 主机器人   | `ASTRA_QA_ACCESS_TOKEN`、`ASTRA_QA_SECRET`                                                                         |
 | AstraQA App 机器人 | `ASTRA_QA_APP_ACCESS_TOKEN`、`ASTRA_QA_APP_SECRET`，成对配置                                                       |
 | AstraQA Web 机器人 | `ASTRA_QA_WEB_ACCESS_TOKEN`、`ASTRA_QA_WEB_SECRET`，成对配置                                                       |
-| 文档审核提醒       | `PUBLICATION_REVIEW_AT_USER_ID`，单个企业 userId；留空关闭接入，修改后重建 API 与 Worker                           |
+| 文档审核提醒       | `PUBLICATION_REVIEW_AT_USER_ID` 为 Web 提醒人；App/AI 各用 `PUBLICATION_REVIEW_APP_AT_USER_ID`、`PUBLICATION_REVIEW_AI_AT_USER_ID`，留空不继承其他组提醒人 |
+| App/AI 审核投递查询 | `PUBLICATION_REVIEW_APP_DELIVERY_TOKEN/REPOSITORY`、`PUBLICATION_REVIEW_AI_DELIVERY_TOKEN/REPOSITORY`；每组 token 与仓库成对配置，凭据及范围必须独立，只能查询/取消本组待审提醒，不授予模型审批权限 |
 | 文档 AI 审核       | `PUBLICATION_REVIEW_AI_TOKEN`、`PUBLICATION_REVIEW_AI_REPOSITORY`，成对配置；复用通用 AI 连接                       |
 | 持久化             | `STORAGE_DRIVER=postgres`、`DATABASE_URL`；Compose 使用 `POSTGRES_PASSWORD`                                        |
 | 通知队列           | `NOTIFICATION_QUEUE_DRIVER=redis`、`REDIS_URL`、`NOTIFICATION_QUEUE_NAME`、尝试次数/退避/并发变量                  |

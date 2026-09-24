@@ -18,6 +18,38 @@ const config: Config = {
 const identity = { repository: reviewPayload.repository, requestId: reviewPayload.requestId };
 const path = "/api/v1/publication-reviews/delivery";
 
+it("separates project delivery scopes and never grants AI approval with a delivery-only token", async () => {
+  const settings: Config = { ...config, publicationReview: { ...config.publicationReview!, groups: {
+    app: { token: "a".repeat(32), repository: identity.repository + "/app" },
+    ai: { token: "b".repeat(32), repository: identity.repository + "/ai" },
+  } } };
+  const app = createRelayApplication([createPublicationReviewModule(settings)]);
+  app.capabilities.register({ name: "notifications.tasks.for-event", access: "read", inputSchema: {}, description: "test", execute: () => [] });
+  const request = (route: string, body: unknown, token: string) => app.http.resolve("POST", route)!.handle({
+    method: "POST", url: new URL("http://localhost" + route), headers: { authorization: "Bearer " + token }, body,
+  });
+  try {
+    const appIdentity = { ...identity, repository: identity.repository + "/app" };
+    assert.equal((await request(path, appIdentity, "a".repeat(32))).status, 200);
+    assert.equal((await request(path, appIdentity, "b".repeat(32))).status, 400);
+    assert.equal((await request(path, identity, "a".repeat(32))).status, 400);
+    assert.equal((await request("/api/v1/publication-reviews/assess", appIdentity, "a".repeat(32))).status, 401);
+    const body = { ...reviewPayload, ...appIdentity, group: "app", url: `http://docs.test/app/admin/?review=${identity.requestId}` };
+    const preview = await request("/api/v1/publication-reviews/preview", body, "");
+    assert.equal(preview.status, 200);
+    assert.equal((preview.body as any).channel, "dingtalk");
+    assert.equal((preview.body as any).messages[0].atUserIds, undefined);
+    assert.equal((await request("/api/v1/publication-reviews/preview", { ...body, repository: identity.repository }, "")).status, 400);
+    const legacy = createRelayApplication([createPublicationReviewModule(config)]);
+    try {
+      const result = await legacy.http.resolve("POST", "/api/v1/publication-reviews/preview")!.handle({
+        method: "POST", url: new URL("http://localhost/api/v1/publication-reviews/preview"), headers: {}, body,
+      });
+      assert.equal(result.status, 503);
+    } finally { await legacy.dispose(); }
+  } finally { await app.dispose(); }
+});
+
 it("queries actual delivery with scoped authentication, supports legacy task IDs and only cancels pending reminders", async () => {
   const repository = new InMemoryNotificationTaskRepository();
   const app = createRelayApplication([createNotificationModule(config, repository), createPublicationReviewModule(config)]);

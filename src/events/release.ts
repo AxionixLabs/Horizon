@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DomainEvent } from "./types.js";
+import { publicationGroup, type PublicationGroup } from "./publication-project.js";
 
 /** NEEWER 正式发布成功事件，供 CI 与通知中心交换结果。 */
 export interface ReleasePayload {
@@ -14,6 +15,7 @@ export interface ReleasePayload {
   pipelineUrl: string;
   documents: number;
   occurredAt: string;
+  group?: PublicationGroup;
 }
 
 export class InvalidReleaseEventError extends Error {}
@@ -40,14 +42,18 @@ export function normalizeReleaseEvent(payload: unknown): DomainEvent<ReleasePayl
     }
     return url.href;
   };
-  if (value.status !== "success" || !Number.isSafeInteger(value.documents) || Number(value.documents) < 1) {
+  const url = httpUrl("url");
+  let group: PublicationGroup | undefined;
+  try { group = publicationGroup(value.group, new URL(url).pathname, "/"); }
+  catch { throw new InvalidReleaseEventError("NEEWER 发布项目与链接不匹配。"); }
+  if (value.status !== "success" || !Number.isSafeInteger(value.documents) || Number(value.documents) < (group ? 0 : 1)) {
     throw new InvalidReleaseEventError("NEEWER 通知需要已成功发布的手册数量。");
   }
   const data: ReleasePayload = {
     status: "success", repository: required("repository"), branch: required("branch"),
     version: required("version", 100), commit: required("commit", 64),
     summary: required("summary", 1000), actor: required("actor", 100),
-    url: httpUrl("url"), pipelineUrl: httpUrl("pipelineUrl"),
+    url, pipelineUrl: httpUrl("pipelineUrl"), ...(group ? { group } : {}),
     documents: Number(value.documents), occurredAt: required("occurredAt", 40),
   };
   if (!/^[a-f0-9]{40,64}$/.test(data.commit) || !/^release-[a-f0-9]{20}$/.test(data.version)
@@ -57,6 +63,6 @@ export function normalizeReleaseEvent(payload: unknown): DomainEvent<ReleasePayl
   return {
     id: randomUUID(), type: "release", source: "gitlab", occurredAt: data.occurredAt,
     repository: data.repository, branch: data.branch, actor: data.actor, commit: data.commit,
-    dedupKey: `gitlab:release:${data.repository}:${data.version}:${data.commit}`, payload: data,
+    dedupKey: `gitlab:release:${data.repository}:${group ? group + ":" : ""}${data.version}:${data.commit}`, payload: data,
   };
 }

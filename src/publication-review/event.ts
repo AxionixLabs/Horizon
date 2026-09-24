@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
 import type { DomainEvent } from "../events/types.js";
+import { publicationGroup, type PublicationGroup } from "../events/publication-project.js";
 
 export interface PublicationReviewPayload {
   status: "pending" | "approved" | "rejected";
+  group?: PublicationGroup;
   repository: string;
   requestId: string;
   snapshotId: string;
@@ -41,8 +43,11 @@ export function normalizePublicationReview(input: unknown): DomainEvent<Publicat
   let url: URL;
   try { url = new URL(string("url", 2000)); }
   catch { throw new InvalidPublicationReviewError("审核链接无效。"); }
+  let group: PublicationGroup | undefined;
+  try { group = publicationGroup(value.group, url.pathname, "/admin/"); }
+  catch { throw new InvalidPublicationReviewError("审核项目与管理链接不匹配。"); }
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.hash
-    || url.pathname !== "/admin/" || url.searchParams.size !== 1 || url.searchParams.get("review") !== requestId) {
+    || (!group && url.pathname !== "/admin/") || url.searchParams.size !== 1 || url.searchParams.get("review") !== requestId) {
     throw new InvalidPublicationReviewError("审核链接必须指向对应批次的管理页面。");
   }
   if (!value.counts || typeof value.counts !== "object" || Array.isArray(value.counts)) {
@@ -65,6 +70,7 @@ export function normalizePublicationReview(input: unknown): DomainEvent<Publicat
     status: value.status as PublicationReviewPayload["status"], repository: string("repository"), requestId, snapshotId, occurredAt, url: url.href,
     counts: { modified: Number(counts.modified), removed: Number(counts.removed), added: Number(counts.added) },
     examples: value.examples.map(item => (item as string).trim()),
+    ...(group ? { group } : {}),
   };
   if (payload.status !== "pending") payload.actor = string("actor", 64);
   if (payload.status === "rejected") payload.reason = string("reason", 1000);

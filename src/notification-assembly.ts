@@ -12,7 +12,7 @@ import type { RelayModule } from "./core/module.js";
 
 export function applicationNotificationRules(config: Config) {
   return [...gitNotificationRules(), ...pipelineNotificationRules(), ...qaNotificationRules(),
-    ...webTaskNotificationRules(), ...publicationNotificationRules(config.publicationReview?.atUserId)];
+    ...webTaskNotificationRules(), ...publicationNotificationRules(config.publicationReview)];
 }
 
 export function createDefaultNotificationService(config: Config, repository?: NotificationTaskRepository) {

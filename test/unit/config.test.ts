@@ -35,6 +35,8 @@ const ENVIRONMENT_KEYS = [
   "DINGTALK_AI_TABLE_MCP_URL",
   "PUBLICATION_REVIEW_AT_USER_ID",
   "PUBLICATION_REVIEW_AI_TOKEN", "PUBLICATION_REVIEW_AI_REPOSITORY",
+  "PUBLICATION_REVIEW_APP_DELIVERY_TOKEN", "PUBLICATION_REVIEW_APP_DELIVERY_REPOSITORY", "PUBLICATION_REVIEW_APP_AT_USER_ID",
+  "PUBLICATION_REVIEW_AI_DELIVERY_TOKEN", "PUBLICATION_REVIEW_AI_DELIVERY_REPOSITORY", "PUBLICATION_REVIEW_AI_AT_USER_ID",
   "AI_ENABLED", "AI_PROVIDER", "AI_API_STYLE", "AI_BASE_URL", "AI_API_KEY", "AI_MODEL", "AI_REASONING_EFFORT",
   "AI_TIMEOUT_MS", "AI_MAX_OUTPUT_TOKENS", "AI_MAX_INPUT_CHARS", "AI_MAX_CONCURRENT_REQUESTS",
   "AI_QA_DIGEST_ENABLED", "AI_WEB_TASKS_ENABLED", "AI_SUMMARY_TIMEOUT_MS",
@@ -57,6 +59,25 @@ function withEnvironment(values: Partial<Record<(typeof ENVIRONMENT_KEYS)[number
 }
 
 describe("configuration", () => {
+  it("keeps App and AI delivery credentials separate from AI approval and makes mentions optional", () => {
+    const base = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret",
+      PUBLICATION_REVIEW_APP_DELIVERY_TOKEN: "a".repeat(32), PUBLICATION_REVIEW_APP_DELIVERY_REPOSITORY: "team/docs/app",
+      PUBLICATION_REVIEW_AI_DELIVERY_TOKEN: "b".repeat(32), PUBLICATION_REVIEW_AI_DELIVERY_REPOSITORY: "team/docs/ai" };
+    withEnvironment(base, () => {
+      const config = loadConfig().publicationReview!;
+      assert.equal(config.ai, undefined);
+      assert.equal(config.atUserId, "");
+      assert.equal(config.groups?.app?.atUserId, undefined);
+      assert.equal(config.groups?.ai?.repository, "team/docs/ai");
+    });
+    withEnvironment({ ...base, PUBLICATION_REVIEW_APP_AT_USER_ID: "app-reviewer" },
+      () => assert.equal(loadConfig().publicationReview?.groups?.app?.atUserId, "app-reviewer"));
+    for (const value of [
+      { PUBLICATION_REVIEW_APP_DELIVERY_TOKEN: "" }, { PUBLICATION_REVIEW_APP_DELIVERY_REPOSITORY: "invalid" },
+      { PUBLICATION_REVIEW_AI_DELIVERY_TOKEN: "a".repeat(32) }, { PUBLICATION_REVIEW_APP_AT_USER_ID: "@all" },
+      { PUBLICATION_REVIEW_AI_DELIVERY_REPOSITORY: "team/docs/app" },
+    ]) withEnvironment({ ...base, ...value }, () => assert.throws(loadConfig, /PUBLICATION_REVIEW|distinct/));
+  });
   it("validates independent Web QA scope, credentials, durable snapshots and safe report links", () => {
     const base = { ASTRA_QA_ACCESS_TOKEN: "main", ASTRA_QA_SECRET: "secret", ZENTAO_TOKEN: "token",
       WEB_QA_REPORT_ENABLED: "true", ZENTAO_WEB_PRODUCTS: "12,14,15,17,32" };
