@@ -37,6 +37,7 @@ const ENVIRONMENT_KEYS = [
   "PUBLICATION_REVIEW_AI_TOKEN", "PUBLICATION_REVIEW_AI_REPOSITORY",
   "PUBLICATION_REVIEW_APP_DELIVERY_TOKEN", "PUBLICATION_REVIEW_APP_DELIVERY_REPOSITORY", "PUBLICATION_REVIEW_APP_AT_USER_ID",
   "PUBLICATION_REVIEW_AI_DELIVERY_TOKEN", "PUBLICATION_REVIEW_AI_DELIVERY_REPOSITORY", "PUBLICATION_REVIEW_AI_AT_USER_ID",
+  "PUBLICATION_REVIEW_APP_ASSESSMENT_TOKEN", "PUBLICATION_REVIEW_AI_ASSESSMENT_TOKEN",
   "AI_ENABLED", "AI_PROVIDER", "AI_API_STYLE", "AI_BASE_URL", "AI_API_KEY", "AI_MODEL", "AI_REASONING_EFFORT",
   "AI_TIMEOUT_MS", "AI_MAX_OUTPUT_TOKENS", "AI_MAX_INPUT_CHARS", "AI_MAX_CONCURRENT_REQUESTS",
   "AI_QA_DIGEST_ENABLED", "AI_WEB_TASKS_ENABLED", "AI_SUMMARY_TIMEOUT_MS",
@@ -59,6 +60,22 @@ function withEnvironment(values: Partial<Record<(typeof ENVIRONMENT_KEYS)[number
 }
 
 describe("configuration", () => {
+  it("enables project assessment only with a separate token bound to its delivery repository", () => {
+    const base = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret",
+      PUBLICATION_REVIEW_APP_DELIVERY_TOKEN: "a".repeat(32), PUBLICATION_REVIEW_APP_DELIVERY_REPOSITORY: "team/docs/app",
+      PUBLICATION_REVIEW_AI_DELIVERY_TOKEN: "b".repeat(32), PUBLICATION_REVIEW_AI_DELIVERY_REPOSITORY: "team/docs/ai",
+      PUBLICATION_REVIEW_APP_ASSESSMENT_TOKEN: "c".repeat(32), PUBLICATION_REVIEW_AI_ASSESSMENT_TOKEN: "d".repeat(32) };
+    withEnvironment(base, () => {
+      assert.equal(loadConfig().publicationReview?.groups?.app?.assessmentToken, "c".repeat(32));
+      assert.equal(loadConfig().publicationReview?.groups?.ai?.assessmentToken, "d".repeat(32));
+    });
+    for (const value of [
+      { PUBLICATION_REVIEW_APP_ASSESSMENT_TOKEN: "short" }, { PUBLICATION_REVIEW_AI_ASSESSMENT_TOKEN: "x ".repeat(32) },
+      { PUBLICATION_REVIEW_APP_ASSESSMENT_TOKEN: "a".repeat(32) }, { PUBLICATION_REVIEW_AI_ASSESSMENT_TOKEN: "c".repeat(32) },
+      { PUBLICATION_REVIEW_APP_DELIVERY_TOKEN: "", PUBLICATION_REVIEW_APP_DELIVERY_REPOSITORY: "" },
+      { PUBLICATION_REVIEW_AI_TOKEN: "c".repeat(32), PUBLICATION_REVIEW_AI_REPOSITORY: "team/docs" },
+    ]) withEnvironment({ ...base, ...value }, () => assert.throws(loadConfig, /ASSESSMENT_TOKEN|scoped delivery|distinct/));
+  });
   it("keeps App and AI delivery credentials separate from AI approval and makes mentions optional", () => {
     const base = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret",
       PUBLICATION_REVIEW_APP_DELIVERY_TOKEN: "a".repeat(32), PUBLICATION_REVIEW_APP_DELIVERY_REPOSITORY: "team/docs/app",

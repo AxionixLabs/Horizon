@@ -194,9 +194,9 @@ Web 设置 `PUBLICATION_REVIEW_AT_USER_ID` 后启用，必须是一个企业 use
 
 链接只打开文档管理页，登录及最终审批由文档服务处理；旧链接展示最新批次并明确提示重新核对，提交旧审核 ID 仍被拒绝。同意和拒绝保留二次确认弹窗，无需重复输入密码；修改密码仍验证当前密码。RelayHub 不持有文档管理员密码或直接发布内容。`POST /api/v1/publication-reviews/preview` 只渲染一条消息，不发布事件、不入队、不发送。
 
-`POST /api/v1/publication-reviews/assess` 是独立的 AI 审核接口，需要 `Authorization: Bearer <PUBLICATION_REVIEW_AI_TOKEN>`，令牌至少 32 字符，且请求仓库必须匹配 `PUBLICATION_REVIEW_AI_REPOSITORY`；仍需启用审核模块和通用 AI，仅 Web 原稿服务接入此审批能力。原稿服务提交审核 ID、目标/基线快照、指纹、完整变更数量及正文差异。请求最多 50 项、序列化后 28000 字符，证据不完整必须声明 `incomplete=true`。接口通过 `ai.text.generate` 使用当前 Responses/Chat Completions 配置，返回绑定原版本的 `approved|manual`、摘要、模型和提示词版本 `publicationReview-v2`，不发送通知、不执行模型工具。摘要要求“变更：一句概括”，需要人工确认时附“待确认：原因一；原因二”；渲染层仍独立执行长度限制，兼容旧的长摘要，接口字段及调用方契约保持兼容。
+`POST /api/v1/publication-reviews/assess` 是独立的 AI 审核接口，需要 `Authorization: Bearer <PUBLICATION_REVIEW_AI_TOKEN>`，令牌至少 32 字符，且请求仓库必须匹配 `PUBLICATION_REVIEW_AI_REPOSITORY`；仍需启用审核模块和通用 AI。Web 沿用上述配置；App/AI 分别使用 `PUBLICATION_REVIEW_APP_ASSESSMENT_TOKEN`、`PUBLICATION_REVIEW_AI_ASSESSMENT_TOKEN`，仓库绑定各自的 `DELIVERY_REPOSITORY`。审核令牌与投递令牌必须不同，也不能与其他组复用；投递令牌不能调用模型，App/AI 审核令牌不能查询或取消通知。状态接口逐组展示审核是否已配置及是否启用，不请求模型。三组原稿服务均设置 `ai_review_enabled=true`、`ai_review_url` 和对应 `ai_review_token`，新增也先取得 AI 摘要，失败保留人工关卡。原稿服务提交审核 ID、目标/基线快照、指纹、完整变更数量及正文差异。请求最多 50 项、序列化后 28000 字符，证据不完整必须声明 `incomplete=true`。接口通过 `ai.text.generate` 使用当前 Responses/Chat Completions 配置，返回绑定原版本的 `approved|manual`、摘要、模型和提示词版本 `publicationReview-v2`，不发送通知、不执行模型工具。摘要要求“变更：一句概括”，需要人工确认时附“待确认：原因一；原因二”；渲染层仍独立执行长度限制，兼容旧的长摘要，接口字段及调用方契约保持兼容。
 
-发布审批采用宽松规则：AI 正常返回有效摘要后，非删除批次由代码统一返回 `approved`，模型的质量建议不拦截发布。正文截断、抽样、截图未识别、系统报错说明、空列表、未验证业务步骤和排版问题均可发布；摘要只说明可见内容，不宣称已完成业务验证。含文件或目录移除时仍由代码强制返回 `manual`，包含抽样范围之外的移除。失败返回受控 503，不泄露上游错误。原稿服务持久标记每批调用，成功后再次核对当前原稿；非删除且摘要有效即自动触发原有构建，审核人仍为 AstraQA。调用失败、无效输出、快照损坏或调用中断均沿用人审，不自动重试模型。仍在待审的非删除批次若已有绑定同一快照的成功摘要，可直接按宽松策略批准，记录 `approvalPolicy=non-deletion-v1` 及此前决定；已被管理员拒绝或 AI 调用失败的批次不改判。摘要已保存但批准写入中断时，重启复用成功结果完成批准，不再调用模型。关闭该能力需同时调整原稿服务策略；仅 AI 不可用时仍保留人工审批，不放行未经确认的新增。管理页展示 AI 摘要或人工兜底提示；钉钉待审卡片有 AI 摘要时不再重复文件名摘要，调用失败使用原始变更清单的简短摘录；结果卡片不重复摘要。
+发布审批采用宽松规则：AI 正常返回有效摘要后，非删除批次由代码统一返回 `approved`，模型的质量建议不拦截发布。正文截断、抽样、截图未识别、系统报错说明、空列表、未验证业务步骤和排版问题均可发布；摘要只说明可见内容，不宣称已完成业务验证。含文件或目录移除时仍由代码强制返回 `manual`，包含抽样范围之外的移除。失败返回受控 503，不泄露上游错误。原稿服务持久标记每批调用，成功后再次核对当前原稿；非删除且摘要有效即自动触发原有构建，审核人仍为 AstraQA。调用失败、无效输出、快照损坏或调用中断均沿用人审，不自动重试模型。仍在待审的非删除批次若已有绑定同一快照的成功摘要，可直接按宽松策略批准，记录 `approvalPolicy=non-deletion-v1` 及此前决定；已被管理员拒绝或 AI 调用失败的批次不改判，启用 AI 审批模式后仍保留同一目标/基线下原有拒绝批次及 ID；原稿变化后才重新审核。摘要已保存但批准写入中断时，重启复用成功结果完成批准，不再调用模型。关闭该能力需同时调整原稿服务策略；仅 AI 不可用时仍保留人工审批，不放行未经确认的新增。管理页展示 AI 摘要或人工兜底提示；钉钉待审卡片有 AI 摘要时不再重复文件名摘要，调用失败使用原始变更清单的简短摘录；结果卡片不重复摘要。
 
 ### Web任务新增与变更
 
@@ -329,7 +329,7 @@ Webhook 根据来源选择认证：GitLab 使用 `WEBHOOK_GITLAB_TOKEN` 匹配 `
 | AstraQA Web 机器人 | `ASTRA_QA_WEB_ACCESS_TOKEN`、`ASTRA_QA_WEB_SECRET`，成对配置                                                       |
 | 文档审核提醒       | `PUBLICATION_REVIEW_AT_USER_ID` 为 Web 提醒人；App/AI 各用 `PUBLICATION_REVIEW_APP_AT_USER_ID`、`PUBLICATION_REVIEW_AI_AT_USER_ID`，留空不继承其他组提醒人 |
 | App/AI 审核投递查询 | `PUBLICATION_REVIEW_APP_DELIVERY_TOKEN/REPOSITORY`、`PUBLICATION_REVIEW_AI_DELIVERY_TOKEN/REPOSITORY`；每组 token 与仓库成对配置，凭据及范围必须独立，只能查询/取消本组待审提醒，不授予模型审批权限 |
-| 文档 AI 审核       | `PUBLICATION_REVIEW_AI_TOKEN`、`PUBLICATION_REVIEW_AI_REPOSITORY`，成对配置；复用通用 AI 连接                       |
+| 文档 AI 审核       | Web：`PUBLICATION_REVIEW_AI_TOKEN`、`PUBLICATION_REVIEW_AI_REPOSITORY`；App/AI：各自 `ASSESSMENT_TOKEN`，仓库沿用本组 `DELIVERY_REPOSITORY`；复用通用 AI 连接                       |
 | 持久化             | `STORAGE_DRIVER=postgres`、`DATABASE_URL`；Compose 使用 `POSTGRES_PASSWORD`                                        |
 | 通知队列           | `NOTIFICATION_QUEUE_DRIVER=redis`、`REDIS_URL`、`NOTIFICATION_QUEUE_NAME`、尝试次数/退避/并发变量                  |
 | Web任务            | `DINGTALK_AI_TABLE_MCP_URL`、`WEB_TASK_SYNC_ENABLED`                                                               |

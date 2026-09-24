@@ -1,4 +1,3 @@
-import { timingSafeEqual } from "node:crypto";
 import type { Config } from "../config.js";
 import type { AiTextResult } from "../ai/types.js";
 import { exactPath } from "../core/http-routes.js";
@@ -22,6 +21,7 @@ export function createPublicationReviewModule(config: Config): RelayModule {
           ...(config.publicationReview?.ai ? { aiReviewEnabled: Boolean(config.ai?.enabled), deletionApproval: "human" } : {}),
           ...(config.publicationReview?.groups ? { groups: Object.entries(config.publicationReview.groups).map(([group, settings]) => ({
             group, repository: settings.repository, atUserId: settings.atUserId ?? null, channel: "dingtalk", deliveryConfigured: true,
+            aiReviewConfigured: Boolean(settings.assessmentToken), aiReviewEnabled: Boolean(settings.assessmentToken && config.ai?.enabled), deletionApproval: "human",
           })) } : {}),
         } }),
       })];
@@ -46,11 +46,10 @@ export function createPublicationReviewModule(config: Config): RelayModule {
       cleanups.push(http.register({
         id: "publication-reviews.assess", method: "POST", match: exactPath("/api/v1/publication-reviews/assess"),
         async handle(request) {
-          const settings = config.publicationReview?.ai;
-          const header = request.headers.authorization;
-          const expected = Buffer.from(`Bearer ${settings?.token ?? ""}`);
-          const actual = Buffer.from(typeof header === "string" ? header : "");
-          if (!settings || actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+          const scopes = [config.publicationReview?.ai, ...Object.values(config.publicationReview?.groups ?? {})
+            .flatMap(scope => scope.assessmentToken ? [{ token: scope.assessmentToken, repository: scope.repository }] : [])];
+          const settings = scopes.find(scope => scope && matchesSecret(request.headers.authorization, `Bearer ${scope.token}`));
+          if (!settings) {
             return { status: 401, body: { error: "Unauthorized" } };
           }
           if (!config.ai?.enabled) return { status: 503, body: { error: "AI review unavailable" } };

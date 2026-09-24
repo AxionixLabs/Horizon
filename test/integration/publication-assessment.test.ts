@@ -22,6 +22,60 @@ const config: Config = {
 };
 
 describe("publication AI assessment", () => {
+  it("isolates all three project assessments, preserves deletion gates and falls back without retries", async () => {
+    const settings: Config = { ...config, publicationReview: { ...config.publicationReview!, groups: {
+      app: { token: "a".repeat(32), assessmentToken: "c".repeat(32), repository: "team/docs/app" },
+      ai: { token: "b".repeat(32), assessmentToken: "d".repeat(32), repository: "team/docs/ai" },
+    } } };
+    let calls = 0, events = 0, failure = false, text = '{"decision":"manual","summary":"变更：更新测试报告。"}';
+    const adapter: AiTextAdapter = { apiStyle: "responses", async generate(request) {
+      calls++;
+      assert.match(request.input, /审批后自动生成订单/);
+      if (failure) throw new Error("upstream private token");
+      return { id: "assessment", model: "test-model", apiStyle: "responses", text };
+    } };
+    const app = createRelayApplication([createAiModule(settings, [adapter]), createPublicationReviewModule(settings)]);
+    app.events.subscribe("*", () => { events++; });
+    const path = "/api/v1/publication-reviews/assess";
+    const request = (body: unknown, token: string) => app.http.resolve("POST", path)!.handle({
+      method: "POST", url: new URL("http://localhost" + path), headers: { authorization: "Bearer " + token }, body,
+    });
+    const scopes = [{ repository: input.repository, token: "x".repeat(32) },
+      { repository: "team/docs/app", token: "c".repeat(32) }, { repository: "team/docs/ai", token: "d".repeat(32) }];
+    try {
+      for (const scope of scopes) {
+        const body = { ...input, repository: scope.repository, incomplete: true };
+        const before = calls;
+        for (const other of scopes.filter(item => item !== scope)) assert.equal((await request(body, other.token)).status, 400);
+        for (const token of ["a".repeat(32), "b".repeat(32)]) assert.equal((await request(body, token)).status, 401);
+        assert.equal(calls, before);
+        const success = await request(body, scope.token);
+        assert.equal(success.status, 200);
+        assert.equal((success.body as any).decision, "approved");
+        const removed = await request({ ...body, counts: { added: 0, modified: 1, removed: 1 } }, scope.token);
+        assert.equal((removed.body as any).decision, "manual");
+        failure = true;
+        assert.equal((await request(body, scope.token)).status, 503);
+        failure = false;
+        text = "invalid private token";
+        const invalid = await request(body, scope.token);
+        assert.equal(invalid.status, 503);
+        assert.doesNotMatch(JSON.stringify(invalid.body), /private token/);
+        text = '{"decision":"manual","summary":"变更：更新测试报告。"}';
+        assert.equal(calls, before + 4);
+      }
+      const status = await app.http.resolve("GET", "/api/v1/publication-reviews/status")!.handle({ method: "GET", url: new URL("http://localhost"), headers: {}, body: undefined });
+      assert((status.body as any).groups.every((group: any) => group.aiReviewEnabled && group.aiReviewConfigured && group.deletionApproval === "human"));
+      assert.equal(calls, 12);
+      assert.equal(events, 0);
+    } finally { await app.dispose(); }
+    const disabled = createRelayApplication([createPublicationReviewModule({ ...settings, ai: { ...aiConfig, enabled: false } })]);
+    try {
+      const result = await disabled.http.resolve("POST", path)!.handle({ method: "POST", url: new URL("http://localhost"),
+        headers: { authorization: "Bearer " + "c".repeat(32) }, body: { ...input, repository: "team/docs/app" } });
+      assert.equal(result.status, 503);
+    } finally { await disabled.dispose(); }
+  });
   it("authenticates, reads actual changes, summarizes deletions without approving, and sends no notifications", async () => {
     let calls = 0, events = 0, reply = '{"decision":"approved","summary":"审批后自动生成订单。"}';
     const adapter: AiTextAdapter = { apiStyle: "responses", async generate(request) {
