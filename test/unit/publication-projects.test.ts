@@ -39,6 +39,10 @@ it("identifies all three releases, keeps their deduplication separate and sends 
     assert.match(card.markdown, /✅ 新版本已上线/);
     assert.match(card.markdown, /📦 本次更新/);
     assert.match(card.markdown, /👤 发布人：发布人/);
+    assert.equal(card.markdown.split("\n")[0], `### NEEWER · ${publicationProjects[group].name}`);
+    const automated = formatRelease({ ...event.payload, actor: "neewer-source-watcher" });
+    assert.match(automated.markdown, /发布人：AstraQA（自动发布）/);
+    assert.doesNotMatch(automated.markdown, /source-watcher/);
     assert.equal(card.atAll, undefined);
     const empty = formatRelease(normalizeReleaseEvent({ ...data, documents: 0 }).payload);
     assert.match(empty.markdown, /新版本已上线/);
@@ -67,6 +71,8 @@ it("keeps review links inside their project and avoids inheriting the Web recipi
     assert.match(card.title, new RegExp(publicationProjects[group].name));
     assert.match(card.markdown, /\n---\n/);
     const approved = formatPublicationReview({ ...event.payload, status: "approved", actor: "admin" }, reviewer);
+    assert.equal(approved.markdown.split("\n")[0], `### NEEWER · ${publicationProjects[group].name}`);
+    assert.equal(approved.markdown.split("\n")[2], "**✅ 审核通过**");
     assert.equal(approved.actions![0]!.url, `http://docs.test/${group}/admin/`);
     for (const status of ["pending", "approved", "rejected"] as const) {
       const large = formatPublicationReview({ ...event.payload, status, counts: { added: 1000000, modified: 1000000, removed: 1000000 },

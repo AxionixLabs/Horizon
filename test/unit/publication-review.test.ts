@@ -61,7 +61,7 @@ describe("publication review events", () => {
     assert.throws(() => normalizePublicationReview({ ...data, aiSummary: " " }));
     assert.throws(() => normalizePublicationReview({ ...data, reviewMode: "other" }));
     const added = normalizePublicationReview({ ...data, counts: { added: 1, modified: 0, removed: 0 }, status: "approved", actor: "AI", reviewMode: "ai" });
-    assert.match(formatPublicationReview(added.payload, "reviewer-123").markdown, /AI审核通过/);
+    assert.match(formatPublicationReview(added.payload, "reviewer-123").markdown, /自动审核通过/);
   });
 
   it("keeps review decisions separate from reminders and requires the rejection reason", () => {
@@ -120,7 +120,7 @@ describe("publication review events", () => {
       }).payload;
       const pending = formatPublicationReview(data, "u".repeat(128));
       assert.ok(Array.from(pending.markdown).length <= 300);
-      assert.ok(pending.markdown.split("\n").filter(Boolean).length <= 8);
+      assert.ok(pending.markdown.split("\n").filter(Boolean).length <= 9);
       assert.match(pending.markdown, /包含移除操作/);
       assert.doesNotMatch(pending.markdown, /https?:|@all/);
       assert.doesNotThrow(() => encodeURIComponent(pending.markdown));
@@ -128,7 +128,7 @@ describe("publication review events", () => {
       const rejected = formatPublicationReview({ ...data, status: "rejected", actor: fragment.repeat(2),
         reason: fragment.repeat(30) }, "reviewer");
       assert.ok(Array.from(rejected.markdown).length <= 180);
-      assert.ok(rejected.markdown.split("\n").filter(Boolean).length <= 6);
+      assert.ok(rejected.markdown.split("\n").filter(Boolean).length <= 7);
       assert.doesNotMatch(rejected.markdown, /https?:|@all/);
     }
   });
@@ -151,7 +151,7 @@ describe("publication review updates", () => {
       const huge = { added: 1_000_000, modified: 1_000_000, removed: 1_000_000 };
       const rendered = formatPublicationReview({ ...data, counts: huge, update: { ...update, counts: huge, examples } }, "u".repeat(128));
       assert.ok(Array.from(rendered.markdown).length <= 300);
-      assert.ok(rendered.markdown.split("\n").filter(Boolean).length <= 7);
+      assert.ok(rendered.markdown.split("\n").filter(Boolean).length <= 8);
       assert.doesNotThrow(() => encodeURIComponent(rendered.markdown));
     }
   });

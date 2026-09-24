@@ -46,7 +46,11 @@ export function formatPublicationReview(data: PublicationReviewPayload, atUserId
   const counts = (data.update ? "待发布：" : "") + countText(data.counts);
   const reviewer = data.reviewMode === "ai" ? "AstraQA" : inline(data.actor ?? "", 24);
   const icon = pending ? "⏳" : data.status === "approved" ? "✅" : "❌";
-  const lines = [`### ${icon} ${title}`, "", pending ? (atUserId ? `@${atUserId}` : "等待管理员确认") : `审核人：${reviewer}`, "", counts, "", "---"];
+  const heading = data.group ? `NEEWER · ${publicationProjects[data.group].name}` : "NEEWER · 文档发布审核";
+  const status = pending ? (data.update ? "待审更新" : "文档待审") : data.status === "approved"
+    ? (data.reviewMode === "ai" ? "自动审核通过" : "审核通过") : "审核未通过";
+  const lines = [`### ${heading}`, "", `**${icon} ${status}**`, "",
+    pending ? (atUserId ? `@${atUserId}` : "等待管理员确认") : `审核人：${reviewer}`, "", counts, "", "---"];
   if (pending && data.update) {
     lines.push("", `较上次通知：${countText(data.update.counts)}`);
     if (data.update.examples.length) {

@@ -21,8 +21,9 @@ function footer(actor: string, branch: string, occurredAt: string): string[] {
   const time = new Intl.DateTimeFormat("zh-CN", {
     timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
   }).format(new Date(occurredAt));
-  return ["---", "", `👤 发布人：${brief(actor, 30)}　·　🌿 ${brief(branch, 30)}  `,
-    `🕒 ${time}`];
+  const publisher = actor.trim().toLowerCase() === "neewer-source-watcher" ? "AstraQA（自动发布）" : actor;
+  return ["---", "", `👤 发布人：${brief(publisher, 30)}  `,
+    `🌿 ${brief(branch, 30)}　·　🕒 ${time}`];
 }
 
 /** NEEWER 发布卡片使用统一品牌标识、状态图标和纯文字操作按钮。 */
@@ -31,20 +32,18 @@ export function formatRelease(data: ReleasePayload): RenderedMessage {
     const project = publicationProjects[data.group];
     const summary = data.summary.replace(new RegExp(`^${data.group.toUpperCase()} · `), "");
     const title = `NEEWER · ${project.name}｜发布成功`;
-    const time = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit",
-      hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(data.occurredAt));
-    const lines = [`**NEEWER · ${project.name}**`, "", "**✅ 新版本已上线**", "",
+    const lines = [`### NEEWER · ${project.name}`, "", "**✅ 新版本已上线**", "",
       ...(data.reportTitles?.length ? ["**📄 测试报告**", "", ...data.reportTitles.map(name => `- ${brief(name, 48)}`)]
         : ["**📦 本次更新**  ", brief(summary, 80)]), "",
       data.documents ? `📚 **${data.documents} 份${project.unit}**已发布` : `📚 当前暂无已发布${project.unit}。`, "",
-      "---", "", `👤 发布人：${brief(data.actor, 30)}　·　🌿 ${brief(data.branch, 30)}  `, `🕒 ${time}`];
+      ...footer(data.actor, data.branch, data.occurredAt)];
     return { title, markdown: lines.join("\n"), actions: [
       { title: project.action, url: data.url, openIn: "browser" },
       { title: "查看发布记录", url: data.pipelineUrl, openIn: "browser" },
     ] };
   }
   const markdown = [
-    `**${brand} · ${manualsName}**`, "", "**✅ 新版本已上线**", "",
+    `### ${brand} · ${manualsName}`, "", "**✅ 新版本已上线**", "",
     "**📦 本次更新**  ", normalizeCommitMarkdown(data.summary), "",
     `📚 **${data.documents} 份内容**已发布  `,
     "🌐 网页与 🤖 AI 操作指引同步更新", "",
@@ -84,7 +83,7 @@ export function formatPipelineFailure(data: PipelineFailurePayload): RenderedMes
   const notifyOnly = groups.length > 0 && data.failures.every(failure => publicationJob(failure.split(" · ")[0]!)?.stage === "notify");
   const status = notifyOnly ? "上线通知未完成，请核对线上版本" : isManuals ? "自动发布未完成" : "流水线未通过";
   if (groups.length) {
-    const lines = [`**NEEWER · ${name}**`, "", `**🔴 ${status}**`, "", "---", ""];
+    const lines = [`### NEEWER · ${name}`, "", `**🔴 ${status}**`, "", "---", ""];
     for (const failure of data.failures.slice(0, 3)) {
       const [jobName, reason] = failure.split(" · ");
       const job = publicationJob(jobName!);
@@ -117,7 +116,7 @@ export function formatPipelineFailure(data: PipelineFailurePayload): RenderedMes
   const missing = data.evidenceStatus && data.evidenceStatus !== "complete" ? "部分或全部失败 Job 未取得步骤日志，请查看原始执行记录。" : "";
   const ai = formatAiSummary(data.aiSummary, new Map((data.evidence ?? []).map(item => [`job:${item.jobId}`, `${item.jobName} / ${item.step}`])), "AI 排查建议");
   const markdown = [
-    `**${brand} · ${normalizeCommitMarkdown(name)}**`, "", `**🔴 ${status}**`, "",
+    `### ${brand} · ${normalizeCommitMarkdown(name)}`, "", `**🔴 ${status}**`, "",
     "**📦 本次更新**  ", normalizeCommitMarkdown(data.summary), "", failures, "", evidence, missing, ai, "",
     ...footer(data.actor, data.branch, data.occurredAt),
   ].join("\n");
