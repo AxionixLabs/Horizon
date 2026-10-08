@@ -31,11 +31,15 @@ export function formatRelease(data: ReleasePayload): RenderedMessage {
   if (data.group) {
     const project = publicationProjects[data.group];
     const summary = data.summary.replace(new RegExp(`^${data.group.toUpperCase()} · `), "");
+    const summaryLines = data.group === "web"
+      ? summary.split(/\r?\n/).filter(line => line.trim()).slice(0, 4)
+        .map((line, index) => index === 0 ? brief(line, 80) : `- ${brief(line, 48)}`)
+      : [brief(summary, 80)];
     const title = `NEEWER · ${project.name}｜发布成功`;
     const lines = [`### NEEWER · ${project.name}`, "", "**✅ 新版本已上线**", "",
       ...(data.reportTitles?.length ? ["**📄 测试报告**", "", ...data.reportTitles.map(name => `- ${brief(name, 48)}`)]
-        : ["**📦 本次更新**  ", brief(summary, 80)]), "",
-      data.documents ? `📚 **${data.documents} 份${project.unit}**已发布` : `📚 当前暂无已发布${project.unit}。`, "",
+        : ["**📦 本次更新**  ", ...summaryLines]), "",
+      data.documents ? `📚 当前已发布 **${data.documents} 份${project.unit}**` : `📚 当前暂无已发布${project.unit}。`, "",
       ...footer(data.actor, data.branch, data.occurredAt)];
     return { title, markdown: lines.join("\n"), actions: [
       { title: project.action, url: data.url, openIn: "browser" },

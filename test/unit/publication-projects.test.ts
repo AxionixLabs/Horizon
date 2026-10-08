@@ -103,3 +103,17 @@ it("shows real report titles instead of repeating a technical commit and bounds 
   assert.throws(() => normalizeReleaseEvent({ ...data, documents: 0 }));
   assert.throws(() => normalizeReleaseEvent({ ...data, group: "web", url: "http://docs.test/web/" }));
 });
+
+it("shows Web manual changes separately from the published total and bounds each example", () => {
+  const data = { ...release, documents: 230, summary: "修改 1 份\n修改：ERPQ7 · 采购操作说明" };
+  const card = formatRelease(normalizeReleaseEvent(data).payload);
+  assert.match(card.markdown, /本次更新.*\n修改 1 份\n- 修改：ERPQ7 · 采购操作说明/);
+  assert.match(card.markdown, /当前已发布 \*\*230 份手册\*\*/);
+  const long = formatRelease(normalizeReleaseEvent({ ...data,
+    summary: "新增 5 份\n\n" + Array.from({ length: 5 }, () => "新增：" + "😀".repeat(60) + " @all [标题](https://example.com)").join("\n"),
+  }).payload);
+  const examples = long.markdown.split("\n").filter(line => line.startsWith("- "));
+  assert.equal(examples.length, 3);
+  assert(examples.every(line => Array.from(line.slice(2)).length <= 48 && line.endsWith("…")));
+  assert.doesNotMatch(long.markdown, /https:\/\/example.com|@all/);
+});
