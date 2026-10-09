@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { DingTalkTableMcp, McpQueryError, object } from "../task-sync/mcp.js";
 import { isWorkday, type WorkCalendar } from "../reporting/calendar.js";
 
@@ -24,6 +25,8 @@ export interface WeeklyTask {
   progress: string;
   type: string;
 }
+
+export const WEEKLY_REPORT_FIELDS = ["姓名", "组别", "职位", "本周工作内容", "进度", "下周工作计划"] as const;
 
 interface BaseSummary { id: string; name: string }
 
@@ -207,7 +210,7 @@ export class WeeklyReportSource {
   }
 
   static isReportTable(table: WeeklyReportTable): boolean {
-    return table.fields.has("组别") && table.fields.has("职位") && table.fields.has("本周工作内容");
+    return WEEKLY_REPORT_FIELDS.every(field => table.fields.has(field));
   }
 
   async records(table: WeeklyReportTable): Promise<Array<{ id: string; cells: Record<string, unknown> }>> {
@@ -272,9 +275,10 @@ export class WeeklyReportSource {
   }
 
   async write(table: WeeklyReportTable, recordId: string | undefined, cells: Record<string, unknown>, parentRecordId?: string): Promise<Record<string, unknown>> {
-    const args = { baseId: table.baseId, tableId: table.tableId, records: recordId ? [{ recordId, cells }] : [{ cells }],
+    if (recordId) return this.mcp.writeRecords("update_records", { baseId: table.baseId, tableId: table.tableId, records: [{ recordId, cells }] });
+    const args = { baseId: table.baseId, tableId: table.tableId, records: [{ cells }], clientToken: randomUUID(),
       ...(parentRecordId ? { parentRecordId } : {}) };
-    return recordId ? this.mcp.writeRecords("update_records", args) : this.mcp.writeRecords("create_records", args);
+    return parentRecordId ? this.mcp.writeRecords("create_sub_records", args) : this.mcp.writeRecords("create_records", args);
   }
 
   static cell(cells: Record<string, unknown>, table: WeeklyReportTable, name: string, value: unknown): void {

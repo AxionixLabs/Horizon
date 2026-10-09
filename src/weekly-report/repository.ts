@@ -5,6 +5,7 @@ import type { WeeklyReportConnection, WeeklyReportRun } from "./types.js";
 export interface WeeklyReportRepository {
   saveConnection(connection: WeeklyReportConnection): Promise<void>;
   getConnection(id: string): Promise<WeeklyReportConnection | undefined>;
+  getConnectionByName(name: string): Promise<WeeklyReportConnection | undefined>;
   listConnections(): Promise<WeeklyReportConnection[]>;
   touchConnection(id: string, at: string): Promise<void>;
   saveRun(run: WeeklyReportRun): Promise<void>;
@@ -15,8 +16,15 @@ export interface WeeklyReportRepository {
 export class InMemoryWeeklyReportRepository implements WeeklyReportRepository {
   private readonly connections = new Map<string, WeeklyReportConnection>();
   private readonly runs = new Map<string, WeeklyReportRun>();
-  async saveConnection(connection: WeeklyReportConnection): Promise<void> { this.connections.set(connection.id, structuredClone(connection)); }
+  async saveConnection(connection: WeeklyReportConnection): Promise<void> {
+    for (const [id, value] of this.connections) if (id !== connection.id && value.name === connection.name) this.connections.delete(id);
+    this.connections.set(connection.id, structuredClone(connection));
+  }
   async getConnection(id: string): Promise<WeeklyReportConnection | undefined> { return structuredClone(this.connections.get(id)); }
+  async getConnectionByName(name: string): Promise<WeeklyReportConnection | undefined> {
+    const value = [...this.connections.values()].find(connection => connection.name === name);
+    return value ? structuredClone(value) : undefined;
+  }
   async listConnections(): Promise<WeeklyReportConnection[]> {
     return [...this.connections.values()].map(value => structuredClone(value));
   }
@@ -56,6 +64,7 @@ function run(row: RunRow): WeeklyReportRun {
 export class PostgresWeeklyReportRepository implements WeeklyReportRepository {
   constructor(private readonly database: SqlExecutor) {}
   async saveConnection(value: WeeklyReportConnection): Promise<void> {
+    await this.database.query("DELETE FROM weekly_report_connections WHERE name = $1 AND id <> $2", [value.name, value.id]);
     await this.database.query(`INSERT INTO weekly_report_connections
       (id, name, group_name, position, encrypted_url, created_at, updated_at)
       VALUES ($1, $2, $3, $4, $5, $6, $6)
@@ -65,6 +74,10 @@ export class PostgresWeeklyReportRepository implements WeeklyReportRepository {
   }
   async getConnection(id: string): Promise<WeeklyReportConnection | undefined> {
     const result = await this.database.query<ConnectionRow>("SELECT * FROM weekly_report_connections WHERE id = $1", [id]);
+    return result.rows[0] ? connection(result.rows[0]) : undefined;
+  }
+  async getConnectionByName(name: string): Promise<WeeklyReportConnection | undefined> {
+    const result = await this.database.query<ConnectionRow>("SELECT * FROM weekly_report_connections WHERE name = $1 ORDER BY updated_at DESC LIMIT 1", [name]);
     return result.rows[0] ? connection(result.rows[0]) : undefined;
   }
   async listConnections(): Promise<WeeklyReportConnection[]> {

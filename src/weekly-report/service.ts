@@ -101,7 +101,8 @@ export class WeeklyReportService {
     const url = validateConnectionUrl(value.url);
     const group = selected(value.group, WEEKLY_REPORT_GROUPS, "group");
     const position = selected(value.position, WEEKLY_REPORT_POSITIONS, "position");
-    const id = typeof value.id === "string" && /^[0-9a-f-]{36}$/i.test(value.id) ? value.id : randomUUID();
+    const existing = await this.repository.getConnectionByName(name);
+    const id = typeof value.id === "string" && /^[0-9a-f-]{36}$/i.test(value.id) ? value.id : existing?.id ?? randomUUID();
     const at = new Date().toISOString();
     await this.repository.saveConnection({ id, name, group, position, encryptedUrl: encryptConnectionUrl(url, this.config), createdAt: at, updatedAt: at });
     return { id, name, group, position, updatedAt: at };
@@ -218,11 +219,8 @@ export class WeeklyReportService {
         const cells: Record<string, unknown> = {};
         WeeklyReportSource.cell(cells, table, "姓名", connection.name);
         WeeklyReportSource.cell(cells, table, "本周工作内容", item.content);
-        WeeklyReportSource.cell(cells, table, table.fields.has("计划完成时间") ? "计划完成时间" : "预计完成时间", run.preview.current.end);
         WeeklyReportSource.cell(cells, table, "进度", item.progress);
         WeeklyReportSource.cell(cells, table, "下周工作计划", item.nextWeek);
-        WeeklyReportSource.cell(cells, table, "备注", index === 0 && run.preview.unfinished.length
-          ? `上周未完成：${run.preview.unfinished.join("；")}` : "");
         WeeklyReportSource.cell(cells, table, "组别", connection.group);
         WeeklyReportSource.cell(cells, table, "职位", connection.position);
         const existing = index === 0 ? root : children.get(item.content);
@@ -233,10 +231,6 @@ export class WeeklyReportService {
       const appliedAt = new Date().toISOString();
       run = { ...run, status: "applied", appliedAt, preview: { ...run.preview, targetRecordId: rootId, targetRootRecordId: rootId } };
       await this.repository.saveRun(run);
-      await this.publish({ id: randomUUID(), type: "weekly_report", source: "dingtalk_table", occurredAt: appliedAt,
-        dedupKey: `weekly-report:${connection.id}:${run.periodStart}`, payload: { runId: run.id, name: connection.name, group: connection.group,
-          position: connection.position, period: run.preview.current, reportTable: run.preview.targetTable,
-          itemCount: run.preview.thisWeek.length, longTermCount: run.preview.longTerm.length } });
       return { runId: run.id, status: "applied", preview: run.preview };
     } finally { await client.close(); }
   }

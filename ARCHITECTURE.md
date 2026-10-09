@@ -73,7 +73,7 @@ flowchart LR
 
 每次生成先通过 `search_bases → get_base → get_tables → query_records` 发现周报与任务 Base。周报候选只保留包含“组别、职位、本周工作内容”字段的根层级格式，从而排除历史文件夹中的旧表；再按最新一期和上一期表名的实际起止日期及内置 2026 工作日历过滤工作日，读取任务管理对应月份分表的数据，避免按系统当前周猜测。任务表的人员引用只通过 `search_entities(PERSON)` 按企业 ID 与用户 ID 精确解析，进度按新接口的 `0~1` 数值处理。当前任务和上一期未完成任务分别调用 `ai.text.generate`，长期事项原样保留，再由 AI 根据两部分内容生成不超过 120 字的精简下周计划；没有输入时不生成泛化计划。AI 摘要完成后才保存预览运行记录；写回按“每条工作内容一条记录”处理，第一条为本人根记录，其余记录使用新接口的 `parentRecordId` 创建子记录，重复内容更新已有记录，避免重复追加。
 
-`POST /api/v1/weekly-reports/preview` 只生成并保存预览，`POST /api/v1/weekly-reports/apply` 将冻结预览写回「智能信息化部 周报汇总」。后台自动任务复用同一份本期预览，按连接和起止日期查询运行记录，已写回或无内容的本期不会重复调用 AI；写回发布 `weekly_report` 领域事件，复用现有事件审计、通知规则、PostgreSQL 任务记录和 Redis/BullMQ 队列。周报配置和运行记录由数据库迁移 6 持久保存。状态可通过 `GET /api/v1/weekly-reports/status` 查询。
+`POST /api/v1/weekly-reports/preview` 只生成并保存预览，`POST /api/v1/weekly-reports/apply` 将冻结预览写回「智能信息化部 周报汇总」。后台自动任务复用同一份本期预览，按连接和起止日期查询运行记录，已写回或无内容的本期不会重复调用 AI；写回只保存数据库运行记录，不发布领域事件，也不调用机器人通知。周报配置和运行记录由数据库迁移 6 持久保存。状态可通过 `GET /api/v1/weekly-reports/status` 查询。
 
 ## 事件与投递语义
 
@@ -92,7 +92,7 @@ flowchart LR
 | `qa_digest`          | 禅道 QA 日报                 | `dingtalk-astra-qa-app`（AstraQA App） | 是      | 24 小时          |
 | `qa_web_digest`      | 禅道 Web QA 日报             | `dingtalk-astra-qa-web`（AstraQA Web） | 否      | 24 小时          |
 | `web_tasks`          | Web任务新增/变更             | `dingtalk-astra-qa-web`（AstraQA Web） | 否      | 30 天            |
-| `weekly_report`      | 智能信息化部周报写回             | Web 机器人（未配置时主机器人）       | 否      | 7 天             |
+| `weekly_report`      | 智能信息化部周报写回             | 不发送通知                           | 否      | 7 天             |
 
 `test_run` 进入测试管理和事件审计，默认没有通知规则；`pull_request` 目前只在事件类型中预留。各业务目录的 `notification-rules.ts` 定义规则，由 [src/notification-assembly.ts](src/notification-assembly.ts) 组合；[src/notifications/defaults.ts](src/notifications/defaults.ts) 只装配渠道与队列。通知基础设施不导入业务模板。
 

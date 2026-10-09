@@ -26,6 +26,16 @@ describe("weekly report configuration and periods", () => {
     assert.equal(decryptConnectionUrl(saved!.encryptedUrl, config), "https://mcp-gw.dingtalk.com/server/test?key=private-key");
   });
 
+  it("keeps one encrypted connection per name when a person saves again", async () => {
+    const repository = new InMemoryWeeklyReportRepository();
+    const service = new WeeklyReportService(config, repository, async () => ({ text: "", model: "test", apiStyle: "responses" as const }), async () => undefined);
+    const first = await service.configure({ name: "陈仕奇", url: "https://mcp-gw.dingtalk.com/server/one?key=one", group: "AI组", position: "AI测试" });
+    const second = await service.configure({ name: "陈仕奇", url: "https://mcp-gw.dingtalk.com/server/two?key=two", group: "AI组", position: "AI测试" });
+    assert.equal(second.id, first.id);
+    assert.deepEqual((await repository.listConnections()).map(value => value.name), ["陈仕奇"]);
+    assert.match(decryptConnectionUrl((await repository.getConnection(second.id))!.encryptedUrl, config), /server\/two/);
+  });
+
   it("requires a DingTalk HTTPS gateway URL", () => {
     assert.throws(() => validateConnectionUrl("https://example.test/server?key=private-key"));
     assert.throws(() => validateConnectionUrl("https://mcp-gw.dingtalk.com/server/test"));
@@ -72,5 +82,21 @@ describe("weekly report table discovery", () => {
       [{ date: "2026-10-09", person: "陈仕奇", content: "完成测试" }]);
     const report = { baseId: "report-base", tableId: "report-table", name: "10.09-10.11", fields: new Map([["父记录", "parent"]]) };
     assert.equal(WeeklyReportSource.recordParent(report, { cells: { parent: { linkedRecordIds: ["root"] } } }), "root");
+  });
+
+  it("uses the dedicated AI Table child-record tool for the report hierarchy", async () => {
+    const calls: Array<{ tool: string; args: Record<string, unknown> }> = [];
+    const fake = { async writeRecords(tool: string, args: Record<string, unknown>) { calls.push({ tool, args }); return {}; } } as unknown as DingTalkTableMcp;
+    const source = new WeeklyReportSource(fake);
+    const report = { baseId: "base", tableId: "table", name: "9.20-9.24", fields: new Map([[
+      "姓名", "name"], ["组别", "group"], ["职位", "position"], ["本周工作内容", "content"], ["进度", "progress"], ["下周工作计划", "next"]]) };
+    await source.write(report, undefined, { name: "陈仕奇", content: "测试" });
+    await source.write(report, undefined, { name: "陈仕奇", content: "子项" }, "root-record");
+    await source.write(report, "existing-record", { content: "更新" }, "root-record");
+    assert.equal(calls[0]?.tool, "create_records");
+    assert.equal(calls[1]?.tool, "create_sub_records");
+    assert.equal((calls[1]?.args.parentRecordId), "root-record");
+    assert.equal(calls[2]?.tool, "update_records");
+    assert.deepEqual(Object.keys((calls[1]?.args.records as Array<{ cells: Record<string, unknown> }>)[0]!.cells), ["name", "content"]);
   });
 });

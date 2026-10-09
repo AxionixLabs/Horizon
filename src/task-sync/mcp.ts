@@ -118,7 +118,7 @@ export class DingTalkTableMcp {
   }
 
   /** Write operations are restricted to the weekly report allowlist by its caller. */
-  async writeRecords(tool: "create_records" | "update_records" | "get_record_write_result", args: JsonObject): Promise<JsonObject> {
+  async writeRecords(tool: "create_records" | "create_sub_records" | "update_records" | "get_record_write_result", args: JsonObject): Promise<JsonObject> {
     return this.callTool(tool, args);
   }
 
