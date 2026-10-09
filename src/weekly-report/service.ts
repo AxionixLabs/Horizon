@@ -12,6 +12,12 @@ interface AiResult { model: string; apiStyle: "responses" | "chat-completions"; 
 type AiInvoke = (input: unknown, signal: AbortSignal) => Promise<unknown>;
 type Publish = (event: { id: string; type: "weekly_report"; source: "dingtalk_table"; occurredAt: string; dedupKey: string; payload: WeeklyReportEventPayload }) => Promise<void>;
 
+export type WeeklyReportAutomationResult =
+  | { status: "not_due"; periodStart: string; periodEnd: string; dueAt: string }
+  | { status: "already_applied"; runId: string; periodStart: string; periodEnd: string }
+  | { status: "empty"; periodStart: string; periodEnd: string }
+  | { status: "applied"; runId: string; periodStart: string; periodEnd: string };
+
 function text(value: unknown): string {
   if (typeof value === "string") return value.trim();
   if (typeof value === "number" || typeof value === "boolean") return String(value);
@@ -147,6 +153,37 @@ export class WeeklyReportService {
     } finally { abort.abort(); await client.close(); }
   }
 
+  /** Run the durable weekly automation once. A preview is reused for the period so
+   * the 15-minute poll cannot call the model repeatedly after a write failure. */
+  async autoApply(connectionId: string): Promise<WeeklyReportAutomationResult> {
+    const connection = await this.connection(connectionId);
+    const currentTime = this.now();
+    const today = shanghaiDateTime(currentTime).slice(0, 10);
+    const current = await this.currentIssue(connection, today);
+    const dueDate = current.workdays.at(-1);
+    if (!dueDate) throw new Error("weekly report has no workday");
+    const dueAt = Date.parse(`${dueDate}T17:30:00+08:00`);
+    if (currentTime.getTime() < dueAt) {
+      return { status: "not_due", periodStart: current.start, periodEnd: current.end,
+        dueAt: new Date(dueAt).toISOString() };
+    }
+    const existing = await this.repository.getLatestRun(connectionId, current.start, current.end);
+    if (existing?.status === "applied") {
+      return { status: "already_applied", runId: existing.id, periodStart: current.start, periodEnd: current.end };
+    }
+    let run = existing?.status === "preview" ? existing : undefined;
+    if (!run) {
+      const preview = await this.preview(connectionId);
+      run = await this.repository.getRun(preview.runId!);
+    }
+    if (!run) throw new Error("weekly report run was not saved");
+    if (!run.preview.items.length) {
+      return { status: "empty", periodStart: current.start, periodEnd: current.end };
+    }
+    const applied = await this.apply(connectionId, run.id);
+    return { status: "applied", runId: applied.runId, periodStart: current.start, periodEnd: current.end };
+  }
+
   async apply(connectionId: string, runId?: string): Promise<{ runId: string; status: "applied"; preview: WeeklyReportPreview }> {
     let run = runId ? await this.repository.getRun(runId) : undefined;
     if (run && run.connectionId !== connectionId) throw new Error("run does not belong to connection");
@@ -211,6 +248,19 @@ export class WeeklyReportService {
     return value;
   }
 
+  private async currentIssue(connection: WeeklyReportConnection, today: string): Promise<WeeklyReportIssue> {
+    const url = decryptConnectionUrl(connection.encryptedUrl, this.config);
+    const client = new DingTalkTableMcp(url, AbortSignal.timeout(120_000));
+    try {
+      await client.initialize();
+      const source = new WeeklyReportSource(client);
+      const issues = (await source.discoverAll("智能信息化部 周报汇总")).filter(WeeklyReportSource.isReportTable)
+        .map(table => parseWeeklyIssue(table, Number(today.slice(0, 4)), CHINA_CALENDAR))
+        .filter((issue): issue is WeeklyReportIssue => Boolean(issue));
+      return issuePeriods(issues, today).current;
+    } finally { await client.close(); }
+  }
+
   private static recordId(value: Record<string, unknown>): string {
     const records = Array.isArray(value.records) ? value.records : [];
     const first = records[0];
@@ -235,11 +285,11 @@ export class WeeklyReportService {
 
   private async nextWeekPlan(thisWeek: string[], unfinished: string[], longTerm: string[], signal: AbortSignal): Promise<string> {
     const result = await this.ai({ input: JSON.stringify({ thisWeek, unfinished, longTerm }), instructions:
-      "根据本周工作、上周未完成事项和长期事项，泛化生成下周工作计划。只返回JSON：{\"text\":\"...\"}。保留可执行方向，不编造日期、负责人、数量或验收结果，最长500字。", maxOutputTokens: Math.min(768, this.maxOutputTokens) }, signal);
+      "根据本周工作、上周未完成事项和长期事项，泛化生成精简的下周工作计划。只返回JSON：{\"text\":\"...\"}。最多3条，用分号连接；只保留可执行方向，不编造日期、负责人、数量或验收结果，最长120字。", maxOutputTokens: Math.min(768, this.maxOutputTokens) }, signal);
     const parsed: unknown = JSON.parse(aiText(result));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || typeof (parsed as { text?: unknown }).text !== "string"
-      || !(parsed as { text: string }).text.trim() || (parsed as { text: string }).text.length > 500) throw new Error("AI next-week plan is invalid");
-    return (parsed as { text: string }).text.trim();
+      || !(parsed as { text: string }).text.trim()) throw new Error("AI next-week plan is invalid");
+    return (parsed as { text: string }).text.trim().slice(0, 120);
   }
 }
 

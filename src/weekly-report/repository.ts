@@ -5,9 +5,11 @@ import type { WeeklyReportConnection, WeeklyReportRun } from "./types.js";
 export interface WeeklyReportRepository {
   saveConnection(connection: WeeklyReportConnection): Promise<void>;
   getConnection(id: string): Promise<WeeklyReportConnection | undefined>;
+  listConnections(): Promise<WeeklyReportConnection[]>;
   touchConnection(id: string, at: string): Promise<void>;
   saveRun(run: WeeklyReportRun): Promise<void>;
   getRun(id: string): Promise<WeeklyReportRun | undefined>;
+  getLatestRun(connectionId: string, periodStart: string, periodEnd: string): Promise<WeeklyReportRun | undefined>;
 }
 
 export class InMemoryWeeklyReportRepository implements WeeklyReportRepository {
@@ -15,12 +17,21 @@ export class InMemoryWeeklyReportRepository implements WeeklyReportRepository {
   private readonly runs = new Map<string, WeeklyReportRun>();
   async saveConnection(connection: WeeklyReportConnection): Promise<void> { this.connections.set(connection.id, structuredClone(connection)); }
   async getConnection(id: string): Promise<WeeklyReportConnection | undefined> { return structuredClone(this.connections.get(id)); }
+  async listConnections(): Promise<WeeklyReportConnection[]> {
+    return [...this.connections.values()].map(value => structuredClone(value));
+  }
   async touchConnection(id: string, at: string): Promise<void> {
     const value = this.connections.get(id);
     if (value) value.updatedAt = at;
   }
   async saveRun(run: WeeklyReportRun): Promise<void> { this.runs.set(run.id, structuredClone(run)); }
   async getRun(id: string): Promise<WeeklyReportRun | undefined> { return structuredClone(this.runs.get(id)); }
+  async getLatestRun(connectionId: string, periodStart: string, periodEnd: string): Promise<WeeklyReportRun | undefined> {
+    const matches = [...this.runs.values()].filter(value => value.connectionId === connectionId
+      && value.periodStart === periodStart && value.periodEnd === periodEnd)
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    return matches[0] ? structuredClone(matches[0]) : undefined;
+  }
 }
 
 interface ConnectionRow extends QueryResultRow {
@@ -56,6 +67,10 @@ export class PostgresWeeklyReportRepository implements WeeklyReportRepository {
     const result = await this.database.query<ConnectionRow>("SELECT * FROM weekly_report_connections WHERE id = $1", [id]);
     return result.rows[0] ? connection(result.rows[0]) : undefined;
   }
+  async listConnections(): Promise<WeeklyReportConnection[]> {
+    const result = await this.database.query<ConnectionRow>("SELECT * FROM weekly_report_connections ORDER BY updated_at DESC");
+    return result.rows.map(connection);
+  }
   async touchConnection(id: string, at: string): Promise<void> {
     await this.database.query("UPDATE weekly_report_connections SET updated_at = $2 WHERE id = $1", [id, at]);
   }
@@ -68,6 +83,12 @@ export class PostgresWeeklyReportRepository implements WeeklyReportRepository {
   }
   async getRun(id: string): Promise<WeeklyReportRun | undefined> {
     const result = await this.database.query<RunRow>("SELECT * FROM weekly_report_runs WHERE id = $1", [id]);
+    return result.rows[0] ? run(result.rows[0]) : undefined;
+  }
+  async getLatestRun(connectionId: string, periodStart: string, periodEnd: string): Promise<WeeklyReportRun | undefined> {
+    const result = await this.database.query<RunRow>(`SELECT * FROM weekly_report_runs
+      WHERE connection_id = $1 AND period_start = $2 AND period_end = $3
+      ORDER BY created_at DESC LIMIT 1`, [connectionId, periodStart, periodEnd]);
     return result.rows[0] ? run(result.rows[0]) : undefined;
   }
 }

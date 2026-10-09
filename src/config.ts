@@ -133,8 +133,8 @@ export function loadConfig(): Config {
   if (webTaskSync?.enabled && (!webToken || !webSecret)) {
     throw new Error("Enabled Web task sync requires ASTRA_QA_WEB credentials");
   }
-  if (weeklyReport?.enabled && storage.driver !== "postgres") {
-    throw new Error("Enabled weekly reports require STORAGE_DRIVER=postgres");
+  if (weeklyReport?.enabled && (storage.driver !== "postgres" || notificationQueue.driver !== "redis")) {
+    throw new Error("Enabled weekly reports require STORAGE_DRIVER=postgres and NOTIFICATION_QUEUE_DRIVER=redis");
   }
   if (weeklyReport?.enabled && (!ai.enabled || !ai.apiKey)) {
     throw new Error("Enabled weekly reports require AI_ENABLED=true and AI_API_KEY");
