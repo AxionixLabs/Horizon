@@ -6,6 +6,7 @@ export interface WeeklyReportTable {
   tableId: string;
   name: string;
   fields: Map<string, string>;
+  baseName?: string;
 }
 
 export interface WeeklyReportIssue {
@@ -24,7 +25,7 @@ export interface WeeklyTask {
   type: string;
 }
 
-interface Entity { id: string; name: string; qualifiedName: string; baseId: string; tableId: string; fields: Map<string, string> }
+interface BaseSummary { id: string; name: string }
 
 function text(value: unknown): string {
   if (typeof value === "string") return value.trim();
@@ -78,13 +79,6 @@ export function parseWeeklyIssue(table: WeeklyReportTable, year: number, calenda
   return workdays.length ? { table, start, end, workdays } : undefined;
 }
 
-function arrays(value: Record<string, unknown>): unknown[] {
-  for (const key of ["entities", "items", "results", "tables", "records", "data"]) {
-    if (Array.isArray(value[key])) return value[key];
-  }
-  return [];
-}
-
 function fieldMap(value: Record<string, unknown>): Map<string, string> {
   const result = new Map<string, string>();
   const fields = value.fields ?? value.columns ?? value.schema;
@@ -93,42 +87,44 @@ function fieldMap(value: Record<string, unknown>): Map<string, string> {
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
     const field = item as Record<string, unknown>;
     const id = text(field.id ?? field.fieldId ?? field.unid);
-    const name = text(field.name ?? field.title ?? field.displayName);
+    const name = text(field.name ?? field.fieldName ?? field.title ?? field.displayName);
     if (id && name) result.set(name, id);
   }
   return result;
 }
 
-function entities(data: Record<string, unknown>): Entity[] {
-  const result: Entity[] = [];
-  const visit = (value: unknown, parentBaseId = "", parentName = ""): void => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) return;
+function normalized(value: string): string {
+  return value.replace(/\s+/g, "").toLocaleLowerCase();
+}
+
+function baseSummaries(data: Record<string, unknown>): BaseSummary[] {
+  const values = data.bases;
+  if (!Array.isArray(values)) return [];
+  return values.flatMap(value => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return [];
     const item = value as Record<string, unknown>;
-    const name = text(item.name ?? item.title ?? item.displayName ?? item.label);
-    const id = text(item.id ?? item.entityId ?? item.unid ?? item.tableId);
-    const baseId = text(item.baseId ?? item.base_id ?? item.parentId ?? parentBaseId);
-    const tableId = text(item.tableId ?? item.table_id ?? (name && baseId ? id : ""));
-    if (name && id) result.push({ id, name, qualifiedName: `${parentName} ${name}`.trim(), baseId, tableId, fields: fieldMap(item) });
-    for (const key of ["children", "tables", "entities", "items"]) {
-      const children = item[key];
-      if (Array.isArray(children)) for (const child of children) visit(child, baseId || parentBaseId, `${parentName} ${name}`.trim());
-    }
-  };
-  for (const item of arrays(data)) visit(item);
-  return result;
+    const id = text(item.baseId ?? item.id);
+    const name = text(item.baseName ?? item.name ?? item.title);
+    return id && name ? [{ id, name }] : [];
+  });
 }
 
-function tables(data: Record<string, unknown>, wanted: string): WeeklyReportTable[] {
-  const matches = entities(data).filter(item => item.name.includes(wanted) || wanted.includes(item.name)
-    || item.qualifiedName.includes(wanted) || wanted.includes(item.qualifiedName));
-  return matches.map(selected => ({ baseId: selected.baseId || selected.id, tableId: selected.tableId || selected.id,
-    name: selected.name, fields: selected.fields }));
+function baseTables(data: Record<string, unknown>, base: BaseSummary): WeeklyReportTable[] {
+  const values = data.tables;
+  if (!Array.isArray(values)) return [];
+  return values.flatMap(value => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+    const item = value as Record<string, unknown>;
+    const tableId = text(item.tableId ?? item.id);
+    const name = text(item.tableName ?? item.name ?? item.title);
+    return tableId && name ? [{ baseId: base.id, tableId, name, baseName: base.name, fields: fieldMap(item) }] : [];
+  });
 }
 
-function bestTable(data: Record<string, unknown>, wanted: string): WeeklyReportTable | undefined {
-  const matches = tables(data, wanted);
-  const selected = matches.sort((a, b) => Number(b.tableId !== "") - Number(a.tableId !== ""))[0];
-  return selected;
+function matchingBase(value: BaseSummary, wanted: string): boolean {
+  const actual = normalized(value.name);
+  const expected = normalized(wanted);
+  return actual === expected || actual.includes(expected) || expected.includes(actual);
 }
 
 function cellValues(record: Record<string, unknown>): Record<string, unknown> {
@@ -144,30 +140,66 @@ function findCell(cells: Record<string, unknown>, fields: Map<string, string>, n
   return undefined;
 }
 
+function userRefs(value: unknown): Array<{ userId: string; corpId: string }> {
+  const values = Array.isArray(value) ? value : [value];
+  return values.flatMap(item => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+    const value = item as Record<string, unknown>;
+    const userId = text(value.userId ?? value.uid);
+    const corpId = text(value.corpId);
+    return userId ? [{ userId, corpId }] : [];
+  });
+}
+
+function resolvedPerson(value: unknown, names: Map<string, string>): string {
+  const values = Array.isArray(value) ? value : [value];
+  return values.map(item => {
+    const direct = text(item);
+    if (direct) return direct;
+    const ref = userRefs(item)[0];
+    return ref ? names.get(ref.userId) ?? "" : "";
+  }).filter(Boolean).join("、");
+}
+
 export class WeeklyReportSource {
   constructor(private readonly mcp: DingTalkTableMcp) {}
 
-  async discover(wanted: string): Promise<WeeklyReportTable> {
+  async discover(wanted: string, referenceDate?: string): Promise<WeeklyReportTable> {
     const found = await this.discoverAll(wanted);
-    const selected = found.find(table => table.name === wanted) ?? found.find(table => table.name.includes(wanted)) ?? found[0];
+    const exactBaseId = found.find(table => table.baseName && normalized(table.baseName) === normalized(wanted))?.baseId;
+    const candidates = exactBaseId ? found.filter(table => table.baseId === exactBaseId) : found;
+    const month = referenceDate?.slice(0, 7);
+    const selected = candidates.find(table => table.name === wanted)
+      ?? candidates.find(table => table.name.includes(wanted))
+      ?? (month ? candidates.find(table => table.name === month || table.name.startsWith(`${month}-`)) : undefined)
+      ?? candidates.sort((left, right) => right.name.localeCompare(left.name))[0];
     if (selected) return selected;
     throw new McpQueryError(`DingTalk table '${wanted}' was not found`);
   }
 
   async discoverAll(wanted: string): Promise<WeeklyReportTable[]> {
+    return this.discoverBases(wanted);
+  }
+
+  private async discoverBases(wanted: string): Promise<WeeklyReportTable[]> {
+    let bases = baseSummaries(await this.mcp.searchBases(wanted));
+    if (!bases.length) bases = baseSummaries(await this.mcp.listBases({ limit: 30 }));
+    const matching = bases.filter(base => matchingBase(base, wanted));
+    if (!matching.length) return [];
     const found = new Map<string, WeeklyReportTable>();
-    for (const type of ["TABLE", "DATASHEET", "BASE"] as const) {
-      try {
-        const data = await this.mcp.searchEntities(type, wanted);
-        for (const table of tables(data, wanted)) found.set(`${table.baseId}:${table.tableId}`, table);
-      } catch (error) {
-        if (!(error instanceof McpQueryError)) throw error;
-      }
+    for (const base of matching) {
+      const data = await this.mcp.getBase(base.id);
+      for (const table of baseTables(data, base)) found.set(`${table.baseId}:${table.tableId}`, table);
     }
     return [...found.values()].sort((left, right) => left.name.localeCompare(right.name));
   }
 
   async records(table: WeeklyReportTable): Promise<Array<{ id: string; cells: Record<string, unknown> }>> {
+    if (!table.fields.size) {
+      const details = await this.mcp.getTables(table.baseId, [table.tableId]);
+      const match = baseTables(details, { id: table.baseId, name: table.baseName ?? "" }).find(item => item.tableId === table.tableId);
+      if (match) for (const [name, id] of match.fields) table.fields.set(name, id);
+    }
     const output: Array<{ id: string; cells: Record<string, unknown> }> = [];
     const seen = new Set<string>();
     let cursor: string | undefined;
@@ -191,11 +223,33 @@ export class WeeklyReportSource {
     throw new McpQueryError("DingTalk table pagination exceeded the safety limit");
   }
 
-  tasks(table: WeeklyReportTable, records: Array<{ id: string; cells: Record<string, unknown> }>): WeeklyTask[] {
+  async tasks(table: WeeklyReportTable, records: Array<{ id: string; cells: Record<string, unknown> }>): Promise<WeeklyTask[]> {
+    const names = new Map<string, string>();
+    const personField = table.fields.get("人员");
+    const refs = new Map<string, { userId: string; corpId: string }>();
+    if (personField) for (const record of records) {
+      for (const ref of userRefs(record.cells[personField])) refs.set(ref.userId, ref);
+    }
+    for (const ref of refs.values()) {
+      const data = await this.mcp.searchPeople(ref.userId);
+      const candidates = Array.isArray(data.candidates) ? data.candidates : [];
+      const match = candidates.find(candidate => {
+        if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return false;
+        const person = (candidate as Record<string, unknown>).person;
+        if (!person || typeof person !== "object" || Array.isArray(person)) return false;
+        const value = person as Record<string, unknown>;
+        return text(value.userId ?? value.uid) === ref.userId
+          && (!ref.corpId || text(value.corpId) === ref.corpId);
+      });
+      if (match && typeof match === "object" && !Array.isArray(match)) {
+        const name = text((match as Record<string, unknown>).name);
+        if (name) names.set(ref.userId, name);
+      }
+    }
     return records.map(record => ({ id: record.id,
-      date: date(findCell(record.cells, table.fields, ["日期", "任务日期", "计划完成时间"])),
+      date: date(findCell(record.cells, table.fields, ["日期"])),
       content: text(findCell(record.cells, table.fields, ["任务内容", "任务名称", "内容", "工作内容"])),
-      person: text(findCell(record.cells, table.fields, ["人员", "姓名", "执行人"])),
+      person: resolvedPerson(findCell(record.cells, table.fields, ["人员"]), names),
       progress: text(findCell(record.cells, table.fields, ["进度", "状态"])),
       type: text(findCell(record.cells, table.fields, ["任务类型", "类型"])),
     })).filter(item => item.date && item.content);

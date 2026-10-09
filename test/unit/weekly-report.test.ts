@@ -4,6 +4,8 @@ import { describe, it } from "node:test";
 import { loadWeeklyReportConfig } from "../../src/weekly-report/config.js";
 import { decryptConnectionUrl, encryptConnectionUrl, validateConnectionUrl } from "../../src/weekly-report/crypto.js";
 import { parseWeeklyIssue, type WeeklyReportTable } from "../../src/weekly-report/source.js";
+import { WeeklyReportSource } from "../../src/weekly-report/source.js";
+import type { DingTalkTableMcp } from "../../src/task-sync/mcp.js";
 import { InMemoryWeeklyReportRepository } from "../../src/weekly-report/repository.js";
 import { WeeklyReportService } from "../../src/weekly-report/service.js";
 import { CHINA_CALENDAR } from "../../src/reporting/calendar.js";
@@ -42,5 +44,31 @@ describe("weekly report configuration and periods", () => {
   it("does not enable the module without the explicit feature flag", () => {
     assert.equal(loadWeeklyReportConfig({ WEEKLY_REPORT_ENCRYPTION_KEY: key.toString("base64") }), undefined);
     assert.throws(() => loadWeeklyReportConfig({ WEEKLY_REPORT_ENABLED: "true" }), /ENCRYPTION_KEY/);
+  });
+});
+
+describe("weekly report table discovery", () => {
+  it("uses the new Base/Table APIs, selects the current month, and resolves user fields", async () => {
+    const taskFields = [
+      { fieldName: "日期", fieldId: "date" }, { fieldName: "任务内容", fieldId: "content" },
+      { fieldName: "人员", fieldId: "person" }, { fieldName: "进度", fieldId: "progress" },
+      { fieldName: "任务类型", fieldId: "type" },
+    ];
+    const fake = {
+      async searchBases() { return { bases: [{ baseId: "task-base", baseName: "任务管理" }] }; },
+      async listBases() { throw new Error("list_bases should not be needed"); },
+      async getBase() { return { tables: [{ tableId: "old", tableName: "2026-09" }, { tableId: "current", tableName: "2026-10" }] }; },
+      async getTables() { return { tables: [{ tableId: "current", tableName: "2026-10", fields: taskFields }] }; },
+      async queryRecords() { return { records: [{ recordId: "record", cells: { date: "2026-10-09", content: "完成测试", person: [{ userId: "user-1", corpId: "corp" }], progress: "100%", type: "普通" } }] }; },
+      async searchPeople() { return { candidates: [{ person: { userId: "user-1", corpId: "corp" }, name: "陈仕奇" }] }; },
+    } as unknown as DingTalkTableMcp;
+    const source = new WeeklyReportSource(fake);
+    const table = await source.discover("任务管理", "2026-10-09");
+    const records = await source.records(table);
+    const tasks = await source.tasks(table, records);
+    assert.equal(table.tableId, "current");
+    assert.deepEqual([...table.fields.entries()], taskFields.map(field => [field.fieldName, field.fieldId]));
+    assert.deepEqual(tasks.map(task => ({ date: task.date, person: task.person, content: task.content })),
+      [{ date: "2026-10-09", person: "陈仕奇", content: "完成测试" }]);
   });
 });

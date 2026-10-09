@@ -89,6 +89,27 @@ export class DingTalkTableMcp {
     return this.readTool("query_records", args);
   }
 
+  async listBases(args: JsonObject = {}): Promise<JsonObject> {
+    return this.readTool("list_bases", args);
+  }
+
+  async searchBases(query: string, cursor?: string): Promise<JsonObject> {
+    if (!query.trim() || query.trim().length > 200) throw new McpQueryError("Invalid DingTalk base search");
+    return this.readTool("search_bases", { query: query.trim(), ...(cursor ? { cursor } : {}) });
+  }
+
+  async getBase(baseId: string): Promise<JsonObject> {
+    if (!baseId.trim() || baseId.length > 200) throw new McpQueryError("Invalid DingTalk base ID");
+    return this.readTool("get_base", { baseId });
+  }
+
+  async getTables(baseId: string, tableIds?: string[]): Promise<JsonObject> {
+    if (!baseId.trim() || baseId.length > 200 || (tableIds && (tableIds.length > 10 || tableIds.some(id => !id.trim())))) {
+      throw new McpQueryError("Invalid DingTalk table lookup");
+    }
+    return this.readTool("get_tables", { baseId, ...(tableIds?.length ? { tableIds } : {}) });
+  }
+
   async searchEntities(entityType: string, keyword: string, limit = 50): Promise<JsonObject> {
     if (!/^[A-Z_]+$/.test(entityType) || !keyword.trim() || !Number.isInteger(limit) || limit < 1 || limit > 100) {
       throw new McpQueryError("Invalid DingTalk entity search");
@@ -105,7 +126,7 @@ export class DingTalkTableMcp {
     return this.readTool("search_entities", { entityType: "PERSON", keyword: userId, limit: 50, ...(cursor ? { cursor } : {}) });
   }
 
-  private async readTool(name: "query_records" | "search_entities", args: JsonObject): Promise<JsonObject> {
+  private async readTool(name: "query_records" | "search_entities" | "list_bases" | "search_bases" | "get_base" | "get_tables", args: JsonObject): Promise<JsonObject> {
     return this.callTool(name, args);
   }
 
