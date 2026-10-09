@@ -9,6 +9,7 @@ export interface ApiResponse {
   status: number;
   body: unknown;
   contentType?: "text/html";
+  contentSecurityPolicy?: string;
 }
 
 export interface ApiRoute {

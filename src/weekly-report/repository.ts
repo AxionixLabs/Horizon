@@ -1,0 +1,73 @@
+import type { QueryResultRow } from "pg";
+import type { SqlExecutor } from "../storage/database.js";
+import type { WeeklyReportConnection, WeeklyReportRun } from "./types.js";
+
+export interface WeeklyReportRepository {
+  saveConnection(connection: WeeklyReportConnection): Promise<void>;
+  getConnection(id: string): Promise<WeeklyReportConnection | undefined>;
+  touchConnection(id: string, at: string): Promise<void>;
+  saveRun(run: WeeklyReportRun): Promise<void>;
+  getRun(id: string): Promise<WeeklyReportRun | undefined>;
+}
+
+export class InMemoryWeeklyReportRepository implements WeeklyReportRepository {
+  private readonly connections = new Map<string, WeeklyReportConnection>();
+  private readonly runs = new Map<string, WeeklyReportRun>();
+  async saveConnection(connection: WeeklyReportConnection): Promise<void> { this.connections.set(connection.id, structuredClone(connection)); }
+  async getConnection(id: string): Promise<WeeklyReportConnection | undefined> { return structuredClone(this.connections.get(id)); }
+  async touchConnection(id: string, at: string): Promise<void> {
+    const value = this.connections.get(id);
+    if (value) value.updatedAt = at;
+  }
+  async saveRun(run: WeeklyReportRun): Promise<void> { this.runs.set(run.id, structuredClone(run)); }
+  async getRun(id: string): Promise<WeeklyReportRun | undefined> { return structuredClone(this.runs.get(id)); }
+}
+
+interface ConnectionRow extends QueryResultRow {
+  id: string; name: string; group_name: string; position: string; encrypted_url: string; created_at: Date; updated_at: Date;
+}
+interface RunRow extends QueryResultRow {
+  id: string; connection_id: string; period_start: string; period_end: string; status: WeeklyReportRun["status"];
+  preview: WeeklyReportRun["preview"]; created_at: Date; applied_at: Date | null;
+}
+
+function connection(row: ConnectionRow): WeeklyReportConnection {
+  return { id: row.id, name: row.name, group: row.group_name as WeeklyReportConnection["group"],
+    position: row.position as WeeklyReportConnection["position"], encryptedUrl: row.encrypted_url,
+    createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString() };
+}
+function run(row: RunRow): WeeklyReportRun {
+  return { id: row.id, connectionId: row.connection_id, periodStart: row.period_start, periodEnd: row.period_end,
+    status: row.status, preview: row.preview, createdAt: row.created_at.toISOString(),
+    ...(row.applied_at ? { appliedAt: row.applied_at.toISOString() } : {}) };
+}
+
+export class PostgresWeeklyReportRepository implements WeeklyReportRepository {
+  constructor(private readonly database: SqlExecutor) {}
+  async saveConnection(value: WeeklyReportConnection): Promise<void> {
+    await this.database.query(`INSERT INTO weekly_report_connections
+      (id, name, group_name, position, encrypted_url, created_at, updated_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $6)
+      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, group_name = EXCLUDED.group_name,
+        position = EXCLUDED.position, encrypted_url = EXCLUDED.encrypted_url, updated_at = EXCLUDED.updated_at`,
+      [value.id, value.name, value.group, value.position, value.encryptedUrl, value.updatedAt]);
+  }
+  async getConnection(id: string): Promise<WeeklyReportConnection | undefined> {
+    const result = await this.database.query<ConnectionRow>("SELECT * FROM weekly_report_connections WHERE id = $1", [id]);
+    return result.rows[0] ? connection(result.rows[0]) : undefined;
+  }
+  async touchConnection(id: string, at: string): Promise<void> {
+    await this.database.query("UPDATE weekly_report_connections SET updated_at = $2 WHERE id = $1", [id, at]);
+  }
+  async saveRun(value: WeeklyReportRun): Promise<void> {
+    await this.database.query(`INSERT INTO weekly_report_runs
+      (id, connection_id, period_start, period_end, status, preview, created_at, applied_at)
+      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
+      ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, preview = EXCLUDED.preview, applied_at = EXCLUDED.applied_at`,
+      [value.id, value.connectionId, value.periodStart, value.periodEnd, value.status, JSON.stringify(value.preview), value.createdAt, value.appliedAt ?? null]);
+  }
+  async getRun(id: string): Promise<WeeklyReportRun | undefined> {
+    const result = await this.database.query<RunRow>("SELECT * FROM weekly_report_runs WHERE id = $1", [id]);
+    return result.rows[0] ? run(result.rows[0]) : undefined;
+  }
+}

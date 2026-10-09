@@ -89,11 +89,27 @@ export class DingTalkTableMcp {
     return this.readTool("query_records", args);
   }
 
+  async searchEntities(entityType: string, keyword: string, limit = 50): Promise<JsonObject> {
+    if (!/^[A-Z_]+$/.test(entityType) || !keyword.trim() || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw new McpQueryError("Invalid DingTalk entity search");
+    }
+    return this.readTool("search_entities", { entityType, keyword: keyword.trim(), limit });
+  }
+
+  /** Write operations are restricted to the weekly report allowlist by its caller. */
+  async writeRecords(tool: "create_records" | "update_records" | "get_record_write_result", args: JsonObject): Promise<JsonObject> {
+    return this.callTool(tool, args);
+  }
+
   async searchPeople(userId: string, cursor?: string): Promise<JsonObject> {
     return this.readTool("search_entities", { entityType: "PERSON", keyword: userId, limit: 50, ...(cursor ? { cursor } : {}) });
   }
 
   private async readTool(name: "query_records" | "search_entities", args: JsonObject): Promise<JsonObject> {
+    return this.callTool(name, args);
+  }
+
+  private async callTool(name: string, args: JsonObject): Promise<JsonObject> {
     const result = await this.rpc("tools/call", { name, arguments: args });
     if (result.isError) throw new McpQueryError(`DingTalk MCP ${name} failed`);
     try {

@@ -33,6 +33,9 @@ async function readBody(request: IncomingMessage, limit = MAX_BODY_BYTES): Promi
 async function readJson(request: IncomingMessage): Promise<unknown> {
   const body = await readBody(request);
   if (body.length === 0) return {};
+  if (request.headers["content-type"]?.split(";", 1)[0]?.trim().toLowerCase() === "application/x-www-form-urlencoded") {
+    return Object.fromEntries(new URLSearchParams(body.toString("utf8")));
+  }
   try { return JSON.parse(body.toString("utf8")); }
   catch { throw new InvalidJsonError("invalid JSON"); }
 }
@@ -65,7 +68,8 @@ export function createRelayServer(config: Config, application: RelayApplication 
         });
         if (result.contentType === "text/html" && typeof result.body === "string") {
           response.writeHead(result.status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
-            "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" });
+            "x-content-type-options": "nosniff", "content-security-policy": result.contentSecurityPolicy
+              ?? "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" });
           response.end(result.body);
         } else json(response, result.status, result.body);
       } catch (error) {

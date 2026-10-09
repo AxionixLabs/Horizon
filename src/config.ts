@@ -5,6 +5,7 @@ import { loadPipelineEvidenceConfig, type PipelineEvidenceConfig } from "./pipel
 
 import { loadPublicationReviewConfig, type PublicationReviewConfig } from "./publication-review/config.js";
 import { loadAccessConfig, type AccessConfig } from "./security/config.js";
+import { loadWeeklyReportConfig, type WeeklyReportConfig } from "./weekly-report/config.js";
 
 export type NotificationQueueDriver = "inline" | "redis";
 
@@ -39,6 +40,7 @@ export interface Config {
   publicationReview?: PublicationReviewConfig;
   ai?: AiConfig;
   pipelineEvidence?: PipelineEvidenceConfig;
+  weeklyReport?: WeeklyReportConfig;
   timeoutMs: number;
   notificationQueue: NotificationQueueConfig;
   storage: StorageConfig;
@@ -117,9 +119,11 @@ export function loadConfig(): Config {
   const webQaReport = loadQaReportConfig("web");
   const notificationQueue = notificationQueueConfig();
   const storage = storageConfig();
+  const ai = loadAiConfig();
   const webTaskSync = loadWebTaskSyncConfig();
   const publicationReview = loadPublicationReviewConfig();
   const pipelineEvidence = loadPipelineEvidenceConfig();
+  const weeklyReport = loadWeeklyReportConfig();
   if (pipelineEvidence && (storage.driver !== "postgres" || notificationQueue.driver !== "redis")) {
     throw new Error("Configured pipeline evidence requires STORAGE_DRIVER=postgres and NOTIFICATION_QUEUE_DRIVER=redis");
   }
@@ -128,6 +132,12 @@ export function loadConfig(): Config {
   }
   if (webTaskSync?.enabled && (!webToken || !webSecret)) {
     throw new Error("Enabled Web task sync requires ASTRA_QA_WEB credentials");
+  }
+  if (weeklyReport?.enabled && storage.driver !== "postgres") {
+    throw new Error("Enabled weekly reports require STORAGE_DRIVER=postgres");
+  }
+  if (weeklyReport?.enabled && (!ai.enabled || !ai.apiKey)) {
+    throw new Error("Enabled weekly reports require AI_ENABLED=true and AI_API_KEY");
   }
   if (qaReport?.enabled && (!appToken || !appSecret || notificationQueue.driver !== "redis")) {
     throw new Error("Enabled QA reports require ASTRA_QA_APP credentials and NOTIFICATION_QUEUE_DRIVER=redis");
@@ -150,8 +160,9 @@ export function loadConfig(): Config {
     ...(webQaReport ? { webQaReport } : {}),
     ...(webTaskSync ? { webTaskSync } : {}),
     ...(publicationReview ? { publicationReview } : {}),
-    ai: loadAiConfig(),
+    ai,
     ...(pipelineEvidence ? { pipelineEvidence } : {}),
+    ...(weeklyReport ? { weeklyReport } : {}),
     timeoutMs,
     notificationQueue,
     storage,

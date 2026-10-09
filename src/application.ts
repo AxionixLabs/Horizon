@@ -18,6 +18,8 @@ import { createPublicationReviewModule } from "./publication-review/module.js";
 import { createAiModule } from "./ai/module.js";
 import { createPipelineEvidenceModule } from "./pipeline/module.js";
 import { InMemoryPipelineRepository, PostgresPipelineRepository } from "./pipeline/repository.js";
+import { createWeeklyReportModule } from "./weekly-report/module.js";
+import { InMemoryWeeklyReportRepository, PostgresWeeklyReportRepository } from "./weekly-report/repository.js";
 
 export type RelayApplication = RelayRuntime;
 
@@ -44,6 +46,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createPublicationReviewModule(config),
     createQaReportModule(config, undefined, database ? new PostgresQaReportRepository(database) : new InMemoryQaReportRepository()),
     createWebTaskSyncModule(config, database ? new PostgresWebTaskSyncRepository(database) : new InMemoryWebTaskSyncRepository()),
+    createWeeklyReportModule(config, database ? new PostgresWeeklyReportRepository(database) : new InMemoryWeeklyReportRepository()),
   );
   return createRelayApplication(modules);
 }

@@ -54,15 +54,26 @@ flowchart LR
 | [src/publication-review](src/publication-review) | 文档待审核批次校验、定向提醒及审核卡片                         |
 | [src/reporting](src/reporting)                   | 禅道查询、QA 日报、日历与定时采集                              |
 | [src/task-sync](src/task-sync)                   | MCP 查询、人员解析、任务变化检测与持久待发列表                 |
+| [src/weekly-report](src/weekly-report)           | 用户加密连接、工作周查询、AI 周报生成、表格写回与通知事件       |
 | [src/dingtalk.ts](src/dingtalk.ts)               | 钉钉签名、Markdown/ActionCard 发送与结果校验                   |
 
-`RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → ai → pipeline-evidence → test-management → publication-review → qa-reports → web-task-sync`；内存模式省略 `storage` 模块。
+`RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → ai → pipeline-evidence → test-management → publication-review → qa-reports → web-task-sync → weekly-reports`；内存模式省略 `storage` 模块。
 
 运行时按注册顺序初始化，按逆序清理，保证采集停止后再关闭通知和数据库。数据库迁移是启动依赖；日报的 Redis 连接、注册重试、日历预热，以及 Web任务查询都在后台运行，不阻塞 HTTP 监听。
 
 能力注册表保存名称、描述、`read/action` 属性、JSON Schema 和执行函数，供进程内代码发现与调用。参数校验由具体能力处理函数执行；注册表本身不提供通用 Schema 校验或权限控制。
 
 当前只实现了**出站 MCP 客户端**，用于查询钉钉 AI 表格。对外 MCP Server、通用能力调用 API、Cloud Skills、完整发布管理、知识库和工作流编排尚未实现。
+
+周报功能是出站 MCP 客户端的写回例外：写入工具只由周报模块调用，并限制在创建、更新及写入结果查询。它不建立任务表常驻同步；用户配置提交后实时保存，生成周报时才重新读取数据。
+
+### 智能信息化部周报
+
+周报网页位于 `/weekly-reports`，用户无需登录，填写姓名、自己的 DingTalk MCP URL、组别和职位。配置提交后立即保存到 PostgreSQL；MCP URL 使用 AES-256-GCM 加密，数据库、日志和响应均不保存明文 URL。
+
+每次生成先从周报汇总中解析最新一期和上一期表名的实际起止日期（例如 `10.09-10.11`、`9.20-9.24`），再按内置 2026 工作日历过滤其中的工作日，读取任务管理表对应日期范围的数据，避免按系统当前周猜测。当前任务和上一期未完成任务分别调用 `ai.text.generate`，长期事项原样保留，再由 AI 根据两部分内容生成下周计划。AI 摘要完成后才保存预览运行记录；写回按“每条工作内容一条记录”处理，第一条为本人根记录，其余记录通过“父记录”建立子层级，重复内容更新已有记录，避免重复追加。
+
+`POST /api/v1/weekly-reports/preview` 只生成并保存预览，`POST /api/v1/weekly-reports/apply` 将冻结预览写回「智能信息化部 周报汇总」。写回发布 `weekly_report` 领域事件，复用现有事件审计、通知规则、PostgreSQL 任务记录和 Redis/BullMQ 队列。周报配置和运行记录由数据库迁移 6 持久保存。
 
 ## 事件与投递语义
 
@@ -81,6 +92,7 @@ flowchart LR
 | `qa_digest`          | 禅道 QA 日报                 | `dingtalk-astra-qa-app`（AstraQA App） | 是      | 24 小时          |
 | `qa_web_digest`      | 禅道 Web QA 日报             | `dingtalk-astra-qa-web`（AstraQA Web） | 否      | 24 小时          |
 | `web_tasks`          | Web任务新增/变更             | `dingtalk-astra-qa-web`（AstraQA Web） | 否      | 30 天            |
+| `weekly_report`      | 智能信息化部周报写回             | Web 机器人（未配置时主机器人）       | 否      | 7 天             |
 
 `test_run` 进入测试管理和事件审计，默认没有通知规则；`pull_request` 目前只在事件类型中预留。各业务目录的 `notification-rules.ts` 定义规则，由 [src/notification-assembly.ts](src/notification-assembly.ts) 组合；[src/notifications/defaults.ts](src/notifications/defaults.ts) 只装配渠道与队列。通知基础设施不导入业务模板。
 

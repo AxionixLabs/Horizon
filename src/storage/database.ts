@@ -96,7 +96,29 @@ CREATE INDEX IF NOT EXISTS notification_tasks_identity_idx ON notification_tasks
 UPDATE notification_tasks AS tasks SET skip_reason = (
   SELECT result->>'reason' FROM notification_deliveries WHERE task_id = tasks.id AND status = 'skipped'
   ORDER BY id DESC LIMIT 1
-) WHERE status = 'skipped' AND skip_reason IS NULL;` }];
+) WHERE status = 'skipped' AND skip_reason IS NULL;` }, { version: 6, sql: `
+CREATE TABLE IF NOT EXISTS weekly_report_connections (
+  id text PRIMARY KEY,
+  name text NOT NULL,
+  group_name text NOT NULL,
+  position text NOT NULL,
+  encrypted_url text NOT NULL,
+  created_at timestamptz NOT NULL,
+  updated_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS weekly_report_connections_updated_idx ON weekly_report_connections (updated_at DESC);
+CREATE TABLE IF NOT EXISTS weekly_report_runs (
+  id text PRIMARY KEY,
+  connection_id text NOT NULL REFERENCES weekly_report_connections(id) ON DELETE CASCADE,
+  period_start text NOT NULL,
+  period_end text NOT NULL,
+  status text NOT NULL,
+  preview jsonb NOT NULL,
+  created_at timestamptz NOT NULL,
+  applied_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS weekly_report_runs_connection_period_idx
+  ON weekly_report_runs (connection_id, period_start, created_at DESC);` }];
 
 async function migrate(client: PoolClient): Promise<void> {
   await client.query("SELECT pg_advisory_lock(hashtext('relayhub-schema-v1'))");
