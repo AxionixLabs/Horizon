@@ -255,8 +255,9 @@ export class WeeklyReportSource {
     })).filter(item => item.date && item.content);
   }
 
-  async write(table: WeeklyReportTable, recordId: string | undefined, cells: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const args = { baseId: table.baseId, tableId: table.tableId, records: recordId ? [{ recordId, cells }] : [{ cells }] };
+  async write(table: WeeklyReportTable, recordId: string | undefined, cells: Record<string, unknown>, parentRecordId?: string): Promise<Record<string, unknown>> {
+    const args = { baseId: table.baseId, tableId: table.tableId, records: recordId ? [{ recordId, cells }] : [{ cells }],
+      ...(parentRecordId ? { parentRecordId } : {}) };
     return recordId ? this.mcp.writeRecords("update_records", args) : this.mcp.writeRecords("create_records", args);
   }
 
@@ -274,6 +275,16 @@ export class WeeklyReportSource {
   }
 
   static recordParent(table: WeeklyReportTable, record: { cells: Record<string, unknown> }): string {
-    return text(findCell(record.cells, table.fields, ["父记录", "parent"]));
+    const value = findCell(record.cells, table.fields, ["父记录"]);
+    if (Array.isArray(value)) return value.map(item => this.recordParentValue(item)).find(Boolean) ?? "";
+    return this.recordParentValue(value);
+  }
+
+  private static recordParentValue(value: unknown): string {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return text(value);
+    const item = value as Record<string, unknown>;
+    const linked = item.linkedRecordIds;
+    if (Array.isArray(linked)) return text(linked[0]);
+    return text(item.recordId ?? item.id);
   }
 }

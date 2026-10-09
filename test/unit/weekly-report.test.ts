@@ -70,5 +70,7 @@ describe("weekly report table discovery", () => {
     assert.deepEqual([...table.fields.entries()], taskFields.map(field => [field.fieldName, field.fieldId]));
     assert.deepEqual(tasks.map(task => ({ date: task.date, person: task.person, content: task.content })),
       [{ date: "2026-10-09", person: "陈仕奇", content: "完成测试" }]);
+    const report = { baseId: "report-base", tableId: "report-table", name: "10.09-10.11", fields: new Map([["父记录", "parent"]]) };
+    assert.equal(WeeklyReportSource.recordParent(report, { cells: { parent: { linkedRecordIds: ["root"] } } }), "root");
   });
 });

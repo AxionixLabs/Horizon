@@ -64,6 +64,12 @@ function samePerson(value: string, name: string): boolean {
   return value === name || value.split(/[、,，\s]+/).includes(name);
 }
 
+function completedProgress(value: string): boolean {
+  if (/(完成|已完成|关闭)/.test(value) || /^100%?$/.test(value.trim())) return true;
+  const numeric = Number(value.trim());
+  return Number.isFinite(numeric) && numeric >= 1 && numeric <= 1.000001;
+}
+
 function issuePeriods(issues: WeeklyReportIssue[], today: string): { current: WeeklyReportIssue; previous: WeeklyReportIssue } {
   const sorted = [...issues].sort((left, right) => right.start.localeCompare(left.start));
   const current = sorted.find(issue => issue.start <= today) ?? sorted[0];
@@ -115,7 +121,7 @@ export class WeeklyReportService {
       const tasks = (await source.tasks(taskTable, records)).filter(task => samePerson(task.person, connection.name));
       const current = tasks.filter(task => periods.current.workdays.includes(task.date));
       const previousUnfinished = tasks.filter(task => periods.previous.workdays.includes(task.date)
-        && !/(完成|已完成|关闭|100%)/.test(task.progress));
+        && !completedProgress(task.progress));
       const longTerm = current.filter(task => task.type.includes("长期") || task.content.includes("长期")).map(task => task.content);
       const thisWeekInput = formatTasks(current.filter(task => !longTerm.includes(task.content)));
       const previousInput = formatTasks(previousUnfinished);
@@ -182,9 +188,8 @@ export class WeeklyReportService {
           ? `上周未完成：${run.preview.unfinished.join("；")}` : "");
         WeeklyReportSource.cell(cells, table, "组别", connection.group);
         WeeklyReportSource.cell(cells, table, "职位", connection.position);
-        if (index > 0) WeeklyReportSource.cell(cells, table, "父记录", [{ recordId: rootId }]);
         const existing = index === 0 ? root : children.get(item.content);
-        const result = await source.write(table, existing?.id, cells);
+        const result = await source.write(table, existing?.id, cells, index > 0 ? rootId : undefined);
         if (!rootId) rootId = WeeklyReportService.recordId(result);
         if (!rootId) throw new Error("DingTalk did not return the weekly report root record ID");
       }
