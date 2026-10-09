@@ -191,7 +191,23 @@ export class WeeklyReportSource {
       const data = await this.mcp.getBase(base.id);
       for (const table of baseTables(data, base)) found.set(`${table.baseId}:${table.tableId}`, table);
     }
+    const byBase = new Map<string, WeeklyReportTable[]>();
+    for (const table of found.values()) byBase.set(table.baseId, [...(byBase.get(table.baseId) ?? []), table]);
+    for (const [baseId, tables] of byBase) {
+      const details = await Promise.all(Array.from({ length: Math.ceil(tables.length / 10) }, (_, index) =>
+        this.mcp.getTables(baseId, tables.slice(index * 10, index * 10 + 10).map(table => table.tableId))));
+      for (const detail of details) {
+        for (const table of baseTables(detail, { id: baseId, name: tables[0]?.baseName ?? "" })) {
+          const target = found.get(`${baseId}:${table.tableId}`);
+          if (target) for (const [name, id] of table.fields) target.fields.set(name, id);
+        }
+      }
+    }
     return [...found.values()].sort((left, right) => left.name.localeCompare(right.name));
+  }
+
+  static isReportTable(table: WeeklyReportTable): boolean {
+    return table.fields.has("组别") && table.fields.has("职位") && table.fields.has("本周工作内容");
   }
 
   async records(table: WeeklyReportTable): Promise<Array<{ id: string; cells: Record<string, unknown> }>> {

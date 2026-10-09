@@ -110,13 +110,13 @@ export class WeeklyReportService {
     try {
       await client.initialize();
       const source = new WeeklyReportSource(client);
-      const taskTable = await source.discover("任务管理", today);
-      const issues = (await source.discoverAll("智能信息化部 周报汇总"))
+      const issues = (await source.discoverAll("智能信息化部 周报汇总")).filter(WeeklyReportSource.isReportTable)
         .map(table => parseWeeklyIssue(table, Number(today.slice(0, 4)), CHINA_CALENDAR)).filter((issue): issue is WeeklyReportIssue => Boolean(issue));
       const selected = issuePeriods(issues, today);
       const periods = { current: { start: selected.current.start, end: selected.current.end, workdays: selected.current.workdays },
         previous: { start: selected.previous.start, end: selected.previous.end, workdays: selected.previous.workdays } };
       const reportTable = selected.current.table;
+      const taskTable = await source.discover("任务管理", selected.current.start);
       const records = await source.records(taskTable);
       const tasks = (await source.tasks(taskTable, records)).filter(task => samePerson(task.person, connection.name));
       const current = tasks.filter(task => periods.current.workdays.includes(task.date));
@@ -163,7 +163,7 @@ export class WeeklyReportService {
       await client.initialize();
       const source = new WeeklyReportSource(client);
       const today = shanghaiDateTime(this.now()).slice(0, 10);
-      const issues = (await source.discoverAll("智能信息化部 周报汇总"))
+      const issues = (await source.discoverAll("智能信息化部 周报汇总")).filter(WeeklyReportSource.isReportTable)
         .map(value => parseWeeklyIssue(value, Number(today.slice(0, 4)), CHINA_CALENDAR)).filter((issue): issue is WeeklyReportIssue => Boolean(issue));
       const currentIssue = issuePeriods(issues, today).current;
       if (currentIssue.start !== run.periodStart || currentIssue.end !== run.periodEnd) {
@@ -181,7 +181,7 @@ export class WeeklyReportService {
         const cells: Record<string, unknown> = {};
         WeeklyReportSource.cell(cells, table, "姓名", connection.name);
         WeeklyReportSource.cell(cells, table, "本周工作内容", item.content);
-        WeeklyReportSource.cell(cells, table, "预计完成时间", run.preview.current.end);
+        WeeklyReportSource.cell(cells, table, table.fields.has("计划完成时间") ? "计划完成时间" : "预计完成时间", run.preview.current.end);
         WeeklyReportSource.cell(cells, table, "进度", item.progress);
         WeeklyReportSource.cell(cells, table, "下周工作计划", item.nextWeek);
         WeeklyReportSource.cell(cells, table, "备注", index === 0 && run.preview.unfinished.length
