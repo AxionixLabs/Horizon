@@ -121,7 +121,8 @@ export class WeeklyReportService {
       const previousInput = formatTasks(previousUnfinished);
       const thisWeek = await this.summarize("本周工作内容", thisWeekInput, 1, Math.min(5, Math.max(1, thisWeekInput.length)), abort.signal);
       const unfinished = await this.summarize("上周未完成内容", previousInput, 0, Math.min(5, previousInput.length), abort.signal);
-      const nextWeek = await this.nextWeekPlan(thisWeek, unfinished, longTerm, abort.signal);
+      const nextWeek = thisWeek.length || unfinished.length || longTerm.length
+        ? await this.nextWeekPlan(thisWeek, unfinished, longTerm, abort.signal) : "";
       const reportRecords = await source.records(reportTable);
       const targetRecord = reportRecords.find(record => WeeklyReportSource.recordName(reportTable, record) === connection.name
         && !WeeklyReportSource.recordParent(reportTable, record));
