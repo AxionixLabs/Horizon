@@ -2,8 +2,8 @@ export const WEEKLY_REPORT_GROUPS = ["AI组", "APP组", "Web组"] as const;
 export type WeeklyReportGroup = (typeof WEEKLY_REPORT_GROUPS)[number];
 
 export const WEEKLY_REPORT_POSITIONS = [
-  "AI开发", "iOS开发", "Android开发", "PC端开发", "Web后端开发", "Web前端开发", "App后台开发",
-  "App产品/项目", "Web产品/项目", "UI设计", "Web测试", "AI测试", "App测试", "AI 产品",
+  "Web测试", "AI测试", "App测试", "AI开发", "iOS开发", "Android开发", "PC端开发", "Web后端开发", "Web前端开发", "App后台开发",
+  "App产品/项目", "Web产品/项目", "UI设计", "AI 产品",
 ] as const;
 export type WeeklyReportPosition = (typeof WEEKLY_REPORT_POSITIONS)[number];
 

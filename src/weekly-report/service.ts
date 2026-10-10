@@ -279,7 +279,7 @@ export class WeeklyReportService {
 
   private async nextWeekPlan(thisWeek: string[], unfinished: string[], longTerm: string[], signal: AbortSignal): Promise<string> {
     const result = await this.ai({ input: JSON.stringify({ thisWeek, unfinished, longTerm }), instructions:
-      "根据本周工作、上周未完成事项和长期事项，泛化生成精简的下周工作计划。只返回JSON：{\"text\":\"...\"}。最多3条，用分号连接；只保留可执行方向，不编造日期、负责人、数量或验收结果，最长120字。", maxOutputTokens: Math.min(768, this.maxOutputTokens) }, signal);
+      "根据本周工作、上周未完成事项和长期事项，泛化生成精简的下周工作计划。只返回JSON：{\"text\":\"...\"}。最多3条，用分号连接，条数内容不得重复；只保留可执行方向，日期默认为下周的最后一个工作日、负责人、数量或验收结果，最长120字。", maxOutputTokens: Math.min(768, this.maxOutputTokens) }, signal);
     const parsed: unknown = JSON.parse(aiText(result));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || typeof (parsed as { text?: unknown }).text !== "string"
       || !(parsed as { text: string }).text.trim()) throw new Error("AI next-week plan is invalid");
