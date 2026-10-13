@@ -7,7 +7,7 @@ import { parseWeeklyIssue, type WeeklyReportTable } from "../../src/weekly-repor
 import { WeeklyReportSource } from "../../src/weekly-report/source.js";
 import type { DingTalkTableMcp } from "../../src/task-sync/mcp.js";
 import { InMemoryWeeklyReportRepository } from "../../src/weekly-report/repository.js";
-import { WeeklyReportService } from "../../src/weekly-report/service.js";
+import { buildWeeklyReportItems, WeeklyReportService } from "../../src/weekly-report/service.js";
 import { CHINA_CALENDAR } from "../../src/reporting/calendar.js";
 
 const key = randomBytes(32);
@@ -58,6 +58,12 @@ describe("weekly report configuration and periods", () => {
 });
 
 describe("weekly report table discovery", () => {
+  it("writes the shared next-week plan only on the first report row", () => {
+    assert.deepEqual(buildWeeklyReportItems(["工作一", "工作二", "工作三"], [], "下周统一计划").map(item => item.nextWeek),
+      ["下周统一计划", "", ""]);
+    assert.equal(buildWeeklyReportItems([], ["长期工作"], "下周统一计划")[0]?.nextWeek, "下周统一计划");
+  });
+
   it("uses the new Base/Table APIs, selects the current month, and resolves user fields", async () => {
     const taskFields = [
       { fieldName: "日期", fieldId: "date" }, { fieldName: "任务内容", fieldId: "content" },
@@ -82,6 +88,34 @@ describe("weekly report table discovery", () => {
       [{ date: "2026-10-09", person: "陈仕奇", content: "完成测试" }]);
     const report = { baseId: "report-base", tableId: "report-table", name: "10.09-10.11", fields: new Map([["父记录", "parent"]]) };
     assert.equal(WeeklyReportSource.recordParent(report, { cells: { parent: { linkedRecordIds: ["root"] } } }), "root");
+  });
+
+  it("loads every task month covered by the report periods", async () => {
+    const taskFields = [
+      { fieldName: "日期", fieldId: "date" }, { fieldName: "任务内容", fieldId: "content" },
+      { fieldName: "人员", fieldId: "person" }, { fieldName: "进度", fieldId: "progress" },
+      { fieldName: "任务类型", fieldId: "type" },
+    ];
+    const queried: string[] = [];
+    const fake = {
+      async searchBases() { return { bases: [{ baseId: "task-base", baseName: "任务管理" }] }; },
+      async getBase() { return { tables: [{ tableId: "sep", tableName: "2026-09" }, { tableId: "oct", tableName: "2026-10" }] }; },
+      async getTables(_baseId: string, tableIds?: string[]) {
+        return { tables: (tableIds ?? []).map(tableId => ({ tableId, tableName: tableId === "sep" ? "2026-09" : "2026-10", fields: taskFields })) };
+      },
+      async queryRecords(args: { tableId: string }) {
+        queried.push(args.tableId);
+        const date = args.tableId === "sep" ? "2026-09-29" : "2026-10-09";
+        return { records: [{ recordId: args.tableId, cells: { date, content: args.tableId, person: [{ userId: "user-1", corpId: "corp" }], progress: "1", type: "普通" } }] };
+      },
+      async searchPeople() { return { candidates: [{ person: { userId: "user-1", corpId: "corp" }, name: "陈仕奇" }] }; },
+    } as unknown as DingTalkTableMcp;
+    const tasks = await new WeeklyReportSource(fake).tasksForDates("任务管理", ["2026-09-29", "2026-10-09"]);
+    assert.deepEqual(queried.sort(), ["oct", "sep"]);
+    assert.deepEqual(tasks.map(task => ({ date: task.date, person: task.person, content: task.content })), [
+      { date: "2026-09-29", person: "陈仕奇", content: "sep" },
+      { date: "2026-10-09", person: "陈仕奇", content: "oct" },
+    ]);
   });
 
   it("uses the dedicated AI Table child-record tool for the report hierarchy", async () => {

@@ -85,6 +85,12 @@ function issuePeriods(issues: WeeklyReportIssue[], today: string): { current: We
   return { current, previous };
 }
 
+export function buildWeeklyReportItems(thisWeek: string[], longTerm: string[], nextWeek: string): WeeklyReportPreview["items"] {
+  return [...thisWeek.map(content => ({ content, progress: "进行中", longTerm: false })),
+    ...longTerm.map(content => ({ content, progress: "长期", longTerm: true }))]
+    .map((item, index) => ({ ...item, nextWeek: index === 0 ? nextWeek : "" }));
+}
+
 export class WeeklyReportService {
   constructor(
     private readonly config: WeeklyReportConfig,
@@ -123,9 +129,8 @@ export class WeeklyReportService {
       const periods = { current: { start: selected.current.start, end: selected.current.end, workdays: selected.current.workdays },
         previous: { start: selected.previous.start, end: selected.previous.end, workdays: selected.previous.workdays } };
       const reportTable = selected.current.table;
-      const taskTable = await source.discover("任务管理", selected.current.start);
-      const records = await source.records(taskTable);
-      const tasks = (await source.tasks(taskTable, records)).filter(task => samePerson(task.person, connection.name));
+      const taskDates = [...periods.current.workdays, ...periods.previous.workdays];
+      const tasks = (await source.tasksForDates("任务管理", taskDates)).filter(task => samePerson(task.person, connection.name));
       const current = tasks.filter(task => periods.current.workdays.includes(task.date));
       const previousUnfinished = tasks.filter(task => periods.previous.workdays.includes(task.date)
         && !completedProgress(task.progress));
@@ -139,8 +144,7 @@ export class WeeklyReportService {
       const reportRecords = await source.records(reportTable);
       const targetRecord = reportRecords.find(record => WeeklyReportSource.recordName(reportTable, record) === connection.name
         && !WeeklyReportSource.recordParent(reportTable, record));
-      const items = [...thisWeek.map(content => ({ content, progress: "进行中", nextWeek, longTerm: false })),
-        ...longTerm.map(content => ({ content, progress: "长期", nextWeek: "", longTerm: true }))];
+      const items = buildWeeklyReportItems(thisWeek, longTerm, nextWeek);
       const preview: WeeklyReportPreview = { connectionId, name: connection.name, group: connection.group, position: connection.position,
         current: periods.current, previous: periods.previous, thisWeek, unfinished, longTerm, nextWeek, items,
         targetTable: { baseId: reportTable.baseId, tableId: reportTable.tableId, name: reportTable.name },

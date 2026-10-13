@@ -130,6 +130,17 @@ function matchingBase(value: BaseSummary, wanted: string): boolean {
   return actual === expected || actual.includes(expected) || expected.includes(actual);
 }
 
+function selectTable(found: WeeklyReportTable[], wanted: string, referenceDate?: string, strictReference = false): WeeklyReportTable | undefined {
+  const exactBaseId = found.find(table => table.baseName && normalized(table.baseName) === normalized(wanted))?.baseId;
+  const candidates = exactBaseId ? found.filter(table => table.baseId === exactBaseId) : found;
+  const month = referenceDate?.slice(0, 7);
+  const selected = candidates.find(table => table.name === wanted)
+    ?? candidates.find(table => table.name.includes(wanted))
+    ?? (month ? candidates.find(table => table.name === month || table.name.startsWith(`${month}-`)) : undefined);
+  if (selected || strictReference) return selected;
+  return candidates.sort((left, right) => right.name.localeCompare(left.name))[0];
+}
+
 function cellValues(record: Record<string, unknown>): Record<string, unknown> {
   return object(record.cells ?? record.fields ?? record.values);
 }
@@ -168,14 +179,7 @@ export class WeeklyReportSource {
   constructor(private readonly mcp: DingTalkTableMcp) {}
 
   async discover(wanted: string, referenceDate?: string): Promise<WeeklyReportTable> {
-    const found = await this.discoverAll(wanted);
-    const exactBaseId = found.find(table => table.baseName && normalized(table.baseName) === normalized(wanted))?.baseId;
-    const candidates = exactBaseId ? found.filter(table => table.baseId === exactBaseId) : found;
-    const month = referenceDate?.slice(0, 7);
-    const selected = candidates.find(table => table.name === wanted)
-      ?? candidates.find(table => table.name.includes(wanted))
-      ?? (month ? candidates.find(table => table.name === month || table.name.startsWith(`${month}-`)) : undefined)
-      ?? candidates.sort((left, right) => right.name.localeCompare(left.name))[0];
+    const selected = selectTable(await this.discoverAll(wanted), wanted, referenceDate);
     if (selected) return selected;
     throw new McpQueryError(`DingTalk table '${wanted}' was not found`);
   }
@@ -211,6 +215,19 @@ export class WeeklyReportSource {
 
   static isReportTable(table: WeeklyReportTable): boolean {
     return WEEKLY_REPORT_FIELDS.every(field => table.fields.has(field));
+  }
+
+  async tasksForDates(wanted: string, dates: string[]): Promise<WeeklyTask[]> {
+    const months = [...new Set(dates.map(value => value.slice(0, 7)).filter(value => /^20\d{2}-\d{2}$/.test(value)))].sort();
+    if (!months.length) return [];
+    const found = await this.discoverAll(wanted);
+    const tables = months.map(month => selectTable(found, wanted, `${month}-01`, true));
+    if (tables.some(table => !table)) throw new McpQueryError(`DingTalk table '${wanted}' was not found`);
+    const groups = await Promise.all(tables.map(async table => {
+      const value = table!;
+      return this.tasks(value, await this.records(value));
+    }));
+    return groups.flat();
   }
 
   async records(table: WeeklyReportTable): Promise<Array<{ id: string; cells: Record<string, unknown> }>> {
