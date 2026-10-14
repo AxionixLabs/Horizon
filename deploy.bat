@@ -58,7 +58,7 @@ if errorlevel 1 goto :failed
 
 echo [3/4] Uploading to %DEPLOY_USER%@%DEPLOY_HOST%:%DEPLOY_PORT%...
 echo Enter the SSH password when prompted.
-scp -P %DEPLOY_PORT% -o StrictHostKeyChecking=accept-new "%LOCAL_ARCHIVE%" "%DEPLOY_USER%@%DEPLOY_HOST%:%REMOTE_ARCHIVE%"
+scp -O -P %DEPLOY_PORT% -o StrictHostKeyChecking=accept-new "%LOCAL_ARCHIVE%" "%DEPLOY_USER%@%DEPLOY_HOST%:%REMOTE_ARCHIVE%"
 if errorlevel 1 goto :failed
 
 echo [4/4] Replacing containers on the server...

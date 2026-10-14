@@ -44,3 +44,16 @@ export function reportPeriods(now: string, calendar: WorkCalendar): { current: W
     previous: { start: previousDays[0]!, end: previousDays.at(-1)!, workdays: previousDays },
   };
 }
+
+export function nextWorkWeekLastDay(end: string, calendar: WorkCalendar): string {
+  const current = validDate(end);
+  const day = new Date(`${current}T00:00:00Z`).getUTCDay();
+  const daysToMonday = day === 0 ? 1 : 8 - day;
+  let last = "";
+  for (let offset = 0; offset < 7; offset++) {
+    const candidate = shift(current, daysToMonday + offset);
+    if (isWorkday(candidate, calendar)) last = candidate;
+  }
+  if (!last) throw new Error("Unable to find a workday in the next report week");
+  return last;
+}

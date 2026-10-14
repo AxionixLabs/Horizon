@@ -4,11 +4,15 @@ import { DingTalkTableMcp, McpQueryError, object } from "../task-sync/mcp.js";
 import type { WeeklyReportConfig } from "./config.js";
 import { decryptConnectionUrl, encryptConnectionUrl, validateConnectionUrl } from "./crypto.js";
 import type { WeeklyReportRepository } from "./repository.js";
+import { nextWorkWeekLastDay } from "./period.js";
 import { parseWeeklyIssue, WeeklyReportSource, type WeeklyReportIssue } from "./source.js";
 import { WEEKLY_REPORT_GROUPS, WEEKLY_REPORT_POSITIONS, type WeeklyReportConnection, type WeeklyReportEventPayload,
   type WeeklyReportGroup, type WeeklyReportPosition, type WeeklyReportPreview, type WeeklyReportRun } from "./types.js";
 
 interface AiResult { model: string; apiStyle: "responses" | "chat-completions"; text: string }
+interface SummaryInput { ref: string; text: string; progress: string }
+interface SummaryItem { text: string; refs: string[] }
+interface ReportContent { content: string; progress: string }
 type AiInvoke = (input: unknown, signal: AbortSignal) => Promise<unknown>;
 type Publish = (event: { id: string; type: "weekly_report"; source: "dingtalk_table"; occurredAt: string; dedupKey: string; payload: WeeklyReportEventPayload }) => Promise<void>;
 
@@ -39,7 +43,7 @@ function selected<T extends string>(value: unknown, values: readonly T[], name: 
   return value as T;
 }
 
-function parseAiItems(value: string, min: number, max: number): string[] {
+function parseAiItems(value: string, min: number, max: number, allowedRefs: string[]): SummaryItem[] {
   if (value.length > 12_000) throw new Error("AI summary is invalid");
   const parsed: unknown = JSON.parse(value);
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !Array.isArray((parsed as { items?: unknown }).items)) {
@@ -47,10 +51,18 @@ function parseAiItems(value: string, min: number, max: number): string[] {
   }
   const items = (parsed as { items: unknown[] }).items;
   if (items.length < min || items.length > max) throw new Error("AI summary count is invalid");
+  const used = new Set<string>();
   return items.map(item => {
-    const result = text(item && typeof item === "object" ? (item as Record<string, unknown>).text : item);
-    if (!result || result.length > 180 || /https?:\/\/|www\./i.test(result)) throw new Error("AI summary item is invalid");
-    return result;
+    if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("AI summary item is invalid");
+    const value = item as Record<string, unknown>;
+    const result = text(value.text);
+    const refs = Array.isArray(value.refs) ? value.refs : [];
+    if (!result || result.length > 180 || /https?:\/\/|www\./i.test(result) || !refs.length
+      || refs.some(ref => typeof ref !== "string" || !allowedRefs.includes(ref) || used.has(ref))) {
+      throw new Error("AI summary item is invalid");
+    }
+    refs.forEach(ref => used.add(ref as string));
+    return { text: result, refs: refs as string[] };
   });
 }
 
@@ -62,8 +74,9 @@ function aiText(result: unknown): string {
   return value.text;
 }
 
-function formatTasks(tasks: Array<{ content: string; progress: string; type: string }>): Array<{ ref: string; text: string }> {
-  return tasks.slice(0, 50).map((task, index) => ({ ref: String(index + 1), text: `${task.content.slice(0, 1_000)}（${task.progress || "未填写"}）` }));
+function formatTasks(tasks: Array<{ content: string; progress: string; type: string }>): SummaryInput[] {
+  return tasks.slice(0, 50).map((task, index) => ({ ref: String(index + 1), text: task.content.slice(0, 1_000),
+    progress: normalizeProgress(task.progress) }));
 }
 
 function samePerson(value: string, name: string): boolean {
@@ -76,6 +89,10 @@ function completedProgress(value: string): boolean {
   return Number.isFinite(numeric) && numeric >= 1 && numeric <= 1.000001;
 }
 
+export function normalizeProgress(value: string): "100%" | "进行中" {
+  return completedProgress(value) ? "100%" : "进行中";
+}
+
 function issuePeriods(issues: WeeklyReportIssue[], today: string): { current: WeeklyReportIssue; previous: WeeklyReportIssue } {
   const sorted = [...issues].sort((left, right) => right.start.localeCompare(left.start));
   const current = sorted.find(issue => issue.start <= today) ?? sorted[0];
@@ -85,10 +102,46 @@ function issuePeriods(issues: WeeklyReportIssue[], today: string): { current: We
   return { current, previous };
 }
 
-export function buildWeeklyReportItems(thisWeek: string[], longTerm: string[], nextWeek: string): WeeklyReportPreview["items"] {
-  return [...thisWeek.map(content => ({ content, progress: "进行中", longTerm: false })),
-    ...longTerm.map(content => ({ content, progress: "长期", longTerm: true }))]
-    .map((item, index) => ({ ...item, nextWeek: index === 0 ? nextWeek : "" }));
+export function progressForSummary(refs: string[], inputs: SummaryInput[]): string {
+  const byRef = new Map(inputs.map(item => [item.ref, normalizeProgress(item.progress)]));
+  const values = refs.map(ref => byRef.get(ref)).filter((value): value is "100%" | "进行中" => Boolean(value));
+  if (!values.length) throw new Error("AI summary references no task progress");
+  return values.includes("进行中") ? "进行中" : "100%";
+}
+
+export function splitNextWeekPlans(value: string): string[] {
+  return value.split(/[;；]/).map(item => item.trim()).filter(Boolean);
+}
+
+function stripNextWeekPlanMetadata(value: string): string {
+  return value.trim()
+    .replace(/(?:^|[，,])\s*(?:负责人|责任人|交付人)(?:\s*(?:为|是|：|:))?\s*(?:待定|未定|暂无|[^，,；;。]*)/g, "")
+    .replace(/(?:^|[，,])\s*由[^，,；;。]{0,40}负责/g, "")
+    .replace(/(?:截止|截至|计划于|于)?\s*(?:20\d{2}[年./-]\s*\d{1,2}[月./-]\s*\d{1,2}日?|\d{1,2}月\d{1,2}日|(?:本|下)?(?:周|星期)[一二三四五六日天])(?:前|内|后)?(?:交付|完成|上线|验收|提交)?/g, "")
+    .replace(/[，,]\s*(?=[，,。])/g, "")
+    .replace(/^[，,。\s]+|[，,。\s]+$/g, "")
+    .trim();
+}
+
+export function sanitizeNextWeekPlans(value: string, maxPlans = Number.POSITIVE_INFINITY): string {
+  return splitNextWeekPlans(value)
+    .map(stripNextWeekPlanMetadata)
+    .filter(Boolean)
+    .slice(0, maxPlans)
+    .join("；");
+}
+
+export function buildWeeklyReportItems(thisWeek: ReportContent[], longTerm: ReportContent[], nextWeek: string,
+  planDueDate = ""): WeeklyReportPreview["items"] {
+  const plans = splitNextWeekPlans(sanitizeNextWeekPlans(nextWeek));
+  let planIndex = 0;
+  return [...thisWeek.map(item => ({ ...item, longTerm: false })),
+    ...longTerm.map(item => ({ ...item, longTerm: true }))]
+    .map(item => {
+      const progress = normalizeProgress(item.progress);
+      const plan = progress === "进行中" ? plans[planIndex++] ?? "" : "";
+      return { ...item, progress, nextWeek: plan, planDueDate: plan ? planDueDate : "" };
+    });
 }
 
 export class WeeklyReportService {
@@ -134,19 +187,30 @@ export class WeeklyReportService {
       const current = tasks.filter(task => periods.current.workdays.includes(task.date));
       const previousUnfinished = tasks.filter(task => periods.previous.workdays.includes(task.date)
         && !completedProgress(task.progress));
-      const longTerm = current.filter(task => task.type.includes("长期") || task.content.includes("长期")).map(task => task.content);
-      const thisWeekInput = formatTasks(current.filter(task => !longTerm.includes(task.content)));
+      const longTermTasks = current.filter(task => task.type.includes("长期") || task.content.includes("长期"));
+      const longTerm = longTermTasks.map(task => task.content);
+      const thisWeekInput = formatTasks(current.filter(task => !longTermTasks.includes(task)));
       const previousInput = formatTasks(previousUnfinished);
-      const thisWeek = await this.summarize("本周工作内容", thisWeekInput, 1, Math.min(5, Math.max(1, thisWeekInput.length)), abort.signal);
-      const unfinished = await this.summarize("上周未完成内容", previousInput, 0, Math.min(5, previousInput.length), abort.signal);
-      const nextWeek = thisWeek.length || unfinished.length || longTerm.length
-        ? await this.nextWeekPlan(thisWeek, unfinished, longTerm, abort.signal) : "";
+      const thisWeekSummary = await this.summarize("本周工作内容", thisWeekInput, 1, Math.min(5, Math.max(1, thisWeekInput.length)), abort.signal);
+      const unfinishedSummary = await this.summarize("上周未完成内容", previousInput, 0, Math.min(5, previousInput.length), abort.signal);
+      const thisWeek = thisWeekSummary.map(item => item.text);
+      const unfinished = unfinishedSummary.map(item => item.text);
+      const thisWeekReport = thisWeekSummary.map(item => ({ content: item.text,
+        progress: progressForSummary(item.refs, thisWeekInput) }));
+      const longTermReport = longTermTasks.map(task => ({ content: task.content, progress: normalizeProgress(task.progress) }));
+      const ongoingThisWeek = thisWeekReport.filter(item => item.progress === "进行中");
+      const ongoingLongTerm = longTermReport.filter(item => item.progress === "进行中");
+      const ongoingCount = ongoingThisWeek.length + ongoingLongTerm.length;
+      const nextWeek = ongoingCount
+        ? await this.nextWeekPlan(ongoingThisWeek.map(item => item.content), unfinished,
+          ongoingLongTerm.map(item => item.content), ongoingCount, abort.signal) : "";
+      const planDueDate = nextWeek ? nextWorkWeekLastDay(periods.current.end, CHINA_CALENDAR) : "";
       const reportRecords = await source.records(reportTable);
       const targetRecord = reportRecords.find(record => WeeklyReportSource.recordName(reportTable, record) === connection.name
         && !WeeklyReportSource.recordParent(reportTable, record));
-      const items = buildWeeklyReportItems(thisWeek, longTerm, nextWeek);
+      const items = buildWeeklyReportItems(thisWeekReport, longTermReport, nextWeek, planDueDate);
       const preview: WeeklyReportPreview = { connectionId, name: connection.name, group: connection.group, position: connection.position,
-        current: periods.current, previous: periods.previous, thisWeek, unfinished, longTerm, nextWeek, items,
+        current: periods.current, previous: periods.previous, thisWeek, unfinished, longTerm, nextWeek, planDueDate, items,
         targetTable: { baseId: reportTable.baseId, tableId: reportTable.tableId, name: reportTable.name },
         ...(targetRecord ? { targetRecordId: targetRecord.id, targetRootRecordId: targetRecord.id } : {}), generatedAt: new Date().toISOString() };
       const run: WeeklyReportRun = { id: randomUUID(), connectionId, periodStart: periods.current.start, periodEnd: periods.current.end,
@@ -225,6 +289,9 @@ export class WeeklyReportService {
         WeeklyReportSource.cell(cells, table, "本周工作内容", item.content);
         WeeklyReportSource.cell(cells, table, "进度", item.progress);
         WeeklyReportSource.cell(cells, table, "下周工作计划", item.nextWeek);
+        if (item.planDueDate && table.fields.has("计划完成时间")) {
+          WeeklyReportSource.cell(cells, table, "计划完成时间", item.planDueDate);
+        }
         WeeklyReportSource.cell(cells, table, "组别", connection.group);
         WeeklyReportSource.cell(cells, table, "职位", connection.position);
         const existing = index === 0 ? root : children.get(item.content);
@@ -272,22 +339,24 @@ export class WeeklyReportService {
     return "";
   }
 
-  private async summarize(label: string, items: Array<{ ref: string; text: string }>, min: number, max: number, signal: AbortSignal): Promise<string[]> {
+  private async summarize(label: string, items: SummaryInput[], min: number, max: number, signal: AbortSignal): Promise<SummaryItem[]> {
     if (!items.length) return [];
     if (!this.config.enabled) throw new Error("weekly report is disabled");
     const result = await this.ai({ input: JSON.stringify({ label, items }), instructions:
-      `请把${label}概括为${min === 0 ? "不超过5条" : "3到5条"}具体工作内容，只依据输入事实，保留动作和结果，不补充未提供的人员、日期、数字或建议。`
-      + "只返回 JSON：{\"items\":[{\"text\":\"...\"}]}，每条不超过120字。", maxOutputTokens: Math.min(768, this.maxOutputTokens) }, signal);
-    return parseAiItems(aiText(result), min, max);
+      `请把${label}概括为${min}到${max}条具体工作内容，只依据输入事实，保留动作和结果，不补充未提供的人员、日期、数字或建议。`
+      + "每条摘要必须通过 refs 列出使用的输入 ref；一个 ref 只能出现一次。只返回 JSON：{\"items\":[{\"text\":\"...\",\"refs\":[\"1\"]}]}，每条不超过120字。",
+    maxOutputTokens: Math.min(768, this.maxOutputTokens) }, signal);
+    return parseAiItems(aiText(result), min, max, items.map(item => item.ref));
   }
 
-  private async nextWeekPlan(thisWeek: string[], unfinished: string[], longTerm: string[], signal: AbortSignal): Promise<string> {
+  private async nextWeekPlan(thisWeek: string[], unfinished: string[], longTerm: string[], maxPlans: number, signal: AbortSignal): Promise<string> {
+    const planLimit = Math.min(3, Math.max(1, maxPlans));
     const result = await this.ai({ input: JSON.stringify({ thisWeek, unfinished, longTerm }), instructions:
-      "根据本周工作、上周未完成事项和长期事项，泛化生成精简的下周工作计划。只返回JSON：{\"text\":\"...\"}。最多3条，用分号连接，条数内容不得重复；只保留可执行方向，日期默认为下周的最后一个工作日、负责人、数量或验收结果，最长120字。", maxOutputTokens: Math.min(768, this.maxOutputTokens) }, signal);
+      `根据本周工作、上周未完成事项和长期事项，泛化生成精简的下周工作计划。只返回JSON：{\"text\":\"...\"}。最多${planLimit}条，用分号连接，条数内容不得重复；每条只写计划动作，不要写负责人、责任人、交付人、日期、星期、交付日期或截止日期，计划完成时间由独立字段填写，最长120字。`, maxOutputTokens: Math.min(768, this.maxOutputTokens) }, signal);
     const parsed: unknown = JSON.parse(aiText(result));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || typeof (parsed as { text?: unknown }).text !== "string"
       || !(parsed as { text: string }).text.trim()) throw new Error("AI next-week plan is invalid");
-    return (parsed as { text: string }).text.trim().slice(0, 120);
+    return sanitizeNextWeekPlans((parsed as { text: string }).text, planLimit).slice(0, 120);
   }
 }
 

@@ -35,7 +35,8 @@ export interface WeeklyReportPreview {
   unfinished: string[];
   longTerm: string[];
   nextWeek: string;
-  items: Array<{ content: string; progress: string; nextWeek: string; longTerm: boolean }>;
+  planDueDate: string;
+  items: Array<{ content: string; progress: string; nextWeek: string; planDueDate: string; longTerm: boolean }>;
   targetTable: { baseId: string; tableId: string; name: string };
   targetRecordId?: string;
   targetRootRecordId?: string;

@@ -7,8 +7,9 @@ import { parseWeeklyIssue, type WeeklyReportTable } from "../../src/weekly-repor
 import { WeeklyReportSource } from "../../src/weekly-report/source.js";
 import type { DingTalkTableMcp } from "../../src/task-sync/mcp.js";
 import { InMemoryWeeklyReportRepository } from "../../src/weekly-report/repository.js";
-import { buildWeeklyReportItems, WeeklyReportService } from "../../src/weekly-report/service.js";
+import { buildWeeklyReportItems, normalizeProgress, progressForSummary, sanitizeNextWeekPlans, splitNextWeekPlans, WeeklyReportService } from "../../src/weekly-report/service.js";
 import { CHINA_CALENDAR } from "../../src/reporting/calendar.js";
+import { nextWorkWeekLastDay } from "../../src/weekly-report/period.js";
 
 const key = randomBytes(32);
 const config = { enabled: true, encryptionKey: key };
@@ -58,10 +59,52 @@ describe("weekly report configuration and periods", () => {
 });
 
 describe("weekly report table discovery", () => {
-  it("writes the shared next-week plan only on the first report row", () => {
-    assert.deepEqual(buildWeeklyReportItems(["工作一", "工作二", "工作三"], [], "下周统一计划").map(item => item.nextWeek),
-      ["下周统一计划", "", ""]);
-    assert.equal(buildWeeklyReportItems([], ["长期工作"], "下周统一计划")[0]?.nextWeek, "下周统一计划");
+  it("splits next-week plans across report rows", () => {
+    const items = buildWeeklyReportItems([
+      { content: "工作一", progress: "已完成" },
+      { content: "工作二", progress: "测试中" },
+      { content: "工作三", progress: "待处理" },
+    ], [], "计划一；计划二", "2026-10-16");
+    assert.deepEqual(items.map(item => item.nextWeek),
+      ["", "计划一", "计划二"]);
+    assert.deepEqual(items.map(item => item.planDueDate), ["", "2026-10-16", "2026-10-16"]);
+    assert.deepEqual(items.map(item => item.progress), ["100%", "进行中", "进行中"]);
+    const longTerm = buildWeeklyReportItems([], [{ content: "长期工作", progress: "60%" }], "下周统一计划", "2026-10-16");
+    assert.equal(longTerm[0]?.nextWeek, "下周统一计划");
+    assert.equal(longTerm[0]?.progress, "进行中");
+    assert.deepEqual(splitNextWeekPlans("计划一; 计划二；计划三"), ["计划一", "计划二", "计划三"]);
+  });
+
+  it("omits next-week plans when every current item is complete", () => {
+    const items = buildWeeklyReportItems([
+      { content: "已完成工作一", progress: "100%" },
+      { content: "已完成工作二", progress: "1.00" },
+    ], [], "下周计划一；下周计划二", "2026-10-16");
+    assert.deepEqual(items.map(item => item.progress), ["100%", "100%"]);
+    assert.deepEqual(items.map(item => item.nextWeek), ["", ""]);
+  });
+
+  it("keeps only plan actions in next-week plans", () => {
+    assert.equal(sanitizeNextWeekPlans("完成联调验收，负责人待定，10月16日交付；推进脚本优化，周五前完成"),
+      "完成联调验收；推进脚本优化");
+  });
+
+  it("derives summary progress from the referenced task-management records", () => {
+    const inputs = [
+      { ref: "1", text: "已交付任务", progress: "已完成" },
+      { ref: "2", text: "联调任务", progress: "联调中" },
+      { ref: "3", text: "未维护状态的任务", progress: "" },
+    ];
+    assert.equal(progressForSummary(["1"], inputs), "100%");
+    assert.equal(progressForSummary(["1", "2"], inputs), "进行中");
+    assert.equal(progressForSummary(["1", "3"], inputs), "进行中");
+    assert.equal(normalizeProgress("1.00"), "100%");
+    assert.equal(normalizeProgress("100%"), "100%");
+    assert.equal(normalizeProgress(""), "进行中");
+  });
+
+  it("uses the last workday of the next natural week for the default plan date", () => {
+    assert.equal(nextWorkWeekLastDay("2026-10-10", CHINA_CALENDAR), "2026-10-16");
   });
 
   it("uses the new Base/Table APIs, selects the current month, and resolves user fields", async () => {
@@ -84,8 +127,8 @@ describe("weekly report table discovery", () => {
     const tasks = await source.tasks(table, records);
     assert.equal(table.tableId, "current");
     assert.deepEqual([...table.fields.entries()], taskFields.map(field => [field.fieldName, field.fieldId]));
-    assert.deepEqual(tasks.map(task => ({ date: task.date, person: task.person, content: task.content })),
-      [{ date: "2026-10-09", person: "陈仕奇", content: "完成测试" }]);
+    assert.deepEqual(tasks.map(task => ({ date: task.date, person: task.person, content: task.content, progress: task.progress })),
+      [{ date: "2026-10-09", person: "陈仕奇", content: "完成测试", progress: "100%" }]);
     const report = { baseId: "report-base", tableId: "report-table", name: "10.09-10.11", fields: new Map([["父记录", "parent"]]) };
     assert.equal(WeeklyReportSource.recordParent(report, { cells: { parent: { linkedRecordIds: ["root"] } } }), "root");
   });
