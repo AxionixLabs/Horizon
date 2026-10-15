@@ -24,7 +24,7 @@ export class PipelineEvidenceService {
   }
 
   async accept(event: DomainEvent<PipelineFailurePayload>): Promise<string> {
-    return this.repository.exclusive(pipelineKey(event.payload.repository, event.payload.pipelineId), async session => {
+    const result = await this.repository.exclusive(pipelineKey(event.payload.repository, event.payload.pipelineId), async session => {
       if (session.state.event) return session.state.event.id;
       session.state.evidence = Object.fromEntries(Object.entries(session.state.evidence).filter(([, item]) => item.commit === event.payload.commit));
       session.state.event = event;
@@ -32,6 +32,8 @@ export class PipelineEvidenceService {
       await session.save(session.state);
       return event.id;
     });
+    if (!result) throw new Error("Pipeline evidence is busy; retry shortly");
+    return result;
   }
 
   async drain(signal: AbortSignal, now = Date.now()): Promise<void> {

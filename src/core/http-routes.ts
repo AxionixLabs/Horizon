@@ -3,6 +3,7 @@ export interface ApiRequest {
   url: URL;
   headers: Readonly<Record<string, string | string[] | undefined>>;
   body: unknown;
+  remoteAddress?: string;
 }
 
 export interface ApiResponse {

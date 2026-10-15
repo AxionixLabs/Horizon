@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { DomainEvent, EventSource } from "./types.js";
 
 type Json = Record<string, unknown>;
@@ -46,6 +46,7 @@ export function normalizePushEvent(
   const summary = { ...body };
   if (Array.isArray(body.commits)) summary.commits = body.commits.map(commitSummary);
   if (body.head_commit) summary.head_commit = commitSummary(body.head_commit);
+  const fallbackIdentity = createHash("sha256").update(JSON.stringify({ repository, branch, commits: summary.commits ?? [] })).digest("hex");
 
   return {
     id: randomUUID(),
@@ -56,7 +57,7 @@ export function normalizePushEvent(
     branch,
     actor,
     commit,
-    dedupKey: `${source}:push:${repository}:${text(body.after, commit || randomUUID())}`,
+    dedupKey: `${source}:push:${repository}:${text(body.after, commit || fallbackIdentity)}`,
     payload: summary,
   };
 }

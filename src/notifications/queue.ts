@@ -86,19 +86,26 @@ export class NotificationService {
   ) {}
 
   async handle(event: DomainEvent): Promise<NotificationQueueResult[]> {
-    const tasks = await this.repository.saveTasks(this.ruleEngine.evaluate(event));
+    const evaluated = this.ruleEngine.evaluate(event);
+    const tasks = await this.repository.saveTasks(evaluated);
     const completed: NotificationQueueResult[] = [];
     const pending: NotificationTask[] = [];
-    for (const task of tasks) {
+    for (const [index, task] of tasks.entries()) {
+      const incoming = evaluated[index];
+      const duplicateIngress = Boolean(incoming && incoming.event.id !== task.event.id && incoming.dedupKey === task.dedupKey);
       const record = await this.repository.findById(task.id);
       if (record?.status === "failed" && this.queue instanceof InlineNotificationQueue) {
-        if (await this.repository.prepareRetry(task.id)) pending.push(record.task);
+        if (duplicateIngress) completed.push({ taskId: task.id, channel: task.channel, status: "skipped",
+          recordedAt: record.completedAt ?? record.updatedAt, jobId: record.jobId, reason: "duplicate event" });
+        else if (await this.repository.prepareRetry(task.id)) pending.push(record.task);
       } else if (record && (FINAL_TASK_STATES.includes(record.status) || record.status === "failed")) {
         completed.push({ taskId: task.id, channel: task.channel,
-          status: record.status === "sent" ? "sent" : record.status === "failed" ? "failed" : "skipped",
-          recordedAt: record.completedAt ?? record.updatedAt, jobId: record.jobId, reason: "already completed" });
+          status: duplicateIngress || record.status === "skipped" ? "skipped" : record.status === "sent" ? "sent" : "failed",
+          recordedAt: record.completedAt ?? record.updatedAt, jobId: record.jobId,
+          reason: duplicateIngress ? "duplicate event" : "already completed" });
       } else if (record && ["queued", "processing", "retrying"].includes(record.status)) {
-        completed.push({ taskId: task.id, channel: task.channel, status: "queued", recordedAt: record.updatedAt, jobId: record.jobId });
+        completed.push({ taskId: task.id, channel: task.channel, status: duplicateIngress ? "skipped" : "queued",
+          recordedAt: record.updatedAt, jobId: record.jobId, reason: duplicateIngress ? "duplicate event" : undefined });
       } else pending.push(task);
     }
     try {

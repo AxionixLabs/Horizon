@@ -69,7 +69,7 @@ flowchart LR
 
 ### 智能信息化部周报
 
-周报网页位于 `/weekly-reports`，用户无需登录，填写姓名、自己的 DingTalk MCP URL、组别和职位。配置提交后立即保存到 PostgreSQL；MCP URL 使用 AES-256-GCM 加密，数据库、日志和响应均不保存明文 URL。启用周报要求 PostgreSQL 和 Redis，后台通过独立 BullMQ 调度器每 15 分钟检查一次，在本期最后一个工作日 17:30（按 2026 法定节假日和调休）自动写回。
+周报网页位于 `/weekly-reports`，用户无需登录，填写姓名、自己的 DingTalk MCP URL、组别和职位。配置提交后立即保存到 PostgreSQL；MCP URL 使用 AES-256-GCM 加密，数据库、日志和响应均不保存明文 URL。配置、预览和写回接口校验同源请求，并按来源地址和操作限流；连接 ID、预览运行 ID 继续绑定具体记录。启用周报要求 PostgreSQL 和 Redis，后台通过独立 BullMQ 调度器每 15 分钟检查一次，在本期最后一个工作日 17:30（按 2026 法定节假日和调休）自动写回。
 
 每次生成先通过 `search_bases → get_base → get_tables → query_records` 发现周报与任务 Base。周报候选只保留包含“组别、职位、本周工作内容”字段的根层级格式，从而排除历史文件夹中的旧表；再按最新一期和上一期表名的实际起止日期及内置 2026 工作日历过滤工作日，读取任务管理对应月份分表的数据，避免按系统当前周猜测。任务表的人员引用只通过 `search_entities(PERSON)` 按企业 ID 与用户 ID 精确解析，进度按新接口的 `0~1` 数值处理。当前任务和上一期未完成任务分别调用 `ai.text.generate`，长期事项原样保留，再由 AI 根据两部分内容生成不超过 120 字的精简下周计划；没有输入时不生成泛化计划。AI 摘要完成后才保存预览运行记录；写回按“每条工作内容一条记录”处理，第一条为本人根记录，其余记录使用新接口的 `parentRecordId` 创建子记录，重复内容更新已有记录，避免重复追加。
 
@@ -81,7 +81,7 @@ flowchart LR
 
 `EventBus` 在进程内并行等待匹配类型和通配订阅者。它不是持久消息队列：事件落库与通知入队属于不同订阅者，不构成跨数据库/Redis 的原子事务。业务生产者需要自己的恢复策略；Web任务持久保存待发事件，QA 日报先持久保存完整快照，再冻结通知事件到 PostgreSQL 和 BullMQ 作业后发布。
 
-通知流程为 `规则匹配 → 冻结消息与链接用途 → 保存任务 → 入队 → 渠道渲染 → Worker 投递 → 保存回执与投递结果`。所有事件按规则、渠道和事件 ID 生成稳定任务 ID；已有 UUID 任务按相同业务身份复用，保留原始消息。生产 Webhook 的 `202` 表示入队受理，最终结果须查看任务明细；被忽略的事件不能作为通知成功。
+通知流程为 `规则匹配 → 冻结消息与链接用途 → 保存任务 → 入队 → 渠道渲染 → Worker 投递 → 保存回执与投递结果`。任务 ID 由规则、渠道和事件业务去重键生成，重复入口事件复用同一任务；历史 UUID 任务按相同业务身份复用，保留原始消息。Redis 入队有界等待，超时仍由持久任务恢复器补偿。生产 Webhook 的 `202` 表示入队受理，最终结果须查看任务明细；被忽略的事件不能作为通知成功。
 
 | 事件                 | 来源/场景                    | 渠道                                   | @所有人 | 默认队列去重窗口 |
 |----------------------|------------------------------|----------------------------------------|---------|------------------|
@@ -115,10 +115,13 @@ flowchart LR
 | `test_runs`               | 测试运行，以 `source + project + external_id` 唯一                |
 | `web_task_sync_state`     | 每个源表的字段指纹、初始化时间、扫描时间、待发布事件              |
 | `pipeline_evidence_state` | 每条流水线的 Job 证据、待处理事件、冻结摘要与完成标记；迁移版本 3 |
+| `relay_leases`             | Web任务、QA、流水线和其他后台操作的短期租约，避免长时间占用数据库连接 |
 
-迁移 5 为通知任务增加 `skip_reason` 和业务身份索引，回填旧跳过原因；任务状态与投递记录通过同一 SQL 语句原子写入。迁移在 [src/storage/database.ts](src/storage/database.ts) 管理，使用 PostgreSQL advisory lock 串行执行，API 与 Worker 可以同时启动。后续结构变更追加迁移版本。
+迁移 5 为通知任务增加 `skip_reason` 和业务身份索引，回填旧跳过原因；迁移 6 增加周报连接和运行记录；迁移 7 增加后台短期租约及通知完成时间索引。任务状态与投递记录通过同一 SQL 语句原子写入。迁移在 [src/storage/database.ts](src/storage/database.ts) 管理，使用 PostgreSQL advisory lock 串行执行，API 与 Worker 可以同时启动。后续结构变更追加迁移版本。
 
-Web任务扫描另用源表级 advisory lock，锁覆盖完整扫描和待发事件入队，使用固定数据库连接持有，避免多个 API 实例同时处理同一张表。
+Web任务、QA 和流水线后台任务使用 `relay_leases` 短期租约协调多实例；租约只保护状态领取和提交，MCP、禅道、AI 及通知等外部 I/O 不再持有固定数据库连接。租约过期后可由下一轮恢复。
+
+存储模块每天清理超过 180 天的终态通知任务及投递记录、超过 365 天的领域事件和周报运行记录，并清理过期租约；QA 日快照仍按既定 90 天策略保留，初始基线长期保留。
 
 Compose 使用 `postgres_data` 保存数据库，`./redis/data` 保存 Redis AOF，`calendar_data` 保存日历缓存。Redis 按秒刷盘。当前内网宿主机的旧内核需要 PostgreSQL 容器设置 `seccomp=unconfined`；该服务不发布宿主机端口。
 
@@ -355,7 +358,7 @@ MCP URL 包含 `key` 凭据，只存入 `.env`，不要记录完整地址。Web�
 
 AI 默认地址为 `https://dashscope.aliyuncs.com/compatible-mode/v1`，模型为 `qwen3.8-max`。`AI_BASE_URL` 只填写 HTTPS API 根路径，不带 `/responses` 或 `/chat/completions`，不允许 URL 凭据、查询参数或 fragment。`.env.example` 对此模型设置 `AI_REASONING_EFFORT=none`，留空时不发送推理强度参数；切换模型/供应商前需确认其参数支持。AI 密钥只放 `.env` 或部署环境，部署时继续使用 `--use-server-env` 保留服务器配置。
 
-本地复制 `.env.example` 后默认监听 `127.0.0.1:8000`；直接使用代码缺省配置时监听地址为 `0.0.0.0`。内存模式数据在进程退出后丢失。使用 Redis 时另启动 `npm run dev:worker`；构建后对应命令为 `npm start` 和 `npm run start:worker`。
+本地复制 `.env.example` 后默认监听 `127.0.0.1:8000`；直接使用代码缺省配置时监听地址为 `0.0.0.0`。内存模式数据在进程退出后丢失；Redis 通知队列必须与 PostgreSQL 持久化同时启用。使用 Redis 时另启动 `npm run dev:worker`；构建后对应命令为 `npm start` 和 `npm run start:worker`。
 
 ## 部署与排查
 

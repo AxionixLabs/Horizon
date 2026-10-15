@@ -148,6 +148,9 @@ export function loadConfig(): Config {
   if ((qaReport?.enabled || webQaReport?.enabled) && (storage.driver !== "postgres" || !(qaReport ?? webQaReport)?.publicUrl)) {
     throw new Error("Enabled QA reports require STORAGE_DRIVER=postgres and QA_REPORT_PUBLIC_URL for persistent daily baselines");
   }
+  if (notificationQueue.driver === "redis" && storage.driver !== "postgres") {
+    throw new Error("NOTIFICATION_QUEUE_DRIVER=redis requires STORAGE_DRIVER=postgres");
+  }
   return {
     host: process.env.APP_HOST ?? "0.0.0.0",
     releaseId: process.env.RELAYHUB_RELEASE_ID?.trim() || "development",

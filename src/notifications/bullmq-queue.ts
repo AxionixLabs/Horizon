@@ -32,6 +32,7 @@ export interface BullMqJobClient {
 }
 
 const STATUS_TIMEOUT_MS = 3_000;
+const ENQUEUE_TIMEOUT_MS = 5_000;
 
 async function within<T>(operation: Promise<T>, timeoutMs: number): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
@@ -84,11 +85,11 @@ export class BullMqNotificationQueue implements NotificationQueue {
 
   async enqueue(tasks: NotificationTask[]): Promise<NotificationQueueResult[]> {
     if (tasks.length === 0) return [];
-    const jobs = await this.queue.addBulk(tasks.map((task) => ({
+    const jobs = await within(this.queue.addBulk(tasks.map((task) => ({
       name: task.channel,
       data: task,
       opts: jobOptions(task, this.config),
-    })));
+    }))), ENQUEUE_TIMEOUT_MS);
     const recordedAt = new Date().toISOString();
     return tasks.map((task, index) => {
       const jobId = jobs[index]?.id ?? task.id;

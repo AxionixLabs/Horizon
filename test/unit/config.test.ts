@@ -253,6 +253,7 @@ describe("configuration", () => {
       NOTIFICATION_QUEUE_BACKOFF_MS: "2500",
       NOTIFICATION_WORKER_CONCURRENCY: "3",
       REDIS_URL: "rediss://queue.internal:6380",
+      STORAGE_DRIVER: "postgres",
     }, () => {
       assert.deepEqual(loadConfig().notificationQueue, {
         driver: "redis",
@@ -280,6 +281,8 @@ describe("configuration", () => {
       NOTIFICATION_WORKER_CONCURRENCY: "0" }, () => assert.throws(loadConfig, /NOTIFICATION_WORKER_CONCURRENCY/));
     withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret",
       NOTIFICATION_QUEUE_ATTEMPTS: "2x" }, () => assert.throws(loadConfig, /NOTIFICATION_QUEUE_ATTEMPTS/));
+    withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", NOTIFICATION_QUEUE_DRIVER: "redis" },
+      () => assert.throws(loadConfig, /requires STORAGE_DRIVER=postgres/));
     withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", STORAGE_DRIVER: "sqlite" },
       () => assert.throws(loadConfig, /STORAGE_DRIVER/));
     withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", DATABASE_URL: "redis://db" },

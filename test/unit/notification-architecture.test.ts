@@ -70,6 +70,14 @@ describe("notification architecture", () => {
     assert.equal(second[0]?.status, "skipped");
   });
 
+  it("uses the durable event identity for task ids across regenerated ingress ids", () => {
+    const engine = new NotificationRuleEngine([rule()]);
+    const first = engine.evaluate(event({ id: "ingress-1" }))[0]!;
+    const retry = engine.evaluate(event({ id: "ingress-2" }))[0]!;
+    assert.equal(first.id, retry.id);
+    assert.equal(first.dedupKey, retry.dedupKey);
+  });
+
   it("does not deliver a rule for a non-matching branch", async () => {
     let calls = 0;
     const channel: NotificationChannel = {

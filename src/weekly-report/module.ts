@@ -12,6 +12,25 @@ function object(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+function header(request: { headers: Readonly<Record<string, string | string[] | undefined>> }, name: string): string | undefined {
+  const value = request.headers[name] ?? request.headers[name.toLowerCase()];
+  return typeof value === "string" ? value : undefined;
+}
+
+function sameOrigin(request: { url: URL; headers: Readonly<Record<string, string | string[] | undefined>> }): boolean {
+  const origin = header(request, "origin");
+  if (!origin) return true;
+  try {
+    const parsed = new URL(origin);
+    const host = header(request, "host");
+    return !host || parsed.host.toLowerCase() === host.toLowerCase();
+  } catch { return false; }
+}
+
+function requestKey(request: { remoteAddress?: string }): string {
+  return request.remoteAddress?.replace(/^::ffff:/i, "") || "unknown";
+}
+
 function connectionId(value: unknown): string {
   if (typeof value !== "string" || !/^[0-9a-f-]{36}$/i.test(value)) throw new Error("connection id is invalid");
   return value;
@@ -76,6 +95,21 @@ export function createWeeklyReportModule(config: Config, repository: WeeklyRepor
   if (!config.weeklyReport) return { name: "weekly-reports", register() { return undefined; } };
   let service: WeeklyReportService;
   let scheduler: WeeklyReportScheduler | undefined;
+  const requestWindows = new Map<string, { startedAt: number; count: number }>();
+  const guard = (request: { url: URL; headers: Readonly<Record<string, string | string[] | undefined>>; remoteAddress?: string }, operation: string, limit: number) => {
+    if (!sameOrigin(request)) return { status: 403, body: { error: "Cross-origin weekly report requests are not allowed" } } as const;
+    const now = Date.now();
+    for (const [key, value] of requestWindows) if (now - value.startedAt >= 60_000) requestWindows.delete(key);
+    const key = `${requestKey(request)}:${operation}`;
+    const current = requestWindows.get(key);
+    if (!current || now - current.startedAt >= 60_000) {
+      requestWindows.set(key, { startedAt: now, count: 1 });
+      return undefined;
+    }
+    if (current.count >= limit) return { status: 429, body: { error: "Too many weekly report requests; retry later" } } as const;
+    current.count += 1;
+    return undefined;
+  };
   return {
     name: "weekly-reports",
     initialize({ events }) {
@@ -121,9 +155,15 @@ export function createWeeklyReportModule(config: Config, repository: WeeklyRepor
           inputSchema: { type: "object", required: ["connectionId"], additionalProperties: false }, execute: input => { const value = object(input); return service.apply(connectionId(value.connectionId), typeof value.runId === "string" ? value.runId : undefined); } }),
         http.register({ id: "weekly-reports.page", method: "GET", match: exactPath("/weekly-reports"), handle: () => ({ status: 200, contentType: "text/html" as const,
           contentSecurityPolicy: "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", body: page() }) }),
-        http.register({ id: "weekly-reports.configure", method: "POST", match: exactPath("/api/v1/weekly-reports/config"), handle: request => api(() => service.configure(request.body), 201) }),
-        http.register({ id: "weekly-reports.preview", method: "POST", match: exactPath("/api/v1/weekly-reports/preview"), handle: request => api(() => service.preview(connectionId(object(request.body).connectionId))) }),
-        http.register({ id: "weekly-reports.apply", method: "POST", match: exactPath("/api/v1/weekly-reports/apply"), handle: request => api(() => { const value = object(request.body); return service.apply(connectionId(value.connectionId), typeof value.runId === "string" ? value.runId : undefined); }, 202) }),
+        http.register({ id: "weekly-reports.configure", method: "POST", match: exactPath("/api/v1/weekly-reports/config"), handle: request => {
+          const denied = guard(request, "configure", 10); return denied ?? api(() => service.configure(request.body), 201);
+        } }),
+        http.register({ id: "weekly-reports.preview", method: "POST", match: exactPath("/api/v1/weekly-reports/preview"), handle: request => {
+          const denied = guard(request, "preview", 5); return denied ?? api(() => service.preview(connectionId(object(request.body).connectionId)));
+        } }),
+        http.register({ id: "weekly-reports.apply", method: "POST", match: exactPath("/api/v1/weekly-reports/apply"), handle: request => {
+          const denied = guard(request, "apply", 5); return denied ?? api(() => { const value = object(request.body); return service.apply(connectionId(value.connectionId), typeof value.runId === "string" ? value.runId : undefined); }, 202);
+        } }),
         http.register({ id: "weekly-reports.status", method: "GET", match: exactPath("/api/v1/weekly-reports/status"),
           handle: async () => ({ status: 200, body: { schedule: WEEKLY_REPORT_SCHEDULE,
             scheduler: await scheduler?.status() ?? { state: "starting" }, connections: (await repository.listConnections()).length } }) }),

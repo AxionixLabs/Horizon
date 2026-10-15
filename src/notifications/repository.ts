@@ -34,8 +34,15 @@ export class InMemoryNotificationTaskRepository implements NotificationTaskRepos
   async saveTasks(tasks: NotificationTask[]): Promise<NotificationTask[]> {
     const saved: NotificationTask[] = [];
     for (const task of tasks) {
-      const existing = [...this.records.values()].filter(record => record.task.event.id === task.event.id
-        && record.task.ruleId === task.ruleId && record.task.channel === task.channel)
+      const existing = [...this.records.values()].filter(record => {
+        const businessKey = `${task.ruleId}:${task.channel}:`;
+        const sameBusiness = task.dedupKey.startsWith(businessKey)
+          && record.task.ruleId === task.ruleId && record.task.channel === task.channel
+          && record.task.dedupKey === task.dedupKey;
+        const sameLegacy = record.task.event.id === task.event.id && record.task.ruleId === task.ruleId
+          && record.task.channel === task.channel;
+        return sameBusiness || sameLegacy;
+      })
         .sort((a, b) => Number(FINAL_TASK_STATES.includes(b.status)) - Number(FINAL_TASK_STATES.includes(a.status)))[0];
       if (existing) { saved.push(structuredClone(existing.task)); continue; }
       if (!this.records.has(task.id)) this.records.set(task.id, { task: structuredClone(task), status: "pending",
@@ -176,7 +183,11 @@ export class PostgresNotificationTaskRepository implements NotificationTaskRepos
       SELECT value FROM jsonb_array_elements($1::jsonb)
     ), canonical AS (
       SELECT COALESCE((SELECT task FROM notification_tasks
-        WHERE event_id = value #>> '{event,id}' AND rule_id = value->>'ruleId' AND channel = value->>'channel'
+        WHERE rule_id = value->>'ruleId' AND channel = value->>'channel'
+          AND (event_id = value #>> '{event,id}' OR (
+            dedup_key = value->>'dedupKey'
+            AND value->>'dedupKey' LIKE (value->>'ruleId') || ':' || value->>'channel' || ':%'
+          ))
         ORDER BY (status IN ('sent', 'skipped', 'cancelled')) DESC, created_at LIMIT 1), value) AS task FROM incoming
     ) INSERT INTO notification_tasks (id, event_id, rule_id, channel, task, dedup_key, status, created_at, updated_at)
       SELECT task->>'id', task #>> '{event,id}', task->>'ruleId', task->>'channel', task, task->>'dedupKey',

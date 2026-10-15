@@ -42,6 +42,8 @@ export class InMemoryWeeklyReportRepository implements WeeklyReportRepository {
   }
 }
 
+interface Database extends SqlExecutor { withConnection<T>(run: (client: SqlExecutor) => Promise<T>): Promise<T> }
+
 interface ConnectionRow extends QueryResultRow {
   id: string; name: string; group_name: string; position: string; encrypted_url: string; created_at: Date; updated_at: Date;
 }
@@ -64,13 +66,28 @@ function run(row: RunRow): WeeklyReportRun {
 export class PostgresWeeklyReportRepository implements WeeklyReportRepository {
   constructor(private readonly database: SqlExecutor) {}
   async saveConnection(value: WeeklyReportConnection): Promise<void> {
-    await this.database.query("DELETE FROM weekly_report_connections WHERE name = $1 AND id <> $2", [value.name, value.id]);
-    await this.database.query(`INSERT INTO weekly_report_connections
-      (id, name, group_name, position, encrypted_url, created_at, updated_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $6)
-      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, group_name = EXCLUDED.group_name,
-        position = EXCLUDED.position, encrypted_url = EXCLUDED.encrypted_url, updated_at = EXCLUDED.updated_at`,
-      [value.id, value.name, value.group, value.position, value.encryptedUrl, value.updatedAt]);
+    const save = async (client: SqlExecutor, transaction: boolean): Promise<void> => {
+      try {
+        if (transaction) {
+          await client.query("BEGIN");
+          await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`weekly-report:name:${value.name}`]);
+        }
+        await client.query("DELETE FROM weekly_report_connections WHERE name = $1 AND id <> $2", [value.name, value.id]);
+        await client.query(`INSERT INTO weekly_report_connections
+          (id, name, group_name, position, encrypted_url, created_at, updated_at)
+          VALUES ($1, $2, $3, $4, $5, $6, $6)
+          ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, group_name = EXCLUDED.group_name,
+            position = EXCLUDED.position, encrypted_url = EXCLUDED.encrypted_url, updated_at = EXCLUDED.updated_at`,
+          [value.id, value.name, value.group, value.position, value.encryptedUrl, value.updatedAt]);
+        if (transaction) await client.query("COMMIT");
+      } catch (error) {
+        if (transaction) await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      }
+    };
+    const database = this.database as Partial<Database>;
+    if (typeof database.withConnection === "function") await database.withConnection(client => save(client, true));
+    else await save(this.database, false);
   }
   async getConnection(id: string): Promise<WeeklyReportConnection | undefined> {
     const result = await this.database.query<ConnectionRow>("SELECT * FROM weekly_report_connections WHERE id = $1", [id]);

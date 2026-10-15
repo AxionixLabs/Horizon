@@ -10,7 +10,10 @@ server.listen(config.port, config.host, () => {
   console.log(`RelayHub listening on http://${config.host}:${config.port}/webhook`);
 });
 
+let stopping = false;
 function shutdown(): void {
+  if (stopping) return;
+  stopping = true;
   server.close(() => application.dispose()
     .catch((error: unknown) => console.error(error))
     .finally(() => process.exit(0)));

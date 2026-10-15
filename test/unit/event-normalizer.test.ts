@@ -55,4 +55,9 @@ describe("push event normalizer", () => {
     assert.equal(result.actor, "bob");
     assert.equal(result.occurredAt, "2026-01-02T00:00:00Z");
   });
+
+  it("keeps a deterministic identity when a push has no commit SHA", () => {
+    const payload = { ref: "refs/heads/main", repository: { name: "relayhub" }, commits: [] };
+    assert.equal(normalizePushEvent(payload, "github").dedupKey, normalizePushEvent(payload, "github").dedupKey);
+  });
 });

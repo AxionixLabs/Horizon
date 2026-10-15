@@ -23,8 +23,12 @@ export class NotificationRuleEngine {
       if (!matches(rule, event)) continue;
       const message = rule.render(event);
       for (const channel of rule.channels) {
+        // The event id is an ingress identifier and may be regenerated when a
+        // provider retries the same delivery. The dedup key is the durable
+        // business identity, so derive the queue/task id from it as well.
+        const identity = `${rule.id}:${channel}:${event.dedupKey}`;
         tasks.push({
-          id: createHash("sha256").update(`${rule.id}:${channel}:${event.id}`).digest("hex"),
+          id: createHash("sha256").update(identity).digest("hex"),
           ruleId: rule.id,
           channel,
           message,

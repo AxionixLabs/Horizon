@@ -1,5 +1,6 @@
 import type { DomainEvent } from "../events/types.js";
 import type { SqlExecutor } from "../storage/database.js";
+import { acquireDatabaseLease, type LeaseDatabase } from "../storage/lease.js";
 import type { QaDigest } from "./digest.js";
 import { initialBaseline, previousDate, snapshotIndex, type QaBaseline, type QaSnapshot, type QaSnapshotIndex } from "./snapshot.js";
 
@@ -50,7 +51,7 @@ export class InMemoryQaReportRepository implements QaReportRepository {
   }
 }
 
-interface Database extends SqlExecutor { withConnection<T>(run: (client: SqlExecutor) => Promise<T>): Promise<T> }
+interface Database extends LeaseDatabase {}
 
 export class PostgresQaReportRepository implements QaReportRepository {
   constructor(private readonly database: Database, private readonly client: SqlExecutor = database) {}
@@ -90,12 +91,11 @@ export class PostgresQaReportRepository implements QaReportRepository {
       WHERE scope = $1 AND report_date = $2 AND NOT snapshot ? 'queuedAt'`, [scope, date, at]);
   }
   exclusive<T>(scope: string, run: (repository: QaReportRepository) => Promise<T>): Promise<T | undefined> {
-    return this.database.withConnection(async client => {
-      const key = `qa-report:${scope}`;
-      const result = await client.query<{ acquired: boolean }>("SELECT pg_try_advisory_lock(hashtext($1)) AS acquired", [key]);
-      if (!result.rows[0]?.acquired) return undefined;
-      try { return await run(new PostgresQaReportRepository(this.database, client)); }
-      finally { await client.query("SELECT pg_advisory_unlock(hashtext($1))", [key]); }
-    });
+    return (async () => {
+      const lease = await acquireDatabaseLease(this.database, `qa-report:${scope}`, 10 * 60 * 1000);
+      if (!lease) return undefined;
+      try { return await run(new PostgresQaReportRepository(this.database)); }
+      finally { await lease.release(); }
+    })();
   }
 }

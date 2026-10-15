@@ -118,7 +118,17 @@ CREATE TABLE IF NOT EXISTS weekly_report_runs (
   applied_at timestamptz
 );
 CREATE INDEX IF NOT EXISTS weekly_report_runs_connection_period_idx
-  ON weekly_report_runs (connection_id, period_start, created_at DESC);` }];
+  ON weekly_report_runs (connection_id, period_start, created_at DESC);` }, { version: 7, sql: `
+CREATE TABLE IF NOT EXISTS relay_leases (
+  lease_key text PRIMARY KEY,
+  owner text NOT NULL,
+  leased_until timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS relay_leases_expiry_idx ON relay_leases (leased_until);
+CREATE INDEX IF NOT EXISTS notification_tasks_completed_idx ON notification_tasks (completed_at)
+  WHERE completed_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS domain_events_created_at_idx ON domain_events (created_at);
+CREATE INDEX IF NOT EXISTS weekly_report_runs_created_at_idx ON weekly_report_runs (created_at);` }];
 
 async function migrate(client: PoolClient): Promise<void> {
   await client.query("SELECT pg_advisory_lock(hashtext('relayhub-schema-v1'))");
@@ -176,6 +186,33 @@ export class PostgresDatabase implements SqlExecutor {
   async status(): Promise<{ driver: "postgres"; ready: true; serverTime: string }> {
     const result = await this.query<{ server_time: Date }>("SELECT now() AS server_time");
     return { driver: "postgres", ready: true, serverTime: result.rows[0]!.server_time.toISOString() };
+  }
+
+  /** Remove completed operational records while retaining the audit and report history windows. */
+  async cleanupRetention(): Promise<void> {
+    await this.initialize();
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(`DELETE FROM notification_deliveries
+        WHERE task_id IN (
+          SELECT id FROM notification_tasks
+          WHERE status IN ('sent', 'skipped', 'cancelled', 'failed')
+            AND completed_at < now() - interval '180 days'
+        )`);
+      await client.query(`DELETE FROM notification_tasks
+        WHERE status IN ('sent', 'skipped', 'cancelled', 'failed')
+          AND completed_at < now() - interval '180 days'`);
+      await client.query("DELETE FROM domain_events WHERE created_at < now() - interval '365 days'");
+      await client.query("DELETE FROM weekly_report_runs WHERE created_at < now() - interval '365 days'");
+      await client.query("DELETE FROM relay_leases WHERE leased_until < now() - interval '1 day'");
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async withConnection<T>(run: (client: SqlExecutor) => Promise<T>): Promise<T> {

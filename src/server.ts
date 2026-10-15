@@ -41,7 +41,7 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
 }
 
 export function createRelayServer(config: Config, application: RelayApplication = createDefaultRelayApplication(config)): Server {
-  return createServer(async (request, response) => {
+  const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://localhost");
     if (request.method === "GET" && url.pathname === "/health") {
       json(response, 200, { status: "ok" });
@@ -65,6 +65,7 @@ export function createRelayServer(config: Config, application: RelayApplication 
           url,
           headers: request.headers,
           body,
+          remoteAddress: request.socket.remoteAddress,
         });
         if (result.contentType === "text/html" && typeof result.body === "string") {
           response.writeHead(result.status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
@@ -146,4 +147,9 @@ export function createRelayServer(config: Config, application: RelayApplication 
       json(response, status, { error: error instanceof Error ? error.message : "relay failed" });
     }
   });
+  // Bound slowloris connections independently from external delivery timeouts.
+  server.requestTimeout = 120_000;
+  server.headersTimeout = 15_000;
+  server.keepAliveTimeout = 5_000;
+  return server;
 }
