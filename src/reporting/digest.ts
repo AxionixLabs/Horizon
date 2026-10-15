@@ -1,5 +1,5 @@
 import type { AiSummary } from "../ai/summary.js";
-import { shanghaiDateTime } from "./calendar.js";
+import { shanghaiDateTime } from "../integrations/work-calendar.js";
 import type { ZentaoBug, ZentaoProduct } from "./zentao.js";
 import type { QaBacklog, QaComparison, QaProfile, QaTotals } from "./snapshot.js";
 

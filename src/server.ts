@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { randomUUID } from "node:crypto";
 import type { Config } from "./config.js";
 import { createDefaultRelayApplication, type RelayApplication } from "./application.js";
 import { normalizePushEvent } from "./events/normalizer.js";
@@ -12,6 +13,11 @@ const MAX_WEBHOOK_BODY_BYTES = 16 * 1024 * 1024;
 
 class RequestBodyTooLargeError extends Error {}
 class InvalidJsonError extends SyntaxError {}
+
+function requestId(request: IncomingMessage): string {
+  const value = request.headers["x-request-id"];
+  return typeof value === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(value) ? value : randomUUID();
+}
 
 function json(response: ServerResponse, status: number, value: unknown): void {
   response.writeHead(status, { "content-type": "application/json; charset=utf-8" });
@@ -42,13 +48,15 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
 
 export function createRelayServer(config: Config, application: RelayApplication = createDefaultRelayApplication(config)): Server {
   const server = createServer(async (request, response) => {
+    const correlationId = requestId(request);
+    response.setHeader("x-request-id", correlationId);
     const url = new URL(request.url ?? "/", "http://localhost");
     if (request.method === "GET" && url.pathname === "/health") {
       json(response, 200, { status: "ok" });
       return;
     }
     if (request.method === "GET" && url.pathname === "/api/v1/runtime") {
-      json(response, 200, { releaseId: config.releaseId ?? "development", modules: application.listModules() });
+      json(response, 200, { releaseId: config.releaseId ?? "development", modules: application.listModules(), events: application.events.status() });
       return;
     }
     if (request.method !== "POST" || url.pathname !== "/webhook") {
@@ -66,6 +74,7 @@ export function createRelayServer(config: Config, application: RelayApplication 
           headers: request.headers,
           body,
           remoteAddress: request.socket.remoteAddress,
+          requestId: correlationId,
         });
         if (result.contentType === "text/html" && typeof result.body === "string") {
           response.writeHead(result.status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
@@ -78,7 +87,8 @@ export function createRelayServer(config: Config, application: RelayApplication 
           json(response, 400, { error: error.message }); return;
         }
         if (error instanceof RequestBodyTooLargeError) { json(response, 413, { error: error.message }); return; }
-        console.error(error);
+        console.error(JSON.stringify({ event: "http.request.error", requestId: correlationId,
+          error: error instanceof Error ? error.message : "request failed" }));
         json(response, 500, { error: error instanceof Error ? error.message : "request failed" });
       }
       return;
@@ -141,7 +151,8 @@ export function createRelayServer(config: Config, application: RelayApplication 
       const queued = config.notificationQueue.driver === "redis";
       json(response, queued ? 202 : 200, { success: true, queued, commits: commitCount, eventId: event.id });
     } catch (error) {
-      console.error(error);
+      console.error(JSON.stringify({ event: "http.webhook.error", requestId: correlationId,
+        error: error instanceof Error ? error.message : "relay failed" }));
       const status = error instanceof RequestBodyTooLargeError ? 413
         : error instanceof InvalidReleaseEventError || error instanceof InvalidPipelineEventError ? 400 : 502;
       json(response, status, { error: error instanceof Error ? error.message : "relay failed" });

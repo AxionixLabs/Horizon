@@ -1,7 +1,7 @@
 import type { RenderedMessage } from "../notifications/types.js";
 import type { AiSummary } from "../ai/summary.js";
 import type { WebTaskSyncConfig } from "./config.js";
-import { DingTalkTableMcp, McpQueryError, object } from "./mcp.js";
+import { DingTalkTableMcp, McpQueryError, object } from "../integrations/dingtalk-table-mcp.js";
 import { PeopleResolver, peopleFrom, type TaskPerson } from "./people.js";
 
 export interface WebTask {

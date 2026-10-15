@@ -4,6 +4,7 @@ export interface ApiRequest {
   headers: Readonly<Record<string, string | string[] | undefined>>;
   body: unknown;
   remoteAddress?: string;
+  requestId?: string;
 }
 
 export interface ApiResponse {

@@ -1,6 +1,6 @@
 import type { RenderedMessage } from "../notifications/types.js";
 import type { QaDigest } from "./digest.js";
-import { shanghaiDateTime } from "./calendar.js";
+import { shanghaiDateTime } from "../integrations/work-calendar.js";
 
 function escape(value: string, length: number): string {
   const clean = value.replace(/\s+/g, " ").trim();

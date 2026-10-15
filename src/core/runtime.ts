@@ -11,6 +11,7 @@ export class RelayRuntime {
   private readonly cleanups: ModuleCleanup[] = [];
   private readonly initializers: Array<() => Promise<void>> = [];
   private initialized = false;
+  private initialization?: Promise<void>;
 
   register(module: RelayModule): this {
     if (this.moduleNames.has(module.name)) throw new Error(`module '${module.name}' is already registered`);
@@ -24,8 +25,20 @@ export class RelayRuntime {
 
   async initialize(): Promise<void> {
     if (this.initialized) return;
-    for (const initialize of this.initializers) await initialize();
-    this.initialized = true;
+    if (this.initialization) return this.initialization;
+    const initialization = (async () => {
+      try {
+        for (const initialize of this.initializers) await initialize();
+        this.initialized = true;
+      } catch (error) {
+        try { await this.dispose(); }
+        catch (cleanupError) { throw new AggregateError([error, cleanupError], "runtime initialization and cleanup failed"); }
+        throw error;
+      }
+    })();
+    this.initialization = initialization;
+    try { await initialization; }
+    finally { if (this.initialization === initialization) this.initialization = undefined; }
   }
 
   listModules(): string[] {

@@ -4,7 +4,7 @@ import type { Config } from "../config.js";
 import { InMemoryWeeklyReportRepository, type WeeklyReportRepository } from "./repository.js";
 import { WeeklyReportService } from "./service.js";
 import { WEEKLY_REPORT_GROUPS, WEEKLY_REPORT_POSITIONS } from "./types.js";
-import { McpQueryError } from "../task-sync/mcp.js";
+import { McpQueryError } from "../integrations/dingtalk-table-mcp.js";
 import { startWeeklyReportScheduler, WEEKLY_REPORT_SCHEDULE, type WeeklyReportScheduler } from "./scheduler.js";
 
 function object(value: unknown): Record<string, unknown> {

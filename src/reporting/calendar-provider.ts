@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CHINA_CALENDAR, isWorkday, loadCalendar, type WorkCalendar } from "./calendar.js";
+import { CHINA_CALENDAR, isWorkday, loadCalendar, type WorkCalendar } from "../integrations/work-calendar.js";
 
 const SOURCE = "https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/";
 const DAY_MS = 86_400_000;

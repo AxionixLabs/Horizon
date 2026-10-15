@@ -1,4 +1,4 @@
-import { shanghaiDateTime } from "./calendar.js";
+import { shanghaiDateTime } from "../integrations/work-calendar.js";
 import { category, type QaBaseline, type QaComparison, type QaProfile, type QaSnapshot, type QaSnapshotIndex } from "./snapshot.js";
 import type { ZentaoBug } from "./zentao.js";
 

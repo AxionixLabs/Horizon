@@ -1,4 +1,4 @@
-import { isWorkday, type WorkCalendar } from "../reporting/calendar.js";
+import { isWorkday, type WorkCalendar } from "../integrations/work-calendar.js";
 import type { WeeklyReportPeriod } from "./types.js";
 
 const DAY_MS = 86_400_000;

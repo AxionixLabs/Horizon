@@ -56,6 +56,8 @@ describe("Relay runtime", () => {
     assert.deepEqual(received, ["event-1"]);
     assert.deepEqual(summary, { passed: 10, failed: 1 });
     assert.equal(runtime.capabilities.list()[0]?.access, "read");
+    assert.deepEqual(runtime.events.status(), { published: 1, succeeded: 1, failed: 0, inFlight: 0,
+      lastPublishedAt: runtime.events.status().lastPublishedAt });
 
     await runtime.dispose();
     await assert.rejects(runtime.capabilities.invoke("tests.summary", {}), /not registered/);
@@ -112,6 +114,17 @@ describe("Relay runtime", () => {
 
     await assert.rejects(runtime.dispose(), AggregateError);
     assert.deepEqual(cleaned, ["first"]);
+    assert.deepEqual(runtime.listModules(), []);
+  });
+
+  it("rolls back registered modules when initialization fails", async () => {
+    const cleaned: string[] = [];
+    const runtime = new RelayRuntime()
+      .register({ name: "first", register: () => () => { cleaned.push("first"); }, initialize: () => { throw new Error("startup failed"); } })
+      .register({ name: "second", register: () => () => { cleaned.push("second"); } });
+
+    await assert.rejects(runtime.initialize(), /startup failed/);
+    assert.deepEqual(cleaned, ["second", "first"]);
     assert.deepEqual(runtime.listModules(), []);
   });
 

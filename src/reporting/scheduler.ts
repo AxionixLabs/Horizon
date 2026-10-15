@@ -4,7 +4,7 @@ import type { NotificationQueueConfig } from "../config.js";
 import type { DomainEvent } from "../events/types.js";
 import type { QaDigest } from "./digest.js";
 import type { QaReportJob } from "./service.js";
-import { shanghaiDateTime } from "./calendar.js";
+import { shanghaiDateTime } from "../integrations/work-calendar.js";
 
 export const QA_REPORT_SCHEDULE = { pattern: "0 30 17 * * *", tz: "Asia/Shanghai" };
 const SCHEDULER_ID = "astra-qa-app-daily";

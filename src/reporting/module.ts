@@ -1,7 +1,7 @@
 import type { Config } from "../config.js";
 import type { RelayModule } from "../core/module.js";
 import { exactPath } from "../core/http-routes.js";
-import { shanghaiDateTime } from "./calendar.js";
+import { shanghaiDateTime } from "../integrations/work-calendar.js";
 import { CalendarProvider } from "./calendar-provider.js";
 import { formatQaDigest } from "./formatter.js";
 import { QaReportService, processQaReport } from "./service.js";

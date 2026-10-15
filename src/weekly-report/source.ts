@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { DingTalkTableMcp, McpQueryError, object } from "../task-sync/mcp.js";
-import { isWorkday, type WorkCalendar } from "../reporting/calendar.js";
+import { DingTalkTableMcp, McpQueryError, object } from "../integrations/dingtalk-table-mcp.js";
+import { isWorkday, type WorkCalendar } from "../integrations/work-calendar.js";
 
 export interface WeeklyReportTable {
   baseId: string;

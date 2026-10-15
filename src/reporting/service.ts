@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { DomainEvent } from "../events/types.js";
 import type { QaDigest } from "./digest.js";
-import { isWorkday, shanghaiDateTime, type WorkCalendar } from "./calendar.js";
+import { isWorkday, shanghaiDateTime, type WorkCalendar } from "../integrations/work-calendar.js";
 import type { QaReportConfig } from "./config.js";
 import { ZentaoClient } from "./zentao.js";
 import { InMemoryQaReportRepository, type QaReportRepository } from "./repository.js";

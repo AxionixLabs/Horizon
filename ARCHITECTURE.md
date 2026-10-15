@@ -55,15 +55,16 @@ flowchart LR
 | [src/reporting](src/reporting)                   | 禅道查询、QA 日报、日历与定时采集                              |
 | [src/task-sync](src/task-sync)                   | MCP 查询、人员解析、任务变化检测与持久待发列表                 |
 | [src/weekly-report](src/weekly-report)           | 用户加密连接、工作周查询、AI 周报生成、表格写回与通知事件       |
+| [src/integrations](src/integrations)             | 跨业务域共享的钉钉表格 MCP 客户端和工作日历基础设施            |
 | [src/dingtalk.ts](src/dingtalk.ts)               | 钉钉签名、Markdown/ActionCard 发送与结果校验                   |
 
 `RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → ai → pipeline-evidence → test-management → publication-review → qa-reports → web-task-sync → weekly-reports`；内存模式省略 `storage` 模块。
 
-运行时按注册顺序初始化，按逆序清理，保证采集停止后再关闭通知和数据库。数据库迁移是启动依赖；日报的 Redis 连接、注册重试、日历预热，以及 Web任务查询都在后台运行，不阻塞 HTTP 监听。
+运行时按注册顺序初始化，按逆序清理，保证采集停止后再关闭通知和数据库。初始化失败会回滚已经注册的模块；重复初始化共享同一启动 Promise。数据库迁移是启动依赖；日报的 Redis 连接、注册重试、日历预热，以及 Web任务查询都在后台运行，不阻塞 HTTP 监听。HTTP 请求生成并返回受校验的 `x-request-id`，错误日志携带该关联标识。
 
 能力注册表保存名称、描述、`read/action` 属性、JSON Schema 和执行函数，供进程内代码发现与调用。参数校验由具体能力处理函数执行；注册表本身不提供通用 Schema 校验或权限控制。
 
-当前只实现了**出站 MCP 客户端**，用于查询钉钉 AI 表格。对外 MCP Server、通用能力调用 API、Cloud Skills、完整发布管理、知识库和工作流编排尚未实现。
+当前只实现了**出站 MCP 客户端**，用于查询钉钉 AI 表格；共享传输实现位于 [src/integrations/dingtalk-table-mcp.ts](src/integrations/dingtalk-table-mcp.ts)，业务模块只暴露各自允许的读取或写入工具。对外 MCP Server、通用能力调用 API、Cloud Skills、完整发布管理、知识库和工作流编排尚未实现。
 
 周报功能是出站 MCP 客户端的写回例外：写入工具只由周报模块调用，并限制在创建、更新及写入结果查询。它不建立任务表常驻同步；用户配置提交后实时保存，生成周报时才重新读取数据。
 

@@ -1,7 +1,7 @@
 import { Queue, Worker } from "bullmq";
 import { setTimeout as delay } from "node:timers/promises";
 import type { NotificationQueueConfig } from "../config.js";
-import { shanghaiDateTime } from "../reporting/calendar.js";
+import { shanghaiDateTime } from "../integrations/work-calendar.js";
 import type { WeeklyReportAutomationResult } from "./service.js";
 
 export const WEEKLY_REPORT_SCHEDULE = { every: 15 * 60 * 1000 };

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { shanghaiDateTime, CHINA_CALENDAR } from "../reporting/calendar.js";
-import { DingTalkTableMcp, McpQueryError, object } from "../task-sync/mcp.js";
+import { shanghaiDateTime, CHINA_CALENDAR } from "../integrations/work-calendar.js";
+import { DingTalkTableMcp, McpQueryError, object } from "../integrations/dingtalk-table-mcp.js";
 import type { WeeklyReportConfig } from "./config.js";
 import { decryptConnectionUrl, encryptConnectionUrl, validateConnectionUrl } from "./crypto.js";
 import type { WeeklyReportRepository } from "./repository.js";
