@@ -180,15 +180,21 @@ export class PostgresNotificationTaskRepository implements NotificationTaskRepos
     if (!tasks.length) return [];
     // Reuse pre-upgrade UUID tasks and preserve their frozen messages.
     const result = await this.database.query<{ task: NotificationTask }>(`WITH incoming AS (
-      SELECT value FROM jsonb_array_elements($1::jsonb)
+      SELECT entry.value AS task,
+        entry.value #>> '{event,id}' AS event_id,
+        entry.value->>'ruleId' AS rule_id,
+        entry.value->>'channel' AS channel,
+        entry.value->>'dedupKey' AS dedup_key
+      FROM jsonb_array_elements($1::jsonb) AS entry(value)
     ), canonical AS (
-      SELECT COALESCE((SELECT task FROM notification_tasks
-        WHERE rule_id = value->>'ruleId' AND channel = value->>'channel'
-          AND (event_id = value #>> '{event,id}' OR (
-            dedup_key = value->>'dedupKey'
-            AND value->>'dedupKey' LIKE (value->>'ruleId') || ':' || value->>'channel' || ':%'
+      SELECT COALESCE((SELECT existing.task FROM notification_tasks AS existing
+        WHERE existing.rule_id = incoming.rule_id AND existing.channel = incoming.channel
+          AND (existing.event_id = incoming.event_id OR (
+            existing.dedup_key = incoming.dedup_key
+            AND incoming.dedup_key LIKE incoming.rule_id || ':' || incoming.channel || ':%'
           ))
-        ORDER BY (status IN ('sent', 'skipped', 'cancelled')) DESC, created_at LIMIT 1), value) AS task FROM incoming
+        ORDER BY (existing.status IN ('sent', 'skipped', 'cancelled')) DESC, existing.created_at LIMIT 1), incoming.task) AS task
+      FROM incoming
     ) INSERT INTO notification_tasks (id, event_id, rule_id, channel, task, dedup_key, status, created_at, updated_at)
       SELECT task->>'id', task #>> '{event,id}', task->>'ruleId', task->>'channel', task, task->>'dedupKey',
         'pending', (task->>'createdAt')::timestamptz, (task->>'createdAt')::timestamptz FROM canonical

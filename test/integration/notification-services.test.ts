@@ -54,6 +54,12 @@ it("recovers notification crashes and protects final receipts using real Postgre
       assert.equal((await repository.findById(saved.id))?.status, "sent");
       const canonical = await repository.saveTasks([{ ...saved, id: "new-stable-id", message: { title: "changed", markdown: "changed" } }]);
       assert.deepEqual(canonical, [saved]);
+      const legacyStable = { ...notificationTask("legacy-stable"), dedupKey: "test-rule:test:source-event" };
+      await repository.saveTasks([legacyStable]);
+      const regenerated = { ...notificationTask("regenerated-stable"),
+        event: { ...legacyStable.event, id: "regenerated-event" }, dedupKey: legacyStable.dedupKey,
+        message: { title: "changed", markdown: "changed" } };
+      assert.deepEqual(await repository.saveTasks([regenerated]), [legacyStable]);
       const replay = await rawQueue.add("test", saved, { jobId: `replay-${nonce}` });
       await until(async () => (await replay.getState()) === "completed");
       assert.equal(sends, 1);
