@@ -246,7 +246,7 @@ Web 设置 `PUBLICATION_REVIEW_AT_USER_ID` 后启用，必须是一个企业 use
 
 群聊卡片适配客户端现有宽度：各区域使用空行分段，产品分布使用 Markdown 列表，避免普通换行被合并。App 展示名省略 `NEEWER` 前缀，`Control Center` 统一简称 `NCC`（统计、BUG 标题和产品摘要一致），采集匹配和原数据名称不变；BUG 编号、产品与优先级为一段，摘要与负责人分别独立成段。保留主要存量的零值，省略产品内零值、延期/其他的零值和零次流转；四类主要流转全部为零时明确说明，不能据此断言没有改派或其他变化。首日清单标注基线日期，有缺失才展示待核实数量；“今日新建”不重复展示“新建”标签。正文不设置宽度，详情窗口参数不控制群聊卡片宽度。
 
-App 产品为 **Studio（19）、Control Center（21）、Home（18）、Teleprompter（23）**，通过 `ZENTAO_PRODUCTS` 配置；Web 产品为 **ERPQ7（12）、SZQ8WMS（14）、工厂ERPQ9（15）、P1财务系统（17）、项目管理系统（32）**，通过 `ZENTAO_WEB_PRODUCTS` 配置。名称采用唯一完整匹配，也支持 ID；按产品全量读取，不用项目 ID 排除未关联项目的历史问题。
+App 产品为 **Studio（19）、Control Center（21）、Home（18）、Teleprompter（23）、Studio Tablet（20）、NEEWER Flash（38）**，通过 `ZENTAO_PRODUCTS=19,21,18,23,20,38` 配置；Web 产品为 **ERPQ7（12）、SZQ8WMS（14）、工厂ERPQ9（15）、P1财务系统（17）、项目管理系统（32）**，通过 `ZENTAO_WEB_PRODUCTS` 配置。名称采用唯一完整匹配，也支持 ID；按产品全量读取，不用项目 ID 排除未关联项目的历史问题。已有部署需要同步更新服务器的 `ZENTAO_PRODUCTS` 并重新创建 API 容器，使进程读取新范围；产品范围变化后使用独立快照和首日基线，首日不与旧范围计算趋势，旧历史按原范围保留。
 
 API 进程分别运行 `${NOTIFICATION_QUEUE_NAME}-qa-reports` 和 `...-qa-reports-web`，时区为 `Asia/Shanghai`，每天 17:30 完整采集并持久保存快照，周末和节假日也采集；工作日日历仅决定是否通知。两个报告独立开关、范围、队列和渠道。采集最多尝试 3 次，从 60 秒开始指数退避；工作日最终失败发送不可用提示，不将缺失数据填为零。
 
