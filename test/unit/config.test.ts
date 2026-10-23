@@ -4,7 +4,7 @@ import { loadConfig } from "../../src/config.js";
 
 const ENVIRONMENT_KEYS = [
   "RELAYHUB_RELEASE_ID", "ADMIN_API_TOKEN", "WEBHOOK_GITLAB_TOKEN", "WEBHOOK_GITHUB_SECRET", "WEBHOOK_RELEASE_TOKEN", "WEBHOOK_TRUSTED_IPS",
-  "NOTIFICATION_RECOVERY_INTERVAL_MS",
+  "NOTIFICATION_RECOVERY_INTERVAL_MS", "ZENTAO_STATS_ENABLED", "ZENTAO_STATS_WEBHOOK_URL",
   "APP_HOST",
   "APP_PORT",
   "ASTRA_QA_ACCESS_TOKEN",
@@ -60,6 +60,24 @@ function withEnvironment(values: Partial<Record<(typeof ENVIRONMENT_KEYS)[number
 }
 
 describe("configuration", () => {
+  it("validates daily statistics credentials and durable infrastructure independently of QA notifications", () => {
+    const base = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", ZENTAO_TOKEN: "token",
+      ZENTAO_PRODUCTS: "19,20,38", ZENTAO_WEB_PRODUCTS: "12", ZENTAO_STATS_ENABLED: "true",
+      ZENTAO_STATS_WEBHOOK_URL: "https://connector.dingtalk.com/webhook/flow/test",
+      STORAGE_DRIVER: "postgres", NOTIFICATION_QUEUE_DRIVER: "redis" };
+    withEnvironment(base, () => {
+      assert.equal(loadConfig().zentaoStatistics?.enabled, true);
+      assert.equal(loadConfig().qaReport?.enabled, false);
+      assert.equal(loadConfig().zentaoStatistics?.groups[0]?.products.length, 3);
+    });
+    for (const override of [{ ZENTAO_STATS_ENABLED: "yes" }, { ZENTAO_STATS_WEBHOOK_URL: "" }, { ZENTAO_WEB_PRODUCTS: "" },
+      { ZENTAO_STATS_WEBHOOK_URL: "https://other.test/webhook/flow/secret" }, { ZENTAO_STATS_WEBHOOK_URL: "invalid" },
+      { STORAGE_DRIVER: "memory" }, { NOTIFICATION_QUEUE_DRIVER: "inline" }]) {
+      withEnvironment({ ...base, ...override }, () => assert.throws(loadConfig, /statistics|ZENTAO_STATS/));
+    }
+    withEnvironment({ ...base, ZENTAO_STATS_ENABLED: "false", ZENTAO_STATS_WEBHOOK_URL: "" },
+      () => assert.equal(loadConfig().zentaoStatistics?.enabled, false));
+  });
   it("enables project assessment only with a separate token bound to its delivery repository", () => {
     const base = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret",
       PUBLICATION_REVIEW_APP_DELIVERY_TOKEN: "a".repeat(32), PUBLICATION_REVIEW_APP_DELIVERY_REPOSITORY: "team/docs/app",

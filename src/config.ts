@@ -6,6 +6,7 @@ import { loadPipelineEvidenceConfig, type PipelineEvidenceConfig } from "./pipel
 import { loadPublicationReviewConfig, type PublicationReviewConfig } from "./publication-review/config.js";
 import { loadAccessConfig, type AccessConfig } from "./security/config.js";
 import { loadWeeklyReportConfig, type WeeklyReportConfig } from "./weekly-report/config.js";
+import { loadZentaoStatisticsConfig, type ZentaoStatisticsConfig } from "./zentao-statistics/config.js";
 
 export type NotificationQueueDriver = "inline" | "redis";
 
@@ -41,6 +42,7 @@ export interface Config {
   ai?: AiConfig;
   pipelineEvidence?: PipelineEvidenceConfig;
   weeklyReport?: WeeklyReportConfig;
+  zentaoStatistics?: ZentaoStatisticsConfig;
   timeoutMs: number;
   notificationQueue: NotificationQueueConfig;
   storage: StorageConfig;
@@ -124,6 +126,10 @@ export function loadConfig(): Config {
   const publicationReview = loadPublicationReviewConfig();
   const pipelineEvidence = loadPipelineEvidenceConfig();
   const weeklyReport = loadWeeklyReportConfig();
+  const zentaoStatistics = loadZentaoStatisticsConfig(qaReport, webQaReport);
+  if (zentaoStatistics?.enabled && (storage.driver !== "postgres" || notificationQueue.driver !== "redis")) {
+    throw new Error("Enabled ZenTao statistics require STORAGE_DRIVER=postgres and NOTIFICATION_QUEUE_DRIVER=redis");
+  }
   if (pipelineEvidence && (storage.driver !== "postgres" || notificationQueue.driver !== "redis")) {
     throw new Error("Configured pipeline evidence requires STORAGE_DRIVER=postgres and NOTIFICATION_QUEUE_DRIVER=redis");
   }
@@ -166,6 +172,7 @@ export function loadConfig(): Config {
     ai,
     ...(pipelineEvidence ? { pipelineEvidence } : {}),
     ...(weeklyReport ? { weeklyReport } : {}),
+    ...(zentaoStatistics ? { zentaoStatistics } : {}),
     timeoutMs,
     notificationQueue,
     storage,

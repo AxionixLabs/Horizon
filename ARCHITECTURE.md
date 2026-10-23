@@ -53,12 +53,15 @@ flowchart LR
 | [src/testing](src/testing)                       | 测试运行标准化、统计、仓储与质量门禁                           |
 | [src/publication-review](src/publication-review) | 文档待审核批次校验、定向提醒及审核卡片                         |
 | [src/reporting](src/reporting)                   | 禅道查询、QA 日报、日历与定时采集                              |
+| [src/zentao-statistics](src/zentao-statistics)     | 每天 17:00 的 App/Web BUG 统计、持久快照和连接器提交            |
 | [src/task-sync](src/task-sync)                   | MCP 查询、人员解析、任务变化检测与持久待发列表                 |
 | [src/weekly-report](src/weekly-report)           | 用户加密连接、工作周查询、AI 周报生成、表格写回与通知事件       |
 | [src/integrations](src/integrations)             | 跨业务域共享的钉钉表格 MCP 客户端和工作日历基础设施            |
 | [src/dingtalk.ts](src/dingtalk.ts)               | 钉钉签名、Markdown/ActionCard 发送与结果校验                   |
 
-`RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → ai → pipeline-evidence → test-management → publication-review → qa-reports → web-task-sync → weekly-reports`；内存模式省略 `storage` 模块。
+独立辅助脚本放在 [scripts](scripts/README.md)。其中禅道 BUG 统计脚本在提供 `Input`、`Output` API 的宿主中手动运行，读取禅道并可提交到钉钉连接器；运行方式和参数见目录说明，产品预设与日报范围同步维护。
+
+`RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → ai → pipeline-evidence → test-management → publication-review → qa-reports → web-task-sync → weekly-reports → zentao-statistics`；内存模式省略 `storage` 模块。
 
 运行时按注册顺序初始化，按逆序清理，保证采集停止后再关闭通知和数据库。初始化失败会回滚已经注册的模块；重复初始化共享同一启动 Promise。数据库迁移是启动依赖；日报的 Redis 连接、注册重试、日历预热，以及 Web任务查询都在后台运行，不阻塞 HTTP 监听。HTTP 请求生成并返回受校验的 `x-request-id`，错误日志携带该关联标识。
 
@@ -122,7 +125,7 @@ flowchart LR
 
 Web任务、QA 和流水线后台任务使用 `relay_leases` 短期租约协调多实例；租约只保护状态领取和提交，MCP、禅道、AI 及通知等外部 I/O 不再持有固定数据库连接。租约过期后可由下一轮恢复。
 
-存储模块每天清理超过 180 天的终态通知任务及投递记录、超过 365 天的领域事件和周报运行记录，并清理过期租约；QA 日快照仍按既定 90 天策略保留，初始基线长期保留。
+存储模块每天清理超过 180 天的终态通知任务及投递记录、超过 365 天的领域事件、周报运行记录和禅道统计记录，并清理过期租约；QA 日快照仍按既定 90 天策略保留，初始基线长期保留。
 
 Compose 使用 `postgres_data` 保存数据库，`./redis/data` 保存 Redis AOF，`calendar_data` 保存日历缓存。Redis 按秒刷盘。当前内网宿主机的旧内核需要 PostgreSQL 容器设置 `seccomp=unconfined`；该服务不发布宿主机端口。
 
@@ -265,6 +268,36 @@ API 进程分别运行 `${NOTIFICATION_QUEUE_NAME}-qa-reports` 和 `...-qa-repor
 日历通过 `CalendarProvider` 获取当年和次年的 holiday-cn 年度数据，校验政府来源和完整性，再合并跨年安排。有效缓存 24 小时检查更新，故障时可使用已验证缓存或内置 2026 年数据；缺少有效日历的年份暂停发送。次年尚未公布的日历错误不等于当年日报故障。
 
 可配置 `QA_REPORT_CALENDAR_FILE` 使用自定义 `{ years, holidays, workdays }` 日历；文件模式替代自动来源。调度注册失败后台按 1–30 秒退避重试，Redis 故障不会阻塞独立 HTTP 接口。
+
+### 禅道 BUG 定时统计
+
+`src/zentao-statistics` 将原手动统计接入 API 进程。配置 `ZENTAO_STATS_ENABLED=true` 与 `ZENTAO_STATS_WEBHOOK_URL` 后，每天北京时间 **17:00（含周末和节假日）** 向钉钉连接器提交一份 App + Web 统计。URL 必须为 `https://connector.dingtalk.com/webhook/flow/<流程标识>`，视为凭据，不出现在日志、状态响应或版本控制中。默认关闭；启用要求 PostgreSQL、Redis、有效禅道凭据及两个产品范围。
+
+任务复用 `ZENTAO_BASE_URL`、`ZENTAO_TOKEN` 或 `ZENTAO_ACCOUNT/ZENTAO_PASSWORD`，App 范围读取 `ZENTAO_PRODUCTS`，Web 范围读取 `ZENTAO_WEB_PRODUCTS`。当前为 App 6 个产品（19、21、18、23、20、38）和 Web 5 个产品（12、14、15、17、32）。不依赖 QA 日报开关、机器人或 AI；17:30 的 QA 快照与日报沿用自己的调度和基线。
+
+独立 BullMQ 队列为 `${NOTIFICATION_QUEUE_NAME}-zentao-statistics`，时区 `Asia/Shanghai`，cron 为 `0 0 17 * * *`。当天 17:00–19:00 启动可补采一次；窗口外或跨日任务跳过，不用次日实时数据冒充昨日统计。每个任务最多尝试 3 次，从 60 秒开始指数退避，Redis 启动/注册失败在后台恢复，不阻塞 HTTP。
+
+完整读取两个范围的所有产品和 BUG 分页后才生成结果；分页缺失、重复 ID、页数改变、产品重叠、读取失败或采集跨过零点均不提交部分结果。排除已删除及已关闭 BUG，不按项目 ID 过滤老 BUG。`active` 为待修复，`regression` 为已解决且 fixed 的待回归项，`postponed` 为已解决且延期项，`other` 为其他已解决但未关闭项；`unclosed` 是这四项之和。
+
+请求方法 `POST`，`Content-Type: application/json`。载荷兼容手动脚本的 schemaVersion 2：
+
+| 字段 | 内容 |
+|---|---|
+| `schemaVersion` / `event` / `scope` | `2` / `zentao.bug.statistics` / `unclosed` |
+| `date` / `timezone` | 北京日期 `YYYY-MM-DD` / `Asia/Shanghai` |
+| `startedAt` / `finishedAt` | 采集起止时间，格式 `YYYY-MM-DD HH:mm:ss +08:00` |
+| `productCount` / `totals` | 总产品数 / 五个统计字段的合计 |
+| `groups[]` | `group`（App/Web）、`productCount` 及五个统计字段 |
+| `products[]` | `recordKey`、`date`、`group`、`productId`、`productName`、`displayName` 及五个统计字段 |
+| `products[].recordKey` | `zentao-bug-stats:<日期>:<产品ID>`，用于连接器按同日同产品更新记录 |
+
+PostgreSQL 的 `zentao_statistics_runs` 保存统计和提交回执，按禅道地址、产品分组及接收目标的哈希范围隔离，并通过数据库租约避免并发提交。同一天已确认接收的任务不再提交；首次完整统计在请求连接器前冻结，重试和重启复用同一份数据。HTTP 超时或接收成功但本地记账失败可能造成重试，因此连接器应按 `recordKey` 更新，不能假定外部严格只收到一次。连接器 2xx 和有效业务回执只记为 `accepted`，不代表流程后续写表完成，最终结果查看钉钉流程执行记录。
+
+- `GET /api/v1/zentao-statistics/status`：是否启用、调度状态、产品范围、最近一次运行日期/状态/尝试次数、统计合计和接收回执。`latest.status` 为 `pending`、`failed`、`accepted` 或 `skipped`。
+- `GET /api/v1/zentao-statistics/preview`：实时采集并返回 `{ payload, submitsToConnector: false, savesSnapshot: false }`，不调用连接器、不保存记录；来源不可用返回 502。
+- 进程内只读能力：`zentao-statistics.status`、`zentao-statistics.preview`。没有对外手动提交接口。
+
+部署先在服务器 `.env` 补齐这两个配置，使用 `deploy.bat --use-server-env`。部署验收包含统计调度器；可以访问 preview 核对产品和字段，正式提交由 17:00 调度执行。
 
 ### Git、发布与测试管理
 

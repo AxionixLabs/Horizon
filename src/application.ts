@@ -20,6 +20,8 @@ import { createPipelineEvidenceModule } from "./pipeline/module.js";
 import { InMemoryPipelineRepository, PostgresPipelineRepository } from "./pipeline/repository.js";
 import { createWeeklyReportModule } from "./weekly-report/module.js";
 import { InMemoryWeeklyReportRepository, PostgresWeeklyReportRepository } from "./weekly-report/repository.js";
+import { createZentaoStatisticsModule } from "./zentao-statistics/module.js";
+import { InMemoryStatisticsRepository, PostgresStatisticsRepository } from "./zentao-statistics/repository.js";
 
 export type RelayApplication = RelayRuntime;
 
@@ -47,6 +49,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createQaReportModule(config, undefined, database ? new PostgresQaReportRepository(database) : new InMemoryQaReportRepository()),
     createWebTaskSyncModule(config, database ? new PostgresWebTaskSyncRepository(database) : new InMemoryWebTaskSyncRepository()),
     createWeeklyReportModule(config, database ? new PostgresWeeklyReportRepository(database) : new InMemoryWeeklyReportRepository()),
+    createZentaoStatisticsModule(config, database ? new PostgresStatisticsRepository(database) : new InMemoryStatisticsRepository()),
   );
   return createRelayApplication(modules);
 }

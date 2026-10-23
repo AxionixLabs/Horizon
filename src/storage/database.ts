@@ -128,7 +128,13 @@ CREATE INDEX IF NOT EXISTS relay_leases_expiry_idx ON relay_leases (leased_until
 CREATE INDEX IF NOT EXISTS notification_tasks_completed_idx ON notification_tasks (completed_at)
   WHERE completed_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS domain_events_created_at_idx ON domain_events (created_at);
-CREATE INDEX IF NOT EXISTS weekly_report_runs_created_at_idx ON weekly_report_runs (created_at);` }];
+CREATE INDEX IF NOT EXISTS weekly_report_runs_created_at_idx ON weekly_report_runs (created_at);` }, { version: 8, sql: `
+CREATE TABLE IF NOT EXISTS zentao_statistics_runs (
+  scope text NOT NULL,
+  report_date text NOT NULL,
+  state jsonb NOT NULL,
+  PRIMARY KEY (scope, report_date)
+);` }];
 
 async function migrate(client: PoolClient): Promise<void> {
   await client.query("SELECT pg_advisory_lock(hashtext('relayhub-schema-v1'))");
@@ -205,6 +211,7 @@ export class PostgresDatabase implements SqlExecutor {
           AND completed_at < now() - interval '180 days'`);
       await client.query("DELETE FROM domain_events WHERE created_at < now() - interval '365 days'");
       await client.query("DELETE FROM weekly_report_runs WHERE created_at < now() - interval '365 days'");
+      await client.query("DELETE FROM zentao_statistics_runs WHERE report_date < to_char(now() AT TIME ZONE 'Asia/Shanghai' - interval '365 days', 'YYYY-MM-DD')");
       await client.query("DELETE FROM relay_leases WHERE leased_until < now() - interval '1 day'");
       await client.query("COMMIT");
     } catch (error) {

@@ -74,7 +74,8 @@ export class ZentaoClient {
   private token: string;
 
   constructor(private readonly config: Pick<QaReportConfig, "baseUrl" | "token" | "account" | "password">,
-    private readonly request: typeof fetch = fetch) { this.token = config.token; }
+    private readonly request: typeof fetch = fetch,
+    private readonly options: { strictPagination?: boolean } = {}) { this.token = config.token; }
 
   async authenticate(): Promise<void> {
     if (!this.config.account || !this.config.password) return;
@@ -98,6 +99,7 @@ export class ZentaoClient {
   private async pages(path: string, key: string): Promise<Json[]> {
     const items = new Map<number, Json>();
     const pageSize = 1000;
+    let expectedPages: number | undefined;
     for (let page = 1; page <= 100; page++) {
       const url = new URL(`api.php/v2/${path}`, this.config.baseUrl);
       url.search = new URLSearchParams({ browseType: "all", orderBy: "id_asc", recPerPage: String(pageSize), pageID: String(page) }).toString();
@@ -116,12 +118,15 @@ export class ZentaoClient {
       for (const raw of pageItems) {
         const item = object(raw);
         const itemId = id(item.id);
+        if (this.options.strictPagination && items.has(itemId)) throw new Error("Duplicate ZenTao pagination ID");
         if (!items.has(itemId)) added++;
         items.set(itemId, item);
       }
       const pager = data.pager === undefined ? undefined : object(data.pager);
       const total = pager?.pageTotal === undefined ? 0 : Number(pager.pageTotal);
       if (!Number.isInteger(total) || total < 0 || total > 100) throw new Error("Invalid or excessive ZenTao page count");
+      if (this.options.strictPagination && expectedPages !== undefined && total !== expectedPages) throw new Error("ZenTao page count changed during collection");
+      expectedPages = total;
       if (total > 0 && page <= total && pageItems.length === 0 && total > 1) throw new Error("Incomplete ZenTao page");
       if ((total > 0 && page >= total) || (!total && pageItems.length < pageSize)) {
         return [...items.values()].filter((item) => item.deleted !== true && String(item.deleted) !== "1");

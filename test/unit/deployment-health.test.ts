@@ -8,6 +8,7 @@ it("accepts only the requested release with healthy stores, workers and every en
     "/api/v1/notifications/queue": { ready: true, workers: 1, paused: false, recovery: { running: true } },
     "/api/v1/reports/qa/status": { profiles: [{ enabled: true, running: true }, { enabled: false }] },
     "/api/v1/sync/web-tasks/status": { enabled: true, running: true },
+    "/api/v1/zentao-statistics/status": { enabled: true, running: true },
     "/api/v1/pipelines/status": { configured: true, running: true }, "/api/v1/runtime": { releaseId: "release-test" },
   };
   let values = structuredClone(healthy), errorStatus = false;
@@ -21,6 +22,7 @@ it("accepts only the requested release with healthy stores, workers and every en
     ["/api/v1/reports/qa/status", { profiles: [{ enabled: true, running: false }] }],
     ["/api/v1/reports/qa/status", {}], ["/api/v1/sync/web-tasks/status", { enabled: true, running: false }],
     ["/api/v1/pipelines/status", { configured: true, running: false }], ["/api/v1/runtime", { releaseId: "previous" }],
+    ["/api/v1/zentao-statistics/status", { enabled: true, running: false }],
   ] as const) {
     values = { ...healthy, [path]: value };
     await assert.rejects(checkDeployment("http://service.test", "release-test"));

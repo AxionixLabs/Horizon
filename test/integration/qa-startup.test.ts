@@ -38,6 +38,8 @@ it("serves HTTP and shuts down while real Redis connections and calendar request
     storage: { driver: "memory", databaseUrl: "postgres://unused/test" },
     qaReport: { enabled: true, baseUrl: "http://unused.test/", token: "test", products: ["19", "21", "18"],
       calendarCacheDir: ".artifacts/startup-isolation-no-cache" },
+    zentaoStatistics: { enabled: true, webhookUrl: "https://connector.dingtalk.com/webhook/flow/test",
+      connection: { baseUrl: "http://unused.test/", token: "test" }, groups: [{ name: "App", products: ["19"] }] },
   };
   const app = createDefaultRelayApplication(config);
   const server = createRelayServer(config, app);
@@ -62,6 +64,8 @@ it("serves HTTP and shuts down while real Redis connections and calendar request
     assert.equal(response.status, 200);
     assert.equal(status.running, false);
     assert.equal(status.scheduler.state, "starting");
+    const statistics = JSON.parse((await probe("/api/v1/zentao-statistics/status")).body);
+    assert.equal(statistics.scheduler.state, "starting");
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
