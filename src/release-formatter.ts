@@ -1,4 +1,4 @@
-import type { ReleasePayload } from "./events/release.js";
+import type { PublicationChange, ReleasePayload } from "./events/release.js";
 import type { PipelineFailurePayload } from "./events/pipeline.js";
 import { normalizeCommitMarkdown } from "./git-push-formatter.js";
 import type { RenderedMessage } from "./notifications/types.js";
@@ -68,25 +68,28 @@ function formatPublicationRelease(data: ReleasePayload): RenderedMessage {
   const publications = data.publications!;
   const first = publications[0]!;
   const single = publications.length === 1;
-  const name = single ? publicationProjects[first.group].name : "文档平台";
+  const publicationName = (item: PublicationChange) => item.documentSummary
+    ? publicationProjects[item.group].name : `${item.group.toUpperCase()} 服务`;
+  const name = single ? publicationName(first) : "文档平台";
   const lines = [`### NEEWER · ${name}`, "", "**✅ 新版本已上线**", ""];
   const summaryLines = (value: string) => value.split(/\r?\n/).filter(line => line.trim()).slice(0, 4)
     .map(line => `- ${brief(line, 100)}`);
-  const commonCode = publications.length > 1 && publications[0]!.codeSummary
-    && publications.every(item => item.codeSummary === publications[0]!.codeSummary) ? publications[0]!.codeSummary : undefined;
-  if (publications.length > 1) lines.push(`涉及服务：${publications.map(item => publicationProjects[item.group].name).join("、")}`, "");
+  const codePublications = publications.filter(item => item.codeSummary);
+  const commonCode = codePublications.length > 1
+    && codePublications.every(item => item.codeSummary === codePublications[0]!.codeSummary) ? codePublications[0]!.codeSummary : undefined;
   if (commonCode) lines.push("**代码更新**", ...summaryLines(commonCode), "");
   for (const item of publications) {
-    const project = publicationProjects[item.group];
-    if (publications.length > 1) lines.push(`**${project.name}**`);
-    if (item.codeSummary && !commonCode) lines.push("**代码更新**", ...summaryLines(item.codeSummary));
-    if (item.documentSummary) lines.push("**文档更新**", ...summaryLines(item.documentSummary));
-    if (item.changeType === "deployment") lines.push("部署配置或运行环境已更新。");
-    lines.push(`当前已发布 ${item.documents} 份${project.unit}。`, "");
+    const section: string[] = [];
+    if (item.codeSummary && !commonCode) section.push("**代码更新**", ...summaryLines(item.codeSummary));
+    if (item.documentSummary) section.push("**文档更新**", ...summaryLines(item.documentSummary));
+    if (item.changeType === "deployment") section.push("部署配置或运行环境已更新。");
+    if (!section.length) continue;
+    if (!single) lines.push(`**${publicationName(item)}**`);
+    lines.push(...section, "");
   }
   lines.push(...footer(data.actor, data.branch, data.occurredAt));
   return { title: `NEEWER · ${name}｜发布成功`, markdown: lines.join("\n"), actions: [
-    { title: single ? publicationProjects[first.group].action : "打开内容中心",
+    { title: single ? (first.documentSummary ? publicationProjects[first.group].action : "打开服务") : "打开内容中心",
       url: single ? first.url : new URL("/", first.url).href, openIn: "browser" },
     { title: "查看发布记录", url: data.pipelineUrl, openIn: "browser" },
   ] };
