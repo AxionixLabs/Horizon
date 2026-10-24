@@ -34,6 +34,9 @@ describe("NEEWER 流水线失败事件", () => {
     assert.equal(evidence.excerpt, "原始长日志".repeat(100));
   });
   it("labels independent project failures and distinguishes notification failures from deployment failures", () => {
+    const aggregate = normalizePipelineFailure({ ...fixture, builds: [{ id: 1, name: "release_notify", status: "failed" }] })!;
+    assert.match(formatPipelineFailure(aggregate.payload).markdown, /上线通知未完成/);
+    assert.match(formatPipelineFailure(aggregate.payload).markdown, /发布汇总通知/);
     for (const [prefix, name] of [["web", "Web 操作手册"], ["app", "App 测试报告"], ["ai", "AI 测试报告"]]) {
       const event = normalizePipelineFailure({ ...fixture, builds: [{ id: 1, name: prefix + "_notify", status: "failed" }] })!;
       const card = formatPipelineFailure(event.payload);

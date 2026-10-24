@@ -28,6 +28,7 @@ function footer(actor: string, branch: string, occurredAt: string): string[] {
 
 /** NEEWER 发布卡片使用统一品牌标识、状态图标和纯文字操作按钮。 */
 export function formatRelease(data: ReleasePayload): RenderedMessage {
+  if (data.publications?.length) return formatPublicationRelease(data);
   if (data.group) {
     const project = publicationProjects[data.group];
     const summary = data.summary.replace(new RegExp(`^${data.group.toUpperCase()} · `), "");
@@ -63,6 +64,31 @@ export function formatRelease(data: ReleasePayload): RenderedMessage {
   };
 }
 
+function formatPublicationRelease(data: ReleasePayload): RenderedMessage {
+  const publications = data.publications!;
+  const name = publications.length === 1 ? publicationProjects[publications[0]!.group].name : "文档平台";
+  const lines = [`### NEEWER · ${name}`, "", "**✅ 新版本已上线**", ""];
+  const summaryLines = (value: string) => value.split(/\r?\n/).filter(line => line.trim()).slice(0, 4)
+    .map(line => `- ${brief(line, 100)}`);
+  const commonCode = publications.length > 1 && publications[0]!.codeSummary
+    && publications.every(item => item.codeSummary === publications[0]!.codeSummary) ? publications[0]!.codeSummary : undefined;
+  if (publications.length > 1) lines.push(`涉及服务：${publications.map(item => publicationProjects[item.group].name).join("、")}`, "");
+  if (commonCode) lines.push("**代码更新**", ...summaryLines(commonCode), "");
+  for (const item of publications) {
+    const project = publicationProjects[item.group];
+    if (publications.length > 1) lines.push(`**${project.name}**`);
+    if (item.codeSummary && !commonCode) lines.push("**代码更新**", ...summaryLines(item.codeSummary));
+    if (item.documentSummary) lines.push("**文档更新**", ...summaryLines(item.documentSummary));
+    if (item.changeType === "deployment") lines.push("部署配置或运行环境已更新。");
+    lines.push(`当前已发布 ${item.documents} 份${project.unit}。`, "");
+  }
+  lines.push(...footer(data.actor, data.branch, data.occurredAt));
+  return { title: `NEEWER · ${name}｜发布成功`, markdown: lines.join("\n"), actions: [
+    ...publications.map(item => ({ title: publicationProjects[item.group].action, url: item.url, openIn: "browser" as const })),
+    { title: "查看发布记录", url: data.pipelineUrl, openIn: "browser" },
+  ] };
+}
+
 /** NEEWER 失败环节使用中文名称，具体日志通过流水线按钮查看。 */
 function failureDetail(failure: string): string {
   const separator = failure.indexOf(" · ");
@@ -70,6 +96,7 @@ function failureDetail(failure: string): string {
   const reason = separator < 0 ? "执行失败" : failure.slice(separator + 3);
   const stages: Record<string, string> = {
     manuals_check: "内容校验", manuals_release: "构建与发布", manuals_notify: "发布通知",
+    release_notify: "发布汇总通知",
   };
   const job = publicationJob(task);
   const label = job ? `${publicationProjects[job.group].name} · ${stages["manuals_" + job.stage]}` : stages[task] ?? task;
@@ -84,7 +111,10 @@ export function formatPipelineFailure(data: PipelineFailurePayload): RenderedMes
     return job ? [job.group] : [];
   }))] : [];
   const name = groups.length ? groups.map(group => publicationProjects[group].name).join(" / ") : isManuals ? manualsName : data.projectName;
-  const notifyOnly = groups.length > 0 && data.failures.every(failure => publicationJob(failure.split(" · ")[0]!)?.stage === "notify");
+  const notifyOnly = isManuals && data.failures.length > 0 && data.failures.every(failure => {
+    const job = failure.split(" · ")[0]!;
+    return job === "release_notify" || publicationJob(job)?.stage === "notify";
+  });
   const status = notifyOnly ? "上线通知未完成，请核对线上版本" : isManuals ? "自动发布未完成" : "流水线未通过";
   if (groups.length) {
     const lines = [`### NEEWER · ${name}`, "", `**🔴 ${status}**`, "", "---", ""];
