@@ -30,8 +30,12 @@ it("sends every one-, two- and three-group combination as a single AstraQA card"
     assert.equal(tasks.length, 1);
     assert.equal(tasks[0]!.channel, "dingtalk");
     const card = tasks[0]!.message;
-    assert.equal(card.actions!.length, selected.length + 1);
-    for (const group of groups) assert.equal(card.actions!.some(action => action.url === `http://docs.example/${group}/`), selected.includes(group));
+    assert.equal(card.actions!.length, 2);
+    assert.equal(card.actions![0]!.url, selected.length === 1 ? `http://docs.example/${selected[0]}/` : "http://docs.example/");
+    if (selected.length > 1) assert.equal(card.actions![0]!.title, "打开内容中心");
+    assert.equal(card.actions![1]!.title, "查看发布记录");
+    assert.equal(card.actions![1]!.url, event.payload.pipelineUrl);
+    assert(card.actions!.every(action => action.openIn === "browser"));
     assert.match(card.markdown, /文档更新/);
     assert.doesNotMatch(card.markdown, /代码更新/);
   }

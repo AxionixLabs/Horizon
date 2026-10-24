@@ -66,7 +66,9 @@ export function formatRelease(data: ReleasePayload): RenderedMessage {
 
 function formatPublicationRelease(data: ReleasePayload): RenderedMessage {
   const publications = data.publications!;
-  const name = publications.length === 1 ? publicationProjects[publications[0]!.group].name : "文档平台";
+  const first = publications[0]!;
+  const single = publications.length === 1;
+  const name = single ? publicationProjects[first.group].name : "文档平台";
   const lines = [`### NEEWER · ${name}`, "", "**✅ 新版本已上线**", ""];
   const summaryLines = (value: string) => value.split(/\r?\n/).filter(line => line.trim()).slice(0, 4)
     .map(line => `- ${brief(line, 100)}`);
@@ -84,7 +86,8 @@ function formatPublicationRelease(data: ReleasePayload): RenderedMessage {
   }
   lines.push(...footer(data.actor, data.branch, data.occurredAt));
   return { title: `NEEWER · ${name}｜发布成功`, markdown: lines.join("\n"), actions: [
-    ...publications.map(item => ({ title: publicationProjects[item.group].action, url: item.url, openIn: "browser" as const })),
+    { title: single ? publicationProjects[first.group].action : "打开内容中心",
+      url: single ? first.url : new URL("/", first.url).href, openIn: "browser" },
     { title: "查看发布记录", url: data.pipelineUrl, openIn: "browser" },
   ] };
 }
