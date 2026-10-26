@@ -98,7 +98,7 @@ it("preserves original notifications when AI refuses, times out or returns inval
       return { ...summaryResult("title"), text: "private invalid JSON" };
     });
     const service = new ZentaoWebhookService(settings, repository, async event => {
-      assert.deepEqual(event.payload.aiReview?.summary, { status: "unavailable", reason: mode, promptVersion: "zentao-bug-review-v1" });
+      assert.deepEqual(event.payload.aiReview?.summary, { status: "unavailable", reason: mode, promptVersion: "zentao-bug-review-v2" });
       const card = zentaoWebhookNotificationRules(true)[0]!.render(event);
       assert.match(card.markdown, /连接设备[\s\S]*创建人：测试员/);
       assert.doesNotMatch(card.markdown, /AI 检查建议|private/);
