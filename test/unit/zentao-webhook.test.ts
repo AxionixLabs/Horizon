@@ -166,6 +166,9 @@ it("exports frozen BUG facts as plain JSON with stable row identity, exact names
   await service.drain(new AbortController().signal);
   const event = (await repository.read(eventId))!.frozen!;
   const data = bugConnectorPayload(event);
+  const connectorRule = zentaoWebhookNotificationRules(true, true)[1]!;
+  assert.equal(connectorRule.matches?.(event), true);
+  assert.equal(connectorRule.matches?.({ ...event, payload: { ...event.payload, bug: { ...event.payload.bug, priority: 3 } } }), false);
   assert.equal(data.eventId, eventId);
   assert.equal(data.eventType, "bug.created");
   assert.equal(data.creatorName, "测试员");

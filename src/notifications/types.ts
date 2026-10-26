@@ -63,6 +63,7 @@ export interface NotificationRule {
   readonly sources?: EventSource[];
   readonly repositories?: string[];
   readonly branches?: string[];
+  readonly matches?: (event: DomainEvent) => boolean;
   readonly channels: string[];
   readonly dedupWindowMs?: number;
   render(event: DomainEvent): RenderedMessage;

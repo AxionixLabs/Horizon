@@ -7,6 +7,7 @@ function matches(rule: NotificationRule, event: DomainEvent): boolean {
   if (rule.sources && !rule.sources.includes(event.source)) return false;
   if (rule.repositories && (!event.repository || !rule.repositories.includes(event.repository))) return false;
   if (rule.branches && (!event.branch || !rule.branches.includes(event.branch))) return false;
+  if (rule.matches && !rule.matches(event)) return false;
   return true;
 }
 
