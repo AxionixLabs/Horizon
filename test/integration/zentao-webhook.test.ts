@@ -11,6 +11,33 @@ import { createZentaoWebhookModule } from "../../src/zentao-webhook/module.js";
 import { InMemoryZentaoWebhookRepository } from "../../src/zentao-webhook/repository.js";
 import { webhookConfig, openedHook, zentaoWebhookRequest } from "../helpers/zentao-webhook-fixture.js";
 import { assertActionNavigation } from "../helpers/dingtalk-navigation.js";
+import { createAiModule } from "../../src/ai/module.js";
+import { summaryConfig, summaryResult } from "../helpers/ai-summary-fixture.js";
+
+it("generates BUG reviews through the shared AI capability in the background, without model calls from status or intake", async t => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  t.mock.method(globalThis, "fetch", zentaoWebhookRequest());
+  let generations = 0;
+  const config = { ...webhookConfig, ai: { ...summaryConfig, summaries: { ...summaryConfig.summaries, zentaoBugReview: true } } };
+  const repository = new InMemoryZentaoWebhookRepository();
+  const app = createRelayApplication([createAiModule(config, [{ apiStyle: "responses", async generate() {
+    generations++; return summaryResult("environment", "建议补充设备系统版本");
+  } }]), createZentaoWebhookModule(config, repository)]);
+  try {
+    const status = await app.http.resolve("GET", "/api/v1/zentao-webhook/status")!.handle({ method: "GET",
+      url: new URL("http://localhost/api/v1/zentao-webhook/status"), headers: {}, body: undefined });
+    assert.equal((status.body as { aiReviewEnabled: boolean }).aiReviewEnabled, true);
+    const accepted = await app.http.resolve("POST", "/webhook")!.handle({ method: "POST", url: new URL("http://localhost/webhook"),
+      headers: {}, remoteAddress: "127.0.0.1", body: openedHook });
+    assert.equal(accepted.status, 202);
+    assert.equal(generations, 0);
+    await app.initialize();
+    const eventId = (accepted.body as { eventId: string }).eventId;
+    for (let i = 0; i < 100 && !(await repository.read(eventId))?.publishedAt; i++) await new Promise(resolve => setImmediate(resolve));
+    assert.equal(generations, 1);
+    assert.equal((await repository.read(eventId))?.frozen?.payload.aiReview?.summary.status, "generated");
+  } finally { await app.dispose(); }
+});
 
 it("accepts native ZenTao HTTP callbacks, delivers only to the test robot and cleans up the producer", async t => {
   t.mock.timers.enable({ apis: ["setInterval"] });

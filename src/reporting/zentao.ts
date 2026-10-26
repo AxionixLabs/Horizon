@@ -2,6 +2,7 @@ import type { QaReportConfig } from "./config.js";
 
 type Json = Record<string, unknown>;
 export interface ZentaoProduct { id: number; name: string }
+export interface ZentaoBugEnvironment { os: string; browser: string; hardware: string; openedBuild: string }
 export interface ZentaoBug {
   id: number;
   product: number;
@@ -48,12 +49,12 @@ export function zentaoTime(value: unknown): number | undefined {
   return timestamp;
 }
 
-function bug(value: unknown, productId: number): ZentaoBug {
+function bug(value: unknown, productId: number, allowEmptyTitle = false): ZentaoBug {
   const item = object(value);
   const product = id(item.product);
   const title = text(item.title);
   const openedAt = zentaoTime(item.openedDate);
-  if (product !== productId || !title || openedAt === undefined
+  if (product !== productId || typeof item.title !== "string" || (!allowEmptyTitle && !title) || openedAt === undefined
     || !["active", "resolved", "closed"].includes(String(item.status))) {
     throw new Error("Incomplete or out-of-scope ZenTao bug");
   }
@@ -152,7 +153,7 @@ export class ZentaoClient {
     return (await this.pages(`products/${productId}/bugs`, "bugs")).map((item) => bug(item, productId));
   }
 
-  async bugDetail(bugId: number): Promise<{ bug: ZentaoBug; openedBy: string; openedByAccount: string; steps: string }> {
+  async bugDetail(bugId: number): Promise<{ bug: ZentaoBug; openedBy: string; openedByAccount: string; steps: string; environment: ZentaoBugEnvironment }> {
     let response: Response;
     try {
       response = await this.request(new URL(`api.php/v2/bugs/${id(bugId)}`, this.config.baseUrl), {
@@ -167,9 +168,9 @@ export class ZentaoClient {
     const item = object(data.bug);
     if (id(item.id) !== bugId || item.deleted === true || String(item.deleted) === "1") throw new Error("ZenTao BUG unavailable");
     const creator = item.openedBy && typeof item.openedBy === "object" ? object(item.openedBy) : undefined;
-    return { bug: bug(item, id(item.product)), openedBy: creator ? text(creator.realname) || text(creator.account) : text(item.openedBy),
+    return { bug: bug(item, id(item.product), true), openedBy: creator ? text(creator.realname) || text(creator.account) : text(item.openedBy),
       openedByAccount: creator ? text(creator.account) : text(item.openedBy),
-      steps: text(item.steps) };
+      steps: text(item.steps), environment: { os: text(item.os), browser: text(item.browser), hardware: text(item.hardware), openedBuild: text(item.openedBuild) } };
   }
 
   async userNames(accounts: string[]): Promise<Map<string, string>> {

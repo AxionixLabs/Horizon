@@ -1,8 +1,8 @@
-/** Render ZenTao's rich-text steps as bounded, inert Markdown text. */
-export function formatBugSteps(html = ""): string {
+/** Extract text without requesting rich-text images or links. */
+export function bugStepsText(html = ""): string {
   const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " ",
     ensp: " ", emsp: " ", ndash: "–", mdash: "—", bull: "•", hellip: "…" };
-  const text = html
+  return html
     .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
     .replace(/<(script|style|iframe|object)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, "")
     .replace(/<img\b[^>]*>/gi, "\n（图片请查看 BUG 详情）\n")
@@ -17,6 +17,11 @@ export function formatBugSteps(html = ""): string {
     })
     .replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
     .split("\n").map(line => line.replace(/[\t \u00a0]+/g, " ").trim()).filter(Boolean).join("\n");
+}
+
+/** Render ZenTao's rich-text steps as bounded, inert Markdown text. */
+export function formatBugSteps(html = ""): string {
+  const text = bugStepsText(html);
   if (!text) return "暂无操作步骤，请查看 BUG 详情。";
   const lines = text.split("\n"), characters = Array.from(lines.slice(0, 40).join("\n"));
   const truncated = lines.length > 40 || characters.length > 1500;

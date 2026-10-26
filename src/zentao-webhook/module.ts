@@ -1,4 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
+import { AiSummaryGenerator } from "../ai/summary.js";
+import type { AiTextResult } from "../ai/types.js";
 import type { Config } from "../config.js";
 import { exactPath, type ApiRequest } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
@@ -30,8 +32,10 @@ export function createZentaoWebhookModule(config: Config, repository: ZentaoWebh
   };
   return { name: "zentao-webhook",
     initialize() { if (settings) { tick(); timer = setInterval(tick, 1000); timer.unref(); } },
-    register({ events, http }) {
-      if (settings) service = new ZentaoWebhookService(settings, repository, event => events.publish(event));
+    register({ events, capabilities, http }) {
+      const summaries = new AiSummaryGenerator(config.ai, async (input, signal) =>
+        await capabilities.invoke("ai.text.generate", input, { signal }) as AiTextResult);
+      if (settings) service = new ZentaoWebhookService(settings, repository, event => events.publish(event), undefined, summaries);
       const cleanup = [
         http.register({ id: "zentao-webhook.accept", method: "POST", match: exactPath("/webhook"),
           async handle(request) {
@@ -49,6 +53,7 @@ export function createZentaoWebhookModule(config: Config, repository: ZentaoWebh
         http.register({ id: "zentao-webhook.status", method: "GET", match: exactPath("/api/v1/zentao-webhook/status"),
           async handle() {
             try { return { status: 200, body: { enabled: Boolean(settings), running: Boolean(timer), channel: "dingtalk-zentao-test",
+              aiReviewEnabled: Boolean(settings) && summaries.enabled("zentaoBugReview"),
               groups: settings?.groups ?? [], authentication: settings?.token ? "token" : "socket-ip", pending: await repository.pendingCount(), lastError } }; }
             catch { return { status: 503, body: { error: "ZenTao webhook status unavailable" } }; }
           } }),

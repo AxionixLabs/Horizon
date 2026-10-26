@@ -1,14 +1,17 @@
 import { createHash } from "node:crypto";
+import type { AiSummaryGenerator } from "../ai/summary.js";
 import type { DomainEvent } from "../events/types.js";
 import { ZentaoClient } from "../reporting/zentao.js";
 import type { ZentaoWebhookConfig } from "./config.js";
 import type { BugCreatedPayload, BugOpenedHook } from "./payload.js";
 import type { ZentaoWebhookRepository } from "./repository.js";
+import { reviewBug } from "./insights.js";
 
 export class ZentaoWebhookService {
   constructor(private readonly settings: ZentaoWebhookConfig, private readonly repository: ZentaoWebhookRepository,
     private readonly publish: (event: DomainEvent<BugCreatedPayload>) => Promise<void>,
-    private readonly createClient = () => new ZentaoClient(settings.connection)) {}
+    private readonly createClient = () => new ZentaoClient(settings.connection),
+    private readonly summaries?: AiSummaryGenerator) {}
 
   async accept(hook: BugOpenedHook) {
     const eventId = createHash("sha256").update(`zentao:${this.settings.connection.baseUrl}:bug:${hook.bugId}:opened`).digest("hex");
@@ -42,10 +45,11 @@ export class ZentaoWebhookService {
               || (detail.bug.owner !== detail.bug.ownerAccount ? detail.bug.owner : "")
               || (detail.bug.ownerAccount ? "姓名未获取" : "未指派");
             if (signal.aborted) return;
+            const aiReview = await reviewBug(detail, this.summaries, signal);
             state.frozen = { id: key, dedupKey: `zentao-bug-opened:${key}`, source: "zentao", type: "zentao_bug_created",
               occurredAt: state.hook.occurredAt ?? new Date(detail.bug.openedAt).toISOString(), actor: detail.openedBy,
               payload: { bug: detail.bug, productName: groups[0]!.product.name, group: groups[0]!.group, openedBy: detail.openedBy,
-                creatorName, assigneeName, steps: detail.steps,
+                creatorName, assigneeName, steps: detail.steps, aiReview,
                 url: new URL(`bug-view-${detail.bug.id}.html`, this.settings.connection.baseUrl).href } };
             await session.save(state);
           }

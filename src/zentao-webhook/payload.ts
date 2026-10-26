@@ -1,4 +1,5 @@
 import { zentaoTime, type ZentaoBug } from "../reporting/zentao.js";
+import type { BugAiReview } from "./insights.js";
 
 export class InvalidZentaoWebhook extends Error {}
 export interface BugOpenedHook { bugId: number; actor?: string; occurredAt?: string }
@@ -10,6 +11,7 @@ export interface BugCreatedPayload {
   creatorName?: string;
   assigneeName?: string;
   steps?: string;
+  aiReview?: BugAiReview;
   url: string;
 }
 

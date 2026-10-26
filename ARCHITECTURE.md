@@ -314,7 +314,11 @@ PostgreSQL 的 `zentao_statistics_runs` 保存统计和提交回执，按禅道�
 
 后台按实际 BUG 详情校验产品范围，不信任回调中的产品、标题和链接，不按项目 ID 排除。通知展示禅道原始产品名、BUG 编号与标题、“优先级 · 严重程度”、操作步骤和独立“查看 BUG”按钮，不显示创建时间。优先级与严重程度下面使用可见的横线字符分隔步骤区，不依赖客户端对 Markdown 水平线的支持；步骤末尾再用横线分隔人员区，分别显示“创建人”和“指派给”。详情接口的 `steps` 富文本随事件冻结，保留步骤、实际结果、期望结果和列表分段；图片提示通过详情按钮查看，不请求图片或附件。创建人取 `openedBy`，指派给取 `assignedTo`，分别按账号精确匹配禅道用户的 `realname` 并随事件冻结，不用操作人或产品负责人代替。当前指派给谁就展示谁，不猜测开发身份。人员查询失败时保留待处理事件重试；查无姓名时显示“姓名未获取”，不回退成英文登录账号，未指派则明确显示“未指派”。正文去除 HTML 标签及脚本样式，将文本转义为 Markdown，最多保留 1500 个 Unicode 字符和 40 行，超长时明确提示查看完整详情；空内容或旧冻结事件缺少步骤时展示查看详情提示。首次有效详情冻结后发布 `zentao_bug_created`，复用现有通知任务、队列和 Worker；入队重试复用冻结数据，API 暂时失败按 5 秒至 5 分钟退避继续处理。外部发送成功但回执保存失败仍可能重试，不能承诺钉钉严格幂等。
 
-- `GET /api/v1/zentao-webhook/status`：启用状态、后台运行状态、产品范围、目标测试渠道和待处理数，不返回凭据。
+启用 AI 总开关及独立的 `AI_ZENTAO_BUG_REVIEW_ENABLED=true` 后，卡片在人员区下方增加分隔线和「AI 检查建议」，最多三条、每条最多 60 个可见 Unicode 字符（含省略号），完整结果保留。检查范围包括标题明确性、复现步骤与前置条件、实际/期望结果、环境与影响版本、必要定位证据、描述矛盾与问题拆分、影响范围和修复指派；按实际内容选择重要问题，不要求所有 BUG 填写统一模板。创建人与指派人按原账号判断是否相同，同人仅建议确认，不认定指派错误或推断人员职责；优先级和严重程度不因数字不同判错。详情接口允许明确的空字符串标题供质量检查，但缺失或非字符串标题仍作为接口数据异常，日报列表校验保持严格。
+
+模型通过统一 `ai.text.generate` 能力读取限长的标题、纯文本描述、禅道的操作系统/浏览器/硬件/影响版本及账号比较结果，不传入原始人员账号、姓名字段、图片或附件地址。输入中的 URL、带标签的凭据和提及人员经过处理；描述最多 6000 个 Unicode 字符，截断与图片未读取状态显式传给模型，不能据此断言未显示内容缺失。不查询历史 BUG、需求或代码，不判断重复缺陷、业务正确性或技术根因。AI 检查不修改禅道记录、等级、渠道和提醒规则。异步生成沿用 `AI_SUMMARY_TIMEOUT_MS`，超时、拒绝、限流或无效回答时保留原卡片；输入事实及结果/失败原因随冻结事件保存，发布和通知重试不重新生成，已有冻结事件不补做 AI。状态查询、同步接收均不调用模型。
+
+- `GET /api/v1/zentao-webhook/status`：启用状态、后台运行状态、`aiReviewEnabled`、产品范围、目标测试渠道和待处理数，不返回凭据。
 - `GET /api/v1/zentao-webhook/events/<eventId>`：接收、冻结数据、重试原因和 `publishedAt`；该时间仅代表事件已交给通知流程。
 - `GET /api/v1/events?type=zentao_bug_created` 查询审计；最终投递结果通过 `notifications.tasks.for-event` 能力或 `GET /api/v1/notifications/tasks/<taskId>` 查询。
 
@@ -396,7 +400,7 @@ Webhook 根据来源选择认证：GitLab 使用 `WEBHOOK_GITLAB_TOKEN` 匹配 `
 | HTTP / 投递超时    | `APP_HOST`、`APP_PORT`、`DELIVERY_TIMEOUT_MS`                                                                      |
 | AI 连接与协议      | `AI_ENABLED`、`AI_PROVIDER=openai-compatible`、`AI_API_STYLE`、`AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL`             |
 | AI 生成限制        | `AI_REASONING_EFFORT`、`AI_TIMEOUT_MS`、`AI_MAX_OUTPUT_TOKENS`、`AI_MAX_INPUT_CHARS`、`AI_MAX_CONCURRENT_REQUESTS` |
-| AI 通知摘要        | `AI_QA_DIGEST_ENABLED`、`AI_WEB_TASKS_ENABLED`、`AI_PIPELINE_FAILURE_ENABLED`、`AI_SUMMARY_TIMEOUT_MS`，默认关闭   |
+| AI 通知摘要        | `AI_QA_DIGEST_ENABLED`、`AI_WEB_TASKS_ENABLED`、`AI_PIPELINE_FAILURE_ENABLED`、`AI_ZENTAO_BUG_REVIEW_ENABLED`、`AI_SUMMARY_TIMEOUT_MS`，默认关闭 |
 | 流水线证据         | `PIPELINE_EVIDENCE_TOKEN`、`PIPELINE_EVIDENCE_PROJECTS`、`PIPELINE_EVIDENCE_WAIT_MS`                               |
 | AstraQA 主机器人   | `ASTRA_QA_ACCESS_TOKEN`、`ASTRA_QA_SECRET`                                                                         |
 | AstraQA App 机器人 | `ASTRA_QA_APP_ACCESS_TOKEN`、`ASTRA_QA_APP_SECRET`，成对配置                                                       |
