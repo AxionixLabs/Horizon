@@ -31,7 +31,7 @@ export function zentaoWebhookNotificationRules(enabled: boolean, connectorEnable
       dedupWindowMs: 24 * 60 * 60 * 1000,
       matches(event) {
         const payload = event.payload as BugCreatedPayload;
-        if (event.type === "zentao_bug_updated" && payload.priorityChanged !== true) return false;
+        if (event.type === "zentao_bug_updated" && payload.priorityChanged === false) return false;
         return Number.isInteger(payload.bug.priority) && payload.bug.priority >= 1 && payload.bug.priority <= 2;
       },
       render(event) { return { title: "禅道新增 BUG", markdown: "", data: bugConnectorPayload(event as DomainEvent<BugCreatedPayload>) }; },
