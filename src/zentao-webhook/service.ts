@@ -6,6 +6,7 @@ import type { ZentaoWebhookConfig } from "./config.js";
 import type { BugCreatedPayload, BugOpenedHook } from "./payload.js";
 import type { ZentaoWebhookRepository } from "./repository.js";
 import { reviewBug } from "./insights.js";
+import { DingTalkContactMcp, contactLookupStatus } from "../integrations/dingtalk-contact-mcp.js";
 
 export class ZentaoWebhookService {
   constructor(private readonly settings: ZentaoWebhookConfig, private readonly repository: ZentaoWebhookRepository,
@@ -44,12 +45,26 @@ export class ZentaoWebhookService {
             const assigneeName = people.get(detail.bug.ownerAccount ?? "")
               || (detail.bug.owner !== detail.bug.ownerAccount ? detail.bug.owner : "")
               || (detail.bug.ownerAccount ? "姓名未获取" : "未指派");
+            let assigneeUserId: string | undefined;
+            let assigneeUserIdStatus: BugCreatedPayload["assigneeUserIdStatus"] = "not_configured";
+            if (this.settings.contactMcpUrl && assigneeName !== "姓名未获取" && assigneeName !== "未指派") {
+              const contacts = new DingTalkContactMcp(this.settings.contactMcpUrl, signal);
+              try {
+                await contacts.initialize();
+                const ids = await contacts.searchUserIdsByName(assigneeName);
+                assigneeUserIdStatus = contactLookupStatus(ids);
+                assigneeUserId = ids.length === 1 ? ids[0] : undefined;
+              } catch { assigneeUserIdStatus = "unavailable"; }
+              finally { await contacts.close(); }
+            } else if (!this.settings.contactMcpUrl) assigneeUserIdStatus = "not_configured";
+            else assigneeUserIdStatus = "not_found";
             if (signal.aborted) return;
             const aiReview = await reviewBug(detail, this.summaries, signal);
             state.frozen = { id: key, dedupKey: `zentao-bug-opened:${key}`, source: "zentao", type: "zentao_bug_created",
               occurredAt: state.hook.occurredAt ?? new Date(detail.bug.openedAt).toISOString(), actor: detail.openedBy,
               payload: { bug: detail.bug, productName: groups[0]!.product.name, group: groups[0]!.group, openedBy: detail.openedBy,
-                creatorName, assigneeName, projectId: detail.projectId, projectName: detail.projectName, steps: detail.steps, aiReview,
+                creatorName, assigneeName, ...(assigneeUserId ? { assigneeUserId } : {}), assigneeUserIdStatus,
+                projectId: detail.projectId, projectName: detail.projectName, steps: detail.steps, aiReview,
                 url: new URL(`bug-view-${detail.bug.id}.html`, this.settings.connection.baseUrl).href } };
             await session.save(state);
           }

@@ -5,7 +5,7 @@ import { bugStepsText } from "./steps.js";
 
 /** One creation event per request; stable BUG identity supports an upsert in the receiving flow. */
 export function bugConnectorPayload(event: DomainEvent<BugCreatedPayload>): Record<string, unknown> {
-  const { bug, productName, projectId, projectName, group, creatorName, assigneeName, steps, aiReview, url } = event.payload;
+  const { bug, productName, projectId, projectName, group, creatorName, assigneeName, assigneeUserId, assigneeUserIdStatus, steps, aiReview, url } = event.payload;
   const instance = createHash("sha256").update(new URL(".", url).href).digest("hex");
   const summary = aiReview?.summary;
   return { schemaVersion: 1, source: "zentao", eventType: "bug.created", eventId: event.id, occurredAt: event.occurredAt,
@@ -15,6 +15,7 @@ export function bugConnectorPayload(event: DomainEvent<BugCreatedPayload>): Reco
       : bug.resolution === "fixed" ? "待回归" : bug.resolution === "postponed" ? "延期" : "其他已解决",
     resolution: bug.resolution, priority: bug.priority ? `P${bug.priority}` : "", severity: bug.severity || null,
     creatorName: creatorName || "姓名未获取", assigneeName: assigneeName || (bug.ownerAccount || bug.owner ? "姓名未获取" : "未指派"),
+    assigneeUserId: assigneeUserId ?? "", assigneeUserIdStatus: assigneeUserIdStatus ?? "not_requested",
     stepsText: bugStepsText(steps), aiStatus: summary?.status ?? "not_requested",
     aiSuggestionsText: summary?.status === "generated" ? summary.items.map(item => item.text).join("\n") : "",
     aiFailureReason: summary?.status === "unavailable" ? summary.reason : "", bugUrl: url };

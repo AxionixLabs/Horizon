@@ -180,6 +180,8 @@ it("exports frozen BUG facts as plain JSON with stable row identity, exact names
   assert.match(String(data.stepsText), /连接设备\n• 切换页面/);
   assert.doesNotMatch(String(data.stepsText), /<p>|<li>/);
   assert.equal(data.aiStatus, "not_requested");
+  assert.equal(data.assigneeUserId, "");
+  assert.equal(data.assigneeUserIdStatus, "not_configured");
   const review = { facts: { title: "连接中断", description: "步骤", environment: { os: "", browser: "", hardware: "", openedBuild: "" },
     priority: 1, severity: 2, assignment: { creatorPresent: true, assigneePresent: true, sameAccount: false }, imagesNotRead: false, truncated: false },
     summary: { status: "generated" as const, items: [{ ref: "environment", text: "建议补充设备型号" }],
@@ -189,6 +191,10 @@ it("exports frozen BUG facts as plain JSON with stable row identity, exact names
   assert.equal(generated.recordKey, data.recordKey);
   assert.equal(generated.aiSuggestionsText, "建议补充设备型号");
   assert.equal(generated.aiStatus, "generated");
+  const withDirectoryIdentity = bugConnectorPayload({ ...event, payload: { ...event.payload,
+    assigneeUserId: "ding-user-1", assigneeUserIdStatus: "matched" } });
+  assert.equal(withDirectoryIdentity.assigneeUserId, "ding-user-1");
+  assert.equal(withDirectoryIdentity.assigneeUserIdStatus, "matched");
   assert.equal(bugConnectorPayload({ ...reviewed, payload: { ...reviewed.payload,
     aiReview: { ...review, summary: { status: "unavailable", reason: "timeout", promptVersion: "test" } } } }).aiStatus, "unavailable");
   const other = bugConnectorPayload({ ...event, payload: { ...event.payload, url: "http://another.test/zentao/bug-view-42.html" } });

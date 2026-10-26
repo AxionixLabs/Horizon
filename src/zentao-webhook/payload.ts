@@ -12,6 +12,8 @@ export interface BugCreatedPayload {
   openedBy: string;
   creatorName?: string;
   assigneeName?: string;
+  assigneeUserId?: string;
+  assigneeUserIdStatus?: "matched" | "not_found" | "ambiguous" | "unavailable" | "not_configured";
   steps?: string;
   aiReview?: BugAiReview;
   url: string;
