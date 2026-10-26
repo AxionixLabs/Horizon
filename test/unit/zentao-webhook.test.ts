@@ -54,7 +54,8 @@ it("freezes product and BUG steps without user queries, retries without refetchi
   assert.equal(card.actions?.[0]?.openIn, "browser");
   assert.match(card.markdown, /NEEWER Home/);
   assert.match(card.markdown, /连接设备[\s\S]*切换页面[\s\S]*保持连接/);
-  assert.doesNotMatch(card.markdown, /优先级|严重程度|负责人|创建人|创建时间|测试通道/);
+  assert.match(card.markdown, /优先级：P1 · 严重程度：2\n\n─+\n\n/);
+  assert.doesNotMatch(card.markdown, /负责人|创建人|创建时间|测试通道/);
   assert.deepEqual(zentaoWebhookNotificationRules(false), []);
 });
 

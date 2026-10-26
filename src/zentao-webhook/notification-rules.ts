@@ -15,7 +15,8 @@ export function zentaoWebhookNotificationRules(enabled: boolean): NotificationRu
       const { bug, productName, steps, url } = event.payload as BugCreatedPayload;
       const title = `[测试] 禅道新增 BUG #${bug.id}`;
       return { title, atAll: false, markdown: `### [测试] ${plain(productName)} · BUG #${bug.id}\n\n`
-        + `${plain(bug.title)}\n\n---\n\n${formatBugSteps(steps)}`,
+        + `${plain(bug.title)}\n\n优先级：${bug.priority ? `P${bug.priority}` : "未设置"} · 严重程度：${bug.severity || "未设置"}`
+        + `\n\n────────────────\n\n${formatBugSteps(steps)}`,
         actions: [{ title: "查看 BUG", url, openIn: "browser" }] };
     } }];
 }

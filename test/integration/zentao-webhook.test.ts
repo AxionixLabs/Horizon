@@ -61,7 +61,8 @@ it("accepts native ZenTao HTTP callbacks, delivers only to the test robot and cl
     assert.equal(card.at?.isAtAll, undefined);
     assertActionNavigation(card.actionCard.btns[0], "查看 BUG", "http://zentao.test/zentao/bug-view-42.html", "browser");
     assert.match(card.actionCard.text, /NEEWER Home[\s\S]*连接设备[\s\S]*切换页面[\s\S]*保持连接/);
-    assert.doesNotMatch(card.actionCard.text, /优先级|严重程度|负责人|创建人|创建时间|wang|creator|<p>|<li>/);
+    assert.match(card.actionCard.text, /优先级：P1 · 严重程度：2\n\n─+\n\n/);
+    assert.doesNotMatch(card.actionCard.text, /负责人|创建人|创建时间|wang|creator|<p>|<li>/);
     assert.doesNotMatch(card.actionCard.text, /untrusted/);
     assert.equal((await tasks.query({ eventId: accepted.body.eventId }))[0]?.status, "sent");
     assert.equal((await call("/api/v1/events?type=zentao_bug_created")).body.length, 1);
