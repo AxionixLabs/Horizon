@@ -161,6 +161,10 @@ it("freezes task facts, attachments and AI once, routes to both destinations and
   assert.equal(invalid.summary?.status, "unavailable");
   const bounded = await summarizeTask({ ...facts, description: "x".repeat(5000) }, Array.from({ length: 4 }, () => ({ ...file, text: "y".repeat(15000), status: "partial" as const, images: 0, imagesRead: 0, truncated: true })), undefined, signal);
   assert.equal(bounded.facts.truncated, true); assert(JSON.stringify(bounded.facts).length < 24000);
+  const sharedLink = await summarizeTask({ ...facts, description: "目标：设备接入\n原型图：https://modao.cc/prototype/demo #NF26-分享\n功能：支持设备分享" }, [], undefined, signal);
+  assert(!sharedLink.facts.description.includes("#NF26-分享"));
+  assert.match(sharedLink.facts.description, /目标：设备接入/);
+  assert.match(sharedLink.facts.description, /功能：支持设备分享/);
 });
 
 it("ignores tasks outside configured projects and preserves collection failures without sending invented summaries", async () => {
