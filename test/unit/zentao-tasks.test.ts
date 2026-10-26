@@ -8,6 +8,7 @@ import { InMemoryZentaoWebhookRepository } from "../../src/zentao-webhook/reposi
 import { ZentaoTaskWebhookService } from "../../src/zentao-webhook/task-service.js";
 import { summarizeTask } from "../../src/zentao-webhook/task-summary.js";
 import { taskConnectorPayload, zentaoTaskNotificationRules } from "../../src/zentao-webhook/task-notifications.js";
+import { DingTalkContactMcp, contactLookupStatus } from "../../src/integrations/dingtalk-contact-mcp.js";
 import { AiSummaryGenerator } from "../../src/ai/summary.js";
 import { summaryConfig, summaryResult } from "../helpers/ai-summary-fixture.js";
 import { taskConfig, taskHook, taskRequest } from "../helpers/zentao-task-fixture.js";
@@ -21,6 +22,27 @@ it("distinguishes task creation from BUG/project events and rejects invalid task
   assert.deepEqual(parseTaskOpenedHook(taskHook), { taskId: 932, actor: undefined, occurredAt: undefined });
   for (const body of [{ ...taskHook, action: "edited" }, { ...taskHook, objectType: "project" }]) assert.equal(parseTaskOpenedHook(body), undefined);
   for (const body of [null, [], {}, { ...taskHook, objectID: "bad" }, { ...taskHook, date: "bad" }]) assert.throws(() => parseTaskOpenedHook(body));
+});
+
+it("queries the directory MCP by assignee name and accepts only a unique user ID", async () => {
+  const calls: Array<{ method: string; name?: string; args?: unknown }> = [];
+  const request: typeof fetch = async (_input, init) => {
+    const body = JSON.parse(String(init?.body)) as { method: string; params?: { name?: string; arguments?: unknown } };
+    calls.push({ method: body.method, name: body.params?.name, args: body.params?.arguments });
+    if (body.method === "initialize") return Response.json({ jsonrpc: "2.0", id: 1, result: { protocolVersion: "2025-03-26" } });
+    if (body.method === "notifications/initialized") return new Response("");
+    return Response.json({ jsonrpc: "2.0", id: 2, result: { structuredContent: { userId: ["ding-user-1", "ding-user-1"] }, isError: false } });
+  };
+  const client = new DingTalkContactMcp("https://mcp-gw.dingtalk.com/server/test?key=private", new AbortController().signal, request);
+  await client.initialize();
+  const ids = await client.searchUserIdsByName("李烜");
+  assert.deepEqual(ids, ["ding-user-1"]);
+  assert.deepEqual(calls.map(call => call.method), ["initialize", "notifications/initialized", "tools/call"]);
+  assert.deepEqual(calls[2]?.args, { keyWord: "李烜" });
+  assert.equal(contactLookupStatus(ids), "matched");
+  assert.equal(contactLookupStatus([]), "not_found");
+  assert.equal(contactLookupStatus(["a", "b"]), "ambiguous");
+  await client.close();
 });
 
 it("normalizes authenticated task/project details, attachments and body links without trusting callback metadata", async () => {
@@ -153,6 +175,7 @@ it("freezes task facts, attachments and AI once, routes to both destinations and
   assert.match(message.markdown, /任务摘要[\s\S]*附件[\s\S]*创建人：测试员/);
   const data = taskConnectorPayload(event); assert.equal(data.eventType, "task.created"); assert.equal(data.taskType, "request");
   assert.equal(data.aiStatus, "generated"); assert(!JSON.stringify(data).includes("creatorAccount"));
+  assert.equal(data.assigneeUserId, ""); assert.equal(data.assigneeUserIdStatus, "not_configured");
   assert.deepEqual(zentaoTaskNotificationRules(false, true), []);
   assert.equal(zentaoTaskNotificationRules(true, false).length, 1);
   const facts = await new ZentaoTaskClient(settings.connection, taskRequest()).taskDetail(932);

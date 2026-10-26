@@ -7,6 +7,7 @@ const ENVIRONMENT_KEYS = [
   "NOTIFICATION_RECOVERY_INTERVAL_MS", "ZENTAO_STATS_ENABLED", "ZENTAO_STATS_WEBHOOK_URL",
   "ZENTAO_WEBHOOK_ENABLED", "ZENTAO_WEBHOOK_TOKEN", "ZENTAO_WEBHOOK_TRUSTED_IPS", "ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN", "ZENTAO_WEBHOOK_TEST_SECRET",
   "ZENTAO_WEBHOOK_CONNECTOR_URL",
+  "DINGTALK_CONTACT_MCP_URL",
   "ZENTAO_TASK_WEBHOOK_ENABLED", "ZENTAO_TASK_PROJECTS", "ZENTAO_TASK_OCR_ENABLED", "AI_ZENTAO_TASK_SUMMARY_ENABLED",
   "APP_HOST",
   "APP_PORT",
@@ -88,6 +89,13 @@ describe("configuration", () => {
         assert.match(error.message, /ZENTAO_WEBHOOK_CONNECTOR_URL/);
         assert.ok(!error.message.includes(url));
         return true;
+      }));
+    }
+    const contact = "https://mcp-gw.dingtalk.com/server/contact?key=private";
+    withEnvironment({ ...base, DINGTALK_CONTACT_MCP_URL: contact }, () => assert.equal(loadConfig().zentaoWebhook?.contactMcpUrl, contact));
+    for (const url of ["invalid", "http://mcp-gw.dingtalk.com/server/contact?key=private", "https://mcp-gw.dingtalk.com/server/contact"]) {
+      withEnvironment({ ...base, DINGTALK_CONTACT_MCP_URL: url }, () => assert.throws(loadConfig, error => {
+        assert(error instanceof Error); assert.match(error.message, /DINGTALK_CONTACT_MCP_URL/); assert.ok(!error.message.includes(url)); return true;
       }));
     }
     for (const override of [{ ZENTAO_WEBHOOK_ENABLED: "yes" }, { ZENTAO_TOKEN: "" }, { ZENTAO_WEBHOOK_TRUSTED_IPS: "" },

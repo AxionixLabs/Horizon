@@ -7,6 +7,7 @@ import type { TaskCreatedPayload, TaskOpenedHook } from "./task-payload.js";
 import { ZentaoTaskClient } from "./task-client.js";
 import { collectTaskAttachments } from "./task-attachments.js";
 import { summarizeTask } from "./task-summary.js";
+import { DingTalkContactMcp, contactLookupStatus } from "../integrations/dingtalk-contact-mcp.js";
 
 export class ZentaoTaskWebhookService {
   constructor(private readonly settings: ZentaoWebhookConfig,
@@ -36,6 +37,19 @@ export class ZentaoTaskWebhookService {
             const task = await client.taskDetail(state.hook.taskId);
             if (!this.settings.tasks!.projects.includes(task.projectId)) { state.ignored = true; await session.save(state); return; }
             const [projectName, names] = await Promise.all([client.projectName(task.projectId), client.userNames([task.creatorAccount, task.assigneeAccount])]);
+            let assigneeUserId: string | undefined;
+            let assigneeUserIdStatus: TaskCreatedPayload["assigneeUserIdStatus"] = "not_configured";
+            if (this.settings.contactMcpUrl && names.get(task.assigneeAccount)) {
+              const contacts = new DingTalkContactMcp(this.settings.contactMcpUrl, signal);
+              try {
+                await contacts.initialize();
+                const ids = await contacts.searchUserIdsByName(names.get(task.assigneeAccount)!);
+                assigneeUserIdStatus = contactLookupStatus(ids);
+                assigneeUserId = ids.length === 1 ? ids[0] : undefined;
+              } catch { assigneeUserIdStatus = "unavailable"; }
+              finally { await contacts.close(); }
+            } else if (!this.settings.contactMcpUrl) assigneeUserIdStatus = "not_configured";
+            else assigneeUserIdStatus = "not_found";
             const attachments = await this.collect(task.attachments, (file, caller, max) => client.attachment(file, caller, max), this.settings.tasks!.ocr, signal);
             if (signal.aborted) return;
             const ai = await summarizeTask(task, attachments, this.summaries, signal);
@@ -44,6 +58,7 @@ export class ZentaoTaskWebhookService {
               occurredAt: state.hook.occurredAt ?? task.openedAt,
               payload: { task, projectName, creatorName: names.get(task.creatorAccount) || (task.creatorAccount ? "姓名未获取" : "未填写"),
                 assigneeName: names.get(task.assigneeAccount) || (task.assigneeAccount ? "姓名未获取" : "未指派"),
+                ...(assigneeUserId ? { assigneeUserId } : {}), assigneeUserIdStatus,
                 attachments, aiSummary: ai.summary, aiFacts: ai.facts, url: new URL(`task-view-${task.id}.html#app=project`, this.settings.connection.baseUrl).href } };
             await session.save(state);
           }

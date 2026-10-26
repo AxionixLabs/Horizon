@@ -13,13 +13,13 @@ export function attachmentStatus(file: AttachmentEvidence): string {
   return `${state}${file.images ? `，图片文字 OCR ${file.imagesRead}/${file.images}` : ""}${file.truncated ? "，正文已截断" : ""}`;
 }
 export function taskConnectorPayload(event: DomainEvent<TaskCreatedPayload>): Record<string, unknown> {
-  const { task, projectName, creatorName, assigneeName, attachments, aiSummary, url } = event.payload;
+  const { task, projectName, creatorName, assigneeName, assigneeUserId, assigneeUserIdStatus, attachments, aiSummary, url } = event.payload;
   const instance = createHash("sha256").update(new URL(".", url).href).digest("hex");
   return { schemaVersion: 1, source: "zentao", eventType: "task.created", eventId: event.id, occurredAt: event.occurredAt,
     recordKey: `zentao:${instance}:task:${task.id}`, taskId: task.id, title: task.title, taskType: task.type, taskTypeName: types[task.type] ?? task.type,
     projectId: task.projectId, projectName, executionId: task.executionId, storyId: task.storyId || null,
     status: task.status, statusText: statuses[task.status] ?? task.status, priority: task.priority ? `P${task.priority}` : "",
-    deadline: task.deadline, creatorName, assigneeName, descriptionText: bugStepsText(task.description),
+    deadline: task.deadline, creatorName, assigneeName, assigneeUserId: assigneeUserId ?? "", assigneeUserIdStatus: assigneeUserIdStatus ?? "not_requested", descriptionText: bugStepsText(task.description),
     aiStatus: aiSummary?.status ?? "not_requested", aiFailureReason: aiSummary?.status === "unavailable" ? aiSummary.reason : "",
     aiSummaryText: aiSummary?.status === "generated" ? aiSummary.items.map(item => `${summaryLabels[item.ref]}：${item.text}`).join("\n") : "",
     attachments: attachments.map(({ text: _text, ...file }) => file),

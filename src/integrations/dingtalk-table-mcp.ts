@@ -2,7 +2,7 @@
 // All errors exposed to callers are controlled messages, never upstream bodies or URLs.
 export class McpQueryError extends Error {}
 
-type JsonObject = Record<string, unknown>;
+export type JsonObject = Record<string, unknown>;
 export function object(value: unknown): JsonObject {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new McpQueryError("Invalid MCP response object");
   return value as JsonObject;
@@ -45,7 +45,7 @@ async function readResponse(response: Response, id: number): Promise<JsonObject>
   } finally { await reader.cancel().catch(() => undefined); }
 }
 
-export class DingTalkTableMcp {
+export class DingTalkMcp {
   private sessionId?: string;
   private protocolVersion = "2025-03-26";
   private sequence = 0;
@@ -53,7 +53,7 @@ export class DingTalkTableMcp {
   constructor(private readonly url: string, private readonly signal: AbortSignal,
     private readonly request: typeof fetch = fetch) {}
 
-  private async rpc(method: string, params: JsonObject, notification = false): Promise<JsonObject> {
+  protected async rpc(method: string, params: JsonObject, notification = false): Promise<JsonObject> {
     try {
       const id = notification ? undefined : ++this.sequence;
       const response = await this.request(this.url, {
@@ -77,7 +77,7 @@ export class DingTalkTableMcp {
 
   async initialize(): Promise<void> {
     const result = await this.rpc("initialize", { protocolVersion: this.protocolVersion, capabilities: {},
-      clientInfo: { name: "relayhub-dingtalk-table", version: "1.0.0" } });
+      clientInfo: { name: "relayhub-dingtalk-mcp", version: "1.0.0" } });
     if (typeof result.protocolVersion !== "string" || !["2025-03-26", "2025-06-18", "2025-11-25"].includes(result.protocolVersion)) {
       throw new McpQueryError("Unsupported MCP protocol version");
     }
@@ -130,7 +130,7 @@ export class DingTalkTableMcp {
     return this.callTool(name, args);
   }
 
-  private async callTool(name: string, args: JsonObject): Promise<JsonObject> {
+  protected async callTool(name: string, args: JsonObject): Promise<JsonObject> {
     const result = await this.rpc("tools/call", { name, arguments: args });
     if (result.isError) throw new McpQueryError(`DingTalk MCP ${name} failed`);
     try {
@@ -154,3 +154,5 @@ export class DingTalkTableMcp {
     } catch { /* Session cleanup is best effort, including servers that reject DELETE. */ }
   }
 }
+
+export class DingTalkTableMcp extends DingTalkMcp {}

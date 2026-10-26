@@ -30,6 +30,8 @@ export interface TaskCreatedPayload {
   projectName: string;
   creatorName: string;
   assigneeName: string;
+  assigneeUserId?: string;
+  assigneeUserIdStatus?: "matched" | "not_found" | "ambiguous" | "unavailable" | "not_configured";
   attachments: AttachmentEvidence[];
   aiSummary?: AiSummary;
   aiFacts?: unknown;

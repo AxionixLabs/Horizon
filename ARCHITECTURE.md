@@ -334,7 +334,7 @@ BUG 分支只接受 `objectType=bug`、`action=opened`；任务分支见下节�
 
 同一 `POST /webhook` 可通过 `ZENTAO_TASK_WEBHOOK_ENABLED=true` 接收 `objectType=task`、`action=opened`；独立配置 `ZENTAO_TASK_PROJECTS` 的项目 ID 允许列表，按详情中的实际项目核对，不信任回调的项目字段。`request`、`devel`、`test` 等任务子类型均可处理，项目对象的创建、任务编辑/完成暂不触发。禅道 Webhook 的动作中还须勾选「任务 → 创建」。任务与 BUG 使用独立后台处理，沿用来源鉴权、唯一 80 端口入口、中文姓名精确匹配、双路通知和稳定事件 ID。
 
-任务详情经禅道 API 校验后，采集所属项目名称、类型、状态、优先级、截止时间、创建人与指派人、正文、上传附件及正文资料链接。`AI_ZENTAO_TASK_SUMMARY_ENABLED` 独立控制统一 AI 服务生成「任务摘要、关键规则、待确认」。人员、状态、范围和渠道由原始数据确定；AI 缺项、超时或调用失败使用任务原文，两路仍发送，不能把未读附件误判为原需求缺失。模型输入去除链接后的分享标签，区分文档正式要求、原型行为和 OCR；摘要提示词要求将资料间的规则冲突列入待确认，不能自行确定冲突口径。
+任务详情经禅道 API 校验后，采集所属项目名称、类型、状态、优先级、截止时间、创建人与指派人、正文、上传附件及正文资料链接。`DINGTALK_CONTACT_MCP_URL` 配置为独立通讯录 MCP 时，在任务冻结前调用 `search_user_by_key_word(keyWord=assigneeName)` 查询唯一 `userId`，再随连接器 Webhook 发送 `assigneeUserId` 和 `assigneeUserIdStatus`；不调用 AI 表格 MCP。查询不到、结果不唯一或服务不可用时不阻塞任务通知，userId 为空并记录受控状态。`AI_ZENTAO_TASK_SUMMARY_ENABLED` 独立控制统一 AI 服务生成「任务摘要、关键规则、待确认」。人员、状态、范围和渠道由原始数据确定；AI 缺项、超时或调用失败使用任务原文，两路仍发送，不能把未读附件误判为原需求缺失。模型输入去除链接后的分享标签，区分文档正式要求、原型行为和 OCR；摘要提示词要求将资料间的规则冲突列入待确认，不能自行确定冲突口径。
 
 附件读取范围：DOCX 正文和表格、Word 内 PNG/JPEG 图片文字、独立 PNG/JPEG 图片、文本/Markdown/CSV/JSON/HTML、ZIP/RAR 内上述文件；HTML 只读取静态页面文字，脚本不执行。`ZENTAO_TASK_OCR_ENABLED=true` 使用镜像内的 Tesseract 中英文 OCR；只识别文字，不能代替布局/图形理解，摘要标注识别误差风险。未支持格式、加密包、解析失败、无权限、截断分别保留读取状态及受控原因。外部链接仅允许飞书和墨刀 HTTPS 域名，逐跳校验跳转且不带禅道凭据；仅处理可直接取得的文档正文，登录页或动态页面标记未读并保留原链接，不绕过访问限制。原始文件继续保存在禅道。
 
