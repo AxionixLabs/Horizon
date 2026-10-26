@@ -34,11 +34,10 @@ export class ZentaoWebhookService {
             }
             if (groups.length > 1) throw new Error("Ambiguous product scope");
             if (!groups.length) { state.ignored = true; await session.save(state); return; }
-            await client.resolveOwners([detail.bug]);
             if (signal.aborted) return;
             state.frozen = { id: key, dedupKey: `zentao-bug-opened:${key}`, source: "zentao", type: "zentao_bug_created",
               occurredAt: state.hook.occurredAt ?? new Date(detail.bug.openedAt).toISOString(), actor: detail.openedBy,
-              payload: { bug: detail.bug, productName: groups[0]!.product.name, group: groups[0]!.group, openedBy: detail.openedBy,
+              payload: { bug: detail.bug, productName: groups[0]!.product.name, group: groups[0]!.group, openedBy: detail.openedBy, steps: detail.steps,
                 url: new URL(`bug-view-${detail.bug.id}.html`, this.settings.connection.baseUrl).href } };
             await session.save(state);
           }

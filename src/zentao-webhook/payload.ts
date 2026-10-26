@@ -7,6 +7,7 @@ export interface BugCreatedPayload {
   productName: string;
   group: "app" | "web";
   openedBy: string;
+  steps?: string;
   url: string;
 }
 

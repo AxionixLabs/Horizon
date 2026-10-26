@@ -19,7 +19,7 @@ it("accepts only BUG creation, validates fields and never requires an associated
   }
 });
 
-it("freezes real product/name/owner, retries publication without refetching and deduplicates after restart", async () => {
+it("freezes product and BUG steps without user queries, retries without refetching and deduplicates after restart", async () => {
   const settings = webhookConfig.zentaoWebhook!;
   const repository = new InMemoryZentaoWebhookRepository();
   let requests = 0, publishes = 0;
@@ -33,9 +33,10 @@ it("freezes real product/name/owner, retries publication without refetching and 
   await service.drain(new AbortController().signal);
   const state = (await repository.read(accepted.eventId))!;
   assert.equal(state.frozen?.payload.productName, "NEEWER Home");
-  assert.equal(state.frozen?.payload.bug.owner, "王工");
+  assert.equal(state.frozen?.payload.steps, rawBug.steps);
   assert.equal(state.attempts, 1);
-  assert.doesNotMatch(JSON.stringify(state), /private|untrusted|999/);
+  assert.equal(state.frozen?.payload.bug.product, 18);
+  assert.doesNotMatch(JSON.stringify(state), /private|untrusted/);
   await service.drain(new AbortController().signal, state.nextAttemptAt! - 1);
   assert.equal(publishes, 1);
   await service.drain(new AbortController().signal, state.nextAttemptAt! + 1);
@@ -52,6 +53,8 @@ it("freezes real product/name/owner, retries publication without refetching and 
   assert.equal(card.atAll, false);
   assert.equal(card.actions?.[0]?.openIn, "browser");
   assert.match(card.markdown, /NEEWER Home/);
+  assert.match(card.markdown, /连接设备[\s\S]*切换页面[\s\S]*保持连接/);
+  assert.doesNotMatch(card.markdown, /优先级|严重程度|负责人|创建人|创建时间|测试通道/);
   assert.deepEqual(zentaoWebhookNotificationRules(false), []);
 });
 
@@ -67,7 +70,7 @@ it("ignores products outside scope, supports Web, and preserves failed API reads
     assert.equal(events.length, product === 12 ? 1 : 0);
     assert.equal(await repository.pendingCount(), 0);
     if (product === 999) assert.equal((await repository.read(accepted.eventId))?.ignored, true);
-    else assert.match(zentaoWebhookNotificationRules(true)[0]!.render(events[0]!).markdown, /Web[\s\S]*未设置[\s\S]*未指派/);
+    else assert.match(zentaoWebhookNotificationRules(true)[0]!.render(events[0]!).markdown, /ERPQ7[\s\S]*连接设备/);
   }
   const repository = new InMemoryZentaoWebhookRepository();
   const service = new ZentaoWebhookService(settings, repository, async () => {},
@@ -91,4 +94,7 @@ it("rejects invalid detail responses without exposing upstream bodies and valida
   }
   const detail = await new ZentaoClient(settings, zentaoWebhookRequest({ openedBy: { realname: "创建人", account: "creator" } })).bugDetail(42);
   assert.equal(detail.openedBy, "创建人");
+  assert.equal(detail.steps, rawBug.steps);
+  const missing = await new ZentaoClient(settings, zentaoWebhookRequest({ steps: null })).bugDetail(42);
+  assert.equal(missing.steps, "");
 });

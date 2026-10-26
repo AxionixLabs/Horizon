@@ -1,5 +1,6 @@
 import type { NotificationRule } from "../notifications/types.js";
 import type { BugCreatedPayload } from "./payload.js";
+import { formatBugSteps } from "./steps.js";
 
 function plain(value: string): string {
   return Array.from(value.replace(/[\r\n]+/g, " ")).slice(0, 180).join("")
@@ -11,12 +12,10 @@ export function zentaoWebhookNotificationRules(enabled: boolean): NotificationRu
   return [{ id: "zentao-bug-created-test", name: "ZenTao BUG creation test notification", sources: ["zentao"],
     eventTypes: ["zentao_bug_created"], channels: ["dingtalk-zentao-test"], dedupWindowMs: 24 * 60 * 60 * 1000,
     render(event) {
-      const { bug, productName, group, openedBy, url } = event.payload as BugCreatedPayload;
+      const { bug, productName, steps, url } = event.payload as BugCreatedPayload;
       const title = `[测试] 禅道新增 BUG #${bug.id}`;
-      const time = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", dateStyle: "short", timeStyle: "medium", hour12: false }).format(bug.openedAt);
-      return { title, atAll: false, markdown: `### ${title}\n\n**${plain(productName)}** · ${group === "app" ? "App" : "Web"}\n\n`
-        + `${plain(bug.title)}\n\n---\n\n优先级：${bug.priority ? `P${bug.priority}` : "未设置"} · 严重程度：${bug.severity || "未设置"}\n\n`
-        + `负责人：${plain(bug.owner) || "未指派"}\n\n创建人：${plain(openedBy) || "未知"}\n\n创建时间：${time}（北京时间）\n\n测试通道`,
+      return { title, atAll: false, markdown: `### [测试] ${plain(productName)} · BUG #${bug.id}\n\n`
+        + `${plain(bug.title)}\n\n---\n\n${formatBugSteps(steps)}`,
         actions: [{ title: "查看 BUG", url, openIn: "browser" }] };
     } }];
 }

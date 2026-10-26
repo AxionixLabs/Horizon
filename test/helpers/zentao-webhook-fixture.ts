@@ -11,13 +11,13 @@ export const webhookConfig: Config = {
 export const openedHook = { objectType: "bug", objectID: "42", action: "opened", product: ",999,", project: 0,
   actor: "creator", date: "2026-10-26 12:00:00", text: "Untrusted text [link](http://untrusted.test/)" };
 export const rawBug = { id: 42, product: 18, project: 0, title: "连接中断", pri: "1", severity: 2,
+  steps: "<p>[步骤]</p><ol><li>连接设备</li><li>切换页面</li></ol><p>[结果]</p><p>连接中断</p><p>[期望]</p><p>保持连接</p>",
   status: "active", assignedTo: "wang", openedBy: "creator", openedDate: "2026-10-26 12:00:00" };
 export function zentaoWebhookRequest(overrides: Record<string, unknown> = {}): typeof fetch {
   return async input => {
     const url = new URL(String(input));
     if (url.pathname.endsWith("/bugs/42")) return Response.json({ status: "success", bug: { ...rawBug, ...overrides } });
     if (url.pathname.endsWith("/products")) return Response.json({ status: "success", products: [{ id: 18, name: "NEEWER Home" }, { id: 12, name: "ERPQ7" }] });
-    if (url.pathname.endsWith("/users")) return Response.json({ status: "success", users: [{ id: 1, account: "wang", realname: "王工" }] });
     throw new Error("Unexpected test request");
   };
 }

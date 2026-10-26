@@ -152,7 +152,7 @@ export class ZentaoClient {
     return (await this.pages(`products/${productId}/bugs`, "bugs")).map((item) => bug(item, productId));
   }
 
-  async bugDetail(bugId: number): Promise<{ bug: ZentaoBug; openedBy: string }> {
+  async bugDetail(bugId: number): Promise<{ bug: ZentaoBug; openedBy: string; steps: string }> {
     let response: Response;
     try {
       response = await this.request(new URL(`api.php/v2/bugs/${id(bugId)}`, this.config.baseUrl), {
@@ -167,7 +167,8 @@ export class ZentaoClient {
     const item = object(data.bug);
     if (id(item.id) !== bugId || item.deleted === true || String(item.deleted) === "1") throw new Error("ZenTao BUG unavailable");
     const creator = item.openedBy && typeof item.openedBy === "object" ? object(item.openedBy) : undefined;
-    return { bug: bug(item, id(item.product)), openedBy: creator ? text(creator.realname) || text(creator.account) : text(item.openedBy) };
+    return { bug: bug(item, id(item.product)), openedBy: creator ? text(creator.realname) || text(creator.account) : text(item.openedBy),
+      steps: text(item.steps) };
   }
 
   async resolveOwners(bugs: ZentaoBug[]): Promise<void> {
