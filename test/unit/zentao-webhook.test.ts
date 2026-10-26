@@ -7,6 +7,8 @@ import { InMemoryZentaoWebhookRepository } from "../../src/zentao-webhook/reposi
 import { ZentaoWebhookService } from "../../src/zentao-webhook/service.js";
 import { zentaoWebhookNotificationRules } from "../../src/zentao-webhook/notification-rules.js";
 import { webhookConfig, openedHook, rawBug, zentaoWebhookRequest } from "../helpers/zentao-webhook-fixture.js";
+import { bugConnectorPayload } from "../../src/zentao-webhook/connector-payload.js";
+import { DingTalkConnectorChannel } from "../../src/notifications/channels/dingtalk-connector.js";
 
 it("accepts only BUG creation, validates fields and never requires an associated project", () => {
   assert.equal(parseBugOpenedHook(openedHook)?.bugId, 42);
@@ -154,4 +156,84 @@ it("keeps a failed personnel lookup pending and freezes names only after a compl
   assert(completed.publishedAt);
   assert.equal(completed.frozen?.payload.creatorName, "测试员");
   assert.equal(completed.frozen?.payload.assigneeName, "王工");
+});
+
+it("exports frozen BUG facts as plain JSON with stable row identity, exact names and explicit AI availability", async () => {
+  const settings = webhookConfig.zentaoWebhook!, repository = new InMemoryZentaoWebhookRepository();
+  const service = new ZentaoWebhookService(settings, repository, async () => {},
+    () => new ZentaoClient(settings.connection, zentaoWebhookRequest()));
+  const { eventId } = await service.accept({ bugId: 42 });
+  await service.drain(new AbortController().signal);
+  const event = (await repository.read(eventId))!.frozen!;
+  const data = bugConnectorPayload(event);
+  assert.equal(data.eventId, eventId);
+  assert.equal(data.eventType, "bug.created");
+  assert.equal(data.creatorName, "测试员");
+  assert.equal(data.assigneeName, "王工");
+  assert.equal(data.productName, "NEEWER Home");
+  assert.equal(data.projectId, null);
+  assert.equal(data.projectName, "");
+  assert.equal(data.statusText, "未解决");
+  assert.equal(data.priority, "P1");
+  assert.equal(data.severity, 2);
+  assert.equal(data.bugUrl, event.payload.url);
+  assert.match(String(data.stepsText), /连接设备\n• 切换页面/);
+  assert.doesNotMatch(String(data.stepsText), /<p>|<li>/);
+  assert.equal(data.aiStatus, "not_requested");
+  const review = { facts: { title: "连接中断", description: "步骤", environment: { os: "", browser: "", hardware: "", openedBuild: "" },
+    priority: 1, severity: 2, assignment: { creatorPresent: true, assigneePresent: true, sameAccount: false }, imagesNotRead: false, truncated: false },
+    summary: { status: "generated" as const, items: [{ ref: "environment", text: "建议补充设备型号" }],
+      model: "test", apiStyle: "responses" as const, generatedAt: event.occurredAt, promptVersion: "test" } };
+  const reviewed = { ...event, id: "replayed-event", payload: { ...event.payload, aiReview: review } };
+  const generated = bugConnectorPayload(reviewed);
+  assert.equal(generated.recordKey, data.recordKey);
+  assert.equal(generated.aiSuggestionsText, "建议补充设备型号");
+  assert.equal(generated.aiStatus, "generated");
+  assert.equal(bugConnectorPayload({ ...reviewed, payload: { ...reviewed.payload,
+    aiReview: { ...review, summary: { status: "unavailable", reason: "timeout", promptVersion: "test" } } } }).aiStatus, "unavailable");
+  const other = bugConnectorPayload({ ...event, payload: { ...event.payload, url: "http://another.test/zentao/bug-view-42.html" } });
+  assert.notEqual(other.recordKey, data.recordKey);
+  for (const [status, resolution, expected] of [["resolved", "fixed", "待回归"], ["resolved", "postponed", "延期"],
+    ["resolved", "duplicate", "其他已解决"], ["closed", "fixed", "已关闭"]] as const) {
+    const output = bugConnectorPayload({ ...event, payload: { ...event.payload, creatorName: undefined, assigneeName: undefined,
+      bug: { ...event.payload.bug, status, resolution, owner: "", ownerAccount: "", priority: 0, severity: 0 },
+      projectId: 123, projectName: "关联项目" } });
+    assert.equal(output.statusText, expected);
+    assert.equal(output.assigneeName, "未指派");
+    assert.equal(output.creatorName, "姓名未获取");
+    assert.equal(output.projectId, 123);
+  }
+  const unnamed = bugConnectorPayload({ ...event, payload: { ...event.payload, assigneeName: undefined } });
+  assert.equal(unnamed.assigneeName, "姓名未获取");
+  const project = await new ZentaoClient(settings.connection, zentaoWebhookRequest({ project: { id: "123", name: "关联项目" } })).bugDetail(42);
+  assert.equal(project.projectId, 123);
+  assert.equal(project.projectName, "关联项目");
+});
+
+it("requires connector acceptance and never exposes destination credentials or upstream error bodies", async () => {
+  const url = "https://connector.dingtalk.com/webhook/flow/private-key", data = { eventId: "event", stepsText: "第一步\n第二步" };
+  for (const body of ["", "{}", '{"success":true}', '{"errcode":0}', '{"code":200}']) {
+    const channel = new DingTalkConnectorChannel(url, 500, "connector", async (input, init) => {
+      assert.equal(input, url);
+      assert.equal(init?.method, "POST");
+      assert.equal(init?.redirect, "error");
+      assert.equal(new Headers(init?.headers).get("content-type"), "application/json");
+      assert.deepEqual(JSON.parse(String(init?.body)), data);
+      return new Response(body);
+    });
+    const result = await channel.send({ title: "", markdown: "", data });
+    assert.equal(result.status, "sent");
+    assert.equal(result.reason, "connector accepted; table write not confirmed");
+  }
+  for (const response of [new Response("PRIVATE", { status: 500 }), new Response("not-json"), Response.json(null),
+    Response.json([]), Response.json({ success: false }), Response.json({ status: "failed" }),
+    Response.json({ errcode: 310000 }), Response.json({ code: "error" })]) {
+    const channel = new DingTalkConnectorChannel(url, 500, "connector", async () => response);
+    await assert.rejects(channel.send({ title: "", markdown: "", data }), error => {
+      assert(error instanceof Error); assert.doesNotMatch(error.message, /private-key|PRIVATE|https:/); return true;
+    });
+  }
+  const channel = new DingTalkConnectorChannel(url, 500, "connector", async () => { throw new Error(url); });
+  await assert.rejects(channel.send({ title: "", markdown: "", data }), /acceptance was not confirmed/);
+  await assert.rejects(channel.send({ title: "", markdown: "" }), /acceptance was not confirmed/);
 });

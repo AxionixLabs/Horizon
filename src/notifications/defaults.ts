@@ -4,6 +4,7 @@ import { NotificationCenter } from "./notification-center.js";
 import { InlineNotificationQueue, NotificationService } from "./queue.js";
 import { NotificationRuleEngine } from "./rule-engine.js";
 import { DingTalkChannel } from "./channels/dingtalk.js";
+import { DingTalkConnectorChannel } from "./channels/dingtalk-connector.js";
 import { InMemoryNotificationTaskRepository, type NotificationTaskRepository } from "./repository.js";
 import type { NotificationRule } from "./types.js";
 
@@ -16,6 +17,8 @@ export function createDefaultNotificationCenter(config: Config): NotificationCen
       config.timeoutMs, "dingtalk-astra-qa-web")] : []),
     ...(config.dingTalkZentaoTest ? [new DingTalkChannel(config.dingTalkZentaoTest.accessToken, config.dingTalkZentaoTest.secret,
       config.timeoutMs, "dingtalk-zentao-test")] : []),
+    ...(config.zentaoWebhook?.connectorUrl ? [new DingTalkConnectorChannel(config.zentaoWebhook.connectorUrl,
+      config.timeoutMs, "dingtalk-zentao-connector")] : []),
   ]);
 }
 

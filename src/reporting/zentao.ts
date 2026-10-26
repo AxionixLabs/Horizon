@@ -153,7 +153,8 @@ export class ZentaoClient {
     return (await this.pages(`products/${productId}/bugs`, "bugs")).map((item) => bug(item, productId));
   }
 
-  async bugDetail(bugId: number): Promise<{ bug: ZentaoBug; openedBy: string; openedByAccount: string; steps: string; environment: ZentaoBugEnvironment }> {
+  async bugDetail(bugId: number): Promise<{ bug: ZentaoBug; openedBy: string; openedByAccount: string; steps: string;
+    projectId?: number; projectName?: string; environment: ZentaoBugEnvironment }> {
     let response: Response;
     try {
       response = await this.request(new URL(`api.php/v2/bugs/${id(bugId)}`, this.config.baseUrl), {
@@ -168,8 +169,12 @@ export class ZentaoClient {
     const item = object(data.bug);
     if (id(item.id) !== bugId || item.deleted === true || String(item.deleted) === "1") throw new Error("ZenTao BUG unavailable");
     const creator = item.openedBy && typeof item.openedBy === "object" ? object(item.openedBy) : undefined;
+    const project = item.project && typeof item.project === "object" ? object(item.project) : undefined;
+    const projectId = Number(project ? project.id : item.project);
     return { bug: bug(item, id(item.product), true), openedBy: creator ? text(creator.realname) || text(creator.account) : text(item.openedBy),
       openedByAccount: creator ? text(creator.account) : text(item.openedBy),
+      projectId: Number.isSafeInteger(projectId) && projectId > 0 ? projectId : undefined,
+      projectName: Number.isSafeInteger(projectId) && projectId > 0 && project ? text(project.name) : undefined,
       steps: text(item.steps), environment: { os: text(item.os), browser: text(item.browser), hardware: text(item.hardware), openedBuild: text(item.openedBuild) } };
   }
 

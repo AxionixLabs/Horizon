@@ -54,6 +54,8 @@ export function createZentaoWebhookModule(config: Config, repository: ZentaoWebh
           async handle() {
             try { return { status: 200, body: { enabled: Boolean(settings), running: Boolean(timer), channel: "dingtalk-zentao-test",
               aiReviewEnabled: Boolean(settings) && summaries.enabled("zentaoBugReview"),
+              connectorEnabled: Boolean(settings?.connectorUrl),
+              connectorChannel: settings?.connectorUrl ? "dingtalk-zentao-connector" : undefined,
               groups: settings?.groups ?? [], authentication: settings?.token ? "token" : "socket-ip", pending: await repository.pendingCount(), lastError } }; }
             catch { return { status: 503, body: { error: "ZenTao webhook status unavailable" } }; }
           } }),

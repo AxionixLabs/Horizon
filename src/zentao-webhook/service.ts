@@ -49,7 +49,7 @@ export class ZentaoWebhookService {
             state.frozen = { id: key, dedupKey: `zentao-bug-opened:${key}`, source: "zentao", type: "zentao_bug_created",
               occurredAt: state.hook.occurredAt ?? new Date(detail.bug.openedAt).toISOString(), actor: detail.openedBy,
               payload: { bug: detail.bug, productName: groups[0]!.product.name, group: groups[0]!.group, openedBy: detail.openedBy,
-                creatorName, assigneeName, steps: detail.steps, aiReview,
+                creatorName, assigneeName, projectId: detail.projectId, projectName: detail.projectName, steps: detail.steps, aiReview,
                 url: new URL(`bug-view-${detail.bug.id}.html`, this.settings.connection.baseUrl).href } };
             await session.save(state);
           }

@@ -6,6 +6,8 @@ export interface BugOpenedHook { bugId: number; actor?: string; occurredAt?: str
 export interface BugCreatedPayload {
   bug: ZentaoBug;
   productName: string;
+  projectId?: number;
+  projectName?: string;
   group: "app" | "web";
   openedBy: string;
   creatorName?: string;

@@ -14,7 +14,7 @@ import { zentaoWebhookNotificationRules } from "./zentao-webhook/notification-ru
 export function applicationNotificationRules(config: Config) {
   return [...gitNotificationRules(), ...pipelineNotificationRules(), ...qaNotificationRules(),
     ...webTaskNotificationRules(), ...publicationNotificationRules(config.publicationReview),
-    ...zentaoWebhookNotificationRules(Boolean(config.zentaoWebhook))];
+    ...zentaoWebhookNotificationRules(Boolean(config.zentaoWebhook), Boolean(config.zentaoWebhook?.connectorUrl))];
 }
 
 export function createDefaultNotificationService(config: Config, repository?: NotificationTaskRepository) {

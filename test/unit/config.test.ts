@@ -6,6 +6,7 @@ const ENVIRONMENT_KEYS = [
   "RELAYHUB_RELEASE_ID", "ADMIN_API_TOKEN", "WEBHOOK_GITLAB_TOKEN", "WEBHOOK_GITHUB_SECRET", "WEBHOOK_RELEASE_TOKEN", "WEBHOOK_TRUSTED_IPS",
   "NOTIFICATION_RECOVERY_INTERVAL_MS", "ZENTAO_STATS_ENABLED", "ZENTAO_STATS_WEBHOOK_URL",
   "ZENTAO_WEBHOOK_ENABLED", "ZENTAO_WEBHOOK_TOKEN", "ZENTAO_WEBHOOK_TRUSTED_IPS", "ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN", "ZENTAO_WEBHOOK_TEST_SECRET",
+  "ZENTAO_WEBHOOK_CONNECTOR_URL",
   "APP_HOST",
   "APP_PORT",
   "ASTRA_QA_ACCESS_TOKEN",
@@ -69,6 +70,18 @@ describe("configuration", () => {
     withEnvironment(base, () => { assert.equal(loadConfig().zentaoWebhook?.groups.length, 2); assert.equal(loadConfig().dingTalkZentaoTest?.accessToken, "test"); });
     withEnvironment({ ...base, ZENTAO_PRODUCTS: "", ZENTAO_WEBHOOK_TOKEN: "x".repeat(32) }, () => assert.equal(loadConfig().zentaoWebhook?.groups[0]?.name, "web"));
     withEnvironment({ ...base, ZENTAO_WEBHOOK_ENABLED: "false" }, () => assert.equal(loadConfig().zentaoWebhook, undefined));
+    const connector = "https://connector.dingtalk.com/webhook/flow/test";
+    withEnvironment({ ...base, ZENTAO_WEBHOOK_CONNECTOR_URL: connector }, () => assert.equal(loadConfig().zentaoWebhook?.connectorUrl, connector));
+    for (const url of ["invalid", "http://connector.dingtalk.com/webhook/flow/test", "https://private.test/webhook/flow/test",
+      connector + "?key=private", connector + "#secret", "https://user:pass@connector.dingtalk.com/webhook/flow/test",
+      "https://connector.dingtalk.com:444/webhook/flow/test", "https://connector.dingtalk.com/wrong"]) {
+      withEnvironment({ ...base, ZENTAO_WEBHOOK_CONNECTOR_URL: url }, () => assert.throws(loadConfig, error => {
+        assert(error instanceof Error);
+        assert.match(error.message, /ZENTAO_WEBHOOK_CONNECTOR_URL/);
+        assert.ok(!error.message.includes(url));
+        return true;
+      }));
+    }
     for (const override of [{ ZENTAO_WEBHOOK_ENABLED: "yes" }, { ZENTAO_TOKEN: "" }, { ZENTAO_WEBHOOK_TRUSTED_IPS: "" },
       { ZENTAO_WEBHOOK_TRUSTED_IPS: "192.0.2.0/24" }, { ZENTAO_WEBHOOK_TOKEN: "short" }, { ZENTAO_WEBHOOK_TOKEN: "x".repeat(32) + "\ninjected" },
       { ZENTAO_WEBHOOK_TEST_SECRET: "" }, { ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN: "", ZENTAO_WEBHOOK_TEST_SECRET: "" },

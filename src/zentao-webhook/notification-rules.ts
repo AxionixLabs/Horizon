@@ -2,13 +2,15 @@ import type { NotificationRule } from "../notifications/types.js";
 import type { BugCreatedPayload } from "./payload.js";
 import { formatBugSteps } from "./steps.js";
 import { formatBugReview } from "./insights.js";
+import type { DomainEvent } from "../events/types.js";
+import { bugConnectorPayload } from "./connector-payload.js";
 
 function plain(value: string): string {
   return Array.from(value.replace(/[\r\n]+/g, " ")).slice(0, 180).join("")
     .replace(/[\\`*_{}\[\]()#+.!<>|@]/g, "\\$&");
 }
 
-export function zentaoWebhookNotificationRules(enabled: boolean): NotificationRule[] {
+export function zentaoWebhookNotificationRules(enabled: boolean, connectorEnabled = false): NotificationRule[] {
   if (!enabled) return [];
   return [{ id: "zentao-bug-created-test", name: "ZenTao BUG creation test notification", sources: ["zentao"],
     eventTypes: ["zentao_bug_created"], channels: ["dingtalk-zentao-test"], dedupWindowMs: 24 * 60 * 60 * 1000,
@@ -22,5 +24,9 @@ export function zentaoWebhookNotificationRules(enabled: boolean): NotificationRu
         + `\n\n指派给：${plain(assigneeName || (bug.ownerAccount || bug.owner ? "姓名未获取" : "未指派"))}`
         + formatBugReview(aiReview),
         actions: [{ title: "查看 BUG", url, openIn: "browser" }] };
-    } }];
+    } }, ...(connectorEnabled ? [{ id: "zentao-bug-created-connector", name: "ZenTao BUG creation connector forwarding",
+      sources: ["zentao"], eventTypes: ["zentao_bug_created"], channels: ["dingtalk-zentao-connector"],
+      dedupWindowMs: 24 * 60 * 60 * 1000,
+      render(event) { return { title: "禅道新增 BUG", markdown: "", data: bugConnectorPayload(event as DomainEvent<BugCreatedPayload>) }; },
+    } satisfies NotificationRule] : [])];
 }

@@ -14,6 +14,8 @@ export interface RenderedMessage {
   expiresAt?: string;
   actions?: Array<NotificationLink & { title: string }>;
   links?: NotificationLink[];
+  /** Frozen structured body for JSON delivery channels; never contains destination credentials. */
+  data?: Record<string, unknown>;
 }
 
 export interface DeliveryResult {

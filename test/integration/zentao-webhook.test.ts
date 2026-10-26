@@ -13,6 +13,9 @@ import { webhookConfig, openedHook, zentaoWebhookRequest } from "../helpers/zent
 import { assertActionNavigation } from "../helpers/dingtalk-navigation.js";
 import { createAiModule } from "../../src/ai/module.js";
 import { summaryConfig, summaryResult } from "../helpers/ai-summary-fixture.js";
+import { createDefaultNotificationService } from "../../src/notification-assembly.js";
+import { ZentaoWebhookService } from "../../src/zentao-webhook/service.js";
+import { ZentaoClient } from "../../src/reporting/zentao.js";
 
 it("generates BUG reviews through the shared AI capability in the background, without model calls from status or intake", async t => {
   t.mock.timers.enable({ apis: ["setInterval"] });
@@ -132,4 +135,65 @@ it("uses exact socket IPs, ignores forwarded headers, enforces configured tokens
     assert.doesNotMatch(JSON.stringify(response), /PRIVATE/);
   }
   await app.dispose();
+});
+
+it("delivers to the test robot and connector independently, reusing frozen JSON after one destination fails and the service restarts", async t => {
+  const config = { ...webhookConfig, zentaoWebhook: { ...webhookConfig.zentaoWebhook!,
+    connectorUrl: "https://connector.dingtalk.com/webhook/flow/private-key" } };
+  for (const failure of ["robot", "connector"] as const) {
+    let failing = true, reads = 0;
+    const counts = { robot: 0, connector: 0 }, bodies: string[] = [];
+    const stub = t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input)), target = url.hostname === "connector.dingtalk.com" ? "connector" : "robot";
+      counts[target]++;
+      if (target === "robot") {
+        assert.equal(url.searchParams.get("access_token"), "test-robot-token");
+        assert.equal(JSON.parse(String(init?.body)).at?.isAtAll, undefined);
+      } else bodies.push(String(init?.body));
+      return target === failure && failing ? new Response("PRIVATE upstream body", { status: 500 }) : Response.json({ errcode: 0 });
+    });
+    const repository = new InMemoryZentaoWebhookRepository(), tasks = new InMemoryNotificationTaskRepository();
+    let notifications = createDefaultNotificationService(config, tasks);
+    const producer = new ZentaoWebhookService(config.zentaoWebhook, repository, async event => { await notifications.handle(event); },
+      () => { reads++; return new ZentaoClient(config.zentaoWebhook.connection, zentaoWebhookRequest()); });
+    const { eventId } = await producer.accept({ bugId: 42 });
+    try {
+      await producer.drain(new AbortController().signal);
+      const pending = (await repository.read(eventId))!;
+      assert.equal(pending.attempts, 1);
+      const records = await tasks.query({ eventId });
+      assert.equal(records.length, 2);
+      assert.equal(records.filter(item => item.status === "sent").length, 1);
+      assert.equal(records.filter(item => item.status === "failed").length, 1);
+      assert.doesNotMatch(JSON.stringify(records), /private-key|PRIVATE/);
+      await notifications.close();
+      notifications = createDefaultNotificationService(config, tasks);
+      const restarted = new ZentaoWebhookService(config.zentaoWebhook, repository, async event => { await notifications.handle(event); },
+        () => { throw new Error("frozen data must be reused"); });
+      failing = false;
+      await restarted.drain(new AbortController().signal, pending.nextAttemptAt! + 1);
+      assert.equal(reads, 1);
+      assert.equal(counts[failure], 2);
+      assert.equal(counts[failure === "robot" ? "connector" : "robot"], 1);
+      assert.equal((await tasks.query({ eventId })).filter(item => item.status === "sent").length, 2);
+      assert(bodies.every(body => body === bodies[0]));
+      const data = JSON.parse(bodies[0]!);
+      assert.equal(data.eventId, eventId);
+      assert.equal(data.creatorName, "测试员");
+      assert.equal(data.assigneeName, "王工");
+      assert.equal(data.aiStatus, "not_requested");
+      assert.equal((await restarted.accept({ bugId: 42 })).duplicate, true);
+      await restarted.drain(new AbortController().signal, Date.now() + 100_000);
+      assert.equal(counts.robot + counts.connector, 3);
+    } finally { await notifications.close(); stub.mock.restore(); }
+  }
+  const app = createRelayApplication([createApplicationNotificationModule(config), createZentaoWebhookModule(config)]);
+  try {
+    const channels = await app.capabilities.invoke("notifications.channels.list", {}) as Array<{ name: string }>;
+    assert(channels.some(item => item.name === "dingtalk-zentao-connector"));
+    const status = await app.http.resolve("GET", "/api/v1/zentao-webhook/status")!.handle({ method: "GET",
+      url: new URL("http://localhost/api/v1/zentao-webhook/status"), headers: {}, body: undefined });
+    assert.equal((status.body as { connectorEnabled: boolean }).connectorEnabled, true);
+    assert.doesNotMatch(JSON.stringify(status), /private-key|connector\.dingtalk\.com/);
+  } finally { await app.dispose(); }
 });

@@ -6,6 +6,7 @@ export interface ZentaoWebhookConfig {
   groups: Array<{ name: "app" | "web"; products: string[] }>;
   token?: string;
   trustedIps: string[];
+  connectorUrl?: string;
 }
 
 export function loadZentaoWebhookConfig(app?: QaReportConfig, web?: QaReportConfig): ZentaoWebhookConfig | undefined {
@@ -19,7 +20,18 @@ export function loadZentaoWebhookConfig(app?: QaReportConfig, web?: QaReportConf
   const trustedIps = [...new Set((process.env.ZENTAO_WEBHOOK_TRUSTED_IPS ?? "").split(",").map(s => s.trim()).filter(Boolean))];
   if (trustedIps.some(ip => !isIP(ip))) throw new Error("ZENTAO_WEBHOOK_TRUSTED_IPS must contain exact IP addresses");
   if (!token && !trustedIps.length) throw new Error("ZenTao webhook requires a source token or explicit trusted socket IPs");
-  return { connection, token, trustedIps, groups: [
+  let connectorUrl: string | undefined;
+  const rawConnector = process.env.ZENTAO_WEBHOOK_CONNECTOR_URL?.trim();
+  if (rawConnector) {
+    try {
+      const url = new URL(rawConnector);
+      if (url.protocol !== "https:" || url.hostname !== "connector.dingtalk.com" || url.port
+        || url.username || url.password || url.search || url.hash
+        || !/^\/webhook\/flow\/[a-zA-Z0-9_-]+\/?$/.test(url.pathname)) throw new Error();
+      connectorUrl = url.href;
+    } catch { throw new Error("ZENTAO_WEBHOOK_CONNECTOR_URL must be a DingTalk connector HTTPS flow URL"); }
+  }
+  return { connection, token, trustedIps, connectorUrl, groups: [
     ...(app ? [{ name: "app" as const, products: app.products }] : []),
     ...(web ? [{ name: "web" as const, products: web.products }] : []),
   ] };

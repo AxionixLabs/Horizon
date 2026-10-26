@@ -306,6 +306,12 @@ PostgreSQL 的 `zentao_statistics_runs` 保存统计和提交回执，按禅道�
 
 `src/zentao-webhook` 通过唯一入口 `POST /webhook` 接收禅道回调，默认关闭。启用 `ZENTAO_WEBHOOK_ENABLED=true` 需要 PostgreSQL、Redis、禅道连接、产品范围，以及成对的 `ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN` / `ZENTAO_WEBHOOK_TEST_SECRET`。当前阶段所有匹配 App/Web 产品的新增 BUG 均投递到独立的 `dingtalk-zentao-test` 渠道，卡片标注测试、不 @所有人；不改变日报、任务和发布通知的渠道。
 
+可选配置 `ZENTAO_WEBHOOK_CONNECTOR_URL`，同时向 `dingtalk-zentao-connector` 渠道投递扁平 JSON；留空时只有测试机器人通知。连接器地址仅接受钉钉 HTTPS flow URL，按凭据保存在环境中，不写入事件、任务和状态接口。两路复用通知任务仓储、Redis 队列及 Worker，独立任务 ID、去重和重试；一方失败不会重新发送另一方已完成的任务。转发 JSON 在规则渲染时冻结在任务 `message.data`，重试不再采集或调用 AI；不补发已经发布的历史事件。
+
+连接器请求为 `POST application/json`，每次一个 BUG：`schemaVersion=1`、`source=zentao`、`eventType=bug.created`、`eventId`、`occurredAt`、`recordKey`、`bugId`、`productId`、`productName`、`group`、`projectId`、`projectName`、`title`、`status`、`statusText`、`resolution`、`priority`、`severity`、`creatorName`、`assigneeName`、`stepsText`、`aiStatus`、`aiSuggestionsText`、`aiFailureReason`、`bugUrl`。`recordKey` 由禅道安装地址的 SHA-256 和 BUG ID 组成，用于接收流程按 BUG 查找后新增/更新；`eventId` 沿用冻结事件 ID，用于重试去重。项目只取详情的实际关联，未关联时 `projectId=null`，无法取得项目名时留空，不猜测；产品名保留禅道原始名称，人员姓名与卡片一致，不输出英文账号。
+
+`stepsText` 去除 HTML 后保留全文换行，图片提示通过 BUG 链接查看；不使用卡片的字数截断或钉钉跳转协议。AI 成功时 `aiStatus=generated`，建议按行输出；未启用或旧冻结记录未请求时为 `not_requested`，失败时为 `unavailable` 并保留失败代码，建议为空，两路照常发送事实。连接器和每日统计可使用同一地址，但接收流程必须按 `eventType=bug.created` 分支处理；每日统计仍使用自己的 schemaVersion 2 报文和调度。连接器渠道任务 `sent` 仅表示 HTTP 投递并获接收确认，回执 reason 为 `connector accepted; table write not confirmed`，最终写表以连接器流程记录为准。超时或回执丢失可能导致再次投递，接收流程仍应按事件和记录键去重。
+
 在禅道后台选择 Webhook 类型“其他”，Hook 地址填 `http://192.168.2.82/webhook`，动作只选 BUG 的“创建”，数据属性至少选 `objectType`、`objectID`、`action`，推荐同时选择 `product`、`project`、`actor`、`date`（禅道会附带 `text`）。关联项目留空，产品范围使用现有 App/Web 产品；未关联项目的 BUG（`project=0`）正常接收。同步请求只等待本地持久保存，详情查询和通知在后台处理；异步方式需要禅道自身定时任务正常运行。
 
 来源鉴权使用独立的 `ZENTAO_WEBHOOK_TOKEN`（至少 32 字符，调用方发送 `Authorization: Bearer <token>`）；未配置密钥时必须显式配置 `ZENTAO_WEBHOOK_TRUSTED_IPS` 的精确 socket IP。配置密钥后不能通过 IP 绕过，不信任 `X-Forwarded-For`。反向代理部署应保留可验证的来源或使用密钥，不能为方便而放行整个网段。`/webhook` 优先按 Git/发布来源头分流，没有这些来源头且包含禅道动作属性时交给禅道模块校验，不降低原调用方的鉴权要求。80 端口由 Nginx 转发至后台服务；代理只为实际来源为禅道服务器的回调注入独立 Bearer 密钥，不依据客户端提供的转发头放行。Nginx 密钥配置属于部署凭据，限制为管理员可读，与服务器 `.env` 中的密钥保持一致。
@@ -318,7 +324,7 @@ PostgreSQL 的 `zentao_statistics_runs` 保存统计和提交回执，按禅道�
 
 模型通过统一 `ai.text.generate` 能力读取限长的标题、纯文本描述、禅道的操作系统/浏览器/硬件/影响版本及账号比较结果，不传入原始人员账号、姓名字段、图片或附件地址。输入中的 URL、带标签的凭据和提及人员经过处理；描述最多 6000 个 Unicode 字符，截断与图片未读取状态显式传给模型，不能据此断言未显示内容缺失。不查询历史 BUG、需求或代码，不判断重复缺陷、业务正确性或技术根因。AI 检查不修改禅道记录、等级、渠道和提醒规则。异步生成沿用 `AI_SUMMARY_TIMEOUT_MS`，超时、拒绝、限流或无效回答时保留原卡片；输入事实及结果/失败原因随冻结事件保存，发布和通知重试不重新生成，已有冻结事件不补做 AI。状态查询、同步接收均不调用模型。
 
-- `GET /api/v1/zentao-webhook/status`：启用状态、后台运行状态、`aiReviewEnabled`、产品范围、目标测试渠道和待处理数，不返回凭据。
+- `GET /api/v1/zentao-webhook/status`：启用状态、后台运行状态、`aiReviewEnabled`、`connectorEnabled`、可选的 `connectorChannel`、产品范围、目标测试渠道和待处理数，不返回凭据。
 - `GET /api/v1/zentao-webhook/events/<eventId>`：接收、冻结数据、重试原因和 `publishedAt`；该时间仅代表事件已交给通知流程。
 - `GET /api/v1/events?type=zentao_bug_created` 查询审计；最终投递结果通过 `notifications.tasks.for-event` 能力或 `GET /api/v1/notifications/tasks/<taskId>` 查询。
 
