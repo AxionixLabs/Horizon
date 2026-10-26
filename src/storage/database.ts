@@ -134,7 +134,14 @@ CREATE TABLE IF NOT EXISTS zentao_statistics_runs (
   report_date text NOT NULL,
   state jsonb NOT NULL,
   PRIMARY KEY (scope, report_date)
-);` }];
+);` }, { version: 9, sql: `
+CREATE TABLE IF NOT EXISTS zentao_webhook_events (
+  event_id text PRIMARY KEY,
+  state jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS zentao_webhook_pending_idx ON zentao_webhook_events (updated_at)
+  WHERE NOT state ? 'publishedAt' AND NOT state ? 'ignored';` }];
 
 async function migrate(client: PoolClient): Promise<void> {
   await client.query("SELECT pg_advisory_lock(hashtext('relayhub-schema-v1'))");

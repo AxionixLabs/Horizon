@@ -54,6 +54,7 @@ flowchart LR
 | [src/publication-review](src/publication-review) | 文档待审核批次校验、定向提醒及审核卡片                         |
 | [src/reporting](src/reporting)                   | 禅道查询、QA 日报、日历与定时采集                              |
 | [src/zentao-statistics](src/zentao-statistics)     | 每天 17:00 的 App/Web BUG 统计、持久快照和连接器提交            |
+| [src/zentao-webhook](src/zentao-webhook)         | 新增 BUG 回调、持久接收、补齐详情、去重和测试机器人通知 |
 | [src/task-sync](src/task-sync)                   | MCP 查询、人员解析、任务变化检测与持久待发列表                 |
 | [src/weekly-report](src/weekly-report)           | 用户加密连接、工作周查询、AI 周报生成、表格写回与通知事件       |
 | [src/integrations](src/integrations)             | 跨业务域共享的钉钉表格 MCP 客户端和工作日历基础设施            |
@@ -61,7 +62,7 @@ flowchart LR
 
 独立辅助脚本放在 [scripts](scripts/README.md)。其中禅道 BUG 统计脚本在提供 `Input`、`Output` API 的宿主中手动运行，读取禅道并可提交到钉钉连接器；运行方式和参数见目录说明，产品预设与日报范围同步维护。
 
-`RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → ai → pipeline-evidence → test-management → publication-review → qa-reports → web-task-sync → weekly-reports → zentao-statistics`；内存模式省略 `storage` 模块。
+`RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → ai → pipeline-evidence → test-management → publication-review → qa-reports → web-task-sync → weekly-reports → zentao-statistics → zentao-webhook`；内存模式省略 `storage` 模块。
 
 运行时按注册顺序初始化，按逆序清理，保证采集停止后再关闭通知和数据库。初始化失败会回滚已经注册的模块；重复初始化共享同一启动 Promise。数据库迁移是启动依赖；日报的 Redis 连接、注册重试、日历预热，以及 Web任务查询都在后台运行，不阻塞 HTTP 监听。HTTP 请求生成并返回受校验的 `x-request-id`，错误日志携带该关联标识。
 
@@ -271,6 +272,8 @@ API 进程分别运行 `${NOTIFICATION_QUEUE_NAME}-qa-reports` 和 `...-qa-repor
 
 ### 禅道 BUG 定时统计
 
+新增 BUG 的实时通知见下节，与定时统计独立。
+
 `src/zentao-statistics` 将原手动统计接入 API 进程。配置 `ZENTAO_STATS_ENABLED=true` 与 `ZENTAO_STATS_WEBHOOK_URL` 后，每天北京时间 **17:00（含周末和节假日）** 向钉钉连接器提交一份 App + Web 统计。URL 必须为 `https://connector.dingtalk.com/webhook/flow/<流程标识>`，视为凭据，不出现在日志、状态响应或版本控制中。默认关闭；启用要求 PostgreSQL、Redis、有效禅道凭据及两个产品范围。
 
 任务复用 `ZENTAO_BASE_URL`、`ZENTAO_TOKEN` 或 `ZENTAO_ACCOUNT/ZENTAO_PASSWORD`，App 范围读取 `ZENTAO_PRODUCTS`，Web 范围读取 `ZENTAO_WEB_PRODUCTS`。当前为 App 6 个产品（19、21、18、23、20、38）和 Web 5 个产品（12、14、15、17、32）。不依赖 QA 日报开关、机器人或 AI；17:30 的 QA 快照与日报沿用自己的调度和基线。
@@ -298,6 +301,24 @@ PostgreSQL 的 `zentao_statistics_runs` 保存统计和提交回执，按禅道�
 - 进程内只读能力：`zentao-statistics.status`、`zentao-statistics.preview`。没有对外手动提交接口。
 
 部署先在服务器 `.env` 补齐这两个配置，使用 `deploy.bat --use-server-env`。部署验收包含统计调度器；可以访问 preview 核对产品和字段，正式提交由 17:00 调度执行。
+
+### 禅道新增 BUG 回调
+
+`src/zentao-webhook` 通过唯一入口 `POST /webhook` 接收禅道回调，默认关闭。启用 `ZENTAO_WEBHOOK_ENABLED=true` 需要 PostgreSQL、Redis、禅道连接、产品范围，以及成对的 `ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN` / `ZENTAO_WEBHOOK_TEST_SECRET`。当前阶段所有匹配 App/Web 产品的新增 BUG 均投递到独立的 `dingtalk-zentao-test` 渠道，卡片标注测试、不 @所有人；不改变日报、任务和发布通知的渠道。
+
+在禅道后台选择 Webhook 类型“其他”，Hook 地址填 `http://192.168.2.82/webhook`，动作只选 BUG 的“创建”，数据属性至少选 `objectType`、`objectID`、`action`，推荐同时选择 `product`、`project`、`actor`、`date`（禅道会附带 `text`）。关联项目留空，产品范围使用现有 App/Web 产品；未关联项目的 BUG（`project=0`）正常接收。同步请求只等待本地持久保存，详情查询和通知在后台处理；异步方式需要禅道自身定时任务正常运行。
+
+来源鉴权使用独立的 `ZENTAO_WEBHOOK_TOKEN`（至少 32 字符，调用方发送 `Authorization: Bearer <token>`）；未配置密钥时必须显式配置 `ZENTAO_WEBHOOK_TRUSTED_IPS` 的精确 socket IP。配置密钥后不能通过 IP 绕过，不信任 `X-Forwarded-For`。反向代理部署应保留可验证的来源或使用密钥，不能为方便而放行整个网段。`/webhook` 优先按 Git/发布来源头分流，没有这些来源头且包含禅道动作属性时交给禅道模块校验，不降低原调用方的鉴权要求。80 端口由 Nginx 转发至后台服务；代理只为实际来源为禅道服务器的回调注入独立 Bearer 密钥，不依据客户端提供的转发头放行。Nginx 密钥配置属于部署凭据，限制为管理员可读，与服务器 `.env` 中的密钥保持一致。
+
+只接受 `objectType=bug`、`action=opened`；其他动作返回忽略结果，字段缺失返回 400，未授权 401，保存失败 503。返回 202 表示持久接收，**不是已发送**。接收以禅道安装地址、BUG ID、创建动作生成稳定 ID；迁移 9 的 `zentao_webhook_events` 保存接收、冻结事件、重试状态和去重记录，长期保留避免重启或迟到重试再次通知。
+
+后台按实际 BUG 详情校验产品范围，不信任回调中的产品、标题和链接，不按项目 ID 排除。产品名保持禅道原文；负责人按账户精确解析，创建人使用 API 提供的姓名或账户。通知包含产品、标题、优先级、严重程度、负责人、创建人、北京时间和独立“查看 BUG”按钮。首次有效详情冻结后发布 `zentao_bug_created`，复用现有通知任务、队列和 Worker；入队重试复用冻结数据，API 暂时失败按 5 秒至 5 分钟退避继续处理。外部发送成功但回执保存失败仍可能重试，不能承诺钉钉严格幂等。
+
+- `GET /api/v1/zentao-webhook/status`：启用状态、后台运行状态、产品范围、目标测试渠道和待处理数，不返回凭据。
+- `GET /api/v1/zentao-webhook/events/<eventId>`：接收、冻结数据、重试原因和 `publishedAt`；该时间仅代表事件已交给通知流程。
+- `GET /api/v1/events?type=zentao_bug_created` 查询审计；最终投递结果通过 `notifications.tasks.for-event` 能力或 `GET /api/v1/notifications/tasks/<taskId>` 查询。
+
+部署先补齐服务器的新配置，执行 `deploy.bat --use-server-env`，验收同时检查本模块后台任务。普通自动化测试使用替身；真实机器人验证须有用户指定的测试目标和发送授权。
 
 ### Git、发布与测试管理
 

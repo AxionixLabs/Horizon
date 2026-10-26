@@ -152,6 +152,24 @@ export class ZentaoClient {
     return (await this.pages(`products/${productId}/bugs`, "bugs")).map((item) => bug(item, productId));
   }
 
+  async bugDetail(bugId: number): Promise<{ bug: ZentaoBug; openedBy: string }> {
+    let response: Response;
+    try {
+      response = await this.request(new URL(`api.php/v2/bugs/${id(bugId)}`, this.config.baseUrl), {
+        headers: { token: this.token, Accept: "application/json" }, signal: AbortSignal.timeout(20_000), redirect: "error",
+      });
+    } catch { throw new Error("ZenTao BUG request failed or timed out"); }
+    if (!response.ok) throw new Error(`ZenTao BUG HTTP ${response.status}`);
+    let data: Json;
+    try { data = object(await response.json()); }
+    catch { throw new Error("Invalid ZenTao BUG JSON response"); }
+    if (data.status !== "success") throw new Error("ZenTao BUG query failed");
+    const item = object(data.bug);
+    if (id(item.id) !== bugId || item.deleted === true || String(item.deleted) === "1") throw new Error("ZenTao BUG unavailable");
+    const creator = item.openedBy && typeof item.openedBy === "object" ? object(item.openedBy) : undefined;
+    return { bug: bug(item, id(item.product)), openedBy: creator ? text(creator.realname) || text(creator.account) : text(item.openedBy) };
+  }
+
   async resolveOwners(bugs: ZentaoBug[]): Promise<void> {
     const unresolved = bugs.filter(item => item.status !== "closed" && item.ownerAccount && item.owner === item.ownerAccount);
     if (!unresolved.length) return;

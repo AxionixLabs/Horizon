@@ -97,6 +97,18 @@ export function createRelayServer(config: Config, application: RelayApplication 
     try {
       const body = await readBody(request, MAX_WEBHOOK_BODY_BYTES);
       if (!request.headers["x-relayhub-event"] && !request.headers["x-github-event"] && !request.headers["x-gitlab-event"]) {
+        if (body.length > MAX_BODY_BYTES) throw new RequestBodyTooLargeError("request body exceeds 1 MiB");
+        let payload: unknown;
+        try { payload = JSON.parse(body.toString("utf8")); }
+        catch { json(response, 400, { error: "invalid JSON" }); return; }
+        const zentao = application.http.resolve("POST", "/webhook");
+        if (zentao && payload && typeof payload === "object" && !Array.isArray(payload)
+          && ("objectType" in payload || "objectID" in payload || "text" in payload)) {
+          const result = await zentao.handle({ method: "POST", url, headers: request.headers, body: payload,
+            remoteAddress: request.socket.remoteAddress, requestId: correlationId });
+          json(response, result.status, result.body);
+          return;
+        }
         json(response, 400, { error: "unsupported webhook provider" }); return;
       }
       if (!authorizeWebhook(config.access, request.headers, body, request.socket.remoteAddress)) {

@@ -5,6 +5,7 @@ import { loadConfig } from "../../src/config.js";
 const ENVIRONMENT_KEYS = [
   "RELAYHUB_RELEASE_ID", "ADMIN_API_TOKEN", "WEBHOOK_GITLAB_TOKEN", "WEBHOOK_GITHUB_SECRET", "WEBHOOK_RELEASE_TOKEN", "WEBHOOK_TRUSTED_IPS",
   "NOTIFICATION_RECOVERY_INTERVAL_MS", "ZENTAO_STATS_ENABLED", "ZENTAO_STATS_WEBHOOK_URL",
+  "ZENTAO_WEBHOOK_ENABLED", "ZENTAO_WEBHOOK_TOKEN", "ZENTAO_WEBHOOK_TRUSTED_IPS", "ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN", "ZENTAO_WEBHOOK_TEST_SECRET",
   "APP_HOST",
   "APP_PORT",
   "ASTRA_QA_ACCESS_TOKEN",
@@ -60,6 +61,21 @@ function withEnvironment(values: Partial<Record<(typeof ENVIRONMENT_KEYS)[number
 }
 
 describe("configuration", () => {
+  it("requires explicit source authentication, durable queues and independent test credentials for ZenTao webhooks", () => {
+    const base = { ASTRA_QA_ACCESS_TOKEN: "main", ASTRA_QA_SECRET: "main-secret", ZENTAO_TOKEN: "zentao",
+      ZENTAO_PRODUCTS: "18", ZENTAO_WEB_PRODUCTS: "12", ZENTAO_WEBHOOK_ENABLED: "true",
+      ZENTAO_WEBHOOK_TRUSTED_IPS: "192.0.2.10", ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN: "test", ZENTAO_WEBHOOK_TEST_SECRET: "test-secret",
+      STORAGE_DRIVER: "postgres", NOTIFICATION_QUEUE_DRIVER: "redis" };
+    withEnvironment(base, () => { assert.equal(loadConfig().zentaoWebhook?.groups.length, 2); assert.equal(loadConfig().dingTalkZentaoTest?.accessToken, "test"); });
+    withEnvironment({ ...base, ZENTAO_PRODUCTS: "", ZENTAO_WEBHOOK_TOKEN: "x".repeat(32) }, () => assert.equal(loadConfig().zentaoWebhook?.groups[0]?.name, "web"));
+    withEnvironment({ ...base, ZENTAO_WEBHOOK_ENABLED: "false" }, () => assert.equal(loadConfig().zentaoWebhook, undefined));
+    for (const override of [{ ZENTAO_WEBHOOK_ENABLED: "yes" }, { ZENTAO_TOKEN: "" }, { ZENTAO_WEBHOOK_TRUSTED_IPS: "" },
+      { ZENTAO_WEBHOOK_TRUSTED_IPS: "192.0.2.0/24" }, { ZENTAO_WEBHOOK_TOKEN: "short" }, { ZENTAO_WEBHOOK_TOKEN: "x".repeat(32) + "\ninjected" },
+      { ZENTAO_WEBHOOK_TEST_SECRET: "" }, { ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN: "", ZENTAO_WEBHOOK_TEST_SECRET: "" },
+      { STORAGE_DRIVER: "memory" }, { NOTIFICATION_QUEUE_DRIVER: "inline" }]) {
+      withEnvironment({ ...base, ...override }, () => assert.throws(loadConfig, /ZenTao webhook|ZENTAO_WEBHOOK/));
+    }
+  });
   it("validates daily statistics credentials and durable infrastructure independently of QA notifications", () => {
     const base = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", ZENTAO_TOKEN: "token",
       ZENTAO_PRODUCTS: "19,20,38", ZENTAO_WEB_PRODUCTS: "12", ZENTAO_STATS_ENABLED: "true",

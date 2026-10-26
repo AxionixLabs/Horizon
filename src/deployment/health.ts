@@ -10,10 +10,11 @@ export async function checkDeployment(baseUrl: string, expectedRelease?: string)
     if (!response.ok) throw new Error(`Deployment health failed: ${path}`);
     return object(await response.json());
   };
-  const [health, storage, queue, qa, web, pipeline, statistics] = await Promise.all([
+  const [health, storage, queue, qa, web, pipeline, statistics, zentaoWebhook] = await Promise.all([
     read("/health"), read("/api/v1/storage/status"), read("/api/v1/notifications/queue"),
     read("/api/v1/reports/qa/status"), read("/api/v1/sync/web-tasks/status"), read("/api/v1/pipelines/status"),
     read("/api/v1/zentao-statistics/status"),
+    read("/api/v1/zentao-webhook/status"),
   ]);
   if (health.status !== "ok" || storage.ready !== true || queue.ready !== true || queue.paused === true
     || typeof queue.workers !== "number" || queue.workers < 1) throw new Error("API, storage or notification worker is not ready");
@@ -24,5 +25,6 @@ export async function checkDeployment(baseUrl: string, expectedRelease?: string)
   if (web.enabled && !web.running) throw new Error("Web task polling is not running");
   if (pipeline.configured && !pipeline.running) throw new Error("Pipeline evidence processing is not running");
   if (statistics.enabled && !statistics.running) throw new Error("ZenTao statistics schedule is not running");
+  if (zentaoWebhook.enabled && !zentaoWebhook.running) throw new Error("ZenTao webhook processing is not running");
   if (expectedRelease && (await read("/api/v1/runtime")).releaseId !== expectedRelease) throw new Error("Deployed release does not match the requested version");
 }

@@ -7,9 +7,9 @@ it("keeps notification infrastructure independent from business rules and busine
   for (const entry of await readdir("src/notifications", { recursive: true })) {
     if (!entry.endsWith(".ts")) continue;
     const text = await readFile(join("src/notifications", entry), "utf8");
-    assert.doesNotMatch(text, /from ["'][^"']*(?:reporting|task-sync|publication-review|pipeline\/|git-push-formatter|release-formatter|notification-assembly)/, entry);
+    assert.doesNotMatch(text, /from ["'][^"']*(?:reporting|task-sync|zentao-webhook|publication-review|pipeline\/|git-push-formatter|release-formatter|notification-assembly)/, entry);
   }
-  for (const directory of ["reporting", "task-sync", "pipeline", "publication-review", "core"]) {
+  for (const directory of ["reporting", "task-sync", "pipeline", "zentao-webhook", "publication-review", "core"]) {
     for (const entry of await readdir(`src/${directory}`, { recursive: true })) {
       if (!entry.endsWith(".ts")) continue;
       const text = await readFile(join("src", directory, entry), "utf8");

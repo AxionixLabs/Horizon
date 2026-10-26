@@ -7,6 +7,7 @@ import { loadPublicationReviewConfig, type PublicationReviewConfig } from "./pub
 import { loadAccessConfig, type AccessConfig } from "./security/config.js";
 import { loadWeeklyReportConfig, type WeeklyReportConfig } from "./weekly-report/config.js";
 import { loadZentaoStatisticsConfig, type ZentaoStatisticsConfig } from "./zentao-statistics/config.js";
+import { loadZentaoWebhookConfig, type ZentaoWebhookConfig } from "./zentao-webhook/config.js";
 
 export type NotificationQueueDriver = "inline" | "redis";
 
@@ -35,6 +36,8 @@ export interface Config {
   dingTalkSecret: string;
   dingTalkApp?: { accessToken: string; secret: string };
   dingTalkWeb?: { accessToken: string; secret: string };
+  dingTalkZentaoTest?: { accessToken: string; secret: string };
+  zentaoWebhook?: ZentaoWebhookConfig;
   qaReport?: QaReportConfig;
   webQaReport?: QaReportConfig;
   webTaskSync?: WebTaskSyncConfig;
@@ -127,6 +130,13 @@ export function loadConfig(): Config {
   const pipelineEvidence = loadPipelineEvidenceConfig();
   const weeklyReport = loadWeeklyReportConfig();
   const zentaoStatistics = loadZentaoStatisticsConfig(qaReport, webQaReport);
+  const testToken = process.env.ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN?.trim();
+  const testSecret = process.env.ZENTAO_WEBHOOK_TEST_SECRET?.trim();
+  if (Boolean(testToken) !== Boolean(testSecret)) throw new Error("ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN and ZENTAO_WEBHOOK_TEST_SECRET must be configured together");
+  const zentaoWebhook = loadZentaoWebhookConfig(qaReport, webQaReport);
+  if (zentaoWebhook && (storage.driver !== "postgres" || notificationQueue.driver !== "redis" || !testToken || !testSecret)) {
+    throw new Error("Enabled ZenTao webhook requires PostgreSQL, Redis and the dedicated test robot credentials");
+  }
   if (zentaoStatistics?.enabled && (storage.driver !== "postgres" || notificationQueue.driver !== "redis")) {
     throw new Error("Enabled ZenTao statistics require STORAGE_DRIVER=postgres and NOTIFICATION_QUEUE_DRIVER=redis");
   }
@@ -165,6 +175,8 @@ export function loadConfig(): Config {
     dingTalkSecret: required("ASTRA_QA_SECRET"),
     ...(appToken && appSecret ? { dingTalkApp: { accessToken: appToken, secret: appSecret } } : {}),
     ...(webToken && webSecret ? { dingTalkWeb: { accessToken: webToken, secret: webSecret } } : {}),
+    ...(testToken && testSecret ? { dingTalkZentaoTest: { accessToken: testToken, secret: testSecret } } : {}),
+    ...(zentaoWebhook ? { zentaoWebhook } : {}),
     ...(qaReport ? { qaReport } : {}),
     ...(webQaReport ? { webQaReport } : {}),
     ...(webTaskSync ? { webTaskSync } : {}),

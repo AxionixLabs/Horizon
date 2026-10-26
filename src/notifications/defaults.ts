@@ -14,6 +14,8 @@ export function createDefaultNotificationCenter(config: Config): NotificationCen
       config.timeoutMs, "dingtalk-astra-qa-app")] : []),
     ...(config.dingTalkWeb ? [new DingTalkChannel(config.dingTalkWeb.accessToken, config.dingTalkWeb.secret,
       config.timeoutMs, "dingtalk-astra-qa-web")] : []),
+    ...(config.dingTalkZentaoTest ? [new DingTalkChannel(config.dingTalkZentaoTest.accessToken, config.dingTalkZentaoTest.secret,
+      config.timeoutMs, "dingtalk-zentao-test")] : []),
   ]);
 }
 

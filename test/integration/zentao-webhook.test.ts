@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { request } from "node:http";
+import { it } from "node:test";
+import { createRelayApplication } from "../../src/application.js";
+import { createApplicationNotificationModule } from "../../src/notification-assembly.js";
+import { createEventHistoryModule } from "../../src/events/module.js";
+import { InMemoryEventRepository } from "../../src/events/repository.js";
+import { InMemoryNotificationTaskRepository } from "../../src/notifications/repository.js";
+import { createRelayServer } from "../../src/server.js";
+import { createZentaoWebhookModule } from "../../src/zentao-webhook/module.js";
+import { InMemoryZentaoWebhookRepository } from "../../src/zentao-webhook/repository.js";
+import { webhookConfig, openedHook, zentaoWebhookRequest } from "../helpers/zentao-webhook-fixture.js";
+import { assertActionNavigation } from "../helpers/dingtalk-navigation.js";
+
+it("accepts native ZenTao HTTP callbacks, delivers only to the test robot and cleans up the producer", async t => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const messages: Array<Record<string, any>> = [];
+  const upstream = zentaoWebhookRequest();
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (url.hostname === "zentao.test") return upstream(input, init);
+    assert.equal(url.hostname, "oapi.dingtalk.com");
+    assert.equal(url.searchParams.get("access_token"), "test-robot-token");
+    messages.push(JSON.parse(String(init?.body)));
+    return Response.json({ errcode: 0 });
+  });
+  const repository = new InMemoryZentaoWebhookRepository();
+  const tasks = new InMemoryNotificationTaskRepository();
+  const app = createRelayApplication([createEventHistoryModule(new InMemoryEventRepository()),
+    createApplicationNotificationModule(webhookConfig, tasks), createZentaoWebhookModule(webhookConfig, repository)]);
+  const server = createRelayServer(webhookConfig, app);
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const port = (server.address() as { port: number }).port;
+  const call = (path: string, method = "GET", body?: unknown, headers: Record<string, string> = {}) => new Promise<{ status: number; body: any }>((resolve, reject) => {
+    const req = request({ hostname: "127.0.0.1", port, path, method, headers: { "content-type": "application/json", ...headers } }, res => {
+      let result = ""; res.setEncoding("utf8").on("data", chunk => { result += chunk; });
+      res.on("end", () => resolve({ status: res.statusCode!, body: JSON.parse(result) }));
+    });
+    req.on("error", reject); req.end(body === undefined ? undefined : JSON.stringify(body));
+  });
+  try {
+    await app.initialize();
+    assert.equal((await call("/api/v1/zentao-webhook/status")).body.running, true);
+    assert.equal((await call("/webhook", "POST", { text: "Only text is insufficient" })).status, 400);
+    assert.equal((await call("/webhook", "POST", { ...openedHook, action: "edited" })).body.ignored, true);
+    assert.equal((await call("/webhooks/zentao", "POST", openedHook)).status, 404);
+    assert.equal((await call("/webhook", "POST", openedHook, { "x-gitlab-event": "Push Hook", "x-github-event": "push" })).status, 401);
+    const accepted = await call("/webhook", "POST", openedHook);
+    assert.equal(accepted.status, 202);
+    assert.equal(messages.length, 0);
+    const duplicate = await call("/webhook", "POST", openedHook);
+    assert.equal(duplicate.body.eventId, accepted.body.eventId);
+    assert.equal(duplicate.body.duplicate, true);
+    t.mock.timers.tick(1000);
+    for (let i = 0; i < 100 && !messages.length; i++) await new Promise(resolve => setImmediate(resolve));
+    assert.equal(messages.length, 1);
+    const card = messages[0]!;
+    assert.equal(card.msgtype, "actionCard");
+    assert.equal(card.actionCard.btns.length, 1);
+    assert.equal(card.actionCard.singleURL, undefined);
+    assert.equal(card.at?.isAtAll, undefined);
+    assertActionNavigation(card.actionCard.btns[0], "查看 BUG", "http://zentao.test/zentao/bug-view-42.html", "browser");
+    assert.match(card.actionCard.text, /NEEWER Home[\s\S]*王工/);
+    assert.doesNotMatch(card.actionCard.text, /untrusted/);
+    assert.equal((await tasks.query({ eventId: accepted.body.eventId }))[0]?.status, "sent");
+    assert.equal((await call("/api/v1/events?type=zentao_bug_created")).body.length, 1);
+    assert((await call(`/api/v1/zentao-webhook/events/${accepted.body.eventId}`)).body.publishedAt);
+    assert.equal((await call(`/api/v1/zentao-webhook/events/${"0".repeat(64)}`)).status, 404);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    await app.dispose();
+  }
+  assert.equal(app.http.resolve("POST", "/webhook"), undefined);
+});
+
+it("uses exact socket IPs, ignores forwarded headers, enforces configured tokens and sanitizes failures", async t => {
+  const repository = new InMemoryZentaoWebhookRepository();
+  const call = async (config = webhookConfig, headers = {}, remoteAddress = "203.0.113.4") => {
+    const app = createRelayApplication([createZentaoWebhookModule(config, repository)]);
+    try { return await app.http.resolve("POST", "/webhook")!.handle({ method: "POST", url: new URL("http://localhost/webhook"), headers, remoteAddress, body: openedHook }); }
+    finally { await app.dispose(); }
+  };
+  assert.equal((await call()).status, 401);
+  assert.equal((await call(webhookConfig, { "x-forwarded-for": "127.0.0.1" })).status, 401);
+  assert.equal((await call(webhookConfig, {}, "::ffff:127.0.0.1")).status, 202);
+  assert.equal((await call({ ...webhookConfig, zentaoWebhook: undefined })).status, 503);
+  const token = "independent-source-token-32-characters";
+  const secure = { ...webhookConfig, zentaoWebhook: { ...webhookConfig.zentaoWebhook!, token } };
+  assert.equal((await call(secure, {}, "127.0.0.1")).status, 401);
+  assert.equal((await call(secure, { authorization: "Bearer wrong" })).status, 401);
+  assert.equal((await call(secure, { authorization: `Bearer ${token}` })).status, 202);
+  t.mock.method(repository, "accept", async () => { throw new Error("PRIVATE database connection"); });
+  const failure = await call(webhookConfig, {}, "127.0.0.1");
+  assert.equal(failure.status, 503);
+  assert.doesNotMatch(JSON.stringify(failure), /PRIVATE/);
+  t.mock.method(repository, "pendingCount", async () => { throw new Error("PRIVATE"); });
+  t.mock.method(repository, "read", async () => { throw new Error("PRIVATE"); });
+  const app = createRelayApplication([createZentaoWebhookModule(webhookConfig, repository)]);
+  for (const path of ["/api/v1/zentao-webhook/status", `/api/v1/zentao-webhook/events/${"a".repeat(64)}`]) {
+    const response = await app.http.resolve("GET", path)!.handle({ method: "GET", url: new URL(path, "http://localhost"), headers: {}, body: undefined });
+    assert.equal(response.status, 503);
+    assert.doesNotMatch(JSON.stringify(response), /PRIVATE/);
+  }
+  await app.dispose();
+});
