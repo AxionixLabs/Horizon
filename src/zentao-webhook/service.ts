@@ -3,7 +3,7 @@ import type { AiSummaryGenerator } from "../ai/summary.js";
 import type { DomainEvent } from "../events/types.js";
 import { ZentaoClient } from "../reporting/zentao.js";
 import type { ZentaoWebhookConfig } from "./config.js";
-import type { BugCreatedPayload, BugOpenedHook } from "./payload.js";
+import { parseBugPriorityChange, type BugCreatedPayload, type BugOpenedHook } from "./payload.js";
 import type { ZentaoWebhookRepository } from "./repository.js";
 import { reviewBug } from "./insights.js";
 import { DingTalkContactMcp, contactLookupStatus } from "../integrations/dingtalk-contact-mcp.js";
@@ -15,7 +15,10 @@ export class ZentaoWebhookService {
     private readonly summaries?: AiSummaryGenerator) {}
 
   async accept(hook: BugOpenedHook) {
-    const eventId = createHash("sha256").update(`zentao:${this.settings.connection.baseUrl}:bug:${hook.bugId}:opened`).digest("hex");
+    const action = hook.action ?? "opened";
+    const identity = action === "opened" ? `opened`
+      : `edited:${hook.occurredAt ?? ""}:${hook.actor ?? ""}:${hook.comment ?? ""}:${hook.operationContent ?? ""}`;
+    const eventId = createHash("sha256").update(`zentao:${this.settings.connection.baseUrl}:bug:${hook.bugId}:${identity}`).digest("hex");
     const created = await this.repository.accept(eventId, { hook, receivedAt: new Date().toISOString(), attempts: 0 });
     return { accepted: true, duplicate: !created, eventId };
   }
@@ -59,12 +62,27 @@ export class ZentaoWebhookService {
             } else if (!this.settings.contactMcpUrl) assigneeUserIdStatus = "not_configured";
             else assigneeUserIdStatus = "not_found";
             if (signal.aborted) return;
-            const aiReview = await reviewBug(detail, this.summaries, signal);
-            state.frozen = { id: key, dedupKey: `zentao-bug-opened:${key}`, source: "zentao", type: "zentao_bug_created",
-              occurredAt: state.hook.occurredAt ?? new Date(detail.bug.openedAt).toISOString(), actor: detail.openedBy,
+            const action = state.hook.action ?? "opened";
+            const updated = action === "edited";
+            const previous = updated ? await this.repository.latestForBug(detail.bug.id, key) : undefined;
+            const operationChange = parseBugPriorityChange(state.hook.operationContent);
+            const previousBug = previous?.frozen?.payload as BugCreatedPayload | undefined;
+            const priorityChanged = updated
+              ? operationChange ? operationChange.from !== operationChange.to && operationChange.to === detail.bug.priority
+              : previousBug?.bug.priority === undefined ? undefined : previousBug.bug.priority !== detail.bug.priority
+              : undefined;
+            const aiReview = updated ? undefined : await reviewBug(detail, this.summaries, signal);
+            state.frozen = { id: key, dedupKey: `zentao-bug-${updated ? "edited" : "opened"}:${key}`, source: "zentao",
+              type: updated ? "zentao_bug_updated" : "zentao_bug_created",
+              occurredAt: state.hook.occurredAt
+                ?? (updated && detail.bug.editedAt ? new Date(detail.bug.editedAt).toISOString() : new Date(detail.bug.openedAt).toISOString()),
+              actor: state.hook.actor ?? detail.openedBy,
               payload: { bug: detail.bug, productName: groups[0]!.product.name, group: groups[0]!.group, openedBy: detail.openedBy,
                 creatorName, assigneeName, ...(assigneeUserId ? { assigneeUserId } : {}), assigneeUserIdStatus,
-                projectId: detail.projectId, projectName: detail.projectName, steps: detail.steps, aiReview,
+                projectId: detail.projectId, projectName: detail.projectName, steps: detail.steps, aiReview, action,
+                ...(priorityChanged === undefined ? {} : { priorityChanged }),
+                ...(state.hook.comment ? { comment: state.hook.comment } : {}),
+                ...(state.hook.operationContent ? { operationContent: state.hook.operationContent } : {}),
                 url: new URL(`bug-view-${detail.bug.id}.html`, this.settings.connection.baseUrl).href } };
             await session.save(state);
           }

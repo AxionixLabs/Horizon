@@ -308,17 +308,17 @@ PostgreSQL 的 `zentao_statistics_runs` 保存统计和提交回执，按禅道�
 
 可选配置 `ZENTAO_WEBHOOK_CONNECTOR_URL`，同时向 `dingtalk-zentao-connector` 渠道投递扁平 JSON；留空时只有测试机器人通知。连接器地址仅接受钉钉 HTTPS flow URL，按凭据保存在环境中，不写入事件、任务和状态接口。两路复用通知任务仓储、Redis 队列及 Worker，独立任务 ID、去重和重试；一方失败不会重新发送另一方已完成的任务。转发 JSON 在规则渲染时冻结在任务 `message.data`，重试不再采集或调用 AI；不补发已经发布的历史事件。
 
-连接器请求为 `POST application/json`，每次一个 BUG；BUG 连接器只匹配优先级 P1、P2，P3 及以下不进入钉钉 AI 表格 Webhook，测试机器人仍按原规则通知：`schemaVersion=1`、`source=zentao`、`eventType=bug.created`、`eventId`、`occurredAt`、`recordKey`、`bugId`、`productId`、`productName`、`group`、`projectId`、`projectName`、`title`、`status`、`statusText`、`resolution`、`priority`、`severity`、`creatorName`、`assigneeName`、`stepsText`、`aiStatus`、`aiSuggestionsText`、`aiFailureReason`、`bugUrl`。`recordKey` 由禅道安装地址的 SHA-256 和 BUG ID 组成，用于接收流程按 BUG 查找后新增/更新；`eventId` 沿用冻结事件 ID，用于重试去重。项目只取详情的实际关联，未关联时 `projectId=null`，无法取得项目名时留空，不猜测；产品名保留禅道原始名称，人员姓名与卡片一致，不输出英文账号。
+连接器请求为 `POST application/json`，每次一个 BUG；BUG 连接器只匹配新增的 P1/P2，或确实发生优先级变化且当前为 P1/P2 的编辑，P3 及以下及普通字段编辑不进入钉钉 AI 表格 Webhook，测试机器人仍按原规则通知：`schemaVersion=1`、`source=zentao`、`eventType=bug.created|bug.updated`、`eventId`、`occurredAt`、`recordKey`、`bugId`、`productId`、`productName`、`group`、`projectId`、`projectName`、`title`、`status`、`statusText`、`resolution`、`priority`、`severity`、`action`、`priorityChanged`、`comment`、`operationContent`、`creatorName`、`assigneeName`、`stepsText`、`aiStatus`、`aiSuggestionsText`、`aiFailureReason`、`bugUrl`。接收流程需同时处理 `bug.created` 与 `bug.updated`，并按 `recordKey` 对同一 BUG 新增或更新；`recordKey` 由禅道安装地址的 SHA-256 和 BUG ID 组成，`eventId` 沿用冻结事件 ID，用于重试去重。项目只取详情的实际关联，未关联时 `projectId=null`，无法取得项目名时留空，不猜测；产品名保留禅道原始名称，人员姓名与卡片一致，不输出英文账号。
 
 `stepsText` 去除 HTML 后保留全文换行，图片提示通过 BUG 链接查看；不使用卡片的字数截断或钉钉跳转协议。AI 成功时 `aiStatus=generated`，建议按行输出；未启用或旧冻结记录未请求时为 `not_requested`，失败时为 `unavailable` 并保留失败代码，建议为空，两路照常发送事实。连接器和每日统计可使用同一地址，但接收流程必须按 `eventType=bug.created` 分支处理；每日统计仍使用自己的 schemaVersion 2 报文和调度。连接器渠道任务 `sent` 仅表示 HTTP 投递并获接收确认，回执 reason 为 `connector accepted; table write not confirmed`，最终写表以连接器流程记录为准。超时或回执丢失可能导致再次投递，接收流程仍应按事件和记录键去重。
 
-在禅道后台选择 Webhook 类型“其他”，Hook 地址填 `http://192.168.2.82/webhook`，勾选 BUG 的“创建”；启用任务通知时同时勾选「任务 → 创建」。数据属性至少选 `objectType`、`objectID`、`action`，推荐同时选择 `product`、`project`、`actor`、`date`（禅道会附带 `text`）。关联项目留空，产品范围使用现有 App/Web 产品；未关联项目的 BUG（`project=0`）正常接收。同步请求只等待本地持久保存，详情查询和通知在后台处理；异步方式需要禅道自身定时任务正常运行。
+在禅道后台选择 Webhook 类型“其他”，Hook 地址填 `http://192.168.2.82/webhook`，勾选 BUG 的“创建”和“编辑”；启用任务通知时同时勾选「任务 → 创建」。数据属性至少选 `objectType`、`objectID`、`action`，推荐同时选择 `product`、`project`、`actor`、`date`、`comment`、`text`（禅道的“操作内容”字段）。关联项目留空，产品范围使用现有 App/Web 产品；未关联项目的 BUG（`project=0`）正常接收。同步请求只等待本地持久保存，详情查询和通知在后台处理；异步方式需要禅道自身定时任务正常运行。
 
 来源鉴权使用独立的 `ZENTAO_WEBHOOK_TOKEN`（至少 32 字符，调用方发送 `Authorization: Bearer <token>`）；未配置密钥时必须显式配置 `ZENTAO_WEBHOOK_TRUSTED_IPS` 的精确 socket IP。配置密钥后不能通过 IP 绕过，不信任 `X-Forwarded-For`。反向代理部署应保留可验证的来源或使用密钥，不能为方便而放行整个网段。`/webhook` 优先按 Git/发布来源头分流，没有这些来源头且包含禅道动作属性时交给禅道模块校验，不降低原调用方的鉴权要求。80 端口由 Nginx 转发至后台服务；代理只为实际来源为禅道服务器的回调注入独立 Bearer 密钥，不依据客户端提供的转发头放行。Nginx 密钥配置属于部署凭据，限制为管理员可读，与服务器 `.env` 中的密钥保持一致。
 
-BUG 分支只接受 `objectType=bug`、`action=opened`；任务分支见下节，其他动作返回忽略结果，字段缺失返回 400，未授权 401，保存失败 503。返回 202 表示持久接收，**不是已发送**。接收以禅道安装地址、BUG ID、创建动作生成稳定 ID；迁移 9 的 `zentao_webhook_events` 保存接收、冻结事件、重试状态和去重记录，长期保留避免重启或迟到重试再次通知。
+BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edited`/`updated`（编辑）；任务分支见下节，其他动作返回忽略结果，字段缺失返回 400，未授权 401，保存失败 503。返回 202 表示持久接收，**不是已发送**。新增事件以禅道安装地址和 BUG ID 生成稳定 ID；编辑事件还纳入动作时间、操作者和操作内容，避免不同编辑被误判为重复。迁移 9 的 `zentao_webhook_events` 保存接收、冻结事件、重试状态和去重记录，长期保留避免重启或迟到重试再次通知。
 
-后台按实际 BUG 详情校验产品范围，不信任回调中的产品、标题和链接，不按项目 ID 排除。通知展示禅道原始产品名、BUG 编号与标题、“优先级 · 严重程度”、操作步骤和独立“查看 BUG”按钮，不显示创建时间。优先级与严重程度下面使用可见的横线字符分隔步骤区，不依赖客户端对 Markdown 水平线的支持；步骤末尾再用横线分隔人员区，分别显示“创建人”和“指派给”。详情接口的 `steps` 富文本随事件冻结，保留步骤、实际结果、期望结果和列表分段；图片提示通过详情按钮查看，不请求图片或附件。创建人取 `openedBy`，指派给取 `assignedTo`，分别按账号精确匹配禅道用户的 `realname` 并随事件冻结，不用操作人或产品负责人代替。当前指派给谁就展示谁，不猜测开发身份。人员查询失败时保留待处理事件重试；查无姓名时显示“姓名未获取”，不回退成英文登录账号，未指派则明确显示“未指派”。正文去除 HTML 标签及脚本样式，将文本转义为 Markdown，最多保留 1500 个 Unicode 字符和 40 行，超长时明确提示查看完整详情；空内容或旧冻结事件缺少步骤时展示查看详情提示。首次有效详情冻结后发布 `zentao_bug_created`，复用现有通知任务、队列和 Worker；入队重试复用冻结数据，API 暂时失败按 5 秒至 5 分钟退避继续处理。外部发送成功但回执保存失败仍可能重试，不能承诺钉钉严格幂等。
+后台按实际 BUG 详情校验产品范围，不信任回调中的产品、标题和链接，不按项目 ID 排除。通知展示禅道原始产品名、BUG 编号与标题、“优先级 · 严重程度”、操作步骤和独立“查看 BUG”按钮，不显示创建时间；编辑事件额外展示禅道操作内容摘要。编辑连接器只在 `priorityChanged=true` 时发送：优先使用操作内容中的等级变更，缺少明确内容时比较同一 BUG 最近一次已冻结事件的优先级；第一次没有基线的普通编辑不会进入连接器。优先级与严重程度下面使用可见的横线字符分隔步骤区，不依赖客户端对 Markdown 水平线的支持；步骤末尾再用横线分隔人员区，分别显示“创建人”和“指派给”。详情接口的 `steps` 富文本随事件冻结，保留步骤、实际结果、期望结果和列表分段；图片提示通过详情按钮查看，不请求图片或附件。创建人取 `openedBy`，指派给取 `assignedTo`，分别按账号精确匹配禅道用户的 `realname` 并随事件冻结，不用操作人或产品负责人代替。当前指派给谁就展示谁，不猜测开发身份。人员查询失败时保留待处理事件重试；查无姓名时显示“姓名未获取”，不回退成英文登录账号，未指派则明确显示“未指派”。正文去除 HTML 标签及脚本样式，将文本转义为 Markdown，最多保留 1500 个 Unicode 字符和 40 行，超长时明确提示查看完整详情；空内容或旧冻结事件缺少步骤时展示查看详情提示。新增事件发布 `zentao_bug_created`，编辑事件发布 `zentao_bug_updated`，均复用现有通知任务、队列和 Worker；入队重试复用冻结数据，API 暂时失败按 5 秒至 5 分钟退避继续处理。外部发送成功但回执保存失败仍可能重试，不能承诺钉钉严格幂等。
 
 启用 AI 总开关及独立的 `AI_ZENTAO_BUG_REVIEW_ENABLED=true` 后，卡片在人员区下方增加分隔线和「AI 检查建议」，最多三条、每条最多 60 个可见 Unicode 字符（含省略号），完整结果保留。检查范围包括标题明确性、复现步骤与前置条件、实际/期望结果、环境与影响版本、必要定位证据、描述矛盾与问题拆分、影响范围和修复指派；按实际内容选择重要问题，不要求所有 BUG 填写统一模板。创建人与指派人按原账号判断是否相同，同人仅建议确认，不认定指派错误或推断人员职责；优先级和严重程度不因数字不同判错。详情接口允许明确的空字符串标题供质量检查，但缺失或非字符串标题仍作为接口数据异常，日报列表校验保持严格。
 
@@ -326,7 +326,7 @@ BUG 分支只接受 `objectType=bug`、`action=opened`；任务分支见下节�
 
 - `GET /api/v1/zentao-webhook/status`：启用状态、后台运行状态、`aiReviewEnabled`、`connectorEnabled`、可选的 `connectorChannel`、产品范围、目标测试渠道和待处理数，不返回凭据。
 - `GET /api/v1/zentao-webhook/events/<eventId>`：接收、冻结数据、重试原因和 `publishedAt`；该时间仅代表事件已交给通知流程。
-- `GET /api/v1/events?type=zentao_bug_created` 查询审计；最终投递结果通过 `notifications.tasks.for-event` 能力或 `GET /api/v1/notifications/tasks/<taskId>` 查询。
+- `GET /api/v1/events?type=zentao_bug_created` 或 `zentao_bug_updated` 查询审计；最终投递结果通过 `notifications.tasks.for-event` 能力或 `GET /api/v1/notifications/tasks/<taskId>` 查询。
 
 部署先补齐服务器的新配置，执行 `deploy.bat --use-server-env`，验收同时检查本模块后台任务。普通自动化测试使用替身；真实机器人验证须有用户指定的测试目标和发送授权。
 

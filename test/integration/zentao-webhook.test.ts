@@ -72,7 +72,9 @@ it("accepts native ZenTao HTTP callbacks, delivers only to the test robot and cl
     await app.initialize();
     assert.equal((await call("/api/v1/zentao-webhook/status")).body.running, true);
     assert.equal((await call("/webhook", "POST", { text: "Only text is insufficient" })).status, 400);
-    assert.equal((await call("/webhook", "POST", { ...openedHook, action: "edited" })).body.ignored, true);
+    const edited = await call("/webhook", "POST", { ...openedHook, action: "edited", text: "优先级由P3改为P2" });
+    assert.equal(edited.status, 202);
+    assert.notEqual(edited.body.eventId, undefined);
     assert.equal((await call("/webhooks/zentao", "POST", openedHook)).status, 404);
     assert.equal((await call("/webhook", "POST", openedHook, { "x-gitlab-event": "Push Hook", "x-github-event": "push" })).status, 401);
     const accepted = await call("/webhook", "POST", openedHook);
@@ -83,8 +85,11 @@ it("accepts native ZenTao HTTP callbacks, delivers only to the test robot and cl
     assert.equal(duplicate.body.duplicate, true);
     t.mock.timers.tick(1000);
     for (let i = 0; i < 100 && !messages.length; i++) await new Promise(resolve => setImmediate(resolve));
-    assert.equal(messages.length, 1);
-    const card = messages[0]!;
+    assert.equal(messages.length, 2);
+    const updatedCard = messages.find(item => item.actionCard.text.includes("变更：优先级由P3改为P2"))!;
+    assert(updatedCard);
+    const card = messages.find(item => !item.actionCard.text.includes("变更：优先级由P3改为P2"))!;
+    assert(card);
     assert.equal(card.msgtype, "actionCard");
     assert.equal(card.actionCard.btns.length, 1);
     assert.equal(card.actionCard.singleURL, undefined);
@@ -97,6 +102,7 @@ it("accepts native ZenTao HTTP callbacks, delivers only to the test robot and cl
     assert.doesNotMatch(card.actionCard.text, /untrusted/);
     assert.equal((await tasks.query({ eventId: accepted.body.eventId }))[0]?.status, "sent");
     assert.equal((await call("/api/v1/events?type=zentao_bug_created")).body.length, 1);
+    assert.equal((await call("/api/v1/events?type=zentao_bug_updated")).body.length, 1);
     assert((await call(`/api/v1/zentao-webhook/events/${accepted.body.eventId}`)).body.publishedAt);
     assert.equal((await call(`/api/v1/zentao-webhook/events/${"0".repeat(64)}`)).status, 404);
   } finally {

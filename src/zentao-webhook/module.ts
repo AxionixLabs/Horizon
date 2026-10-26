@@ -4,7 +4,7 @@ import type { AiTextResult } from "../ai/types.js";
 import type { Config } from "../config.js";
 import { exactPath, type ApiRequest } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
-import { InvalidZentaoWebhook, parseBugOpenedHook } from "./payload.js";
+import { InvalidZentaoWebhook, parseBugWebhook } from "./payload.js";
 import { InMemoryZentaoWebhookRepository, type ZentaoWebhookRepository } from "./repository.js";
 import { ZentaoWebhookService } from "./service.js";
 import { parseTaskOpenedHook, type TaskCreatedPayload, type TaskOpenedHook } from "./task-payload.js";
@@ -54,7 +54,7 @@ export function createZentaoWebhookModule(config: Config, repository: ZentaoWebh
             if (!settings) return { status: 503, body: { error: "ZenTao webhook disabled" } };
             if (!authorized(request)) return { status: 401, body: { error: "Unauthorized" } };
             try {
-              const hook = parseBugOpenedHook(request.body);
+              const hook = parseBugWebhook(request.body);
               if (hook) return { status: 202, body: await service.accept(hook) };
               const task = parseTaskOpenedHook(request.body);
               if (task && settings.tasks) return { status: 202, body: await taskService.accept(task) };

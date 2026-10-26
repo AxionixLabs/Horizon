@@ -17,6 +17,7 @@ export interface WebhookSession<TPayload = BugCreatedPayload, THook = BugOpenedH
 export interface ZentaoWebhookRepository<TPayload = BugCreatedPayload, THook = BugOpenedHook> {
   accept(key: string, state: WebhookState<TPayload, THook>): Promise<boolean>;
   read(key: string): Promise<WebhookState<TPayload, THook> | undefined>;
+  latestForBug(bugId: number, excludeKey?: string): Promise<WebhookState<TPayload, THook> | undefined>;
   pending(now: number): Promise<string[]>;
   pendingCount(): Promise<number>;
   exclusive(key: string, run: (session: WebhookSession<TPayload, THook>) => Promise<void>): Promise<void>;
@@ -31,6 +32,12 @@ export class InMemoryZentaoWebhookRepository<TPayload = BugCreatedPayload, THook
     return true;
   }
   async read(key: string) { return structuredClone(this.states.get(key)); }
+  async latestForBug(bugId: number, excludeKey?: string) {
+    const candidates = [...this.states.entries()]
+      .filter(([key, state]) => key !== excludeKey && state.frozen && Number((state.hook as { bugId?: unknown }).bugId) === bugId)
+      .sort(([, left], [, right]) => Date.parse(right.receivedAt) - Date.parse(left.receivedAt));
+    return candidates[0] ? structuredClone(candidates[0][1]) : undefined;
+  }
   async pending(now: number) {
     return [...this.states].filter(([, s]) => !s.publishedAt && !s.ignored && (s.nextAttemptAt ?? 0) <= now).map(([key]) => key).slice(0, 100);
   }
@@ -60,6 +67,14 @@ export class PostgresZentaoWebhookRepository<TPayload = BugCreatedPayload, THook
     return Boolean(result.rowCount);
   }
   read(key: string) { return read<TPayload, THook>(this.database, key, this.table); }
+  async latestForBug(bugId: number, excludeKey?: string) {
+    const values: unknown[] = [String(bugId)];
+    const excluded = excludeKey ? " AND event_id <> $2" : "";
+    if (excludeKey) values.push(excludeKey);
+    return (await this.database.query<{ state: WebhookState<TPayload, THook> }>(`SELECT state FROM ${this.table}
+      WHERE state ? 'frozen' AND state->'frozen'->'payload'->'bug'->>'id' = $1${excluded}
+      ORDER BY updated_at DESC LIMIT 1`, values)).rows[0]?.state;
+  }
   async pending(now: number) {
     return (await this.database.query<{ event_id: string }>(`SELECT event_id FROM ${this.table}
       WHERE NOT state ? 'publishedAt' AND NOT state ? 'ignored' AND COALESCE((state->>'nextAttemptAt')::bigint, 0) <= $1

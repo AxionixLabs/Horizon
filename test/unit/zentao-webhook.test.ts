@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { DomainEvent } from "../../src/events/types.js";
 import { ZentaoClient } from "../../src/reporting/zentao.js";
-import { parseBugOpenedHook } from "../../src/zentao-webhook/payload.js";
+import { parseBugEditedHook, parseBugOpenedHook, parseBugWebhook } from "../../src/zentao-webhook/payload.js";
 import { InMemoryZentaoWebhookRepository } from "../../src/zentao-webhook/repository.js";
 import { ZentaoWebhookService } from "../../src/zentao-webhook/service.js";
 import { zentaoWebhookNotificationRules } from "../../src/zentao-webhook/notification-rules.js";
@@ -13,12 +13,51 @@ import { DingTalkConnectorChannel } from "../../src/notifications/channels/dingt
 it("accepts only BUG creation, validates fields and never requires an associated project", () => {
   assert.equal(parseBugOpenedHook(openedHook)?.bugId, 42);
   assert.equal(parseBugOpenedHook({ objectType: "bug", objectID: 42, action: "opened" })?.bugId, 42);
+  const edited = parseBugEditedHook({ ...openedHook, action: "edited", text: "优先级由P3改为P2", comment: "调整等级" });
+  assert.equal(edited?.action, "edited");
+  assert.equal(edited?.operationContent, "优先级由P3改为P2");
+  assert.equal(edited?.comment, "调整等级");
+  assert.equal(parseBugWebhook({ ...openedHook, action: "updated" })?.action, "edited");
   for (const action of ["edited", "resolved", "closed", "activated"]) assert.equal(parseBugOpenedHook({ ...openedHook, action }), undefined);
   assert.equal(parseBugOpenedHook({ ...openedHook, objectType: "task" }), undefined);
   for (const body of [null, [], {}, { ...openedHook, objectID: 0 }, { ...openedHook, objectID: true },
     { ...openedHook, objectID: "42x" }, { ...openedHook, actor: [] }, { ...openedHook, date: "invalid" }, { ...openedHook, date: 123 }]) {
     assert.throws(() => parseBugOpenedHook(body));
   }
+});
+
+it("publishes BUG edits as separate events and forwards current P1/P2 facts", async () => {
+  const settings = webhookConfig.zentaoWebhook!;
+  const repository = new InMemoryZentaoWebhookRepository();
+  const service = new ZentaoWebhookService(settings, repository, async () => {},
+    () => new ZentaoClient(settings.connection, zentaoWebhookRequest({ pri: "2" })));
+  const hook = parseBugEditedHook({ ...openedHook, action: "edited", text: "优先级由P3改为P2", comment: "提升优先级" })!;
+  const accepted = await service.accept(hook);
+  await service.drain(new AbortController().signal);
+  const event = (await repository.read(accepted.eventId))!.frozen!;
+  assert.equal(event.type, "zentao_bug_updated");
+  assert.equal(event.payload.action, "edited");
+  assert.equal(event.payload.operationContent, "优先级由P3改为P2");
+  const rules = zentaoWebhookNotificationRules(true, true);
+  assert.equal(rules[0]!.eventTypes?.includes("zentao_bug_updated"), true);
+  assert.equal(rules[1]!.matches?.(event), true);
+  assert.equal(bugConnectorPayload(event).eventType, "bug.updated");
+  assert.match(rules[0]!.render(event).markdown, /BUG #42[\s\S]*变更：优先级由P3改为P2/);
+  const lowPriority = { ...event, payload: { ...event.payload, bug: { ...event.payload.bug, priority: 3 } } };
+  assert.equal(rules[1]!.matches?.(lowPriority), false);
+
+  const baselineRepository = new InMemoryZentaoWebhookRepository();
+  const baselineService = new ZentaoWebhookService(settings, baselineRepository, async () => {},
+    () => new ZentaoClient(settings.connection, zentaoWebhookRequest()));
+  await baselineService.accept({ bugId: 42 });
+  await baselineService.drain(new AbortController().signal);
+  const ordinaryEdit = new ZentaoWebhookService(settings, baselineRepository, async () => {},
+    () => new ZentaoClient(settings.connection, zentaoWebhookRequest()));
+  const ordinary = await ordinaryEdit.accept({ bugId: 42, action: "edited", occurredAt: "2026-10-26T05:00:00.000Z", operationContent: "编辑 BUG 标题" });
+  await ordinaryEdit.drain(new AbortController().signal);
+  const ordinaryEvent = (await baselineRepository.read(ordinary.eventId))!.frozen!;
+  assert.equal(ordinaryEvent.payload.priorityChanged, false);
+  assert.equal(rules[1]!.matches?.(ordinaryEvent), false);
 });
 
 it("freezes BUG steps and exact creator/assignee names, retries without refetching and deduplicates after restart", async () => {
