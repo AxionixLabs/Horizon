@@ -34,10 +34,18 @@ export class ZentaoWebhookService {
             }
             if (groups.length > 1) throw new Error("Ambiguous product scope");
             if (!groups.length) { state.ignored = true; await session.save(state); return; }
+            const people = await client.userNames([detail.openedByAccount, detail.bug.ownerAccount ?? ""]);
+            const creatorName = people.get(detail.openedByAccount)
+              || (detail.openedBy !== detail.openedByAccount ? detail.openedBy : "")
+              || (detail.openedByAccount ? "姓名未获取" : "未填写");
+            const assigneeName = people.get(detail.bug.ownerAccount ?? "")
+              || (detail.bug.owner !== detail.bug.ownerAccount ? detail.bug.owner : "")
+              || (detail.bug.ownerAccount ? "姓名未获取" : "未指派");
             if (signal.aborted) return;
             state.frozen = { id: key, dedupKey: `zentao-bug-opened:${key}`, source: "zentao", type: "zentao_bug_created",
               occurredAt: state.hook.occurredAt ?? new Date(detail.bug.openedAt).toISOString(), actor: detail.openedBy,
-              payload: { bug: detail.bug, productName: groups[0]!.product.name, group: groups[0]!.group, openedBy: detail.openedBy, steps: detail.steps,
+              payload: { bug: detail.bug, productName: groups[0]!.product.name, group: groups[0]!.group, openedBy: detail.openedBy,
+                creatorName, assigneeName, steps: detail.steps,
                 url: new URL(`bug-view-${detail.bug.id}.html`, this.settings.connection.baseUrl).href } };
             await session.save(state);
           }

@@ -12,11 +12,13 @@ export function zentaoWebhookNotificationRules(enabled: boolean): NotificationRu
   return [{ id: "zentao-bug-created-test", name: "ZenTao BUG creation test notification", sources: ["zentao"],
     eventTypes: ["zentao_bug_created"], channels: ["dingtalk-zentao-test"], dedupWindowMs: 24 * 60 * 60 * 1000,
     render(event) {
-      const { bug, productName, steps, url } = event.payload as BugCreatedPayload;
+      const { bug, productName, steps, creatorName, assigneeName, url } = event.payload as BugCreatedPayload;
       const title = `[测试] 禅道新增 BUG #${bug.id}`;
       return { title, atAll: false, markdown: `### [测试] ${plain(productName)} · BUG #${bug.id}\n\n`
         + `${plain(bug.title)}\n\n优先级：${bug.priority ? `P${bug.priority}` : "未设置"} · 严重程度：${bug.severity || "未设置"}`
-        + `\n\n────────────────\n\n${formatBugSteps(steps)}`,
+        + `\n\n────────────────\n\n${formatBugSteps(steps)}`
+        + `\n\n────────────────\n\n创建人：${plain(creatorName || "姓名未获取")}`
+        + `\n\n指派给：${plain(assigneeName || (bug.ownerAccount || bug.owner ? "姓名未获取" : "未指派"))}`,
         actions: [{ title: "查看 BUG", url, openIn: "browser" }] };
     } }];
 }

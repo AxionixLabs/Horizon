@@ -152,7 +152,7 @@ export class ZentaoClient {
     return (await this.pages(`products/${productId}/bugs`, "bugs")).map((item) => bug(item, productId));
   }
 
-  async bugDetail(bugId: number): Promise<{ bug: ZentaoBug; openedBy: string; steps: string }> {
+  async bugDetail(bugId: number): Promise<{ bug: ZentaoBug; openedBy: string; openedByAccount: string; steps: string }> {
     let response: Response;
     try {
       response = await this.request(new URL(`api.php/v2/bugs/${id(bugId)}`, this.config.baseUrl), {
@@ -168,7 +168,20 @@ export class ZentaoClient {
     if (id(item.id) !== bugId || item.deleted === true || String(item.deleted) === "1") throw new Error("ZenTao BUG unavailable");
     const creator = item.openedBy && typeof item.openedBy === "object" ? object(item.openedBy) : undefined;
     return { bug: bug(item, id(item.product)), openedBy: creator ? text(creator.realname) || text(creator.account) : text(item.openedBy),
+      openedByAccount: creator ? text(creator.account) : text(item.openedBy),
       steps: text(item.steps) };
+  }
+
+  async userNames(accounts: string[]): Promise<Map<string, string>> {
+    const requested = new Set(accounts.filter(Boolean));
+    if (!requested.size) return new Map();
+    const people = await this.pages("users", "users");
+    const names = new Map<string, string>();
+    for (const person of people) {
+      const account = text(person.account), name = text(person.realname);
+      if (requested.has(account) && name && name !== account) names.set(account, name);
+    }
+    return names;
   }
 
   async resolveOwners(bugs: ZentaoBug[]): Promise<void> {

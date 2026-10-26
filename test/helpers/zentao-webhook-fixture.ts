@@ -18,6 +18,10 @@ export function zentaoWebhookRequest(overrides: Record<string, unknown> = {}): t
     const url = new URL(String(input));
     if (url.pathname.endsWith("/bugs/42")) return Response.json({ status: "success", bug: { ...rawBug, ...overrides } });
     if (url.pathname.endsWith("/products")) return Response.json({ status: "success", products: [{ id: 18, name: "NEEWER Home" }, { id: 12, name: "ERPQ7" }] });
+    if (url.pathname.endsWith("/users")) return Response.json({ status: "success", users: [
+      { id: 1, account: "wang", realname: "王工" }, { id: 2, account: "creator", realname: "测试员" },
+      { id: 3, account: "creator-extra", realname: "其他测试" },
+    ] });
     throw new Error("Unexpected test request");
   };
 }
