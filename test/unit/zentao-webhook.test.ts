@@ -26,7 +26,7 @@ it("accepts only BUG creation, validates fields and never requires an associated
   }
 });
 
-it("publishes BUG edits as separate events and forwards current P1/P2 facts", async () => {
+it("publishes BUG edits as separate events and forwards all priorities", async () => {
   const settings = webhookConfig.zentaoWebhook!;
   const repository = new InMemoryZentaoWebhookRepository();
   const service = new ZentaoWebhookService(settings, repository, async () => {},
@@ -38,26 +38,16 @@ it("publishes BUG edits as separate events and forwards current P1/P2 facts", as
   assert.equal(event.type, "zentao_bug_updated");
   assert.equal(event.payload.action, "edited");
   assert.equal(event.payload.operationContent, "优先级由P3改为P2");
+  assert.equal(event.payload.priorityChanged, true);
   const rules = zentaoWebhookNotificationRules(true, true);
   assert.equal(rules[0]!.eventTypes?.includes("zentao_bug_updated"), true);
-  assert.equal(rules[1]!.matches?.(event), true);
+  assert.equal(rules[1]!.matches, undefined);
   assert.equal(bugConnectorPayload(event).eventType, "bug.updated");
+  assert.equal(bugConnectorPayload(event).priority, "P2");
+  assert.equal(bugConnectorPayload(event).priorityChanged, true);
   assert.match(rules[0]!.render(event).markdown, /BUG #42[\s\S]*变更：优先级由P3改为P2/);
   const lowPriority = { ...event, payload: { ...event.payload, bug: { ...event.payload.bug, priority: 3 } } };
-  assert.equal(rules[1]!.matches?.(lowPriority), false);
-
-  const baselineRepository = new InMemoryZentaoWebhookRepository();
-  const baselineService = new ZentaoWebhookService(settings, baselineRepository, async () => {},
-    () => new ZentaoClient(settings.connection, zentaoWebhookRequest()));
-  await baselineService.accept({ bugId: 42 });
-  await baselineService.drain(new AbortController().signal);
-  const ordinaryEdit = new ZentaoWebhookService(settings, baselineRepository, async () => {},
-    () => new ZentaoClient(settings.connection, zentaoWebhookRequest()));
-  const ordinary = await ordinaryEdit.accept({ bugId: 42, action: "edited", occurredAt: "2026-10-26T05:00:00.000Z", operationContent: "编辑 BUG 标题" });
-  await ordinaryEdit.drain(new AbortController().signal);
-  const ordinaryEvent = (await baselineRepository.read(ordinary.eventId))!.frozen!;
-  assert.equal(ordinaryEvent.payload.priorityChanged, false);
-  assert.equal(rules[1]!.matches?.(ordinaryEvent), false);
+  assert.equal(bugConnectorPayload(lowPriority).priority, "P3");
 });
 
 it("freezes BUG steps and exact creator/assignee names, retries without refetching and deduplicates after restart", async () => {
@@ -206,8 +196,9 @@ it("exports frozen BUG facts as plain JSON with stable row identity, exact names
   const event = (await repository.read(eventId))!.frozen!;
   const data = bugConnectorPayload(event);
   const connectorRule = zentaoWebhookNotificationRules(true, true)[1]!;
-  assert.equal(connectorRule.matches?.(event), true);
-  assert.equal(connectorRule.matches?.({ ...event, payload: { ...event.payload, bug: { ...event.payload.bug, priority: 3 } } }), false);
+  assert.equal(connectorRule.matches, undefined);
+  const lowPriority = { ...event, payload: { ...event.payload, bug: { ...event.payload.bug, priority: 3 } } };
+  assert.equal(bugConnectorPayload(lowPriority).priority, "P3");
   assert.equal(data.eventId, eventId);
   assert.equal(data.eventType, "bug.created");
   assert.equal(data.creatorName, "测试员");
@@ -217,6 +208,7 @@ it("exports frozen BUG facts as plain JSON with stable row identity, exact names
   assert.equal(data.projectName, "");
   assert.equal(data.statusText, "未解决");
   assert.equal(data.priority, "P1");
+  assert.equal(data.priorityChanged, null);
   assert.equal(data.severity, 2);
   assert.equal(data.bugUrl, event.payload.url);
   assert.match(String(data.stepsText), /连接设备\n• 切换页面/);

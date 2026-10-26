@@ -29,11 +29,6 @@ export function zentaoWebhookNotificationRules(enabled: boolean, connectorEnable
   } }, ...(connectorEnabled ? [{ id: "zentao-bug-created-connector", name: "ZenTao BUG creation connector forwarding",
       sources: ["zentao"], eventTypes: ["zentao_bug_created", "zentao_bug_updated"], channels: ["dingtalk-zentao-connector"],
       dedupWindowMs: 24 * 60 * 60 * 1000,
-      matches(event) {
-        const payload = event.payload as BugCreatedPayload;
-        if (event.type === "zentao_bug_updated" && payload.priorityChanged === false) return false;
-        return Number.isInteger(payload.bug.priority) && payload.bug.priority >= 1 && payload.bug.priority <= 2;
-      },
       render(event) { return { title: "禅道新增 BUG", markdown: "", data: bugConnectorPayload(event as DomainEvent<BugCreatedPayload>) }; },
     } satisfies NotificationRule] : [])];
 }
