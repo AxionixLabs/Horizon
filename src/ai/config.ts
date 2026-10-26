@@ -12,7 +12,7 @@ export interface AiConfig {
   maxOutputTokens: number;
   maxInputChars: number;
   maxConcurrentRequests: number;
-  summaries: { qaDigest: boolean; webTasks: boolean; pipelineFailure?: boolean; zentaoBugReview?: boolean; timeoutMs: number };
+  summaries: { qaDigest: boolean; webTasks: boolean; pipelineFailure?: boolean; zentaoBugReview?: boolean; zentaoTask?: boolean; timeoutMs: number };
 }
 
 function booleanFlag(env: NodeJS.ProcessEnv, name: string): boolean {
@@ -69,6 +69,7 @@ export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
     summaries: { qaDigest: booleanFlag(env, "AI_QA_DIGEST_ENABLED"), webTasks: booleanFlag(env, "AI_WEB_TASKS_ENABLED"),
       pipelineFailure: booleanFlag(env, "AI_PIPELINE_FAILURE_ENABLED"),
       zentaoBugReview: booleanFlag(env, "AI_ZENTAO_BUG_REVIEW_ENABLED"),
+      zentaoTask: booleanFlag(env, "AI_ZENTAO_TASK_SUMMARY_ENABLED"),
       timeoutMs: integer(env, "AI_SUMMARY_TIMEOUT_MS", 8000, 1, 30_000) },
   };
 }

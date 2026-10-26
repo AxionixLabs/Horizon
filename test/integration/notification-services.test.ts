@@ -42,7 +42,7 @@ it("recovers notification crashes and protects final receipts using real Postgre
     try {
       await root.query(`CREATE SCHEMA "${schema}"`);
       await database.initialize();
-      assert.equal((await database.query("SELECT max(version) AS version FROM schema_migrations")).rows[0]?.version, 9);
+      assert.equal((await database.query("SELECT max(version) AS version FROM schema_migrations")).rows[0]?.version, 10);
       const saved = notificationTask("save-before-queue");
       await repository.saveTasks([saved]);
       worker = createNotificationWorker(config, center, repository); await worker.waitUntilReady();

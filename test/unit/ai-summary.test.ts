@@ -23,7 +23,7 @@ describe("AI notification summaries", () => {
     const generator = summaryGenerator(async () => assert.fail("no evidence"));
     assert.equal(await generator.summarize({ ...plan, refs: [] }, signal()), undefined);
     const configured = loadAiConfig({ AI_QA_DIGEST_ENABLED: "true", AI_WEB_TASKS_ENABLED: "true", AI_SUMMARY_TIMEOUT_MS: "500" });
-    assert.deepEqual(configured.summaries, { qaDigest: true, webTasks: true, pipelineFailure: false, zentaoBugReview: false, timeoutMs: 500 });
+    assert.deepEqual(configured.summaries, { qaDigest: true, webTasks: true, pipelineFailure: false, zentaoBugReview: false, zentaoTask: false, timeoutMs: 500 });
     for (const env of [{ AI_QA_DIGEST_ENABLED: "yes" }, { AI_WEB_TASKS_ENABLED: "1" }, { AI_SUMMARY_TIMEOUT_MS: "30001" }]) {
       assert.throws(() => loadAiConfig(env), /AI_/);
     }

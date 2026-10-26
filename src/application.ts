@@ -24,6 +24,7 @@ import { createZentaoStatisticsModule } from "./zentao-statistics/module.js";
 import { InMemoryStatisticsRepository, PostgresStatisticsRepository } from "./zentao-statistics/repository.js";
 import { createZentaoWebhookModule } from "./zentao-webhook/module.js";
 import { InMemoryZentaoWebhookRepository, PostgresZentaoWebhookRepository } from "./zentao-webhook/repository.js";
+import type { TaskCreatedPayload, TaskOpenedHook } from "./zentao-webhook/task-payload.js";
 
 export type RelayApplication = RelayRuntime;
 
@@ -52,7 +53,8 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createWebTaskSyncModule(config, database ? new PostgresWebTaskSyncRepository(database) : new InMemoryWebTaskSyncRepository()),
     createWeeklyReportModule(config, database ? new PostgresWeeklyReportRepository(database) : new InMemoryWeeklyReportRepository()),
     createZentaoStatisticsModule(config, database ? new PostgresStatisticsRepository(database) : new InMemoryStatisticsRepository()),
-    createZentaoWebhookModule(config, database ? new PostgresZentaoWebhookRepository(database) : new InMemoryZentaoWebhookRepository()),
+    createZentaoWebhookModule(config, database ? new PostgresZentaoWebhookRepository(database) : new InMemoryZentaoWebhookRepository(),
+      database ? new PostgresZentaoWebhookRepository<TaskCreatedPayload, TaskOpenedHook>(database, "task") : new InMemoryZentaoWebhookRepository()),
   );
   return createRelayApplication(modules);
 }

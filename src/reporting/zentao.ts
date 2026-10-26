@@ -72,10 +72,10 @@ function bug(value: unknown, productId: number, allowEmptyTitle = false): Zentao
 
 /** Ports Craft's paginated API queries; keeps status and dates needed by the digest. */
 export class ZentaoClient {
-  private token: string;
+  protected token: string;
 
-  constructor(private readonly config: Pick<QaReportConfig, "baseUrl" | "token" | "account" | "password">,
-    private readonly request: typeof fetch = fetch,
+  constructor(protected readonly config: Pick<QaReportConfig, "baseUrl" | "token" | "account" | "password">,
+    protected readonly request: typeof fetch = fetch,
     private readonly options: { strictPagination?: boolean } = {}) { this.token = config.token; }
 
   async authenticate(): Promise<void> {

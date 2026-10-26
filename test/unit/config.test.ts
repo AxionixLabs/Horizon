@@ -7,6 +7,7 @@ const ENVIRONMENT_KEYS = [
   "NOTIFICATION_RECOVERY_INTERVAL_MS", "ZENTAO_STATS_ENABLED", "ZENTAO_STATS_WEBHOOK_URL",
   "ZENTAO_WEBHOOK_ENABLED", "ZENTAO_WEBHOOK_TOKEN", "ZENTAO_WEBHOOK_TRUSTED_IPS", "ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN", "ZENTAO_WEBHOOK_TEST_SECRET",
   "ZENTAO_WEBHOOK_CONNECTOR_URL",
+  "ZENTAO_TASK_WEBHOOK_ENABLED", "ZENTAO_TASK_PROJECTS", "ZENTAO_TASK_OCR_ENABLED", "AI_ZENTAO_TASK_SUMMARY_ENABLED",
   "APP_HOST",
   "APP_PORT",
   "ASTRA_QA_ACCESS_TOKEN",
@@ -70,6 +71,13 @@ describe("configuration", () => {
     withEnvironment(base, () => { assert.equal(loadConfig().zentaoWebhook?.groups.length, 2); assert.equal(loadConfig().dingTalkZentaoTest?.accessToken, "test"); });
     withEnvironment({ ...base, ZENTAO_PRODUCTS: "", ZENTAO_WEBHOOK_TOKEN: "x".repeat(32) }, () => assert.equal(loadConfig().zentaoWebhook?.groups[0]?.name, "web"));
     withEnvironment({ ...base, ZENTAO_WEBHOOK_ENABLED: "false" }, () => assert.equal(loadConfig().zentaoWebhook, undefined));
+    withEnvironment({ ...base, ZENTAO_TASK_WEBHOOK_ENABLED: "true", ZENTAO_TASK_PROJECTS: "40,29,40", ZENTAO_TASK_OCR_ENABLED: "true" }, () =>
+      assert.deepEqual(loadConfig().zentaoWebhook?.tasks, { projects: [40, 29], ocr: true }));
+    for (const override of [{ ZENTAO_TASK_WEBHOOK_ENABLED: "true" }, { ZENTAO_TASK_WEBHOOK_ENABLED: "yes" },
+      { ZENTAO_TASK_OCR_ENABLED: "yes" }, { ZENTAO_TASK_WEBHOOK_ENABLED: "true", ZENTAO_TASK_PROJECTS: "0" },
+      { ZENTAO_TASK_WEBHOOK_ENABLED: "true", ZENTAO_TASK_PROJECTS: "a" }]) {
+      withEnvironment({ ...base, ...override }, () => assert.throws(loadConfig, /ZENTAO_TASK/));
+    }
     const connector = "https://connector.dingtalk.com/webhook/flow/test";
     withEnvironment({ ...base, ZENTAO_WEBHOOK_CONNECTOR_URL: connector }, () => assert.equal(loadConfig().zentaoWebhook?.connectorUrl, connector));
     for (const url of ["invalid", "http://connector.dingtalk.com/webhook/flow/test", "https://private.test/webhook/flow/test",
@@ -262,7 +270,7 @@ describe("configuration", () => {
         ai: { enabled: false, provider: "openai-compatible", apiStyle: "responses",
           baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", apiKey: "", model: "qwen3.8-max",
           timeoutMs: 30000, maxOutputTokens: 2048, maxInputChars: 32000, maxConcurrentRequests: 2,
-          summaries: { qaDigest: false, webTasks: false, pipelineFailure: false, zentaoBugReview: false, timeoutMs: 8000 } },
+          summaries: { qaDigest: false, webTasks: false, pipelineFailure: false, zentaoBugReview: false, zentaoTask: false, timeoutMs: 8000 } },
         notificationQueue: {
           driver: "inline",
           name: "relayhub-notifications",

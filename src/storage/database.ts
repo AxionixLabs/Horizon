@@ -141,6 +141,13 @@ CREATE TABLE IF NOT EXISTS zentao_webhook_events (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS zentao_webhook_pending_idx ON zentao_webhook_events (updated_at)
+  WHERE NOT state ? 'publishedAt' AND NOT state ? 'ignored';` }, { version: 10, sql: `
+CREATE TABLE IF NOT EXISTS zentao_task_webhook_events (
+  event_id text PRIMARY KEY,
+  state jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS zentao_task_webhook_pending_idx ON zentao_task_webhook_events (updated_at)
   WHERE NOT state ? 'publishedAt' AND NOT state ? 'ignored';` }];
 
 async function migrate(client: PoolClient): Promise<void> {

@@ -7,6 +7,7 @@ COPY src ./src
 RUN npm run build
 
 FROM node:24-alpine AS runtime
+RUN apk add --no-cache libarchive-tools tesseract-ocr tesseract-ocr-data-chi_sim tesseract-ocr-data-eng
 ARG RELAYHUB_RELEASE_ID=development
 LABEL org.opencontainers.image.revision=$RELAYHUB_RELEASE_ID
 ENV RELAYHUB_RELEASE_ID=$RELAYHUB_RELEASE_ID

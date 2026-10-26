@@ -330,6 +330,22 @@ PostgreSQL 的 `zentao_statistics_runs` 保存统计和提交回执，按禅道�
 
 部署先补齐服务器的新配置，执行 `deploy.bat --use-server-env`，验收同时检查本模块后台任务。普通自动化测试使用替身；真实机器人验证须有用户指定的测试目标和发送授权。
 
+### 禅道新建任务与附件摘要
+
+同一 `POST /webhook` 可通过 `ZENTAO_TASK_WEBHOOK_ENABLED=true` 接收 `objectType=task`、`action=opened`；独立配置 `ZENTAO_TASK_PROJECTS` 的项目 ID 允许列表，按详情中的实际项目核对，不信任回调的项目字段。`request`、`devel`、`test` 等任务子类型均可处理，项目对象的创建、任务编辑/完成暂不触发。禅道 Webhook 的动作中还须勾选「任务 → 创建」。任务与 BUG 使用独立后台处理，沿用来源鉴权、唯一 80 端口入口、中文姓名精确匹配、双路通知和稳定事件 ID。
+
+任务详情经禅道 API 校验后，采集所属项目名称、类型、状态、优先级、截止时间、创建人与指派人、正文、上传附件及正文资料链接。`AI_ZENTAO_TASK_SUMMARY_ENABLED` 独立控制统一 AI 服务生成「任务摘要、关键规则、待确认」。人员、状态、范围和渠道由原始数据确定；AI 缺项、超时或调用失败使用任务原文，两路仍发送，不能把未读附件误判为原需求缺失。
+
+附件读取范围：DOCX 正文和表格、Word 内 PNG/JPEG 图片文字、独立 PNG/JPEG 图片、文本/Markdown/CSV/JSON/HTML、ZIP/RAR 内上述文件；HTML 只读取静态页面文字，脚本不执行。`ZENTAO_TASK_OCR_ENABLED=true` 使用镜像内的 Tesseract 中英文 OCR；只识别文字，不能代替布局/图形理解，摘要标注识别误差风险。未支持格式、加密包、解析失败、无权限、截断分别保留读取状态及受控原因。外部链接仅允许飞书和墨刀 HTTPS 域名，逐跳校验跳转且不带禅道凭据；仅处理可直接取得的文档正文，登录页或动态页面标记未读并保留原链接，不绕过访问限制。原始文件继续保存在禅道。
+
+每轮最多解析 12 项资料，总下载 24 MiB、单文件 8 MiB、外部页面 2 MiB；总采集时限 120 秒，工具单次 20 秒。压缩包最多 256 个目录项、最多处理 12 个文件，不递归解压 ZIP/RAR；拒绝绝对路径和路径穿越，只向标准输出读取成员，不将成员路径写入文件系统。工具输出最多 4 MiB；单张 OCR 图片最多 2500 万像素、单附件最多处理 8 张图片。临时文件由程序命名、在独立目录保存并清理；不执行附件。每项提取文本最多 12000 字，AI 正文与资料总预算 20000 字，截断显式记录。
+
+迁移 10 新增独立的 `zentao_task_webhook_events`，保存接收、冻结正文、资料读取结果、AI 输入与结果/失败状态、发布和重试记录；不改变旧 BUG 数据表或已发布迁移。首次冻结后，发布和投递重试不重复下载、OCR 或调用模型；重启不重发已发布任务，附件失败不阻塞有效任务事实发送。
+
+通知继续使用 `dingtalk-zentao-test`，不 @所有人，独立按钮「查看任务及附件」。卡片显示 AI 摘要或原文、资料名称和读取状态、创建人和指派人。配置连接器时另发 `eventType=task.created`、`schemaVersion=1`：稳定 `eventId`/`recordKey`、`taskId`、`title`、任务类型/状态、项目/执行/需求 ID、优先级/截止日、中文姓名、纯文本描述、AI 状态及摘要、`attachments` 元数据与读取状态、便于映射的 `attachmentsText`、`taskUrl`。模型输入全文不转发到连接器。接收流程按 `eventType` 与 BUG/每日统计分流，连接器接收确认不等于最终写表成功。
+
+状态接口增加 `taskNotificationsEnabled`、`taskSummaryEnabled`、`taskProjects`、`taskOcrEnabled`、`taskPending`、`lastTaskError`；详情接口同时支持任务事件，审计支持 `type=zentao_task_created`。部署使用 `deploy.bat --use-server-env`，新增配置仅补充到服务器环境。图片 OCR 依赖镜像内 `libarchive-tools`、`tesseract-ocr` 及中英文语言数据；本地运行如未安装工具，会明确记录附件解析或 OCR 不可用。
+
 ### Git、发布与测试管理
 
 流水线证据模块位于 [src/pipeline](src/pipeline)。同时配置 `PIPELINE_EVIDENCE_TOKEN`（至少 32 个非空白字符）和 `PIPELINE_EVIDENCE_PROJECTS`（逗号分隔的精确仓库路径）启用；配置加载要求 PostgreSQL 和 Redis，测试可注入内存实现。CI 向 `POST /api/v1/pipelines/evidence` 上报，使用 `Authorization: Bearer <token>`；该接口仅保存证据，返回 `stored: true`，不触发群通知。不需要 GitLab API 读取 Token。

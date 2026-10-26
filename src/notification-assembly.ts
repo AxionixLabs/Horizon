@@ -10,11 +10,13 @@ import { publicationNotificationRules } from "./publication-review/notification-
 import { formatGitPush } from "./git-push-formatter.js";
 import type { RelayModule } from "./core/module.js";
 import { zentaoWebhookNotificationRules } from "./zentao-webhook/notification-rules.js";
+import { zentaoTaskNotificationRules } from "./zentao-webhook/task-notifications.js";
 
 export function applicationNotificationRules(config: Config) {
   return [...gitNotificationRules(), ...pipelineNotificationRules(), ...qaNotificationRules(),
     ...webTaskNotificationRules(), ...publicationNotificationRules(config.publicationReview),
-    ...zentaoWebhookNotificationRules(Boolean(config.zentaoWebhook), Boolean(config.zentaoWebhook?.connectorUrl))];
+    ...zentaoWebhookNotificationRules(Boolean(config.zentaoWebhook), Boolean(config.zentaoWebhook?.connectorUrl)),
+    ...zentaoTaskNotificationRules(Boolean(config.zentaoWebhook?.tasks), Boolean(config.zentaoWebhook?.connectorUrl))];
 }
 
 export function createDefaultNotificationService(config: Config, repository?: NotificationTaskRepository) {
