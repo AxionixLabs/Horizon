@@ -60,8 +60,6 @@ flowchart LR
 | [src/integrations](src/integrations)             | 跨业务域共享的钉钉表格 MCP 客户端和工作日历基础设施            |
 | [src/dingtalk.ts](src/dingtalk.ts)               | 钉钉签名、Markdown/ActionCard 发送与结果校验                   |
 
-独立辅助脚本放在 [scripts](scripts/README.md)。其中禅道 BUG 统计脚本在提供 `Input`、`Output` API 的宿主中手动运行，读取禅道并可提交到钉钉连接器；运行方式和参数见目录说明，产品预设与日报范围同步维护。
-
 `RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → ai → pipeline-evidence → test-management → publication-review → qa-reports → web-task-sync → weekly-reports → zentao-statistics → zentao-webhook`；内存模式省略 `storage` 模块。
 
 运行时按注册顺序初始化，按逆序清理，保证采集停止后再关闭通知和数据库。初始化失败会回滚已经注册的模块；重复初始化共享同一启动 Promise。数据库迁移是启动依赖；日报的 Redis 连接、注册重试、日历预热，以及 Web任务查询都在后台运行，不阻塞 HTTP 监听。HTTP 请求生成并返回受校验的 `x-request-id`，错误日志携带该关联标识。

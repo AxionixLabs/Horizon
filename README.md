@@ -28,5 +28,4 @@ npm run verify
 - [架构、业务规则与运维](ARCHITECTURE.md)
 - [开发与 Agent 协作约定](AGENTS.md)
 - [环境变量示例](.env.example)
-- [辅助脚本与使用说明](scripts/README.md)
 - [QA 日报回顾（内网）](http://192.168.2.82:8000/reports/qa?profile=web)
