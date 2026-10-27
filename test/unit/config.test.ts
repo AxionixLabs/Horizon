@@ -44,7 +44,7 @@ const ENVIRONMENT_KEYS = [
   "PUBLICATION_REVIEW_APP_ASSESSMENT_TOKEN", "PUBLICATION_REVIEW_AI_ASSESSMENT_TOKEN",
   "AI_ENABLED", "AI_PROVIDER", "AI_API_STYLE", "AI_BASE_URL", "AI_API_KEY", "AI_MODEL", "AI_REASONING_EFFORT",
   "AI_TIMEOUT_MS", "AI_MAX_OUTPUT_TOKENS", "AI_MAX_INPUT_CHARS", "AI_MAX_CONCURRENT_REQUESTS",
-  "AI_QA_DIGEST_ENABLED", "AI_WEB_TASKS_ENABLED", "AI_ZENTAO_BUG_REVIEW_ENABLED", "AI_SUMMARY_TIMEOUT_MS",
+  "AI_QA_DIGEST_ENABLED", "AI_WEB_TASKS_ENABLED", "AI_ZENTAO_BUG_REVIEW_ENABLED", "AI_ZENTAO_BUG_SUMMARY_ENABLED", "AI_SUMMARY_TIMEOUT_MS",
   "AI_PIPELINE_FAILURE_ENABLED", "PIPELINE_EVIDENCE_TOKEN", "PIPELINE_EVIDENCE_PROJECTS", "PIPELINE_EVIDENCE_WAIT_MS",
 ] as const;
 
@@ -278,7 +278,7 @@ describe("configuration", () => {
         ai: { enabled: false, provider: "openai-compatible", apiStyle: "responses",
           baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", apiKey: "", model: "qwen3.8-max",
           timeoutMs: 30000, maxOutputTokens: 2048, maxInputChars: 32000, maxConcurrentRequests: 2,
-          summaries: { qaDigest: false, webTasks: false, pipelineFailure: false, zentaoBugReview: false, zentaoTask: false, timeoutMs: 8000 } },
+          summaries: { qaDigest: false, webTasks: false, pipelineFailure: false, zentaoBugSummary: false, zentaoTask: false, timeoutMs: 8000 } },
         notificationQueue: {
           driver: "inline",
           name: "relayhub-notifications",

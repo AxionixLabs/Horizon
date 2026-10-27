@@ -67,7 +67,7 @@ export function createZentaoWebhookModule(config: Config, repository: ZentaoWebh
         http.register({ id: "zentao-webhook.status", method: "GET", match: exactPath("/api/v1/zentao-webhook/status"),
           async handle() {
             try { return { status: 200, body: { enabled: Boolean(settings), running: Boolean(timer), channel: "dingtalk-zentao-test",
-              aiReviewEnabled: Boolean(settings) && summaries.enabled("zentaoBugReview"),
+              aiSummaryEnabled: Boolean(settings) && summaries.enabled("zentaoBugSummary"), aiReviewEnabled: false,
               connectorEnabled: Boolean(settings?.connectorUrl),
               connectorChannel: settings?.connectorUrl ? "dingtalk-zentao-connector" : undefined,
               taskNotificationsEnabled: Boolean(settings?.tasks), taskSummaryEnabled: Boolean(settings?.tasks) && summaries.enabled("zentaoTask"),

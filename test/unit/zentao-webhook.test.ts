@@ -216,21 +216,20 @@ it("exports frozen BUG facts as plain JSON with stable row identity, exact names
   assert.equal(data.aiStatus, "not_requested");
   assert.equal(data.assigneeUserId, "");
   assert.equal(data.assigneeUserIdStatus, "not_configured");
-  const review = { facts: { title: "连接中断", description: "步骤", environment: { os: "", browser: "", hardware: "", openedBuild: "" },
-    priority: 1, severity: 2, assignment: { creatorPresent: true, assigneePresent: true, sameAccount: false }, imagesNotRead: false, truncated: false },
-    summary: { status: "generated" as const, items: [{ ref: "environment", text: "建议补充设备型号" }],
-      model: "test", apiStyle: "responses" as const, generatedAt: event.occurredAt, promptVersion: "test" } };
-  const reviewed = { ...event, id: "replayed-event", payload: { ...event.payload, aiReview: review } };
-  const generated = bugConnectorPayload(reviewed);
+  const summary = { status: "generated" as const, items: [{ ref: "summary", text: "连接设备后切换页面会断连。" }],
+    model: "test", apiStyle: "responses" as const, generatedAt: event.occurredAt, promptVersion: "test" };
+  const summarized = { ...event, id: "replayed-event", payload: { ...event.payload, aiSummary: summary } };
+  const generated = bugConnectorPayload(summarized);
   assert.equal(generated.recordKey, data.recordKey);
-  assert.equal(generated.aiSuggestionsText, "建议补充设备型号");
+  assert.equal(generated.aiSuggestionsText, "");
+  assert.equal(generated.aiSummaryText, "连接设备后切换页面会断连。");
   assert.equal(generated.aiStatus, "generated");
   const withDirectoryIdentity = bugConnectorPayload({ ...event, payload: { ...event.payload,
     assigneeUserId: "ding-user-1", assigneeUserIdStatus: "matched" } });
   assert.equal(withDirectoryIdentity.assigneeUserId, "ding-user-1");
   assert.equal(withDirectoryIdentity.assigneeUserIdStatus, "matched");
-  assert.equal(bugConnectorPayload({ ...reviewed, payload: { ...reviewed.payload,
-    aiReview: { ...review, summary: { status: "unavailable", reason: "timeout", promptVersion: "test" } } } }).aiStatus, "unavailable");
+  assert.equal(bugConnectorPayload({ ...summarized, payload: { ...summarized.payload,
+    aiSummary: { status: "unavailable", reason: "timeout", promptVersion: "test" } } }).aiStatus, "unavailable");
   const other = bugConnectorPayload({ ...event, payload: { ...event.payload, url: "http://another.test/zentao/bug-view-42.html" } });
   assert.notEqual(other.recordKey, data.recordKey);
   for (const [status, resolution, expected] of [["resolved", "fixed", "待回归"], ["resolved", "postponed", "延期"],

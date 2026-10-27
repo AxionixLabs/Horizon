@@ -1,5 +1,6 @@
 import { zentaoTime, type ZentaoBug } from "../reporting/zentao.js";
-import type { BugAiReview } from "./insights.js";
+import type { AiSummary } from "../ai/summary.js";
+import type { BugSummaryFacts } from "./insights.js";
 
 export class InvalidZentaoWebhook extends Error {}
 export type BugWebhookAction = "opened" | "edited";
@@ -24,7 +25,8 @@ export interface BugCreatedPayload {
   assigneeUserId?: string;
   assigneeUserIdStatus?: "matched" | "not_found" | "ambiguous" | "unavailable" | "not_configured";
   steps?: string;
-  aiReview?: BugAiReview;
+  aiSummary?: AiSummary;
+  aiFacts?: BugSummaryFacts;
   action?: BugWebhookAction;
   priorityChanged?: boolean;
   comment?: string;

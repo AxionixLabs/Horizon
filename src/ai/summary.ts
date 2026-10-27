@@ -13,7 +13,7 @@ export type AiSummary = {
 } | { status: "unavailable"; reason: AiErrorCode | "invalid_summary"; promptVersion: string };
 
 export interface SummaryPlan {
-  kind: "qaDigest" | "webTasks" | "pipelineFailure" | "zentaoBugReview" | "zentaoTask";
+  kind: "qaDigest" | "webTasks" | "pipelineFailure" | "zentaoBugSummary" | "zentaoTask";
   facts: unknown;
   refs: string[];
   maxItems: number;

@@ -13,23 +13,25 @@ import { webhookConfig, openedHook, zentaoWebhookRequest } from "../helpers/zent
 import { assertActionNavigation } from "../helpers/dingtalk-navigation.js";
 import { createAiModule } from "../../src/ai/module.js";
 import { summaryConfig, summaryResult } from "../helpers/ai-summary-fixture.js";
+import { AiSummaryGenerator } from "../../src/ai/summary.js";
 import { createDefaultNotificationService } from "../../src/notification-assembly.js";
 import { ZentaoWebhookService } from "../../src/zentao-webhook/service.js";
 import { ZentaoClient } from "../../src/reporting/zentao.js";
 
-it("generates BUG reviews through the shared AI capability in the background, without model calls from status or intake", async t => {
+it("generates BUG summaries through the shared AI capability in the background, without model calls from status or intake", async t => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   t.mock.method(globalThis, "fetch", zentaoWebhookRequest());
   let generations = 0;
-  const config = { ...webhookConfig, ai: { ...summaryConfig, summaries: { ...summaryConfig.summaries, zentaoBugReview: true } } };
+  const config = { ...webhookConfig, ai: { ...summaryConfig, summaries: { ...summaryConfig.summaries, zentaoBugSummary: true } } };
   const repository = new InMemoryZentaoWebhookRepository();
   const app = createRelayApplication([createAiModule(config, [{ apiStyle: "responses", async generate() {
-    generations++; return summaryResult("environment", "建议补充设备系统版本");
+    generations++; return summaryResult("summary", "连接设备后切换页面会断连。");
   } }]), createZentaoWebhookModule(config, repository)]);
   try {
     const status = await app.http.resolve("GET", "/api/v1/zentao-webhook/status")!.handle({ method: "GET",
       url: new URL("http://localhost/api/v1/zentao-webhook/status"), headers: {}, body: undefined });
-    assert.equal((status.body as { aiReviewEnabled: boolean }).aiReviewEnabled, true);
+    assert.equal((status.body as { aiSummaryEnabled: boolean }).aiSummaryEnabled, true);
+    assert.equal((status.body as { aiReviewEnabled: boolean }).aiReviewEnabled, false);
     const accepted = await app.http.resolve("POST", "/webhook")!.handle({ method: "POST", url: new URL("http://localhost/webhook"),
       headers: {}, remoteAddress: "127.0.0.1", body: openedHook });
     assert.equal(accepted.status, 202);
@@ -38,7 +40,7 @@ it("generates BUG reviews through the shared AI capability in the background, wi
     const eventId = (accepted.body as { eventId: string }).eventId;
     for (let i = 0; i < 100 && !(await repository.read(eventId))?.publishedAt; i++) await new Promise(resolve => setImmediate(resolve));
     assert.equal(generations, 1);
-    assert.equal((await repository.read(eventId))?.frozen?.payload.aiReview?.summary.status, "generated");
+    assert.equal((await repository.read(eventId))?.frozen?.payload.aiSummary?.status, "generated");
   } finally { await app.dispose(); }
 });
 
@@ -147,21 +149,26 @@ it("delivers to the test robot and connector independently, reusing frozen JSON 
   const config = { ...webhookConfig, zentaoWebhook: { ...webhookConfig.zentaoWebhook!,
     connectorUrl: "https://connector.dingtalk.com/webhook/flow/private-key" } };
   for (const failure of ["robot", "connector"] as const) {
-    let failing = true, reads = 0;
+    let failing = true, reads = 0, generations = 0;
     const counts = { robot: 0, connector: 0 }, bodies: string[] = [];
     const stub = t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(String(input)), target = url.hostname === "connector.dingtalk.com" ? "connector" : "robot";
       counts[target]++;
       if (target === "robot") {
         assert.equal(url.searchParams.get("access_token"), "test-robot-token");
-        assert.equal(JSON.parse(String(init?.body)).at?.isAtAll, undefined);
+        const card = JSON.parse(String(init?.body));
+        assert.equal(card.at?.isAtAll, undefined);
+        assert.match(card.actionCard.text, /AI 摘要[\s\S]*切换页面会断连/);
+        assert.doesNotMatch(card.actionCard.text, /AI 检查建议|\[步骤\]|问题原文/);
       } else bodies.push(String(init?.body));
       return target === failure && failing ? new Response("PRIVATE upstream body", { status: 500 }) : Response.json({ errcode: 0 });
     });
     const repository = new InMemoryZentaoWebhookRepository(), tasks = new InMemoryNotificationTaskRepository();
     let notifications = createDefaultNotificationService(config, tasks);
+    const generator = new AiSummaryGenerator({ ...summaryConfig, summaries: { ...summaryConfig.summaries, zentaoBugSummary: true } },
+      async () => { generations++; return summaryResult("summary", "连接设备后切换页面会断连。"); });
     const producer = new ZentaoWebhookService(config.zentaoWebhook, repository, async event => { await notifications.handle(event); },
-      () => { reads++; return new ZentaoClient(config.zentaoWebhook.connection, zentaoWebhookRequest()); });
+      () => { reads++; return new ZentaoClient(config.zentaoWebhook.connection, zentaoWebhookRequest()); }, generator);
     const { eventId } = await producer.accept({ bugId: 42 });
     try {
       await producer.drain(new AbortController().signal);
@@ -187,7 +194,10 @@ it("delivers to the test robot and connector independently, reusing frozen JSON 
       assert.equal(data.eventId, eventId);
       assert.equal(data.creatorName, "测试员");
       assert.equal(data.assigneeName, "王工");
-      assert.equal(data.aiStatus, "not_requested");
+      assert.equal(data.aiStatus, "generated");
+      assert.equal(data.aiSummaryText, "连接设备后切换页面会断连。");
+      assert.equal(data.aiSuggestionsText, "");
+      assert.equal(generations, 1);
       assert.equal((await restarted.accept({ bugId: 42 })).duplicate, true);
       await restarted.drain(new AbortController().signal, Date.now() + 100_000);
       assert.equal(counts.robot + counts.connector, 3);

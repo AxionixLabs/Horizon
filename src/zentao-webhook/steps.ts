@@ -19,13 +19,12 @@ export function bugStepsText(html = ""): string {
     .split("\n").map(line => line.replace(/[\t \u00a0]+/g, " ").trim()).filter(Boolean).join("\n");
 }
 
-/** Render ZenTao's rich-text steps as bounded, inert Markdown text. */
+/** Keep the fallback brief; full steps remain available through the BUG detail link. */
 export function formatBugSteps(html = ""): string {
-  const text = bugStepsText(html);
+  const text = bugStepsText(html).replace(/\s+/g, " ").trim();
   if (!text) return "暂无操作步骤，请查看 BUG 详情。";
-  const lines = text.split("\n"), characters = Array.from(lines.slice(0, 40).join("\n"));
-  const truncated = lines.length > 40 || characters.length > 1500;
-  const excerpt = characters.slice(0, 1500).join("").trimEnd()
-    .replace(/[\\`*_{}\[\]()#+.!<>|@-]/g, "\\$&").replace(/\n/g, "\n\n");
-  return excerpt + (truncated ? "\n\n…内容较长，完整步骤请查看 BUG 详情。" : "");
+  const characters = Array.from(text), truncated = characters.length > 120;
+  const excerpt = (truncated ? characters.slice(0, 119).join("").trimEnd() + "…" : text)
+    .replace(/[\\`*_{}\[\]()#+.!<>|@-]/g, "\\$&");
+  return excerpt + (truncated ? "\n\n完整步骤请查看 BUG 详情。" : "");
 }

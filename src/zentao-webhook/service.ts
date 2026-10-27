@@ -5,7 +5,7 @@ import { ZentaoClient } from "../reporting/zentao.js";
 import type { ZentaoWebhookConfig } from "./config.js";
 import { parseBugPriorityChange, type BugCreatedPayload, type BugOpenedHook } from "./payload.js";
 import type { ZentaoWebhookRepository } from "./repository.js";
-import { reviewBug } from "./insights.js";
+import { summarizeBug } from "./insights.js";
 import { DingTalkContactMcp, contactLookupStatus } from "../integrations/dingtalk-contact-mcp.js";
 
 export class ZentaoWebhookService {
@@ -71,7 +71,8 @@ export class ZentaoWebhookService {
               ? operationChange ? operationChange.from !== operationChange.to && operationChange.to === detail.bug.priority
               : previousBug?.bug.priority === undefined ? undefined : previousBug.bug.priority !== detail.bug.priority
               : undefined;
-            const aiReview = updated ? undefined : await reviewBug(detail, this.summaries, signal);
+            const ai = await summarizeBug(detail, this.summaries, signal);
+            if (signal.aborted) return;
             state.frozen = { id: key, dedupKey: `zentao-bug-${updated ? "edited" : "opened"}:${key}`, source: "zentao",
               type: updated ? "zentao_bug_updated" : "zentao_bug_created",
               occurredAt: state.hook.occurredAt
@@ -79,7 +80,7 @@ export class ZentaoWebhookService {
               actor: state.hook.actor ?? detail.openedBy,
               payload: { bug: detail.bug, productName: groups[0]!.product.name, group: groups[0]!.group, openedBy: detail.openedBy,
                 creatorName, assigneeName, ...(assigneeUserId ? { assigneeUserId } : {}), assigneeUserIdStatus,
-                projectId: detail.projectId, projectName: detail.projectName, steps: detail.steps, aiReview, action,
+                projectId: detail.projectId, projectName: detail.projectName, steps: detail.steps, aiSummary: ai?.summary, aiFacts: ai?.facts, action,
                 ...(priorityChanged === undefined ? {} : { priorityChanged }),
                 ...(state.hook.comment ? { comment: state.hook.comment } : {}),
                 ...(state.hook.operationContent ? { operationContent: state.hook.operationContent } : {}),
