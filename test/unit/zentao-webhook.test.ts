@@ -26,7 +26,7 @@ it("accepts only BUG creation, validates fields and never requires an associated
   }
 });
 
-it("publishes BUG edits as separate events and forwards all priorities", async () => {
+it("publishes verified BUG priority edits as separate events and forwards all priority levels", async () => {
   const settings = webhookConfig.zentaoWebhook!;
   const repository = new InMemoryZentaoWebhookRepository();
   const service = new ZentaoWebhookService(settings, repository, async () => {},
@@ -41,11 +41,13 @@ it("publishes BUG edits as separate events and forwards all priorities", async (
   assert.equal(event.payload.priorityChanged, true);
   const rules = zentaoWebhookNotificationRules(true, true);
   assert.equal(rules[0]!.eventTypes?.includes("zentao_bug_updated"), true);
-  assert.equal(rules[1]!.matches, undefined);
+  assert.equal(rules[1]!.matches?.(event), true);
   assert.equal(bugConnectorPayload(event).eventType, "bug.updated");
   assert.equal(bugConnectorPayload(event).priority, "P2");
   assert.equal(bugConnectorPayload(event).priorityChanged, true);
-  assert.match(rules[0]!.render(event).markdown, /BUG #42[\s\S]*变更：优先级由P3改为P2/);
+  const card = rules[0]!.render(event);
+  assert.match(card.markdown, /#42 · 优先级：P2 · 严重程度：2 · 更新\n/);
+  assert.doesNotMatch(card.markdown, /变更：|优先级由P3改为P2/);
   const lowPriority = { ...event, payload: { ...event.payload, bug: { ...event.payload.bug, priority: 3 } } };
   assert.equal(bugConnectorPayload(lowPriority).priority, "P3");
 });
@@ -87,8 +89,8 @@ it("freezes BUG steps and exact creator/assignee names, retries without refetchi
   assert.equal(card.actions?.[0]?.openIn, "browser");
   assert.match(card.markdown, /NEEWER Home/);
   assert.match(card.markdown, /连接设备[\s\S]*切换页面[\s\S]*保持连接/);
-  assert.match(card.markdown, /优先级：P1 · 严重程度：2\n\n─+\n\n/);
-  assert.match(card.markdown, /保持连接\n\n─+\n\n创建人：测试员\n\n指派给：王工$/);
+  assert.match(card.markdown, /^\*\*📱 NEEWER Home\*\*\n\n─+\n\n#42 · 优先级：P1 · 严重程度：2\n\n连接中断\n\n─+\n\n📝 /);
+  assert.match(card.markdown, /保持连接\n\n─+\n\n👤 创建人：测试员\n\n🛠️ 指派给：王工$/);
   assert.doesNotMatch(card.markdown, /负责人|创建时间|测试通道|creator|wang/);
   assert.deepEqual(zentaoWebhookNotificationRules(false), []);
 });
@@ -107,8 +109,8 @@ it("ignores products outside scope, supports Web, and preserves failed API reads
     if (product === 999) assert.equal((await repository.read(accepted.eventId))?.ignored, true);
     else {
       const markdown = zentaoWebhookNotificationRules(true)[0]!.render(events[0]!).markdown;
-      assert.match(markdown, /ERPQ7[\s\S]*连接设备/);
-      assert.match(markdown, /创建人：未填写\n\n指派给：未指派$/);
+      assert.match(markdown, /^\*\*💻 ERPQ7\*\*[\s\S]*连接设备/);
+      assert.match(markdown, /创建人：未填写\n\n🛠️ 指派给：未指派$/);
     }
   }
   const repository = new InMemoryZentaoWebhookRepository();
@@ -156,7 +158,7 @@ it("does not guess people from similar accounts or expose login names when real 
     const message = zentaoWebhookNotificationRules(true)[0]!.render(event);
     assert.doesNotMatch(message.markdown, /创建人：cre|指派给：unlisted|其他测试/);
     const legacy = { ...event, payload: { ...event.payload, creatorName: undefined, assigneeName: undefined } };
-    assert.match(zentaoWebhookNotificationRules(true)[0]!.render(legacy).markdown, /创建人：姓名未获取\n\n指派给：姓名未获取$/);
+    assert.match(zentaoWebhookNotificationRules(true)[0]!.render(legacy).markdown, /创建人：姓名未获取\n\n🛠️ 指派给：姓名未获取$/);
   }
   const noName = new ZentaoClient(settings.connection, async () => Response.json({ status: "success", users: [
     { id: 1, account: "creator", realname: "creator" }, { id: 2, account: "wang", realname: "" },
@@ -196,7 +198,7 @@ it("exports frozen BUG facts as plain JSON with stable row identity, exact names
   const event = (await repository.read(eventId))!.frozen!;
   const data = bugConnectorPayload(event);
   const connectorRule = zentaoWebhookNotificationRules(true, true)[1]!;
-  assert.equal(connectorRule.matches, undefined);
+  assert.equal(connectorRule.matches?.(event), true);
   const lowPriority = { ...event, payload: { ...event.payload, bug: { ...event.payload.bug, priority: 3 } } };
   assert.equal(bugConnectorPayload(lowPriority).priority, "P3");
   assert.equal(data.eventId, eventId);

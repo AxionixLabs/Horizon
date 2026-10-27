@@ -69,7 +69,8 @@ for (const action of ["opened", "edited"] as const) it(`freezes a short ${action
     steps: "<p>[步骤]</p><p>滑动闪光灯亮度条</p><p>[结果]</p><p>显示 EV 单位且调节异常</p>" };
   const service = new ZentaoWebhookService(settings, repository, async () => { throw new Error("private queue error"); },
     () => new ZentaoClient(settings.connection, zentaoWebhookRequest(source)), generator);
-  const accepted = await service.accept({ bugId: 42, action, occurredAt: "2026-10-27T07:00:00Z" });
+  const accepted = await service.accept({ bugId: 42, action, occurredAt: "2026-10-27T07:00:00Z",
+    ...(action === "edited" ? { operationContent: "优先级由P2改为P3" } : {}) });
   await service.drain(new AbortController().signal);
   const failed = (await repository.read(accepted.eventId))!;
   assert.equal(failed.frozen?.payload.aiSummary?.status, "generated");
@@ -78,11 +79,11 @@ for (const action of ["opened", "edited"] as const) it(`freezes a short ${action
   const restarted = new ZentaoWebhookService(settings, repository, async event => {
     assert.deepEqual(event, failed.frozen);
     const card = zentaoWebhookNotificationRules(true)[0]!.render(event);
-    assert.match(card.markdown, /优先级：P3 · 严重程度：3\n\n─+\n\n\*\*AI 摘要\*\*/);
+    assert.match(card.markdown, /#42 · 优先级：P3 · 严重程度：3(?: · 更新)?\n\n[^\n]+\n\n─+\n\n📝 \*\*AI 摘要\*\*/);
     assert(card.markdown.includes(overview));
-    assert.match(card.markdown, /─+\n\n创建人：测试员\n\n指派给：王工$/);
+    assert.match(card.markdown, /─+\n\n👤 创建人：测试员\n\n🛠️ 指派给：王工$/);
     assert.doesNotMatch(card.markdown, /\[步骤\]|\[结果\]|AI 检查建议|问题原文/);
-    assert.equal(card.markdown.split("────────────────").length, 3);
+    assert.equal(card.markdown.split("────────────────").length, 4);
     assert.equal(card.atAll, false);
     assert.deepEqual(card.actions, [{ title: "查看 BUG", url: event.payload.url, openIn: "browser" }]);
     const connector = bugConnectorPayload(event);

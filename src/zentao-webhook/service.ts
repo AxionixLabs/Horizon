@@ -68,10 +68,10 @@ export class ZentaoWebhookService {
             const operationChange = parseBugPriorityChange(state.hook.operationContent);
             const previousBug = previous?.frozen?.payload as BugCreatedPayload | undefined;
             const priorityChanged = updated
-              ? operationChange ? operationChange.from !== operationChange.to && operationChange.to === detail.bug.priority
-              : previousBug?.bug.priority === undefined ? undefined : previousBug.bug.priority !== detail.bug.priority
+              ? previousBug?.bug.priority !== undefined ? previousBug.bug.priority !== detail.bug.priority
+              : operationChange ? operationChange.from !== operationChange.to && operationChange.to === detail.bug.priority : undefined
               : undefined;
-            const ai = await summarizeBug(detail, this.summaries, signal);
+            const ai = !updated || priorityChanged === true ? await summarizeBug(detail, this.summaries, signal) : undefined;
             if (signal.aborted) return;
             state.frozen = { id: key, dedupKey: `zentao-bug-${updated ? "edited" : "opened"}:${key}`, source: "zentao",
               type: updated ? "zentao_bug_updated" : "zentao_bug_created",

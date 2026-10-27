@@ -36,11 +36,10 @@ export interface BugCreatedPayload {
 
 export function parseBugPriorityChange(value: string | undefined): BugPriorityChange | undefined {
   if (!value) return undefined;
-  const marker = /优先级|priority/i.exec(value);
-  if (!marker) return undefined;
-  const values = [...value.slice(marker.index + marker[0].length).matchAll(/(?:^|[^0-9])P?\s*([1-4])\b/gi)]
-    .map(match => Number(match[1])).filter(Number.isInteger);
-  return values.length >= 2 ? { from: values[0]!, to: values[1]! } : undefined;
+  // A BUG title/link may mention priorities and other numbers without recording a field change.
+  // Only accept an explicit change statement when no persisted priority baseline exists.
+  const change = /(?:^|[\r\n；;])\s*(?:优先级|priority)\s*[:：]?\s*(?:由|从|(?:changed\s+)?from)\s*P?([1-4])\s*(?:改为|变更为|调整为|变为|到|至|to)\s*P?([1-4])(?=$|[\s。；;，,])/i.exec(value);
+  return change ? { from: Number(change[1]), to: Number(change[2]) } : undefined;
 }
 
 /** ZenTao custom ("other") webhooks contain selected action fields, not a BUG object. */

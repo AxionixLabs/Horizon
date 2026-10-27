@@ -74,7 +74,7 @@ it("accepts native ZenTao HTTP callbacks, delivers only to the test robot and cl
     await app.initialize();
     assert.equal((await call("/api/v1/zentao-webhook/status")).body.running, true);
     assert.equal((await call("/webhook", "POST", { text: "Only text is insufficient" })).status, 400);
-    const edited = await call("/webhook", "POST", { ...openedHook, action: "edited", text: "优先级由P3改为P2" });
+    const edited = await call("/webhook", "POST", { ...openedHook, action: "edited", text: "优先级由P3改为P1" });
     assert.equal(edited.status, 202);
     assert.notEqual(edited.body.eventId, undefined);
     assert.equal((await call("/webhooks/zentao", "POST", openedHook)).status, 404);
@@ -88,9 +88,11 @@ it("accepts native ZenTao HTTP callbacks, delivers only to the test robot and cl
     t.mock.timers.tick(1000);
     for (let i = 0; i < 100 && !messages.length; i++) await new Promise(resolve => setImmediate(resolve));
     assert.equal(messages.length, 2);
-    const updatedCard = messages.find(item => item.actionCard.text.includes("变更：优先级由P3改为P2"))!;
+    const updatedCard = messages.find(item => item.actionCard.title.endsWith(" · 更新"))!;
     assert(updatedCard);
-    const card = messages.find(item => !item.actionCard.text.includes("变更：优先级由P3改为P2"))!;
+    assert.match(updatedCard.actionCard.text, /严重程度：2 · 更新\n/);
+    assert.doesNotMatch(updatedCard.actionCard.text, /变更：|优先级由P3改为P1/);
+    const card = messages.find(item => item.actionCard.title.endsWith(" · 新增"))!;
     assert(card);
     assert.equal(card.msgtype, "actionCard");
     assert.equal(card.actionCard.btns.length, 1);
@@ -98,8 +100,8 @@ it("accepts native ZenTao HTTP callbacks, delivers only to the test robot and cl
     assert.equal(card.at?.isAtAll, undefined);
     assertActionNavigation(card.actionCard.btns[0], "查看 BUG", "http://zentao.test/zentao/bug-view-42.html", "browser");
     assert.match(card.actionCard.text, /NEEWER Home[\s\S]*连接设备[\s\S]*切换页面[\s\S]*保持连接/);
-    assert.match(card.actionCard.text, /优先级：P1 · 严重程度：2\n\n─+\n\n/);
-    assert.match(card.actionCard.text, /保持连接\n\n─+\n\n创建人：测试员\n\n指派给：王工$/);
+    assert.match(card.actionCard.text, /^\*\*📱 NEEWER Home\*\*\n\n─+\n\n#42 · 优先级：P1 · 严重程度：2\n\n连接中断\n\n─+\n\n📝 /);
+    assert.match(card.actionCard.text, /保持连接\n\n─+\n\n👤 创建人：测试员\n\n🛠️ 指派给：王工$/);
     assert.doesNotMatch(card.actionCard.text, /负责人|创建时间|wang|creator|<p>|<li>/);
     assert.doesNotMatch(card.actionCard.text, /untrusted/);
     assert.equal((await tasks.query({ eventId: accepted.body.eventId }))[0]?.status, "sent");
@@ -213,3 +215,76 @@ it("delivers to the test robot and connector independently, reusing frozen JSON 
     assert.doesNotMatch(JSON.stringify(status), /private-key|connector\.dingtalk\.com/);
   } finally { await app.dispose(); }
 });
+
+for (const initialAction of ["opened", "edited"] as const) {
+  it(`notifies both destinations only for priority changes after an ${initialAction} baseline, including after restart`, async t => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-10-27T08:00:00Z") });
+    const config = { ...webhookConfig, zentaoWebhook: { ...webhookConfig.zentaoWebhook!,
+      connectorUrl: "https://connector.dingtalk.com/webhook/flow/private-key" } };
+    const messages: Array<{ target: string; body: any }> = [];
+    t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input));
+      assert(["connector.dingtalk.com", "oapi.dingtalk.com"].includes(url.hostname));
+      messages.push({ target: url.hostname, body: JSON.parse(String(init?.body)) });
+      return Response.json({ errcode: 0 });
+    });
+    const repository = new InMemoryZentaoWebhookRepository(), tasks = new InMemoryNotificationTaskRepository();
+    const notifications = createDefaultNotificationService(config, tasks);
+    let source: Record<string, unknown> = { pri: "3" }, generations = 0;
+    const generator = new AiSummaryGenerator({ ...summaryConfig, summaries: { ...summaryConfig.summaries, zentaoBugSummary: true } },
+      async () => { generations++; return summaryResult("summary", "连接设备后切换页面会断连。"); });
+    const genericEdit = "测试员编辑了Bug [#42::优先级由P4改为P3](http://zentao.test/zentao/bug-view-42.html)";
+    const processEvent = async (action: "opened" | "edited", text = genericEdit) => {
+      t.mock.timers.tick(1000);
+      // Reconstruct the producer each time; only the persisted repository is shared.
+      const producer = new ZentaoWebhookService(config.zentaoWebhook, repository,
+        async event => { await notifications.handle(event); },
+        () => new ZentaoClient(config.zentaoWebhook.connection, zentaoWebhookRequest(source)), generator);
+      const hook = { bugId: 42, action, occurredAt: new Date().toISOString(), operationContent: text };
+      const { eventId } = await producer.accept(hook);
+      await producer.drain(new AbortController().signal);
+      const state = (await repository.read(eventId))!;
+      assert(state.publishedAt);
+      assert.equal((await producer.accept(hook)).duplicate, true);
+      await producer.drain(new AbortController().signal);
+      return { event: state.frozen!, records: await tasks.query({ eventId }) };
+    };
+    try {
+      const initial = await processEvent(initialAction);
+      const initialCount = initialAction === "opened" ? 2 : 0;
+      assert.equal(initial.records.length, initialCount);
+      assert.equal(messages.length, initialCount);
+      for (const changes of [{}, { title: "只调整标题" }, { steps: "只补充描述" }, { assignedTo: "creator" }, { severity: 1 }]) {
+        source = { ...source, ...changes };
+        const unchanged = await processEvent("edited");
+        assert.equal(unchanged.event.payload.priorityChanged, false);
+        assert.equal(unchanged.records.length, 0);
+        assert.equal(unchanged.event.payload.aiSummary, undefined);
+        assert.equal(messages.length, initialCount);
+      }
+      for (const priority of [2, 4]) {
+        source = { ...source, pri: String(priority) };
+        const changed = await processEvent("edited");
+        assert.equal(changed.event.payload.priorityChanged, true);
+        assert.equal(changed.records.length, 2);
+        assert(changed.records.every(record => record.status === "sent"));
+        const robot = messages.at(-2)!;
+        assert.equal(robot.target, "oapi.dingtalk.com");
+        assert.match(robot.body.actionCard.text, / · 更新\n/);
+        assert.doesNotMatch(robot.body.actionCard.text, /变更：|编辑了Bug/);
+        const forwarded = messages.at(-1)!;
+        assert.equal(forwarded.target, "connector.dingtalk.com");
+        assert.equal(forwarded.body.eventType, "bug.updated");
+        assert.equal(forwarded.body.priority, `P${priority}`);
+        assert.equal(forwarded.body.priorityChanged, true);
+        // An old textual change must not override an unchanged current priority.
+        const unchanged = await processEvent("edited", `优先级由P3改为P${priority}`);
+        assert.equal(unchanged.event.payload.priorityChanged, false);
+        assert.equal(unchanged.records.length, 0);
+      }
+      assert.equal(messages.length, initialCount + 4);
+      assert.equal(generations, initialCount / 2 + 2);
+      assert.equal(await repository.pendingCount(), 0);
+    } finally { await notifications.close(); }
+  });
+}

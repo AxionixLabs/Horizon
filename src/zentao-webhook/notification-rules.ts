@@ -9,24 +9,30 @@ function plain(value: string): string {
     .replace(/[\\`*_{}\[\]()#+.!<>|@]/g, "\\$&");
 }
 
+function shouldNotifyBug(event: DomainEvent): boolean {
+  return event.type === "zentao_bug_created" || (event.payload as BugCreatedPayload).priorityChanged === true;
+}
+
 export function zentaoWebhookNotificationRules(enabled: boolean, connectorEnabled = false): NotificationRule[] {
   if (!enabled) return [];
   return [{ id: "zentao-bug-created-test", name: "ZenTao BUG creation test notification", sources: ["zentao"],
-    eventTypes: ["zentao_bug_created", "zentao_bug_updated"], channels: ["dingtalk-zentao-test"], dedupWindowMs: 24 * 60 * 60 * 1000,
+    eventTypes: ["zentao_bug_created", "zentao_bug_updated"], channels: ["dingtalk-zentao-test"], matches: shouldNotifyBug,
+    dedupWindowMs: 24 * 60 * 60 * 1000,
     render(event) {
-      const { bug, productName, steps, creatorName, assigneeName, aiSummary, operationContent, url } = event.payload as BugCreatedPayload;
+      const { bug, productName, group, steps, creatorName, assigneeName, aiSummary, url } = event.payload as BugCreatedPayload;
       const updated = event.type === "zentao_bug_updated";
-      const title = `[测试] 禅道 BUG ${updated ? "更新" : "新增"} #${bug.id}`;
-      return { title, atAll: false, markdown: `### [测试] ${plain(productName)} · BUG #${bug.id}\n\n`
-        + `${plain(bug.title || "未填写标题")}\n\n优先级：${bug.priority ? `P${bug.priority}` : "未设置"} · 严重程度：${bug.severity || "未设置"}`
-        + (updated && operationContent ? `\n\n变更：${plain(operationContent)}` : "")
-        + `\n\n────────────────\n\n${formatBugSummary(aiSummary, steps)}`
-        + `\n\n────────────────\n\n创建人：${plain(creatorName || "姓名未获取")}`
-        + `\n\n指派给：${plain(assigneeName || (bug.ownerAccount || bug.owner ? "姓名未获取" : "未指派"))}`,
+      const title = `${productName} · #${bug.id} · ${updated ? "更新" : "新增"}`;
+      return { title, atAll: false, markdown: `**${group === "app" ? "📱" : "💻"} ${plain(productName)}**\n\n────────────────\n\n`
+        + `#${bug.id} · 优先级：${bug.priority ? `P${bug.priority}` : "未设置"} · 严重程度：${bug.severity || "未设置"}`
+        + (updated ? " · 更新" : "")
+        + `\n\n${plain(bug.title || "未填写标题")}`
+        + `\n\n────────────────\n\n📝 ${formatBugSummary(aiSummary, steps)}`
+        + `\n\n────────────────\n\n👤 创建人：${plain(creatorName || "姓名未获取")}`
+        + `\n\n🛠️ 指派给：${plain(assigneeName || (bug.ownerAccount || bug.owner ? "姓名未获取" : "未指派"))}`,
         actions: [{ title: "查看 BUG", url, openIn: "browser" }] };
   } }, ...(connectorEnabled ? [{ id: "zentao-bug-created-connector", name: "ZenTao BUG creation connector forwarding",
       sources: ["zentao"], eventTypes: ["zentao_bug_created", "zentao_bug_updated"], channels: ["dingtalk-zentao-connector"],
-      dedupWindowMs: 24 * 60 * 60 * 1000,
+      matches: shouldNotifyBug, dedupWindowMs: 24 * 60 * 60 * 1000,
       render(event) { return { title: "禅道新增 BUG", markdown: "", data: bugConnectorPayload(event as DomainEvent<BugCreatedPayload>) }; },
     } satisfies NotificationRule] : [])];
 }
