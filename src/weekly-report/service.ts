@@ -22,6 +22,8 @@ export type WeeklyReportAutomationResult =
   | { status: "empty"; periodStart: string; periodEnd: string }
   | { status: "applied"; runId: string; periodStart: string; periodEnd: string };
 
+export const WEEKLY_REPORT_AUTO_APPLY_HOUR = 16;
+
 function text(value: unknown): string {
   if (typeof value === "string") return value.trim();
   if (typeof value === "number" || typeof value === "boolean") return String(value);
@@ -231,7 +233,7 @@ export class WeeklyReportService {
     const current = await this.currentIssue(connection, today);
     const dueDate = current.workdays.at(-1);
     if (!dueDate) throw new Error("weekly report has no workday");
-    const dueAt = Date.parse(`${dueDate}T17:30:00+08:00`);
+    const dueAt = Date.parse(`${dueDate}T${String(WEEKLY_REPORT_AUTO_APPLY_HOUR).padStart(2, "0")}:30:00+08:00`);
     if (currentTime.getTime() < dueAt) {
       return { status: "not_due", periodStart: current.start, periodEnd: current.end,
         dueAt: new Date(dueAt).toISOString() };
