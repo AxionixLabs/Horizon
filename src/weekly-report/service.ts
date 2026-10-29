@@ -13,6 +13,7 @@ interface AiResult { model: string; apiStyle: "responses" | "chat-completions"; 
 interface SummaryInput { ref: string; text: string; progress: string }
 interface SummaryItem { text: string; refs: string[] }
 interface ReportContent { content: string; progress: string }
+interface ClassifiedReportContent extends ReportContent { longTerm: boolean }
 type AiInvoke = (input: unknown, signal: AbortSignal) => Promise<unknown>;
 type Publish = (event: { id: string; type: "weekly_report"; source: "dingtalk_table"; occurredAt: string; dedupKey: string; payload: WeeklyReportEventPayload }) => Promise<void>;
 
@@ -115,6 +116,26 @@ export function splitNextWeekPlans(value: string): string[] {
   return value.split(/[;；]/).map(item => item.trim()).filter(Boolean);
 }
 
+function reportContentKey(value: string): string {
+  return value.normalize("NFKC").trim().replace(/\s+/gu, "").replace(/[.!;,。！；，]+$/u, "").toLowerCase();
+}
+
+function uniqueReportContent(items: ClassifiedReportContent[]): ClassifiedReportContent[] {
+  const unique = new Map<string, ClassifiedReportContent>();
+  for (const item of items) {
+    const content = item.content.trim();
+    const key = reportContentKey(content);
+    if (!key) continue;
+    const existing = unique.get(key);
+    if (!existing) {
+      unique.set(key, { ...item, content });
+      continue;
+    }
+    if (normalizeProgress(item.progress) === "进行中") existing.progress = "进行中";
+  }
+  return [...unique.values()];
+}
+
 function stripNextWeekPlanMetadata(value: string): string {
   return value.trim()
     .replace(/(?:^|[，,])\s*(?:负责人|责任人|交付人)(?:\s*(?:为|是|：|:))?\s*(?:待定|未定|暂无|[^，,；;。]*)/g, "")
@@ -137,13 +158,27 @@ export function buildWeeklyReportItems(thisWeek: ReportContent[], longTerm: Repo
   planDueDate = ""): WeeklyReportPreview["items"] {
   const plans = splitNextWeekPlans(sanitizeNextWeekPlans(nextWeek));
   let planIndex = 0;
-  return [...thisWeek.map(item => ({ ...item, longTerm: false })),
-    ...longTerm.map(item => ({ ...item, longTerm: true }))]
+  return uniqueReportContent([...thisWeek.map(item => ({ ...item, longTerm: false })),
+    ...longTerm.map(item => ({ ...item, longTerm: true }))])
     .map(item => {
       const progress = normalizeProgress(item.progress);
       const plan = progress === "进行中" ? plans[planIndex++] ?? "" : "";
       return { ...item, progress, nextWeek: plan, planDueDate: plan ? planDueDate : "" };
     });
+}
+
+export function deduplicateWeeklyReportItems(items: WeeklyReportPreview["items"]): WeeklyReportPreview["items"] {
+  const plans = items.flatMap(item => splitNextWeekPlans(sanitizeNextWeekPlans(item.nextWeek))
+    .map(nextWeek => ({ nextWeek, planDueDate: item.planDueDate })));
+  const content = uniqueReportContent(items.map(item => ({
+    content: item.content, progress: item.progress, longTerm: item.longTerm,
+  })));
+  let planIndex = 0;
+  return content.map(item => {
+    const progress = normalizeProgress(item.progress);
+    const plan = progress === "进行中" ? plans[planIndex++] : undefined;
+    return { ...item, progress, nextWeek: plan?.nextWeek ?? "", planDueDate: plan?.planDueDate ?? "" };
+  });
 }
 
 export class WeeklyReportService {
@@ -190,16 +225,19 @@ export class WeeklyReportService {
       const previousUnfinished = tasks.filter(task => periods.previous.workdays.includes(task.date)
         && !completedProgress(task.progress));
       const longTermTasks = current.filter(task => task.type.includes("长期") || task.content.includes("长期"));
-      const longTerm = longTermTasks.map(task => task.content);
       const thisWeekInput = formatTasks(current.filter(task => !longTermTasks.includes(task)));
       const previousInput = formatTasks(previousUnfinished);
       const thisWeekSummary = await this.summarize("本周工作内容", thisWeekInput, 1, Math.min(5, Math.max(1, thisWeekInput.length)), abort.signal);
       const unfinishedSummary = await this.summarize("上周未完成内容", previousInput, 0, Math.min(5, previousInput.length), abort.signal);
-      const thisWeek = thisWeekSummary.map(item => item.text);
       const unfinished = unfinishedSummary.map(item => item.text);
-      const thisWeekReport = thisWeekSummary.map(item => ({ content: item.text,
-        progress: progressForSummary(item.refs, thisWeekInput) }));
-      const longTermReport = longTermTasks.map(task => ({ content: task.content, progress: normalizeProgress(task.progress) }));
+      const reportContent = uniqueReportContent([
+        ...thisWeekSummary.map(item => ({ content: item.text, progress: progressForSummary(item.refs, thisWeekInput), longTerm: false })),
+        ...longTermTasks.map(task => ({ content: task.content, progress: normalizeProgress(task.progress), longTerm: true })),
+      ]);
+      const thisWeekReport = reportContent.filter(item => !item.longTerm);
+      const longTermReport = reportContent.filter(item => item.longTerm);
+      const thisWeek = thisWeekReport.map(item => item.content);
+      const longTerm = longTermReport.map(item => item.content);
       const ongoingThisWeek = thisWeekReport.filter(item => item.progress === "进行中");
       const ongoingLongTerm = longTermReport.filter(item => item.progress === "进行中");
       const ongoingCount = ongoingThisWeek.length + ongoingLongTerm.length;
@@ -264,6 +302,12 @@ export class WeeklyReportService {
     }
     if (!run) throw new Error("weekly report run was not found");
     if (run.status === "applied") return { runId: run.id, status: "applied", preview: run.preview };
+    const items = deduplicateWeeklyReportItems(run.preview.items);
+    run = { ...run, preview: { ...run.preview, items,
+      thisWeek: items.filter(item => !item.longTerm).map(item => item.content),
+      longTerm: items.filter(item => item.longTerm).map(item => item.content),
+      nextWeek: items.map(item => item.nextWeek).filter(Boolean).join("；"),
+      planDueDate: items.find(item => item.nextWeek)?.planDueDate ?? "" } };
     const connection = await this.connection(connectionId);
     const url = decryptConnectionUrl(connection.encryptedUrl, this.config);
     const client = new DingTalkTableMcp(url, AbortSignal.timeout(120_000));
@@ -279,13 +323,13 @@ export class WeeklyReportService {
       }
       const table = currentIssue.table;
       const records = await source.records(table);
-      if (!run.preview.items.length) throw new Error("no weekly report items were generated");
+      if (!items.length) throw new Error("no weekly report items were generated");
       const root = records.find(record => WeeklyReportSource.recordName(table, record) === connection.name
         && !WeeklyReportSource.recordParent(table, record));
       const children = new Map(records.filter(record => root && (record.id === root.id || WeeklyReportSource.recordParent(table, record) === root.id))
         .map(record => [WeeklyReportSource.recordContent(table, record), record] as const));
       let rootId = root?.id;
-      for (const [index, item] of run.preview.items.entries()) {
+      for (const [index, item] of items.entries()) {
         const cells: Record<string, unknown> = {};
         WeeklyReportSource.cell(cells, table, "姓名", connection.name);
         WeeklyReportSource.cell(cells, table, "本周工作内容", item.content);
@@ -345,7 +389,7 @@ export class WeeklyReportService {
     if (!items.length) return [];
     if (!this.config.enabled) throw new Error("weekly report is disabled");
     const result = await this.ai({ input: JSON.stringify({ label, items }), instructions:
-      `请把${label}概括为${min}到${max}条具体工作内容，只依据输入事实，保留动作和结果，不补充未提供的人员、日期、数字或建议。`
+      `请把${label}概括为${min}到${max}条具体工作内容，各条内容不得重复；只依据输入事实，保留动作和结果，不补充未提供的人员、日期、数字或建议。`
       + "每条摘要必须通过 refs 列出使用的输入 ref；一个 ref 只能出现一次。只返回 JSON：{\"items\":[{\"text\":\"...\",\"refs\":[\"1\"]}]}，每条不超过120字。",
     maxOutputTokens: Math.min(768, this.maxOutputTokens) }, signal);
     return parseAiItems(aiText(result), min, max, items.map(item => item.ref));

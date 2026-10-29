@@ -7,7 +7,7 @@ import { parseWeeklyIssue, type WeeklyReportTable } from "../../src/weekly-repor
 import { WeeklyReportSource } from "../../src/weekly-report/source.js";
 import type { DingTalkTableMcp } from "../../src/task-sync/mcp.js";
 import { InMemoryWeeklyReportRepository } from "../../src/weekly-report/repository.js";
-import { buildWeeklyReportItems, normalizeProgress, progressForSummary, sanitizeNextWeekPlans, splitNextWeekPlans, WeeklyReportService } from "../../src/weekly-report/service.js";
+import { buildWeeklyReportItems, deduplicateWeeklyReportItems, normalizeProgress, progressForSummary, sanitizeNextWeekPlans, splitNextWeekPlans, WeeklyReportService } from "../../src/weekly-report/service.js";
 import { CHINA_CALENDAR } from "../../src/reporting/calendar.js";
 import { nextWorkWeekLastDay } from "../../src/weekly-report/period.js";
 
@@ -82,6 +82,31 @@ describe("weekly report table discovery", () => {
     ], [], "下周计划一；下周计划二", "2026-10-16");
     assert.deepEqual(items.map(item => item.progress), ["100%", "100%"]);
     assert.deepEqual(items.map(item => item.nextWeek), ["", ""]);
+  });
+
+  it("deduplicates normalized current-week content before assigning plans", () => {
+    const items = buildWeeklyReportItems([
+      { content: "回归禅道873 ：VC订单自动移库配货BUG", progress: "100%" },
+      { content: "回归禅道873: VC订单自动移库配货BUG。", progress: "进行中" },
+      { content: "完善VC订单自动移库配货思维导图", progress: "进行中" },
+    ], [], "继续回归相关BUG；完善思维导图", "2026-11-06");
+    assert.deepEqual(items.map(item => ({ content: item.content, progress: item.progress })), [
+      { content: "回归禅道873 ：VC订单自动移库配货BUG", progress: "进行中" },
+      { content: "完善VC订单自动移库配货思维导图", progress: "进行中" },
+    ]);
+    assert.deepEqual(items.map(item => item.nextWeek), ["继续回归相关BUG", "完善思维导图"]);
+    assert.deepEqual(items.map(item => item.planDueDate), ["2026-11-06", "2026-11-06"]);
+  });
+
+  it("deduplicates saved previews and redistributes their existing plans before writeback", () => {
+    const items = deduplicateWeeklyReportItems([
+      { content: "测试FBA移库功能", progress: "进行中", nextWeek: "继续回归FBA移库", planDueDate: "2026-11-06", longTerm: false },
+      { content: "完善思维导图", progress: "进行中", nextWeek: "完善思维导图", planDueDate: "2026-11-06", longTerm: false },
+      { content: "测试FBA移库功能", progress: "进行中", nextWeek: "提交并跟进BUG", planDueDate: "2026-11-06", longTerm: false },
+      { content: "回归相关BUG", progress: "进行中", nextWeek: "", planDueDate: "", longTerm: false },
+    ]);
+    assert.deepEqual(items.map(item => item.content), ["测试FBA移库功能", "完善思维导图", "回归相关BUG"]);
+    assert.deepEqual(items.map(item => item.nextWeek), ["继续回归FBA移库", "完善思维导图", "提交并跟进BUG"]);
   });
 
   it("keeps only plan actions in next-week plans", () => {
