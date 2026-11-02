@@ -13,6 +13,7 @@ export class LogSubmissionConflict extends Error {
 function sourceFrom(parsed: ReturnType<typeof parseLogSubmission>): ZentaoBugSourceContext {
   return {
     productID: parsed.productID,
+    submissionSource: parsed.submissionSource,
     ...(parsed.assignedTo ? { assignedTo: parsed.assignedTo } : {}),
     ...(parsed.type ? { type: parsed.type } : {}),
     ...(parsed.project === undefined ? {} : { project: parsed.project }),
@@ -33,9 +34,12 @@ function result(value: LogSubmissionRecord, duplicate: boolean): LogSubmissionRe
   const record = normalize(value);
   return {
     submissionId: record.submissionId,
+    ...(record.source.submissionSource ? { submissionSource: record.source.submissionSource } : {}),
     status: record.status,
     duplicate,
     sha256: record.sha256,
+    ...(record.prompt ? { prompt: { defectOccurredAt: record.prompt.defectOccurredAt,
+      packageName: record.prompt.packageName, openedBuild: record.prompt.openedBuild, sha256: record.prompt.sha256 } } : {}),
     attachments: record.attachments.map(({ contentBase64: _contentBase64, ...attachment }) => attachment),
     receivedAt: record.receivedAt,
     ...(record.startedAt ? { startedAt: record.startedAt } : {}),
@@ -55,8 +59,9 @@ function storedAttachments(attachments: ZentaoBugAttachment[]): LogSubmissionRec
   });
 }
 
-function submissionHash(attachments: LogSubmissionRecord["attachments"]): string {
+function submissionHash(attachments: LogSubmissionRecord["attachments"], prompt?: LogSubmissionRecord["prompt"]): string {
   const hash = createHash("sha256");
+  if (prompt) hash.update("prompt\0", "utf8").update(prompt.content, "utf8").update("\0", "utf8");
   for (const attachment of attachments) {
     hash.update(attachment.category, "utf8").update("\0").update(attachment.fileName, "utf8").update("\0")
       .update(attachment.mediaType, "utf8").update("\0").update(Buffer.from(attachment.contentBase64, "base64")).update("\0");
@@ -70,6 +75,10 @@ function analysisInput(record: LogSubmissionRecord): { content: string; fileName
     : logs.map(attachment => `===== ${attachment.fileName} =====\n${Buffer.from(attachment.contentBase64, "base64").toString("utf8")}`)
       .join("\n\n");
   return { content, fileName: logs.map(attachment => attachment.fileName).join(", ") };
+}
+
+function analysisContext(record: LogSubmissionRecord) {
+  return { submissionSource: record.source.submissionSource ?? "manual_review", ...(record.prompt ? { prompt: record.prompt } : {}) };
 }
 
 function sameInput(record: LogSubmissionRecord, sha256: string, source: ZentaoBugSourceContext): boolean {
@@ -89,7 +98,7 @@ export class ZentaoBugSubmissionService {
     const parsed = parseLogSubmission(input);
     const submissionId = parsed.submissionId ?? randomUUID();
     const attachments = storedAttachments(parsed.attachments);
-    const sha256 = submissionHash(attachments);
+    const sha256 = submissionHash(attachments, parsed.prompt);
     const source = sourceFrom(parsed);
     const existing = await this.repository.read(submissionId);
     if (existing) {
@@ -103,6 +112,7 @@ export class ZentaoBugSubmissionService {
       receivedAt: new Date().toISOString(),
       sha256,
       source,
+      ...(parsed.prompt ? { prompt: parsed.prompt } : {}),
       attachments,
       status: "queued",
     };
@@ -130,7 +140,7 @@ export class ZentaoBugSubmissionService {
     if (!stored) return undefined;
     const record = normalize(stored);
     const analysisSource = analysisInput(record);
-    const analysis = await this.analyzer.analyze(analysisSource.content, analysisSource.fileName,
+    const analysis = await this.analyzer.analyze(analysisSource.content, analysisSource.fileName, analysisContext(record),
       signal ? AbortSignal.any([signal, this.shutdown.signal]) : this.shutdown.signal);
     const updated: LogSubmissionRecord = { ...record, status: "analyzed", analysis,
       completedAt: new Date().toISOString(), error: undefined };
@@ -164,7 +174,8 @@ export class ZentaoBugSubmissionService {
     await this.repository.replace(analyzing);
     try {
       const analysisSource = analysisInput(analyzing);
-      const analysis = await this.analyzer.analyze(analysisSource.content, analysisSource.fileName, this.shutdown.signal);
+      const analysis = await this.analyzer.analyze(analysisSource.content, analysisSource.fileName, analysisContext(analyzing),
+        this.shutdown.signal);
       await this.repository.replace({ ...analyzing, status: "analyzed", analysis,
         completedAt: new Date().toISOString() });
     } catch {

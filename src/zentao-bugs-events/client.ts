@@ -63,6 +63,20 @@ function legacyBugCreateUrl(source: URL, productId: number, viewType: "html" | "
   return url;
 }
 
+function legacyBugEditUrl(source: URL, id: number, viewType: "html" | "json"): URL {
+  const url = new URL(source);
+  url.pathname = url.pathname.replace(/api\.php\/v1\/products\/?$/, `bug-edit-${id}.${viewType}`);
+  return url;
+}
+
+function legacyFileReadPath(source: URL, id: number, extension: string): string {
+  const url = new URL(source);
+  url.pathname = url.pathname.replace(/api\.php\/v1\/products\/?$/, `file-read-${id}.${extension}`);
+  url.search = "";
+  url.hash = "";
+  return url.pathname;
+}
+
 function settings(config: ZentaoBugsEventsConfig) {
   let url: URL;
   try { url = new URL(config.url); }
@@ -151,6 +165,58 @@ function bugForm(input: ZentaoBugCreateInput, attachments: ZentaoBugAttachment[]
   return form;
 }
 
+function html(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function imageExtension(attachment: ZentaoBugAttachment): string | undefined {
+  const extension = /\.([A-Za-z0-9]+)$/.exec(attachment.fileName)?.[1]?.toLowerCase();
+  if (extension && ["gif", "jpeg", "jpg", "png"].includes(extension)) return extension;
+  return ({ "image/gif": "gif", "image/jpeg": "jpg", "image/png": "png" } as Record<string, string>)[attachment.mediaType];
+}
+
+function screenshotSteps(current: string | undefined, attachments: ZentaoBugAttachment[],
+  uploaded: ZentaoBugAttachmentResult[], source: URL): { steps: string; screenshotFileIds: number[] } | undefined {
+  const uploadedByName = new Map(uploaded.map(file => [file.fileName, file.fileId]));
+  const screenshots = attachments.flatMap(attachment => {
+    const fileId = uploadedByName.get(attachment.fileName);
+    const extension = imageExtension(attachment);
+    return attachment.category === "screenshot" && fileId && extension ? [{ attachment, fileId, extension }] : [];
+  });
+  if (!screenshots.length) return undefined;
+  const block = `<p><strong>[相关截图]</strong></p>${screenshots.map(({ attachment, fileId, extension }) =>
+    `<p><img src="${legacyFileReadPath(source, fileId, extension)}" alt="${html(attachment.fileName)}" /></p>`).join("")}`;
+  return { steps: `${current?.trim() ?? ""}${current?.trim() ? "\n" : ""}${block}`,
+    screenshotFileIds: screenshots.map(image => image.fileId) };
+}
+
+function editForm(input: ZentaoBugCreateInput, steps: string): FormData {
+  const form = new FormData();
+  form.append("title", input.title);
+  for (const build of input.openedBuild) form.append("openedBuild[]", build);
+  for (const field of ["project", "execution", "severity", "pri", "story"] as const) {
+    if (input[field] !== undefined) form.append(field, String(input[field]));
+  }
+  for (const field of ["type", "assignedTo"] as const) {
+    if (input[field] !== undefined) form.append(field, input[field]);
+  }
+  form.append("steps", steps);
+  return form;
+}
+
+function responseSteps(value: unknown): string | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const objectValue = value as JsonObject;
+  if (typeof objectValue.steps === "string") return objectValue.steps;
+  return responseSteps(objectValue.bug) ?? responseSteps(objectValue.data);
+}
+
+function containsScreenshots(steps: string | undefined, fileIds: number[]): boolean {
+  return Boolean(steps) && fileIds.every(fileId => steps!.includes(`{${fileId}.`)
+    || steps!.includes(`file-read-${fileId}.`) || steps!.includes(`fileID=${fileId}`));
+}
+
 export class HttpZentaoBugsClient implements ZentaoBugsClient {
   private readonly url: URL;
   private readonly apiStyle: "v1" | "v2";
@@ -161,6 +227,37 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
     this.url = normalized.url;
     this.apiStyle = normalized.apiStyle;
     this.timeoutMs = normalized.timeoutMs;
+  }
+
+  private async embedScreenshots(id: number, input: ZentaoBugCreateInput, attachments: ZentaoBugAttachment[],
+    uploaded: ZentaoBugAttachmentResult[], token: string, signal: AbortSignal) {
+    const prepared = screenshotSteps(input.steps, attachments, uploaded, this.url);
+    if (!prepared) return undefined;
+    const { productID: _productID, ...editable } = input;
+    try {
+      const response = this.apiStyle === "v1"
+        ? await this.request(legacyBugEditUrl(this.url, id, "json"), { method: "POST",
+          headers: { token, Accept: "application/json", Referer: legacyBugEditUrl(this.url, id, "html").toString(),
+            "X-Requested-With": "XMLHttpRequest" }, body: editForm(input, prepared.steps), signal, redirect: "error" })
+        : await this.request(bugUrl(this.url, id), { method: "PUT",
+          headers: { token, Accept: "application/json", "content-type": "application/json" },
+          body: JSON.stringify({ ...editable, steps: prepared.steps }), signal, redirect: "error" });
+      if (!response.ok) throw new Error();
+      const result = object(await response.json());
+      if (result.status !== undefined && result.status !== "success") throw new Error();
+      if (result.result !== undefined && result.result !== "success") throw new Error();
+      let steps = responseSteps(result);
+      if (!containsScreenshots(steps, prepared.screenshotFileIds)) {
+        const detail = await this.request(bugUrl(this.url, id), { method: "GET",
+          headers: { token, Accept: "application/json" }, signal, redirect: "error" });
+        if (!detail.ok) throw new Error();
+        steps = responseSteps(object(await detail.json()));
+      }
+      return { embedded: containsScreenshots(steps, prepared.screenshotFileIds),
+        screenshotFileIds: prepared.screenshotFileIds };
+    } catch {
+      return { embedded: false, screenshotFileIds: prepared.screenshotFileIds };
+    }
   }
 
   async createBug(input: ZentaoBugCreateInput, token: string, signal?: AbortSignal): Promise<ZentaoBugCreateResult> {
@@ -193,15 +290,16 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
   async createBugWithFiles(input: ZentaoBugCreateInput, attachmentsValue: ZentaoBugAttachment[], token: string,
     signal?: AbortSignal): Promise<ZentaoBugCreateWithAttachmentResult> {
     const attachments = checkedAttachments(attachmentsValue);
-    if (this.apiStyle === "v2") {
-      const created = await this.createBug(input, token, signal);
-      if (!created.bugId) throw new Error("ZenTao BUG identity unavailable");
-      const uploaded = await this.attachFiles(created.bugId, attachments, token, signal);
-      return { ...created, bugId: created.bugId, attachments: uploaded };
-    }
     const requestToken = credential(token);
     const requestSignal = signal
       ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs);
+    if (this.apiStyle === "v2") {
+      const created = await this.createBug(input, requestToken, requestSignal);
+      if (!created.bugId) throw new Error("ZenTao BUG identity unavailable");
+      const uploaded = await this.attachFiles(created.bugId, attachments, requestToken, requestSignal);
+      const richText = await this.embedScreenshots(created.bugId, input, attachments, uploaded, requestToken, requestSignal);
+      return { ...created, bugId: created.bugId, attachments: uploaded, ...(richText ? { richText } : {}) };
+    }
     const url = legacyBugCreateUrl(this.url, input.productID, "json");
     const referer = legacyBugCreateUrl(this.url, input.productID, "html");
     let result: JsonObject;
@@ -235,7 +333,8 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
       } catch { throw new Error("ZenTao BUG creation attachment could not be verified"); }
     }
     if (!uploaded) throw new Error("ZenTao BUG creation attachment could not be verified");
-    return { created: true, bugId: id, attachments: uploaded };
+    const richText = await this.embedScreenshots(id, input, attachments, uploaded, requestToken, requestSignal);
+    return { created: true, bugId: id, attachments: uploaded, ...(richText ? { richText } : {}) };
   }
 
   async attachFiles(bugIdValue: number, attachmentsValue: ZentaoBugAttachment[], token: string,

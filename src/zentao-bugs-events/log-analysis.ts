@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { LogAnalysisDraft, LogAnalysisEvidence } from "./types.js";
+import type { AiOneClickPrompt, LogAnalysisDraft, LogAnalysisEvidence, ZentaoSubmissionSource } from "./types.js";
 
 const MAX_LINES = 20_000;
 const MAX_EVIDENCE = 8;
@@ -59,7 +59,13 @@ function isStep(line: string): boolean {
 }
 
 export interface LogAnalyzer {
-  analyze(content: string, fileName: string, signal?: AbortSignal): Promise<LogAnalysisDraft> | LogAnalysisDraft;
+  analyze(content: string, fileName: string, context: LogAnalysisContext,
+    signal?: AbortSignal): Promise<LogAnalysisDraft> | LogAnalysisDraft;
+}
+
+export interface LogAnalysisContext {
+  submissionSource: ZentaoSubmissionSource;
+  prompt?: AiOneClickPrompt;
 }
 
 export class DeterministicLogAnalyzer implements LogAnalyzer {

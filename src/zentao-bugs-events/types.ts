@@ -2,9 +2,19 @@ export const ZENTAO_BUG_TYPES = ["codeerror", "config", "install", "security", "
   "automation", "designdefect", "others"] as const;
 
 export const ZENTAO_ATTACHMENT_CATEGORIES = ["log", "screen_recording", "screenshot", "other"] as const;
+export const ZENTAO_SUBMISSION_SOURCES = ["manual_review", "ai_one_click"] as const;
 
 export type ZentaoBugType = typeof ZENTAO_BUG_TYPES[number];
 export type ZentaoAttachmentCategory = typeof ZENTAO_ATTACHMENT_CATEGORIES[number];
+export type ZentaoSubmissionSource = typeof ZENTAO_SUBMISSION_SOURCES[number];
+
+export interface AiOneClickPrompt {
+  content: string;
+  defectOccurredAt: string;
+  packageName: string;
+  openedBuild: ["trunk"];
+  sha256: string;
+}
 
 export interface ZentaoBugCreateInput {
   productID: number;
@@ -34,6 +44,10 @@ export interface ZentaoBugAttachmentResult {
 export interface ZentaoBugCreateWithAttachmentResult extends ZentaoBugCreateResult {
   bugId: number;
   attachments: ZentaoBugAttachmentResult[];
+  richText?: {
+    embedded: boolean;
+    screenshotFileIds: number[];
+  };
 }
 
 export interface ZentaoBugAttachment {
@@ -50,6 +64,7 @@ export interface ZentaoBugCreateRequest {
 
 export interface ZentaoBugSourceContext {
   productID: number;
+  submissionSource?: ZentaoSubmissionSource;
   assignedTo?: string;
   type?: ZentaoBugType;
   project?: number;
@@ -106,6 +121,8 @@ export interface LogAnalysisDraft {
 
 export interface LogSubmissionInput extends ZentaoBugSourceContext {
   submissionId?: string;
+  submissionSource: ZentaoSubmissionSource;
+  prompt?: AiOneClickPrompt;
   token: string;
   attachments: ZentaoBugAttachment[];
 }
@@ -119,6 +136,7 @@ export interface LogSubmissionRecord {
   completedAt?: string;
   sha256: string;
   source: ZentaoBugSourceContext;
+  prompt?: AiOneClickPrompt;
   attachments: Array<ZentaoBugAttachment & { size: number; sha256: string }>;
   status: LogSubmissionStatus;
   analysis?: LogAnalysisDraft;
@@ -127,9 +145,11 @@ export interface LogSubmissionRecord {
 
 export interface LogSubmissionResult {
   submissionId: string;
+  submissionSource?: ZentaoSubmissionSource;
   status: LogSubmissionStatus;
   duplicate: boolean;
   sha256: string;
+  prompt?: Omit<AiOneClickPrompt, "content">;
   attachments: Array<{
     category: ZentaoAttachmentCategory;
     fileName: string;

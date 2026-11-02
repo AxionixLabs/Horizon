@@ -97,7 +97,7 @@ async function multipartSubmission(raw: Buffer, header: string): Promise<Record<
     throw new InvalidLogSubmission("body");
   }
   const allowed = new Set(["file", "category", "files[]", "categories[]", "submissionId", "token", "productID",
-    "assignedTo", "type", "project", "execution", "severity", "pri", "story"]);
+    "submissionSource", "prompt", "assignedTo", "type", "project", "execution", "severity", "pri", "story"]);
   if ([...form.keys()].some(key => !allowed.has(key))) throw new InvalidLogSubmission("body");
   const legacyFiles = form.getAll("file");
   const files = form.getAll("files[]");
@@ -130,7 +130,7 @@ async function multipartSubmission(raw: Buffer, header: string): Promise<Record<
       contentBase64: bytes.toString("base64") });
   }
   const result: Record<string, unknown> = { attachments };
-  for (const field of ["submissionId", "token", "assignedTo", "type"] as const) {
+  for (const field of ["submissionId", "submissionSource", "prompt", "token", "assignedTo", "type"] as const) {
     const value = formString(form, field);
     if (value !== undefined) result[field] = value;
   }
@@ -155,30 +155,27 @@ function json(response: ServerResponse, status: number, value: unknown): void {
   response.end(JSON.stringify(value));
 }
 
+function richText(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;").replace(/\r?\n/g, "<br />");
+}
+
 function bugRequest(record: LogSubmissionRecord, token: string): Record<string, unknown> {
   if (record.status !== "analyzed" || !record.analysis) throw new Error("analysis unavailable");
   const analysis = record.analysis;
+  const operationSteps = analysis.steps.length ? analysis.steps : ["日志未记录可复现操作步骤"];
   const steps = [
-    "[操作步骤]",
-    ...(analysis.steps.length ? analysis.steps : ["日志未记录可复现操作步骤"]),
-    "",
-    "[实际结果]",
-    analysis.actualResult,
-    "",
-    "[期望结果]",
-    analysis.expectedResult,
-    "",
-    "[分析摘要]",
-    analysis.summary,
-    "",
-    "[疑似原因]",
-    analysis.suspectedCause,
-  ].join("\n");
+    `<p><strong>[操作步骤]</strong></p><ol>${operationSteps.map(step => `<li>${richText(step)}</li>`).join("")}</ol>`,
+    `<p><strong>[实际结果]</strong></p><p>${richText(analysis.actualResult)}</p>`,
+    `<p><strong>[期望结果]</strong></p><p>${richText(analysis.expectedResult)}</p>`,
+    `<p><strong>[分析摘要]</strong></p><p>${richText(analysis.summary)}</p>`,
+    `<p><strong>[疑似原因]</strong></p><p>${richText(analysis.suspectedCause)}</p>`,
+  ].join("");
   return {
     token,
     productID: record.source.productID,
     title: analysis.title,
-    openedBuild: ["trunk"],
+    openedBuild: record.prompt?.openedBuild ?? ["trunk"],
     severity: record.source.severity,
     pri: record.source.pri,
     ...(record.source.type ? { type: record.source.type } : {}),
@@ -221,10 +218,14 @@ const server = createServer(async (request, response) => {
       const record = await submissionRepository.read(submissionId);
       const token = submissionTokens.get(submissionId);
       if (!record) { json(response, 404, { error: "submission not found" }); return; }
+      if (record.source.submissionSource === "ai_one_click") {
+        json(response, 409, { error: "AI one-click submission cannot use the manual attachment endpoint" }); return;
+      }
       if (!token) { json(response, 409, { error: "submission token unavailable; resend the original submission" }); return; }
       const attachments = await createService.attach(bugId, record.attachments, token);
       submissionTokens.delete(submissionId);
-      json(response, 201, { submissionId, bugId, attachments, mock });
+      json(response, 201, { submissionId, ...(record.source.submissionSource
+        ? { submissionSource: record.source.submissionSource } : {}), bugId, attachments, mock });
     } catch (error) {
       console.error(JSON.stringify({ event: "zentao-bugs-events.attachment-failed",
         error: error instanceof Error ? error.message : "attachment failed" }));
@@ -239,10 +240,14 @@ const server = createServer(async (request, response) => {
       const record = await submissionRepository.read(submissionId);
       const token = submissionTokens.get(submissionId);
       if (!record) { json(response, 404, { error: "submission not found" }); return; }
+      if (record.source.submissionSource === "ai_one_click") {
+        json(response, 409, { error: "AI one-click submission cannot use the manual create endpoint" }); return;
+      }
       if (!token) { json(response, 409, { error: "submission token unavailable; resend the original submission" }); return; }
       let bugId = submissionBugs.get(submissionId);
       let result: ZentaoBugCreateResult;
       let attachments: ZentaoBugAttachmentResult[];
+      let richText: ZentaoBugCreateWithAttachmentResult["richText"];
       if (bugId) {
         result = { created: true, bugId };
         attachments = await createService.attach(bugId, record.attachments, token);
@@ -251,11 +256,14 @@ const server = createServer(async (request, response) => {
         result = { created: true, bugId: created.bugId };
         bugId = created.bugId;
         attachments = created.attachments;
+        richText = created.richText;
         submissionBugs.set(submissionId, bugId);
       }
       submissionTokens.delete(submissionId);
       submissionBugs.delete(submissionId);
-      json(response, 201, { submissionId, ...result, attachments, mock });
+      json(response, 201, { submissionId, ...(record.source.submissionSource
+        ? { submissionSource: record.source.submissionSource } : {}), ...result, attachments,
+        ...(richText ? { richText } : {}), mock });
     } catch (error) {
       if (error instanceof InvalidZentaoBugInput) {
         json(response, 400, { error: `Invalid ZenTao BUG request field: ${error.field}` });
