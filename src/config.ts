@@ -8,6 +8,8 @@ import { loadAccessConfig, type AccessConfig } from "./security/config.js";
 import { loadWeeklyReportConfig, type WeeklyReportConfig } from "./weekly-report/config.js";
 import { loadZentaoStatisticsConfig, type ZentaoStatisticsConfig } from "./zentao-statistics/config.js";
 import { loadZentaoWebhookConfig, type ZentaoWebhookConfig } from "./zentao-webhook/config.js";
+import { loadZentaoBugsEventsConfig,
+  type ZentaoBugsEventsRuntimeConfig } from "./zentao-bugs-events/config.js";
 
 export type NotificationQueueDriver = "inline" | "redis";
 
@@ -46,6 +48,7 @@ export interface Config {
   pipelineEvidence?: PipelineEvidenceConfig;
   weeklyReport?: WeeklyReportConfig;
   zentaoStatistics?: ZentaoStatisticsConfig;
+  zentaoBugsEvents?: ZentaoBugsEventsRuntimeConfig;
   timeoutMs: number;
   notificationQueue: NotificationQueueConfig;
   storage: StorageConfig;
@@ -130,6 +133,7 @@ export function loadConfig(): Config {
   const pipelineEvidence = loadPipelineEvidenceConfig();
   const weeklyReport = loadWeeklyReportConfig();
   const zentaoStatistics = loadZentaoStatisticsConfig(qaReport, webQaReport);
+  const zentaoBugsEvents = loadZentaoBugsEventsConfig();
   const testToken = process.env.ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN?.trim();
   const testSecret = process.env.ZENTAO_WEBHOOK_TEST_SECRET?.trim();
   if (Boolean(testToken) !== Boolean(testSecret)) throw new Error("ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN and ZENTAO_WEBHOOK_TEST_SECRET must be configured together");
@@ -139,6 +143,9 @@ export function loadConfig(): Config {
   }
   if (zentaoStatistics?.enabled && (storage.driver !== "postgres" || notificationQueue.driver !== "redis")) {
     throw new Error("Enabled ZenTao statistics require STORAGE_DRIVER=postgres and NOTIFICATION_QUEUE_DRIVER=redis");
+  }
+  if (zentaoBugsEvents && (!ai.enabled || !ai.apiKey)) {
+    throw new Error("Enabled ZenTao BUG submissions require AI_ENABLED=true and AI_API_KEY");
   }
   if (pipelineEvidence && (storage.driver !== "postgres" || notificationQueue.driver !== "redis")) {
     throw new Error("Configured pipeline evidence requires STORAGE_DRIVER=postgres and NOTIFICATION_QUEUE_DRIVER=redis");
@@ -185,6 +192,7 @@ export function loadConfig(): Config {
     ...(pipelineEvidence ? { pipelineEvidence } : {}),
     ...(weeklyReport ? { weeklyReport } : {}),
     ...(zentaoStatistics ? { zentaoStatistics } : {}),
+    ...(zentaoBugsEvents ? { zentaoBugsEvents } : {}),
     timeoutMs,
     notificationQueue,
     storage,

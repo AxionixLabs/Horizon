@@ -6,6 +6,7 @@ import { normalizePushEvent } from "./events/normalizer.js";
 import { InvalidReleaseEventError, normalizeReleaseEvent } from "./events/release.js";
 import { InvalidPipelineEventError, normalizePipelineFailure } from "./events/pipeline.js";
 import { authorizeAdmin, authorizeWebhook } from "./security/http.js";
+import { ApiRequestBodyError } from "./core/http-routes.js";
 
 const MAX_BODY_BYTES = 1024 * 1024;
 // Push hooks include changed file paths even though notifications only use commit summaries.
@@ -67,7 +68,10 @@ export function createRelayServer(config: Config, application: RelayApplication 
           const denied = authorizeAdmin(config.access, request.headers.authorization);
           if (denied) { json(response, denied, { error: denied === 503 ? "Management API is not configured" : "Unauthorized" }); return; }
         }
-        const body = request.method === "GET" || request.method === "HEAD" ? {} : await readJson(request);
+        const body = request.method === "GET" || request.method === "HEAD" ? {}
+          : route.bodyParser
+            ? await route.bodyParser.parse(await readBody(request, route.bodyParser.maxBytes), request.headers)
+            : await readJson(request);
         const result = await route.handle({
           method: request.method ?? "GET",
           url,
@@ -87,6 +91,7 @@ export function createRelayServer(config: Config, application: RelayApplication 
           json(response, 400, { error: error.message }); return;
         }
         if (error instanceof RequestBodyTooLargeError) { json(response, 413, { error: error.message }); return; }
+        if (error instanceof ApiRequestBodyError) { json(response, error.status, { error: error.message }); return; }
         console.error(JSON.stringify({ event: "http.request.error", requestId: correlationId,
           error: error instanceof Error ? error.message : "request failed" }));
         json(response, 500, { error: error instanceof Error ? error.message : "request failed" });

@@ -14,8 +14,20 @@ export interface ApiResponse {
   contentSecurityPolicy?: string;
 }
 
+export class ApiRequestBodyError extends Error {
+  constructor(readonly status: 400 | 415, message: string) {
+    super(message);
+  }
+}
+
+export interface ApiBodyParser {
+  maxBytes: number;
+  parse(body: Buffer, headers: ApiRequest["headers"]): Promise<unknown> | unknown;
+}
+
 export interface ApiRoute {
   access?: "admin";
+  bodyParser?: ApiBodyParser;
   id: string;
   method: string;
   match(pathname: string): Record<string, string> | undefined;
@@ -24,6 +36,7 @@ export interface ApiRoute {
 
 export interface ResolvedApiRoute {
   access?: "admin";
+  bodyParser?: ApiBodyParser;
   handle(request: ApiRequest): Promise<ApiResponse>;
 }
 
@@ -40,7 +53,8 @@ export class HttpRouteRegistry {
     for (const route of this.routes.values()) {
       if (route.method !== method) continue;
       const params = route.match(pathname);
-      if (params) return { access: route.access, handle: async (request) => route.handle(request, params) };
+      if (params) return { access: route.access, bodyParser: route.bodyParser,
+        handle: async (request) => route.handle(request, params) };
     }
     return undefined;
   }

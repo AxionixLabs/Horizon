@@ -309,9 +309,10 @@ PostgreSQL 的 `zentao_statistics_runs` 保存统计和提交回执，按禅道�
 `submissions` 请求的禅道 Token 调用 `/api.php/v1/user` 获取真实姓名，再通过独立的
 `DINGTALK_CONTACT_MCP_URL` 精确查询；无姓名、查询结果不唯一或查询失败时不发送连接器。
 连接器地址按凭据仅保存在环境中；提交查询中的 `accepted` 只表示连接器接收，不代表后续流程已完成。
-生产环境将该模块作为独立的 `zentao-bugs-events` 容器运行，通过 `ZENTAO_BUGS_PORT`（默认 8011）
-暴露接口，并使用 `zentao_bugs_data` 卷持久保存日志提交记录。`ZENTAO_BUGS_URL` 指向禅道 v1 产品入口；
-部署健康检查要求该服务以真实禅道模式启动。
+生产环境将该模块装配到 RelayHub 主 API，通过 8000 端口提供
+`POST /api/v1/zentao-bugs-events/submissions` 和提交结果查询接口。API 容器使用
+`zentao_bugs_data` 卷持久保存日志提交记录；`ZENTAO_BUGS_URL` 指向禅道 v1 产品入口。
+部署健康检查要求主 API 注册 `zentao-bugs-events` 模块。
 
 `src/zentao-webhook` 通过唯一入口 `POST /webhook` 接收禅道回调，默认关闭。启用 `ZENTAO_WEBHOOK_ENABLED=true` 需要 PostgreSQL、Redis、禅道连接、产品范围，以及成对的 `ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN` / `ZENTAO_WEBHOOK_TEST_SECRET`。当前阶段所有匹配 App/Web 产品的新增 BUG 均投递到独立的 `dingtalk-zentao-test` 渠道，不 @所有人；不改变日报、任务和发布通知的渠道。
 

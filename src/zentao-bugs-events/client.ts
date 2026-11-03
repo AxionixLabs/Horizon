@@ -132,6 +132,10 @@ function settings(config: ZentaoBugsEventsConfig) {
   return { url, apiStyle, timeoutMs };
 }
 
+export function validateZentaoBugsEventsConfig(config: ZentaoBugsEventsConfig): void {
+  settings(config);
+}
+
 function credential(value: string): string {
   const token = value.trim();
   if (!token || token.length > 8_192 || /[\r\n]/.test(token)) throw new Error("ZenTao BUG token is invalid");

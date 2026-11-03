@@ -108,7 +108,7 @@ chmod 750 redis/data
 for service in postgres redis; do
   if [ -z "$(docker compose ps --status running --quiet "$service")" ]; then docker compose up -d "$service"; fi
 done
-docker compose up -d --no-deps api worker zentao-bugs-events
+docker compose up -d --no-deps --remove-orphans api worker
 
 echo '[INFO] Checking API, storage, worker, recovery and configured producers...'
 attempt=0
@@ -121,16 +121,8 @@ until docker compose exec -T api node --input-type=module -e   "import {checkDep
   fi
   sleep 2
 done
-attempt=0
-until docker compose exec -T zentao-bugs-events node -e "fetch('http://127.0.0.1:8011/health').then(r=>r.json()).then(v=>{if(v.status!=='ok'||v.mode!=='zentao')process.exit(1)}).catch(()=>process.exit(1))" >/dev/null 2>&1; do
-  attempt=$((attempt + 1))
-  if [ "$attempt" -ge "${DEPLOY_HEALTH_ATTEMPTS:-30}" ]; then
-    echo '[ERROR] ZenTao BUG intake readiness check failed.' >&2
-    docker compose ps --all >&2 || true
-    exit 1
-  fi
-  sleep 2
-done
+docker compose exec -T api node -e "fetch('http://127.0.0.1:8000/api/v1/runtime').then(r=>r.json()).then(v=>{if(!Array.isArray(v.modules)||!v.modules.includes('zentao-bugs-events'))process.exit(1)}).catch(()=>process.exit(1))" \
+  >/dev/null 2>&1 || { echo '[ERROR] ZenTao BUG intake is not registered on the main API.' >&2; exit 1; }
 
 config_sha="$(sha256sum .env | cut -d ' ' -f 1)"
 printf '{"releaseId":"%s","image":"relayhub-api:%s","configurationSha256":"%s","deployedAt":"%s"}\n'   "$RELEASE_ID" "$RELEASE_ID" "$config_sha" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$BACKUP_DIR/release.json"

@@ -14,7 +14,7 @@ export interface DingTalkLogSubmissionPayload {
   content: string;
 }
 
-function connectorUrl(value: string): string {
+export function validateDingTalkLogSubmissionConnectorUrl(value: string): string {
   try {
     const url = new URL(value.trim());
     if (url.protocol !== "https:" || url.hostname !== "connector.dingtalk.com" || url.port
@@ -24,7 +24,7 @@ function connectorUrl(value: string): string {
   } catch { throw new Error("ZENTAO_BUGS_NOTIFY_WEBHOOK_URL must be a DingTalk connector HTTPS flow URL"); }
 }
 
-function contactMcpUrl(value: string): string {
+export function validateDingTalkLogSubmissionContactMcpUrl(value: string): string {
   try {
     const url = new URL(value.trim());
     if (url.protocol !== "https:" || url.hostname !== "mcp-gw.dingtalk.com" || url.port
@@ -44,7 +44,7 @@ export class DingTalkLogSubmissionUserDirectory implements LogSubmissionUserDire
 
   constructor(url: string, private readonly createClient: (url: string, signal: AbortSignal) => ContactClient
     = (value, signal) => new DingTalkContactMcp(value, signal)) {
-    this.url = contactMcpUrl(url);
+    this.url = validateDingTalkLogSubmissionContactMcpUrl(url);
   }
 
   async resolveUserId(name: string, signal?: AbortSignal): Promise<string> {
@@ -78,7 +78,7 @@ export class DingTalkLogSubmissionNotifier implements LogSubmissionNotifier {
 
   constructor(url: string, private readonly timeoutMs = 20_000,
     private readonly request: typeof fetch = fetch) {
-    this.url = connectorUrl(url);
+    this.url = validateDingTalkLogSubmissionConnectorUrl(url);
   }
 
   async notify(input: LogSubmissionNotificationInput,

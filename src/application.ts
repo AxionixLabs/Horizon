@@ -25,6 +25,9 @@ import { InMemoryStatisticsRepository, PostgresStatisticsRepository } from "./ze
 import { createZentaoWebhookModule } from "./zentao-webhook/module.js";
 import { InMemoryZentaoWebhookRepository, PostgresZentaoWebhookRepository } from "./zentao-webhook/repository.js";
 import type { TaskCreatedPayload, TaskOpenedHook } from "./zentao-webhook/task-payload.js";
+import { createZentaoBugsEventsModule } from "./zentao-bugs-events/module.js";
+import { HttpZentaoBugsClient } from "./zentao-bugs-events/client.js";
+import { FileLogSubmissionRepository } from "./zentao-bugs-events/submission-repository.js";
 
 export type RelayApplication = RelayRuntime;
 
@@ -46,6 +49,14 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createEventHistoryModule(eventRepository),
     createApplicationNotificationModule(config, notificationRepository),
     createAiModule(config),
+  );
+  if (config.zentaoBugsEvents) {
+    modules.push(createZentaoBugsEventsModule(config.zentaoBugsEvents,
+      new HttpZentaoBugsClient(config.zentaoBugsEvents),
+      new FileLogSubmissionRepository(config.zentaoBugsEvents.submissionDirectory),
+      config.ai));
+  }
+  modules.push(
     createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
     createTestManagementModule(testRunRepository),
     createPublicationReviewModule(config),

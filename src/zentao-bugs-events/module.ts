@@ -1,6 +1,6 @@
 import { AiError } from "../ai/errors.js";
 import type { AiTextResult } from "../ai/types.js";
-import { exactPath } from "../core/http-routes.js";
+import { ApiRequestBodyError, exactPath } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
 import { AiLogAnalyzer, InvalidAiLogAnalysis } from "./ai-log-analysis.js";
 import { HttpZentaoBugsClient, ZentaoProductResolutionError } from "./client.js";
@@ -8,6 +8,8 @@ import { DingTalkLogSubmissionNotifier, DingTalkLogSubmissionUserDirectory } fro
 import { InvalidZentaoBugInput } from "./payload.js";
 import { ZentaoBugsEventsService } from "./service.js";
 import { InvalidLogSubmission } from "./submission-payload.js";
+import { MAX_SUBMISSION_BODY_BYTES, parseLogSubmissionHttpBody,
+  UnsupportedLogSubmissionMediaType } from "./http-payload.js";
 import { InMemoryLogSubmissionRepository, type LogSubmissionRepository } from "./submission-repository.js";
 import { LogSubmissionConflict, ZentaoBugSubmissionService } from "./submission-service.js";
 import { ZENTAO_ATTACHMENT_CATEGORIES, type ZentaoBugsClient, type ZentaoBugsEventsConfig } from "./types.js";
@@ -24,7 +26,8 @@ function submissionAnalyzePath(pathname: string): Record<string, string> | undef
 
 export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
   client: ZentaoBugsClient = new HttpZentaoBugsClient(config),
-  submissionRepository: LogSubmissionRepository = new InMemoryLogSubmissionRepository()): RelayModule {
+  submissionRepository: LogSubmissionRepository = new InMemoryLogSubmissionRepository(),
+  aiLimits?: { maxInputChars: number; maxOutputTokens: number }): RelayModule {
   const service = new ZentaoBugsEventsService(client);
   const abort = new AbortController();
   const active = new Set<Promise<unknown>>();
@@ -40,7 +43,8 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
   return {
     name: "zentao-bugs-events",
     register({ capabilities, http }) {
-      const analyzer = new AiLogAnalyzer((input, signal) => capabilities.invoke("ai.text.generate", input, { signal }) as Promise<AiTextResult>);
+      const analyzer = new AiLogAnalyzer((input, signal) => capabilities.invoke("ai.text.generate", input, { signal }) as Promise<AiTextResult>,
+        aiLimits?.maxInputChars, aiLimits ? Math.min(aiLimits.maxOutputTokens, 2_048) : undefined);
       if (config.notificationWebhookUrl && !config.contactMcpUrl) {
         throw new Error("ZENTAO_BUGS_NOTIFY_WEBHOOK_URL requires DINGTALK_CONTACT_MCP_URL");
       }
@@ -144,8 +148,20 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
                   ? `Invalid ZenTao BUG request field: ${error.field}` : "ZenTao BUG creation unavailable" } };
             }
           } }),
-        http.register({ id: "zentao-bugs-events.submissions.accept", method: "POST", access: "admin",
+        http.register({ id: "zentao-bugs-events.submissions.accept", method: "POST",
           match: exactPath("/api/v1/zentao-bugs-events/submissions"),
+          bodyParser: { maxBytes: MAX_SUBMISSION_BODY_BYTES, async parse(body, headers) {
+            try { return await parseLogSubmissionHttpBody(body, headers["content-type"]); }
+            catch (error) {
+              if (error instanceof InvalidLogSubmission) {
+                throw new ApiRequestBodyError(400, `Invalid log submission field: ${error.field}`);
+              }
+              if (error instanceof UnsupportedLogSubmissionMediaType) {
+                throw new ApiRequestBodyError(415, "use application/json or multipart/form-data");
+              }
+              throw error;
+            }
+          } },
           async handle(request) {
             try {
               const result = await submit(request.body);
@@ -183,7 +199,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
                   ? "AI log analysis unavailable" : "Log submission unavailable" } };
             }
           } }),
-        http.register({ id: "zentao-bugs-events.submissions.read", method: "GET", access: "admin",
+        http.register({ id: "zentao-bugs-events.submissions.read", method: "GET",
           match: submissionPath,
           async handle(_request, params) {
             const record = await submissions.read(params.submissionId!);

@@ -7,6 +7,7 @@ const ENVIRONMENT_KEYS = [
   "NOTIFICATION_RECOVERY_INTERVAL_MS", "ZENTAO_STATS_ENABLED", "ZENTAO_STATS_WEBHOOK_URL",
   "ZENTAO_WEBHOOK_ENABLED", "ZENTAO_WEBHOOK_TOKEN", "ZENTAO_WEBHOOK_TRUSTED_IPS", "ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN", "ZENTAO_WEBHOOK_TEST_SECRET",
   "ZENTAO_WEBHOOK_CONNECTOR_URL",
+  "ZENTAO_BUGS_URL", "ZENTAO_BUGS_SUBMISSION_DIR", "ZENTAO_BUGS_NOTIFY_WEBHOOK_URL",
   "DINGTALK_CONTACT_MCP_URL",
   "ZENTAO_TASK_WEBHOOK_ENABLED", "ZENTAO_TASK_PROJECTS", "ZENTAO_TASK_OCR_ENABLED", "AI_ZENTAO_TASK_SUMMARY_ENABLED",
   "APP_HOST",
@@ -64,6 +65,24 @@ function withEnvironment(values: Partial<Record<(typeof ENVIRONMENT_KEYS)[number
 }
 
 describe("configuration", () => {
+  it("configures ZenTao BUG submissions on the main API with durable file storage and AI", () => {
+    const base = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret",
+      ZENTAO_BUGS_URL: "http://192.168.2.246/zentao/api.php/v1/products/",
+      ZENTAO_BUGS_SUBMISSION_DIR: ".artifacts/test-zentao-bugs",
+      AI_ENABLED: "true", AI_API_KEY: "private-ai-key" };
+    withEnvironment(base, () => {
+      const config = loadConfig();
+      assert.equal(config.zentaoBugsEvents?.url, base.ZENTAO_BUGS_URL);
+      assert.match(config.zentaoBugsEvents?.submissionDirectory ?? "", /[\\/]\.artifacts[\\/]test-zentao-bugs$/);
+    });
+    withEnvironment({ ...base, AI_ENABLED: "false", AI_API_KEY: "" },
+      () => assert.throws(loadConfig, /BUG submissions require AI_ENABLED/));
+    withEnvironment({ ...base, ZENTAO_BUGS_NOTIFY_WEBHOOK_URL:
+      "https://connector.dingtalk.com/webhook/flow/test" },
+    () => assert.throws(loadConfig, /requires DINGTALK_CONTACT_MCP_URL/));
+    withEnvironment({ ...base, ZENTAO_BUGS_URL: "https://zentao.example/wrong" },
+      () => assert.throws(loadConfig, /ZenTao BUG URL/));
+  });
   it("requires explicit source authentication, durable queues and independent test credentials for ZenTao webhooks", () => {
     const base = { ASTRA_QA_ACCESS_TOKEN: "main", ASTRA_QA_SECRET: "main-secret", ZENTAO_TOKEN: "zentao",
       ZENTAO_PRODUCTS: "18", ZENTAO_WEB_PRODUCTS: "12", ZENTAO_WEBHOOK_ENABLED: "true",

@@ -41,12 +41,14 @@ services:
       APP_HOST: 0.0.0.0
       APP_PORT: 8000
       QA_REPORT_CALENDAR_CACHE_DIR: /app/data/calendars
+      ZENTAO_BUGS_SUBMISSION_DIR: /app/data/zentao-bugs-events
       NOTIFICATION_QUEUE_DRIVER: redis
       REDIS_URL: redis://redis:6379
       STORAGE_DRIVER: postgres
       DATABASE_URL: postgres://relayhub:${POSTGRES_PASSWORD:-relayhub}@postgres:5432/relayhub
     volumes:
       - calendar_data:/app/data/calendars
+      - zentao_bugs_data:/app/data/zentao-bugs-events
     depends_on:
       postgres:
         condition: service_healthy
@@ -68,25 +70,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-
-  zentao-bugs-events:
-    image: relayhub-api
-    restart: unless-stopped
-    command: ["node", "dist/zentao-bugs-events/debug-server.js"]
-    ports:
-      - "${ZENTAO_BUGS_PORT:-8011}:8011"
-    env_file: .env
-    environment:
-      ZENTAO_BUGS_DEBUG_HOST: 0.0.0.0
-      ZENTAO_BUGS_DEBUG_PORT: 8011
-      ZENTAO_BUGS_SUBMISSION_DIR: /app/data/zentao-bugs-events
-    volumes:
-      - zentao_bugs_data:/app/data/zentao-bugs-events
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8011/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
 
 volumes:
   postgres_data:
