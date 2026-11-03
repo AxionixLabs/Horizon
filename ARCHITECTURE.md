@@ -302,6 +302,17 @@ PostgreSQL 的 `zentao_statistics_runs` 保存统计和提交回执，按禅道�
 
 ### 禅道新增 BUG 回调
 
+`src/zentao-bugs-events` 的日志提交在指定应用归因未达到自动提单阈值时，可通过
+`ZENTAO_BUGS_NOTIFY_WEBHOOK_URL` 投递钉钉连接器。请求为 `POST application/json`，固定
+`eventId=relayhub`、`schemaVersion=1`、`level=warning`、`eventType=zentao_bug_not_created` 和
+`source=relayhub`，标题使用冻结的缺陷标题，正文为 `• ` 加不提单原因。`userId` 使用本次
+`submissions` 请求的禅道 Token 调用 `/api.php/v1/user` 获取真实姓名，再通过独立的
+`DINGTALK_CONTACT_MCP_URL` 精确查询；无姓名、查询结果不唯一或查询失败时不发送连接器。
+连接器地址按凭据仅保存在环境中；提交查询中的 `accepted` 只表示连接器接收，不代表后续流程已完成。
+生产环境将该模块作为独立的 `zentao-bugs-events` 容器运行，通过 `ZENTAO_BUGS_PORT`（默认 8011）
+暴露接口，并使用 `zentao_bugs_data` 卷持久保存日志提交记录。`ZENTAO_BUGS_URL` 指向禅道 v1 产品入口；
+部署健康检查要求该服务以真实禅道模式启动。
+
 `src/zentao-webhook` 通过唯一入口 `POST /webhook` 接收禅道回调，默认关闭。启用 `ZENTAO_WEBHOOK_ENABLED=true` 需要 PostgreSQL、Redis、禅道连接、产品范围，以及成对的 `ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN` / `ZENTAO_WEBHOOK_TEST_SECRET`。当前阶段所有匹配 App/Web 产品的新增 BUG 均投递到独立的 `dingtalk-zentao-test` 渠道，不 @所有人；不改变日报、任务和发布通知的渠道。
 
 可选配置 `ZENTAO_WEBHOOK_CONNECTOR_URL`，同时向 `dingtalk-zentao-connector` 渠道投递扁平 JSON；留空时只有测试机器人通知。连接器地址仅接受钉钉 HTTPS flow URL，按凭据保存在环境中，不写入事件、任务和状态接口。两路复用通知任务仓储、Redis 队列及 Worker，独立任务 ID、去重和重试；一方失败不会重新发送另一方已完成的任务。转发 JSON 在规则渲染时冻结在任务 `message.data`，重试不再采集或调用 AI；不补发已经发布的历史事件。

@@ -3,7 +3,8 @@ import type { AiTextResult } from "../ai/types.js";
 import { exactPath } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
 import { AiLogAnalyzer, InvalidAiLogAnalysis } from "./ai-log-analysis.js";
-import { HttpZentaoBugsClient } from "./client.js";
+import { HttpZentaoBugsClient, ZentaoProductResolutionError } from "./client.js";
+import { DingTalkLogSubmissionNotifier, DingTalkLogSubmissionUserDirectory } from "./dingtalk-webhook.js";
 import { InvalidZentaoBugInput } from "./payload.js";
 import { ZentaoBugsEventsService } from "./service.js";
 import { InvalidLogSubmission } from "./submission-payload.js";
@@ -40,7 +41,13 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
     name: "zentao-bugs-events",
     register({ capabilities, http }) {
       const analyzer = new AiLogAnalyzer((input, signal) => capabilities.invoke("ai.text.generate", input, { signal }) as Promise<AiTextResult>);
-      const submissions = new ZentaoBugSubmissionService(submissionRepository, analyzer);
+      if (config.notificationWebhookUrl && !config.contactMcpUrl) {
+        throw new Error("ZENTAO_BUGS_NOTIFY_WEBHOOK_URL requires DINGTALK_CONTACT_MCP_URL");
+      }
+      const notifier = config.notificationWebhookUrl
+        ? new DingTalkLogSubmissionNotifier(config.notificationWebhookUrl, config.timeoutMs) : undefined;
+      const userDirectory = config.contactMcpUrl ? new DingTalkLogSubmissionUserDirectory(config.contactMcpUrl) : undefined;
+      const submissions = new ZentaoBugSubmissionService(submissionRepository, analyzer, client, notifier, userDirectory);
       const submit = (input: unknown, signal?: AbortSignal) => track(submissions.submit(input,
         signal ? AbortSignal.any([signal, abort.signal]) : abort.signal));
       const reanalyze = (submissionId: string, signal?: AbortSignal) => track(submissions.reanalyze(submissionId,
@@ -110,7 +117,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
               fileName: { type: "string", minLength: 1, maxLength: 255 },
               content: { type: "string", minLength: 1 },
             },
-            required: ["submissionSource", "productID", "token"],
+            required: ["submissionSource", "token"],
             additionalProperties: false,
           },
           execute(input, context) { return submit(input, context?.signal); },
@@ -142,7 +149,8 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
           async handle(request) {
             try {
               const result = await submit(request.body);
-              return { status: result.status === "queued" || result.status === "analyzing" ? 202 : 200, body: result };
+              return { status: result.status === "queued" || result.status === "analyzing"
+                || result.status === "creating_bug" ? 202 : 200, body: result };
             }
             catch (error) {
               if (error instanceof InvalidLogSubmission) {
@@ -150,6 +158,12 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
               }
               if (error instanceof LogSubmissionConflict) {
                 return { status: 409, body: { error: "submissionId already exists with different input" } };
+              }
+              if (error instanceof ZentaoProductResolutionError) {
+                return { status: error.code === "unmatched" ? 422 : error.code === "unauthorized" ? 401 : 502,
+                  body: { error: error.code === "unmatched" ? "prompt does not uniquely match a ZenTao product"
+                    : error.code === "unauthorized" ? "ZenTao request token rejected"
+                      : "ZenTao product lookup unavailable" } };
               }
               if (error instanceof AiError || error instanceof InvalidAiLogAnalysis) {
                 return { status: 502, body: { error: "AI log analysis unavailable" } };

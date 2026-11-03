@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { ZENTAO_ATTACHMENT_CATEGORIES, ZENTAO_BUG_TYPES, ZENTAO_SUBMISSION_SOURCES, type AiOneClickPrompt,
+import { ZENTAO_ATTACHMENT_CATEGORIES, ZENTAO_BUG_TYPES, ZENTAO_SUBMISSION_SOURCES, type AiOneClickPromptInput,
   type LogSubmissionInput, type ZentaoAttachmentCategory, type ZentaoBugAttachment, type ZentaoBugSourceContext,
   type ZentaoBugType, type ZentaoSubmissionSource } from "./types.js";
 
@@ -39,37 +39,11 @@ function singleLineText(value: unknown, field: string, maximum: number, required
   return normalized || undefined;
 }
 
-function promptField(content: string, labels: string[], field: string): string {
-  for (const label of labels) {
-    const pattern = new RegExp(`^\\s*${label}\\s*[:：]\\s*(.+?)\\s*$`, "imu");
-    const match = pattern.exec(content);
-    if (match?.[1]) return match[1].trim();
-  }
-  throw new InvalidLogSubmission(field);
-}
-
-function aiOneClickPrompt(value: unknown): AiOneClickPrompt {
+function aiOneClickPrompt(value: unknown): AiOneClickPromptInput {
   if (typeof value !== "string" || value.includes("\u0000")) throw new InvalidLogSubmission("prompt");
   const content = value.trim();
   if (!content || Array.from(content).length > MAX_PROMPT_CHARACTERS) throw new InvalidLogSubmission("prompt");
-  const defectValue = promptField(content, ["缺陷发生时间", "defectOccurredAt"], "prompt.defectOccurredAt");
-  const defectMatch = /\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})?/.exec(defectValue);
-  if (!defectMatch) throw new InvalidLogSubmission("prompt.defectOccurredAt");
-  const defectOccurredAt = defectMatch[0];
-  const parts = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(defectOccurredAt)!;
-  const parsedDate = new Date(Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]), Number(parts[4]),
-    Number(parts[5]), Number(parts[6])));
-  if (parsedDate.getUTCFullYear() !== Number(parts[1]) || parsedDate.getUTCMonth() !== Number(parts[2]) - 1
-    || parsedDate.getUTCDate() !== Number(parts[3]) || parsedDate.getUTCHours() !== Number(parts[4])
-    || parsedDate.getUTCMinutes() !== Number(parts[5]) || parsedDate.getUTCSeconds() !== Number(parts[6])) {
-    throw new InvalidLogSubmission("prompt.defectOccurredAt");
-  }
-  const applicationValue = promptField(content, ["目标应用", "目标应用包名", "packageName"], "prompt.packageName");
-  const packageName = /[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+/.exec(applicationValue)?.[0];
-  if (!packageName || packageName.length > 255) throw new InvalidLogSubmission("prompt.packageName");
-  const openedBuild = promptField(content, ["影响版本", "openedBuild"], "prompt.openedBuild");
-  if (!/^trunk$/i.test(openedBuild)) throw new InvalidLogSubmission("prompt.openedBuild");
-  return { content, defectOccurredAt, packageName, openedBuild: ["trunk"],
+  return { content, openedBuild: ["trunk"],
     sha256: createHash("sha256").update(content, "utf8").digest("hex") };
 }
 
@@ -86,11 +60,13 @@ function source(value: Record<string, unknown>): ZentaoBugSourceContext & { subm
     type = value.type as ZentaoBugType;
   }
   const assignedTo = singleLineText(value.assignedTo, "assignedTo", 100);
+  const productID = value.productID === undefined || value.productID === ""
+    ? undefined : integer(value.productID, "productID", 1);
   const project = optionalInteger(value.project, "project");
   const execution = optionalInteger(value.execution, "execution");
   const story = optionalInteger(value.story, "story");
   return {
-    productID: integer(value.productID, "productID", 1),
+    ...(productID === undefined ? {} : { productID }),
     submissionSource: value.submissionSource as ZentaoSubmissionSource,
     ...(assignedTo ? { assignedTo } : {}),
     ...(type ? { type } : {}),
@@ -194,9 +170,11 @@ export function parseLogSubmission(input: unknown): LogSubmissionInput {
   const sourceContext = source(value);
   const parsedAttachments = attachments(value);
   if (sourceContext.submissionSource === "manual_review") {
+    if (sourceContext.productID === undefined) throw new InvalidLogSubmission("productID");
     if (value.prompt !== undefined) throw new InvalidLogSubmission("prompt");
     return { ...sourceContext, token, attachments: parsedAttachments, ...(submissionId ? { submissionId } : {}) };
   }
+  if (sourceContext.productID !== undefined) throw new InvalidLogSubmission("productID");
   const prompt = aiOneClickPrompt(value.prompt);
   for (const category of ["log", "screen_recording", "screenshot"] as const) {
     if (!parsedAttachments.some(attachment => attachment.category === category)) {

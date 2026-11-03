@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { AiTextRequest } from "../../src/ai/types.js";
 import { AiLogAnalyzer } from "../../src/zentao-bugs-events/ai-log-analysis.js";
-import { HttpZentaoBugsClient } from "../../src/zentao-bugs-events/client.js";
+import { HttpZentaoBugsClient, ZentaoProductResolutionError } from "../../src/zentao-bugs-events/client.js";
+import { DingTalkLogSubmissionNotifier, DingTalkLogSubmissionUserDirectory }
+  from "../../src/zentao-bugs-events/dingtalk-webhook.js";
 import type { LogAnalyzer } from "../../src/zentao-bugs-events/log-analysis.js";
 import { ZentaoBugsEventsService } from "../../src/zentao-bugs-events/service.js";
 import { InMemoryLogSubmissionRepository } from "../../src/zentao-bugs-events/submission-repository.js";
+import { submissionBugRequest } from "../../src/zentao-bugs-events/submission-bug.js";
 import { LogSubmissionConflict, ZentaoBugSubmissionService } from "../../src/zentao-bugs-events/submission-service.js";
-import type { LogAnalysisDraft, ZentaoAttachmentCategory, ZentaoBugAttachment,
+import type { LogAnalysisDraft, LogSubmissionRecord, ZentaoAttachmentCategory, ZentaoBugAttachment,
   ZentaoBugsClient } from "../../src/zentao-bugs-events/types.js";
 
 function attachment(category: ZentaoAttachmentCategory, fileName: string, content: string,
@@ -44,10 +47,7 @@ const input = {
   content: "11-02 10:00:00.000 100 100 E App: failed",
 };
 
-const oneClickPrompt = `缺陷发生时间：2026-11-02 10:00:00
-目标应用：com.neewer.app
-影响版本：trunk
-请根据日志生成缺陷标题、操作步骤、实际结果和预期结果。`;
+const oneClickPrompt = "请分析 NEEWER Studio 的异常并生成缺陷。";
 
 async function until(service: ZentaoBugSubmissionService, status: string, submissionId = input.submissionId) {
   for (let attempt = 0; attempt < 20; attempt++) {
@@ -97,6 +97,83 @@ describe("ZenTao log submissions", () => {
     await service.close();
   });
 
+  it("automatically creates a routed BUG and exposes its title and browser link through polling", async () => {
+    const repository = new InMemoryLogSubmissionRepository();
+    let receivedToken = "";
+    let receivedTitle = "";
+    let receivedFiles: string[] = [];
+    const client: ZentaoBugsClient = {
+      bugViewUrl(id) { return `https://zentao.example/bug-view-${id}.html`; },
+      async resolveCurrentUser() { return { account: "tester", name: "测试员" }; },
+      async resolveProduct() { return { id: 1, name: "Product" }; },
+      async resolveAssignee() { return undefined; },
+      async createBug() { return { created: true, bugId: 4588 }; },
+      async createBugWithFiles(bug, attachments, token) {
+        receivedToken = token;
+        receivedTitle = bug.title;
+        receivedFiles = attachments.map(file => file.fileName);
+        return { created: true, bugId: 4588,
+          attachments: attachments.map(file => ({ attached: true as const, fileName: file.fileName })) };
+      },
+      async attachFiles() { return []; },
+    };
+    const service = new ZentaoBugSubmissionService(repository, { analyze: async () => analysis }, client);
+
+    assert.equal((await service.submit(input)).status, "queued");
+    const completed = await until(service, "analyzed");
+
+    assert.deepEqual(completed.outcome, {
+      action: "create_bug",
+      title: "Test failure",
+      bugId: 4588,
+      bugUrl: "https://zentao.example/bug-view-4588.html",
+      attachments: [{ attached: true, fileName: "phone.log" }],
+    });
+    assert.equal(receivedToken, "private-zentao-token");
+    assert.equal(receivedTitle, "Test failure");
+    assert.deepEqual(receivedFiles, ["phone.log"]);
+    assert.doesNotMatch(JSON.stringify(await repository.read(input.submissionId)), /private-zentao-token/);
+    await service.close();
+  });
+
+  it("returns the no-ticket reason when analysis routes the submission to DingTalk", async () => {
+    const notify = { ...analysis,
+      routing: { action: "notify_dingtalk" as const, threshold: 0.9 as const,
+        reason: "指定应用直接归因概率不足90%" } };
+    let created = false;
+    const client: ZentaoBugsClient = {
+      bugViewUrl(id) { return `https://zentao.example/bug-view-${id}.html`; },
+      async resolveCurrentUser(token) {
+        assert.equal(token, "private-zentao-token");
+        return { account: "tester", name: "测试员" };
+      },
+      async resolveProduct() { return { id: 1, name: "Product" }; },
+      async resolveAssignee() { return undefined; },
+      async createBug() { created = true; return { created: true, bugId: 1 }; },
+      async createBugWithFiles() { created = true; return { created: true, bugId: 1, attachments: [] }; },
+      async attachFiles() { return []; },
+    };
+    const notifications: Array<{ title: string; reason: string; userId: string }> = [];
+    const service = new ZentaoBugSubmissionService(new InMemoryLogSubmissionRepository(),
+      { analyze: async () => notify }, client, { async notify(value) {
+        notifications.push(value);
+        return { status: "accepted", occurredAt: "2026-11-03T06:00:00.000Z", userId: value.userId };
+      } }, { async resolveUserId(name) {
+        assert.equal(name, "测试员");
+        return "ding-user-123";
+      } });
+
+    await service.submit(input);
+    const completed = await until(service, "analyzed");
+
+    assert.deepEqual(completed.outcome, { action: "notify_dingtalk", reason: "指定应用直接归因概率不足90%",
+      notification: { status: "accepted", occurredAt: "2026-11-03T06:00:00.000Z", userId: "ding-user-123" } });
+    assert.deepEqual(notifications,
+      [{ title: "Test failure", reason: "指定应用直接归因概率不足90%", userId: "ding-user-123" }]);
+    assert.equal(created, false);
+    await service.close();
+  });
+
   it("requires the ZenTao token", async () => {
     const service = new ZentaoBugSubmissionService();
     await assert.rejects(service.submit({ ...input, token: "" }), { field: "token" });
@@ -111,7 +188,7 @@ describe("ZenTao log submissions", () => {
     await assert.rejects(service.submit({ ...input, submissionSource: "automatic" }), { field: "submissionSource" });
     await service.submit(input);
     await assert.rejects(service.submit({ submissionId: input.submissionId, submissionSource: "ai_one_click",
-      token: input.token, productID: input.productID, prompt: oneClickPrompt,
+      token: input.token, prompt: oneClickPrompt,
       attachments: [attachment("log", "phone.log", input.content),
         attachment("screen_recording", "recording.mp4", "video"),
         attachment("screenshot", "screen.png", "image", "image/png")] }), LogSubmissionConflict);
@@ -121,20 +198,15 @@ describe("ZenTao log submissions", () => {
   it("keeps manual review and AI one-click inputs separate", async () => {
     const service = new ZentaoBugSubmissionService();
     await assert.rejects(service.submit({ ...input, prompt: oneClickPrompt }), { field: "prompt" });
-    const oneClick = { submissionId: "one-click-invalid", submissionSource: "ai_one_click", token: "token", productID: 1,
+    const oneClick = { submissionId: "one-click-invalid", submissionSource: "ai_one_click", token: "token",
       attachments: [attachment("log", "phone.log", "log"),
         attachment("screen_recording", "recording.mp4", "video"),
         attachment("screenshot", "screen.png", "image", "image/png")] };
     await assert.rejects(service.submit(oneClick), { field: "prompt" });
+    await assert.rejects(service.submit({ ...oneClick, productID: 1, prompt: oneClickPrompt }), { field: "productID" });
     await assert.rejects(service.submit({ ...oneClick, prompt: oneClickPrompt,
       attachments: oneClick.attachments.filter(file => file.category !== "screenshot") }),
     { field: "attachments.screenshot" });
-    await assert.rejects(service.submit({ ...oneClick,
-      prompt: oneClickPrompt.replace("目标应用：com.neewer.app", "目标应用：NEEWER") }),
-    { field: "prompt.packageName" });
-    await assert.rejects(service.submit({ ...oneClick,
-      prompt: oneClickPrompt.replace("影响版本：trunk", "影响版本：123") }),
-    { field: "prompt.openedBuild" });
     await service.close();
   });
 
@@ -142,6 +214,7 @@ describe("ZenTao log submissions", () => {
     let analyzedContent = "";
     let analyzedFileName = "";
     let analyzedPrompt = "";
+    let resolvedToken = "";
     const analyzer: LogAnalyzer = { analyze(content, fileName, context) {
       analyzedContent = content;
       analyzedFileName = fileName;
@@ -149,7 +222,19 @@ describe("ZenTao log submissions", () => {
       return analysis;
     } };
     const repository = new InMemoryLogSubmissionRepository();
-    const service = new ZentaoBugSubmissionService(repository, analyzer);
+    const resolver = { async resolveProduct(prompt: string, token: string) {
+      assert.equal(prompt, oneClickPrompt);
+      resolvedToken = token;
+      return { id: 19, name: "Studio" };
+    },
+    bugViewUrl(id: number) { return `https://zentao.example/bug-view-${id}.html`; },
+    async resolveCurrentUser() { return { account: "tester", name: "测试员" }; },
+    async resolveAssignee() { return undefined; },
+    async createBugWithFiles(_bug: unknown, files: ZentaoBugAttachment[]) {
+      return { created: true as const, bugId: 4589,
+        attachments: files.map(file => ({ attached: true as const, fileName: file.fileName })) };
+    } };
+    const service = new ZentaoBugSubmissionService(repository, analyzer, resolver);
     const attachments = [
       attachment("log", "before.log", "first log"),
       attachment("screen_recording", "recording.mp4", "binary-video", "video/mp4"),
@@ -158,12 +243,14 @@ describe("ZenTao log submissions", () => {
     ];
 
     const accepted = await service.submit({ submissionId: "multi-001", submissionSource: "ai_one_click", token: "token",
-      productID: 1, prompt: oneClickPrompt, attachments });
+      prompt: oneClickPrompt, attachments });
     const completed = await until(service, "analyzed", "multi-001");
     assert.equal(accepted.attachments.length, 4);
     assert.equal(accepted.submissionSource, "ai_one_click");
     assert.deepEqual(accepted.prompt?.openedBuild, ["trunk"]);
-    assert.equal(accepted.prompt?.packageName, "com.neewer.app");
+    assert.equal(accepted.prompt?.targetApplication, "Studio");
+    assert.deepEqual(accepted.product, { id: 19, name: "Studio" });
+    assert.equal(resolvedToken, "token");
     assert.ok(!("content" in accepted.prompt!));
     assert.ok(accepted.attachments.every(file => !("contentBase64" in file)));
     assert.match(analyzedContent, /first log/);
@@ -174,6 +261,7 @@ describe("ZenTao log submissions", () => {
     assert.equal(completed.attachments[1]?.category, "screen_recording");
     assert.equal((await repository.read("multi-001"))?.attachments.length, 4);
     assert.equal((await repository.read("multi-001"))?.prompt?.content, oneClickPrompt);
+    assert.equal((await repository.read("multi-001"))?.source.productID, 19);
     await service.close();
   });
 
@@ -188,6 +276,77 @@ describe("ZenTao log submissions", () => {
   });
 });
 
+describe("DingTalk log routing webhook", () => {
+  it("sends the fixed relayhub event contract without exposing the connector URL", async () => {
+    let requestedUrl = "";
+    let requestedInit: RequestInit | undefined;
+    const notifier = new DingTalkLogSubmissionNotifier("https://connector.dingtalk.com/webhook/flow/test-flow", 1_000,
+      async (url, init) => {
+        requestedUrl = String(url);
+        requestedInit = init;
+        return Response.json({ success: true });
+      });
+
+    const receipt = await notifier.notify({ title: "【待确认】未发现明确异常", reason: "指定应用归因概率不足90%",
+      userId: "ding-user-123" });
+    const payload = JSON.parse(String(requestedInit?.body)) as Record<string, unknown>;
+
+    assert.equal(requestedUrl, "https://connector.dingtalk.com/webhook/flow/test-flow");
+    assert.equal(requestedInit?.method, "POST");
+    assert.equal(new Headers(requestedInit?.headers).get("content-type"), "application/json");
+    assert.deepEqual({ ...payload, occurredAt: "<timestamp>" }, {
+      eventId: "relayhub",
+      occurredAt: "<timestamp>",
+      schemaVersion: 1,
+      level: "warning",
+      eventType: "zentao_bug_not_created",
+      source: "relayhub",
+      title: "【待确认】未发现明确异常",
+      userId: "ding-user-123",
+      content: "• 指定应用归因概率不足90%",
+    });
+    assert.equal(receipt.status, "accepted");
+    assert.equal(receipt.occurredAt, payload.occurredAt);
+    assert.equal(receipt.userId, "ding-user-123");
+  });
+
+  it("rejects unsafe URLs and failed connector receipts with safe errors", async () => {
+    assert.throws(() => new DingTalkLogSubmissionNotifier("https://example.com/webhook/flow/test"),
+      /ZENTAO_BUGS_NOTIFY_WEBHOOK_URL/);
+    const notifier = new DingTalkLogSubmissionNotifier("https://connector.dingtalk.com/webhook/flow/test-flow", 1_000,
+      async () => Response.json({ errcode: 1, errmsg: "private upstream failure" }));
+
+    await assert.rejects(notifier.notify({ title: "title", reason: "reason", userId: "ding-user-123" }),
+      (error: unknown) => error instanceof Error
+        && error.message === "DingTalk log submission notification was not accepted"
+        && !error.message.includes("private upstream failure"));
+  });
+
+  it("accepts only one DingTalk userId for the exact ZenTao real name", async () => {
+    const queries: string[] = [];
+    let closed = 0;
+    const directory = new DingTalkLogSubmissionUserDirectory(
+      "https://mcp-gw.dingtalk.com/server/contact?key=test-key", (_url, _signal) => ({
+        async initialize() {},
+        async searchUserIdsByName(name) { queries.push(name); return ["ding-user-123"]; },
+        async close() { closed++; },
+      }));
+
+    assert.equal(await directory.resolveUserId("测试员"), "ding-user-123");
+    assert.deepEqual(queries, ["测试员"]);
+    assert.equal(closed, 1);
+
+    const ambiguous = new DingTalkLogSubmissionUserDirectory(
+      "https://mcp-gw.dingtalk.com/server/contact?key=test-key", () => ({
+        async initialize() {},
+        async searchUserIdsByName() { return ["one", "two"]; },
+        async close() { closed++; },
+      }));
+    await assert.rejects(ambiguous.resolveUserId("同名用户"), /DingTalk user identity unavailable/);
+    assert.equal(closed, 2);
+  });
+});
+
 describe("ZenTao source-specific log analysis", () => {
   it("uses the one-click prompt as bounded context without changing the fixed output contract", async () => {
     const requests: AiTextRequest[] = [];
@@ -196,23 +355,27 @@ describe("ZenTao source-specific log analysis", () => {
       return { id: "analysis", model: "test", apiStyle: "responses", text: JSON.stringify({
         title: "连接失败", summary: "应用连接失败", steps: ["点击连接"], actualResult: "连接失败",
         expectedResult: "连接成功", suspectedCause: "连接异常", confidence: 0.9, evidenceLineNumbers: [1],
+        ...(request.instructions?.includes("# 移动端缺陷日志智能分析器") ? { assignedTo: "陈仕奇" } : {}),
         applicationProbability: 0.95, applicationAttributionReason: "目标应用直接抛出异常",
         attributionEvidenceLineNumbers: [1], competingCauses: [], warnings: [],
       }) };
     });
-    const prompt = { content: oneClickPrompt, defectOccurredAt: "2026-11-02 10:00:00",
-      packageName: "com.neewer.app", openedBuild: ["trunk"] as ["trunk"], sha256: "prompt-hash" };
+    const prompt = { content: oneClickPrompt, targetApplication: "Studio",
+      openedBuild: ["trunk"] as ["trunk"], sha256: "prompt-hash" };
     const log = "11-02 10:00:00.000 100 100 E com.neewer.app: FATAL EXCEPTION";
 
     const analyzed = await analyzer.analyze(log, "phone.log", { submissionSource: "ai_one_click", prompt });
     await analyzer.analyze(log, "phone.log", { submissionSource: "manual_review" });
 
     assert.equal(analyzed.routing.action, "create_bug");
+    assert.equal(analyzed.assignedTo, "陈仕奇");
     assert.match(requests[0]!.input, /提单提示词/);
     assert.match(requests[0]!.input, /com\.neewer\.app/);
-    assert.match(requests[0]!.instructions ?? "", /AI 一键提单分析/);
+    assert.match(requests[0]!.instructions ?? "", /# 移动端缺陷日志智能分析器/);
+    assert.match(requests[0]!.instructions ?? "", /必须严格包含以下14个字段/);
+    assert.match(requests[0]!.instructions ?? "", /所有平台的开发人员配置为同一姓名时，必须填写该姓名/);
     assert.doesNotMatch(requests[1]!.input, /提单提示词/);
-    assert.doesNotMatch(requests[1]!.instructions ?? "", /AI 一键提单分析/);
+    assert.doesNotMatch(requests[1]!.instructions ?? "", /# 移动端缺陷日志智能分析器/);
   });
 });
 
@@ -220,9 +383,107 @@ describe("ZenTao request credentials", () => {
   const bug = { productID: 1, title: "Request token test", openedBuild: ["trunk"], severity: 3, pri: 3,
     steps: "<p>Original steps</p>" };
 
+  it("resolves the longest unique product name from a complete multi-line prompt", async () => {
+    const requests: Array<{ url: URL; token: string }> = [];
+    const request: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      requests.push({ url, token: new Headers(init?.headers).get("token") ?? "" });
+      const page = url.searchParams.get("pageID");
+      return Response.json({ status: "success", pager: { pageTotal: 2 }, products: page === "1"
+        ? [{ id: 18, name: "Studio Tablet" }, { id: 19, name: "Studio" }]
+        : [{ id: 20, name: "NEEWER Home" }] });
+    };
+    const client = new HttpZentaoBugsClient({ url: "http://192.168.2.246/zentao/api.php/v1/products/" }, request);
+
+    const prompt = `${"请结合以下上下文分析日志。".repeat(20)}\n目标应用可能是 NEEWER Studio Tablet，版本为 trunk。`;
+    assert.deepEqual(await client.resolveProduct(prompt, "request-token"), { id: 18, name: "Studio Tablet" });
+    assert.deepEqual(requests.map(item => item.url.searchParams.get("pageID")), ["1", "2"]);
+    assert.ok(requests.every(item => item.url.pathname === "/zentao/api.php/v2/products"));
+    assert.ok(requests.every(item => item.token === "request-token"));
+  });
+
+  it("rejects ambiguous product aliases instead of guessing a product ID", async () => {
+    const request: typeof fetch = async () => Response.json({ status: "success", products:
+      [{ id: 18, name: "Studio" }, { id: 19, name: "STUDIO" }] });
+    const client = new HttpZentaoBugsClient({ url: "https://zentao.example/api.php/v2/bugs" }, request);
+
+    await assert.rejects(client.resolveProduct("Studio", "request-token"),
+      (error: unknown) => error instanceof ZentaoProductResolutionError && error.code === "unmatched");
+  });
+
+  it("distinguishes a rejected request token from product endpoint failures", async () => {
+    const client = new HttpZentaoBugsClient({ url: "https://zentao.example/api.php/v2/bugs" },
+      async () => Response.json({ error: "Unauthorized" }, { status: 401 }));
+
+    await assert.rejects(client.resolveProduct("Studio", "rejected-token"),
+      (error: unknown) => error instanceof ZentaoProductResolutionError && error.code === "unauthorized");
+  });
+
+  it("resolves one exact ZenTao real name to its account without guessing", async () => {
+    const requests: Array<{ url: URL; token: string }> = [];
+    const request: typeof fetch = async (input, init) => {
+      requests.push({ url: new URL(String(input)), token: new Headers(init?.headers).get("token") ?? "" });
+      return Response.json({ status: "success", pager: { pageTotal: 1 }, users: [
+        { id: 1, account: "chenshiq", realname: "陈仕奇", deleted: "0" },
+        { id: 2, account: "chen-other", realname: "陈仕奇（外部）", deleted: "0" },
+        { id: 3, account: "deleted", realname: "陈仕奇", deleted: "1" },
+      ] });
+    };
+    const client = new HttpZentaoBugsClient({ url: "http://192.168.2.246/zentao/api.php/v1/products/" }, request);
+
+    assert.deepEqual(await client.resolveAssignee("陈仕奇", "request-token"),
+      { account: "chenshiq", name: "陈仕奇" });
+    assert.equal(requests[0]?.url.pathname, "/zentao/api.php/v2/users");
+    assert.equal(requests[0]?.token, "request-token");
+    assert.equal(await client.resolveAssignee("不存在", "request-token"), undefined);
+  });
+
+  it("resolves the real name of the user represented by the request token", async () => {
+    let requestedUrl = "";
+    let requestedToken = "";
+    const client = new HttpZentaoBugsClient({ url: "http://192.168.2.246/zentao/api.php/v1/products/" },
+      async (input, init) => {
+        requestedUrl = String(input);
+        requestedToken = new Headers(init?.headers).get("token") ?? "";
+        return Response.json({ profile: { id: 105, account: "chenshiq", realname: "陈仕奇", deleted: "0" } });
+      });
+
+    assert.deepEqual(await client.resolveCurrentUser("request-token"),
+      { account: "chenshiq", name: "陈仕奇" });
+    assert.equal(requestedUrl, "http://192.168.2.246/zentao/api.php/v1/user");
+    assert.equal(requestedToken, "request-token");
+  });
+
+  it("turns the AI assignee name into the ZenTao account used by BUG creation", async () => {
+    const record: LogSubmissionRecord = {
+      submissionId: "ai-assignee", receivedAt: "2026-11-03T00:00:00.000Z", sha256: "submission-hash",
+      source: { productID: 26, productName: "NEEWER Home AI", submissionSource: "ai_one_click", severity: 3, pri: 3 },
+      prompt: { content: oneClickPrompt, targetApplication: "NEEWER Home AI", openedBuild: ["trunk"],
+        sha256: "prompt-hash" },
+      attachments: [], status: "analyzed", analysis: { ...analysis, assignedTo: "陈仕奇" },
+    };
+    let resolvedName = "", resolvedToken = "";
+    const request = await submissionBugRequest(record, "request-token", {
+      async resolveAssignee(name, token) {
+        resolvedName = name;
+        resolvedToken = token;
+        return { account: "chenshiq", name: "陈仕奇" };
+      },
+    });
+
+    assert.equal(resolvedName, "陈仕奇");
+    assert.equal(resolvedToken, "request-token");
+    assert.equal(request.assignedTo, "chenshiq");
+    assert.equal(request.productID, 26);
+  });
+
   it("requires and passes the caller token separately from the BUG payload", async () => {
     let receivedToken = "";
     const client: ZentaoBugsClient = {
+      bugViewUrl(id) { return `https://zentao.example/bug-view-${id}.html`; },
+      async resolveCurrentUser() { return { account: "tester", name: "测试员" }; },
+      async resolveProduct() { return { id: 1, name: "Product" }; },
+      async resolveAssignee() { return undefined; },
       async createBug(_input, token) {
         receivedToken = token;
         return { created: true, bugId: 42 };
@@ -310,6 +571,7 @@ describe("ZenTao request credentials", () => {
         { attached: true, fileName: "recording.mp4", fileId: 8878 },
         { attached: true, fileName: "screen.png", fileId: 8879 },
       ], richText: { embedded: true, screenshotFileIds: [8879] } });
+    assert.equal(client.bugViewUrl(4578), "http://192.168.2.246/zentao/bug-view-4578.html");
     assert.deepEqual(requests.map(item => item.url), [
       "http://192.168.2.246/zentao/bug-create-1--.json",
       "http://192.168.2.246/zentao/api.php/v1/bugs/4578",

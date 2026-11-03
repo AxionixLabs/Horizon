@@ -57,6 +57,40 @@ function bugUrl(source: URL, id: number): URL {
   return url;
 }
 
+function browserBugUrl(source: URL, id: number): URL {
+  const url = new URL(source);
+  url.pathname = url.pathname
+    .replace(/api\.php\/v1\/products\/?$/, `bug-view-${id}.html`)
+    .replace(/api\.php\/v2\/bugs\/?$/, `bug-view-${id}.html`);
+  url.search = "";
+  url.hash = "";
+  return url;
+}
+
+function productsUrl(source: URL): URL {
+  const url = new URL(source);
+  url.pathname = url.pathname
+    .replace(/\/v2\/bugs\/?$/, "/v2/products")
+    .replace(/\/v1\/products\/?$/, "/v2/products");
+  return url;
+}
+
+function usersUrl(source: URL): URL {
+  const url = new URL(source);
+  url.pathname = url.pathname
+    .replace(/\/v2\/bugs\/?$/, "/v2/users")
+    .replace(/\/v1\/products\/?$/, "/v2/users");
+  return url;
+}
+
+function currentUserUrl(source: URL): URL {
+  const url = new URL(source);
+  url.pathname = url.pathname
+    .replace(/\/v2\/bugs\/?$/, "/v1/user")
+    .replace(/\/v1\/products\/?$/, "/v1/user");
+  return url;
+}
+
 function legacyBugCreateUrl(source: URL, productId: number, viewType: "html" | "json"): URL {
   const url = new URL(source);
   url.pathname = url.pathname.replace(/api\.php\/v1\/products\/?$/, `bug-create-${productId}--.${viewType}`);
@@ -102,6 +136,53 @@ function credential(value: string): string {
   const token = value.trim();
   if (!token || token.length > 8_192 || /[\r\n]/.test(token)) throw new Error("ZenTao BUG token is invalid");
   return token;
+}
+
+function productKeys(value: string): Set<string> {
+  const normalized = value.normalize("NFKC").toLocaleLowerCase("en-US").replace(/[\p{P}\p{S}\s]+/gu, "");
+  const keys = new Set<string>();
+  if (normalized) keys.add(normalized);
+  if (normalized.startsWith("neewer") && normalized.length > 6) keys.add(normalized.slice(6));
+  return keys;
+}
+
+function searchableProductText(value: string): string {
+  return value.normalize("NFKC").toLocaleLowerCase("en-US").replace(/[\p{P}\p{S}\s]+/gu, "");
+}
+
+function productIdentity(value: unknown): { id: number; name: string } {
+  const item = object(value);
+  const id = bugId(item.id);
+  const name = typeof item.name === "string" ? item.name.trim() : "";
+  if (!id || !name || Array.from(name).length > 100) throw new Error("Invalid ZenTao product");
+  return { id, name };
+}
+
+function assigneeIdentity(value: unknown): { account: string; name: string } {
+  const item = object(value);
+  const account = typeof item.account === "string" ? item.account.trim() : "";
+  const name = typeof item.realname === "string" ? item.realname.trim() : "";
+  if (!account || !name || Array.from(account).length > 100 || Array.from(name).length > 100
+    || /[\r\n\u0000]/.test(account) || /[\r\n\u0000]/.test(name)) throw new Error("Invalid ZenTao user");
+  return { account, name };
+}
+
+export class ZentaoProductResolutionError extends Error {
+  constructor(readonly code: "unmatched" | "unauthorized" | "unavailable") {
+    super(`ZenTao product resolution ${code}`);
+  }
+}
+
+export class ZentaoAssigneeResolutionError extends Error {
+  constructor(readonly code: "unauthorized" | "unavailable") {
+    super(`ZenTao assignee resolution ${code}`);
+  }
+}
+
+export class ZentaoCurrentUserResolutionError extends Error {
+  constructor(readonly code: "unauthorized" | "unavailable") {
+    super(`ZenTao current user resolution ${code}`);
+  }
 }
 
 function attachmentBytes(attachment: ZentaoBugAttachment): ArrayBuffer {
@@ -227,6 +308,132 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
     this.url = normalized.url;
     this.apiStyle = normalized.apiStyle;
     this.timeoutMs = normalized.timeoutMs;
+  }
+
+  bugViewUrl(bugIdValue: number): string {
+    const id = bugId(bugIdValue);
+    if (!id) throw new Error("Invalid ZenTao BUG identity");
+    return browserBugUrl(this.url, id).toString();
+  }
+
+  async resolveCurrentUser(token: string, signal?: AbortSignal): Promise<{ account: string; name: string }> {
+    const requestToken = credential(token);
+    const requestSignal = signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs);
+    try {
+      const response = await this.request(currentUserUrl(this.url), {
+        headers: { token: requestToken, Accept: "application/json" }, signal: requestSignal, redirect: "error",
+      });
+      if (response.status === 401 || response.status === 403) throw new ZentaoCurrentUserResolutionError("unauthorized");
+      if (!response.ok) throw new Error();
+      const data = object(await response.json());
+      if (data.status !== undefined && data.status !== "success") throw new Error();
+      const user = assigneeIdentity(data.profile);
+      const profile = object(data.profile);
+      if (profile.deleted === true || String(profile.deleted) === "1") throw new Error();
+      return user;
+    } catch (error) {
+      if (error instanceof ZentaoCurrentUserResolutionError) throw error;
+      throw new ZentaoCurrentUserResolutionError("unavailable");
+    }
+  }
+
+  async resolveProduct(promptValue: string, token: string,
+    signal?: AbortSignal): Promise<{ id: number; name: string }> {
+    const prompt = promptValue.trim();
+    if (!prompt || Array.from(prompt).length > 16_000 || prompt.includes("\u0000")) {
+      throw new ZentaoProductResolutionError("unmatched");
+    }
+    const requestToken = credential(token);
+    const requestSignal = signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs);
+    const products = new Map<number, { id: number; name: string }>();
+    const pageSize = 1_000;
+    try {
+      for (let page = 1; page <= 100; page++) {
+        const url = productsUrl(this.url);
+        url.search = new URLSearchParams({ browseType: "all", orderBy: "id_asc", recPerPage: String(pageSize),
+          pageID: String(page) }).toString();
+        const response = await this.request(url, { headers: { token: requestToken, Accept: "application/json" },
+          signal: requestSignal, redirect: "error" });
+        if (response.status === 401 || response.status === 403) {
+          throw new ZentaoProductResolutionError("unauthorized");
+        }
+        if (!response.ok) throw new Error();
+        const data = object(await response.json());
+        if (data.status !== undefined && data.status !== "success") throw new Error();
+        if (!Array.isArray(data.products)) throw new Error();
+        let added = 0;
+        for (const raw of data.products) {
+          if (raw && typeof raw === "object" && !Array.isArray(raw)
+            && ((raw as JsonObject).deleted === true || String((raw as JsonObject).deleted) === "1")) continue;
+          const product = productIdentity(raw);
+          if (!products.has(product.id)) added++;
+          products.set(product.id, product);
+        }
+        const pager = data.pager === undefined ? undefined : object(data.pager);
+        const pageTotal = pager?.pageTotal === undefined ? 0 : Number(pager.pageTotal);
+        if (!Number.isSafeInteger(pageTotal) || pageTotal < 0 || pageTotal > 100) throw new Error();
+        if ((pageTotal > 0 && page >= pageTotal) || (!pageTotal && data.products.length < pageSize)) break;
+        if (!added) throw new Error();
+        if (page === 100) throw new Error();
+      }
+    } catch (error) {
+      if (error instanceof ZentaoProductResolutionError) throw error;
+      throw new ZentaoProductResolutionError("unavailable");
+    }
+    const searchable = searchableProductText(prompt);
+    const matches = [...products.values()].map(product => ({ product,
+      score: Math.max(0, ...[...productKeys(product.name)].filter(key => searchable.includes(key)).map(key => key.length)) }))
+      .filter(match => match.score > 0);
+    const bestScore = Math.max(0, ...matches.map(match => match.score));
+    const best = matches.filter(match => match.score === bestScore);
+    if (best.length !== 1) throw new ZentaoProductResolutionError("unmatched");
+    return best[0]!.product;
+  }
+
+  async resolveAssignee(nameValue: string, token: string,
+    signal?: AbortSignal): Promise<{ account: string; name: string } | undefined> {
+    const name = nameValue.trim();
+    if (!name || Array.from(name).length > 100 || /[\r\n\u0000]/.test(name)) return undefined;
+    const requestToken = credential(token);
+    const requestSignal = signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs);
+    const users = new Map<string, { account: string; name: string }>();
+    const pageSize = 1_000;
+    try {
+      for (let page = 1; page <= 100; page++) {
+        const url = usersUrl(this.url);
+        url.search = new URLSearchParams({ recPerPage: String(pageSize), pageID: String(page) }).toString();
+        const response = await this.request(url, { headers: { token: requestToken, Accept: "application/json" },
+          signal: requestSignal, redirect: "error" });
+        if (response.status === 401 || response.status === 403) throw new ZentaoAssigneeResolutionError("unauthorized");
+        if (!response.ok) throw new Error();
+        const data = object(await response.json());
+        if (data.status !== undefined && data.status !== "success") throw new Error();
+        if (!Array.isArray(data.users)) throw new Error();
+        let added = 0;
+        for (const raw of data.users) {
+          if (raw && typeof raw === "object" && !Array.isArray(raw)
+            && ((raw as JsonObject).deleted === true || String((raw as JsonObject).deleted) === "1")) continue;
+          const user = assigneeIdentity(raw);
+          if (!users.has(user.account)) added++;
+          users.set(user.account, user);
+        }
+        const pager = data.pager === undefined ? undefined : object(data.pager);
+        const pageTotal = pager?.pageTotal === undefined ? 0 : Number(pager.pageTotal);
+        if (!Number.isSafeInteger(pageTotal) || pageTotal < 0 || pageTotal > 100) throw new Error();
+        if ((pageTotal > 0 && page >= pageTotal) || (!pageTotal && data.users.length < pageSize)) break;
+        if (!added || page === 100) throw new Error();
+      }
+    } catch (error) {
+      if (error instanceof ZentaoAssigneeResolutionError) throw error;
+      throw new ZentaoAssigneeResolutionError("unavailable");
+    }
+    const normalized = name.normalize("NFKC").toLocaleLowerCase("en-US");
+    const matches = [...users.values()].filter(user => user.name.normalize("NFKC").toLocaleLowerCase("en-US") === normalized
+      || user.account.normalize("NFKC").toLocaleLowerCase("en-US") === normalized);
+    return matches.length === 1 ? matches[0] : undefined;
   }
 
   private async embedScreenshots(id: number, input: ZentaoBugCreateInput, attachments: ZentaoBugAttachment[],

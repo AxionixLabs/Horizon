@@ -69,6 +69,26 @@ services:
       redis:
         condition: service_healthy
 
+  zentao-bugs-events:
+    image: relayhub-api
+    restart: unless-stopped
+    command: ["node", "dist/zentao-bugs-events/debug-server.js"]
+    ports:
+      - "${ZENTAO_BUGS_PORT:-8011}:8011"
+    env_file: .env
+    environment:
+      ZENTAO_BUGS_DEBUG_HOST: 0.0.0.0
+      ZENTAO_BUGS_DEBUG_PORT: 8011
+      ZENTAO_BUGS_SUBMISSION_DIR: /app/data/zentao-bugs-events
+    volumes:
+      - zentao_bugs_data:/app/data/zentao-bugs-events
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8011/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
 volumes:
   postgres_data:
   calendar_data:
+  zentao_bugs_data:

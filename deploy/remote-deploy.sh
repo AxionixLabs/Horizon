@@ -52,7 +52,15 @@ rollback() {
     if [ -f "$DEPLOY_DIR/.env" ]; then chmod 600 "$DEPLOY_DIR/.env"; fi
     if [ -n "$previous_image" ]; then
       docker tag "relayhub-api:before-$RELEASE_ID" relayhub-api
-      docker compose up -d --no-deps api worker || true
+      if docker compose config --services | grep -qx 'zentao-bugs-events'; then
+        docker compose up -d --no-deps api worker zentao-bugs-events || true
+      else
+        docker compose up -d --no-deps api worker || true
+        compose_project="$(basename "$DEPLOY_DIR")"
+        old_bugs_container="$(docker ps -aq --filter "label=com.docker.compose.project=$compose_project" \
+          --filter label=com.docker.compose.service=zentao-bugs-events | head -n 1)"
+        [ -z "$old_bugs_container" ] || docker rm -f "$old_bugs_container" >/dev/null 2>&1 || true
+      fi
       attempt=0
       until basic_health; do
         attempt=$((attempt + 1))
@@ -100,7 +108,7 @@ chmod 750 redis/data
 for service in postgres redis; do
   if [ -z "$(docker compose ps --status running --quiet "$service")" ]; then docker compose up -d "$service"; fi
 done
-docker compose up -d --no-deps api worker
+docker compose up -d --no-deps api worker zentao-bugs-events
 
 echo '[INFO] Checking API, storage, worker, recovery and configured producers...'
 attempt=0
@@ -108,6 +116,16 @@ until docker compose exec -T api node --input-type=module -e   "import {checkDep
   attempt=$((attempt + 1))
   if [ "$attempt" -ge "${DEPLOY_HEALTH_ATTEMPTS:-30}" ]; then
     echo '[ERROR] Deployment readiness check failed.' >&2
+    docker compose ps --all >&2 || true
+    exit 1
+  fi
+  sleep 2
+done
+attempt=0
+until docker compose exec -T zentao-bugs-events node -e "fetch('http://127.0.0.1:8011/health').then(r=>r.json()).then(v=>{if(v.status!=='ok'||v.mode!=='zentao')process.exit(1)}).catch(()=>process.exit(1))" >/dev/null 2>&1; do
+  attempt=$((attempt + 1))
+  if [ "$attempt" -ge "${DEPLOY_HEALTH_ATTEMPTS:-30}" ]; then
+    echo '[ERROR] ZenTao BUG intake readiness check failed.' >&2
     docker compose ps --all >&2 || true
     exit 1
   fi

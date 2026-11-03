@@ -1,21 +1,25 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { ChatCompletionsAdapter } from "../ai/adapters/chat-completions.js";
 import { ResponsesAdapter } from "../ai/adapters/responses.js";
 import { loadAiConfig } from "../ai/config.js";
 import { AiError } from "../ai/errors.js";
 import { AiService } from "../ai/service.js";
 import { AiLogAnalyzer, InvalidAiLogAnalysis } from "./ai-log-analysis.js";
-import { HttpZentaoBugsClient } from "./client.js";
+import { HttpZentaoBugsClient, ZentaoProductResolutionError } from "./client.js";
+import { DingTalkLogSubmissionNotifier, DingTalkLogSubmissionUserDirectory } from "./dingtalk-webhook.js";
 import { InvalidZentaoBugInput } from "./payload.js";
 import { ZentaoBugsEventsService } from "./service.js";
 import { InvalidLogSubmission, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, MAX_LOG_BYTES,
   MAX_TOTAL_ATTACHMENT_BYTES } from "./submission-payload.js";
 import { FileLogSubmissionRepository } from "./submission-repository.js";
 import { LogSubmissionConflict, ZentaoBugSubmissionService } from "./submission-service.js";
-import type { LogSubmissionRecord, ZentaoBugAttachment, ZentaoBugAttachmentResult, ZentaoBugCreateInput,
-  ZentaoBugCreateResult, ZentaoBugsClient, ZentaoBugCreateWithAttachmentResult } from "./types.js";
+import { submissionBugRequest } from "./submission-bug.js";
+import type { ZentaoBugAttachment, ZentaoBugAttachmentResult, ZentaoBugCreateInput,
+  ZentaoBugCreateResult, ZentaoBugsClient, ZentaoBugCreateWithAttachmentResult,
+  LogSubmissionOutcome } from "./types.js";
 
 const MAX_CREATE_BODY_BYTES = 256 * 1024;
 const MAX_SUBMISSION_BODY_BYTES = Math.ceil(MAX_TOTAL_ATTACHMENT_BYTES * 4 / 3) + 2 * 1024 * 1024;
@@ -25,6 +29,22 @@ class UnsupportedMediaType extends Error {}
 
 class MockZentaoBugsClient implements ZentaoBugsClient {
   private nextId = 900_000;
+
+  bugViewUrl(bugId: number): string {
+    return `http://127.0.0.1/mock/bug-view-${bugId}.html`;
+  }
+
+  async resolveCurrentUser(): Promise<{ account: string; name: string }> {
+    return { account: "mock-user", name: "Mock User" };
+  }
+
+  async resolveProduct(_prompt: string): Promise<{ id: number; name: string }> {
+    return { id: 1, name: "Mock product" };
+  }
+
+  async resolveAssignee(name: string): Promise<{ account: string; name: string }> {
+    return { account: "mock-user", name };
+  }
 
   async createBug(_input: ZentaoBugCreateInput, _token: string): Promise<ZentaoBugCreateResult> {
     return { created: true, bugId: ++this.nextId };
@@ -155,38 +175,6 @@ function json(response: ServerResponse, status: number, value: unknown): void {
   response.end(JSON.stringify(value));
 }
 
-function richText(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;").replace(/'/g, "&#39;").replace(/\r?\n/g, "<br />");
-}
-
-function bugRequest(record: LogSubmissionRecord, token: string): Record<string, unknown> {
-  if (record.status !== "analyzed" || !record.analysis) throw new Error("analysis unavailable");
-  const analysis = record.analysis;
-  const operationSteps = analysis.steps.length ? analysis.steps : ["日志未记录可复现操作步骤"];
-  const steps = [
-    `<p><strong>[操作步骤]</strong></p><ol>${operationSteps.map(step => `<li>${richText(step)}</li>`).join("")}</ol>`,
-    `<p><strong>[实际结果]</strong></p><p>${richText(analysis.actualResult)}</p>`,
-    `<p><strong>[期望结果]</strong></p><p>${richText(analysis.expectedResult)}</p>`,
-    `<p><strong>[分析摘要]</strong></p><p>${richText(analysis.summary)}</p>`,
-    `<p><strong>[疑似原因]</strong></p><p>${richText(analysis.suspectedCause)}</p>`,
-  ].join("");
-  return {
-    token,
-    productID: record.source.productID,
-    title: analysis.title,
-    openedBuild: record.prompt?.openedBuild ?? ["trunk"],
-    severity: record.source.severity,
-    pri: record.source.pri,
-    ...(record.source.type ? { type: record.source.type } : {}),
-    ...(record.source.project === undefined ? {} : { project: record.source.project }),
-    ...(record.source.execution === undefined ? {} : { execution: record.source.execution }),
-    ...(record.source.story === undefined ? {} : { story: record.source.story }),
-    ...(record.source.assignedTo ? { assignedTo: record.source.assignedTo } : {}),
-    steps,
-  };
-}
-
 const upstreamUrl = process.env.ZENTAO_BUGS_URL?.trim();
 const mock = !upstreamUrl;
 const client = mock ? new MockZentaoBugsClient() : new HttpZentaoBugsClient({ url: upstreamUrl! });
@@ -194,20 +182,73 @@ const createService = new ZentaoBugsEventsService(client);
 const storageDirectory = resolve(process.env.ZENTAO_BUGS_SUBMISSION_DIR?.trim() || ".artifacts/zentao-bugs-events");
 const submissionRepository = new FileLogSubmissionRepository(storageDirectory);
 const submissionTokens = new Map<string, string>();
-const submissionBugs = new Map<string, number>();
+const debugTokenFile = join(storageDirectory, ".env.debug-token");
+
+async function retainDebugToken(submissionId: string, token: string): Promise<void> {
+  await mkdir(storageDirectory, { recursive: true });
+  const encoded = Buffer.from(token, "utf8").toString("base64");
+  await writeFile(debugTokenFile, `RELAYHUB_DEBUG_ZENTAO_SUBMISSION_ID=${submissionId}\n`
+    + `RELAYHUB_DEBUG_ZENTAO_TOKEN_BASE64=${encoded}\n`, { encoding: "utf8", mode: 0o600 });
+  submissionTokens.clear();
+  submissionTokens.set(submissionId, token);
+}
+
+function debugCredentials(input: unknown): { submissionId: string; token: string } | undefined {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
+  const value = input as { submissionId?: unknown; token?: unknown };
+  if (typeof value.token !== "string") return undefined;
+  const token = value.token.trim();
+  if (!token || token.length > 8_192 || /[\r\n\u0000]/.test(token)) return undefined;
+  const submissionId = typeof value.submissionId === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(value.submissionId)
+    ? value.submissionId : "latest-debug-request";
+  return { submissionId, token };
+}
+
+async function restoreDebugToken(): Promise<void> {
+  let content: string;
+  try { content = await readFile(debugTokenFile, "utf8"); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw new Error("Debug ZenTao token could not be restored");
+  }
+  const values = new Map(content.trim().split(/\r?\n/).map(line => {
+    const separator = line.indexOf("=");
+    return separator < 1 ? [line, ""] : [line.slice(0, separator), line.slice(separator + 1)];
+  }));
+  const submissionId = values.get("RELAYHUB_DEBUG_ZENTAO_SUBMISSION_ID") ?? "";
+  const encoded = values.get("RELAYHUB_DEBUG_ZENTAO_TOKEN_BASE64") ?? "";
+  const token = Buffer.from(encoded, "base64").toString("utf8");
+  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(submissionId) || !encoded || Buffer.from(token, "utf8").toString("base64") !== encoded
+    || !token.trim() || token.length > 8_192 || /[\r\n]/.test(token)) {
+    throw new Error("Debug ZenTao token file is invalid");
+  }
+  submissionTokens.set(submissionId, token);
+}
+
+await restoreDebugToken();
 const aiConfig = loadAiConfig();
 const aiService = new AiService(aiConfig, [new ResponsesAdapter(aiConfig), new ChatCompletionsAdapter(aiConfig)]);
 const analyzer = new AiLogAnalyzer((input, signal) => aiService.generate(input, signal), aiConfig.maxInputChars,
   Math.min(aiConfig.maxOutputTokens, 2_048));
-const submissionService = new ZentaoBugSubmissionService(submissionRepository, analyzer);
+const notificationWebhookUrl = process.env.ZENTAO_BUGS_NOTIFY_WEBHOOK_URL?.trim();
+const contactMcpUrl = process.env.DINGTALK_CONTACT_MCP_URL?.trim();
+if (notificationWebhookUrl && !contactMcpUrl) {
+  throw new Error("ZENTAO_BUGS_NOTIFY_WEBHOOK_URL requires DINGTALK_CONTACT_MCP_URL");
+}
+const notifier = notificationWebhookUrl ? new DingTalkLogSubmissionNotifier(notificationWebhookUrl) : undefined;
+const userDirectory = contactMcpUrl ? new DingTalkLogSubmissionUserDirectory(contactMcpUrl) : undefined;
+const submissionService = new ZentaoBugSubmissionService(submissionRepository, analyzer, client, notifier, userDirectory);
 const port = Number(process.env.ZENTAO_BUGS_DEBUG_PORT ?? "8011");
 if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) throw new Error("ZENTAO_BUGS_DEBUG_PORT must be a valid port");
+const host = process.env.ZENTAO_BUGS_DEBUG_HOST?.trim() || "127.0.0.1";
+if (!host || /[\r\n\u0000]/.test(host)) throw new Error("ZENTAO_BUGS_DEBUG_HOST must be a valid host");
 
 const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", "http://localhost");
   if (request.method === "GET" && url.pathname === "/health") {
     json(response, 200, { status: "ok", mode: mock ? "mock" : "zentao", submissions: await submissionService.count(),
-      pendingSubmissions: submissionService.pendingCount(), ai: aiService.status() });
+      pendingSubmissions: submissionService.pendingCount(), debugTokenRetained: submissionTokens.size === 1,
+      ai: aiService.status() });
     return;
   }
   const attachMatch = /^\/api\/v1\/zentao-bugs-events\/submissions\/([A-Za-z0-9._:-]{1,128})\/attach\/(\d+)$/.exec(url.pathname);
@@ -223,7 +264,6 @@ const server = createServer(async (request, response) => {
       }
       if (!token) { json(response, 409, { error: "submission token unavailable; resend the original submission" }); return; }
       const attachments = await createService.attach(bugId, record.attachments, token);
-      submissionTokens.delete(submissionId);
       json(response, 201, { submissionId, ...(record.source.submissionSource
         ? { submissionSource: record.source.submissionSource } : {}), bugId, attachments, mock });
     } catch (error) {
@@ -240,30 +280,27 @@ const server = createServer(async (request, response) => {
       const record = await submissionRepository.read(submissionId);
       const token = submissionTokens.get(submissionId);
       if (!record) { json(response, 404, { error: "submission not found" }); return; }
-      if (record.source.submissionSource === "ai_one_click") {
-        json(response, 409, { error: "AI one-click submission cannot use the manual create endpoint" }); return;
-      }
       if (!token) { json(response, 409, { error: "submission token unavailable; resend the original submission" }); return; }
-      let bugId = submissionBugs.get(submissionId);
-      let result: ZentaoBugCreateResult;
-      let attachments: ZentaoBugAttachmentResult[];
-      let richText: ZentaoBugCreateWithAttachmentResult["richText"];
-      if (bugId) {
-        result = { created: true, bugId };
-        attachments = await createService.attach(bugId, record.attachments, token);
-      } else {
-        const created = await createService.createWithFiles(bugRequest(record, token), record.attachments);
-        result = { created: true, bugId: created.bugId };
-        bugId = created.bugId;
-        attachments = created.attachments;
-        richText = created.richText;
-        submissionBugs.set(submissionId, bugId);
+      if (record.outcome?.action === "notify_dingtalk") {
+        json(response, 409, { submissionId, submissionSource: record.source.submissionSource,
+          outcome: record.outcome });
+        return;
       }
-      submissionTokens.delete(submissionId);
-      submissionBugs.delete(submissionId);
+      const existing = record.outcome?.action === "create_bug" ? record.outcome : undefined;
+      let created: Extract<LogSubmissionOutcome, { action: "create_bug" }>;
+      if (existing) created = existing;
+      else {
+        const value = await createService.createWithFiles(await submissionBugRequest(record, token, client),
+          record.attachments);
+        created = { action: "create_bug", title: record.analysis!.title, bugId: value.bugId,
+          bugUrl: client.bugViewUrl(value.bugId), attachments: value.attachments,
+          ...(value.richText ? { richText: value.richText } : {}) };
+      }
+      if (!existing) await submissionRepository.replace({ ...record, outcome: created });
       json(response, 201, { submissionId, ...(record.source.submissionSource
-        ? { submissionSource: record.source.submissionSource } : {}), ...result, attachments,
-        ...(richText ? { richText } : {}), mock });
+        ? { submissionSource: record.source.submissionSource } : {}), created: true, bugId: created.bugId,
+        bugUrl: created.bugUrl, title: created.title, attachments: created.attachments,
+        ...(created.richText ? { richText: created.richText } : {}), mock });
     } catch (error) {
       if (error instanceof InvalidZentaoBugInput) {
         json(response, 400, { error: `Invalid ZenTao BUG request field: ${error.field}` });
@@ -301,11 +338,14 @@ const server = createServer(async (request, response) => {
   if (request.method === "POST" && url.pathname === "/api/v1/zentao-bugs-events/submissions") {
     try {
       const input = await submissionBody(request);
+      const credentials = debugCredentials(input);
+      if (credentials) await retainDebugToken(credentials.submissionId, credentials.token);
       const result = await submissionService.submit(input);
-      const token = input && typeof input === "object" && !Array.isArray(input)
-        && typeof (input as { token?: unknown }).token === "string" ? (input as { token: string }).token : undefined;
-      if (token) submissionTokens.set(result.submissionId, token);
-      json(response, result.status === "queued" || result.status === "analyzing" ? 202 : 200, result);
+      if (credentials && credentials.submissionId !== result.submissionId) {
+        await retainDebugToken(result.submissionId, credentials.token);
+      }
+      json(response, result.status === "queued" || result.status === "analyzing"
+        || result.status === "creating_bug" ? 202 : 200, result);
     } catch (error) {
       if (error instanceof RequestBodyTooLarge) json(response, 413, { error: "request body exceeds 11 MiB" });
       else if (error instanceof UnsupportedMediaType) json(response, 415, { error: "use application/json or multipart/form-data" });
@@ -313,6 +353,10 @@ const server = createServer(async (request, response) => {
         json(response, 400, { error: `Invalid log submission field: ${error.field}` });
       } else if (error instanceof LogSubmissionConflict) {
         json(response, 409, { error: "submissionId already exists with different input" });
+      } else if (error instanceof ZentaoProductResolutionError) {
+        json(response, error.code === "unmatched" ? 422 : error.code === "unauthorized" ? 401 : 502,
+          { error: error.code === "unmatched" ? "prompt does not uniquely match a ZenTao product"
+            : error.code === "unauthorized" ? "ZenTao request token rejected" : "ZenTao product lookup unavailable" });
       } else if (error instanceof AiError || error instanceof InvalidAiLogAnalysis) {
         console.error(JSON.stringify({ event: "zentao-bugs-events.analysis-failed", error: error.message }));
         json(response, 502, { error: "AI log analysis unavailable" });
@@ -339,11 +383,10 @@ const server = createServer(async (request, response) => {
   json(response, 404, { error: "not found" });
 });
 
-server.listen(port, "127.0.0.1", () => {
+server.listen(port, host, () => {
   const address = server.address() as AddressInfo;
   console.log(JSON.stringify({ event: "zentao-bugs-events.debug-ready", mode: mock ? "mock" : "zentao",
-    uploadUrl: `http://127.0.0.1:${address.port}/api/v1/zentao-bugs-events/submissions`,
-    createBugUrl: `http://127.0.0.1:${address.port}/api/v1/zentao-bugs-events` }));
+    host, port: address.port }));
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

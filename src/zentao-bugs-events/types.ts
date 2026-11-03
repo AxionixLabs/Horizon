@@ -8,12 +8,14 @@ export type ZentaoBugType = typeof ZENTAO_BUG_TYPES[number];
 export type ZentaoAttachmentCategory = typeof ZENTAO_ATTACHMENT_CATEGORIES[number];
 export type ZentaoSubmissionSource = typeof ZENTAO_SUBMISSION_SOURCES[number];
 
-export interface AiOneClickPrompt {
+export interface AiOneClickPromptInput {
   content: string;
-  defectOccurredAt: string;
-  packageName: string;
   openedBuild: ["trunk"];
   sha256: string;
+}
+
+export interface AiOneClickPrompt extends AiOneClickPromptInput {
+  targetApplication: string;
 }
 
 export interface ZentaoBugCreateInput {
@@ -50,6 +52,39 @@ export interface ZentaoBugCreateWithAttachmentResult extends ZentaoBugCreateResu
   };
 }
 
+export interface LogSubmissionNotificationInput {
+  title: string;
+  reason: string;
+  userId: string;
+}
+
+export interface LogSubmissionNotificationReceipt {
+  status: "accepted";
+  occurredAt: string;
+  userId: string;
+}
+
+export interface LogSubmissionNotifier {
+  notify(input: LogSubmissionNotificationInput, signal?: AbortSignal): Promise<LogSubmissionNotificationReceipt>;
+}
+
+export interface LogSubmissionUserDirectory {
+  resolveUserId(name: string, signal?: AbortSignal): Promise<string>;
+}
+
+export type LogSubmissionOutcome = {
+  action: "create_bug";
+  title: string;
+  bugId: number;
+  bugUrl: string;
+  attachments: ZentaoBugAttachmentResult[];
+  richText?: ZentaoBugCreateWithAttachmentResult["richText"];
+} | {
+  action: "notify_dingtalk";
+  reason: string;
+  notification?: LogSubmissionNotificationReceipt;
+};
+
 export interface ZentaoBugAttachment {
   category: ZentaoAttachmentCategory;
   fileName: string;
@@ -63,7 +98,8 @@ export interface ZentaoBugCreateRequest {
 }
 
 export interface ZentaoBugSourceContext {
-  productID: number;
+  productID?: number;
+  productName?: string;
   submissionSource?: ZentaoSubmissionSource;
   assignedTo?: string;
   type?: ZentaoBugType;
@@ -108,6 +144,7 @@ export interface LogAnalysisDraft {
   actualResult: string;
   expectedResult: string;
   suspectedCause: string;
+  assignedTo?: string;
   confidence: number;
   applicationAttribution: ApplicationAttribution;
   routing: AnalysisRoutingDecision;
@@ -122,12 +159,12 @@ export interface LogAnalysisDraft {
 export interface LogSubmissionInput extends ZentaoBugSourceContext {
   submissionId?: string;
   submissionSource: ZentaoSubmissionSource;
-  prompt?: AiOneClickPrompt;
+  prompt?: AiOneClickPromptInput;
   token: string;
   attachments: ZentaoBugAttachment[];
 }
 
-export type LogSubmissionStatus = "queued" | "analyzing" | "analyzed" | "failed";
+export type LogSubmissionStatus = "queued" | "analyzing" | "creating_bug" | "analyzed" | "failed";
 
 export interface LogSubmissionRecord {
   submissionId: string;
@@ -140,6 +177,7 @@ export interface LogSubmissionRecord {
   attachments: Array<ZentaoBugAttachment & { size: number; sha256: string }>;
   status: LogSubmissionStatus;
   analysis?: LogAnalysisDraft;
+  outcome?: LogSubmissionOutcome;
   error?: string;
 }
 
@@ -150,6 +188,7 @@ export interface LogSubmissionResult {
   duplicate: boolean;
   sha256: string;
   prompt?: Omit<AiOneClickPrompt, "content">;
+  product?: { id: number; name: string };
   attachments: Array<{
     category: ZentaoAttachmentCategory;
     fileName: string;
@@ -161,15 +200,23 @@ export interface LogSubmissionResult {
   startedAt?: string;
   completedAt?: string;
   analysis?: LogAnalysisDraft;
+  outcome?: LogSubmissionOutcome;
   error?: string;
 }
 
 export interface ZentaoBugsEventsConfig {
   url: string;
   timeoutMs?: number;
+  notificationWebhookUrl?: string;
+  contactMcpUrl?: string;
 }
 
 export interface ZentaoBugsClient {
+  bugViewUrl(bugId: number): string;
+  resolveCurrentUser(token: string, signal?: AbortSignal): Promise<{ account: string; name: string }>;
+  resolveProduct(prompt: string, token: string, signal?: AbortSignal): Promise<{ id: number; name: string }>;
+  resolveAssignee(name: string, token: string,
+    signal?: AbortSignal): Promise<{ account: string; name: string } | undefined>;
   createBug(input: ZentaoBugCreateInput, token: string, signal?: AbortSignal): Promise<ZentaoBugCreateResult>;
   createBugWithFiles(input: ZentaoBugCreateInput, attachments: ZentaoBugAttachment[], token: string,
     signal?: AbortSignal): Promise<ZentaoBugCreateWithAttachmentResult>;

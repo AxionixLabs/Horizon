@@ -1,7 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { DeterministicLogAnalyzer, sanitizeLogContent, type LogAnalyzer } from "./log-analysis.js";
+import { parseZentaoBugCreateInput } from "./payload.js";
+import { submissionBugRequest } from "./submission-bug.js";
 import { parseLogSubmission } from "./submission-payload.js";
-import type { LogSubmissionRecord, LogSubmissionResult, ZentaoBugAttachment, ZentaoBugSourceContext } from "./types.js";
+import type { LogAnalysisDraft, LogSubmissionNotifier, LogSubmissionOutcome, LogSubmissionRecord, LogSubmissionResult,
+  LogSubmissionUserDirectory, ZentaoBugAttachment, ZentaoBugsClient, ZentaoBugSourceContext } from "./types.js";
 import { InMemoryLogSubmissionRepository, type LogSubmissionRepository } from "./submission-repository.js";
 
 export class LogSubmissionConflict extends Error {
@@ -10,9 +13,10 @@ export class LogSubmissionConflict extends Error {
   }
 }
 
-function sourceFrom(parsed: ReturnType<typeof parseLogSubmission>): ZentaoBugSourceContext {
+function sourceFrom(parsed: ReturnType<typeof parseLogSubmission>, product?: { id: number; name: string }): ZentaoBugSourceContext {
   return {
-    productID: parsed.productID,
+    ...(product ? { productID: product.id, productName: product.name }
+      : parsed.productID === undefined ? {} : { productID: parsed.productID }),
     submissionSource: parsed.submissionSource,
     ...(parsed.assignedTo ? { assignedTo: parsed.assignedTo } : {}),
     ...(parsed.type ? { type: parsed.type } : {}),
@@ -38,13 +42,16 @@ function result(value: LogSubmissionRecord, duplicate: boolean): LogSubmissionRe
     status: record.status,
     duplicate,
     sha256: record.sha256,
-    ...(record.prompt ? { prompt: { defectOccurredAt: record.prompt.defectOccurredAt,
-      packageName: record.prompt.packageName, openedBuild: record.prompt.openedBuild, sha256: record.prompt.sha256 } } : {}),
+    ...(record.prompt ? { prompt: { targetApplication: record.prompt.targetApplication,
+      openedBuild: record.prompt.openedBuild, sha256: record.prompt.sha256 } } : {}),
+    ...(record.source.productID && record.source.productName
+      ? { product: { id: record.source.productID, name: record.source.productName } } : {}),
     attachments: record.attachments.map(({ contentBase64: _contentBase64, ...attachment }) => attachment),
     receivedAt: record.receivedAt,
     ...(record.startedAt ? { startedAt: record.startedAt } : {}),
     ...(record.completedAt ? { completedAt: record.completedAt } : {}),
     ...(record.analysis ? { analysis: record.analysis } : {}),
+    ...(record.outcome ? { outcome: record.outcome } : {}),
     ...(record.error ? { error: record.error } : {}),
   };
 }
@@ -59,7 +66,7 @@ function storedAttachments(attachments: ZentaoBugAttachment[]): LogSubmissionRec
   });
 }
 
-function submissionHash(attachments: LogSubmissionRecord["attachments"], prompt?: LogSubmissionRecord["prompt"]): string {
+function submissionHash(attachments: LogSubmissionRecord["attachments"], prompt?: { content: string }): string {
   const hash = createHash("sha256");
   if (prompt) hash.update("prompt\0", "utf8").update(prompt.content, "utf8").update("\0", "utf8");
   for (const attachment of attachments) {
@@ -82,7 +89,12 @@ function analysisContext(record: LogSubmissionRecord) {
 }
 
 function sameInput(record: LogSubmissionRecord, sha256: string, source: ZentaoBugSourceContext): boolean {
-  return record.sha256 === sha256 && JSON.stringify(record.source) === JSON.stringify(source);
+  const submittedSource = (value: ZentaoBugSourceContext) => {
+    if (value.submissionSource !== "ai_one_click") return value;
+    const { productID: _productID, productName: _productName, ...inputSource } = value;
+    return inputSource;
+  };
+  return record.sha256 === sha256 && JSON.stringify(submittedSource(record.source)) === JSON.stringify(submittedSource(source));
 }
 
 export class ZentaoBugSubmissionService {
@@ -90,7 +102,11 @@ export class ZentaoBugSubmissionService {
   private readonly tasks = new Map<string, Promise<void>>();
 
   constructor(private readonly repository: LogSubmissionRepository = new InMemoryLogSubmissionRepository(),
-    private readonly analyzer: LogAnalyzer = new DeterministicLogAnalyzer()) {}
+    private readonly analyzer: LogAnalyzer = new DeterministicLogAnalyzer(),
+    private readonly workflowClient?: Pick<ZentaoBugsClient, "bugViewUrl" | "resolveCurrentUser" | "resolveProduct"
+      | "resolveAssignee" | "createBugWithFiles">,
+    private readonly notifier?: LogSubmissionNotifier,
+    private readonly userDirectory?: LogSubmissionUserDirectory) {}
 
   async submit(input: unknown, signal?: AbortSignal): Promise<LogSubmissionResult> {
     signal?.throwIfAborted();
@@ -99,20 +115,28 @@ export class ZentaoBugSubmissionService {
     const submissionId = parsed.submissionId ?? randomUUID();
     const attachments = storedAttachments(parsed.attachments);
     const sha256 = submissionHash(attachments, parsed.prompt);
-    const source = sourceFrom(parsed);
+    let source = sourceFrom(parsed);
+    let resolvedPrompt: LogSubmissionRecord["prompt"];
     const existing = await this.repository.read(submissionId);
     if (existing) {
       const normalized = normalize(existing);
       if (!sameInput(normalized, sha256, source)) throw new LogSubmissionConflict(submissionId);
-      this.resumeIfPending(normalized);
+      this.resumeIfPending(normalized, parsed.token);
       return result(normalized, true);
+    }
+    if (parsed.submissionSource === "ai_one_click") {
+      if (!this.workflowClient || !parsed.prompt) throw new Error("ZenTao product resolver unavailable");
+      const product = await this.workflowClient.resolveProduct(parsed.prompt.content, parsed.token,
+        signal ? AbortSignal.any([signal, this.shutdown.signal]) : this.shutdown.signal);
+      source = sourceFrom(parsed, product);
+      resolvedPrompt = { ...parsed.prompt, targetApplication: product.name };
     }
     const record: LogSubmissionRecord = {
       submissionId,
       receivedAt: new Date().toISOString(),
       sha256,
       source,
-      ...(parsed.prompt ? { prompt: parsed.prompt } : {}),
+      ...(resolvedPrompt ? { prompt: resolvedPrompt } : {}),
       attachments,
       status: "queued",
     };
@@ -123,7 +147,7 @@ export class ZentaoBugSubmissionService {
       this.resumeIfPending(normalized);
       return result(normalized, true);
     }
-    this.schedule(record);
+    this.schedule(record, parsed.token);
     return result(record, false);
   }
 
@@ -142,7 +166,9 @@ export class ZentaoBugSubmissionService {
     const analysisSource = analysisInput(record);
     const analysis = await this.analyzer.analyze(analysisSource.content, analysisSource.fileName, analysisContext(record),
       signal ? AbortSignal.any([signal, this.shutdown.signal]) : this.shutdown.signal);
-    const updated: LogSubmissionRecord = { ...record, status: "analyzed", analysis,
+    const outcome = analysis.routing.action === "notify_dingtalk"
+      ? { action: "notify_dingtalk" as const, reason: this.notificationReason(analysis) } : undefined;
+    const updated: LogSubmissionRecord = { ...record, status: "analyzed", analysis, outcome,
       completedAt: new Date().toISOString(), error: undefined };
     await this.repository.replace(updated);
     return result(updated, false);
@@ -157,33 +183,85 @@ export class ZentaoBugSubmissionService {
     await Promise.allSettled(this.tasks.values());
   }
 
-  private resumeIfPending(record: LogSubmissionRecord): void {
-    if (record.status === "queued" || record.status === "analyzing") this.schedule({ ...record, status: "queued",
-      startedAt: undefined, completedAt: undefined, error: undefined });
+  private resumeIfPending(record: LogSubmissionRecord, token?: string): void {
+    if ((record.status === "queued" || record.status === "analyzing") && (!this.workflowClient || token)) {
+      this.schedule({ ...record, status: "queued", startedAt: undefined, completedAt: undefined, error: undefined }, token);
+    }
   }
 
-  private schedule(record: LogSubmissionRecord): void {
+  private schedule(record: LogSubmissionRecord, token?: string): void {
     if (this.tasks.has(record.submissionId) || this.shutdown.signal.aborted) return;
-    const operation = this.run(record).catch(() => undefined).finally(() => { this.tasks.delete(record.submissionId); });
+    const operation = this.run(record, token).catch(() => undefined).finally(() => { this.tasks.delete(record.submissionId); });
     this.tasks.set(record.submissionId, operation);
   }
 
-  private async run(record: LogSubmissionRecord): Promise<void> {
+  private notificationReason(analysis: LogAnalysisDraft): string {
+    return analysis.routing.reason.trim() || "指定应用归因未达到自动提单条件";
+  }
+
+  private async notificationOutcome(analysis: LogAnalysisDraft, token: string | undefined,
+    signal?: AbortSignal): Promise<LogSubmissionOutcome> {
+    const reason = this.notificationReason(analysis);
+    let notification;
+    if (this.notifier) {
+      if (!token || !this.workflowClient || !this.userDirectory) throw new Error("Notification identity unavailable");
+      const user = await this.workflowClient.resolveCurrentUser(token, signal);
+      const userId = await this.userDirectory.resolveUserId(user.name, signal);
+      notification = await this.notifier.notify({ title: analysis.title, reason, userId }, signal);
+    }
+    return { action: "notify_dingtalk", reason, ...(notification ? { notification } : {}) };
+  }
+
+  private async createOutcome(record: LogSubmissionRecord, analysis: LogAnalysisDraft, token: string,
+    signal: AbortSignal): Promise<LogSubmissionOutcome> {
+    if (!this.workflowClient) throw new Error("ZenTao submission workflow unavailable");
+    const analyzed: LogSubmissionRecord = { ...record, status: "analyzed", analysis, outcome: undefined, error: undefined };
+    const request = parseZentaoBugCreateInput(await submissionBugRequest(analyzed, token, this.workflowClient));
+    const created = await this.workflowClient.createBugWithFiles(request.bug, record.attachments, request.token, signal);
+    return { action: "create_bug", title: analysis.title, bugId: created.bugId,
+      bugUrl: this.workflowClient.bugViewUrl(created.bugId), attachments: created.attachments,
+      ...(created.richText ? { richText: created.richText } : {}) };
+  }
+
+  private async run(record: LogSubmissionRecord, token?: string): Promise<void> {
     const analyzing: LogSubmissionRecord = { ...record, status: "analyzing", startedAt: new Date().toISOString(),
-      completedAt: undefined, analysis: undefined, error: undefined };
+      completedAt: undefined, analysis: undefined, outcome: undefined, error: undefined };
     await this.repository.replace(analyzing);
+    let stage: "analysis" | "notification" | "creation" = "analysis";
     try {
       const analysisSource = analysisInput(analyzing);
       const analysis = await this.analyzer.analyze(analysisSource.content, analysisSource.fileName, analysisContext(analyzing),
         this.shutdown.signal);
-      await this.repository.replace({ ...analyzing, status: "analyzed", analysis,
+      if (analysis.routing.action === "notify_dingtalk") {
+        stage = "notification";
+        const outcome = await this.notificationOutcome(analysis, token, this.shutdown.signal);
+        await this.repository.replace({ ...analyzing, status: "analyzed", analysis,
+          outcome, completedAt: new Date().toISOString() });
+        return;
+      }
+      if (!this.workflowClient) {
+        await this.repository.replace({ ...analyzing, status: "analyzed", analysis,
+          completedAt: new Date().toISOString() });
+        return;
+      }
+      stage = "creation";
+      if (!token) throw new Error("ZenTao request token unavailable");
+      await this.repository.replace({ ...analyzing, status: "creating_bug", analysis });
+      const outcome = await this.createOutcome(analyzing, analysis, token, this.shutdown.signal);
+      await this.repository.replace({ ...analyzing, status: "analyzed", analysis, outcome,
         completedAt: new Date().toISOString() });
     } catch {
       if (this.shutdown.signal.aborted) {
-        await this.repository.replace({ ...analyzing, status: "queued", startedAt: undefined });
+        await this.repository.replace(stage === "analysis"
+          ? { ...analyzing, status: "queued", startedAt: undefined }
+          : { ...analyzing, status: "failed", error: stage === "notification"
+            ? "DingTalk notification outcome unknown" : "ZenTao BUG creation outcome unknown",
+            completedAt: new Date().toISOString() });
         return;
       }
-      await this.repository.replace({ ...analyzing, status: "failed", error: "AI log analysis unavailable",
+      await this.repository.replace({ ...analyzing, status: "failed",
+        error: stage === "analysis" ? "AI log analysis unavailable" : stage === "notification"
+          ? "DingTalk notification unavailable" : "ZenTao BUG creation unavailable",
         completedAt: new Date().toISOString() });
     }
   }

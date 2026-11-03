@@ -71,6 +71,7 @@ echo.
 echo [OK] RelayHub deployment completed.
 echo Health endpoint on server: http://127.0.0.1:8000/health
 echo Webhook endpoint on server: http://127.0.0.1:8000/webhook
+echo ZenTao BUG submission endpoint: http://127.0.0.1:8011/api/v1/zentao-bugs-events/submissions
 echo Deployment directory: %DEPLOY_DIR%
 exit /b 0
 
