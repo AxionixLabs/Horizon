@@ -287,12 +287,28 @@ function screenshotSteps(current: string | undefined, attachments: ZentaoBugAtta
   const screenshots = attachments.flatMap(attachment => {
     const fileId = uploadedByName.get(attachment.fileName);
     const extension = imageExtension(attachment);
-    return attachment.category === "screenshot" && fileId && extension ? [{ attachment, fileId, extension }] : [];
+    return attachment.category === "screenshot" && fileId && extension
+      && (attachment.role === "defect_screenshot" || attachment.role === "expected_screenshot")
+      ? [{ attachment, fileId, extension }] : [];
   });
   if (!screenshots.length) return undefined;
-  const block = `<p><strong>[相关截图]</strong></p>${screenshots.map(({ attachment, fileId, extension }) =>
-    `<p><img src="${legacyFileReadPath(source, fileId, extension)}" alt="${html(attachment.fileName)}" /></p>`).join("")}`;
-  return { steps: `${current?.trim() ?? ""}${current?.trim() ? "\n" : ""}${block}`,
+  const imageBlock = (role: "defect_screenshot" | "expected_screenshot") => screenshots
+    .filter(({ attachment }) => attachment.role === role)
+    .map(({ attachment, fileId, extension }) =>
+      `<p><img src="${legacyFileReadPath(source, fileId, extension)}" alt="${html(attachment.fileName)}" /></p>`)
+    .join("");
+  const defectImages = imageBlock("defect_screenshot");
+  const expectedImages = imageBlock("expected_screenshot");
+  const expectedBoundary = "<p><br /></p><p><strong>[期望结果]</strong></p>";
+  let steps = current?.trim() ?? "";
+  const expectedIndex = steps.indexOf(expectedBoundary);
+  if (defectImages) {
+    steps = expectedIndex >= 0
+      ? `${steps.slice(0, expectedIndex)}${defectImages}${steps.slice(expectedIndex)}`
+      : `${steps}${defectImages}`;
+  }
+  if (expectedImages) steps += expectedImages;
+  return { steps,
     screenshotFileIds: screenshots.map(image => image.fileId) };
 }
 

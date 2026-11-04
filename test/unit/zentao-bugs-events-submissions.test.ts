@@ -833,12 +833,10 @@ describe("ZenTao request credentials", () => {
         { attached: true, fileName: "phone.log", fileId: 8877 },
         { attached: true, fileName: "recording.mp4", fileId: 8878 },
         { attached: true, fileName: "screen.png", fileId: 8879 },
-      ], richText: { embedded: true, screenshotFileIds: [8879] } });
+      ] });
     assert.equal(client.bugViewUrl(4578), "http://192.168.2.246/zentao/bug-view-4578.html");
     assert.deepEqual(requests.map(item => item.url), [
       "http://192.168.2.246/zentao/bug-create-1--.json",
-      "http://192.168.2.246/zentao/api.php/v1/bugs/4578",
-      "http://192.168.2.246/zentao/bug-edit-4578.json",
       "http://192.168.2.246/zentao/api.php/v1/bugs/4578",
     ]);
     const create = requests[0]!;
@@ -855,14 +853,6 @@ describe("ZenTao request credentials", () => {
     assert.deepEqual(form.getAll("files[]").map(file => (file as File).type), ["text/plain", "video/mp4", "image/png"]);
     assert.deepEqual(form.getAll("openedBuild[]"), ["trunk"]);
     assert.equal(form.get("title"), "Request token test");
-    const update = requests[2]!.init?.body as FormData;
-    const updateSteps = String(update.get("steps"));
-    assert.match(updateSteps, /Original steps/);
-    assert.match(updateSteps, /<img src="\/zentao\/file-read-8879\.png" alt="screen\.png" \/>/);
-    assert.doesNotMatch(updateSteps, /8877|8878/);
-    assert.equal(update.get("title"), "Request token test");
-    assert.equal(new Headers(requests[2]!.init?.headers).get("referer"),
-      "http://192.168.2.246/zentao/bug-edit-4578.html");
   });
 
   it("keeps defect and expected screenshots in rich text without listing them as BUG attachments", async () => {
@@ -888,20 +878,25 @@ describe("ZenTao request credentials", () => {
       }
       return new Response(JSON.stringify({ status: "success",
         steps: '<p>Original steps</p><img src="/zentao/file-read-8901.png" />'
-          + '<img src="/zentao/file-read-8902.png" /><img src="/zentao/file-read-8903.png" />' }), { status: 200 });
+          + '<img src="/zentao/file-read-8902.png" />' }), { status: 200 });
     };
     const client = new HttpZentaoBugsClient({
       url: "http://192.168.2.246/zentao/api.php/v1/products/",
     }, request);
+    const sectionedBug = { ...bug, steps: [
+      "<p><strong>[操作步骤]</strong></p><ol><li>打开页面</li></ol>",
+      "<p><strong>[实际结果]</strong></p><p>页面显示异常</p>",
+      "<p><strong>[期望结果]</strong></p><p>页面正常显示</p>",
+    ].join("<p><br /></p>") };
 
-    assert.deepEqual(await client.createBugWithFiles(bug, attachments, "attachment-token"), {
+    assert.deepEqual(await client.createBugWithFiles(sectionedBug, attachments, "attachment-token"), {
       created: true,
       bugId: 4582,
       attachments: [
         { attached: true, fileName: "phone.log", fileId: 8900, role: "source_log" },
         { attached: true, fileName: "reference.png", fileId: 8903, role: "reference_image" },
       ],
-      richText: { embedded: true, screenshotFileIds: [8901, 8902, 8903] },
+      richText: { embedded: true, screenshotFileIds: [8901, 8902] },
     });
     const createForm = requests[0]!.init?.body as FormData;
     assert.deepEqual(createForm.getAll("files[]").map(file => (file as File).name), ["phone.log", "reference.png"]);
@@ -909,9 +904,14 @@ describe("ZenTao request credentials", () => {
     assert.ok(requests.filter(item => item.url.includes("file-ajaxUpload-")).every(item =>
       /-bug-4582-editor-imgFile-true\.json$/.test(item.url)));
     const updateSteps = String((requests[3]!.init?.body as FormData).get("steps"));
-    assert.match(updateSteps, /file-read-8901\.png/);
-    assert.match(updateSteps, /file-read-8902\.png/);
-    assert.match(updateSteps, /file-read-8903\.png/);
+    const actualResult = updateSteps.indexOf("页面显示异常");
+    const defectScreenshot = updateSteps.indexOf("file-read-8901.png");
+    const expectedResultHeading = updateSteps.indexOf("[期望结果]");
+    const expectedResult = updateSteps.indexOf("页面正常显示");
+    const expectedScreenshot = updateSteps.indexOf("file-read-8902.png");
+    assert.ok(actualResult < defectScreenshot && defectScreenshot < expectedResultHeading);
+    assert.ok(expectedResultHeading < expectedResult && expectedResult < expectedScreenshot);
+    assert.doesNotMatch(updateSteps, /\[相关截图\]|file-read-8903\.png/);
   });
 
   it("keeps the created BUG result when screenshot rich-text embedding fails", async () => {
@@ -919,8 +919,7 @@ describe("ZenTao request credentials", () => {
     const request: typeof fetch = async () => {
       call++;
       if (call === 1) return new Response(JSON.stringify({ result: "success", id: 4580 }), { status: 200 });
-      if (call === 2) return new Response(JSON.stringify({ id: 4580,
-        files: { 8890: { id: 8890, title: "screen.png" } } }), { status: 200 });
+      if (call === 2) return new Response(JSON.stringify({ status: "success", id: 8890 }), { status: 200 });
       return new Response(JSON.stringify({ status: "fail" }), { status: 500 });
     };
     const client = new HttpZentaoBugsClient({
@@ -928,10 +927,10 @@ describe("ZenTao request credentials", () => {
     }, request);
 
     assert.deepEqual(await client.createBugWithFiles(bug,
-      [attachment("screenshot", "screen.png", "image content", "image/png")], "attachment-token"), {
+      [attachment("screenshot", "screen.png", "image content", "image/png", "defect_screenshot")], "attachment-token"), {
       created: true,
       bugId: 4580,
-      attachments: [{ attached: true, fileName: "screen.png", fileId: 8890 }],
+      attachments: [],
       richText: { embedded: false, screenshotFileIds: [8890],
         warning: "BUG 已创建，截图已上传，但富文本正文回写失败，请在禅道中手动补充截图。" },
     });

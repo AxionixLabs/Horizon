@@ -319,7 +319,8 @@ multipart 附件继续使用顺序对应的 `files[]` 与 `categories[]`，并�
 `screen_recording/defect_recording`、`screenshot/defect_screenshot|expected_screenshot|reference_image` 和
 `other/other`；未传角色时兼容旧调用。角色随附件持久化、参与幂等指纹并在提交查询结果中返回，
 不会作为字段转发给禅道附件上传接口。`defect_screenshot` 与 `expected_screenshot` 使用禅道编辑器图片
-链路写入缺陷富文本，不出现在 BUG 附件列表；未标角色的截图与 `reference_image` 延续普通附件行为。
+链路分别写在实际结果和预期结果正文之后，不添加统一的“相关截图”标签，也不出现在 BUG 附件列表；
+未标角色的截图与 `reference_image` 延续普通附件行为。
 BUG 已创建后若截图上传或富文本回写失败，提交仍返回创建成功，并通过 `outcome.richText.warning`
 提示客户端手动补充截图，不把局部失败误报为整张 BUG 创建失败。
 
