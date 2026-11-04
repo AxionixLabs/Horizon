@@ -302,13 +302,32 @@ PostgreSQL 的 `zentao_statistics_runs` 保存统计和提交回执，按禅道�
 
 ### 禅道新增 BUG 回调
 
-`src/zentao-bugs-events` 的日志提交在指定应用归因未达到自动提单阈值时，可通过
-`ZENTAO_BUGS_NOTIFY_WEBHOOK_URL` 投递钉钉连接器。请求为 `POST application/json`，固定
-`eventId=relayhub`、`schemaVersion=1`、`level=warning`、`eventType=zentao_bug_not_created` 和
-`source=relayhub`，标题使用冻结的缺陷标题，正文为 `• ` 加不提单原因。`userId` 使用本次
+`src/zentao-bugs-events` 的 `submissions` 接口要求调用方显式传入 `submissionSource`。首次
+`ai_one_click` 提交接收提示词及分类附件，从提示词匹配禅道产品，AI 根据提示词和日志生成标题、
+优先级、操作步骤、预期结果和实际结果。指定应用归因达到 90% 时携带全部附件直接创建 BUG；低于
+90% 时不创建 BUG，并在查询结果的 `outcome` 中返回不提单原因和操作步骤。AI 结构化结果始终包含
+`assignedTo`；请求可提前提供指派账号并作为 AI 上下文，但日志接收和低归因通知不要求该字段。只有
+实际进入禅道 BUG 创建阶段时才验证最终指派人，输入与 AI 结果均为空时记录
+`Invalid log submission field: assignedTo`，且不调用禅道创建接口。禅道 BUG 正文只写操作步骤、实际结果
+和预期结果，三个区块之间各保留一个空白段落；AI 的 `summary` 与 `suspectedCause` 仅保存在内部分析
+记录中，不写入缺陷正文。
+
+低归因结果可通过 `ZENTAO_BUGS_NOTIFY_WEBHOOK_URL` 投递钉钉连接器。请求为 `POST application/json`，
+固定 `eventId=relayhub`、`schemaVersion=1`、`level=warning`、`eventType=zentao_bug_not_created` 和
+`source=relayhub`，标题使用冻结的缺陷标题，正文包含不提单原因及编号操作步骤。`userId` 使用本次
 `submissions` 请求的禅道 Token 调用 `/api.php/v1/user` 获取真实姓名，再通过独立的
 `DINGTALK_CONTACT_MCP_URL` 精确查询；无姓名、查询结果不唯一或查询失败时不发送连接器。
 连接器地址按凭据仅保存在环境中；提交查询中的 `accepted` 只表示连接器接收，不代表后续流程已完成。
+
+二次 `manual_review` 提交传入新的 `submissionId`、上一轮 `previousSubmissionId`、补充 `prompt`，并
+重新携带日志、录屏和截图三类附件。服务只接受已完成且未自动提单的 `ai_one_click` 记录，冻结继承上一轮产品和分析结果，再由 AI
+综合补充说明生成最终标题、优先级、操作步骤及预期/实际结果；人工确认流程不检查归因率并直接创建
+BUG。二次请求可重复携带 `productID`，但必须与上一轮产品一致，最终仍使用上一轮已匹配产品。为兼容
+已有调用，未传 `previousSubmissionId` 且未传 `prompt` 的旧式独立人工提单仍使用显式 `productID`。
+新的直接人工提单可不传 `previousSubmissionId`，通过 `prompt` 使用与 `ai_one_click` 相同的
+禅道产品匹配逻辑；可选的 `productID` 只做匹配结果一致性校验。该流程同样要求日志、录屏和截图，
+不检查归因率并直接创建 BUG。
+
 生产环境将该模块装配到 RelayHub 主 API，通过 8000 端口提供
 `POST /api/v1/zentao-bugs-events/submissions` 和提交结果查询接口。API 容器使用
 `zentao_bugs_data` 卷持久保存日志提交记录；`ZENTAO_BUGS_URL` 指向禅道 v1 产品入口。

@@ -38,8 +38,9 @@ async function multipartSubmission(raw: Buffer, header: string): Promise<Record<
     throw new InvalidLogSubmission("body");
   }
   const allowed = new Set(["file", "category", "files[]", "categories[]", "submissionId", "token", "productID",
-    "submissionSource", "prompt", "assignedTo", "type", "project", "execution", "severity", "pri", "story"]);
-  if ([...form.keys()].some(key => !allowed.has(key))) throw new InvalidLogSubmission("body");
+    "previousSubmissionId", "submissionSource", "prompt", "assignedTo", "type", "project", "execution", "severity", "pri", "story"]);
+  const unknownField = [...form.keys()].find(key => !allowed.has(key));
+  if (unknownField) throw new InvalidLogSubmission(`body.${unknownField}`);
   const legacyFiles = form.getAll("file");
   const files = form.getAll("files[]");
   if (legacyFiles.length && files.length) throw new InvalidLogSubmission("files[]");
@@ -71,7 +72,7 @@ async function multipartSubmission(raw: Buffer, header: string): Promise<Record<
       contentBase64: bytes.toString("base64") });
   }
   const result: Record<string, unknown> = { attachments };
-  for (const field of ["submissionId", "submissionSource", "prompt", "token", "assignedTo", "type"] as const) {
+  for (const field of ["submissionId", "previousSubmissionId", "submissionSource", "prompt", "token", "assignedTo", "type"] as const) {
     const value = formString(form, field);
     if (value !== undefined) result[field] = value;
   }

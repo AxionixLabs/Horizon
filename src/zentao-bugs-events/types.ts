@@ -55,6 +55,7 @@ export interface ZentaoBugCreateWithAttachmentResult extends ZentaoBugCreateResu
 export interface LogSubmissionNotificationInput {
   title: string;
   reason: string;
+  steps: string[];
   userId: string;
 }
 
@@ -82,6 +83,7 @@ export type LogSubmissionOutcome = {
 } | {
   action: "notify_dingtalk";
   reason: string;
+  steps: string[];
   notification?: LogSubmissionNotificationReceipt;
 };
 
@@ -139,6 +141,7 @@ export interface AnalysisRoutingDecision {
 export interface LogAnalysisDraft {
   analysisType: "deterministic" | "ai";
   title: string;
+  pri: number;
   summary: string;
   steps: string[];
   actualResult: string;
@@ -158,6 +161,7 @@ export interface LogAnalysisDraft {
 
 export interface LogSubmissionInput extends ZentaoBugSourceContext {
   submissionId?: string;
+  previousSubmissionId?: string;
   submissionSource: ZentaoSubmissionSource;
   prompt?: AiOneClickPromptInput;
   token: string;
@@ -168,12 +172,14 @@ export type LogSubmissionStatus = "queued" | "analyzing" | "creating_bug" | "ana
 
 export interface LogSubmissionRecord {
   submissionId: string;
+  previousSubmissionId?: string;
   receivedAt: string;
   startedAt?: string;
   completedAt?: string;
   sha256: string;
   source: ZentaoBugSourceContext;
   prompt?: AiOneClickPrompt;
+  previousAnalysis?: LogAnalysisSnapshot;
   attachments: Array<ZentaoBugAttachment & { size: number; sha256: string }>;
   status: LogSubmissionStatus;
   analysis?: LogAnalysisDraft;
@@ -183,6 +189,7 @@ export interface LogSubmissionRecord {
 
 export interface LogSubmissionResult {
   submissionId: string;
+  previousSubmissionId?: string;
   submissionSource?: ZentaoSubmissionSource;
   status: LogSubmissionStatus;
   duplicate: boolean;
@@ -202,6 +209,21 @@ export interface LogSubmissionResult {
   analysis?: LogAnalysisDraft;
   outcome?: LogSubmissionOutcome;
   error?: string;
+}
+
+export interface LogAnalysisSnapshot {
+  title: string;
+  pri: number;
+  summary: string;
+  steps: string[];
+  actualResult: string;
+  expectedResult: string;
+  suspectedCause: string;
+  assignedTo?: string;
+  applicationProbability: number;
+  applicationAttributionReason: string;
+  competingCauses: string[];
+  warnings: string[];
 }
 
 export interface ZentaoBugsEventsConfig {

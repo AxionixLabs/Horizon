@@ -11,7 +11,8 @@ import { InvalidLogSubmission } from "./submission-payload.js";
 import { MAX_SUBMISSION_BODY_BYTES, parseLogSubmissionHttpBody,
   UnsupportedLogSubmissionMediaType } from "./http-payload.js";
 import { InMemoryLogSubmissionRepository, type LogSubmissionRepository } from "./submission-repository.js";
-import { LogSubmissionConflict, ZentaoBugSubmissionService } from "./submission-service.js";
+import { LogSubmissionConflict, LogSubmissionPrerequisiteError,
+  ZentaoBugSubmissionService } from "./submission-service.js";
 import { ZENTAO_ATTACHMENT_CATEGORIES, type ZentaoBugsClient, type ZentaoBugsEventsConfig } from "./types.js";
 
 function submissionPath(pathname: string): Record<string, string> | undefined {
@@ -76,7 +77,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
                 "automation", "designdefect", "others"] },
               steps: { type: "string" },
               story: { type: "integer", minimum: 0 },
-              assignedTo: { type: "string", maxLength: 100 },
+              assignedTo: { type: "string", minLength: 1, maxLength: 100 },
             },
             required: ["token", "productID", "title", "openedBuild"],
             additionalProperties: false,
@@ -91,10 +92,11 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
             type: "object",
             properties: {
               submissionId: { type: "string", pattern: "^[A-Za-z0-9._:-]+$", maxLength: 128 },
+              previousSubmissionId: { type: "string", pattern: "^[A-Za-z0-9._:-]+$", maxLength: 128 },
               submissionSource: { type: "string", enum: ["manual_review", "ai_one_click"] },
               prompt: { type: "string", minLength: 1, maxLength: 16000 },
               productID: { type: "integer", minimum: 1 },
-              assignedTo: { type: "string", maxLength: 100 },
+              assignedTo: { type: "string", minLength: 1, maxLength: 100 },
               type: { type: "string", enum: ["codeerror", "config", "install", "security", "performance", "standard",
                 "automation", "designdefect", "others"] },
               project: { type: "integer", minimum: 0 },
@@ -174,6 +176,12 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
               }
               if (error instanceof LogSubmissionConflict) {
                 return { status: 409, body: { error: "submissionId already exists with different input" } };
+              }
+              if (error instanceof LogSubmissionPrerequisiteError) {
+                return { status: error.code === "not_found" ? 404 : 409,
+                  body: { error: error.code === "not_found" ? "previous AI submission not found"
+                    : error.code === "not_ready" ? "previous AI submission is not ready"
+                      : "previous submission is not available for manual review" } };
               }
               if (error instanceof ZentaoProductResolutionError) {
                 return { status: error.code === "unmatched" ? 422 : error.code === "unauthorized" ? 401 : 502,

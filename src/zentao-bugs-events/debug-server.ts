@@ -16,7 +16,8 @@ import { InvalidLogSubmission } from "./submission-payload.js";
 import { MAX_SUBMISSION_BODY_BYTES, parseLogSubmissionHttpBody,
   UnsupportedLogSubmissionMediaType } from "./http-payload.js";
 import { FileLogSubmissionRepository } from "./submission-repository.js";
-import { LogSubmissionConflict, ZentaoBugSubmissionService } from "./submission-service.js";
+import { LogSubmissionConflict, LogSubmissionPrerequisiteError,
+  ZentaoBugSubmissionService } from "./submission-service.js";
 import { submissionBugRequest } from "./submission-bug.js";
 import type { ZentaoBugAttachment, ZentaoBugAttachmentResult, ZentaoBugCreateInput,
   ZentaoBugCreateResult, ZentaoBugsClient, ZentaoBugCreateWithAttachmentResult,
@@ -158,6 +159,11 @@ if (!host || /[\r\n\u0000]/.test(host)) throw new Error("ZENTAO_BUGS_DEBUG_HOST 
 
 const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", "http://localhost");
+  const startedAt = Date.now();
+  response.once("finish", () => {
+    console.log(JSON.stringify({ event: "zentao-bugs-events.debug-request", method: request.method ?? "UNKNOWN",
+      path: url.pathname, status: response.statusCode, durationMs: Date.now() - startedAt }));
+  });
   if (request.method === "GET" && url.pathname === "/health") {
     json(response, 200, { status: "ok", mode: mock ? "mock" : "zentao", submissions: await submissionService.count(),
       pendingSubmissions: submissionService.pendingCount(), debugTokenRetained: submissionTokens.size === 1,
@@ -215,7 +221,9 @@ const server = createServer(async (request, response) => {
         bugUrl: created.bugUrl, title: created.title, attachments: created.attachments,
         ...(created.richText ? { richText: created.richText } : {}), mock });
     } catch (error) {
-      if (error instanceof InvalidZentaoBugInput) {
+      if (error instanceof InvalidLogSubmission) {
+        json(response, 400, { error: error.message });
+      } else if (error instanceof InvalidZentaoBugInput) {
         json(response, 400, { error: `Invalid ZenTao BUG request field: ${error.field}` });
       } else if (error instanceof Error && error.message === "analysis unavailable") {
         json(response, 409, { error: "submission analysis unavailable" });
@@ -265,9 +273,16 @@ const server = createServer(async (request, response) => {
         json(response, 415, { error: "use application/json or multipart/form-data" });
       }
       else if (error instanceof InvalidLogSubmission) {
+        console.warn(JSON.stringify({ event: "zentao-bugs-events.submission-rejected", field: error.field,
+          contentType: request.headers["content-type"]?.split(";", 1)[0] ?? "missing" }));
         json(response, 400, { error: `Invalid log submission field: ${error.field}` });
       } else if (error instanceof LogSubmissionConflict) {
         json(response, 409, { error: "submissionId already exists with different input" });
+      } else if (error instanceof LogSubmissionPrerequisiteError) {
+        json(response, error.code === "not_found" ? 404 : 409,
+          { error: error.code === "not_found" ? "previous AI submission not found"
+            : error.code === "not_ready" ? "previous AI submission is not ready"
+              : "previous submission is not available for manual review" });
       } else if (error instanceof ZentaoProductResolutionError) {
         json(response, error.code === "unmatched" ? 422 : error.code === "unauthorized" ? 401 : 502,
           { error: error.code === "unmatched" ? "prompt does not uniquely match a ZenTao product"

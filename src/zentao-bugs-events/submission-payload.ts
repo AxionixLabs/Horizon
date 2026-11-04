@@ -159,27 +159,49 @@ function attachments(value: Record<string, unknown>): ZentaoBugAttachment[] {
   return parsed.map(item => item.attachment);
 }
 
+function requireCompleteEvidence(attachments: readonly ZentaoBugAttachment[]): void {
+  for (const category of ["log", "screen_recording", "screenshot"] as const) {
+    if (!attachments.some(attachment => attachment.category === category)) {
+      throw new InvalidLogSubmission(`attachments.${category}`);
+    }
+  }
+}
+
 export function parseLogSubmission(input: unknown): LogSubmissionInput {
   const value = object(input);
-  const allowed = new Set(["submissionId", "submissionSource", "productID", "assignedTo", "type", "project", "execution",
+  const allowed = new Set(["submissionId", "previousSubmissionId", "submissionSource", "productID", "assignedTo", "type", "project", "execution",
     "severity", "pri", "story", "token", "prompt", "attachments", "fileName", "content", "log"]);
-  if (Object.keys(value).some(key => !allowed.has(key))) throw new InvalidLogSubmission("body");
+  const unknownField = Object.keys(value).find(key => !allowed.has(key));
+  if (unknownField) throw new InvalidLogSubmission(`body.${unknownField}`);
   const submissionId = singleLineText(value.submissionId, "submissionId", 128);
   if (submissionId && !/^[A-Za-z0-9._:-]+$/.test(submissionId)) throw new InvalidLogSubmission("submissionId");
+  const previousSubmissionId = singleLineText(value.previousSubmissionId, "previousSubmissionId", 128);
+  if (previousSubmissionId && !/^[A-Za-z0-9._:-]+$/.test(previousSubmissionId)) {
+    throw new InvalidLogSubmission("previousSubmissionId");
+  }
+  if (submissionId && previousSubmissionId === submissionId) throw new InvalidLogSubmission("previousSubmissionId");
   const token = singleLineText(value.token, "token", 8_192, true)!;
   const sourceContext = source(value);
   const parsedAttachments = attachments(value);
   if (sourceContext.submissionSource === "manual_review") {
+    if (previousSubmissionId) {
+      const prompt = aiOneClickPrompt(value.prompt);
+      requireCompleteEvidence(parsedAttachments);
+      return { ...sourceContext, previousSubmissionId, prompt, token, attachments: parsedAttachments,
+        ...(submissionId ? { submissionId } : {}) };
+    }
+    if (value.prompt !== undefined) {
+      const prompt = aiOneClickPrompt(value.prompt);
+      requireCompleteEvidence(parsedAttachments);
+      return { ...sourceContext, prompt, token, attachments: parsedAttachments,
+        ...(submissionId ? { submissionId } : {}) };
+    }
     if (sourceContext.productID === undefined) throw new InvalidLogSubmission("productID");
-    if (value.prompt !== undefined) throw new InvalidLogSubmission("prompt");
     return { ...sourceContext, token, attachments: parsedAttachments, ...(submissionId ? { submissionId } : {}) };
   }
+  if (previousSubmissionId) throw new InvalidLogSubmission("previousSubmissionId");
   if (sourceContext.productID !== undefined) throw new InvalidLogSubmission("productID");
   const prompt = aiOneClickPrompt(value.prompt);
-  for (const category of ["log", "screen_recording", "screenshot"] as const) {
-    if (!parsedAttachments.some(attachment => attachment.category === category)) {
-      throw new InvalidLogSubmission(`attachments.${category}`);
-    }
-  }
+  requireCompleteEvidence(parsedAttachments);
   return { ...sourceContext, prompt, token, attachments: parsedAttachments, ...(submissionId ? { submissionId } : {}) };
 }

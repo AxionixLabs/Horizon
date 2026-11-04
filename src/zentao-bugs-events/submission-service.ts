@@ -2,14 +2,20 @@ import { createHash, randomUUID } from "node:crypto";
 import { DeterministicLogAnalyzer, sanitizeLogContent, type LogAnalyzer } from "./log-analysis.js";
 import { parseZentaoBugCreateInput } from "./payload.js";
 import { submissionBugRequest } from "./submission-bug.js";
-import { parseLogSubmission } from "./submission-payload.js";
-import type { LogAnalysisDraft, LogSubmissionNotifier, LogSubmissionOutcome, LogSubmissionRecord, LogSubmissionResult,
+import { InvalidLogSubmission, parseLogSubmission } from "./submission-payload.js";
+import type { LogAnalysisDraft, LogAnalysisSnapshot, LogSubmissionNotifier, LogSubmissionOutcome, LogSubmissionRecord, LogSubmissionResult,
   LogSubmissionUserDirectory, ZentaoBugAttachment, ZentaoBugsClient, ZentaoBugSourceContext } from "./types.js";
 import { InMemoryLogSubmissionRepository, type LogSubmissionRepository } from "./submission-repository.js";
 
 export class LogSubmissionConflict extends Error {
   constructor(readonly submissionId: string) {
     super(`Log submission '${submissionId}' already exists with different input`);
+  }
+}
+
+export class LogSubmissionPrerequisiteError extends Error {
+  constructor(readonly code: "not_found" | "not_ready" | "not_reviewable") {
+    super(`Previous AI submission is ${code.replace("_", " ")}`);
   }
 }
 
@@ -30,14 +36,24 @@ function sourceFrom(parsed: ReturnType<typeof parseLogSubmission>, product?: { i
 
 function normalize(record: LogSubmissionRecord): LogSubmissionRecord {
   // Records written before async analysis did not have an explicit status.
-  if (!record.status) return { ...record, status: record.analysis ? "analyzed" : "queued" };
-  return record;
+  let normalized = !record.status ? { ...record, status: record.analysis ? "analyzed" as const : "queued" as const } : record;
+  if (normalized.analysis && (!Number.isSafeInteger(normalized.analysis.pri)
+    || normalized.analysis.pri < 1 || normalized.analysis.pri > 4)) {
+    normalized = { ...normalized, analysis: { ...normalized.analysis,
+      pri: Number.isSafeInteger(normalized.source.pri) && normalized.source.pri >= 1 && normalized.source.pri <= 4
+        ? normalized.source.pri : 3 } };
+  }
+  if (normalized.outcome?.action === "notify_dingtalk" && !Array.isArray(normalized.outcome.steps)) {
+    normalized = { ...normalized, outcome: { ...normalized.outcome, steps: normalized.analysis?.steps ?? [] } };
+  }
+  return normalized;
 }
 
 function result(value: LogSubmissionRecord, duplicate: boolean): LogSubmissionResult {
   const record = normalize(value);
   return {
     submissionId: record.submissionId,
+    ...(record.previousSubmissionId ? { previousSubmissionId: record.previousSubmissionId } : {}),
     ...(record.source.submissionSource ? { submissionSource: record.source.submissionSource } : {}),
     status: record.status,
     duplicate,
@@ -66,8 +82,10 @@ function storedAttachments(attachments: ZentaoBugAttachment[]): LogSubmissionRec
   });
 }
 
-function submissionHash(attachments: LogSubmissionRecord["attachments"], prompt?: { content: string }): string {
+function submissionHash(attachments: LogSubmissionRecord["attachments"], prompt?: { content: string },
+  previousSubmissionId?: string): string {
   const hash = createHash("sha256");
+  if (previousSubmissionId) hash.update("previous\0", "utf8").update(previousSubmissionId, "utf8").update("\0", "utf8");
   if (prompt) hash.update("prompt\0", "utf8").update(prompt.content, "utf8").update("\0", "utf8");
   for (const attachment of attachments) {
     hash.update(attachment.category, "utf8").update("\0").update(attachment.fileName, "utf8").update("\0")
@@ -85,12 +103,26 @@ function analysisInput(record: LogSubmissionRecord): { content: string; fileName
 }
 
 function analysisContext(record: LogSubmissionRecord) {
-  return { submissionSource: record.source.submissionSource ?? "manual_review", ...(record.prompt ? { prompt: record.prompt } : {}) };
+  return { submissionSource: record.source.submissionSource ?? "manual_review",
+    ...(record.source.assignedTo ? { assignedTo: record.source.assignedTo } : {}),
+    ...(record.prompt ? { prompt: record.prompt } : {}),
+    ...(record.previousAnalysis ? { previousAnalysis: record.previousAnalysis } : {}) };
+}
+
+function analysisSnapshot(analysis: LogAnalysisDraft): LogAnalysisSnapshot {
+  return { title: analysis.title, pri: analysis.pri, summary: analysis.summary, steps: analysis.steps,
+    actualResult: analysis.actualResult, expectedResult: analysis.expectedResult,
+    suspectedCause: analysis.suspectedCause, ...(analysis.assignedTo ? { assignedTo: analysis.assignedTo } : {}),
+    applicationProbability: analysis.applicationAttribution.probability,
+    applicationAttributionReason: analysis.applicationAttribution.reason,
+    competingCauses: analysis.applicationAttribution.competingCauses, warnings: analysis.warnings };
 }
 
 function sameInput(record: LogSubmissionRecord, sha256: string, source: ZentaoBugSourceContext): boolean {
+  const productIsDerived = record.source.submissionSource === "ai_one_click" || Boolean(record.previousSubmissionId)
+    || Boolean(record.prompt);
   const submittedSource = (value: ZentaoBugSourceContext) => {
-    if (value.submissionSource !== "ai_one_click") return value;
+    if (!productIsDerived) return value;
     const { productID: _productID, productName: _productName, ...inputSource } = value;
     return inputSource;
   };
@@ -114,9 +146,10 @@ export class ZentaoBugSubmissionService {
     const parsed = parseLogSubmission(input);
     const submissionId = parsed.submissionId ?? randomUUID();
     const attachments = storedAttachments(parsed.attachments);
-    const sha256 = submissionHash(attachments, parsed.prompt);
+    const sha256 = submissionHash(attachments, parsed.prompt, parsed.previousSubmissionId);
     let source = sourceFrom(parsed);
     let resolvedPrompt: LogSubmissionRecord["prompt"];
+    let previousAnalysis: LogAnalysisSnapshot | undefined;
     const existing = await this.repository.read(submissionId);
     if (existing) {
       const normalized = normalize(existing);
@@ -124,19 +157,37 @@ export class ZentaoBugSubmissionService {
       this.resumeIfPending(normalized, parsed.token);
       return result(normalized, true);
     }
-    if (parsed.submissionSource === "ai_one_click") {
-      if (!this.workflowClient || !parsed.prompt) throw new Error("ZenTao product resolver unavailable");
+    if (parsed.previousSubmissionId) {
+      const storedPrevious = await this.repository.read(parsed.previousSubmissionId!);
+      if (!storedPrevious) throw new LogSubmissionPrerequisiteError("not_found");
+      const previous = normalize(storedPrevious);
+      if (previous.status !== "analyzed" || !previous.analysis) throw new LogSubmissionPrerequisiteError("not_ready");
+      if (previous.source.submissionSource !== "ai_one_click" || previous.outcome?.action !== "notify_dingtalk"
+        || !previous.source.productID || !previous.source.productName || !parsed.prompt) {
+        throw new LogSubmissionPrerequisiteError("not_reviewable");
+      }
+      if (parsed.productID !== undefined && parsed.productID !== previous.source.productID) {
+        throw new InvalidLogSubmission("productID");
+      }
+      source = sourceFrom(parsed, { id: previous.source.productID, name: previous.source.productName });
+      resolvedPrompt = { ...parsed.prompt, targetApplication: previous.source.productName };
+      previousAnalysis = analysisSnapshot(previous.analysis);
+    } else if (parsed.prompt) {
+      if (!this.workflowClient) throw new Error("ZenTao product resolver unavailable");
       const product = await this.workflowClient.resolveProduct(parsed.prompt.content, parsed.token,
         signal ? AbortSignal.any([signal, this.shutdown.signal]) : this.shutdown.signal);
+      if (parsed.productID !== undefined && parsed.productID !== product.id) throw new InvalidLogSubmission("productID");
       source = sourceFrom(parsed, product);
       resolvedPrompt = { ...parsed.prompt, targetApplication: product.name };
     }
     const record: LogSubmissionRecord = {
       submissionId,
+      ...(parsed.previousSubmissionId ? { previousSubmissionId: parsed.previousSubmissionId } : {}),
       receivedAt: new Date().toISOString(),
       sha256,
       source,
       ...(resolvedPrompt ? { prompt: resolvedPrompt } : {}),
+      ...(previousAnalysis ? { previousAnalysis } : {}),
       attachments,
       status: "queued",
     };
@@ -167,7 +218,7 @@ export class ZentaoBugSubmissionService {
     const analysis = await this.analyzer.analyze(analysisSource.content, analysisSource.fileName, analysisContext(record),
       signal ? AbortSignal.any([signal, this.shutdown.signal]) : this.shutdown.signal);
     const outcome = analysis.routing.action === "notify_dingtalk"
-      ? { action: "notify_dingtalk" as const, reason: this.notificationReason(analysis) } : undefined;
+      ? { action: "notify_dingtalk" as const, reason: this.notificationReason(analysis), steps: analysis.steps } : undefined;
     const updated: LogSubmissionRecord = { ...record, status: "analyzed", analysis, outcome,
       completedAt: new Date().toISOString(), error: undefined };
     await this.repository.replace(updated);
@@ -207,9 +258,9 @@ export class ZentaoBugSubmissionService {
       if (!token || !this.workflowClient || !this.userDirectory) throw new Error("Notification identity unavailable");
       const user = await this.workflowClient.resolveCurrentUser(token, signal);
       const userId = await this.userDirectory.resolveUserId(user.name, signal);
-      notification = await this.notifier.notify({ title: analysis.title, reason, userId }, signal);
+      notification = await this.notifier.notify({ title: analysis.title, reason, steps: analysis.steps, userId }, signal);
     }
-    return { action: "notify_dingtalk", reason, ...(notification ? { notification } : {}) };
+    return { action: "notify_dingtalk", reason, steps: analysis.steps, ...(notification ? { notification } : {}) };
   }
 
   private async createOutcome(record: LogSubmissionRecord, analysis: LogAnalysisDraft, token: string,
@@ -250,7 +301,7 @@ export class ZentaoBugSubmissionService {
       const outcome = await this.createOutcome(analyzing, analysis, token, this.shutdown.signal);
       await this.repository.replace({ ...analyzing, status: "analyzed", analysis, outcome,
         completedAt: new Date().toISOString() });
-    } catch {
+    } catch (error) {
       if (this.shutdown.signal.aborted) {
         await this.repository.replace(stage === "analysis"
           ? { ...analyzing, status: "queued", startedAt: undefined }
@@ -261,7 +312,8 @@ export class ZentaoBugSubmissionService {
       }
       await this.repository.replace({ ...analyzing, status: "failed",
         error: stage === "analysis" ? "AI log analysis unavailable" : stage === "notification"
-          ? "DingTalk notification unavailable" : "ZenTao BUG creation unavailable",
+          ? "DingTalk notification unavailable" : error instanceof InvalidLogSubmission
+            ? error.message : "ZenTao BUG creation unavailable",
         completedAt: new Date().toISOString() });
     }
   }

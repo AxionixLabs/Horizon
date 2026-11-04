@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import type { AiOneClickPrompt, LogAnalysisDraft, LogAnalysisEvidence, ZentaoSubmissionSource } from "./types.js";
+import type { AiOneClickPrompt, LogAnalysisDraft, LogAnalysisEvidence, LogAnalysisSnapshot,
+  ZentaoSubmissionSource } from "./types.js";
 
 const MAX_LINES = 20_000;
 const MAX_EVIDENCE = 8;
@@ -65,7 +66,9 @@ export interface LogAnalyzer {
 
 export interface LogAnalysisContext {
   submissionSource: ZentaoSubmissionSource;
+  assignedTo?: string;
   prompt?: AiOneClickPrompt;
+  previousAnalysis?: LogAnalysisSnapshot;
 }
 
 export class DeterministicLogAnalyzer implements LogAnalyzer {
@@ -104,6 +107,7 @@ export class DeterministicLogAnalyzer implements LogAnalyzer {
     return {
       analysisType: "deterministic",
       title: title || `${fileName} 日志异常`,
+      pri: 3,
       summary: firstError ? `日志识别到异常：${message(firstError.text)}` : "日志中未识别到明确异常。",
       steps: steps.length ? steps : ["日志未记录可复现操作步骤"],
       actualResult: firstError ? message(firstError.text) : "日志中未识别到明确的实际异常结果",

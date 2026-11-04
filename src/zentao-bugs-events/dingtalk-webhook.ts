@@ -93,7 +93,8 @@ export class DingTalkLogSubmissionNotifier implements LogSubmissionNotifier {
       source: "relayhub",
       title: input.title,
       userId: input.userId,
-      content: `• ${input.reason}`,
+      content: [`• 不提单原因：${input.reason}`, "• 操作步骤：",
+        ...input.steps.map((step, index) => `  ${index + 1}. ${step}`)].join("\n"),
     };
     try {
       const requestSignal = signal
