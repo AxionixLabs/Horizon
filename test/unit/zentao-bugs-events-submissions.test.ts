@@ -7,6 +7,7 @@ import { DingTalkLogSubmissionNotifier, DingTalkLogSubmissionUserDirectory }
   from "../../src/zentao-bugs-events/dingtalk-webhook.js";
 import type { LogAnalyzer } from "../../src/zentao-bugs-events/log-analysis.js";
 import { ZentaoBugsEventsService } from "../../src/zentao-bugs-events/service.js";
+import { MAX_LOG_BYTES, parseLogSubmission } from "../../src/zentao-bugs-events/submission-payload.js";
 import { InMemoryLogSubmissionRepository } from "../../src/zentao-bugs-events/submission-repository.js";
 import { submissionBugRequest } from "../../src/zentao-bugs-events/submission-bug.js";
 import { LogSubmissionConflict, ZentaoBugSubmissionService } from "../../src/zentao-bugs-events/submission-service.js";
@@ -62,6 +63,17 @@ async function until(service: ZentaoBugSubmissionService, status: string, submis
 }
 
 describe("ZenTao log submissions", () => {
+  it("validates a maximum-size Base64 log without overflowing the regular expression stack", () => {
+    const contentBase64 = Buffer.alloc(MAX_LOG_BYTES, 0x61).toString("base64");
+
+    const parsed = parseLogSubmission({
+      submissionSource: "manual_review", token: "token", productID: 1,
+      attachments: [{ category: "log", fileName: "maximum.log", contentBase64 }],
+    });
+
+    assert.equal(parsed.attachments[0]?.contentBase64.length, contentBase64.length);
+  });
+
   it("acknowledges before analysis and exposes the result through polling without persisting the token", async () => {
     let complete!: (value: LogAnalysisDraft) => void;
     const analyzer: LogAnalyzer = { analyze: () => new Promise(resolve => { complete = resolve; }) };

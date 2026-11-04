@@ -100,7 +100,7 @@ function attachmentRole(value: unknown, category: ZentaoAttachmentCategory): Zen
 }
 
 function decodedBase64(value: unknown): Buffer {
-  if (typeof value !== "string" || !value || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+  if (typeof value !== "string" || !value || value.length % 4 !== 0) {
     throw new InvalidLogSubmission("attachments.contentBase64");
   }
   const decoded = Buffer.from(value, "base64");
