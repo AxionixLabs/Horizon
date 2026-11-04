@@ -932,9 +932,41 @@ describe("ZenTao request credentials", () => {
       created: true,
       bugId: 4580,
       attachments: [{ attached: true, fileName: "screen.png", fileId: 8890 }],
-      richText: { embedded: false, screenshotFileIds: [8890] },
+      richText: { embedded: false, screenshotFileIds: [8890],
+        warning: "BUG 已创建，截图已上传，但富文本正文回写失败，请在禅道中手动补充截图。" },
     });
     assert.equal(call, 3);
+  });
+
+  it("returns the created BUG and a warning when editor screenshot upload fails", async () => {
+    const requests: Array<{ url: string; headers: Headers }> = [];
+    const request: typeof fetch = async (url, init) => {
+      const requestUrl = String(url);
+      requests.push({ url: requestUrl, headers: new Headers(init?.headers) });
+      if (requestUrl.endsWith("bug-create-1--.json")) {
+        return new Response(JSON.stringify({ result: "success", id: 4638,
+          files: { 8993: { id: 8993, title: "phone.log" } } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ status: "fail" }), { status: 500 });
+    };
+    const client = new HttpZentaoBugsClient({
+      url: "http://192.168.2.246/zentao/api.php/v1/products/",
+    }, request);
+
+    assert.deepEqual(await client.createBugWithFiles(bug, [
+      attachment("log", "phone.log", "log content", "text/plain", "source_log"),
+      attachment("screenshot", "defect.png", "image content", "image/png", "defect_screenshot"),
+    ], "attachment-token"), {
+      created: true,
+      bugId: 4638,
+      attachments: [{ attached: true, fileName: "phone.log", fileId: 8993, role: "source_log" }],
+      richText: { embedded: false, screenshotFileIds: [],
+        warning: "BUG 已创建，但截图上传失败，请在禅道中手动补充截图。" },
+    });
+    assert.equal(requests.length, 2);
+    assert.match(requests[1]!.url, /file-ajaxUpload-.*-bug-4638-editor-imgFile-true\.json$/);
+    assert.equal(requests[1]!.headers.get("referer"), "http://192.168.2.246/zentao/bug-edit-4638.html");
+    assert.equal(requests[1]!.headers.get("x-requested-with"), "XMLHttpRequest");
   });
 
   it("associates a temporary v21 upload with an existing BUG through one token session", async () => {

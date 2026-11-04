@@ -4,6 +4,9 @@ import type { ZentaoBugAttachment, ZentaoBugAttachmentResult, ZentaoBugCreateInp
 
 type JsonObject = Record<string, unknown>;
 
+const SCREENSHOT_UPLOAD_WARNING = "BUG 已创建，但截图上传失败，请在禅道中手动补充截图。";
+const SCREENSHOT_EMBED_WARNING = "BUG 已创建，截图已上传，但富文本正文回写失败，请在禅道中手动补充截图。";
+
 function object(value: unknown): JsonObject {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid ZenTao BUG creation response");
   return value as JsonObject;
@@ -499,7 +502,9 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
       let result: JsonObject;
       try {
         const response = await this.request(editorImageUploadUrl(this.url, id, uid), {
-          method: "POST", headers: { token, Accept: "application/json" }, body: form, signal, redirect: "error",
+          method: "POST", headers: { token, Accept: "application/json",
+            Referer: legacyBugEditUrl(this.url, id, "html").toString(), "X-Requested-With": "XMLHttpRequest" },
+          body: form, signal, redirect: "error",
         });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         result = object(await response.json());
@@ -517,6 +522,20 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
         ...(attachment.role ? { role: attachment.role } : {}) });
     }
     return uploaded;
+  }
+
+  private async embedEditorScreenshots(id: number, input: ZentaoBugCreateInput,
+    attachments: ZentaoBugAttachment[], uploaded: ZentaoBugAttachmentResult[],
+    editorScreenshots: ZentaoBugAttachment[], token: string, signal: AbortSignal) {
+    let editorUploaded: ZentaoBugAttachmentResult[];
+    try {
+      editorUploaded = await this.uploadEditorScreenshots(id, editorScreenshots, token, signal);
+    } catch {
+      return { embedded: false, screenshotFileIds: [], warning: SCREENSHOT_UPLOAD_WARNING };
+    }
+    const richText = await this.embedScreenshots(id, input, attachments,
+      [...uploaded, ...editorUploaded], token, signal);
+    return richText && !richText.embedded ? { ...richText, warning: SCREENSHOT_EMBED_WARNING } : richText;
   }
 
   async createBug(input: ZentaoBugCreateInput, token: string, signal?: AbortSignal): Promise<ZentaoBugCreateResult> {
@@ -550,9 +569,6 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
     signal?: AbortSignal): Promise<ZentaoBugCreateWithAttachmentResult> {
     const attachments = checkedAttachments(attachmentsValue);
     const editorScreenshots = attachments.filter(richTextOnlyScreenshot);
-    for (const attachment of editorScreenshots) {
-      if (!imageExtension(attachment)) throw new Error("ZenTao BUG rich-text screenshot is invalid");
-    }
     const fileAttachments = attachments.filter(attachment => !richTextOnlyScreenshot(attachment));
     const requestToken = credential(token);
     const requestSignal = signal
@@ -562,9 +578,8 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
       if (!created.bugId) throw new Error("ZenTao BUG identity unavailable");
       const uploaded = fileAttachments.length
         ? await this.attachFiles(created.bugId, fileAttachments, requestToken, requestSignal) : [];
-      const editorUploaded = await this.uploadEditorScreenshots(created.bugId, editorScreenshots, requestToken, requestSignal);
-      const richText = await this.embedScreenshots(created.bugId, input, attachments,
-        [...uploaded, ...editorUploaded], requestToken, requestSignal);
+      const richText = await this.embedEditorScreenshots(created.bugId, input, attachments,
+        uploaded, editorScreenshots, requestToken, requestSignal);
       return { ...created, bugId: created.bugId, attachments: uploaded, ...(richText ? { richText } : {}) };
     }
     const url = legacyBugCreateUrl(this.url, input.productID, "json");
@@ -600,9 +615,8 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
       } catch { throw new Error("ZenTao BUG creation attachment could not be verified"); }
     }
     if (!uploaded) throw new Error("ZenTao BUG creation attachment could not be verified");
-    const editorUploaded = await this.uploadEditorScreenshots(id, editorScreenshots, requestToken, requestSignal);
-    const richText = await this.embedScreenshots(id, input, attachments,
-      [...uploaded, ...editorUploaded], requestToken, requestSignal);
+    const richText = await this.embedEditorScreenshots(id, input, attachments,
+      uploaded, editorScreenshots, requestToken, requestSignal);
     return { created: true, bugId: id, attachments: uploaded, ...(richText ? { richText } : {}) };
   }
 

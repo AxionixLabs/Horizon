@@ -53,6 +53,7 @@ export interface ZentaoBugCreateWithAttachmentResult extends ZentaoBugCreateResu
   richText?: {
     embedded: boolean;
     screenshotFileIds: number[];
+    warning?: string;
   };
 }
 
