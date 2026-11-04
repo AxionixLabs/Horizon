@@ -88,7 +88,8 @@ function submissionHash(attachments: LogSubmissionRecord["attachments"], prompt?
   if (previousSubmissionId) hash.update("previous\0", "utf8").update(previousSubmissionId, "utf8").update("\0", "utf8");
   if (prompt) hash.update("prompt\0", "utf8").update(prompt.content, "utf8").update("\0", "utf8");
   for (const attachment of attachments) {
-    hash.update(attachment.category, "utf8").update("\0").update(attachment.fileName, "utf8").update("\0")
+    hash.update(attachment.category, "utf8").update("\0").update(attachment.role ?? "", "utf8").update("\0")
+      .update(attachment.fileName, "utf8").update("\0")
       .update(attachment.mediaType, "utf8").update("\0").update(Buffer.from(attachment.contentBase64, "base64")).update("\0");
   }
   return hash.digest("hex");
@@ -218,7 +219,7 @@ export class ZentaoBugSubmissionService {
     const analysis = await this.analyzer.analyze(analysisSource.content, analysisSource.fileName, analysisContext(record),
       signal ? AbortSignal.any([signal, this.shutdown.signal]) : this.shutdown.signal);
     const outcome = analysis.routing.action === "notify_dingtalk"
-      ? { action: "notify_dingtalk" as const, reason: this.notificationReason(analysis), steps: analysis.steps } : undefined;
+      ? { action: "notify_dingtalk" as const, reason: this.notificationReason(record), steps: analysis.steps } : undefined;
     const updated: LogSubmissionRecord = { ...record, status: "analyzed", analysis, outcome,
       completedAt: new Date().toISOString(), error: undefined };
     await this.repository.replace(updated);
@@ -246,19 +247,23 @@ export class ZentaoBugSubmissionService {
     this.tasks.set(record.submissionId, operation);
   }
 
-  private notificationReason(analysis: LogAnalysisDraft): string {
-    return analysis.routing.reason.trim() || "指定应用归因未达到自动提单条件";
+  private notificationReason(record: LogSubmissionRecord): string {
+    const rawApplication = record.prompt?.targetApplication ?? record.source.productName;
+    const application = rawApplication?.replace(/[\r\n\u0000-\u001f]+/g, " ").trim();
+    return application
+      ? `指定应用${Array.from(application).slice(0, 100).join("")}在日志/截图/录屏中无法分析出有效缺陷，请补充说明`
+      : "在日志/截图/录屏中无法分析出指定应用的有效缺陷，请补充说明";
   }
 
-  private async notificationOutcome(analysis: LogAnalysisDraft, token: string | undefined,
+  private async notificationOutcome(record: LogSubmissionRecord, analysis: LogAnalysisDraft, token: string | undefined,
     signal?: AbortSignal): Promise<LogSubmissionOutcome> {
-    const reason = this.notificationReason(analysis);
+    const reason = this.notificationReason(record);
     let notification;
     if (this.notifier) {
       if (!token || !this.workflowClient || !this.userDirectory) throw new Error("Notification identity unavailable");
       const user = await this.workflowClient.resolveCurrentUser(token, signal);
       const userId = await this.userDirectory.resolveUserId(user.name, signal);
-      notification = await this.notifier.notify({ title: analysis.title, reason, steps: analysis.steps, userId }, signal);
+      notification = await this.notifier.notify({ title: analysis.title, reason, userId }, signal);
     }
     return { action: "notify_dingtalk", reason, steps: analysis.steps, ...(notification ? { notification } : {}) };
   }
@@ -285,7 +290,7 @@ export class ZentaoBugSubmissionService {
         this.shutdown.signal);
       if (analysis.routing.action === "notify_dingtalk") {
         stage = "notification";
-        const outcome = await this.notificationOutcome(analysis, token, this.shutdown.signal);
+        const outcome = await this.notificationOutcome(analyzing, analysis, token, this.shutdown.signal);
         await this.repository.replace({ ...analyzing, status: "analyzed", analysis,
           outcome, completedAt: new Date().toISOString() });
         return;

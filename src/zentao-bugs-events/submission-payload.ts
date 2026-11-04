@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { ZENTAO_ATTACHMENT_CATEGORIES, ZENTAO_BUG_TYPES, ZENTAO_SUBMISSION_SOURCES, type AiOneClickPromptInput,
-  type LogSubmissionInput, type ZentaoAttachmentCategory, type ZentaoBugAttachment, type ZentaoBugSourceContext,
-  type ZentaoBugType, type ZentaoSubmissionSource } from "./types.js";
+import { ZENTAO_ATTACHMENT_CATEGORIES, ZENTAO_ATTACHMENT_ROLES, ZENTAO_BUG_TYPES, ZENTAO_SUBMISSION_SOURCES,
+  type AiOneClickPromptInput, type LogSubmissionInput, type ZentaoAttachmentCategory, type ZentaoAttachmentRole,
+  type ZentaoBugAttachment, type ZentaoBugSourceContext, type ZentaoBugType, type ZentaoSubmissionSource } from "./types.js";
 
 export const MAX_LOG_BYTES = 10 * 1024 * 1024;
 export const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
@@ -85,6 +85,20 @@ function attachmentCategory(value: unknown): ZentaoAttachmentCategory {
   return value as ZentaoAttachmentCategory;
 }
 
+function attachmentRole(value: unknown, category: ZentaoAttachmentCategory): ZentaoAttachmentRole | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !ZENTAO_ATTACHMENT_ROLES.includes(value as ZentaoAttachmentRole)) {
+    throw new InvalidLogSubmission("attachments.role");
+  }
+  const role = value as ZentaoAttachmentRole;
+  const valid = category === "log" ? role === "source_log"
+    : category === "screen_recording" ? role === "defect_recording"
+      : category === "screenshot" ? ["defect_screenshot", "expected_screenshot", "reference_image"].includes(role)
+        : role === "other";
+  if (!valid) throw new InvalidLogSubmission("attachments.role");
+  return role;
+}
+
 function decodedBase64(value: unknown): Buffer {
   if (typeof value !== "string" || !value || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
     throw new InvalidLogSubmission("attachments.contentBase64");
@@ -100,9 +114,10 @@ function defaultMediaType(category: ZentaoAttachmentCategory): string {
 
 function parseAttachment(input: unknown): { attachment: ZentaoBugAttachment; size: number } {
   const value = object(input);
-  const allowed = new Set(["category", "fileName", "mediaType", "content", "contentBase64"]);
+  const allowed = new Set(["category", "role", "fileName", "mediaType", "content", "contentBase64"]);
   if (Object.keys(value).some(key => !allowed.has(key))) throw new InvalidLogSubmission("attachments");
   const category = attachmentCategory(value.category);
+  const role = attachmentRole(value.role, category);
   const fileName = singleLineText(value.fileName, "attachments.fileName", 255, true)!;
   if (/[\\/]/.test(fileName) || fileName === "." || fileName === "..") {
     throw new InvalidLogSubmission("attachments.fileName");
@@ -128,7 +143,8 @@ function parseAttachment(input: unknown): { attachment: ZentaoBugAttachment; siz
     catch { throw new InvalidLogSubmission("attachments.content"); }
     if (!content.trim() || content.includes("\u0000")) throw new InvalidLogSubmission("attachments.content");
   }
-  return { attachment: { category, fileName, mediaType, contentBase64: bytes.toString("base64") }, size: bytes.length };
+  return { attachment: { category, ...(role ? { role } : {}), fileName, mediaType,
+    contentBase64: bytes.toString("base64") }, size: bytes.length };
 }
 
 function attachments(value: Record<string, unknown>): ZentaoBugAttachment[] {

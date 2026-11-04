@@ -10,11 +10,14 @@ import { createZentaoBugsEventsModule } from "../../src/zentao-bugs-events/modul
 import { InMemoryLogSubmissionRepository } from "../../src/zentao-bugs-events/submission-repository.js";
 import type { ZentaoBugsClient } from "../../src/zentao-bugs-events/types.js";
 
+const adminToken = "test-zentao-bugs-admin-token-1234567890";
+
 const config: Config = {
   host: "127.0.0.1", port: 8000, dingTalkAccessToken: "token", dingTalkSecret: "secret", timeoutMs: 1000,
   notificationQueue: { driver: "inline", name: "test", redisUrl: "redis://127.0.0.1:6379",
     attempts: 1, backoffMs: 1, workerConcurrency: 1 },
   storage: { driver: "memory", databaseUrl: "postgres://relayhub:relayhub@127.0.0.1/relayhub" },
+  access: { adminToken, trustedWebhookIps: ["127.0.0.1"] },
 };
 
 const aiResult: AiTextResult = {
@@ -43,9 +46,15 @@ const client: ZentaoBugsClient = {
   async resolveAssignee() { return undefined; },
   async createBug() { return { created: true, bugId: 42 }; },
   async createBugWithFiles(_input, attachments) {
+    const visibleAttachments = attachments.flatMap((attachment, index) =>
+      attachment.role === "defect_screenshot" || attachment.role === "expected_screenshot" ? []
+        : [{ attached: true as const, fileName: attachment.fileName,
+          fileId: 100 + index, ...(attachment.role ? { role: attachment.role } : {}) }]);
+    const screenshotFileIds = attachments.flatMap((attachment, index) =>
+      attachment.role === "defect_screenshot" || attachment.role === "expected_screenshot" ? [100 + index] : []);
     return { created: true, bugId: 42,
-      attachments: attachments.map((attachment, index) => ({ attached: true, fileName: attachment.fileName,
-        fileId: 100 + index })) };
+      attachments: visibleAttachments,
+      ...(screenshotFileIds.length ? { richText: { embedded: true, screenshotFileIds } } : {}) };
   },
   async attachFiles(_bugId, attachments) {
     return attachments.map(attachment => ({ attached: true, fileName: attachment.fileName }));
@@ -70,20 +79,28 @@ describe("ZenTao BUG intake on the main API", () => {
       form.append("prompt", "目标应用 Product，人工确认连接失败。");
       form.append("files[]", new Blob(["11-03 10:00:00 E App: FATAL EXCEPTION"], { type: "text/plain" }), "phone.log");
       form.append("categories[]", "log");
+      form.append("attachmentRoles[]", "source_log");
       form.append("files[]", new Blob(["video-bytes"], { type: "video/mp4" }), "recording.mp4");
       form.append("categories[]", "screen_recording");
+      form.append("attachmentRoles[]", "defect_recording");
       form.append("files[]", new Blob(["image-bytes"], { type: "image/png" }), "screen.png");
       form.append("categories[]", "screenshot");
-      const accepted = await fetch(base + "/api/v1/zentao-bugs-events/submissions", { method: "POST", body: form });
+      form.append("attachmentRoles[]", "defect_screenshot");
+      form.append("files[]", new Blob(["expected-image"], { type: "image/png" }), "expected.png");
+      form.append("categories[]", "screenshot");
+      form.append("attachmentRoles[]", "expected_screenshot");
+      const accepted = await fetch(base + "/submissions", { method: "POST", body: form });
       assert.equal(accepted.status, 202);
-      const receipt = await accepted.json() as { submissionId: string; attachments: unknown[] };
+      const receipt = await accepted.json() as { submissionId: string; attachments: Array<{ role?: string }> };
       assert.equal(receipt.submissionId, "main-api-multipart");
-      assert.equal(receipt.attachments.length, 3);
+      assert.deepEqual(receipt.attachments.map(attachment => attachment.role),
+        ["source_log", "defect_recording", "defect_screenshot", "expected_screenshot"]);
 
       let result: { status?: string; analysis?: { applicationAttribution?: { probability?: number };
-        routing?: { action?: string; reason?: string } }; outcome?: { action?: string; bugUrl?: string } } = {};
+        routing?: { action?: string; reason?: string } }; outcome?: { action?: string; bugUrl?: string;
+          attachments?: Array<{ role?: string }>; richText?: { embedded?: boolean; screenshotFileIds?: number[] } } } = {};
       for (let attempt = 0; attempt < 50; attempt++) {
-        const response = await fetch(base + "/api/v1/zentao-bugs-events/submissions/main-api-multipart");
+        const response = await fetch(base + "/submissions/main-api-multipart");
         assert.equal(response.status, 200);
         result = await response.json() as typeof result;
         if (result.status === "analyzed") break;
@@ -95,8 +112,24 @@ describe("ZenTao BUG intake on the main API", () => {
       assert.match(result.analysis?.routing?.reason ?? "", /人工筛选提交/);
       assert.equal(result.outcome?.action, "create_bug");
       assert.equal(result.outcome?.bugUrl, "https://zentao.example/bug-view-42.html");
+      assert.deepEqual(result.outcome?.attachments?.map(attachment => attachment.role), ["source_log", "defect_recording"]);
+      assert.deepEqual(result.outcome?.richText, { embedded: true, screenshotFileIds: [102, 103] });
 
-      const unsupported = await fetch(base + "/api/v1/zentao-bugs-events/submissions",
+      const reanalyzed = await fetch(base + "/submissions/main-api-multipart/analyze",
+        { method: "POST", headers: { authorization: `Bearer ${adminToken}` } });
+      assert.equal(reanalyzed.status, 200);
+      const status = await fetch(base + "/zentao-bugs-events/status",
+        { headers: { authorization: `Bearer ${adminToken}` } });
+      assert.equal(status.status, 200);
+      assert.equal((await status.json() as { enabled?: boolean }).enabled, true);
+      const created = await fetch(base + "/create-bugs", { method: "POST",
+        headers: { authorization: `Bearer ${adminToken}`, "content-type": "application/json" },
+        body: JSON.stringify({ token: "request-zentao-token", productID: 1, title: "直接创建测试",
+          openedBuild: ["trunk"] }) });
+      assert.equal(created.status, 201);
+      assert.equal((await fetch(base + "/api/v1/zentao-bugs-events/submissions/main-api-multipart")).status, 404);
+
+      const unsupported = await fetch(base + "/submissions",
         { method: "POST", headers: { "content-type": "text/plain" }, body: "invalid" });
       assert.equal(unsupported.status, 415);
       assert.deepEqual(await unsupported.json(), { error: "use application/json or multipart/form-data" });
@@ -105,10 +138,20 @@ describe("ZenTao BUG intake on the main API", () => {
       unknown.append("submissionSource", "manual_review");
       unknown.append("token", "request-zentao-token");
       unknown.append("unexpectedField", "value");
-      const rejected = await fetch(base + "/api/v1/zentao-bugs-events/submissions",
+      const rejected = await fetch(base + "/submissions",
         { method: "POST", body: unknown });
       assert.equal(rejected.status, 400);
       assert.deepEqual(await rejected.json(), { error: "Invalid log submission field: body.unexpectedField" });
+
+      const mismatchedRoles = new FormData();
+      mismatchedRoles.append("files[]", new Blob(["log"]), "phone.log");
+      mismatchedRoles.append("categories[]", "log");
+      mismatchedRoles.append("attachmentRoles[]", "source_log");
+      mismatchedRoles.append("attachmentRoles[]", "other");
+      const mismatched = await fetch(base + "/submissions",
+        { method: "POST", body: mismatchedRoles });
+      assert.equal(mismatched.status, 400);
+      assert.deepEqual(await mismatched.json(), { error: "Invalid log submission field: attachmentRoles[]" });
     } finally {
       server.closeAllConnections();
       await new Promise<void>(resolve => server.close(() => resolve()));
@@ -125,7 +168,7 @@ describe("ZenTao BUG intake on the main API", () => {
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     const poll = async (submissionId: string) => {
       for (let attempt = 0; attempt < 50; attempt++) {
-        const response = await fetch(`${base}/api/v1/zentao-bugs-events/submissions/${submissionId}`);
+        const response = await fetch(`${base}/submissions/${submissionId}`);
         const value = await response.json() as { status?: string; previousSubmissionId?: string;
           analysis?: { pri?: number; steps?: string[]; routing?: { action?: string } };
           outcome?: { action?: string; steps?: string[]; bugUrl?: string } };
@@ -148,7 +191,7 @@ describe("ZenTao BUG intake on the main API", () => {
       first.append("categories[]", "screen_recording");
       first.append("files[]", new Blob(["image"], { type: "image/png" }), "screen.png");
       first.append("categories[]", "screenshot");
-      assert.equal((await fetch(base + "/api/v1/zentao-bugs-events/submissions",
+      assert.equal((await fetch(base + "/submissions",
         { method: "POST", body: first })).status, 202);
       const firstResult = await poll("http-ai-first");
       assert.equal(firstResult.analysis?.pri, 2);
@@ -170,7 +213,7 @@ describe("ZenTao BUG intake on the main API", () => {
       manual.append("categories[]", "screen_recording");
       manual.append("files[]", new Blob(["image"], { type: "image/png" }), "confirmed.png");
       manual.append("categories[]", "screenshot");
-      assert.equal((await fetch(base + "/api/v1/zentao-bugs-events/submissions",
+      assert.equal((await fetch(base + "/submissions",
         { method: "POST", body: manual })).status, 202);
       const manualResult = await poll("http-manual-second");
       assert.equal(manualResult.previousSubmissionId, "http-ai-first");

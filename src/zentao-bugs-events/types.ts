@@ -2,10 +2,13 @@ export const ZENTAO_BUG_TYPES = ["codeerror", "config", "install", "security", "
   "automation", "designdefect", "others"] as const;
 
 export const ZENTAO_ATTACHMENT_CATEGORIES = ["log", "screen_recording", "screenshot", "other"] as const;
+export const ZENTAO_ATTACHMENT_ROLES = ["source_log", "defect_recording", "defect_screenshot", "expected_screenshot",
+  "reference_image", "other"] as const;
 export const ZENTAO_SUBMISSION_SOURCES = ["manual_review", "ai_one_click"] as const;
 
 export type ZentaoBugType = typeof ZENTAO_BUG_TYPES[number];
 export type ZentaoAttachmentCategory = typeof ZENTAO_ATTACHMENT_CATEGORIES[number];
+export type ZentaoAttachmentRole = typeof ZENTAO_ATTACHMENT_ROLES[number];
 export type ZentaoSubmissionSource = typeof ZENTAO_SUBMISSION_SOURCES[number];
 
 export interface AiOneClickPromptInput {
@@ -41,6 +44,7 @@ export interface ZentaoBugAttachmentResult {
   attached: true;
   fileName: string;
   fileId?: number;
+  role?: ZentaoAttachmentRole;
 }
 
 export interface ZentaoBugCreateWithAttachmentResult extends ZentaoBugCreateResult {
@@ -55,7 +59,6 @@ export interface ZentaoBugCreateWithAttachmentResult extends ZentaoBugCreateResu
 export interface LogSubmissionNotificationInput {
   title: string;
   reason: string;
-  steps: string[];
   userId: string;
 }
 
@@ -89,6 +92,7 @@ export type LogSubmissionOutcome = {
 
 export interface ZentaoBugAttachment {
   category: ZentaoAttachmentCategory;
+  role?: ZentaoAttachmentRole;
   fileName: string;
   mediaType: string;
   contentBase64: string;
@@ -198,6 +202,7 @@ export interface LogSubmissionResult {
   product?: { id: number; name: string };
   attachments: Array<{
     category: ZentaoAttachmentCategory;
+    role?: ZentaoAttachmentRole;
     fileName: string;
     mediaType: string;
     size: number;

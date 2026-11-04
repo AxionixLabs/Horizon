@@ -13,15 +13,16 @@ import { MAX_SUBMISSION_BODY_BYTES, parseLogSubmissionHttpBody,
 import { InMemoryLogSubmissionRepository, type LogSubmissionRepository } from "./submission-repository.js";
 import { LogSubmissionConflict, LogSubmissionPrerequisiteError,
   ZentaoBugSubmissionService } from "./submission-service.js";
-import { ZENTAO_ATTACHMENT_CATEGORIES, type ZentaoBugsClient, type ZentaoBugsEventsConfig } from "./types.js";
+import { ZENTAO_ATTACHMENT_CATEGORIES, ZENTAO_ATTACHMENT_ROLES, type ZentaoBugsClient,
+  type ZentaoBugsEventsConfig } from "./types.js";
 
 function submissionPath(pathname: string): Record<string, string> | undefined {
-  const match = /^\/api\/v1\/zentao-bugs-events\/submissions\/([A-Za-z0-9._:-]{1,128})$/.exec(pathname);
+  const match = /^\/submissions\/([A-Za-z0-9._:-]{1,128})$/.exec(pathname);
   return match?.[1] ? { submissionId: match[1] } : undefined;
 }
 
 function submissionAnalyzePath(pathname: string): Record<string, string> | undefined {
-  const match = /^\/api\/v1\/zentao-bugs-events\/submissions\/([A-Za-z0-9._:-]{1,128})\/analyze$/.exec(pathname);
+  const match = /^\/submissions\/([A-Za-z0-9._:-]{1,128})\/analyze$/.exec(pathname);
   return match?.[1] ? { submissionId: match[1] } : undefined;
 }
 
@@ -111,6 +112,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
                   type: "object",
                   properties: {
                     category: { type: "string", enum: [...ZENTAO_ATTACHMENT_CATEGORIES] },
+                    role: { type: "string", enum: [...ZENTAO_ATTACHMENT_ROLES] },
                     fileName: { type: "string", minLength: 1, maxLength: 255 },
                     mediaType: { type: "string", minLength: 1, maxLength: 127 },
                     content: { type: "string", minLength: 1 },
@@ -141,7 +143,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
           },
         }),
         http.register({ id: "zentao-bugs-events.create", method: "POST", access: "admin",
-          match: exactPath("/api/v1/zentao-bugs-events"),
+          match: exactPath("/create-bugs"),
           async handle(request) {
             try { return { status: 201, body: await create(request.body) }; }
             catch (error) {
@@ -151,7 +153,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
             }
           } }),
         http.register({ id: "zentao-bugs-events.submissions.accept", method: "POST",
-          match: exactPath("/api/v1/zentao-bugs-events/submissions"),
+          match: exactPath("/submissions"),
           bodyParser: { maxBytes: MAX_SUBMISSION_BODY_BYTES, async parse(body, headers) {
             try { return await parseLogSubmissionHttpBody(body, headers["content-type"]); }
             catch (error) {
@@ -214,7 +216,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
             return record ? { status: 200, body: record } : { status: 404, body: { error: "submission not found" } };
           } }),
         http.register({ id: "zentao-bugs-events.status", method: "GET", access: "admin",
-          match: exactPath("/api/v1/zentao-bugs-events/status"),
+          match: exactPath("/zentao-bugs-events/status"),
           async handle() { return { status: 200, body: { enabled: true, pending: active.size + submissions.pendingCount(),
             submissions: await submissions.count() } }; } }),
       ];

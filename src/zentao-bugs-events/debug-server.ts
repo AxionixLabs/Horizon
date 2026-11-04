@@ -51,13 +51,23 @@ class MockZentaoBugsClient implements ZentaoBugsClient {
 
   async createBugWithFiles(_input: ZentaoBugCreateInput, attachments: ZentaoBugAttachment[],
     _token: string): Promise<ZentaoBugCreateWithAttachmentResult> {
-    return { created: true, bugId: ++this.nextId,
-      attachments: attachments.map(file => ({ attached: true, fileName: file.fileName, fileId: ++this.nextId })) };
+    const bugId = ++this.nextId;
+    const visible: ZentaoBugAttachmentResult[] = [];
+    const screenshotFileIds: number[] = [];
+    for (const file of attachments) {
+      const fileId = ++this.nextId;
+      if (file.role === "defect_screenshot" || file.role === "expected_screenshot") screenshotFileIds.push(fileId);
+      else visible.push({ attached: true, fileName: file.fileName, fileId,
+        ...(file.role ? { role: file.role } : {}) });
+    }
+    return { created: true, bugId, attachments: visible,
+      ...(screenshotFileIds.length ? { richText: { embedded: true, screenshotFileIds } } : {}) };
   }
 
   async attachFiles(_bugId: number, attachments: ZentaoBugAttachment[],
     _token: string): Promise<ZentaoBugAttachmentResult[]> {
-    return attachments.map(file => ({ attached: true, fileName: file.fileName, fileId: ++this.nextId }));
+    return attachments.map(file => ({ attached: true, fileName: file.fileName, fileId: ++this.nextId,
+      ...(file.role ? { role: file.role } : {}) }));
   }
 }
 
@@ -170,7 +180,12 @@ const server = createServer(async (request, response) => {
       ai: aiService.status() });
     return;
   }
-  const attachMatch = /^\/api\/v1\/zentao-bugs-events\/submissions\/([A-Za-z0-9._:-]{1,128})\/attach\/(\d+)$/.exec(url.pathname);
+  if (request.method === "GET" && url.pathname === "/zentao-bugs-events/status") {
+    json(response, 200, { enabled: true, mode: mock ? "mock" : "zentao",
+      pending: submissionService.pendingCount(), submissions: await submissionService.count() });
+    return;
+  }
+  const attachMatch = /^\/submissions\/([A-Za-z0-9._:-]{1,128})\/attach\/(\d+)$/.exec(url.pathname);
   if (request.method === "POST" && attachMatch?.[1] && attachMatch[2]) {
     const submissionId = attachMatch[1];
     const bugId = Number(attachMatch[2]);
@@ -192,7 +207,7 @@ const server = createServer(async (request, response) => {
     }
     return;
   }
-  const createMatch = /^\/api\/v1\/zentao-bugs-events\/submissions\/([A-Za-z0-9._:-]{1,128})\/create$/.exec(url.pathname);
+  const createMatch = /^\/submissions\/([A-Za-z0-9._:-]{1,128})\/create$/.exec(url.pathname);
   if (request.method === "POST" && createMatch?.[1]) {
     const submissionId = createMatch[1];
     try {
@@ -235,7 +250,7 @@ const server = createServer(async (request, response) => {
     }
     return;
   }
-  const analyzeMatch = /^\/api\/v1\/zentao-bugs-events\/submissions\/([A-Za-z0-9._:-]{1,128})\/analyze$/.exec(url.pathname);
+  const analyzeMatch = /^\/submissions\/([A-Za-z0-9._:-]{1,128})\/analyze$/.exec(url.pathname);
   if (request.method === "POST" && analyzeMatch?.[1]) {
     try {
       const result = await submissionService.reanalyze(analyzeMatch[1]);
@@ -249,14 +264,14 @@ const server = createServer(async (request, response) => {
     }
     return;
   }
-  if (request.method === "GET" && url.pathname.startsWith("/api/v1/zentao-bugs-events/submissions/")) {
-    const submissionId = url.pathname.slice("/api/v1/zentao-bugs-events/submissions/".length);
+  if (request.method === "GET" && url.pathname.startsWith("/submissions/")) {
+    const submissionId = url.pathname.slice("/submissions/".length);
     if (!/^[A-Za-z0-9._:-]{1,128}$/.test(submissionId)) { json(response, 404, { error: "not found" }); return; }
     const record = await submissionService.read(submissionId);
     json(response, record ? 200 : 404, record ?? { error: "submission not found" });
     return;
   }
-  if (request.method === "POST" && url.pathname === "/api/v1/zentao-bugs-events/submissions") {
+  if (request.method === "POST" && url.pathname === "/submissions") {
     try {
       const input = await submissionBody(request);
       const credentials = debugCredentials(input);
@@ -298,7 +313,7 @@ const server = createServer(async (request, response) => {
     }
     return;
   }
-  if (request.method === "POST" && url.pathname === "/api/v1/zentao-bugs-events") {
+  if (request.method === "POST" && url.pathname === "/create-bugs") {
     try {
       const input = parseJson(await readBody(request, MAX_CREATE_BODY_BYTES), new InvalidZentaoBugInput("body"));
       json(response, 201, { ...await createService.create(input), mock });

@@ -304,7 +304,9 @@ PostgreSQL 的 `zentao_statistics_runs` 保存统计和提交回执，按禅道�
 
 `src/zentao-bugs-events` 的 `submissions` 接口要求调用方显式传入 `submissionSource`。首次
 `ai_one_click` 提交接收提示词及分类附件，从提示词匹配禅道产品，AI 根据提示词和日志生成标题、
-优先级、操作步骤、预期结果和实际结果。指定应用归因达到 90% 时携带全部附件直接创建 BUG；低于
+优先级、操作步骤、预期结果和实际结果。标题由当前页面或执行操作与缺陷描述组成，整体最多 30 个
+Unicode 字符；步骤数据不携带序号，由展示层统一编号，实际结果使用“N. 实际结果”关联对应操作。指定应用
+归因达到 90% 时携带全部附件直接创建 BUG；低于
 90% 时不创建 BUG，并在查询结果的 `outcome` 中返回不提单原因和操作步骤。AI 结构化结果始终包含
 `assignedTo`；请求可提前提供指派账号并作为 AI 上下文，但日志接收和低归因通知不要求该字段。只有
 实际进入禅道 BUG 创建阶段时才验证最终指派人，输入与 AI 结果均为空时记录
@@ -312,9 +314,17 @@ PostgreSQL 的 `zentao_statistics_runs` 保存统计和提交回执，按禅道�
 和预期结果，三个区块之间各保留一个空白段落；AI 的 `summary` 与 `suspectedCause` 仅保存在内部分析
 记录中，不写入缺陷正文。
 
+multipart 附件继续使用顺序对应的 `files[]` 与 `categories[]`，并可选传入等长的
+`attachmentRoles[]` 描述业务用途。合法组合为 `log/source_log`、
+`screen_recording/defect_recording`、`screenshot/defect_screenshot|expected_screenshot|reference_image` 和
+`other/other`；未传角色时兼容旧调用。角色随附件持久化、参与幂等指纹并在提交查询结果中返回，
+不会作为字段转发给禅道附件上传接口。`defect_screenshot` 与 `expected_screenshot` 使用禅道编辑器图片
+链路写入缺陷富文本，不出现在 BUG 附件列表；未标角色的截图与 `reference_image` 延续普通附件行为。
+
 低归因结果可通过 `ZENTAO_BUGS_NOTIFY_WEBHOOK_URL` 投递钉钉连接器。请求为 `POST application/json`，
 固定 `eventId=relayhub`、`schemaVersion=1`、`level=warning`、`eventType=zentao_bug_not_created` 和
-`source=relayhub`，标题使用冻结的缺陷标题，正文包含不提单原因及编号操作步骤。`userId` 使用本次
+`source=relayhub`，标题使用冻结的缺陷标题，正文仅说明指定应用无法从日志、截图和录屏中分析出有效
+缺陷并要求补充说明，不发送操作步骤。`userId` 使用本次
 `submissions` 请求的禅道 Token 调用 `/api.php/v1/user` 获取真实姓名，再通过独立的
 `DINGTALK_CONTACT_MCP_URL` 精确查询；无姓名、查询结果不唯一或查询失败时不发送连接器。
 连接器地址按凭据仅保存在环境中；提交查询中的 `accepted` 只表示连接器接收，不代表后续流程已完成。
@@ -328,8 +338,9 @@ BUG。二次请求可重复携带 `productID`，但必须与上一轮产品一�
 禅道产品匹配逻辑；可选的 `productID` 只做匹配结果一致性校验。该流程同样要求日志、录屏和截图，
 不检查归因率并直接创建 BUG。
 
-生产环境将该模块装配到 RelayHub 主 API，通过 8000 端口提供
-`POST /api/v1/zentao-bugs-events/submissions` 和提交结果查询接口。API 容器使用
+生产环境将该模块装配到 RelayHub 主 API，通过 8000 端口提供 `POST /create-bugs`、
+`POST /submissions`、`GET /submissions/:submissionId`、管理员接口
+`POST /submissions/:submissionId/analyze` 和 `GET /zentao-bugs-events/status`。API 容器使用
 `zentao_bugs_data` 卷持久保存日志提交记录；`ZENTAO_BUGS_URL` 指向禅道 v1 产品入口。
 部署健康检查要求主 API 注册 `zentao-bugs-events` 模块。
 

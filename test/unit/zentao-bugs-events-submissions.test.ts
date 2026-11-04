@@ -10,12 +10,14 @@ import { ZentaoBugsEventsService } from "../../src/zentao-bugs-events/service.js
 import { InMemoryLogSubmissionRepository } from "../../src/zentao-bugs-events/submission-repository.js";
 import { submissionBugRequest } from "../../src/zentao-bugs-events/submission-bug.js";
 import { LogSubmissionConflict, ZentaoBugSubmissionService } from "../../src/zentao-bugs-events/submission-service.js";
-import type { LogAnalysisDraft, LogSubmissionRecord, ZentaoAttachmentCategory, ZentaoBugAttachment,
+import type { LogAnalysisDraft, LogSubmissionRecord, ZentaoAttachmentCategory, ZentaoAttachmentRole, ZentaoBugAttachment,
   ZentaoBugsClient } from "../../src/zentao-bugs-events/types.js";
 
 function attachment(category: ZentaoAttachmentCategory, fileName: string, content: string,
-  mediaType = category === "log" ? "text/plain" : "application/octet-stream"): ZentaoBugAttachment {
-  return { category, fileName, mediaType, contentBase64: Buffer.from(content).toString("base64") };
+  mediaType = category === "log" ? "text/plain" : "application/octet-stream",
+  role?: ZentaoAttachmentRole): ZentaoBugAttachment {
+  return { category, ...(role ? { role } : {}), fileName, mediaType,
+    contentBase64: Buffer.from(content).toString("base64") };
 }
 
 const analysis: LogAnalysisDraft = {
@@ -191,11 +193,12 @@ describe("ZenTao log submissions", () => {
     await service.submit(input);
     const completed = await until(service, "analyzed");
 
-    assert.deepEqual(completed.outcome, { action: "notify_dingtalk", reason: "指定应用直接归因概率不足90%",
+    assert.deepEqual(completed.outcome, { action: "notify_dingtalk",
+      reason: "在日志/截图/录屏中无法分析出指定应用的有效缺陷，请补充说明",
       steps: ["点击连接"],
       notification: { status: "accepted", occurredAt: "2026-11-03T06:00:00.000Z", userId: "ding-user-123" } });
     assert.deepEqual(notifications,
-      [{ title: "Test failure", reason: "指定应用直接归因概率不足90%", steps: ["点击连接"],
+      [{ title: "Test failure", reason: "在日志/截图/录屏中无法分析出指定应用的有效缺陷，请补充说明",
         userId: "ding-user-123" }]);
     assert.equal(created, false);
     await service.close();
@@ -405,7 +408,8 @@ describe("ZenTao log submissions", () => {
         attachment("screen_recording", "first.mp4", "video"),
         attachment("screenshot", "first.png", "image", "image/png")] });
     const first = await until(service, "analyzed", firstId);
-    assert.deepEqual(first.outcome, { action: "notify_dingtalk", reason: "指定应用归因概率低于 90%",
+    assert.deepEqual(first.outcome, { action: "notify_dingtalk",
+      reason: "指定应用Studio在日志/截图/录屏中无法分析出有效缺陷，请补充说明",
       steps: ["打开设备页", "点击连接"] });
 
     const manualId = "manual-second-001";
@@ -442,6 +446,26 @@ describe("ZenTao log submissions", () => {
       productID: 1, attachments: [
       attachment("log", "same.log", "one"), attachment("other", "SAME.LOG", "two"),
     ] }), { field: "attachments.fileName" });
+    await assert.rejects(service.submit({ submissionSource: "manual_review", token: "token", assignedTo: "tester",
+      productID: 1, attachments: [attachment("log", "phone.log", "one", "text/plain", "other")] }),
+    { field: "attachments.role" });
+    const roleAttachments = [
+      attachment("log", "phone.log", "one", "text/plain", "source_log"),
+      attachment("screen_recording", "recording.mp4", "video", "video/mp4", "defect_recording"),
+      attachment("screenshot", "defect.png", "actual", "image/png", "defect_screenshot"),
+      attachment("screenshot", "expected.png", "expected", "image/png", "expected_screenshot"),
+      attachment("screenshot", "reference.png", "reference", "image/png", "reference_image"),
+      attachment("other", "notes.txt", "notes", "text/plain", "other"),
+    ];
+    const accepted = await service.submit({ submissionId: "attachment-roles", submissionSource: "manual_review",
+      token: "token", assignedTo: "tester", productID: 1,
+      attachments: roleAttachments });
+    assert.deepEqual(accepted.attachments.map(file => file.role), ["source_log", "defect_recording", "defect_screenshot",
+      "expected_screenshot", "reference_image", "other"]);
+    await assert.rejects(service.submit({ submissionId: "attachment-roles", submissionSource: "manual_review",
+      token: "token", assignedTo: "tester", productID: 1,
+      attachments: roleAttachments.map(file => file.fileName === "defect.png"
+        ? { ...file, role: "expected_screenshot" as const } : file) }), LogSubmissionConflict);
     await service.close();
   });
 });
@@ -457,8 +481,8 @@ describe("DingTalk log routing webhook", () => {
         return Response.json({ success: true });
       });
 
-    const receipt = await notifier.notify({ title: "【待确认】未发现明确异常", reason: "指定应用归因概率不足90%",
-      steps: ["打开设置页", "点击连接"],
+    const receipt = await notifier.notify({ title: "【待确认】未发现明确异常",
+      reason: "指定应用NEEWER Home在日志/截图/录屏中无法分析出有效缺陷，请补充说明",
       userId: "ding-user-123" });
     const payload = JSON.parse(String(requestedInit?.body)) as Record<string, unknown>;
 
@@ -474,7 +498,7 @@ describe("DingTalk log routing webhook", () => {
       source: "relayhub",
       title: "【待确认】未发现明确异常",
       userId: "ding-user-123",
-      content: "• 不提单原因：指定应用归因概率不足90%\n• 操作步骤：\n  1. 打开设置页\n  2. 点击连接",
+      content: "1、指定应用NEEWER Home在日志/截图/录屏中无法分析出有效缺陷，请补充说明",
     });
     assert.equal(receipt.status, "accepted");
     assert.equal(receipt.occurredAt, payload.occurredAt);
@@ -487,7 +511,7 @@ describe("DingTalk log routing webhook", () => {
     const notifier = new DingTalkLogSubmissionNotifier("https://connector.dingtalk.com/webhook/flow/test-flow", 1_000,
       async () => Response.json({ errcode: 1, errmsg: "private upstream failure" }));
 
-    await assert.rejects(notifier.notify({ title: "title", reason: "reason", steps: ["点击按钮"],
+    await assert.rejects(notifier.notify({ title: "title", reason: "reason",
       userId: "ding-user-123" }),
       (error: unknown) => error instanceof Error
         && error.message === "DingTalk log submission notification was not accepted"
@@ -525,7 +549,9 @@ describe("ZenTao source-specific log analysis", () => {
     const analyzer = new AiLogAnalyzer(async request => {
       requests.push(request);
       return { id: "analysis", model: "test", apiStyle: "responses", text: JSON.stringify({
-        title: "连接失败", pri: 2, summary: "应用连接失败", steps: ["点击连接"], actualResult: "连接失败",
+        title: "【连接】设备详情页面点击连接后设备立即断开且无法自动恢复需要重新进入页面才能继续使用",
+        pri: 2, summary: "应用连接失败", steps: ["1. 打开设备详情页", "步骤2：点击连接"],
+        actualResult: "步骤2：设备立即断开",
         expectedResult: "连接成功", suspectedCause: "连接异常", confidence: 0.9, evidenceLineNumbers: [1],
         assignedTo: "陈仕奇",
         applicationProbability: 0.95, applicationAttributionReason: "目标应用直接抛出异常",
@@ -547,18 +573,28 @@ describe("ZenTao source-specific log analysis", () => {
 
     assert.equal(analyzed.routing.action, "create_bug");
     assert.equal(analyzed.assignedTo, "陈仕奇");
+    assert.equal(Array.from(analyzed.title).length, 30);
+    assert.deepEqual(analyzed.steps, ["打开设备详情页", "点击连接"]);
+    assert.equal(analyzed.actualResult, "2. 设备立即断开");
+    assert.match(analyzed.warnings.join("\n"), /标题超过30个字符/);
     assert.match(requests[0]!.input, /提单提示词/);
     assert.match(requests[0]!.input, /com\.neewer\.app/);
     assert.match(requests[0]!.instructions ?? "", /# 移动端缺陷日志智能分析器/);
     assert.match(requests[0]!.instructions ?? "", /必须严格包含以下15个字段/);
     assert.match(requests[0]!.instructions ?? "", /所有平台的开发人员配置为同一姓名时，必须填写该姓名/);
     assert.match(requests[0]!.instructions ?? "", /Activity START\/Displayed/);
+    assert.match(requests[0]!.instructions ?? "", /当前页面或执行操作\+缺陷描述/);
+    assert.match(requests[0]!.instructions ?? "", /禁止添加 `1\.`/);
+    assert.match(requests[0]!.instructions ?? "", /`N\. 异常表现`/);
+    assert.match(requests[0]!.instructions ?? "", /不要添加“步骤”二字/);
     assert.doesNotMatch(requests[1]!.input, /提单提示词/);
     assert.doesNotMatch(requests[1]!.instructions ?? "", /# 移动端缺陷日志智能分析器/);
     assert.match(requests[1]!.input, /本次人工补充提示词/);
     assert.match(requests[1]!.input, /请求指定的禅道指派人：陈仕奇/);
     assert.match(requests[1]!.input, /上一轮 AI 分析结果/);
     assert.match(requests[1]!.instructions ?? "", /操作步骤必须优先从本次补充提示词中提取/);
+    assert.match(requests[1]!.instructions ?? "", /整体不超过30个字符/);
+    assert.match(requests[1]!.instructions ?? "", /actualResult 必须使用“N\. 实际结果”/);
   });
 
   it("reconstructs concrete page operations when the model returns the generic missing-step placeholder", async () => {
@@ -579,6 +615,7 @@ describe("ZenTao source-specific log analysis", () => {
     const analyzed = await analyzer.analyze(log, "phone.log", { submissionSource: "manual_review" });
 
     assert.deepEqual(analyzed.steps, ["进入 MineSetting 页面"]);
+    assert.equal(analyzed.actualResult, "1. 设置页未正常响应");
     assert.equal(analyzed.applicationAttribution.probability, 0.5);
     assert.equal(analyzed.routing.action, "create_bug");
     assert.match(analyzed.routing.reason, /人工筛选提交/);
@@ -814,6 +851,55 @@ describe("ZenTao request credentials", () => {
     assert.equal(update.get("title"), "Request token test");
     assert.equal(new Headers(requests[2]!.init?.headers).get("referer"),
       "http://192.168.2.246/zentao/bug-edit-4578.html");
+  });
+
+  it("keeps defect and expected screenshots in rich text without listing them as BUG attachments", async () => {
+    const requests: Array<{ url: string; init: RequestInit | undefined }> = [];
+    const attachments = [
+      attachment("log", "phone.log", "log content", "text/plain", "source_log"),
+      attachment("screenshot", "defect.png", "defect image", "image/png", "defect_screenshot"),
+      attachment("screenshot", "expected.png", "expected image", "image/png", "expected_screenshot"),
+      attachment("screenshot", "reference.png", "reference image", "image/png", "reference_image"),
+    ];
+    const request: typeof fetch = async (url, init) => {
+      const requestUrl = String(url);
+      requests.push({ url: requestUrl, init });
+      if (requestUrl.endsWith("bug-create-1--.json")) {
+        return new Response(JSON.stringify({ result: "success", id: 4582, files: {
+          8900: { id: 8900, title: "phone.log" }, 8903: { id: 8903, title: "reference.png" },
+        } }), { status: 200 });
+      }
+      if (requestUrl.includes("file-ajaxUpload-")) {
+        const file = (init?.body as FormData).get("imgFile") as File;
+        return new Response(JSON.stringify({ status: "success", id: file.name === "defect.png" ? 8901 : 8902 }),
+          { status: 200 });
+      }
+      return new Response(JSON.stringify({ status: "success",
+        steps: '<p>Original steps</p><img src="/zentao/file-read-8901.png" />'
+          + '<img src="/zentao/file-read-8902.png" /><img src="/zentao/file-read-8903.png" />' }), { status: 200 });
+    };
+    const client = new HttpZentaoBugsClient({
+      url: "http://192.168.2.246/zentao/api.php/v1/products/",
+    }, request);
+
+    assert.deepEqual(await client.createBugWithFiles(bug, attachments, "attachment-token"), {
+      created: true,
+      bugId: 4582,
+      attachments: [
+        { attached: true, fileName: "phone.log", fileId: 8900, role: "source_log" },
+        { attached: true, fileName: "reference.png", fileId: 8903, role: "reference_image" },
+      ],
+      richText: { embedded: true, screenshotFileIds: [8901, 8902, 8903] },
+    });
+    const createForm = requests[0]!.init?.body as FormData;
+    assert.deepEqual(createForm.getAll("files[]").map(file => (file as File).name), ["phone.log", "reference.png"]);
+    assert.equal(requests.filter(item => item.url.includes("file-ajaxUpload-")).length, 2);
+    assert.ok(requests.filter(item => item.url.includes("file-ajaxUpload-")).every(item =>
+      /-bug-4582-editor-imgFile-true\.json$/.test(item.url)));
+    const updateSteps = String((requests[3]!.init?.body as FormData).get("steps"));
+    assert.match(updateSteps, /file-read-8901\.png/);
+    assert.match(updateSteps, /file-read-8902\.png/);
+    assert.match(updateSteps, /file-read-8903\.png/);
   });
 
   it("keeps the created BUG result when screenshot rich-text embedding fails", async () => {

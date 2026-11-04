@@ -37,7 +37,7 @@ async function multipartSubmission(raw: Buffer, header: string): Promise<Record<
   } catch {
     throw new InvalidLogSubmission("body");
   }
-  const allowed = new Set(["file", "category", "files[]", "categories[]", "submissionId", "token", "productID",
+  const allowed = new Set(["file", "category", "files[]", "categories[]", "attachmentRoles[]", "submissionId", "token", "productID",
     "previousSubmissionId", "submissionSource", "prompt", "assignedTo", "type", "project", "execution", "severity", "pri", "story"]);
   const unknownField = [...form.keys()].find(key => !allowed.has(key));
   if (unknownField) throw new InvalidLogSubmission(`body.${unknownField}`);
@@ -49,13 +49,18 @@ async function multipartSubmission(raw: Buffer, header: string): Promise<Record<
     throw new InvalidLogSubmission("files[]");
   }
   let categories: string[];
+  let roles: string[] = [];
   if (files.length) {
     categories = formStrings(form, "categories[]");
     if (categories.length !== files.length || form.getAll("category").length) {
       throw new InvalidLogSubmission("categories[]");
     }
+    roles = formStrings(form, "attachmentRoles[]");
+    if (roles.length && roles.length !== files.length) throw new InvalidLogSubmission("attachmentRoles[]");
   } else {
-    if (legacyFiles.length !== 1 || form.getAll("categories[]").length) throw new InvalidLogSubmission("file");
+    if (legacyFiles.length !== 1 || form.getAll("categories[]").length || form.getAll("attachmentRoles[]").length) {
+      throw new InvalidLogSubmission("file");
+    }
     categories = [formString(form, "category") ?? "log"];
   }
   const attachments: Array<Record<string, unknown>> = [];
@@ -68,7 +73,8 @@ async function multipartSubmission(raw: Buffer, header: string): Promise<Record<
     total += file.size;
     if (total > MAX_TOTAL_ATTACHMENT_BYTES) throw new InvalidLogSubmission("attachments");
     const bytes = Buffer.from(await file.arrayBuffer());
-    attachments.push({ category, fileName: file.name, ...(file.type ? { mediaType: file.type } : {}),
+    attachments.push({ category, ...(roles[index] ? { role: roles[index] } : {}), fileName: file.name,
+      ...(file.type ? { mediaType: file.type } : {}),
       contentBase64: bytes.toString("base64") });
   }
   const result: Record<string, unknown> = { attachments };

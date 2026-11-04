@@ -49,6 +49,17 @@ function temporaryFileUrl(source: URL): URL {
   return url;
 }
 
+function editorImageUploadUrl(source: URL, bugId: number, uid: string): URL {
+  const url = new URL(source);
+  const route = `file-ajaxUpload-${uid}-bug-${bugId}-editor-imgFile-true.json`;
+  url.pathname = url.pathname
+    .replace(/api\.php\/v1\/products\/?$/, route)
+    .replace(/api\.php\/v2\/bugs\/?$/, route);
+  url.search = "";
+  url.hash = "";
+  return url;
+}
+
 function bugUrl(source: URL, id: number): URL {
   const url = new URL(source);
   url.pathname = url.pathname
@@ -228,7 +239,8 @@ function checkedAttachments(attachments: ZentaoBugAttachment[]): ZentaoBugAttach
 function attachmentResults(value: unknown, attachments: ZentaoBugAttachment[]): ZentaoBugAttachmentResult[] | undefined {
   const results = attachments.map(attachment => {
     const fileId = uploadedFileId(value, attachment.fileName);
-    return fileId ? { attached: true as const, fileName: attachment.fileName, fileId } : undefined;
+    return fileId ? { attached: true as const, fileName: attachment.fileName, fileId,
+      ...(attachment.role ? { role: attachment.role } : {}) } : undefined;
   });
   return results.every(result => result !== undefined) ? results as ZentaoBugAttachmentResult[] : undefined;
 }
@@ -259,6 +271,11 @@ function imageExtension(attachment: ZentaoBugAttachment): string | undefined {
   const extension = /\.([A-Za-z0-9]+)$/.exec(attachment.fileName)?.[1]?.toLowerCase();
   if (extension && ["gif", "jpeg", "jpg", "png"].includes(extension)) return extension;
   return ({ "image/gif": "gif", "image/jpeg": "jpg", "image/png": "png" } as Record<string, string>)[attachment.mediaType];
+}
+
+function richTextOnlyScreenshot(attachment: ZentaoBugAttachment): boolean {
+  return attachment.category === "screenshot"
+    && (attachment.role === "defect_screenshot" || attachment.role === "expected_screenshot");
 }
 
 function screenshotSteps(current: string | undefined, attachments: ZentaoBugAttachment[],
@@ -471,6 +488,37 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
     }
   }
 
+  private async uploadEditorScreenshots(id: number, attachments: ZentaoBugAttachment[], token: string,
+    signal: AbortSignal): Promise<ZentaoBugAttachmentResult[]> {
+    const uploaded: ZentaoBugAttachmentResult[] = [];
+    for (const attachment of attachments) {
+      if (!imageExtension(attachment)) throw new Error("ZenTao BUG rich-text screenshot is invalid");
+      const uid = randomUUID().replace(/-/g, "");
+      const form = new FormData();
+      form.append("imgFile", new Blob([attachmentBytes(attachment)], { type: attachment.mediaType }), attachment.fileName);
+      let result: JsonObject;
+      try {
+        const response = await this.request(editorImageUploadUrl(this.url, id, uid), {
+          method: "POST", headers: { token, Accept: "application/json" }, body: form, signal, redirect: "error",
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        result = object(await response.json());
+      } catch (error) {
+        const reason = error instanceof Error && /^HTTP \d+$/.test(error.message) ? ` ${error.message}` : "";
+        throw new Error(`ZenTao BUG rich-text screenshot upload failed${reason}`);
+      }
+      if ((result.status !== undefined && result.status !== "success")
+        || (result.result !== undefined && result.result !== "success")) {
+        throw new Error("ZenTao BUG rich-text screenshot upload rejected");
+      }
+      const fileId = attachmentId(result.id) ?? attachmentId((result.data as JsonObject | undefined)?.id);
+      if (!fileId) throw new Error("ZenTao BUG rich-text screenshot identity unavailable");
+      uploaded.push({ attached: true, fileName: attachment.fileName, fileId,
+        ...(attachment.role ? { role: attachment.role } : {}) });
+    }
+    return uploaded;
+  }
+
   async createBug(input: ZentaoBugCreateInput, token: string, signal?: AbortSignal): Promise<ZentaoBugCreateResult> {
     const requestToken = credential(token);
     let response: Response;
@@ -501,14 +549,22 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
   async createBugWithFiles(input: ZentaoBugCreateInput, attachmentsValue: ZentaoBugAttachment[], token: string,
     signal?: AbortSignal): Promise<ZentaoBugCreateWithAttachmentResult> {
     const attachments = checkedAttachments(attachmentsValue);
+    const editorScreenshots = attachments.filter(richTextOnlyScreenshot);
+    for (const attachment of editorScreenshots) {
+      if (!imageExtension(attachment)) throw new Error("ZenTao BUG rich-text screenshot is invalid");
+    }
+    const fileAttachments = attachments.filter(attachment => !richTextOnlyScreenshot(attachment));
     const requestToken = credential(token);
     const requestSignal = signal
       ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs);
     if (this.apiStyle === "v2") {
       const created = await this.createBug(input, requestToken, requestSignal);
       if (!created.bugId) throw new Error("ZenTao BUG identity unavailable");
-      const uploaded = await this.attachFiles(created.bugId, attachments, requestToken, requestSignal);
-      const richText = await this.embedScreenshots(created.bugId, input, attachments, uploaded, requestToken, requestSignal);
+      const uploaded = fileAttachments.length
+        ? await this.attachFiles(created.bugId, fileAttachments, requestToken, requestSignal) : [];
+      const editorUploaded = await this.uploadEditorScreenshots(created.bugId, editorScreenshots, requestToken, requestSignal);
+      const richText = await this.embedScreenshots(created.bugId, input, attachments,
+        [...uploaded, ...editorUploaded], requestToken, requestSignal);
       return { ...created, bugId: created.bugId, attachments: uploaded, ...(richText ? { richText } : {}) };
     }
     const url = legacyBugCreateUrl(this.url, input.productID, "json");
@@ -517,7 +573,7 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
     try {
       const response = await this.request(url, { method: "POST", headers: { token: requestToken, Accept: "application/json",
         Referer: referer.toString(), "X-Requested-With": "XMLHttpRequest" },
-        body: bugForm(input, attachments), signal: requestSignal, redirect: "error" });
+        body: bugForm(input, fileAttachments), signal: requestSignal, redirect: "error" });
       if (!response.ok) throw new Error(`HTTP ${response.status}${await responseFailure(response)}`);
       result = object(await response.json());
     } catch (error) {
@@ -534,17 +590,19 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
     const data = result.data && typeof result.data === "object" && !Array.isArray(result.data) ? result.data as JsonObject : undefined;
     const id = bugId(bug?.id) ?? bugId(result.id) ?? bugId(data?.id);
     if (!id) throw new Error("ZenTao BUG identity unavailable");
-    let uploaded = attachmentResults(result, attachments);
+    let uploaded = attachmentResults(result, fileAttachments);
     if (!uploaded) {
       try {
         const response = await this.request(bugUrl(this.url, id), { method: "GET",
           headers: { token: requestToken, Accept: "application/json" }, signal: requestSignal, redirect: "error" });
         if (!response.ok) throw new Error();
-        uploaded = attachmentResults(object(await response.json()), attachments);
+        uploaded = attachmentResults(object(await response.json()), fileAttachments);
       } catch { throw new Error("ZenTao BUG creation attachment could not be verified"); }
     }
     if (!uploaded) throw new Error("ZenTao BUG creation attachment could not be verified");
-    const richText = await this.embedScreenshots(id, input, attachments, uploaded, requestToken, requestSignal);
+    const editorUploaded = await this.uploadEditorScreenshots(id, editorScreenshots, requestToken, requestSignal);
+    const richText = await this.embedScreenshots(id, input, attachments,
+      [...uploaded, ...editorUploaded], requestToken, requestSignal);
     return { created: true, bugId: id, attachments: uploaded, ...(richText ? { richText } : {}) };
   }
 
@@ -623,7 +681,8 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
     if (direct) return direct;
     const responseFileId = attachmentId(result.id) ?? attachmentId((result.data as JsonObject | undefined)?.id);
     if (responseFileId && attachments.length === 1) {
-      return [{ attached: true, fileName: attachments[0]!.fileName, fileId: responseFileId }];
+      return [{ attached: true, fileName: attachments[0]!.fileName, fileId: responseFileId,
+        ...(attachments[0]!.role ? { role: attachments[0]!.role } : {}) }];
     }
     try {
       const detail = await this.request(bugUrl(this.url, id), { method: "GET",
