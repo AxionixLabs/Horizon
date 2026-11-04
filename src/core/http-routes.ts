@@ -27,6 +27,7 @@ export interface ApiBodyParser {
 
 export interface ApiRoute {
   access?: "admin";
+  authorize?: (headers: ApiRequest["headers"]) => ApiResponse | undefined;
   bodyParser?: ApiBodyParser;
   id: string;
   method: string;
@@ -36,6 +37,7 @@ export interface ApiRoute {
 
 export interface ResolvedApiRoute {
   access?: "admin";
+  authorize?: ApiRoute["authorize"];
   bodyParser?: ApiBodyParser;
   handle(request: ApiRequest): Promise<ApiResponse>;
 }
@@ -53,7 +55,7 @@ export class HttpRouteRegistry {
     for (const route of this.routes.values()) {
       if (route.method !== method) continue;
       const params = route.match(pathname);
-      if (params) return { access: route.access, bodyParser: route.bodyParser,
+      if (params) return { access: route.access, authorize: route.authorize, bodyParser: route.bodyParser,
         handle: async (request) => route.handle(request, params) };
     }
     return undefined;

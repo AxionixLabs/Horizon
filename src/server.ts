@@ -68,6 +68,8 @@ export function createRelayServer(config: Config, application: RelayApplication 
           const denied = authorizeAdmin(config.access, request.headers.authorization);
           if (denied) { json(response, denied, { error: denied === 503 ? "Management API is not configured" : "Unauthorized" }); return; }
         }
+        const rejected = route.authorize?.(request.headers);
+        if (rejected) { json(response, rejected.status, rejected.body); return; }
         const body = request.method === "GET" || request.method === "HEAD" ? {}
           : route.bodyParser
             ? await route.bodyParser.parse(await readBody(request, route.bodyParser.maxBytes), request.headers)

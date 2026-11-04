@@ -16,6 +16,8 @@ import { InMemoryWebTaskSyncRepository, PostgresWebTaskSyncRepository } from "./
 
 import { createPublicationReviewModule } from "./publication-review/module.js";
 import { createAiModule } from "./ai/module.js";
+import { createAgentModule } from "./agent/module.js";
+import { InMemoryAgentRepository, PostgresAgentRepository } from "./agent/repository.js";
 import { createPipelineEvidenceModule } from "./pipeline/module.js";
 import { InMemoryPipelineRepository, PostgresPipelineRepository } from "./pipeline/repository.js";
 import { createWeeklyReportModule } from "./weekly-report/module.js";
@@ -67,5 +69,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createZentaoWebhookModule(config, database ? new PostgresZentaoWebhookRepository(database) : new InMemoryZentaoWebhookRepository(),
       database ? new PostgresZentaoWebhookRepository<TaskCreatedPayload, TaskOpenedHook>(database, "task") : new InMemoryZentaoWebhookRepository()),
   );
+  if (config.agent?.enabled) modules.push(createAgentModule(config,
+    database ? new PostgresAgentRepository(database) : new InMemoryAgentRepository()));
   return createRelayApplication(modules);
 }

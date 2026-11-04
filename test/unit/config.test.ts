@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { loadConfig } from "../../src/config.js";
 
 const ENVIRONMENT_KEYS = [
+  "AGENT_ENABLED", "AGENT_CLIENTS_JSON", "AGENT_MAX_ROUNDS", "AGENT_MAX_DURATION_MS", "AGENT_MAX_CONCURRENT_RUNS", "AGENT_MAX_PENDING_RUNS", "AGENT_MAX_OUTPUT_TOKENS",
   "RELAYHUB_RELEASE_ID", "ADMIN_API_TOKEN", "WEBHOOK_GITLAB_TOKEN", "WEBHOOK_GITHUB_SECRET", "WEBHOOK_RELEASE_TOKEN", "WEBHOOK_TRUSTED_IPS",
   "NOTIFICATION_RECOVERY_INTERVAL_MS", "ZENTAO_STATS_ENABLED", "ZENTAO_STATS_WEBHOOK_URL",
   "ZENTAO_WEBHOOK_ENABLED", "ZENTAO_WEBHOOK_TOKEN", "ZENTAO_WEBHOOK_TRUSTED_IPS", "ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN", "ZENTAO_WEBHOOK_TEST_SECRET",
@@ -65,6 +66,16 @@ function withEnvironment(values: Partial<Record<(typeof ENVIRONMENT_KEYS)[number
 }
 
 describe("configuration", () => {
+  it("requires persistent storage, a configured model and bounded output before enabling external agents", () => {
+    const base = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", AGENT_ENABLED: "true",
+      AGENT_CLIENTS_JSON: JSON.stringify([{ id: "test", token: "t".repeat(32), channels: ["test"], repositories: ["*"] }]),
+      AI_ENABLED: "true", AI_API_KEY: "test-model-key", STORAGE_DRIVER: "postgres" };
+    withEnvironment(base, () => assert.equal(loadConfig().agent?.enabled, true));
+    withEnvironment({ ...base, STORAGE_DRIVER: "memory" }, () => assert.throws(loadConfig, /Enabled agents require/));
+    withEnvironment({ ...base, AI_ENABLED: "false" }, () => assert.throws(loadConfig, /Enabled agents require/));
+    withEnvironment({ ...base, AI_MAX_OUTPUT_TOKENS: "128" }, () => assert.throws(loadConfig, /must not exceed/));
+    withEnvironment({ ...base, AGENT_ENABLED: "false" }, () => assert.equal(loadConfig().agent, undefined));
+  });
   it("configures ZenTao BUG submissions on the main API with durable file storage and AI", () => {
     const base = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret",
       ZENTAO_BUGS_URL: "http://192.168.2.246/zentao/api.php/v1/products/",

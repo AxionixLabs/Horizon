@@ -46,6 +46,7 @@ flowchart LR
 | [src/application.ts](src/application.ts)         | 选择仓储实现，装配模块                                         |
 | [src/core](src/core)                             | `RelayModule`、运行时、能力注册表与 HTTP 路由注册表            |
 | [src/ai](src/ai)                                 | AI 配置、统一文本生成服务、Responses / Chat Completions 适配器 |
+| [src/agent](src/agent)                           | 外部目标提交、受限通知诊断工具循环、运行持久化和恢复 |
 | [src/server.ts](src/server.ts)                   | HTTP 解析、Webhook 分流、调用路由、映射响应                    |
 | [src/events](src/events)                         | `DomainEvent`、标准化、进程内事件总线、事件审计                |
 | [src/notifications](src/notifications)           | 规则、模板调用、队列、渠道、任务与失败管理                     |
@@ -172,7 +173,31 @@ const result = await application.capabilities.invoke("ai.text.generate", {
 
 默认每次最多 32,000 字符（输入与指令合计，按 JavaScript 字符串长度）、2,048 个输出 Token、30 秒超时，同进程最多 2 个请求，两种协议共享限额。单次输出上限可降低至 16 Token，不能超过配置值；推理 Token 的计算和可用强度依模型/供应商而定。并发达到上限直接返回 `busy`，不建立等待队列；限额不跨实例共享。直接使用 `AiService.generate(input, signal)` 的代码可主动取消，模块停机会中止并等待进行中的请求，再释放下游模块。
 
-扩展新供应商时实现 `AiTextAdapter` 并在 AI 模块装配；业务模块组织输入并调用统一能力。能力调用可通过第三个参数 `{ signal }` 传递取消信号。通用生成本身不发布事件、不保存会话；业务摘要作为已有事件的可选 `aiSummary` 字段进入审计和通知队列。流式生成、多轮会话、供应商原生结构化输出、工具执行、MCP 工具映射和费用报表尚未实现；后续工具接入需独立的允许列表和执行策略。
+扩展新供应商时实现 `AiTextAdapter` 并在 AI 模块装配；业务模块组织输入并调用统一能力。能力调用可通过第三个参数 `{ signal }` 传递取消信号。通用生成本身不发布事件、不保存会话；业务摘要作为已有事件的可选 `aiSummary` 字段进入审计和通知队列。Agent 模块在其上实现经校验的 JSON 步骤循环；供应商原生工具调用、原生结构化输出、通用多轮会话、流式生成、MCP 工具映射和费用报表尚未实现。
+
+### 外部目标驱动 Agent：通知诊断
+
+`src/agent` 是默认关闭的独立 `RelayModule`，在所有业务模块之后装配并优先停机。启用要求 `AGENT_ENABLED=true`、PostgreSQL 和可用的 AI 配置；生产入口不允许以内存存储启用。内存仓储用于单元测试。API 进程通过数据库租约执行后台任务，不依赖通知 Worker，也不阻塞 HTTP 启动。
+
+调用方在 `AGENT_CLIENTS_JSON` 中分别配置 `id`、至少 32 字符的独立 `token`、明确的 `channels` 和 `repositories` 数组。仓库按事件原始 `repository` 精确匹配；显式 `"*"` 才允许所有仓库以及没有仓库字段的事件。所有 Agent 接口在解析正文前验证 Bearer 令牌；管理员令牌不自动获得 Agent 权限。调用方只能读取或取消自己的运行，配置范围变更后旧范围运行不再可读或继续执行。
+
+| 接口 | 行为 |
+|---|---|
+| `POST /api/v1/agent/runs` | 提交 `{ "goal": "排查通知失败原因", "context": { "notificationTaskId": "..." } }`；`context` 可省略。要求 `Idempotency-Key`，首次返回 `202` 和运行记录 |
+| `GET /api/v1/agent/runs/<runId>` | 读取状态、步骤、证据、用量和最终结果；不调用模型 |
+| `POST /api/v1/agent/runs/<runId>/cancel` | 持久取消排队或执行中的任务，已完成状态保持不变 |
+
+同一调用方和幂等键的相同请求返回原运行及 `200`，目标、上下文或范围不一致返回 `409`。全局待处理容量满返回 `429`，无效输入返回 `400`，不属于调用方的运行返回 `404`。令牌与原始幂等键不存入运行记录，存储故障仅返回受控错误。
+
+模型通过 `ai.text.generate` 返回一个工具调用或最终回答的 JSON 对象，代码严格校验后执行。首版仅开放 `notification_failures` 和 `notification_task`，分别映射已有失败列表与任务详情能力；失败列表最多 20 条，任务最多返回十次投递记录。工具输出只包含标识、渠道、仓库、状态、次数、时间和错误分类，省略消息正文、附件、原始 payload、原始错误及凭据 URL。列表是经过权限过滤的有限样本，不能据此宣称全面扫描或证明技术根因。不会向模型暴露整个能力注册表、Shell、浏览器或任意 HTTP 请求工具。
+
+最终回答必须引用已成功执行的工具步骤；这能检查证据引用有效性，不能证明模型解释在语义上完全正确。返回的 `kind=notification_diagnosis`、`performedActions=[]` 明确表明首版只做诊断。`succeeded` 表示分析完成，`incomplete` 表示证据不足或目标超出工具范围；均不等于通知已送达。`queued`、`processing`、`retrying` 必须继续与实际 `sent` 投递记录区分。通知重试、写操作审批和最终投递验证闭环为后续迭代范围，当前未实现。
+
+默认上限为 6 轮、从提交起 120 秒、每进程 2 个并发运行、全局 20 个排队或执行中运行、每轮 1024 输出 Token；分别由 `AGENT_MAX_ROUNDS`、`AGENT_MAX_DURATION_MS`、`AGENT_MAX_CONCURRENT_RUNS`、`AGENT_MAX_PENDING_RUNS`、`AGENT_MAX_OUTPUT_TOKENS` 配置。每轮仍受统一 AI 的输入长度、超时和并发限制，输出上限不得超过 `AI_MAX_OUTPUT_TOKENS`。供应商未返回用量或模型调用结果未知时标记 `usage.incomplete=true`；不会推算精确费用。
+
+迁移 11 新增 `agent_runs`。提交去重与容量检查使用短事务；后台通过有期限的独占领取和续约协调多实例，外部调用不持有数据库连接。每次模型调用前保存 `model_pending`，返回后先保存决策再执行工具。恢复复用已完成步骤，可重放未完成的只读工具；结果未知的模型调用以 `model_interrupted` 失败，不自动再次计费。取消、失去租约或终态后，旧执行者不能写回覆盖记录。停机中断进行中的请求；终态运行与幂等记录保留 180 天，超过保留期同一键视为新请求。
+
+专用数据库集成测试使用 `RELAYHUB_TEST_AGENT_DATABASE_URL`，运行 `npx tsx --test test/integration/agent-storage.test.ts`。测试在独立临时 schema 内验证迁移、并发去重、领取、租约过期恢复和取消，结束后仅清理该 schema；无需真实模型或通知渠道。
 
 ### QA/Web 通知的 AI 摘要
 

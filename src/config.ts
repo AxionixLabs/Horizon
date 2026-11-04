@@ -1,6 +1,7 @@
 import { loadQaReportConfig, type QaReportConfig } from "./reporting/config.js";
 import { loadWebTaskSyncConfig, type WebTaskSyncConfig } from "./task-sync/config.js";
 import { loadAiConfig, type AiConfig } from "./ai/config.js";
+import { loadAgentConfig, type AgentConfig } from "./agent/config.js";
 import { loadPipelineEvidenceConfig, type PipelineEvidenceConfig } from "./pipeline/config.js";
 
 import { loadPublicationReviewConfig, type PublicationReviewConfig } from "./publication-review/config.js";
@@ -45,6 +46,7 @@ export interface Config {
   webTaskSync?: WebTaskSyncConfig;
   publicationReview?: PublicationReviewConfig;
   ai?: AiConfig;
+  agent?: AgentConfig;
   pipelineEvidence?: PipelineEvidenceConfig;
   weeklyReport?: WeeklyReportConfig;
   zentaoStatistics?: ZentaoStatisticsConfig;
@@ -128,6 +130,13 @@ export function loadConfig(): Config {
   const notificationQueue = notificationQueueConfig();
   const storage = storageConfig();
   const ai = loadAiConfig();
+  const agent = loadAgentConfig();
+  if (agent.enabled && (storage.driver !== "postgres" || !ai.enabled || !ai.apiKey)) {
+    throw new Error("Enabled agents require STORAGE_DRIVER=postgres, AI_ENABLED=true and AI_API_KEY");
+  }
+  if (agent.enabled && agent.maxOutputTokens > ai.maxOutputTokens) {
+    throw new Error("AGENT_MAX_OUTPUT_TOKENS must not exceed AI_MAX_OUTPUT_TOKENS");
+  }
   const webTaskSync = loadWebTaskSyncConfig();
   const publicationReview = loadPublicationReviewConfig();
   const pipelineEvidence = loadPipelineEvidenceConfig();
@@ -189,6 +198,7 @@ export function loadConfig(): Config {
     ...(webTaskSync ? { webTaskSync } : {}),
     ...(publicationReview ? { publicationReview } : {}),
     ai,
+    ...(agent.enabled ? { agent } : {}),
     ...(pipelineEvidence ? { pipelineEvidence } : {}),
     ...(weeklyReport ? { weeklyReport } : {}),
     ...(zentaoStatistics ? { zentaoStatistics } : {}),
