@@ -15,7 +15,7 @@ import { ZentaoBugsEventsService } from "./service.js";
 import { InvalidLogSubmission } from "./submission-payload.js";
 import { MAX_SUBMISSION_BODY_BYTES, parseLogSubmissionHttpBody,
   UnsupportedLogSubmissionMediaType } from "./http-payload.js";
-import { FileLogSubmissionRepository } from "./submission-repository.js";
+import { FileLogSubmissionRepository, InvalidLogSubmissionRecord } from "./submission-repository.js";
 import { LogSubmissionConflict, LogSubmissionPrerequisiteError,
   ZentaoBugSubmissionService } from "./submission-service.js";
 import { submissionBugRequest } from "./submission-bug.js";
@@ -267,8 +267,15 @@ const server = createServer(async (request, response) => {
   if (request.method === "GET" && url.pathname.startsWith("/submissions/")) {
     const submissionId = url.pathname.slice("/submissions/".length);
     if (!/^[A-Za-z0-9._:-]{1,128}$/.test(submissionId)) { json(response, 404, { error: "not found" }); return; }
-    const record = await submissionService.read(submissionId);
-    json(response, record ? 200 : 404, record ?? { error: "submission not found" });
+    try {
+      const record = await submissionService.read(submissionId);
+      json(response, record ? 200 : 404, record ?? { error: "submission not found" });
+    } catch (error) {
+      console.error(JSON.stringify({ event: "zentao-bugs-events.submission-read-failed",
+        error: error instanceof InvalidLogSubmissionRecord ? "invalid stored record" : "submission read failed" }));
+      json(response, 500, { error: error instanceof InvalidLogSubmissionRecord
+        ? "Log submission record unavailable" : "Log submission unavailable" });
+    }
     return;
   }
   if (request.method === "POST" && url.pathname === "/submissions") {

@@ -10,7 +10,8 @@ import { ZentaoBugsEventsService } from "./service.js";
 import { InvalidLogSubmission } from "./submission-payload.js";
 import { MAX_SUBMISSION_BODY_BYTES, parseLogSubmissionHttpBody,
   UnsupportedLogSubmissionMediaType } from "./http-payload.js";
-import { InMemoryLogSubmissionRepository, type LogSubmissionRepository } from "./submission-repository.js";
+import { InMemoryLogSubmissionRepository, InvalidLogSubmissionRecord,
+  type LogSubmissionRepository } from "./submission-repository.js";
 import { LogSubmissionConflict, LogSubmissionPrerequisiteError,
   ZentaoBugSubmissionService } from "./submission-service.js";
 import { ZENTAO_ATTACHMENT_CATEGORIES, ZENTAO_ATTACHMENT_ROLES, type ZentaoBugsClient,
@@ -194,7 +195,8 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
               if (error instanceof AiError || error instanceof InvalidAiLogAnalysis) {
                 return { status: 502, body: { error: "AI log analysis unavailable" } };
               }
-              return { status: 500, body: { error: "Log submission unavailable" } };
+              return { status: 500, body: { error: error instanceof InvalidLogSubmissionRecord
+                ? "Log submission record unavailable" : "Log submission unavailable" } };
             }
           } }),
         http.register({ id: "zentao-bugs-events.submissions.analyze", method: "POST", access: "admin",
@@ -206,14 +208,20 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
             } catch (error) {
               return { status: error instanceof AiError || error instanceof InvalidAiLogAnalysis ? 502 : 500,
                 body: { error: error instanceof AiError || error instanceof InvalidAiLogAnalysis
-                  ? "AI log analysis unavailable" : "Log submission unavailable" } };
+                  ? "AI log analysis unavailable" : error instanceof InvalidLogSubmissionRecord
+                    ? "Log submission record unavailable" : "Log submission unavailable" } };
             }
           } }),
         http.register({ id: "zentao-bugs-events.submissions.read", method: "GET",
           match: submissionPath,
           async handle(_request, params) {
-            const record = await submissions.read(params.submissionId!);
-            return record ? { status: 200, body: record } : { status: 404, body: { error: "submission not found" } };
+            try {
+              const record = await submissions.read(params.submissionId!);
+              return record ? { status: 200, body: record } : { status: 404, body: { error: "submission not found" } };
+            } catch (error) {
+              return { status: 500, body: { error: error instanceof InvalidLogSubmissionRecord
+                ? "Log submission record unavailable" : "Log submission unavailable" } };
+            }
           } }),
         http.register({ id: "zentao-bugs-events.status", method: "GET", access: "admin",
           match: exactPath("/zentao-bugs-events/status"),
