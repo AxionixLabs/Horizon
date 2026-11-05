@@ -26,5 +26,12 @@ export async function checkDeployment(baseUrl: string, expectedRelease?: string)
   if (pipeline.configured && !pipeline.running) throw new Error("Pipeline evidence processing is not running");
   if (statistics.enabled && !statistics.running) throw new Error("ZenTao statistics schedule is not running");
   if (zentaoWebhook.enabled && !zentaoWebhook.running) throw new Error("ZenTao webhook processing is not running");
-  if (expectedRelease && (await read("/api/v1/runtime")).releaseId !== expectedRelease) throw new Error("Deployed release does not match the requested version");
+  const runtime = await read("/api/v1/runtime");
+  if (expectedRelease && runtime.releaseId !== expectedRelease) throw new Error("Deployed release does not match the requested version");
+  if (Array.isArray(runtime.modules) && runtime.modules.includes("deskflow-update")) {
+    const update = await read("/deskflow/Version?currentVersion=0.0.0");
+    if (typeof update.updateAvailable !== "boolean" || typeof update.latestVersion !== "string") {
+      throw new Error("DeskFlow update endpoint is not ready");
+    }
+  }
 }

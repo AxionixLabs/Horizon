@@ -30,6 +30,7 @@ import type { TaskCreatedPayload, TaskOpenedHook } from "./zentao-webhook/task-p
 import { createZentaoBugsEventsModule } from "./zentao-bugs-events/module.js";
 import { HttpZentaoBugsClient } from "./zentao-bugs-events/client.js";
 import { FileLogSubmissionRepository } from "./zentao-bugs-events/submission-repository.js";
+import { createDeskflowUpdateModule } from "./deskflow-update/module.js";
 
 export type RelayApplication = RelayRuntime;
 
@@ -58,6 +59,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
       new FileLogSubmissionRepository(config.zentaoBugsEvents.submissionDirectory),
       config.ai));
   }
+  if (config.deskflowUpdate) modules.push(createDeskflowUpdateModule(config.deskflowUpdate));
   modules.push(
     createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
     createTestManagementModule(testRunRepository),

@@ -11,6 +11,7 @@ import { loadZentaoStatisticsConfig, type ZentaoStatisticsConfig } from "./zenta
 import { loadZentaoWebhookConfig, type ZentaoWebhookConfig } from "./zentao-webhook/config.js";
 import { loadZentaoBugsEventsConfig,
   type ZentaoBugsEventsRuntimeConfig } from "./zentao-bugs-events/config.js";
+import { loadDeskflowUpdateConfig, type DeskflowUpdateConfig } from "./deskflow-update/config.js";
 
 export type NotificationQueueDriver = "inline" | "redis";
 
@@ -51,6 +52,7 @@ export interface Config {
   weeklyReport?: WeeklyReportConfig;
   zentaoStatistics?: ZentaoStatisticsConfig;
   zentaoBugsEvents?: ZentaoBugsEventsRuntimeConfig;
+  deskflowUpdate?: DeskflowUpdateConfig;
   timeoutMs: number;
   notificationQueue: NotificationQueueConfig;
   storage: StorageConfig;
@@ -143,6 +145,7 @@ export function loadConfig(): Config {
   const weeklyReport = loadWeeklyReportConfig();
   const zentaoStatistics = loadZentaoStatisticsConfig(qaReport, webQaReport);
   const zentaoBugsEvents = loadZentaoBugsEventsConfig();
+  const deskflowUpdate = loadDeskflowUpdateConfig();
   const testToken = process.env.ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN?.trim();
   const testSecret = process.env.ZENTAO_WEBHOOK_TEST_SECRET?.trim();
   if (Boolean(testToken) !== Boolean(testSecret)) throw new Error("ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN and ZENTAO_WEBHOOK_TEST_SECRET must be configured together");
@@ -203,6 +206,7 @@ export function loadConfig(): Config {
     ...(weeklyReport ? { weeklyReport } : {}),
     ...(zentaoStatistics ? { zentaoStatistics } : {}),
     ...(zentaoBugsEvents ? { zentaoBugsEvents } : {}),
+    ...(deskflowUpdate ? { deskflowUpdate } : {}),
     timeoutMs,
     notificationQueue,
     storage,

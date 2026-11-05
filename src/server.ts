@@ -1,5 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import type { Config } from "./config.js";
 import { createDefaultRelayApplication, type RelayApplication } from "./application.js";
 import { normalizePushEvent } from "./events/normalizer.js";
@@ -20,9 +22,21 @@ function requestId(request: IncomingMessage): string {
   return typeof value === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(value) ? value : randomUUID();
 }
 
-function json(response: ServerResponse, status: number, value: unknown): void {
-  response.writeHead(status, { "content-type": "application/json; charset=utf-8" });
+function json(response: ServerResponse, status: number, value: unknown,
+  headers: Readonly<Record<string, string>> = {}): void {
+  response.writeHead(status, { ...headers, "content-type": "application/json; charset=utf-8" });
   response.end(JSON.stringify(value));
+}
+
+function byteStream(value: unknown): value is AsyncIterable<Uint8Array> {
+  return Boolean(value && typeof value === "object" && Symbol.asyncIterator in value
+    && typeof (value as Record<PropertyKey, unknown>)[Symbol.asyncIterator] === "function");
+}
+
+async function binary(response: ServerResponse, status: number, body: AsyncIterable<Uint8Array>,
+  headers: Readonly<Record<string, string>> = {}): Promise<void> {
+  response.writeHead(status, { ...headers, "content-type": "application/octet-stream" });
+  await pipeline(Readable.from(body), response);
 }
 
 async function readBody(request: IncomingMessage, limit = MAX_BODY_BYTES): Promise<Buffer> {
@@ -69,11 +83,14 @@ export function createRelayServer(config: Config, application: RelayApplication 
           if (denied) { json(response, denied, { error: denied === 503 ? "Management API is not configured" : "Unauthorized" }); return; }
         }
         const rejected = route.authorize?.(request.headers);
-        if (rejected) { json(response, rejected.status, rejected.body); return; }
+        if (rejected) { json(response, rejected.status, rejected.body, rejected.headers); return; }
         const body = request.method === "GET" || request.method === "HEAD" ? {}
           : route.bodyParser
             ? await route.bodyParser.parse(await readBody(request, route.bodyParser.maxBytes), request.headers)
             : await readJson(request);
+        const requestAbort = new AbortController();
+        request.once("aborted", () => requestAbort.abort());
+        response.once("close", () => { if (!response.writableEnded) requestAbort.abort(); });
         const result = await route.handle({
           method: request.method ?? "GET",
           url,
@@ -81,13 +98,21 @@ export function createRelayServer(config: Config, application: RelayApplication 
           body,
           remoteAddress: request.socket.remoteAddress,
           requestId: correlationId,
+          signal: requestAbort.signal,
         });
         if (result.contentType === "text/html" && typeof result.body === "string") {
           response.writeHead(result.status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
             "x-content-type-options": "nosniff", "content-security-policy": result.contentSecurityPolicy
               ?? "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" });
           response.end(result.body);
-        } else json(response, result.status, result.body);
+        } else if (result.contentType === "application/octet-stream" && byteStream(result.body)) {
+          try { await binary(response, result.status, result.body, result.headers); }
+          catch (error) {
+            console.error(JSON.stringify({ event: "http.response.stream.error", requestId: correlationId,
+              error: error instanceof Error ? error.message : "response stream failed" }));
+            response.destroy();
+          }
+        } else json(response, result.status, result.body, result.headers);
       } catch (error) {
         if (error instanceof InvalidJsonError || error instanceof URIError) {
           json(response, 400, { error: error.message }); return;

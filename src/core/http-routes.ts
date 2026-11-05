@@ -5,12 +5,14 @@ export interface ApiRequest {
   body: unknown;
   remoteAddress?: string;
   requestId?: string;
+  signal?: AbortSignal;
 }
 
 export interface ApiResponse {
   status: number;
   body: unknown;
-  contentType?: "text/html";
+  headers?: Readonly<Record<string, string>>;
+  contentType?: "text/html" | "application/octet-stream";
   contentSecurityPolicy?: string;
 }
 

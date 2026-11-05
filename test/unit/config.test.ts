@@ -4,6 +4,7 @@ import { loadConfig } from "../../src/config.js";
 
 const ENVIRONMENT_KEYS = [
   "AGENT_ENABLED", "AGENT_CLIENTS_JSON", "AGENT_MAX_ROUNDS", "AGENT_MAX_DURATION_MS", "AGENT_MAX_CONCURRENT_RUNS", "AGENT_MAX_PENDING_RUNS", "AGENT_MAX_OUTPUT_TOKENS",
+  "DESKFLOW_GITLAB_BASE_URL", "DESKFLOW_GITLAB_PROJECT", "DESKFLOW_GITLAB_TOKEN", "DESKFLOW_GITLAB_TIMEOUT_MS", "DESKFLOW_PUBLIC_BASE_URL",
   "RELAYHUB_RELEASE_ID", "ADMIN_API_TOKEN", "WEBHOOK_GITLAB_TOKEN", "WEBHOOK_GITHUB_SECRET", "WEBHOOK_RELEASE_TOKEN", "WEBHOOK_TRUSTED_IPS",
   "NOTIFICATION_RECOVERY_INTERVAL_MS", "ZENTAO_STATS_ENABLED", "ZENTAO_STATS_WEBHOOK_URL",
   "ZENTAO_WEBHOOK_ENABLED", "ZENTAO_WEBHOOK_TOKEN", "ZENTAO_WEBHOOK_TRUSTED_IPS", "ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN", "ZENTAO_WEBHOOK_TEST_SECRET",
@@ -66,6 +67,15 @@ function withEnvironment(values: Partial<Record<(typeof ENVIRONMENT_KEYS)[number
 }
 
 describe("configuration", () => {
+  it("enables DeskFlow updates only with a complete GitLab release configuration", () => {
+    withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret" },
+      () => assert.equal(loadConfig().deskflowUpdate, undefined));
+    withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret",
+      DESKFLOW_GITLAB_BASE_URL: "http://gitlab.test", DESKFLOW_GITLAB_PROJECT: "toolbox/deskflow",
+      DESKFLOW_GITLAB_TOKEN: "private-token", DESKFLOW_PUBLIC_BASE_URL: "http://relay.test" },
+    () => assert.deepEqual(loadConfig().deskflowUpdate, { gitlabBaseUrl: "http://gitlab.test", projectPath: "toolbox/deskflow",
+      token: "private-token", publicBaseUrl: "http://relay.test", timeoutMs: 30_000 }));
+  });
   it("requires persistent storage, a configured model and bounded output before enabling external agents", () => {
     const base = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", AGENT_ENABLED: "true",
       AGENT_CLIENTS_JSON: JSON.stringify([{ id: "test", token: "t".repeat(32), channels: ["test"], repositories: ["*"] }]),

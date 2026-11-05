@@ -84,6 +84,20 @@ describe("Relay runtime", () => {
     assert.equal(application.http.resolve("GET", "/api/v1/notifications/queue"), undefined);
   });
 
+  it("registers DeskFlow routes only when the GitLab release source is configured", async () => {
+    const disabled = createDefaultRelayApplication(config);
+    assert.equal(disabled.http.resolve("GET", "/deskflow/Version"), undefined);
+    await disabled.dispose();
+
+    const enabled = createDefaultRelayApplication({ ...config,
+      deskflowUpdate: { gitlabBaseUrl: "http://gitlab.test", projectPath: "toolbox/deskflow", token: "private-token",
+        publicBaseUrl: "http://relay.test", timeoutMs: 5_000 } });
+    assert(enabled.listModules().includes("deskflow-update"));
+    assert(enabled.http.resolve("GET", "/deskflow/Version"));
+    assert(enabled.http.resolve("GET", "/deskflow/downloads/v0.2.1/DeskFlow.zip"));
+    await enabled.dispose();
+  });
+
   it("rejects duplicate module and capability names", () => {
     const runtime = new RelayRuntime();
     const module: RelayModule = { name: "audit", register() {} };

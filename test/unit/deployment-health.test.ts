@@ -10,7 +10,8 @@ it("accepts only the requested release with healthy stores, workers and every en
     "/api/v1/sync/web-tasks/status": { enabled: true, running: true },
     "/api/v1/zentao-statistics/status": { enabled: true, running: true },
     "/api/v1/zentao-webhook/status": { enabled: true, running: true },
-    "/api/v1/pipelines/status": { configured: true, running: true }, "/api/v1/runtime": { releaseId: "release-test" },
+    "/api/v1/pipelines/status": { configured: true, running: true },
+    "/api/v1/runtime": { releaseId: "release-test", modules: [] },
   };
   let values = structuredClone(healthy), errorStatus = false;
   t.mock.method(globalThis, "fetch", async (input: URL) => Response.json(values[input.pathname], { status: errorStatus ? 503 : 200 }));
@@ -31,4 +32,19 @@ it("accepts only the requested release with healthy stores, workers and every en
   }
   errorStatus = true;
   await assert.rejects(checkDeployment("http://service.test"), /Deployment health failed/);
+});
+
+it("checks the DeskFlow version manifest when the update module is configured", async t => {
+  const values: Record<string, unknown> = {
+    "/health": { status: "ok" }, "/api/v1/storage/status": { ready: true },
+    "/api/v1/notifications/queue": { ready: true, workers: 1, paused: false },
+    "/api/v1/reports/qa/status": { profiles: [] }, "/api/v1/sync/web-tasks/status": {},
+    "/api/v1/pipelines/status": {}, "/api/v1/zentao-statistics/status": {}, "/api/v1/zentao-webhook/status": {},
+    "/api/v1/runtime": { releaseId: "release-test", modules: ["deskflow-update"] },
+    "/deskflow/Version": { updateAvailable: true, latestVersion: "0.2.1" },
+  };
+  t.mock.method(globalThis, "fetch", async (input: URL) => Response.json(values[input.pathname]));
+  await checkDeployment("http://service.test", "release-test");
+  values["/deskflow/Version"] = { latestVersion: "0.2.1" };
+  await assert.rejects(checkDeployment("http://service.test", "release-test"), /DeskFlow update endpoint/);
 });

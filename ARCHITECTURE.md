@@ -293,6 +293,21 @@ API 进程分别运行 `${NOTIFICATION_QUEUE_NAME}-qa-reports` 和 `...-qa-repor
 
 可配置 `QA_REPORT_CALENDAR_FILE` 使用自定义 `{ years, holidays, workdays }` 日历；文件模式替代自动来源。调度注册失败后台按 1–30 秒退避重试，Redis 故障不会阻塞独立 HTTP 接口。
 
+### DeskFlow 客户端更新
+
+`src/deskflow-update` 在完整配置 GitLab Release 来源后注册
+`GET /deskflow/Version?currentVersion=<semver>`。当前版本与清单版本均使用完整语义版本校验和比较，
+因此 `0.10.0` 高于 `0.9.0`；相同版本或客户端版本更高时返回
+`{ updateAvailable: false, latestVersion }`，发现新版本时同时返回绝对 `downloadUrl`、64 位
+`sha256`，以及可选 `size` 和 `releaseNotes`。接口所有成功和受控失败响应均使用
+`Cache-Control: no-store`；缺少、重复、未知或非法查询参数返回 400，GitLab 不可用或发布元数据损坏返回 503。
+
+模块通过 GitLab Releases API 选择最高语义版本标签（支持 `v0.2.1`），读取该 Release 中最多 64 KiB 的
+`Version.json`，并严格核对版本、ZIP 附件名称、SHA-256 和大小。GitLab 项目和 Generic Package 可以保持私有：
+返回的 `downloadUrl` 指向 `GET /deskflow/downloads/:tag/:fileName`，RelayHub 仅代理 Release 明确声明的 ZIP，
+在服务端注入只读 Token，不向客户端暴露凭据。下载过程使用流式转发，不将完整安装包载入内存。配置了模块时，
+部署健康检查会实际读取 GitLab Release，避免上游或元数据不可用时切换服务版本。
+
 ### 禅道 BUG 定时统计
 
 新增 BUG 的实时通知见下节，与定时统计独立。
@@ -463,6 +478,8 @@ Webhook 根据来源选择认证：GitLab 使用 `WEBHOOK_GITLAB_TOKEN` 匹配 `
 | 接口                                                                                          | 用途                                                 |
 |-----------------------------------------------------------------------------------------------|------------------------------------------------------|
 | `GET /health`                                                                                 | HTTP 存活检查，不代表全部外部依赖正常                |
+| `GET /deskflow/Version?currentVersion=...`                                                    | DeskFlow 语义版本更新检查，响应禁止缓存              |
+| `GET /deskflow/downloads/:tag/:fileName`                                                      | 代理下载私有 GitLab Release 中声明的 DeskFlow ZIP    |
 | `GET /api/v1/ai/status`                                                                       | AI 配置、默认/可用协议和当前并发；不请求模型         |
 | `GET /api/v1/storage/status`                                                                  | PostgreSQL 就绪检查，仅 PostgreSQL 模式注册          |
 | `POST /webhook`                                                                               | Git/CI/发布事件接入                                  |
@@ -500,6 +517,7 @@ Webhook 根据来源选择认证：GitLab 使用 `WEBHOOK_GITLAB_TOKEN` 匹配 `
 | 通知恢复 | `NOTIFICATION_RECOVERY_INTERVAL_MS`，默认 30000 |
 | 发布标识 | `RELAYHUB_RELEASE_ID`，由部署镜像注入；通过 `/api/v1/runtime` 查询 |
 | HTTP / 投递超时    | `APP_HOST`、`APP_PORT`、`DELIVERY_TIMEOUT_MS`                                                                      |
+| DeskFlow 更新      | `DESKFLOW_GITLAB_BASE_URL`、`DESKFLOW_GITLAB_PROJECT`、`DESKFLOW_GITLAB_TOKEN`、`DESKFLOW_PUBLIC_BASE_URL`、`DESKFLOW_GITLAB_TIMEOUT_MS` |
 | AI 连接与协议      | `AI_ENABLED`、`AI_PROVIDER=openai-compatible`、`AI_API_STYLE`、`AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL`             |
 | AI 生成限制        | `AI_REASONING_EFFORT`、`AI_TIMEOUT_MS`、`AI_MAX_OUTPUT_TOKENS`、`AI_MAX_INPUT_CHARS`、`AI_MAX_CONCURRENT_REQUESTS` |
 | AI 通知摘要        | `AI_QA_DIGEST_ENABLED`、`AI_WEB_TASKS_ENABLED`、`AI_PIPELINE_FAILURE_ENABLED`、`AI_ZENTAO_BUG_SUMMARY_ENABLED`、`AI_SUMMARY_TIMEOUT_MS`，默认关闭 |
