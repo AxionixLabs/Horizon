@@ -26,6 +26,7 @@ const analysis: LogAnalysisDraft = {
   analysisType: "deterministic",
   title: "Test failure",
   pri: 2,
+  severity: 3,
   summary: "Test summary",
   steps: ["点击连接"],
   actualResult: "failed",
@@ -47,7 +48,6 @@ const input = {
   token: "private-zentao-token",
   productID: 1,
   assignedTo: "tester",
-  type: "codeerror",
   fileName: "phone.log",
   content: "11-02 10:00:00.000 100 100 E App: failed",
 };
@@ -156,7 +156,8 @@ describe("ZenTao log submissions", () => {
 
     const normalized = await service.read("legacy-analysis");
 
-    assert.equal(normalized?.analysis?.pri, 4);
+    assert.equal(normalized?.analysis?.pri, 3);
+    assert.equal(normalized?.analysis?.severity, 3);
     assert.deepEqual(normalized?.outcome, { action: "notify_dingtalk", reason: "需要人工确认",
       steps: ["点击连接"] });
     await service.close();
@@ -167,6 +168,7 @@ describe("ZenTao log submissions", () => {
     let receivedToken = "";
     let receivedTitle = "";
     let receivedPriority = 0;
+    let receivedSeverity = 0;
     let receivedFiles: string[] = [];
     const client: ZentaoBugsClient = {
       bugViewUrl(id) { return `https://zentao.example/bug-view-${id}.html`; },
@@ -178,6 +180,7 @@ describe("ZenTao log submissions", () => {
         receivedToken = token;
         receivedTitle = bug.title;
         receivedPriority = bug.pri;
+        receivedSeverity = bug.severity;
         receivedFiles = attachments.map(file => file.fileName);
         return { created: true, bugId: 4588,
           attachments: attachments.map(file => ({ attached: true as const, fileName: file.fileName })) };
@@ -186,7 +189,7 @@ describe("ZenTao log submissions", () => {
     };
     const service = new ZentaoBugSubmissionService(repository, { analyze: async () => analysis }, client);
 
-    assert.equal((await service.submit(input)).status, "queued");
+    assert.equal((await service.submit({ ...input, severity: 1 })).status, "queued");
     const completed = await until(service, "analyzed");
 
     assert.deepEqual(completed.outcome, {
@@ -199,6 +202,7 @@ describe("ZenTao log submissions", () => {
     assert.equal(receivedToken, "private-zentao-token");
     assert.equal(receivedTitle, "Test failure");
     assert.equal(receivedPriority, 2);
+    assert.equal(receivedSeverity, 3);
     assert.deepEqual(receivedFiles, ["phone.log"]);
     assert.doesNotMatch(JSON.stringify(await repository.read(input.submissionId)), /private-zentao-token/);
     await service.close();
@@ -291,6 +295,14 @@ describe("ZenTao log submissions", () => {
       attachments: [attachment("log", "phone.log", input.content),
         attachment("screen_recording", "recording.mp4", "video"),
         attachment("screenshot", "screen.png", "image", "image/png")] }), LogSubmissionConflict);
+    await service.close();
+  });
+
+  it("rejects direct ZenTao fields that are not part of analysis submissions", async () => {
+    const service = new ZentaoBugSubmissionService();
+    for (const [field, value] of [["type", "codeerror"], ["project", 2], ["execution", 3], ["story", 4]] as const) {
+      await assert.rejects(service.submit({ ...input, [field]: value }), { field: `body.${field}` });
+    }
     await service.close();
   });
 
@@ -602,7 +614,7 @@ describe("ZenTao source-specific log analysis", () => {
       requests.push(request);
       return { id: "analysis", model: "test", apiStyle: "responses", text: JSON.stringify({
         title: "【连接】设备详情页面点击连接后设备立即断开且无法自动恢复需要重新进入页面才能继续使用",
-        pri: 2, summary: "应用连接失败", steps: ["1. 打开设备详情页", "步骤2：点击连接"],
+        pri: 2, severity: 1, summary: "应用连接失败", steps: ["1. 打开设备详情页", "步骤2：点击连接"],
         actualResult: "步骤2：设备立即断开",
         expectedResult: "连接成功", suspectedCause: "连接异常", confidence: 0.9, evidenceLineNumbers: ["L1"],
         assignedTo: "陈仕奇",
@@ -617,7 +629,7 @@ describe("ZenTao source-specific log analysis", () => {
     const referenceImage = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64");
     const analyzed = await analyzer.analyze(log, "phone.log", { submissionSource: "ai_one_click", prompt,
       referenceImages: [{ fileName: "ui-reference.png", mediaType: "image/png", contentBase64: referenceImage }] });
-    await analyzer.analyze(log, "phone.log", { submissionSource: "manual_review",
+    const manual = await analyzer.analyze(log, "phone.log", { submissionSource: "manual_review",
       assignedTo: "陈仕奇",
       prompt: { ...prompt, content: "进入设备页后点击连接，设备立即断开。" },
       referenceImages: [{ fileName: "must-not-be-analyzed.png", mediaType: "image/png", contentBase64: referenceImage }],
@@ -627,6 +639,10 @@ describe("ZenTao source-specific log analysis", () => {
         competingCauses: [], warnings: [] } });
 
     assert.equal(analyzed.routing.action, "create_bug");
+    assert.equal(analyzed.pri, 3);
+    assert.equal(analyzed.severity, 3);
+    assert.equal(manual.pri, 3);
+    assert.equal(manual.severity, 3);
     assert.equal(analyzed.assignedTo, "陈仕奇");
     assert.equal(Array.from(analyzed.title).length, 30);
     assert.deepEqual(analyzed.steps, ["打开设备详情页", "点击连接"]);
@@ -639,9 +655,13 @@ describe("ZenTao source-specific log analysis", () => {
     assert.match(requests[0]!.instructions ?? "", /# 移动端缺陷日志智能分析器/);
     assert.match(requests[0]!.instructions ?? "", /defect_screenshot 和 expected_screenshot 不会提供给模型/);
     assert.match(requests[0]!.instructions ?? "", /禁止填写字符串 `"L3"`/);
-    assert.match(requests[0]!.instructions ?? "", /必须严格包含以下15个字段/);
+    assert.match(requests[0]!.instructions ?? "", /必须严格包含以下16个字段/);
+    assert.match(requests[0]!.instructions ?? "", /当前提示词未明确指定唯一优先级时，pri 必须输出 3/);
+    assert.match(requests[0]!.instructions ?? "", /severity 必须输出 3/);
     assert.match(requests[0]!.instructions ?? "", /所有平台的开发人员配置为同一姓名时，必须填写该姓名/);
     assert.match(requests[0]!.instructions ?? "", /Activity START\/Displayed/);
+    assert.match(requests[0]!.instructions ?? "", /点击拍摄按钮/);
+    assert.match(requests[0]!.instructions ?? "", /技术名称或编造具体按钮/);
     assert.match(requests[0]!.instructions ?? "", /当前页面或执行操作\+缺陷描述/);
     assert.match(requests[0]!.instructions ?? "", /禁止添加 `1\.`/);
     assert.match(requests[0]!.instructions ?? "", /`N\. 异常表现`/);
@@ -654,15 +674,43 @@ describe("ZenTao source-specific log analysis", () => {
     assert.equal(requests[1]!.images, undefined);
     assert.doesNotMatch(requests[1]!.input, /must-not-be-analyzed\.png|辅助参考图片/);
     assert.match(requests[1]!.instructions ?? "", /操作步骤必须优先从本次补充提示词中提取/);
+    assert.match(requests[1]!.instructions ?? "", /站在普通用户视角/);
+    assert.match(requests[1]!.instructions ?? "", /不得原样输出/);
     assert.match(requests[1]!.instructions ?? "", /人工提单不解析任何图片/);
     assert.match(requests[1]!.instructions ?? "", /整体不超过30个字符/);
     assert.match(requests[1]!.instructions ?? "", /actualResult 必须使用“N\. 实际结果”/);
   });
 
+  it("uses only an explicit prompt priority and always fixes severity at three", async () => {
+    const analyzer = new AiLogAnalyzer(async () => ({
+      id: "priority-policy", model: "test", apiStyle: "responses", text: JSON.stringify({
+        title: "连接失败", pri: 4, severity: 1, summary: "连接失败", steps: ["点击连接"],
+        actualResult: "1. 连接失败", expectedResult: "连接成功", suspectedCause: "需要确认",
+        assignedTo: "测试员", confidence: 0.8, evidenceLineNumbers: [1], applicationProbability: 0.95,
+        applicationAttributionReason: "应用返回失败", attributionEvidenceLineNumbers: [1],
+        competingCauses: [], warnings: [],
+      }),
+    }));
+    const basePrompt = { targetApplication: "Studio", openedBuild: ["trunk"] as ["trunk"], sha256: "hash" };
+    const log = "11-02 10:00:00.000 E com.neewer.app: connection failed";
+
+    const explicit = await analyzer.analyze(log, "phone.log", { submissionSource: "ai_one_click",
+      prompt: { ...basePrompt, content: "目标应用 Studio，优先级设为 P1。" } });
+    const missing = await analyzer.analyze(log, "phone.log", { submissionSource: "ai_one_click",
+      prompt: { ...basePrompt, content: "目标应用 Studio，连接失败。" } });
+    const productNameOnly = await analyzer.analyze(log, "phone.log", { submissionSource: "ai_one_click",
+      prompt: { ...basePrompt, content: "P1产品首页无法刷新。" } });
+    const ambiguous = await analyzer.analyze(log, "phone.log", { submissionSource: "manual_review",
+      prompt: { ...basePrompt, content: "优先级可能是 P1 或 P2，请分析。" } });
+
+    assert.deepEqual([explicit.pri, missing.pri, productNameOnly.pri, ambiguous.pri], [1, 3, 3, 3]);
+    assert.deepEqual([explicit.severity, missing.severity, productNameOnly.severity, ambiguous.severity], [3, 3, 3, 3]);
+  });
+
   it("reconstructs concrete page operations when the model returns the generic missing-step placeholder", async () => {
     const analyzer = new AiLogAnalyzer(async () => ({
       id: "analysis", model: "test", apiStyle: "responses", text: JSON.stringify({
-        title: "设置页异常", pri: 3, summary: "进入设置页后发生异常", steps: ["日志未记录可复现操作步骤"],
+        title: "设置页异常", pri: 3, severity: 3, summary: "进入设置页后发生异常", steps: ["日志未记录可复现操作步骤"],
         actualResult: "设置页未正常响应", expectedResult: "设置页正常显示", suspectedCause: "需要进一步确认",
         assignedTo: "", confidence: 0.7, evidenceLineNumbers: [], applicationProbability: 0.5,
         applicationAttributionReason: "缺少直接故障证据", attributionEvidenceLineNumbers: [],
@@ -670,14 +718,15 @@ describe("ZenTao source-specific log analysis", () => {
       }),
     }));
     const log = [
+      "11-03 13:49:51.700 1836 3930 I CameraView: onClick: btn_capture",
       "11-03 13:49:52.903 1836 3930 I ActivityTaskManager: START u0 {cmp=com.neewer.neewerapp/com.neewer.mine.MineSettingActivity}",
       "11-03 13:49:53.038 1836 1903 I ActivityTaskManager: Displayed com.neewer.neewerapp/com.neewer.mine.MineSettingActivity: +148ms",
     ].join("\n");
 
     const analyzed = await analyzer.analyze(log, "phone.log", { submissionSource: "manual_review" });
 
-    assert.deepEqual(analyzed.steps, ["进入 MineSetting 页面"]);
-    assert.equal(analyzed.actualResult, "1. 设置页未正常响应");
+    assert.deepEqual(analyzed.steps, ["点击拍摄按钮", "进入设置页面"]);
+    assert.equal(analyzed.actualResult, "2. 设置页未正常响应");
     assert.equal(analyzed.applicationAttribution.probability, 0.5);
     assert.equal(analyzed.routing.action, "create_bug");
     assert.match(analyzed.routing.reason, /人工筛选提交/);

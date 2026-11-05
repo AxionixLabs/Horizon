@@ -27,23 +27,22 @@ function sourceFrom(parsed: ReturnType<typeof parseLogSubmission>, product?: { i
       : parsed.productID === undefined ? {} : { productID: parsed.productID }),
     submissionSource: parsed.submissionSource,
     ...(parsed.assignedTo ? { assignedTo: parsed.assignedTo } : {}),
-    ...(parsed.type ? { type: parsed.type } : {}),
-    ...(parsed.project === undefined ? {} : { project: parsed.project }),
-    ...(parsed.execution === undefined ? {} : { execution: parsed.execution }),
     severity: parsed.severity,
     pri: parsed.pri,
-    ...(parsed.story === undefined ? {} : { story: parsed.story }),
   };
 }
 
 function normalize(record: LogSubmissionRecord): LogSubmissionRecord {
   // Records written before async analysis did not have an explicit status.
   let normalized = !record.status ? { ...record, status: record.analysis ? "analyzed" as const : "queued" as const } : record;
-  if (normalized.analysis && (!Number.isSafeInteger(normalized.analysis.pri)
-    || normalized.analysis.pri < 1 || normalized.analysis.pri > 4)) {
-    normalized = { ...normalized, analysis: { ...normalized.analysis,
-      pri: Number.isSafeInteger(normalized.source.pri) && normalized.source.pri >= 1 && normalized.source.pri <= 4
-        ? normalized.source.pri : 3 } };
+  if (normalized.analysis) {
+    const pri = Number.isSafeInteger(normalized.analysis.pri) && normalized.analysis.pri >= 1 && normalized.analysis.pri <= 4
+      ? normalized.analysis.pri : 3;
+    const severity = Number.isSafeInteger(normalized.analysis.severity) && normalized.analysis.severity >= 1
+      && normalized.analysis.severity <= 4 ? normalized.analysis.severity : 3;
+    if (pri !== normalized.analysis.pri || severity !== normalized.analysis.severity) {
+      normalized = { ...normalized, analysis: { ...normalized.analysis, pri, severity } };
+    }
   }
   if (normalized.outcome?.action === "notify_dingtalk" && !Array.isArray(normalized.outcome.steps)) {
     normalized = { ...normalized, outcome: { ...normalized.outcome, steps: normalized.analysis?.steps ?? [] } };
@@ -140,7 +139,8 @@ function analysisContext(record: LogSubmissionRecord) {
 }
 
 function analysisSnapshot(analysis: LogAnalysisDraft): LogAnalysisSnapshot {
-  return { title: analysis.title, pri: analysis.pri, summary: analysis.summary, steps: analysis.steps,
+  return { title: analysis.title, pri: analysis.pri, severity: analysis.severity,
+    summary: analysis.summary, steps: analysis.steps,
     actualResult: analysis.actualResult, expectedResult: analysis.expectedResult,
     suspectedCause: analysis.suspectedCause, ...(analysis.assignedTo ? { assignedTo: analysis.assignedTo } : {}),
     applicationProbability: analysis.applicationAttribution.probability,
@@ -152,8 +152,9 @@ function sameInput(record: LogSubmissionRecord, sha256: string, source: ZentaoBu
   const productIsDerived = record.source.submissionSource === "ai_one_click" || Boolean(record.previousSubmissionId)
     || Boolean(record.prompt);
   const submittedSource = (value: ZentaoBugSourceContext) => {
-    if (!productIsDerived) return value;
-    const { productID: _productID, productName: _productName, ...inputSource } = value;
+    const { type: _type, project: _project, execution: _execution, story: _story, ...supportedSource } = value;
+    if (!productIsDerived) return supportedSource;
+    const { productID: _productID, productName: _productName, ...inputSource } = supportedSource;
     return inputSource;
   };
   return record.sha256 === sha256 && JSON.stringify(submittedSource(record.source)) === JSON.stringify(submittedSource(source));

@@ -115,6 +115,7 @@ export class DeterministicLogAnalyzer implements LogAnalyzer {
       analysisType: "deterministic",
       title: title || `${fileName} 日志异常`,
       pri: 3,
+      severity: 3,
       summary: firstError ? `日志识别到异常：${message(firstError.text)}` : "日志中未识别到明确异常。",
       steps: steps.length ? steps : ["日志未记录可复现操作步骤"],
       actualResult: firstError ? message(firstError.text) : "日志中未识别到明确的实际异常结果",

@@ -26,12 +26,8 @@ export async function submissionBugRequest(record: LogSubmissionRecord, token: s
     productID: record.source.productID,
     title: analysis.title,
     openedBuild: record.prompt?.openedBuild ?? ["trunk"],
-    severity: record.source.severity,
+    severity: analysis.severity,
     pri: analysis.pri,
-    ...(record.source.type ? { type: record.source.type } : {}),
-    ...(record.source.project === undefined ? {} : { project: record.source.project }),
-    ...(record.source.execution === undefined ? {} : { execution: record.source.execution }),
-    ...(record.source.story === undefined ? {} : { story: record.source.story }),
     assignedTo,
     steps,
   };

@@ -23,7 +23,7 @@ const config: Config = {
 const aiResult: AiTextResult = {
   id: "analysis-1", model: "test", apiStyle: "responses",
   text: JSON.stringify({
-    title: "【待确认】连接失败", pri: 2, summary: "应用连接失败", steps: ["点击连接"], actualResult: "连接失败",
+    title: "【待确认】连接失败", pri: 2, severity: 1, summary: "应用连接失败", steps: ["点击连接"], actualResult: "连接失败",
     expectedResult: "连接成功", suspectedCause: "连接异常", confidence: 0.95, evidenceLineNumbers: [1],
     assignedTo: "",
     applicationProbability: 0.25, applicationAttributionReason: "目标应用直接故障证据不足",
@@ -153,6 +153,16 @@ describe("ZenTao BUG intake on the main API", () => {
       assert.equal(rejected.status, 400);
       assert.deepEqual(await rejected.json(), { error: "Invalid log submission field: body.unexpectedField" });
 
+      for (const [field, value] of [["type", "codeerror"], ["project", "2"], ["execution", "3"], ["story", "4"]]) {
+        const removed = new FormData();
+        removed.append("submissionSource", "manual_review");
+        removed.append("token", "request-zentao-token");
+        removed.append(field!, value!);
+        const removedResponse = await fetch(base + "/submissions", { method: "POST", body: removed });
+        assert.equal(removedResponse.status, 400);
+        assert.deepEqual(await removedResponse.json(), { error: `Invalid log submission field: body.${field}` });
+      }
+
       const mismatchedRoles = new FormData();
       mismatchedRoles.append("files[]", new Blob(["log"]), "phone.log");
       mismatchedRoles.append("categories[]", "log");
@@ -212,7 +222,7 @@ describe("ZenTao BUG intake on the main API", () => {
       assert.equal((await fetch(base + "/submissions",
         { method: "POST", body: first })).status, 202);
       const firstResult = await poll("http-ai-first");
-      assert.equal(firstResult.analysis?.pri, 2);
+      assert.equal(firstResult.analysis?.pri, 3);
       assert.equal(firstResult.outcome?.action, "notify_dingtalk");
       assert.deepEqual(firstResult.outcome?.steps, ["点击连接"]);
       assert.equal(aiRequests[0]?.images?.length, 1);

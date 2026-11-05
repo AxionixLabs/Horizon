@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { ZENTAO_ATTACHMENT_CATEGORIES, ZENTAO_ATTACHMENT_ROLES, ZENTAO_BUG_TYPES, ZENTAO_SUBMISSION_SOURCES,
+import { ZENTAO_ATTACHMENT_CATEGORIES, ZENTAO_ATTACHMENT_ROLES, ZENTAO_SUBMISSION_SOURCES,
   type AiOneClickPromptInput, type LogSubmissionInput, type ZentaoAttachmentCategory, type ZentaoAttachmentRole,
-  type ZentaoBugAttachment, type ZentaoBugSourceContext, type ZentaoBugType, type ZentaoSubmissionSource } from "./types.js";
+  type ZentaoBugAttachment, type ZentaoBugSourceContext, type ZentaoSubmissionSource } from "./types.js";
 
 export const MAX_LOG_BYTES = 10 * 1024 * 1024;
 export const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
@@ -27,10 +27,6 @@ function integer(value: unknown, field: string, minimum: number, maximum?: numbe
   return Number(value);
 }
 
-function optionalInteger(value: unknown, field: string): number | undefined {
-  return value === undefined || value === "" ? undefined : integer(value, field, 0);
-}
-
 function singleLineText(value: unknown, field: string, maximum: number, required = false): string | undefined {
   if (value === undefined && !required) return undefined;
   if (typeof value !== "string" || /[\u0000\r\n]/.test(value)) throw new InvalidLogSubmission(field);
@@ -47,34 +43,21 @@ function aiOneClickPrompt(value: unknown): AiOneClickPromptInput {
     sha256: createHash("sha256").update(content, "utf8").digest("hex") };
 }
 
-function source(value: Record<string, unknown>): ZentaoBugSourceContext & { submissionSource: ZentaoSubmissionSource } {
+function source(value: Record<string, unknown>): Omit<ZentaoBugSourceContext, "type" | "project" | "execution" | "story">
+  & { submissionSource: ZentaoSubmissionSource } {
   if (typeof value.submissionSource !== "string"
     || !ZENTAO_SUBMISSION_SOURCES.includes(value.submissionSource as ZentaoSubmissionSource)) {
     throw new InvalidLogSubmission("submissionSource");
   }
-  let type: ZentaoBugType | undefined;
-  if (value.type !== undefined && value.type !== "") {
-    if (typeof value.type !== "string" || !ZENTAO_BUG_TYPES.includes(value.type as ZentaoBugType)) {
-      throw new InvalidLogSubmission("type");
-    }
-    type = value.type as ZentaoBugType;
-  }
   const assignedTo = singleLineText(value.assignedTo, "assignedTo", 100);
   const productID = value.productID === undefined || value.productID === ""
     ? undefined : integer(value.productID, "productID", 1);
-  const project = optionalInteger(value.project, "project");
-  const execution = optionalInteger(value.execution, "execution");
-  const story = optionalInteger(value.story, "story");
   return {
     ...(productID === undefined ? {} : { productID }),
     submissionSource: value.submissionSource as ZentaoSubmissionSource,
     ...(assignedTo ? { assignedTo } : {}),
-    ...(type ? { type } : {}),
-    ...(project === undefined ? {} : { project }),
-    ...(execution === undefined ? {} : { execution }),
     severity: value.severity === undefined || value.severity === "" ? 3 : integer(value.severity, "severity", 1, 4),
     pri: value.pri === undefined || value.pri === "" ? 3 : integer(value.pri, "pri", 1, 4),
-    ...(story === undefined ? {} : { story }),
   };
 }
 
@@ -185,8 +168,8 @@ function requireCompleteEvidence(attachments: readonly ZentaoBugAttachment[]): v
 
 export function parseLogSubmission(input: unknown): LogSubmissionInput {
   const value = object(input);
-  const allowed = new Set(["submissionId", "previousSubmissionId", "submissionSource", "productID", "assignedTo", "type", "project", "execution",
-    "severity", "pri", "story", "token", "prompt", "attachments", "fileName", "content", "log"]);
+  const allowed = new Set(["submissionId", "previousSubmissionId", "submissionSource", "productID", "assignedTo",
+    "severity", "pri", "token", "prompt", "attachments", "fileName", "content", "log"]);
   const unknownField = Object.keys(value).find(key => !allowed.has(key));
   if (unknownField) throw new InvalidLogSubmission(`body.${unknownField}`);
   const submissionId = singleLineText(value.submissionId, "submissionId", 128);

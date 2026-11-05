@@ -345,8 +345,11 @@ PostgreSQL 的 `zentao_statistics_runs` 保存统计和提交回执，按禅道�
 `src/zentao-bugs-events` 的 `submissions` 接口要求调用方显式传入 `submissionSource`。首次
 `ai_one_click` 提交接收提示词及分类附件，从提示词匹配禅道产品，AI 根据提示词、日志及可选的
 `reference_image` 生成标题、
-优先级、操作步骤、预期结果和实际结果。标题由当前页面或执行操作与缺陷描述组成，整体最多 30 个
-Unicode 字符；步骤数据不携带序号，由展示层统一编号，实际结果使用“N. 实际结果”关联对应操作。指定应用
+优先级、操作步骤、预期结果和实际结果。优先级只读取当前用户提示词明确指定的唯一 P1～P4；未指定或
+同时出现多个候选值时固定为 P3，不从日志、图片、影响范围或上一轮结果推断。严重程度固定为 3，客户端
+旧字段 `pri`、`severity` 不覆盖 AI 分析提单结果。标题由当前页面或执行操作与缺陷描述组成，整体最多 30 个
+Unicode 字符；步骤以普通用户视角使用通俗中文描述，Activity、Fragment、类名和控件 ID 等仅作为分析
+证据，不直接进入步骤。步骤数据不携带序号，由展示层统一编号，实际结果使用“N. 实际结果”关联对应操作。指定应用
 归因达到 90% 时携带全部附件直接创建 BUG；低于
 90% 时不创建 BUG，并在查询结果的 `outcome` 中返回不提单原因和操作步骤。AI 结构化结果始终包含
 `assignedTo`；请求可提前提供指派账号并作为 AI 上下文，但日志接收和低归因通知不要求该字段。只有
@@ -354,6 +357,10 @@ Unicode 字符；步骤数据不携带序号，由展示层统一编号，实际
 `Invalid log submission field: assignedTo`，且不调用禅道创建接口。禅道 BUG 正文只写操作步骤、实际结果
 和预期结果，三个区块之间各保留一个空白段落；AI 的 `summary` 与 `suspectedCause` 仅保存在内部分析
 记录中，不写入缺陷正文。
+
+`submissions` 不接收或转发 `type`、`project`、`execution`、`story`；传入时按未知字段拒绝。缺陷类型、
+项目、执行和需求不参与 AI 分析或该链路的禅道创建请求。管理员使用的底层 `POST /create-bugs` 仍按
+禅道直建契约支持这些字段。
 
 multipart 附件继续使用顺序对应的 `files[]` 与 `categories[]`，并可选传入等长的
 `attachmentRoles[]` 描述业务用途。合法组合为 `log/source_log`、

@@ -147,6 +147,7 @@ export interface LogAnalysisDraft {
   analysisType: "deterministic" | "ai";
   title: string;
   pri: number;
+  severity: number;
   summary: string;
   steps: string[];
   actualResult: string;
@@ -164,7 +165,7 @@ export interface LogAnalysisDraft {
   model?: LogAnalysisModel;
 }
 
-export interface LogSubmissionInput extends ZentaoBugSourceContext {
+export interface LogSubmissionInput extends Omit<ZentaoBugSourceContext, "type" | "project" | "execution" | "story"> {
   submissionId?: string;
   previousSubmissionId?: string;
   submissionSource: ZentaoSubmissionSource;
@@ -258,6 +259,7 @@ export interface LogSubmissionResult {
 export interface LogAnalysisSnapshot {
   title: string;
   pri: number;
+  severity?: number;
   summary: string;
   steps: string[];
   actualResult: string;
