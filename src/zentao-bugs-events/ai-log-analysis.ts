@@ -161,7 +161,7 @@ interface OperationEvidence extends LogAnalysisEvidence {
 const MISSING_STEPS = "日志未记录可复现操作步骤";
 
 export class InvalidAiLogAnalysis extends Error {
-  constructor(readonly field: string) {
+  constructor(readonly field: string, readonly reason: "invalid_json" | "schema_validation" = "schema_validation") {
     super(`Invalid AI log analysis field: ${field}`);
   }
 }
@@ -292,7 +292,7 @@ function parseJson(text: string): Record<string, unknown> {
     return value as Record<string, unknown>;
   } catch (error) {
     if (error instanceof InvalidAiLogAnalysis) throw error;
-    throw new InvalidAiLogAnalysis("body");
+    throw new InvalidAiLogAnalysis("body", "invalid_json");
   }
 }
 

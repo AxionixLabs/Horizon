@@ -67,7 +67,8 @@ describe("AI protocol adapters", () => {
     });
 
     it(`does not retry or expose HTTP/network error details for ${apiStyle}`, async () => {
-      for (const status of [401, 429, 500, 302]) {
+      for (const [status, code] of [[401, "authentication_error"], [403, "access_denied"],
+        [429, "rate_limited"], [500, "upstream_error"], [302, "upstream_error"]] as const) {
         let calls = 0;
         const adapter = new Adapter(aiConfig, async () => {
           calls++;
@@ -75,7 +76,7 @@ describe("AI protocol adapters", () => {
         });
         await assert.rejects(adapter.generate(request, signal()), error => {
           assert(error instanceof AiError);
-          assert.equal(error.code, "upstream_error");
+          assert.equal(error.code, code);
           assert.equal(error.httpStatus, status);
           assert.doesNotMatch(error.message, /private-key|other.example/);
           return true;
@@ -87,6 +88,24 @@ describe("AI protocol adapters", () => {
       const aborted = new AbortController();
       aborted.abort(new Error("private-key"));
       await assert.rejects(broken.generate(request, aborted.signal), { code: "cancelled" });
+    });
+
+    it(`classifies safe provider error codes without exposing provider details for ${apiStyle}`, async () => {
+      const cases = [
+        [{ error: { code: "Arrearage", message: "private account detail" } }, 403, "billing_error"],
+        [{ error: { type: "BudgetLimitExceeded", message: "private budget" } }, 403, "billing_error"],
+        [{ code: "insufficient_quota", message: "private quota" }, 429, "quota_exceeded"],
+        [{ error: { code: "Throttling.RateQuota", message: "private traffic" } }, 429, "rate_limited"],
+      ] as const;
+      for (const [payload, status, code] of cases) {
+        const adapter = new Adapter(aiConfig, async () => Response.json(payload, { status }));
+        await assert.rejects(adapter.generate(request, signal()), error => {
+          assert(error instanceof AiError);
+          assert.equal(error.code, code);
+          assert.doesNotMatch(error.message, /private/);
+          return true;
+        });
+      }
     });
 
     it(`rejects malformed, oversized and failed successful-HTTP replies for ${apiStyle}`, async () => {

@@ -307,7 +307,7 @@ describe("configuration", () => {
         timeoutMs: 10000,
         ai: { enabled: false, provider: "openai-compatible", apiStyle: "responses",
           baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", apiKey: "", model: "qwen3.8-max",
-          timeoutMs: 30000, maxOutputTokens: 2048, maxInputChars: 32000, maxConcurrentRequests: 2,
+          timeoutMs: 60000, maxOutputTokens: 2048, maxInputChars: 32000, maxConcurrentRequests: 2,
           summaries: { qaDigest: false, webTasks: false, pipelineFailure: false, zentaoBugSummary: false, zentaoTask: false, timeoutMs: 8000 } },
         notificationQueue: {
           driver: "inline",

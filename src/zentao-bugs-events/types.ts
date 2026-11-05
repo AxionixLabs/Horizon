@@ -175,6 +175,42 @@ export interface LogSubmissionInput extends ZentaoBugSourceContext {
 
 export type LogSubmissionStatus = "queued" | "analyzing" | "creating_bug" | "analyzed" | "failed";
 
+export type LogSubmissionFailureStage = "analysis" | "notification" | "creation";
+
+export type LogSubmissionFailureCode =
+  | "ai_disabled"
+  | "ai_invalid_input"
+  | "ai_busy"
+  | "ai_stopped"
+  | "ai_cancelled"
+  | "ai_timeout"
+  | "ai_authentication_failed"
+  | "ai_billing_unavailable"
+  | "ai_rate_limited"
+  | "ai_quota_exceeded"
+  | "ai_access_denied"
+  | "ai_upstream_failed"
+  | "ai_provider_response_invalid"
+  | "ai_provider_response_incomplete"
+  | "ai_provider_output_unsupported"
+  | "ai_provider_refused"
+  | "ai_output_json_invalid"
+  | "ai_output_schema_invalid"
+  | "ai_analysis_failed"
+  | "notification_identity_unavailable"
+  | "dingtalk_notification_failed"
+  | "invalid_submission_field"
+  | "zentao_bug_creation_failed"
+  | "outcome_unknown";
+
+export interface LogSubmissionFailure {
+  stage: LogSubmissionFailureStage;
+  code: LogSubmissionFailureCode;
+  message: string;
+  retryable: boolean;
+  field?: string;
+}
+
 export interface LogSubmissionRecord {
   submissionId: string;
   previousSubmissionId?: string;
@@ -190,6 +226,7 @@ export interface LogSubmissionRecord {
   analysis?: LogAnalysisDraft;
   outcome?: LogSubmissionOutcome;
   error?: string;
+  failure?: LogSubmissionFailure;
 }
 
 export interface LogSubmissionResult {
@@ -215,6 +252,7 @@ export interface LogSubmissionResult {
   analysis?: LogAnalysisDraft;
   outcome?: LogSubmissionOutcome;
   error?: string;
+  failure?: LogSubmissionFailure;
 }
 
 export interface LogAnalysisSnapshot {

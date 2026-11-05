@@ -3,6 +3,7 @@ import { AI_IMAGE_MEDIA_TYPES, MAX_AI_IMAGE_BYTES, MAX_AI_IMAGES, type AiImageMe
 import { DeterministicLogAnalyzer, sanitizeLogContent, type LogAnalyzer } from "./log-analysis.js";
 import { parseZentaoBugCreateInput } from "./payload.js";
 import { submissionBugRequest } from "./submission-bug.js";
+import { classifySubmissionFailure, unknownOutcomeFailure } from "./submission-failure.js";
 import { InvalidLogSubmission, parseLogSubmission } from "./submission-payload.js";
 import type { LogAnalysisDraft, LogAnalysisSnapshot, LogSubmissionNotifier, LogSubmissionOutcome, LogSubmissionRecord, LogSubmissionResult,
   LogSubmissionUserDirectory, ZentaoBugAttachment, ZentaoBugsClient, ZentaoBugSourceContext } from "./types.js";
@@ -70,6 +71,7 @@ function result(value: LogSubmissionRecord, duplicate: boolean): LogSubmissionRe
     ...(record.analysis ? { analysis: record.analysis } : {}),
     ...(record.outcome ? { outcome: record.outcome } : {}),
     ...(record.error ? { error: record.error } : {}),
+    ...(record.failure ? { failure: record.failure } : {}),
   };
 }
 
@@ -248,7 +250,7 @@ export class ZentaoBugSubmissionService {
     const outcome = analysis.routing.action === "notify_dingtalk"
       ? { action: "notify_dingtalk" as const, reason: this.notificationReason(record), steps: analysis.steps } : undefined;
     const updated: LogSubmissionRecord = { ...record, status: "analyzed", analysis, outcome,
-      completedAt: new Date().toISOString(), error: undefined };
+      completedAt: new Date().toISOString(), error: undefined, failure: undefined };
     await this.repository.replace(updated);
     return result(updated, false);
   }
@@ -264,7 +266,8 @@ export class ZentaoBugSubmissionService {
 
   private resumeIfPending(record: LogSubmissionRecord, token?: string): void {
     if ((record.status === "queued" || record.status === "analyzing") && (!this.workflowClient || token)) {
-      this.schedule({ ...record, status: "queued", startedAt: undefined, completedAt: undefined, error: undefined }, token);
+      this.schedule({ ...record, status: "queued", startedAt: undefined, completedAt: undefined,
+        error: undefined, failure: undefined }, token);
     }
   }
 
@@ -309,7 +312,7 @@ export class ZentaoBugSubmissionService {
 
   private async run(record: LogSubmissionRecord, token?: string): Promise<void> {
     const analyzing: LogSubmissionRecord = { ...record, status: "analyzing", startedAt: new Date().toISOString(),
-      completedAt: undefined, analysis: undefined, outcome: undefined, error: undefined };
+      completedAt: undefined, analysis: undefined, outcome: undefined, error: undefined, failure: undefined };
     await this.repository.replace(analyzing);
     let stage: "analysis" | "notification" | "creation" = "analysis";
     try {
@@ -336,17 +339,17 @@ export class ZentaoBugSubmissionService {
         completedAt: new Date().toISOString() });
     } catch (error) {
       if (this.shutdown.signal.aborted) {
-        await this.repository.replace(stage === "analysis"
-          ? { ...analyzing, status: "queued", startedAt: undefined }
-          : { ...analyzing, status: "failed", error: stage === "notification"
-            ? "DingTalk notification outcome unknown" : "ZenTao BUG creation outcome unknown",
+        if (stage === "analysis") await this.repository.replace({ ...analyzing, status: "queued", startedAt: undefined });
+        else {
+          const failure = unknownOutcomeFailure(stage);
+          await this.repository.replace({ ...analyzing, status: "failed", error: failure.message, failure,
             completedAt: new Date().toISOString() });
+        }
         return;
       }
+      const failure = classifySubmissionFailure(error, stage);
       await this.repository.replace({ ...analyzing, status: "failed",
-        error: stage === "analysis" ? "AI log analysis unavailable" : stage === "notification"
-          ? "DingTalk notification unavailable" : error instanceof InvalidLogSubmission
-            ? error.message : "ZenTao BUG creation unavailable",
+        error: failure.message, failure,
         completedAt: new Date().toISOString() });
     }
   }

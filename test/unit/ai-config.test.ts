@@ -8,6 +8,7 @@ describe("AI configuration", () => {
     assert.equal(loadAiConfig({ AI_API_KEY: " private-key " }).apiKey, "private-key");
     assert.equal(loadAiConfig({ AI_API_KEY: "private-key" }).enabled, false);
     assert.equal(loadAiConfig({}).reasoningEffort, undefined);
+    assert.equal(loadAiConfig({}).timeoutMs, 60_000);
   });
 
   it("selects either default protocol without changing the connection settings", () => {

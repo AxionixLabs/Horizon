@@ -7,6 +7,7 @@ import { HttpZentaoBugsClient, ZentaoProductResolutionError } from "./client.js"
 import { DingTalkLogSubmissionNotifier, DingTalkLogSubmissionUserDirectory } from "./dingtalk-webhook.js";
 import { InvalidZentaoBugInput } from "./payload.js";
 import { ZentaoBugsEventsService } from "./service.js";
+import { classifySubmissionFailure, failureHttpStatus } from "./submission-failure.js";
 import { InvalidLogSubmission } from "./submission-payload.js";
 import { MAX_SUBMISSION_BODY_BYTES, parseLogSubmissionHttpBody,
   UnsupportedLogSubmissionMediaType } from "./http-payload.js";
@@ -193,7 +194,8 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
                       : "ZenTao product lookup unavailable" } };
               }
               if (error instanceof AiError || error instanceof InvalidAiLogAnalysis) {
-                return { status: 502, body: { error: "AI log analysis unavailable" } };
+                const failure = classifySubmissionFailure(error, "analysis");
+                return { status: failureHttpStatus(failure), body: { error: failure.message, failure } };
               }
               return { status: 500, body: { error: error instanceof InvalidLogSubmissionRecord
                 ? "Log submission record unavailable" : "Log submission unavailable" } };
@@ -206,10 +208,12 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
               const result = await reanalyze(params.submissionId!);
               return result ? { status: 200, body: result } : { status: 404, body: { error: "submission not found" } };
             } catch (error) {
-              return { status: error instanceof AiError || error instanceof InvalidAiLogAnalysis ? 502 : 500,
-                body: { error: error instanceof AiError || error instanceof InvalidAiLogAnalysis
-                  ? "AI log analysis unavailable" : error instanceof InvalidLogSubmissionRecord
-                    ? "Log submission record unavailable" : "Log submission unavailable" } };
+              if (error instanceof AiError || error instanceof InvalidAiLogAnalysis) {
+                const failure = classifySubmissionFailure(error, "analysis");
+                return { status: failureHttpStatus(failure), body: { error: failure.message, failure } };
+              }
+              return { status: 500, body: { error: error instanceof InvalidLogSubmissionRecord
+                ? "Log submission record unavailable" : "Log submission unavailable" } };
             }
           } }),
         http.register({ id: "zentao-bugs-events.submissions.read", method: "GET",

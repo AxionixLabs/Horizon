@@ -62,7 +62,7 @@ export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
   return {
     enabled: flag === "true", provider, apiStyle: apiStyle as AiApiStyle, baseUrl, apiKey, model,
     ...(reasoningEffort ? { reasoningEffort: reasoningEffort as AiReasoningEffort } : {}),
-    timeoutMs: integer(env, "AI_TIMEOUT_MS", 30_000, 1, 300_000),
+    timeoutMs: integer(env, "AI_TIMEOUT_MS", 60_000, 1, 300_000),
     maxOutputTokens: integer(env, "AI_MAX_OUTPUT_TOKENS", 2048, 16, 32_768),
     maxInputChars: integer(env, "AI_MAX_INPUT_CHARS", 32_000, 1, 1_000_000),
     maxConcurrentRequests: integer(env, "AI_MAX_CONCURRENT_REQUESTS", 2, 1, 32),

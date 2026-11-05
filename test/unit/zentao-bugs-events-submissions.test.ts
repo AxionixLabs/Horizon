@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { AiTextRequest } from "../../src/ai/types.js";
-import { AiLogAnalyzer } from "../../src/zentao-bugs-events/ai-log-analysis.js";
+import { AiError } from "../../src/ai/errors.js";
+import { AiLogAnalyzer, InvalidAiLogAnalysis } from "../../src/zentao-bugs-events/ai-log-analysis.js";
 import { HttpZentaoBugsClient, ZentaoProductResolutionError } from "../../src/zentao-bugs-events/client.js";
 import { DingTalkLogSubmissionNotifier, DingTalkLogSubmissionUserDirectory }
   from "../../src/zentao-bugs-events/dingtalk-webhook.js";
@@ -103,7 +104,9 @@ describe("ZenTao log submissions", () => {
 
     assert.equal((await service.submit(input)).status, "queued");
     const failed = await until(service, "failed");
-    assert.equal(failed.error, "AI log analysis unavailable");
+    assert.equal(failed.error, "AI log analysis failed");
+    assert.deepEqual(failed.failure, { stage: "analysis", code: "ai_analysis_failed",
+      message: "AI log analysis failed", retryable: true });
     assert.doesNotMatch(JSON.stringify(failed), /private upstream failure|private-zentao-token/);
     const duplicate = await service.submit({ ...input, token: "refreshed-token" });
     assert.equal(duplicate.duplicate, true);
@@ -111,6 +114,32 @@ describe("ZenTao log submissions", () => {
     await assert.rejects(service.submit({ ...input, content: "different" }), LogSubmissionConflict);
     await assert.rejects(service.submit({ ...input, productID: 2 }), LogSubmissionConflict);
     await service.close();
+  });
+
+  it("distinguishes model billing, timeout, incomplete output and JSON validation failures", async () => {
+    const cases = [
+      [new AiError("billing_error", 403), "ai_billing_unavailable",
+        "AI model billing is unavailable; check the account balance", false, undefined],
+      [new AiError("timeout"), "ai_timeout", "AI model analysis timed out before completion", true, undefined],
+      [new AiError("incomplete_response"), "ai_provider_response_incomplete",
+        "AI model response was incomplete", true, undefined],
+      [new InvalidAiLogAnalysis("body", "invalid_json"), "ai_output_json_invalid",
+        "AI model output is not valid JSON", true, undefined],
+      [new InvalidAiLogAnalysis("actualResult"), "ai_output_schema_invalid",
+        "AI analysis JSON validation failed at field: actualResult", true, "actualResult"],
+    ] as const;
+    for (const [thrown, code, message, retryable, field] of cases) {
+      const service = new ZentaoBugSubmissionService(new InMemoryLogSubmissionRepository(), {
+        async analyze() { throw thrown; },
+      });
+      const submissionId = `failure-${code}`;
+      await service.submit({ ...input, submissionId });
+      const failed = await until(service, "failed", submissionId);
+      assert.equal(failed.error, message);
+      assert.deepEqual(failed.failure, { stage: "analysis", code, message, retryable,
+        ...(field ? { field } : {}) });
+      await service.close();
+    }
   });
 
   it("normalizes priority and notification steps in records written before the two-stage contract", async () => {

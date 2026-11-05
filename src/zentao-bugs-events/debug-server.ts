@@ -12,6 +12,7 @@ import { HttpZentaoBugsClient, ZentaoProductResolutionError } from "./client.js"
 import { DingTalkLogSubmissionNotifier, DingTalkLogSubmissionUserDirectory } from "./dingtalk-webhook.js";
 import { InvalidZentaoBugInput } from "./payload.js";
 import { ZentaoBugsEventsService } from "./service.js";
+import { classifySubmissionFailure, failureHttpStatus } from "./submission-failure.js";
 import { InvalidLogSubmission } from "./submission-payload.js";
 import { MAX_SUBMISSION_BODY_BYTES, parseLogSubmissionHttpBody,
   UnsupportedLogSubmissionMediaType } from "./http-payload.js";
@@ -258,9 +259,10 @@ const server = createServer(async (request, response) => {
     } catch (error) {
       console.error(JSON.stringify({ event: "zentao-bugs-events.analysis-failed",
         error: error instanceof Error ? error.message : "analysis failed" }));
-      json(response, error instanceof AiError || error instanceof InvalidAiLogAnalysis ? 502 : 500,
-        { error: error instanceof AiError || error instanceof InvalidAiLogAnalysis
-          ? "AI log analysis unavailable" : "Log submission unavailable" });
+      if (error instanceof AiError || error instanceof InvalidAiLogAnalysis) {
+        const failure = classifySubmissionFailure(error, "analysis");
+        json(response, failureHttpStatus(failure), { error: failure.message, failure });
+      } else json(response, 500, { error: "Log submission unavailable" });
     }
     return;
   }
@@ -311,7 +313,8 @@ const server = createServer(async (request, response) => {
             : error.code === "unauthorized" ? "ZenTao request token rejected" : "ZenTao product lookup unavailable" });
       } else if (error instanceof AiError || error instanceof InvalidAiLogAnalysis) {
         console.error(JSON.stringify({ event: "zentao-bugs-events.analysis-failed", error: error.message }));
-        json(response, 502, { error: "AI log analysis unavailable" });
+        const failure = classifySubmissionFailure(error, "analysis");
+        json(response, failureHttpStatus(failure), { error: failure.message, failure });
       } else {
         console.error(JSON.stringify({ event: "zentao-bugs-events.submission-failed",
           error: error instanceof Error ? error.message : "submission failed" }));

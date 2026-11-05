@@ -372,6 +372,12 @@ BUG。二次请求可重复携带 `productID`，但必须与上一轮产品一�
 禅道产品匹配逻辑；可选的 `productID` 只做匹配结果一致性校验。该流程同样要求日志、录屏和截图，
 不检查归因率并直接创建 BUG。
 
+统一 AI 请求默认超时为 60 秒。异步提交失败时继续返回兼容展示字段 `error`，并新增结构化
+`failure={stage,code,message,retryable,field?}` 供客户端判断。分析阶段分别标识模型欠费、鉴权失败、
+限流、额度耗尽、60 秒超时、供应商未完成响应、供应商响应格式错误、模型输出非法 JSON、分析 JSON
+字段校验失败及拒绝请求；通知与禅道创建阶段使用独立的 `stage` 和错误码。响应不包含供应商原始错误、
+请求地址、提示词或凭据。
+
 生产环境将该模块装配到 RelayHub 主 API，通过 8000 端口提供 `POST /create-bugs`、
 `POST /submissions`、`GET /submissions/:submissionId`、管理员接口
 `POST /submissions/:submissionId/analyze` 和 `GET /zentao-bugs-events/status`。API 容器使用
