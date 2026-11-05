@@ -116,9 +116,10 @@ describe("ZenTao BUG intake on the main API", () => {
       assert.equal(result.analysis?.applicationAttribution?.probability, 0.25);
       assert.equal(result.analysis?.routing?.action, "create_bug");
       assert.match(result.analysis?.routing?.reason ?? "", /人工筛选提交/);
-      assert.equal(aiRequests[0]?.images, undefined);
+      assert.equal(aiRequests[0]?.images?.length, 1);
       assert.match(aiRequests[0]?.input ?? "", /目标应用 Product，人工确认连接失败/);
-      assert.doesNotMatch(aiRequests[0]?.input ?? "", /reference\.png|screen\.png|expected\.png|辅助参考图片/);
+      assert.match(aiRequests[0]?.input ?? "", /reference\.png（reference_image/);
+      assert.doesNotMatch(aiRequests[0]?.input ?? "", /screen\.png|expected\.png/);
       assert.equal(result.outcome?.action, "create_bug");
       assert.equal(result.outcome?.bugUrl, "https://zentao.example/bug-view-42.html");
       assert.deepEqual(result.outcome?.attachments?.map(attachment => attachment.role),
@@ -258,9 +259,10 @@ describe("ZenTao BUG intake on the main API", () => {
       assert.equal(manualResult.analysis?.routing?.action, "create_bug");
       assert.equal(manualResult.outcome?.action, "create_bug");
       assert.equal(manualResult.outcome?.bugUrl, "https://zentao.example/bug-view-42.html");
-      assert.equal(aiRequests[1]?.images, undefined);
+      assert.equal(aiRequests[1]?.images?.length, 1);
       assert.match(aiRequests[1]?.input ?? "", /打开设备页，选择设备并点击连接，设备立即断开/);
-      assert.doesNotMatch(aiRequests[1]?.input ?? "", /manual-reference\.png|辅助参考图片/);
+      assert.match(aiRequests[1]?.input ?? "", /manual-reference\.png（reference_image/);
+      assert.match(aiRequests[1]?.input ?? "", /必须结合本次人工补充提示词分析/);
     } finally {
       server.closeAllConnections();
       await new Promise<void>(resolve => server.close(() => resolve()));

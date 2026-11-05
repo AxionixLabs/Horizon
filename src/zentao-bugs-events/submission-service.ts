@@ -110,8 +110,7 @@ function analysisContext(record: LogSubmissionRecord) {
   const referenceImages: NonNullable<Parameters<LogAnalyzer["analyze"]>[2]["referenceImages"]> = [];
   const referenceImageWarnings: string[] = [];
   let referenceImageBytes = 0;
-  const visualAttachments = submissionSource === "ai_one_click"
-    ? record.attachments.filter(file => file.role === "reference_image") : [];
+  const visualAttachments = record.attachments.filter(file => file.role === "reference_image");
   for (const attachment of visualAttachments) {
     if (!AI_IMAGE_MEDIA_TYPES.includes(attachment.mediaType as AiImageMediaType)) {
       referenceImageWarnings.push(`参考图片 ${attachment.fileName} 不是 PNG/JPEG，未交给模型分析。`);
@@ -130,7 +129,7 @@ function analysisContext(record: LogSubmissionRecord) {
     referenceImages.push({ fileName: attachment.fileName, mediaType: attachment.mediaType as AiImageMediaType,
       contentBase64: attachment.contentBase64 });
   }
-  return { submissionSource,
+  return { submissionId: record.submissionId, submissionSource,
     ...(record.source.assignedTo ? { assignedTo: record.source.assignedTo } : {}),
     ...(record.prompt ? { prompt: record.prompt } : {}),
     ...(record.previousAnalysis ? { previousAnalysis: record.previousAnalysis } : {}),

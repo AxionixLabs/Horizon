@@ -48,7 +48,8 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
     name: "zentao-bugs-events",
     register({ capabilities, http }) {
       const analyzer = new AiLogAnalyzer((input, signal) => capabilities.invoke("ai.text.generate", input, { signal }) as Promise<AiTextResult>,
-        aiLimits?.maxInputChars, aiLimits ? Math.min(aiLimits.maxOutputTokens, 2_048) : undefined);
+        aiLimits?.maxInputChars, aiLimits ? Math.min(aiLimits.maxOutputTokens, 2_048) : undefined,
+        diagnostic => console.error(JSON.stringify(diagnostic)));
       if (config.notificationWebhookUrl && !config.contactMcpUrl) {
         throw new Error("ZENTAO_BUGS_NOTIFY_WEBHOOK_URL requires DINGTALK_CONTACT_MCP_URL");
       }

@@ -154,7 +154,7 @@ await restoreDebugToken();
 const aiConfig = loadAiConfig();
 const aiService = new AiService(aiConfig, [new ResponsesAdapter(aiConfig), new ChatCompletionsAdapter(aiConfig)]);
 const analyzer = new AiLogAnalyzer((input, signal) => aiService.generate(input, signal), aiConfig.maxInputChars,
-  Math.min(aiConfig.maxOutputTokens, 2_048));
+  Math.min(aiConfig.maxOutputTokens, 2_048), diagnostic => console.error(JSON.stringify(diagnostic)));
 const notificationWebhookUrl = process.env.ZENTAO_BUGS_NOTIFY_WEBHOOK_URL?.trim();
 const contactMcpUrl = process.env.DINGTALK_CONTACT_MCP_URL?.trim();
 if (notificationWebhookUrl && !contactMcpUrl) {

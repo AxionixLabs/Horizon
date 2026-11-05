@@ -492,7 +492,8 @@ describe("ZenTao log submissions", () => {
     assert.equal(contexts[1]?.prompt?.content, "进入设备页，选择设备后点击连接，设备立即断开。");
     assert.equal(contexts[1]?.previousAnalysis?.title, "【待确认】连接失败");
     assert.equal(contexts[1]?.previousAnalysis?.applicationProbability, 0.65);
-    assert.equal(contexts[1]?.referenceImages, undefined);
+    assert.equal(contexts[1]?.referenceImages?.length, 1);
+    assert.equal(contexts[1]?.referenceImages?.[0]?.fileName, "manual-reference.png");
     assert.equal(productLookups, 1);
     assert.equal(createdBug?.productID, 19);
     assert.equal(createdBug?.pri, 1);
@@ -632,7 +633,7 @@ describe("ZenTao source-specific log analysis", () => {
     const manual = await analyzer.analyze(log, "phone.log", { submissionSource: "manual_review",
       assignedTo: "陈仕奇",
       prompt: { ...prompt, content: "进入设备页后点击连接，设备立即断开。" },
-      referenceImages: [{ fileName: "must-not-be-analyzed.png", mediaType: "image/png", contentBase64: referenceImage }],
+      referenceImages: [{ fileName: "manual-reference.png", mediaType: "image/png", contentBase64: referenceImage }],
       previousAnalysis: { title: "连接失败", pri: 3, summary: "应用连接失败", steps: ["点击连接"],
         actualResult: "连接失败", expectedResult: "连接成功", suspectedCause: "连接异常",
         assignedTo: "陈仕奇", applicationProbability: 0.65, applicationAttributionReason: "直接证据不足",
@@ -671,14 +672,40 @@ describe("ZenTao source-specific log analysis", () => {
     assert.match(requests[1]!.input, /本次人工补充提示词/);
     assert.match(requests[1]!.input, /请求指定的禅道指派人：陈仕奇/);
     assert.match(requests[1]!.input, /上一轮 AI 分析结果/);
-    assert.equal(requests[1]!.images, undefined);
-    assert.doesNotMatch(requests[1]!.input, /must-not-be-analyzed\.png|辅助参考图片/);
+    assert.deepEqual(requests[1]!.images, [{ mediaType: "image/png", contentBase64: referenceImage }]);
+    assert.match(requests[1]!.input, /manual-reference\.png（reference_image/);
+    assert.match(requests[1]!.input, /必须结合本次人工补充提示词分析/);
     assert.match(requests[1]!.instructions ?? "", /操作步骤必须优先从本次补充提示词中提取/);
     assert.match(requests[1]!.instructions ?? "", /站在普通用户视角/);
     assert.match(requests[1]!.instructions ?? "", /不得原样输出/);
-    assert.match(requests[1]!.instructions ?? "", /人工提单不解析任何图片/);
+    assert.match(requests[1]!.instructions ?? "", /人工提单只解析 reference_image/);
+    assert.match(requests[1]!.instructions ?? "", /不会提供 defect_screenshot 或 expected_screenshot/);
     assert.match(requests[1]!.instructions ?? "", /整体不超过30个字符/);
     assert.match(requests[1]!.instructions ?? "", /actualResult 必须使用“N\. 实际结果”/);
+  });
+
+  it("logs bounded and redacted model diagnostics when AI output is invalid", async () => {
+    const diagnostics: import("../../src/zentao-bugs-events/ai-log-analysis.js").AiLogAnalysisDiagnostic[] = [];
+    const invalidOutput = `not-json token=private-token ${"x".repeat(2_000)} password=another-secret`;
+    const analyzer = new AiLogAnalyzer(async () => ({
+      id: "response-1", model: "test-model", apiStyle: "responses", text: invalidOutput,
+      usage: { inputTokens: 10, outputTokens: 20, totalTokens: 30 },
+    }), 30_000, 2_048, diagnostic => diagnostics.push(diagnostic));
+
+    await assert.rejects(analyzer.analyze("log", "phone.log", {
+      submissionId: "manual-invalid-json", submissionSource: "manual_review",
+    }), (error: unknown) => error instanceof InvalidAiLogAnalysis && error.reason === "invalid_json");
+
+    assert.equal(diagnostics.length, 1);
+    assert.equal(diagnostics[0]?.submissionId, "manual-invalid-json");
+    assert.equal(diagnostics[0]?.submissionSource, "manual_review");
+    assert.equal(diagnostics[0]?.reason, "invalid_json");
+    assert.equal(diagnostics[0]?.model, "test-model");
+    assert.equal(diagnostics[0]?.outputTruncated, true);
+    assert.match(diagnostics[0]?.outputPreview ?? "", /token=\[REDACTED\]/);
+    assert.match(diagnostics[0]?.outputPreview ?? "", /password=\[REDACTED\]/);
+    assert.doesNotMatch(diagnostics[0]?.outputPreview ?? "", /private-token|another-secret/);
+    assert.equal(diagnostics[0]?.outputSha256.length, 64);
   });
 
   it("uses only an explicit prompt priority and always fixes severity at three", async () => {
