@@ -45,6 +45,27 @@ describe("AI protocol adapters", () => {
       assert.equal((await adapter.generate({ input: "你好", maxOutputTokens: 64 }, signal())).usage, undefined);
     });
 
+    it(`maps image inputs for ${apiStyle}`, async () => {
+      const contentBase64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64");
+      const adapter = new Adapter(aiConfig, async (_url, init) => {
+        const body = JSON.parse(String(init?.body));
+        if (apiStyle === "responses") {
+          assert.deepEqual(body.input, [{ role: "user", content: [
+            { type: "input_text", text: "检查参考图" },
+            { type: "input_image", image_url: `data:image/png;base64,${contentBase64}` },
+          ] }]);
+        } else {
+          assert.deepEqual(body.messages.at(-1), { role: "user", content: [
+            { type: "text", text: "检查参考图" },
+            { type: "image_url", image_url: { url: `data:image/png;base64,${contentBase64}` } },
+          ] });
+        }
+        return Response.json(aiResponse(apiStyle));
+      });
+      assert.equal((await adapter.generate({ input: "检查参考图", maxOutputTokens: 64,
+        images: [{ mediaType: "image/png", contentBase64 }] }, signal())).text, "连接成功");
+    });
+
     it(`does not retry or expose HTTP/network error details for ${apiStyle}`, async () => {
       for (const status of [401, 429, 500, 302]) {
         let calls = 0;

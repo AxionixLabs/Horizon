@@ -239,6 +239,10 @@ function checkedAttachments(attachments: ZentaoBugAttachment[]): ZentaoBugAttach
   return attachments;
 }
 
+function zentaoAttachments(attachments: ZentaoBugAttachment[]): ZentaoBugAttachment[] {
+  return checkedAttachments(attachments).filter(attachment => attachment.role !== "reference_image");
+}
+
 function attachmentResults(value: unknown, attachments: ZentaoBugAttachment[]): ZentaoBugAttachmentResult[] | undefined {
   const results = attachments.map(attachment => {
     const fileId = uploadedFileId(value, attachment.fileName);
@@ -583,7 +587,7 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
 
   async createBugWithFiles(input: ZentaoBugCreateInput, attachmentsValue: ZentaoBugAttachment[], token: string,
     signal?: AbortSignal): Promise<ZentaoBugCreateWithAttachmentResult> {
-    const attachments = checkedAttachments(attachmentsValue);
+    const attachments = zentaoAttachments(attachmentsValue);
     const editorScreenshots = attachments.filter(richTextOnlyScreenshot);
     const fileAttachments = attachments.filter(attachment => !richTextOnlyScreenshot(attachment));
     const requestToken = credential(token);
@@ -640,7 +644,8 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
     signal?: AbortSignal): Promise<ZentaoBugAttachmentResult[]> {
     const id = bugId(bugIdValue);
     if (!id) throw new Error("ZenTao BUG identity is invalid");
-    const attachments = checkedAttachments(attachmentsValue);
+    const attachments = zentaoAttachments(attachmentsValue);
+    if (!attachments.length) return [];
     const requestToken = credential(token);
     const requestSignal = signal
       ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs);

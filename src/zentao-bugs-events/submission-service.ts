@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { AI_IMAGE_MEDIA_TYPES, MAX_AI_IMAGE_BYTES, MAX_AI_IMAGES, type AiImageMediaType } from "../ai/types.js";
 import { DeterministicLogAnalyzer, sanitizeLogContent, type LogAnalyzer } from "./log-analysis.js";
 import { parseZentaoBugCreateInput } from "./payload.js";
 import { submissionBugRequest } from "./submission-bug.js";
@@ -104,10 +105,36 @@ function analysisInput(record: LogSubmissionRecord): { content: string; fileName
 }
 
 function analysisContext(record: LogSubmissionRecord) {
-  return { submissionSource: record.source.submissionSource ?? "manual_review",
+  const submissionSource = record.source.submissionSource ?? "manual_review";
+  const referenceImages: NonNullable<Parameters<LogAnalyzer["analyze"]>[2]["referenceImages"]> = [];
+  const referenceImageWarnings: string[] = [];
+  let referenceImageBytes = 0;
+  const visualAttachments = submissionSource === "ai_one_click"
+    ? record.attachments.filter(file => file.role === "reference_image") : [];
+  for (const attachment of visualAttachments) {
+    if (!AI_IMAGE_MEDIA_TYPES.includes(attachment.mediaType as AiImageMediaType)) {
+      referenceImageWarnings.push(`参考图片 ${attachment.fileName} 不是 PNG/JPEG，未交给模型分析。`);
+      continue;
+    }
+    const bytes = Buffer.from(attachment.contentBase64, "base64").length;
+    if (referenceImages.length >= MAX_AI_IMAGES) {
+      referenceImageWarnings.push(`参考图片 ${attachment.fileName} 超出最多 ${MAX_AI_IMAGES} 张的视觉分析限制，未交给模型分析。`);
+      continue;
+    }
+    if (referenceImageBytes + bytes > MAX_AI_IMAGE_BYTES) {
+      referenceImageWarnings.push(`参考图片 ${attachment.fileName} 超出视觉分析 ${MAX_AI_IMAGE_BYTES / 1024 / 1024} MiB 总大小限制，未交给模型分析。`);
+      continue;
+    }
+    referenceImageBytes += bytes;
+    referenceImages.push({ fileName: attachment.fileName, mediaType: attachment.mediaType as AiImageMediaType,
+      contentBase64: attachment.contentBase64 });
+  }
+  return { submissionSource,
     ...(record.source.assignedTo ? { assignedTo: record.source.assignedTo } : {}),
     ...(record.prompt ? { prompt: record.prompt } : {}),
-    ...(record.previousAnalysis ? { previousAnalysis: record.previousAnalysis } : {}) };
+    ...(record.previousAnalysis ? { previousAnalysis: record.previousAnalysis } : {}),
+    ...(referenceImages.length ? { referenceImages } : {}),
+    ...(referenceImageWarnings.length ? { referenceImageWarnings } : {}) };
 }
 
 function analysisSnapshot(analysis: LogAnalysisDraft): LogAnalysisSnapshot {
@@ -273,7 +300,8 @@ export class ZentaoBugSubmissionService {
     if (!this.workflowClient) throw new Error("ZenTao submission workflow unavailable");
     const analyzed: LogSubmissionRecord = { ...record, status: "analyzed", analysis, outcome: undefined, error: undefined };
     const request = parseZentaoBugCreateInput(await submissionBugRequest(analyzed, token, this.workflowClient));
-    const created = await this.workflowClient.createBugWithFiles(request.bug, record.attachments, request.token, signal);
+    const zentaoAttachments = record.attachments.filter(attachment => attachment.role !== "reference_image");
+    const created = await this.workflowClient.createBugWithFiles(request.bug, zentaoAttachments, request.token, signal);
     return { action: "create_bug", title: analysis.title, bugId: created.bugId,
       bugUrl: this.workflowClient.bugViewUrl(created.bugId), attachments: created.attachments,
       ...(created.richText ? { richText: created.richText } : {}) };

@@ -9,8 +9,13 @@ export class ResponsesAdapter implements AiTextAdapter {
   constructor(private readonly config: AiConfig, private readonly request: typeof fetch = fetch) {}
 
   async generate(input: AiGenerationRequest, signal: AbortSignal): Promise<AiTextResult> {
+    const userInput = input.images?.length ? [{ role: "user", content: [
+      { type: "input_text", text: input.input },
+      ...input.images.map(image => ({ type: "input_image",
+        image_url: `data:${image.mediaType};base64,${image.contentBase64}` })),
+    ] }] : input.input;
     const data = await postJson(this.config, "/responses", {
-      model: this.config.model, input: input.input,
+      model: this.config.model, input: userInput,
       ...(input.instructions ? { instructions: input.instructions } : {}),
       stream: false, store: false, max_output_tokens: input.maxOutputTokens,
       ...(this.config.reasoningEffort ? { reasoning: { effort: this.config.reasoningEffort } } : {}),

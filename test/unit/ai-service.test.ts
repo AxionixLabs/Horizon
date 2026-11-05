@@ -40,6 +40,10 @@ describe("AI service", () => {
       { input: "hello", apiStyle: "other" }, { input: "hello", apiStyle: null }, { input: "hello", apiStyle: "chat-completions" },
       { input: "hello", maxOutputTokens: 15 }, { input: "hello", maxOutputTokens: 2049 },
       { input: "hello", maxOutputTokens: "64" }, { input: "hello", maxOutputTokens: null },
+      { input: "hello", images: [] }, { input: "hello", images: [{ mediaType: "image/gif", contentBase64: "R0lGWA==" }] },
+      { input: "hello", images: [{ mediaType: "image/png", contentBase64: "dGVzdA==" }] },
+      { input: "hello", images: [{ mediaType: "image/png", contentBase64: "invalid" }] },
+      { input: "hello", images: Array.from({ length: 5 }, () => ({ mediaType: "image/png", contentBase64: "test" })) },
       { input: "hello", tools: [] }, { input: "hello", baseUrl: "https://other.example" }]) {
       await assert.rejects(service.generate(value), { code: "invalid_input" });
     }
@@ -91,5 +95,19 @@ describe("AI service", () => {
     await service.close();
     assert.throws(() => new AiService(aiConfig, []), /Default AI adapter/);
     assert.throws(() => new AiService(aiConfig, [adapter, adapter]), /Duplicate AI adapter/);
+  });
+
+  it("validates and forwards supported image input without exposing it in status", async () => {
+    const contentBase64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64");
+    const adapter: AiTextAdapter = { apiStyle: "responses", async generate(input) {
+      assert.deepEqual(input.images, [{ mediaType: "image/png", contentBase64 }]);
+      return { id: "image-result", model: "test", apiStyle: "responses", text: "识别完成" };
+    } };
+    const service = new AiService(aiConfig, [adapter]);
+    assert.equal((await service.generate({ input: "检查参考图", images: [
+      { mediaType: "image/png", contentBase64 },
+    ] })).text, "识别完成");
+    assert.doesNotMatch(JSON.stringify(service.status()), new RegExp(contentBase64));
+    await service.close();
   });
 });

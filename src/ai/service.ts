@@ -1,6 +1,36 @@
 import type { AiConfig } from "./config.js";
 import { AiError } from "./errors.js";
-import { AI_API_STYLES, type AiApiStyle, type AiGenerationRequest, type AiTextAdapter, type AiTextResult } from "./types.js";
+import { AI_API_STYLES, AI_IMAGE_MEDIA_TYPES, MAX_AI_IMAGE_BYTES, MAX_AI_IMAGES, type AiApiStyle,
+  type AiGenerationRequest, type AiImageInput, type AiImageMediaType, type AiTextAdapter, type AiTextResult } from "./types.js";
+
+function imageSignatureMatches(bytes: Buffer, mediaType: AiImageMediaType): boolean {
+  return mediaType === "image/png"
+    ? bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+    : bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+}
+
+function images(value: unknown): AiImageInput[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || !value.length || value.length > MAX_AI_IMAGES) throw new AiError("invalid_input");
+  const maximumEncodedLength = Math.ceil(MAX_AI_IMAGE_BYTES / 3) * 4;
+  let totalBytes = 0;
+  return value.map(item => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) throw new AiError("invalid_input");
+    const input = item as Record<string, unknown>;
+    if (Object.keys(input).some(key => !["mediaType", "contentBase64"].includes(key))
+      || typeof input.mediaType !== "string"
+      || !AI_IMAGE_MEDIA_TYPES.includes(input.mediaType as AiImageMediaType)
+      || typeof input.contentBase64 !== "string" || !input.contentBase64
+      || input.contentBase64.length > maximumEncodedLength || input.contentBase64.length % 4 !== 0) {
+      throw new AiError("invalid_input");
+    }
+    const decoded = Buffer.from(input.contentBase64, "base64");
+    totalBytes += decoded.length;
+    if (!decoded.length || totalBytes > MAX_AI_IMAGE_BYTES || decoded.toString("base64") !== input.contentBase64
+      || !imageSignatureMatches(decoded, input.mediaType as AiImageMediaType)) throw new AiError("invalid_input");
+    return { mediaType: input.mediaType as AiImageMediaType, contentBase64: input.contentBase64 };
+  });
+}
 
 export class AiService {
   private readonly adapters = new Map<AiApiStyle, AiTextAdapter>();
@@ -32,7 +62,7 @@ export class AiService {
     if (!this.config.enabled || !this.config.apiKey) throw new AiError("disabled");
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new AiError("invalid_input");
     const input = value as Record<string, unknown>;
-    if (Object.keys(input).some(key => !["input", "instructions", "apiStyle", "maxOutputTokens"].includes(key))
+    if (Object.keys(input).some(key => !["input", "instructions", "apiStyle", "maxOutputTokens", "images"].includes(key))
       || typeof input.input !== "string" || !input.input.trim()
       || (input.instructions !== undefined && typeof input.instructions !== "string")) throw new AiError("invalid_input");
     const instructions = input.instructions as string | undefined;
@@ -44,12 +74,14 @@ export class AiService {
     const maxOutputTokens = input.maxOutputTokens === undefined ? this.config.maxOutputTokens : input.maxOutputTokens;
     if (typeof maxOutputTokens !== "number" || !Number.isInteger(maxOutputTokens)
       || maxOutputTokens < 16 || maxOutputTokens > this.config.maxOutputTokens) throw new AiError("invalid_input");
+    const imageInputs = images(input.images);
     if (callerSignal?.aborted) throw new AiError("cancelled");
     if (this.pending.size >= this.config.maxConcurrentRequests) throw new AiError("busy");
     const deadline = new AbortController();
     const timer = setTimeout(() => deadline.abort(), this.config.timeoutMs);
     const signal = AbortSignal.any([this.shutdown.signal, deadline.signal, ...(callerSignal ? [callerSignal] : [])]);
-    const request: AiGenerationRequest = { input: input.input, instructions, maxOutputTokens };
+    const request: AiGenerationRequest = { input: input.input, instructions, maxOutputTokens,
+      ...(imageInputs ? { images: imageInputs } : {}) };
     // Capture even a synchronously throwing adapter; reserve its slot before invoking it.
     const pending = Promise.resolve().then(() => adapter.generate(request, signal));
     this.pending.add(pending);

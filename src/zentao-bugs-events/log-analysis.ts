@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { AiImageMediaType } from "../ai/types.js";
 import type { AiOneClickPrompt, LogAnalysisDraft, LogAnalysisEvidence, LogAnalysisSnapshot,
   ZentaoSubmissionSource } from "./types.js";
 
@@ -69,6 +70,12 @@ export interface LogAnalysisContext {
   assignedTo?: string;
   prompt?: AiOneClickPrompt;
   previousAnalysis?: LogAnalysisSnapshot;
+  referenceImages?: Array<{
+    fileName: string;
+    mediaType: AiImageMediaType;
+    contentBase64: string;
+  }>;
+  referenceImageWarnings?: string[];
 }
 
 export class DeterministicLogAnalyzer implements LogAnalyzer {

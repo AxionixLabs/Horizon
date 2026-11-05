@@ -329,11 +329,14 @@ describe("ZenTao log submissions", () => {
     let analyzedContent = "";
     let analyzedFileName = "";
     let analyzedPrompt = "";
+    let analyzedReferenceImages: Parameters<LogAnalyzer["analyze"]>[2]["referenceImages"];
+    let uploadedFiles: string[] = [];
     let resolvedToken = "";
     const analyzer: LogAnalyzer = { analyze(content, fileName, context) {
       analyzedContent = content;
       analyzedFileName = fileName;
       analyzedPrompt = context.prompt?.content ?? "";
+      analyzedReferenceImages = context.referenceImages;
       return analysis;
     } };
     const repository = new InMemoryLogSubmissionRepository();
@@ -346,6 +349,7 @@ describe("ZenTao log submissions", () => {
     async resolveCurrentUser() { return { account: "tester", name: "测试员" }; },
     async resolveAssignee() { return undefined; },
     async createBugWithFiles(_bug: unknown, files: ZentaoBugAttachment[]) {
+      uploadedFiles = files.map(file => file.fileName);
       return { created: true as const, bugId: 4589,
         attachments: files.map(file => ({ attached: true as const, fileName: file.fileName })) };
     } };
@@ -353,7 +357,9 @@ describe("ZenTao log submissions", () => {
     const attachments = [
       attachment("log", "before.log", "first log"),
       attachment("screen_recording", "recording.mp4", "binary-video", "video/mp4"),
-      attachment("screenshot", "screen.png", "binary-image", "image/png"),
+      attachment("screenshot", "screen.png", "defect-image", "image/png", "defect_screenshot"),
+      attachment("screenshot", "expected.png", "expected-image", "image/png", "expected_screenshot"),
+      attachment("screenshot", "reference.png", "reference-image", "image/png", "reference_image"),
       attachment("log", "after.log", "second log"),
     ];
 
@@ -361,7 +367,7 @@ describe("ZenTao log submissions", () => {
       assignedTo: "tester",
       prompt: oneClickPrompt, attachments });
     const completed = await until(service, "analyzed", "multi-001");
-    assert.equal(accepted.attachments.length, 4);
+    assert.equal(accepted.attachments.length, 6);
     assert.equal(accepted.submissionSource, "ai_one_click");
     assert.deepEqual(accepted.prompt?.openedBuild, ["trunk"]);
     assert.equal(accepted.prompt?.targetApplication, "Studio");
@@ -374,8 +380,11 @@ describe("ZenTao log submissions", () => {
     assert.doesNotMatch(analyzedContent, /binary-video/);
     assert.equal(analyzedFileName, "before.log, after.log");
     assert.equal(analyzedPrompt, oneClickPrompt);
+    assert.deepEqual(analyzedReferenceImages?.map(image => image.fileName), ["reference.png"]);
+    assert.equal(Buffer.from(analyzedReferenceImages?.[0]?.contentBase64 ?? "", "base64").toString("utf8"), "reference-image");
+    assert.deepEqual(uploadedFiles, ["before.log", "recording.mp4", "screen.png", "expected.png", "after.log"]);
     assert.equal(completed.attachments[1]?.category, "screen_recording");
-    assert.equal((await repository.read("multi-001"))?.attachments.length, 4);
+    assert.equal((await repository.read("multi-001"))?.attachments.length, 6);
     assert.equal((await repository.read("multi-001"))?.prompt?.content, oneClickPrompt);
     assert.equal((await repository.read("multi-001"))?.source.productID, 19);
     await service.close();
@@ -427,7 +436,8 @@ describe("ZenTao log submissions", () => {
     const manualId = "manual-second-001";
     const manualAttachments = [attachment("log", "confirmed.log", "device disconnected"),
       attachment("screen_recording", "confirmed.mp4", "video", "video/mp4"),
-      attachment("screenshot", "confirmed.png", "image", "image/png")];
+      attachment("screenshot", "confirmed.png", "image", "image/png", "defect_screenshot"),
+      attachment("screenshot", "manual-reference.png", "reference", "image/png", "reference_image")];
     await assert.rejects(service.submit({ submissionId: "manual-wrong-product", previousSubmissionId: firstId,
       submissionSource: "manual_review", token: "token", assignedTo: "tester", productID: 20, prompt: "补充说明",
       attachments: manualAttachments }), { field: "productID" });
@@ -441,6 +451,7 @@ describe("ZenTao log submissions", () => {
     assert.equal(contexts[1]?.prompt?.content, "进入设备页，选择设备后点击连接，设备立即断开。");
     assert.equal(contexts[1]?.previousAnalysis?.title, "【待确认】连接失败");
     assert.equal(contexts[1]?.previousAnalysis?.applicationProbability, 0.65);
+    assert.equal(contexts[1]?.referenceImages, undefined);
     assert.equal(productLookups, 1);
     assert.equal(createdBug?.productID, 19);
     assert.equal(createdBug?.pri, 1);
@@ -564,20 +575,23 @@ describe("ZenTao source-specific log analysis", () => {
         title: "【连接】设备详情页面点击连接后设备立即断开且无法自动恢复需要重新进入页面才能继续使用",
         pri: 2, summary: "应用连接失败", steps: ["1. 打开设备详情页", "步骤2：点击连接"],
         actualResult: "步骤2：设备立即断开",
-        expectedResult: "连接成功", suspectedCause: "连接异常", confidence: 0.9, evidenceLineNumbers: [1],
+        expectedResult: "连接成功", suspectedCause: "连接异常", confidence: 0.9, evidenceLineNumbers: ["L1"],
         assignedTo: "陈仕奇",
         applicationProbability: 0.95, applicationAttributionReason: "目标应用直接抛出异常",
-        attributionEvidenceLineNumbers: [1], competingCauses: [], warnings: [],
+        attributionEvidenceLineNumbers: ["L1"], competingCauses: [], warnings: [],
       }) };
     });
     const prompt = { content: oneClickPrompt, targetApplication: "Studio",
       openedBuild: ["trunk"] as ["trunk"], sha256: "prompt-hash" };
     const log = "11-02 10:00:00.000 100 100 E com.neewer.app: FATAL EXCEPTION";
 
-    const analyzed = await analyzer.analyze(log, "phone.log", { submissionSource: "ai_one_click", prompt });
+    const referenceImage = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64");
+    const analyzed = await analyzer.analyze(log, "phone.log", { submissionSource: "ai_one_click", prompt,
+      referenceImages: [{ fileName: "ui-reference.png", mediaType: "image/png", contentBase64: referenceImage }] });
     await analyzer.analyze(log, "phone.log", { submissionSource: "manual_review",
       assignedTo: "陈仕奇",
       prompt: { ...prompt, content: "进入设备页后点击连接，设备立即断开。" },
+      referenceImages: [{ fileName: "must-not-be-analyzed.png", mediaType: "image/png", contentBase64: referenceImage }],
       previousAnalysis: { title: "连接失败", pri: 3, summary: "应用连接失败", steps: ["点击连接"],
         actualResult: "连接失败", expectedResult: "连接成功", suspectedCause: "连接异常",
         assignedTo: "陈仕奇", applicationProbability: 0.65, applicationAttributionReason: "直接证据不足",
@@ -591,7 +605,11 @@ describe("ZenTao source-specific log analysis", () => {
     assert.match(analyzed.warnings.join("\n"), /标题超过30个字符/);
     assert.match(requests[0]!.input, /提单提示词/);
     assert.match(requests[0]!.input, /com\.neewer\.app/);
+    assert.match(requests[0]!.input, /ui-reference\.png（reference_image/);
+    assert.deepEqual(requests[0]!.images, [{ mediaType: "image/png", contentBase64: referenceImage }]);
     assert.match(requests[0]!.instructions ?? "", /# 移动端缺陷日志智能分析器/);
+    assert.match(requests[0]!.instructions ?? "", /defect_screenshot 和 expected_screenshot 不会提供给模型/);
+    assert.match(requests[0]!.instructions ?? "", /禁止填写字符串 `"L3"`/);
     assert.match(requests[0]!.instructions ?? "", /必须严格包含以下15个字段/);
     assert.match(requests[0]!.instructions ?? "", /所有平台的开发人员配置为同一姓名时，必须填写该姓名/);
     assert.match(requests[0]!.instructions ?? "", /Activity START\/Displayed/);
@@ -604,7 +622,10 @@ describe("ZenTao source-specific log analysis", () => {
     assert.match(requests[1]!.input, /本次人工补充提示词/);
     assert.match(requests[1]!.input, /请求指定的禅道指派人：陈仕奇/);
     assert.match(requests[1]!.input, /上一轮 AI 分析结果/);
+    assert.equal(requests[1]!.images, undefined);
+    assert.doesNotMatch(requests[1]!.input, /must-not-be-analyzed\.png|辅助参考图片/);
     assert.match(requests[1]!.instructions ?? "", /操作步骤必须优先从本次补充提示词中提取/);
+    assert.match(requests[1]!.instructions ?? "", /人工提单不解析任何图片/);
     assert.match(requests[1]!.instructions ?? "", /整体不超过30个字符/);
     assert.match(requests[1]!.instructions ?? "", /actualResult 必须使用“N\. 实际结果”/);
   });
@@ -855,7 +876,7 @@ describe("ZenTao request credentials", () => {
     assert.equal(form.get("title"), "Request token test");
   });
 
-  it("keeps defect and expected screenshots in rich text without listing them as BUG attachments", async () => {
+  it("keeps defect and expected screenshots in rich text and never uploads AI reference images", async () => {
     const requests: Array<{ url: string; init: RequestInit | undefined }> = [];
     const attachments = [
       attachment("log", "phone.log", "log content", "text/plain", "source_log"),
@@ -868,7 +889,7 @@ describe("ZenTao request credentials", () => {
       requests.push({ url: requestUrl, init });
       if (requestUrl.endsWith("bug-create-1--.json")) {
         return new Response(JSON.stringify({ result: "success", id: 4582, files: {
-          8900: { id: 8900, title: "phone.log" }, 8903: { id: 8903, title: "reference.png" },
+          8900: { id: 8900, title: "phone.log" },
         } }), { status: 200 });
       }
       if (requestUrl.includes("file-ajaxUpload-")) {
@@ -894,12 +915,11 @@ describe("ZenTao request credentials", () => {
       bugId: 4582,
       attachments: [
         { attached: true, fileName: "phone.log", fileId: 8900, role: "source_log" },
-        { attached: true, fileName: "reference.png", fileId: 8903, role: "reference_image" },
       ],
       richText: { embedded: true, screenshotFileIds: [8901, 8902] },
     });
     const createForm = requests[0]!.init?.body as FormData;
-    assert.deepEqual(createForm.getAll("files[]").map(file => (file as File).name), ["phone.log", "reference.png"]);
+    assert.deepEqual(createForm.getAll("files[]").map(file => (file as File).name), ["phone.log"]);
     assert.equal(requests.filter(item => item.url.includes("file-ajaxUpload-")).length, 2);
     assert.ok(requests.filter(item => item.url.includes("file-ajaxUpload-")).every(item =>
       /-bug-4582-editor-imgFile-true\.json$/.test(item.url)));

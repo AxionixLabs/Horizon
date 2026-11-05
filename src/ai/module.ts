@@ -5,7 +5,7 @@ import { ChatCompletionsAdapter } from "./adapters/chat-completions.js";
 import { ResponsesAdapter } from "./adapters/responses.js";
 import { loadAiConfig } from "./config.js";
 import { AiService } from "./service.js";
-import { AI_API_STYLES, type AiTextAdapter } from "./types.js";
+import { AI_API_STYLES, AI_IMAGE_MEDIA_TYPES, MAX_AI_IMAGE_BYTES, MAX_AI_IMAGES, type AiTextAdapter } from "./types.js";
 
 export function createAiModule(config: Pick<Config, "ai">, adapters?: readonly AiTextAdapter[]): RelayModule {
   const settings = config.ai ?? loadAiConfig({});
@@ -22,6 +22,11 @@ export function createAiModule(config: Pick<Config, "ai">, adapters?: readonly A
             instructions: { type: "string", maxLength: settings.maxInputChars },
             apiStyle: { type: "string", enum: [...AI_API_STYLES] },
             maxOutputTokens: { type: "integer", minimum: 16, maximum: settings.maxOutputTokens },
+            images: { type: "array", minItems: 1, maxItems: MAX_AI_IMAGES, items: { type: "object",
+              properties: {
+                mediaType: { type: "string", enum: [...AI_IMAGE_MEDIA_TYPES] },
+                contentBase64: { type: "string", minLength: 1, maxLength: Math.ceil(MAX_AI_IMAGE_BYTES / 3) * 4 },
+              }, required: ["mediaType", "contentBase64"], additionalProperties: false } },
           } }, execute: (input, context) => service.generate(input, context?.signal) }),
         http.register({ id: "ai.status", method: "GET", match: exactPath("/api/v1/ai/status"),
           handle: () => ({ status: 200, body: service.status() }) }),

@@ -9,11 +9,16 @@ export class ChatCompletionsAdapter implements AiTextAdapter {
   constructor(private readonly config: AiConfig, private readonly request: typeof fetch = fetch) {}
 
   async generate(input: AiGenerationRequest, signal: AbortSignal): Promise<AiTextResult> {
+    const userContent = input.images?.length ? [
+      { type: "text", text: input.input },
+      ...input.images.map(image => ({ type: "image_url",
+        image_url: { url: `data:${image.mediaType};base64,${image.contentBase64}` } })),
+    ] : input.input;
     const data = await postJson(this.config, "/chat/completions", {
       model: this.config.model,
       messages: [
         ...(input.instructions ? [{ role: "system", content: input.instructions }] : []),
-        { role: "user", content: input.input },
+        { role: "user", content: userContent },
       ],
       stream: false, store: false, max_completion_tokens: input.maxOutputTokens,
       ...(this.config.reasoningEffort ? { reasoning_effort: this.config.reasoningEffort } : {}),

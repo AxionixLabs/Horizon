@@ -328,7 +328,8 @@ PostgreSQL 的 `zentao_statistics_runs` 保存统计和提交回执，按禅道�
 ### 禅道新增 BUG 回调
 
 `src/zentao-bugs-events` 的 `submissions` 接口要求调用方显式传入 `submissionSource`。首次
-`ai_one_click` 提交接收提示词及分类附件，从提示词匹配禅道产品，AI 根据提示词和日志生成标题、
+`ai_one_click` 提交接收提示词及分类附件，从提示词匹配禅道产品，AI 根据提示词、日志及可选的
+`reference_image` 生成标题、
 优先级、操作步骤、预期结果和实际结果。标题由当前页面或执行操作与缺陷描述组成，整体最多 30 个
 Unicode 字符；步骤数据不携带序号，由展示层统一编号，实际结果使用“N. 实际结果”关联对应操作。指定应用
 归因达到 90% 时携带全部附件直接创建 BUG；低于
@@ -345,7 +346,12 @@ multipart 附件继续使用顺序对应的 `files[]` 与 `categories[]`，并�
 `other/other`；未传角色时兼容旧调用。角色随附件持久化、参与幂等指纹并在提交查询结果中返回，
 不会作为字段转发给禅道附件上传接口。`defect_screenshot` 与 `expected_screenshot` 使用禅道编辑器图片
 链路分别写在实际结果和预期结果正文之后，不添加统一的“相关截图”标签，也不出现在 BUG 附件列表；
-未标角色的截图与 `reference_image` 延续普通附件行为。
+未标角色的截图延续普通附件行为。`reference_image` 仅用于 AI 分析，不上传为禅道普通附件，也不写入
+禅道富文本。只有 `ai_one_click` 进行视觉分析，向模型传递
+PNG/JPEG 格式的 `reference_image` 及本次接口 `prompt` 等必要文本上下文，不传递
+`defect_screenshot` 或 `expected_screenshot`；每次最多
+4 张、原始数据合计最多 6 MiB，超出数量、大小或格式限制的参考图不进入模型请求并写入分析警告。
+`manual_review` 不向模型传递或解析任何图片，图片仅保留为后续禅道附件或富文本输入。
 BUG 已创建后若截图上传或富文本回写失败，提交仍返回创建成功，并通过 `outcome.richText.warning`
 提示客户端手动补充截图，不把局部失败误报为整张 BUG 创建失败。
 
