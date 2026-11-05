@@ -708,6 +708,27 @@ describe("ZenTao source-specific log analysis", () => {
     assert.equal(diagnostics[0]?.outputSha256.length, 64);
   });
 
+  it("defaults missing attribution evidence only for manual review", async () => {
+    const analyzer = new AiLogAnalyzer(async () => ({
+      id: "missing-attribution-evidence", model: "test", apiStyle: "responses", text: JSON.stringify({
+        title: "【测试】设置页面显示异常", pri: 3, severity: 3, summary: "设置页面显示异常",
+        steps: ["进入设置页面"], actualResult: "1. 页面显示异常", expectedResult: "页面正常显示",
+        suspectedCause: "需要进一步确认", assignedTo: "测试员", confidence: 0.5,
+        evidenceLineNumbers: [], applicationProbability: 0.1,
+        applicationAttributionReason: "没有指定应用直接故障证据", competingCauses: [], warnings: [],
+      }),
+    }));
+
+    const manual = await analyzer.analyze("ordinary log", "phone.log", { submissionSource: "manual_review" });
+
+    assert.deepEqual(manual.applicationAttribution.evidence, []);
+    assert.equal(manual.routing.action, "create_bug");
+    assert.match(manual.warnings.join("\n"), /人工提单已按空数组处理/);
+    await assert.rejects(analyzer.analyze("ordinary log", "phone.log", { submissionSource: "ai_one_click" }),
+      (error: unknown) => error instanceof InvalidAiLogAnalysis
+        && error.field === "attributionEvidenceLineNumbers");
+  });
+
   it("uses only an explicit prompt priority and always fixes severity at three", async () => {
     const analyzer = new AiLogAnalyzer(async () => ({
       id: "priority-policy", model: "test", apiStyle: "responses", text: JSON.stringify({

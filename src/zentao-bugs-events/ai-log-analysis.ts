@@ -435,13 +435,18 @@ function parseModelOutput(result: AiTextResult, lines: readonly string[], select
   priority(value.pri);
   priority(value.severity);
   const pri = promptPriority(promptContent);
+  const manualReview = !requireAssignedTo;
   const applicationProbability = probability(value.applicationProbability, "applicationProbability");
   const analysisEvidence = evidence(value.evidenceLineNumbers, "evidenceLineNumbers", lines, selected);
-  const attributionEvidence = evidence(value.attributionEvidenceLineNumbers, "attributionEvidenceLineNumbers", lines, selected);
-  const manualReview = !requireAssignedTo;
+  const missingManualAttributionEvidence = manualReview && value.attributionEvidenceLineNumbers === undefined;
+  const attributionEvidence = evidence(missingManualAttributionEvidence ? [] : value.attributionEvidenceLineNumbers,
+    "attributionEvidenceLineNumbers", lines, selected);
   const directTicket = manualReview || applicationProbability >= 0.9;
   const assignedTo = optionalText(value.assignedTo, "assignedTo", 100);
   const warnings = optionalTextList(value.warnings, "warnings", 8, 300);
+  if (missingManualAttributionEvidence) {
+    warnings.push("模型未返回应用归因证据行号，人工提单已按空数组处理。");
+  }
   if (truncated) warnings.push("日志过长，AI 仅分析了围绕缺陷时间和异常信号筛选的摘录。");
   let steps = textList(value.steps, "steps", 8, 300)
     .map(unnumberedStep)
