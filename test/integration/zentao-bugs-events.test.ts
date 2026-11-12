@@ -32,11 +32,22 @@ const aiResult: AiTextResult = {
 };
 const aiRequests: AiTextRequest[] = [];
 
+function resultFor(request: AiTextRequest): AiTextResult {
+  if (!request.input.endsWith("以下是按原始行号标记的脱敏日志摘录：\n")) return aiResult;
+  const output = JSON.parse(aiResult.text) as Record<string, unknown>;
+  return { ...aiResult, text: JSON.stringify({ ...output, evidenceLineNumbers: [],
+    attributionEvidenceLineNumbers: [], warnings: ["本次未提供日志，仅依据用户提示词分析。"] }) };
+}
+
 const aiModule: RelayModule = {
   name: "test-ai",
   register({ capabilities }) {
     return capabilities.register({ name: "ai.text.generate", access: "action", description: "Test AI",
-      inputSchema: { type: "object" }, async execute(input) { aiRequests.push(input as AiTextRequest); return aiResult; } });
+      inputSchema: { type: "object" }, async execute(input) {
+        const request = input as AiTextRequest;
+        aiRequests.push(request);
+        return resultFor(request);
+      } });
   },
 };
 
@@ -75,6 +86,7 @@ describe("ZenTao BUG intake on the main API", () => {
       const form = new FormData();
       form.append("submissionId", "main-api-multipart");
       form.append("submissionSource", "manual_review");
+      form.append("echo", "true");
       form.append("token", "request-zentao-token");
       form.append("assignedTo", "tester");
       form.append("productID", "1");
@@ -102,7 +114,7 @@ describe("ZenTao BUG intake on the main API", () => {
       assert.deepEqual(receipt.attachments.map(attachment => attachment.role),
         ["source_log", "defect_recording", "defect_screenshot", "expected_screenshot", "reference_image"]);
 
-      let result: { status?: string; analysis?: { applicationAttribution?: { probability?: number };
+      let result: { status?: string; decisionStatus?: string; analysisRevision?: number; analysis?: { applicationAttribution?: { probability?: number };
         routing?: { action?: string; reason?: string } }; outcome?: { action?: string; bugUrl?: string;
           attachments?: Array<{ role?: string }>; richText?: { embedded?: boolean; screenshotFileIds?: number[] } } } = {};
       for (let attempt = 0; attempt < 50; attempt++) {
@@ -115,20 +127,30 @@ describe("ZenTao BUG intake on the main API", () => {
       assert.equal(result.status, "analyzed");
       assert.equal(result.analysis?.applicationAttribution?.probability, 0.25);
       assert.equal(result.analysis?.routing?.action, "create_bug");
-      assert.match(result.analysis?.routing?.reason ?? "", /人工筛选提交/);
+      assert.equal(result.decisionStatus, "awaiting_confirmation");
+      assert.equal((result as { echo?: boolean }).echo, true);
+      assert.equal(result.analysisRevision, 1);
       assert.equal(aiRequests[0]?.images?.length, 1);
       assert.match(aiRequests[0]?.input ?? "", /目标应用 Product，人工确认连接失败/);
       assert.match(aiRequests[0]?.input ?? "", /reference\.png（reference_image/);
       assert.doesNotMatch(aiRequests[0]?.input ?? "", /screen\.png|expected\.png/);
-      assert.equal(result.outcome?.action, "create_bug");
-      assert.equal(result.outcome?.bugUrl, "https://zentao.example/bug-view-42.html");
-      assert.deepEqual(result.outcome?.attachments?.map(attachment => attachment.role),
+      assert.equal(result.outcome, undefined);
+      const confirmedResponse = await fetch(base + "/submissions/main-api-multipart/confirm", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "create_bug", requestId: "main-confirm-001", analysisRevision: 1,
+          token: "request-zentao-token" }),
+      });
+      assert.equal(confirmedResponse.status, 200);
+      const confirmed = await confirmedResponse.json() as typeof result;
+      assert.equal(confirmed.outcome?.action, "create_bug");
+      assert.equal(confirmed.outcome?.bugUrl, "https://zentao.example/bug-view-42.html");
+      assert.deepEqual(confirmed.outcome?.attachments?.map(attachment => attachment.role),
         ["source_log", "defect_recording"]);
-      assert.deepEqual(result.outcome?.richText, { embedded: true, screenshotFileIds: [102, 103] });
+      assert.deepEqual(confirmed.outcome?.richText, { embedded: true, screenshotFileIds: [102, 103] });
 
       const reanalyzed = await fetch(base + "/submissions/main-api-multipart/analyze",
         { method: "POST", headers: { authorization: `Bearer ${adminToken}` } });
-      assert.equal(reanalyzed.status, 200);
+      assert.equal(reanalyzed.status, 409);
       const status = await fetch(base + "/zentao-bugs-events/status",
         { headers: { authorization: `Bearer ${adminToken}` } });
       assert.equal(status.status, 200);
@@ -144,6 +166,26 @@ describe("ZenTao BUG intake on the main API", () => {
         { method: "POST", headers: { "content-type": "text/plain" }, body: "invalid" });
       assert.equal(unsupported.status, 415);
       assert.deepEqual(await unsupported.json(), { error: "use application/json or multipart/form-data" });
+
+      const withoutFiles = new FormData();
+      withoutFiles.append("submissionId", "main-api-without-files");
+      withoutFiles.append("submissionSource", "ai_one_click");
+      withoutFiles.append("token", "request-zentao-token");
+      withoutFiles.append("prompt", "请仅依据本次说明分析 Product 的连接异常。");
+      const withoutFilesResponse = await fetch(base + "/submissions", { method: "POST", body: withoutFiles });
+      assert.equal(withoutFilesResponse.status, 202);
+      const withoutFilesReceipt = await withoutFilesResponse.json() as { attachments?: unknown[] };
+      assert.deepEqual(withoutFilesReceipt.attachments, []);
+      let withoutFilesResult: { status?: string; analysis?: { evidence?: unknown[]; warnings?: string[] } } = {};
+      for (let attempt = 0; attempt < 50; attempt++) {
+        const responseBody: unknown = await (await fetch(base + "/submissions/main-api-without-files")).json();
+        withoutFilesResult = responseBody as typeof withoutFilesResult;
+        if (withoutFilesResult.status === "analyzed") break;
+        await new Promise(resolve => setTimeout(resolve, 2));
+      }
+      assert.equal(withoutFilesResult.status, "analyzed");
+      assert.deepEqual(withoutFilesResult.analysis?.evidence, []);
+      assert.match(withoutFilesResult.analysis?.warnings?.join("\n") ?? "", /未提供日志/);
 
       const unknown = new FormData();
       unknown.append("submissionSource", "manual_review");
@@ -191,7 +233,7 @@ describe("ZenTao BUG intake on the main API", () => {
     const poll = async (submissionId: string) => {
       for (let attempt = 0; attempt < 50; attempt++) {
         const response = await fetch(`${base}/submissions/${submissionId}`);
-        const value = await response.json() as { status?: string; previousSubmissionId?: string;
+        const value = await response.json() as { status?: string; decisionStatus?: string; analysisRevision?: number; previousSubmissionId?: string;
           analysis?: { pri?: number; steps?: string[]; routing?: { action?: string } };
           outcome?: { action?: string; steps?: string[]; bugUrl?: string } };
         if (value.status === "analyzed") return value;
@@ -224,8 +266,8 @@ describe("ZenTao BUG intake on the main API", () => {
         { method: "POST", body: first })).status, 202);
       const firstResult = await poll("http-ai-first");
       assert.equal(firstResult.analysis?.pri, 3);
-      assert.equal(firstResult.outcome?.action, "notify_dingtalk");
-      assert.deepEqual(firstResult.outcome?.steps, ["点击连接"]);
+      assert.equal(firstResult.outcome, undefined);
+      assert.equal(firstResult.decisionStatus, "awaiting_confirmation");
       assert.equal(aiRequests[0]?.images?.length, 1);
       assert.match(aiRequests[0]?.input ?? "", /目标应用 Product，缺陷发生在点击连接后/);
       assert.match(aiRequests[0]?.input ?? "", /ai-reference\.png（reference_image/);
@@ -257,12 +299,21 @@ describe("ZenTao BUG intake on the main API", () => {
       const manualResult = await poll("http-manual-second");
       assert.equal(manualResult.previousSubmissionId, "http-ai-first");
       assert.equal(manualResult.analysis?.routing?.action, "create_bug");
-      assert.equal(manualResult.outcome?.action, "create_bug");
-      assert.equal(manualResult.outcome?.bugUrl, "https://zentao.example/bug-view-42.html");
+      assert.equal(manualResult.outcome, undefined);
+      assert.equal(manualResult.decisionStatus, "awaiting_confirmation");
       assert.equal(aiRequests[1]?.images?.length, 1);
       assert.match(aiRequests[1]?.input ?? "", /打开设备页，选择设备并点击连接，设备立即断开/);
       assert.match(aiRequests[1]?.input ?? "", /manual-reference\.png（reference_image/);
       assert.match(aiRequests[1]?.input ?? "", /必须结合本次人工补充提示词分析/);
+      const manualConfirm = await fetch(base + "/submissions/http-manual-second/confirm", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "create_bug", requestId: "manual-confirm-001",
+          analysisRevision: manualResult.analysisRevision, token: "request-zentao-token" }),
+      });
+      assert.equal(manualConfirm.status, 200);
+      const manualCreated = await manualConfirm.json() as typeof manualResult;
+      assert.equal(manualCreated.outcome?.action, "create_bug");
+      assert.equal(manualCreated.outcome?.bugUrl, "https://zentao.example/bug-view-42.html");
     } finally {
       server.closeAllConnections();
       await new Promise<void>(resolve => server.close(() => resolve()));

@@ -13,7 +13,7 @@ import { MAX_SUBMISSION_BODY_BYTES, parseLogSubmissionHttpBody,
   UnsupportedLogSubmissionMediaType } from "./http-payload.js";
 import { InMemoryLogSubmissionRepository, InvalidLogSubmissionRecord,
   type LogSubmissionRepository } from "./submission-repository.js";
-import { LogSubmissionConflict, LogSubmissionPrerequisiteError,
+import { LogSubmissionConflict, LogSubmissionDecisionConflict, LogSubmissionExpiredError, LogSubmissionPrerequisiteError,
   ZentaoBugSubmissionService } from "./submission-service.js";
 import { ZENTAO_ATTACHMENT_CATEGORIES, ZENTAO_ATTACHMENT_ROLES, type ZentaoBugsClient,
   type ZentaoBugsEventsConfig } from "./types.js";
@@ -25,6 +25,11 @@ function submissionPath(pathname: string): Record<string, string> | undefined {
 
 function submissionAnalyzePath(pathname: string): Record<string, string> | undefined {
   const match = /^\/submissions\/([A-Za-z0-9._:-]{1,128})\/analyze$/.exec(pathname);
+  return match?.[1] ? { submissionId: match[1] } : undefined;
+}
+
+function submissionConfirmPath(pathname: string): Record<string, string> | undefined {
+  const match = /^\/submissions\/([A-Za-z0-9._:-]{1,128})\/confirm$/.exec(pathname);
   return match?.[1] ? { submissionId: match[1] } : undefined;
 }
 
@@ -61,6 +66,8 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
         signal ? AbortSignal.any([signal, abort.signal]) : abort.signal));
       const reanalyze = (submissionId: string, signal?: AbortSignal) => track(submissions.reanalyze(submissionId,
         signal ? AbortSignal.any([signal, abort.signal]) : abort.signal));
+      const confirm = (submissionId: string, input: unknown, signal?: AbortSignal) => track(submissions.confirm(submissionId, input,
+        signal ? AbortSignal.any([signal, abort.signal]) : abort.signal));
       const cleanups = [
         capabilities.register({
           name: "zentao-bugs-events.create",
@@ -89,15 +96,37 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
           execute(input, context) { return create(input, context?.signal); },
         }),
         capabilities.register({
+          name: "zentao-bugs-events.submissions.confirm",
+          access: "action",
+          description: "Confirm a validated analysis or request a remark-based reanalysis before BUG creation.",
+          inputSchema: { type: "object", properties: {
+            submissionId: { type: "string", pattern: "^[A-Za-z0-9._:-]+$", maxLength: 128 },
+            action: { type: "string", enum: ["create_bug", "reanalyze"] },
+            requestId: { type: "string", pattern: "^[A-Za-z0-9._:-]+$", maxLength: 128 },
+            analysisRevision: { type: "integer", minimum: 1 }, token: { type: "string", minLength: 1, maxLength: 8192 },
+            remark: { type: "string", minLength: 1, maxLength: 16000 },
+          }, required: ["submissionId", "action", "requestId", "analysisRevision"], additionalProperties: false },
+          async execute(input, context) {
+            if (!input || typeof input !== "object" || Array.isArray(input)
+              || typeof (input as { submissionId?: unknown }).submissionId !== "string") {
+              throw new InvalidLogSubmission("submissionId");
+            }
+            const value = input as { submissionId: string } & Record<string, unknown>;
+            const { submissionId, ...decision } = value;
+            return confirm(submissionId, decision, context?.signal);
+          },
+        }),
+        capabilities.register({
           name: "zentao-bugs-events.submissions.accept",
           access: "action",
-          description: "Receive categorized attachments and analyze their text logs into a validated structured BUG draft.",
+          description: "Analyze an optional prompt and optional categorized attachments into a validated structured BUG draft.",
           inputSchema: {
             type: "object",
             properties: {
               submissionId: { type: "string", pattern: "^[A-Za-z0-9._:-]+$", maxLength: 128 },
               previousSubmissionId: { type: "string", pattern: "^[A-Za-z0-9._:-]+$", maxLength: 128 },
               submissionSource: { type: "string", enum: ["manual_review", "ai_one_click"] },
+              echo: { type: "boolean", default: true, description: "true: return analysis for client confirmation; false: use the normal automatic outcome flow" },
               prompt: { type: "string", minLength: 1, maxLength: 16000 },
               productID: { type: "integer", minimum: 1 },
               assignedTo: { type: "string", minLength: 1, maxLength: 100 },
@@ -105,7 +134,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
               pri: { type: "integer", minimum: 1, maximum: 4, default: 3 },
               token: { type: "string", minLength: 1, maxLength: 8192 },
               attachments: {
-                type: "array", minItems: 1, maxItems: 10,
+                type: "array", maxItems: 10,
                 items: {
                   type: "object",
                   properties: {
@@ -204,12 +233,42 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
               const result = await reanalyze(params.submissionId!);
               return result ? { status: 200, body: result } : { status: 404, body: { error: "submission not found" } };
             } catch (error) {
+              if (error instanceof LogSubmissionDecisionConflict) {
+                return { status: 409, body: { error: error.message, code: error.code } };
+              }
               if (error instanceof AiError || error instanceof InvalidAiLogAnalysis) {
                 const failure = classifySubmissionFailure(error, "analysis");
                 return { status: failureHttpStatus(failure), body: { error: failure.message, failure } };
               }
               return { status: 500, body: { error: error instanceof InvalidLogSubmissionRecord
                 ? "Log submission record unavailable" : "Log submission unavailable" } };
+            }
+          } }),
+        http.register({ id: "zentao-bugs-events.submissions.confirm", method: "POST",
+          match: submissionConfirmPath,
+          async handle(request, params) {
+            try {
+              const result = await confirm(params.submissionId!, request.body);
+              return result ? { status: result.status === "analyzing" || result.status === "creating_bug" ? 202 : 200,
+                body: result } : { status: 404, body: { error: "submission not found" } };
+            } catch (error) {
+              if (error instanceof InvalidLogSubmission) {
+                return { status: 400, body: { error: `Invalid log submission field: ${error.field}` } };
+              }
+              if (error instanceof LogSubmissionExpiredError) {
+                return { status: 410, body: { error: "禅道分析数据已过期，需要重新发起", code: "analysis_expired" } };
+              }
+              if (error instanceof LogSubmissionDecisionConflict) {
+                return { status: 409, body: { error: error.message, code: error.code } };
+              }
+              if (error instanceof AiError || error instanceof InvalidAiLogAnalysis) {
+                const failure = classifySubmissionFailure(error, "analysis");
+                return { status: failureHttpStatus(failure), body: { error: failure.message, failure } };
+              }
+              if (error instanceof InvalidLogSubmissionRecord) {
+                return { status: 500, body: { error: "Log submission record unavailable" } };
+              }
+              return { status: 502, body: { error: "ZenTao BUG creation unavailable" } };
             }
           } }),
         http.register({ id: "zentao-bugs-events.submissions.read", method: "GET",

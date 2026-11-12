@@ -22,6 +22,7 @@ const AI_ONE_CLICK_INSTRUCTIONS = [
   "7. 视觉输入只会包含用户标记为 reference_image 的辅助参考图；defect_screenshot 和 expected_screenshot 不会提供给模型，不得声称已经查看这两类图片。",
   "8. reference_image 不默认代表实际结果或预期效果。只有提示词明确说明其用途且图中内容清晰时，才可用于判断 UI 页面、控件、文字、布局或状态；静态图片不能证明点击路径和时间因果。",
   "9. 分析 reference_image 时必须结合本次接口传入的首次提单提示词，使用其中的目标应用、缺陷说明和图片用途上下文；不得脱离提示词单独猜测图片意图。",
+  "10. 日志、截图和录屏都可能未提供。不得声称已读取未提供的材料；没有日志时两个证据行号数组必须为空，并在 warnings 中说明证据限制。",
   "",
   "## 二、日志分析规则",
   "",
@@ -33,11 +34,12 @@ const AI_ONE_CLICK_INSTRUCTIONS = [
   "- 明确的界面文案、控件名称或按钮语义可写成“点击XX按钮”；Activity、Fragment或导航日志只能证明页面流转时，写成“进入XX页面”或“切换到XX页面”，不得反推不存在的点击动作。",
   "- 生命周期回调和网络请求可以作为相邻操作的佐证；网络请求本身不能单独伪装成一次用户点击。",
   "- steps 按日志时间排序，每一步使用具体动作和对象，不得用“进行相关操作”“尝试复现”等笼统描述。",
+  "- 没有日志时，可以提取用户提示词明确描述的操作并标明依据来自用户说明，不得补写提示词未描述的步骤。",
   "- steps 数组中的每一项只写操作内容，禁止添加 `1.`、`步骤1：`、`（1）` 等序号；展示层会统一编号。",
-  "- 只有日志完全不存在交互、页面流转或功能触发证据时，才允许填写：`日志未记录可复现操作步骤`。",
+  "- 日志和用户提示词都不存在明确操作时，才允许填写：`日志未记录可复现操作步骤`。",
   "",
   "### 2. 缺陷结果",
-  "- **actualResult**：描述日志能够证明的异常表现，如崩溃、接口失败、超时、进程退出及状态异常；必须使用 `N. 异常表现` 指明该结果对应的操作步骤序号，不要添加“步骤”二字，多个结果分行描述。证据不足时也要关联最接近的步骤并明确说明需要人工补充。",
+  "- **actualResult**：描述日志、可分析参考图或用户提示词明确说明的异常表现；必须使用 `N. 异常表现` 指明该结果对应的操作步骤序号，不要添加“步骤”二字，多个结果分行描述。证据不足时也要关联最接近的步骤并明确说明需要人工补充。",
   "- **expectedResult**：不得自行假设产品预期，无法确定时填写：`需要人工补充预期结果。`",
   "- **suspectedCause**：根据直接证据分析疑似原因，区分直接故障与诱发因素。无法判断时填写：`现有日志证据不足，无法判断具体根因。`",
   "- summary 和 suspectedCause 仅供内部分析与归因，不会写入禅道缺陷正文；不要把它们重复拼入 steps、actualResult 或 expectedResult。",
@@ -572,7 +574,7 @@ export class AiLogAnalyzer implements LogAnalyzer {
   async analyze(content: string, fileName: string, context: LogAnalysisContext,
     signal?: AbortSignal): Promise<LogAnalysisDraft> {
     const sanitized = sanitizeLogContent(content);
-    const lines = sanitized.content.replace(/\r\n?/g, "\n").split("\n");
+    const lines = sanitized.content ? sanitized.content.replace(/\r\n?/g, "\n").split("\n") : [];
     const identity = applicationIdentity(lines);
     const redacted = sanitized.redacted || /\[(?:REDACTED|EMAIL)\]/.test(sanitized.content);
     const oneClick = context.submissionSource === "ai_one_click";
@@ -581,6 +583,7 @@ export class AiLogAnalyzer implements LogAnalyzer {
     const instructions = oneClick ? AI_ONE_CLICK_INSTRUCTIONS : MANUAL_REVIEW_INSTRUCTIONS;
     const promptLabel = oneClick ? "首次提单提示词" : "本次人工补充提示词";
     const promptInput = context.prompt ? `\n${promptLabel}：\n${context.prompt.content}\n影响版本：trunk\n` : "";
+    const userRemarkInput = context.userRemark ? `\n客户端补充备注（必须结合日志和参考图片重新分析）：\n${context.userRemark}\n` : "";
     const assignedToInput = `\n请求指定的禅道指派人：${context.assignedTo ?? "未提供"}\n`;
     const previousInput = context.previousAnalysis
       ? `\n上一轮 AI 分析结果：\n${JSON.stringify(context.previousAnalysis)}\n` : "";
@@ -589,12 +592,12 @@ export class AiLogAnalyzer implements LogAnalyzer {
         `图片${index + 1}：${image.fileName}（reference_image，仅作 UI 分析参考）`).join("\n")}\n` : "";
     const referenceImageWarningInput = referenceImageWarnings?.length
       ? `\n未进入视觉分析的参考图片：\n${referenceImageWarnings.join("\n")}\n` : "";
-    const overhead = instructions.length + promptInput.length + assignedToInput.length + previousInput.length
+    const overhead = instructions.length + promptInput.length + userRemarkInput.length + assignedToInput.length + previousInput.length
       + referenceImageInput.length + referenceImageWarningInput.length
       + fileName.length + 500;
     const maximumExcerpt = Math.max(1_000, this.maxInputCharacters - overhead);
     const selection = selectLines(lines, identity, maximumExcerpt);
-    const input = `文件名：${fileName}\n缺陷时间节点：${identity.defectTime ?? "未提供"}\n指定应用包名：${identity.packageName ?? "未提供"}\n指定应用进程PID：${identity.observedPids.join(",") || "未提供"}${promptInput}${assignedToInput}${previousInput}${referenceImageInput}${referenceImageWarningInput}\n原始行数：${lines.length}\n以下是按原始行号标记的脱敏日志摘录：\n${selection.excerpt}`;
+    const input = `文件名：${fileName}\n缺陷时间节点：${identity.defectTime ?? "未提供"}\n指定应用包名：${identity.packageName ?? "未提供"}\n指定应用进程PID：${identity.observedPids.join(",") || "未提供"}${promptInput}${userRemarkInput}${assignedToInput}${previousInput}${referenceImageInput}${referenceImageWarningInput}\n原始行数：${lines.length}\n以下是按原始行号标记的脱敏日志摘录：\n${selection.excerpt}`;
     const images = referenceImages?.map(image => ({ mediaType: image.mediaType,
       contentBase64: image.contentBase64 }));
     const result = await this.generate({ input, instructions, maxOutputTokens: this.maxOutputTokens,

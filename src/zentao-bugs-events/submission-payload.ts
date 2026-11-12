@@ -9,6 +9,14 @@ export const MAX_TOTAL_ATTACHMENT_BYTES = 64 * 1024 * 1024;
 export const MAX_ATTACHMENTS = 10;
 export const MAX_PROMPT_CHARACTERS = 16_000;
 
+export type LogSubmissionDecision = {
+  action: "create_bug" | "reanalyze";
+  requestId: string;
+  analysisRevision: number;
+  token?: string;
+  remark?: string;
+};
+
 export class InvalidLogSubmission extends Error {
   constructor(readonly field: string) {
     super(`Invalid log submission field: ${field}`);
@@ -33,6 +41,20 @@ function singleLineText(value: unknown, field: string, maximum: number, required
   const normalized = value.trim();
   if ((required && !normalized) || Array.from(normalized).length > maximum) throw new InvalidLogSubmission(field);
   return normalized || undefined;
+}
+
+function freeText(value: unknown, field: string, maximum: number, required = false): string | undefined {
+  if (value === undefined && !required) return undefined;
+  if (typeof value !== "string" || value.includes("\u0000")) throw new InvalidLogSubmission(field);
+  const normalized = value.trim();
+  if ((required && !normalized) || Array.from(normalized).length > maximum) throw new InvalidLogSubmission(field);
+  return normalized || undefined;
+}
+
+function booleanValue(value: unknown, field: string, defaultValue: boolean): boolean {
+  if (value === undefined) return defaultValue;
+  if (typeof value !== "boolean") throw new InvalidLogSubmission(field);
+  return value;
 }
 
 function aiOneClickPrompt(value: unknown): AiOneClickPromptInput {
@@ -135,14 +157,16 @@ function attachments(value: Record<string, unknown>): ZentaoBugAttachment[] {
   if (legacy && value.attachments !== undefined) throw new InvalidLogSubmission("attachments");
   let inputs: unknown[];
   if (value.attachments !== undefined) {
-    if (!Array.isArray(value.attachments) || !value.attachments.length || value.attachments.length > MAX_ATTACHMENTS) {
+    if (!Array.isArray(value.attachments) || value.attachments.length > MAX_ATTACHMENTS) {
       throw new InvalidLogSubmission("attachments");
     }
     inputs = value.attachments;
-  } else {
+  } else if (legacy) {
     if (value.content !== undefined && value.log !== undefined) throw new InvalidLogSubmission("content");
     inputs = [{ category: "log", fileName: value.fileName, mediaType: "text/plain;charset=utf-8",
       content: value.content ?? value.log }];
+  } else {
+    inputs = [];
   }
   const parsed = inputs.map(parseAttachment);
   const names = new Set<string>();
@@ -154,21 +178,12 @@ function attachments(value: Record<string, unknown>): ZentaoBugAttachment[] {
     total += item.size;
   }
   if (total > MAX_TOTAL_ATTACHMENT_BYTES) throw new InvalidLogSubmission("attachments");
-  if (!parsed.some(item => item.attachment.category === "log")) throw new InvalidLogSubmission("attachments.log");
   return parsed.map(item => item.attachment);
-}
-
-function requireCompleteEvidence(attachments: readonly ZentaoBugAttachment[]): void {
-  for (const category of ["log", "screen_recording", "screenshot"] as const) {
-    if (!attachments.some(attachment => attachment.category === category)) {
-      throw new InvalidLogSubmission(`attachments.${category}`);
-    }
-  }
 }
 
 export function parseLogSubmission(input: unknown): LogSubmissionInput {
   const value = object(input);
-  const allowed = new Set(["submissionId", "previousSubmissionId", "submissionSource", "productID", "assignedTo",
+  const allowed = new Set(["submissionId", "previousSubmissionId", "submissionSource", "echo", "productID", "assignedTo",
     "severity", "pri", "token", "prompt", "attachments", "fileName", "content", "log"]);
   const unknownField = Object.keys(value).find(key => !allowed.has(key));
   if (unknownField) throw new InvalidLogSubmission(`body.${unknownField}`);
@@ -180,27 +195,42 @@ export function parseLogSubmission(input: unknown): LogSubmissionInput {
   }
   if (submissionId && previousSubmissionId === submissionId) throw new InvalidLogSubmission("previousSubmissionId");
   const token = singleLineText(value.token, "token", 8_192, true)!;
+  const echo = booleanValue(value.echo, "echo", true);
   const sourceContext = source(value);
   const parsedAttachments = attachments(value);
   if (sourceContext.submissionSource === "manual_review") {
     if (previousSubmissionId) {
       const prompt = aiOneClickPrompt(value.prompt);
-      requireCompleteEvidence(parsedAttachments);
-      return { ...sourceContext, previousSubmissionId, prompt, token, attachments: parsedAttachments,
+      return { ...sourceContext, previousSubmissionId, prompt, token, echo, attachments: parsedAttachments,
         ...(submissionId ? { submissionId } : {}) };
     }
     if (value.prompt !== undefined) {
       const prompt = aiOneClickPrompt(value.prompt);
-      requireCompleteEvidence(parsedAttachments);
-      return { ...sourceContext, prompt, token, attachments: parsedAttachments,
+      return { ...sourceContext, prompt, token, echo, attachments: parsedAttachments,
         ...(submissionId ? { submissionId } : {}) };
     }
     if (sourceContext.productID === undefined) throw new InvalidLogSubmission("productID");
-    return { ...sourceContext, token, attachments: parsedAttachments, ...(submissionId ? { submissionId } : {}) };
+    return { ...sourceContext, token, echo, attachments: parsedAttachments, ...(submissionId ? { submissionId } : {}) };
   }
   if (previousSubmissionId) throw new InvalidLogSubmission("previousSubmissionId");
   if (sourceContext.productID !== undefined) throw new InvalidLogSubmission("productID");
   const prompt = aiOneClickPrompt(value.prompt);
-  requireCompleteEvidence(parsedAttachments);
-  return { ...sourceContext, prompt, token, attachments: parsedAttachments, ...(submissionId ? { submissionId } : {}) };
+  return { ...sourceContext, prompt, token, echo, attachments: parsedAttachments, ...(submissionId ? { submissionId } : {}) };
+}
+
+export function parseLogSubmissionDecision(input: unknown): LogSubmissionDecision {
+  const value = object(input);
+  const allowed = new Set(["action", "requestId", "analysisRevision", "token", "remark"]);
+  const unknownField = Object.keys(value).find(key => !allowed.has(key));
+  if (unknownField) throw new InvalidLogSubmission(`body.${unknownField}`);
+  if (value.action !== "create_bug" && value.action !== "reanalyze") throw new InvalidLogSubmission("action");
+  const requestId = singleLineText(value.requestId, "requestId", 128, true)!;
+  if (!/^[A-Za-z0-9._:-]+$/.test(requestId)) throw new InvalidLogSubmission("requestId");
+  const analysisRevision = integer(value.analysisRevision, "analysisRevision", 1);
+  const token = value.token === undefined ? undefined : singleLineText(value.token, "token", 8_192, true);
+  if (token && /[\r\n]/.test(token)) throw new InvalidLogSubmission("token");
+  const remark = value.remark === undefined ? undefined : freeText(value.remark, "remark", MAX_PROMPT_CHARACTERS, true);
+  if (value.action === "create_bug" && !token) throw new InvalidLogSubmission("token");
+  if (value.action === "reanalyze" && !remark) throw new InvalidLogSubmission("remark");
+  return { action: value.action, requestId, analysisRevision, ...(token ? { token } : {}), ...(remark ? { remark } : {}) };
 }

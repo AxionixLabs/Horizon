@@ -28,4 +28,5 @@ npm run verify
 - [架构、业务规则与运维](ARCHITECTURE.md)
 - [开发与 Agent 协作约定](AGENTS.md)
 - [环境变量示例](.env.example)
+- [禅道缺陷分析确认流程（客户端接入）](docs/zentao-bugs-events-client.md)
 - [QA 日报回顾（内网）](http://192.168.2.82:8000/reports/qa?profile=web)

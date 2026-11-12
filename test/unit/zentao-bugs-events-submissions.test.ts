@@ -11,7 +11,7 @@ import { ZentaoBugsEventsService } from "../../src/zentao-bugs-events/service.js
 import { MAX_LOG_BYTES, parseLogSubmission } from "../../src/zentao-bugs-events/submission-payload.js";
 import { InMemoryLogSubmissionRepository } from "../../src/zentao-bugs-events/submission-repository.js";
 import { submissionBugRequest } from "../../src/zentao-bugs-events/submission-bug.js";
-import { LogSubmissionConflict, ZentaoBugSubmissionService } from "../../src/zentao-bugs-events/submission-service.js";
+import { LogSubmissionConflict, LogSubmissionExpiredError, ZentaoBugSubmissionService } from "../../src/zentao-bugs-events/submission-service.js";
 import type { LogAnalysisDraft, LogSubmissionRecord, ZentaoAttachmentCategory, ZentaoAttachmentRole, ZentaoBugAttachment,
   ZentaoBugsClient } from "../../src/zentao-bugs-events/types.js";
 
@@ -73,6 +73,52 @@ describe("ZenTao log submissions", () => {
     });
 
     assert.equal(parsed.attachments[0]?.contentBase64.length, contentBase64.length);
+  });
+
+  it("defaults echo to true and accepts false for the normal automatic flow", () => {
+    const common = { submissionSource: "manual_review" as const, token: "token", productID: 1,
+      attachments: [attachment("log", "echo.log", "failure")] };
+    assert.equal(parseLogSubmission(common).echo, true);
+    assert.equal(parseLogSubmission({ ...common, echo: false }).echo, false);
+    assert.throws(() => parseLogSubmission({ ...common, echo: "false" }), { field: "echo" });
+  });
+
+  it("accepts submissions without logs, screenshots or recordings", () => {
+    const common = { submissionSource: "ai_one_click" as const, token: "token", prompt: oneClickPrompt };
+    assert.deepEqual(parseLogSubmission(common).attachments, []);
+    assert.deepEqual(parseLogSubmission({ ...common, attachments: [] }).attachments, []);
+    for (const file of [
+      attachment("log", "phone.log", "failure"),
+      attachment("screen_recording", "recording.mp4", "video", "video/mp4"),
+      attachment("screenshot", "screen.png", "image", "image/png"),
+    ]) {
+      assert.deepEqual(parseLogSubmission({ ...common, attachments: [file] }).attachments, [file]);
+    }
+  });
+
+  it("analyzes a prompt-only submission with an empty log input", async () => {
+    let receivedContent = "not-called";
+    let receivedFileName = "not-called";
+    const analyzer: LogAnalyzer = { analyze(content, fileName) {
+      receivedContent = content;
+      receivedFileName = fileName;
+      return analysis;
+    } };
+    const workflowClient = {
+      bugViewUrl(id: number) { return `https://zentao.example/bug-view-${id}.html`; },
+      async resolveCurrentUser() { return { account: "tester", name: "测试员" }; },
+      async resolveProduct() { return { id: 1, name: "NEEWER Studio" }; },
+      async resolveAssignee() { return { account: "tester", name: "测试员" }; },
+      async createBugWithFiles() { return { created: true as const, bugId: 1, attachments: [] }; },
+    };
+    const service = new ZentaoBugSubmissionService(new InMemoryLogSubmissionRepository(), analyzer, workflowClient);
+    const accepted = await service.submit({ submissionId: "prompt-only", submissionSource: "ai_one_click",
+      token: "token", prompt: oneClickPrompt });
+    assert.deepEqual(accepted.attachments, []);
+    await until(service, "analyzed", "prompt-only");
+    assert.equal(receivedContent, "");
+    assert.equal(receivedFileName, "");
+    await service.close();
   });
 
   it("acknowledges before analysis and exposes the result through polling without persisting the token", async () => {
@@ -163,7 +209,7 @@ describe("ZenTao log submissions", () => {
     await service.close();
   });
 
-  it("automatically creates a routed BUG and exposes its title and browser link through polling", async () => {
+  it("waits for client confirmation before creating a routed BUG", async () => {
     const repository = new InMemoryLogSubmissionRepository();
     let receivedToken = "";
     let receivedTitle = "";
@@ -191,8 +237,14 @@ describe("ZenTao log submissions", () => {
 
     assert.equal((await service.submit({ ...input, severity: 1 })).status, "queued");
     const completed = await until(service, "analyzed");
+    assert.equal(completed.decisionStatus, "awaiting_confirmation");
+    assert.equal(completed.analysisRevision, 1);
+    assert.equal(completed.outcome, undefined);
+    const confirmed = await service.confirm(input.submissionId, {
+      action: "create_bug", requestId: "confirm-auto-create", analysisRevision: 1, token: "private-zentao-token",
+    });
 
-    assert.deepEqual(completed.outcome, {
+    assert.deepEqual(confirmed?.outcome, {
       action: "create_bug",
       title: "Test failure",
       bugId: 4588,
@@ -208,7 +260,7 @@ describe("ZenTao log submissions", () => {
     await service.close();
   });
 
-  it("returns the no-ticket reason when analysis routes the submission to DingTalk", async () => {
+  it("does not send DingTalk before client confirmation even when analysis routes away from BUG creation", async () => {
     const notify = { ...analysis,
       routing: { action: "notify_dingtalk" as const, threshold: 0.9 as const,
         reason: "指定应用直接归因概率不足90%" } };
@@ -238,14 +290,45 @@ describe("ZenTao log submissions", () => {
     await service.submit(input);
     const completed = await until(service, "analyzed");
 
-    assert.deepEqual(completed.outcome, { action: "notify_dingtalk",
-      reason: "在日志/截图/录屏中无法分析出指定应用的有效缺陷，请补充说明",
-      steps: ["点击连接"],
-      notification: { status: "accepted", occurredAt: "2026-11-03T06:00:00.000Z", userId: "ding-user-123" } });
-    assert.deepEqual(notifications,
-      [{ title: "Test failure", reason: "在日志/截图/录屏中无法分析出指定应用的有效缺陷，请补充说明",
-        userId: "ding-user-123" }]);
+    assert.equal(completed.outcome, undefined);
+    assert.equal(completed.decisionStatus, "awaiting_confirmation");
+    assert.deepEqual(notifications, []);
     assert.equal(created, false);
+    await service.submit({ ...input, submissionId: "normal-notify-flow", echo: false });
+    const normal = await until(service, "analyzed", "normal-notify-flow");
+    assert.equal(normal.echo, false);
+    assert.equal(normal.outcome?.action, "notify_dingtalk");
+    assert.equal(notifications.length, 1);
+    await service.close();
+  });
+
+  it("uses the normal automatic outcome flow when echo is false", async () => {
+    let created = false;
+    const client: ZentaoBugsClient = {
+      bugViewUrl(id) { return `https://zentao.example/bug-view-${id}.html`; },
+      async resolveCurrentUser() { return { account: "tester", name: "测试员" }; },
+      async resolveProduct() { return { id: 1, name: "Product" }; },
+      async resolveAssignee() { return undefined; },
+      async createBug() { return { created: true, bugId: 1 }; },
+      async createBugWithFiles() { created = true; return { created: true, bugId: 4588, attachments: [] }; },
+      async attachFiles() { return []; },
+    };
+    const service = new ZentaoBugSubmissionService(new InMemoryLogSubmissionRepository(),
+      { analyze: async () => analysis }, client);
+    const accepted = await service.submit({ submissionId: "normal-auto-flow", submissionSource: "ai_one_click",
+      echo: false, token: "token", assignedTo: "tester", prompt: oneClickPrompt,
+      attachments: [attachment("log", "phone.log", "failed"),
+        attachment("screen_recording", "recording.mp4", "video"),
+        attachment("screenshot", "screen.png", "image", "image/png")] });
+    assert.equal(accepted.echo, false);
+    const completed = await until(service, "analyzed", "normal-auto-flow");
+    assert.equal(completed.echo, false);
+    assert.equal(completed.decisionStatus, "created");
+    assert.equal(completed.outcome?.action, "create_bug");
+    assert.equal(created, true);
+    await assert.rejects(service.confirm("normal-auto-flow", {
+      action: "create_bug", requestId: "should-not-confirm", analysisRevision: 1, token: "token",
+    }));
     await service.close();
   });
 
@@ -276,10 +359,54 @@ describe("ZenTao log submissions", () => {
     delete withoutAssignee.assignedTo;
 
     assert.equal((await service.submit(withoutAssignee)).status, "queued");
-    const failed = await until(service, "failed", "creation-without-assignee");
-
-    assert.equal(failed.error, "Invalid log submission field: assignedTo");
+    const analyzed = await until(service, "analyzed", "creation-without-assignee");
+    await assert.rejects(service.confirm("creation-without-assignee", {
+      action: "create_bug", requestId: "confirm-without-assignee", analysisRevision: analyzed.analysisRevision,
+      token: "token",
+    }), { field: "assignedTo" });
+    const failed = await service.read("creation-without-assignee");
+    assert.equal(failed?.failure?.field, "assignedTo");
     assert.equal(created, false);
+    await service.close();
+  });
+
+  it("reanalyzes with the client remark and advances the analysis revision", async () => {
+    const contexts: Array<Parameters<LogAnalyzer["analyze"]>[2]> = [];
+    const repository = new InMemoryLogSubmissionRepository();
+    const analyzer: LogAnalyzer = { analyze(_content, _fileName, context) {
+      contexts.push(context);
+      return { ...analysis, title: context.userRemark ? "备注后的缺陷" : analysis.title };
+    } };
+    const service = new ZentaoBugSubmissionService(repository, analyzer);
+
+    await service.submit({ ...input, submissionId: "remark-reanalysis" });
+    const first = await until(service, "analyzed", "remark-reanalysis");
+    const second = await service.confirm("remark-reanalysis", {
+      action: "reanalyze", requestId: "remark-001", analysisRevision: first.analysisRevision,
+      remark: "用户补充：点击连接后设备立即断开。",
+    });
+
+    assert.equal(second?.decisionStatus, "awaiting_confirmation");
+    assert.equal(second?.analysisRevision, 2);
+    assert.equal(second?.analysis?.title, "备注后的缺陷");
+    assert.equal(contexts[1]?.userRemark, "用户补充：点击连接后设备立即断开。");
+    assert.equal(contexts[1]?.previousAnalysis?.title, analysis.title);
+    await service.close();
+  });
+
+  it("expires a pending analysis and rejects confirmation", async () => {
+    const repository = new InMemoryLogSubmissionRepository();
+    const service = new ZentaoBugSubmissionService(repository, { analyze: async () => analysis });
+    await service.submit({ ...input, submissionId: "expired-analysis" });
+    await until(service, "analyzed", "expired-analysis");
+    const stored = await repository.read("expired-analysis");
+    assert.ok(stored);
+    await repository.replace({ ...stored, analysisExpiresAt: "2020-01-01T00:00:00.000Z" });
+
+    await assert.rejects(service.confirm("expired-analysis", {
+      action: "create_bug", requestId: "expired-confirm", analysisRevision: 1, token: "token",
+    }), LogSubmissionExpiredError);
+    assert.equal((await service.read("expired-analysis"))?.decisionStatus, "expired");
     await service.close();
   });
 
@@ -306,9 +433,10 @@ describe("ZenTao log submissions", () => {
     await service.close();
   });
 
-  it("keeps manual review and AI one-click inputs separate", async () => {
+  it("keeps manual review and AI one-click fields separate while allowing partial evidence", async () => {
     const service = new ZentaoBugSubmissionService();
-    await assert.rejects(service.submit({ ...input, prompt: oneClickPrompt }), { field: "attachments.screen_recording" });
+    const manual = await service.submit(input);
+    assert.equal(manual.submissionSource, "manual_review");
     const oneClick = { submissionId: "one-click-invalid", submissionSource: "ai_one_click", token: "token",
       assignedTo: "tester",
       attachments: [attachment("log", "phone.log", "log"),
@@ -316,12 +444,6 @@ describe("ZenTao log submissions", () => {
         attachment("screenshot", "screen.png", "image", "image/png")] };
     await assert.rejects(service.submit(oneClick), { field: "prompt" });
     await assert.rejects(service.submit({ ...oneClick, productID: 1, prompt: oneClickPrompt }), { field: "productID" });
-    await assert.rejects(service.submit({ ...oneClick, prompt: oneClickPrompt,
-      attachments: oneClick.attachments.filter(file => file.category !== "screenshot") }),
-    { field: "attachments.screenshot" });
-    await assert.rejects(service.submit({ submissionId: "manual-missing-evidence", previousSubmissionId: "ai-first",
-      submissionSource: "manual_review", token: "token", assignedTo: "tester", prompt: "补充说明",
-      attachments: [attachment("log", "phone.log", "log")] }), { field: "attachments.screen_recording" });
     await service.close();
   });
 
@@ -361,8 +483,12 @@ describe("ZenTao log submissions", () => {
     assert.equal(resolvedPrompt, "目标应用是 NEEWER Home");
     assert.equal(analyzedPrompt, resolvedPrompt);
     assert.deepEqual(accepted.product, { id: 18, name: "NEEWER Home" });
+    assert.equal(createdProduct, 0);
+    const confirmed = await service.confirm("manual-direct", {
+      action: "create_bug", requestId: "confirm-manual-direct", analysisRevision: completed.analysisRevision, token: "token",
+    });
     assert.equal(createdProduct, 18);
-    assert.equal(completed.outcome?.action, "create_bug");
+    assert.equal(confirmed?.outcome?.action, "create_bug");
     await service.close();
   });
 
@@ -423,11 +549,16 @@ describe("ZenTao log submissions", () => {
     assert.equal(analyzedPrompt, oneClickPrompt);
     assert.deepEqual(analyzedReferenceImages?.map(image => image.fileName), ["reference.png"]);
     assert.equal(Buffer.from(analyzedReferenceImages?.[0]?.contentBase64 ?? "", "base64").toString("utf8"), "reference-image");
-    assert.deepEqual(uploadedFiles, ["before.log", "recording.mp4", "screen.png", "expected.png", "after.log"]);
+    assert.deepEqual(uploadedFiles, []);
     assert.equal(completed.attachments[1]?.category, "screen_recording");
     assert.equal((await repository.read("multi-001"))?.attachments.length, 6);
     assert.equal((await repository.read("multi-001"))?.prompt?.content, oneClickPrompt);
     assert.equal((await repository.read("multi-001"))?.source.productID, 19);
+    const confirmed = await service.confirm("multi-001", {
+      action: "create_bug", requestId: "confirm-multi", analysisRevision: completed.analysisRevision, token: "token",
+    });
+    assert.equal(confirmed?.outcome?.action, "create_bug");
+    assert.deepEqual(uploadedFiles, ["before.log", "recording.mp4", "screen.png", "expected.png", "after.log"]);
     await service.close();
   });
 
@@ -470,9 +601,8 @@ describe("ZenTao log submissions", () => {
         attachment("screen_recording", "first.mp4", "video"),
         attachment("screenshot", "first.png", "image", "image/png")] });
     const first = await until(service, "analyzed", firstId);
-    assert.deepEqual(first.outcome, { action: "notify_dingtalk",
-      reason: "指定应用Studio在日志/截图/录屏中无法分析出有效缺陷，请补充说明",
-      steps: ["打开设备页", "点击连接"] });
+    assert.equal(first.outcome, undefined);
+    assert.equal(first.decisionStatus, "awaiting_confirmation");
 
     const manualId = "manual-second-001";
     const manualAttachments = [attachment("log", "confirmed.log", "device disconnected"),
@@ -495,18 +625,27 @@ describe("ZenTao log submissions", () => {
     assert.equal(contexts[1]?.referenceImages?.length, 1);
     assert.equal(contexts[1]?.referenceImages?.[0]?.fileName, "manual-reference.png");
     assert.equal(productLookups, 1);
-    assert.equal(createdBug?.productID, 19);
-    assert.equal(createdBug?.pri, 1);
+    assert.equal(createdBug, undefined);
+    assert.deepEqual(createdFiles, []);
+    const confirmed = await service.confirm(manualId, {
+      action: "create_bug", requestId: "confirm-manual-follow-up", analysisRevision: completed.analysisRevision, token: "token",
+    });
+    const createdBugValue = createdBug as { productID?: number; pri?: number } | undefined;
+    assert.ok(createdBugValue);
+    assert.equal(createdBugValue.productID, 19);
+    assert.equal(createdBugValue.pri, 1);
     assert.deepEqual(createdFiles, ["confirmed.log", "confirmed.mp4", "confirmed.png"]);
-    assert.equal(completed.outcome?.action, "create_bug");
+    assert.equal(confirmed?.outcome?.action, "create_bug");
     assert.equal(completed.analysis?.steps[1], "选择目标设备");
     await service.close();
   });
 
-  it("requires one log attachment and unique file names", async () => {
+  it("accepts any optional attachment category and validates file names and roles", async () => {
     const service = new ZentaoBugSubmissionService();
-    await assert.rejects(service.submit({ submissionSource: "manual_review", token: "token", assignedTo: "tester", productID: 1,
-      attachments: [attachment("screen_recording", "recording.mp4", "video")] }), { field: "attachments.log" });
+    const recordingOnly = await service.submit({ submissionId: "recording-only", submissionSource: "manual_review",
+      token: "token", assignedTo: "tester", productID: 1,
+      attachments: [attachment("screen_recording", "recording.mp4", "video")] });
+    assert.equal(recordingOnly.attachments[0]?.category, "screen_recording");
     await assert.rejects(service.submit({ submissionSource: "manual_review", token: "token", assignedTo: "tester",
       productID: 1, attachments: [
       attachment("log", "same.log", "one"), attachment("other", "SAME.LOG", "two"),

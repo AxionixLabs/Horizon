@@ -23,6 +23,14 @@ function formInteger(form: FormData, name: string): number | undefined {
   return number;
 }
 
+function formBoolean(form: FormData, name: string): boolean | undefined {
+  const value = formString(form, name);
+  if (value === undefined) return undefined;
+  if (value === "true" || value === "1") return true;
+  if (value === "false" || value === "0") return false;
+  throw new InvalidLogSubmission(name);
+}
+
 function formStrings(form: FormData, name: string): string[] {
   const values = form.getAll(name);
   if (values.some(value => typeof value !== "string" || !value)) throw new InvalidLogSubmission(name);
@@ -38,14 +46,14 @@ async function multipartSubmission(raw: Buffer, header: string): Promise<Record<
     throw new InvalidLogSubmission("body");
   }
   const allowed = new Set(["file", "category", "files[]", "categories[]", "attachmentRoles[]", "submissionId", "token", "productID",
-    "previousSubmissionId", "submissionSource", "prompt", "assignedTo", "severity", "pri"]);
+    "previousSubmissionId", "submissionSource", "echo", "prompt", "assignedTo", "severity", "pri"]);
   const unknownField = [...form.keys()].find(key => !allowed.has(key));
   if (unknownField) throw new InvalidLogSubmission(`body.${unknownField}`);
   const legacyFiles = form.getAll("file");
   const files = form.getAll("files[]");
   if (legacyFiles.length && files.length) throw new InvalidLogSubmission("files[]");
   const selected = files.length ? files : legacyFiles;
-  if (!selected.length || selected.length > MAX_ATTACHMENTS || selected.some(file => !(file instanceof File))) {
+  if (selected.length > MAX_ATTACHMENTS || selected.some(file => !(file instanceof File))) {
     throw new InvalidLogSubmission("files[]");
   }
   let categories: string[];
@@ -57,11 +65,15 @@ async function multipartSubmission(raw: Buffer, header: string): Promise<Record<
     }
     roles = formStrings(form, "attachmentRoles[]");
     if (roles.length && roles.length !== files.length) throw new InvalidLogSubmission("attachmentRoles[]");
-  } else {
+  } else if (legacyFiles.length) {
     if (legacyFiles.length !== 1 || form.getAll("categories[]").length || form.getAll("attachmentRoles[]").length) {
       throw new InvalidLogSubmission("file");
     }
     categories = [formString(form, "category") ?? "log"];
+  } else {
+    if (form.getAll("category").length || form.getAll("categories[]").length
+      || form.getAll("attachmentRoles[]").length) throw new InvalidLogSubmission("files[]");
+    categories = [];
   }
   const attachments: Array<Record<string, unknown>> = [];
   let total = 0;
@@ -82,6 +94,8 @@ async function multipartSubmission(raw: Buffer, header: string): Promise<Record<
     const value = formString(form, field);
     if (value !== undefined) result[field] = value;
   }
+  const echo = formBoolean(form, "echo");
+  if (echo !== undefined) result.echo = echo;
   for (const field of ["productID", "severity", "pri"] as const) {
     const value = formInteger(form, field);
     if (value !== undefined) result[field] = value;

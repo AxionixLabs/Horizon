@@ -350,9 +350,9 @@ PostgreSQL 的 `zentao_statistics_runs` 保存统计和提交回执，按禅道�
 旧字段 `pri`、`severity` 不覆盖 AI 分析提单结果。标题由当前页面或执行操作与缺陷描述组成，整体最多 30 个
 Unicode 字符；步骤以普通用户视角使用通俗中文描述，Activity、Fragment、类名和控件 ID 等仅作为分析
 证据，不直接进入步骤。步骤数据不携带序号，由展示层统一编号，实际结果使用“N. 实际结果”关联对应操作。指定应用
-归因达到 90% 时携带全部附件直接创建 BUG；低于
-90% 时不创建 BUG，并在查询结果的 `outcome` 中返回不提单原因和操作步骤。AI 结构化结果始终包含
-`assignedTo`；请求可提前提供指派账号并作为 AI 上下文，但日志接收和低归因通知不要求该字段。只有
+请求字段 `echo` 控制链路；缺省或为 `true` 时，归因结果只作为分析字段返回，不自动创建 BUG，也不自动发送钉钉通知，分析完成后记录进入
+`decisionStatus=awaiting_confirmation`，客户端展示结构化结果并决定下一步。为兼容正常提单调用，`echo=false` 恢复按归因结果自动创建 BUG 或发送钉钉。AI 结构化结果始终包含
+`assignedTo`；请求可提前提供指派账号并作为 AI 上下文，但首轮日志接收不要求该字段。只有
 实际进入禅道 BUG 创建阶段时才验证最终指派人，输入与 AI 结果均为空时记录
 `Invalid log submission field: assignedTo`，且不调用禅道创建接口。禅道 BUG 正文只写操作步骤、实际结果
 和预期结果，三个区块之间各保留一个空白段落；AI 的 `summary` 与 `suspectedCause` 仅保存在内部分析
@@ -365,34 +365,33 @@ Unicode 字符；步骤以普通用户视角使用通俗中文描述，Activity�
 multipart 附件继续使用顺序对应的 `files[]` 与 `categories[]`，并可选传入等长的
 `attachmentRoles[]` 描述业务用途。合法组合为 `log/source_log`、
 `screen_recording/defect_recording`、`screenshot/defect_screenshot|expected_screenshot|reference_image` 和
-`other/other`；未传角色时兼容旧调用。角色随附件持久化、参与幂等指纹并在提交查询结果中返回，
+`other/other`；附件整体可省略，日志、录屏和图片均不单独必传，未传角色时兼容旧调用。角色随附件持久化、参与幂等指纹并在提交查询结果中返回，
 不会作为字段转发给禅道附件上传接口。`defect_screenshot` 与 `expected_screenshot` 使用禅道编辑器图片
 链路分别写在实际结果和预期结果正文之后，不添加统一的“相关截图”标签，也不出现在 BUG 附件列表；
 未标角色的截图延续普通附件行为。`reference_image` 仅用于 AI 分析，不上传为禅道普通附件，也不写入
-禅道富文本。只有 `ai_one_click` 进行视觉分析，向模型传递
+禅道富文本。两种分析来源均可向模型传递
 PNG/JPEG 格式的 `reference_image` 及本次接口 `prompt` 等必要文本上下文，不传递
 `defect_screenshot` 或 `expected_screenshot`；每次最多
 4 张、原始数据合计最多 6 MiB，超出数量、大小或格式限制的参考图不进入模型请求并写入分析警告。
-`manual_review` 不向模型传递或解析任何图片，图片仅保留为后续禅道附件或富文本输入。
+`defect_screenshot` 和 `expected_screenshot` 不传给模型，图片仅保留为后续禅道附件或富文本输入。
 BUG 已创建后若截图上传或富文本回写失败，提交仍返回创建成功，并通过 `outcome.richText.warning`
 提示客户端手动补充截图，不把局部失败误报为整张 BUG 创建失败。
 
-低归因结果可通过 `ZENTAO_BUGS_NOTIFY_WEBHOOK_URL` 投递钉钉连接器。请求为 `POST application/json`，
-固定 `eventId=relayhub`、`schemaVersion=1`、`level=warning`、`eventType=zentao_bug_not_created` 和
-`source=relayhub`，标题使用冻结的缺陷标题，正文仅说明指定应用无法从日志、截图和录屏中分析出有效
-缺陷并要求补充说明，不发送操作步骤。`userId` 使用本次
-`submissions` 请求的禅道 Token 调用 `/api.php/v1/user` 获取真实姓名，再通过独立的
-`DINGTALK_CONTACT_MCP_URL` 精确查询；无姓名、查询结果不唯一或查询失败时不发送连接器。
-连接器地址按凭据仅保存在环境中；提交查询中的 `accepted` 只表示连接器接收，不代表后续流程已完成。
+回显模式下，客户端直接确认时调用 `POST /submissions/:submissionId/confirm`，请求体为
+`{ action: "create_bug", requestId, analysisRevision, token }`；服务端校验当前分析版本和指派人后才创建禅道 BUG，重复使用同一
+`requestId` 返回已有结果，不重复建单。客户端补充说明时调用同一路径，请求体为
+`{ action: "reanalyze", requestId, analysisRevision, remark }`；服务端复用已保存的可选日志、录屏、截图和原始提示词，将备注作为本轮上下文重新分析，完成后递增
+`analysisRevision` 并再次等待确认。当前文本 AI 适配器实际读取日志和 `reference_image`，录屏会保留并在提单时上传；若要求模型理解录屏画面，需要后续增加视频抽帧或视频模型适配。
 
-二次 `manual_review` 提交传入新的 `submissionId`、上一轮 `previousSubmissionId`、补充 `prompt`，并
-重新携带日志、录屏和截图三类附件。服务只接受已完成且未自动提单的 `ai_one_click` 记录，冻结继承上一轮产品和分析结果，再由 AI
-综合补充说明生成最终标题、优先级、操作步骤及预期/实际结果；人工确认流程不检查归因率并直接创建
-BUG。二次请求可重复携带 `productID`，但必须与上一轮产品一致，最终仍使用上一轮已匹配产品。为兼容
+每轮有效分析从 `analysisExpiresAt` 起有效 1 小时。过期后将 `decisionStatus` 标记为 `expired`，确认接口返回 HTTP 410 和
+`code=analysis_expired`，客户端必须重新创建提交。`analysisRevision` 不匹配返回 HTTP 409，避免旧页面覆盖新结果；已创建 BUG 的记录不能再通过管理员重分析覆盖提单结果。
+
+历史客户端仍可使用二次 `manual_review` 提交传入新的 `submissionId`、上一轮 `previousSubmissionId`、补充 `prompt`，并
+按需重新携带日志、录屏或截图附件；服务端继续校验并继承上一轮产品。新客户端优先使用确认接口，因为服务端会复用原提交中实际存在的附件，无需重复上传。为兼容
 已有调用，未传 `previousSubmissionId` 且未传 `prompt` 的旧式独立人工提单仍使用显式 `productID`。
 新的直接人工提单可不传 `previousSubmissionId`，通过 `prompt` 使用与 `ai_one_click` 相同的
-禅道产品匹配逻辑；可选的 `productID` 只做匹配结果一致性校验。该流程同样要求日志、录屏和截图，
-不检查归因率并直接创建 BUG。
+禅道产品匹配逻辑；可选的 `productID` 只做匹配结果一致性校验。该流程不要求日志、录屏或截图，
+不检查归因率，但仍需客户端通过 `confirm(create_bug)` 明确确认后才创建 BUG。
 
 统一 AI 请求默认超时为 60 秒。异步提交失败时继续返回兼容展示字段 `error`，并新增结构化
 `failure={stage,code,message,retryable,field?}` 供客户端判断。分析阶段分别标识模型欠费、鉴权失败、
@@ -401,7 +400,7 @@ BUG。二次请求可重复携带 `productID`，但必须与上一轮产品一�
 请求地址、提示词或凭据。
 
 生产环境将该模块装配到 RelayHub 主 API，通过 8000 端口提供 `POST /create-bugs`、
-`POST /submissions`、`GET /submissions/:submissionId`、管理员接口
+`POST /submissions`、`GET /submissions/:submissionId`、`POST /submissions/:submissionId/confirm`、管理员接口
 `POST /submissions/:submissionId/analyze` 和 `GET /zentao-bugs-events/status`。API 容器使用
 `zentao_bugs_data` 卷持久保存日志提交记录；`ZENTAO_BUGS_URL` 指向禅道 v1 产品入口。
 部署健康检查要求主 API 注册 `zentao-bugs-events` 模块。

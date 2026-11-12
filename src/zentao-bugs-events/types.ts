@@ -169,12 +169,19 @@ export interface LogSubmissionInput extends Omit<ZentaoBugSourceContext, "type" 
   submissionId?: string;
   previousSubmissionId?: string;
   submissionSource: ZentaoSubmissionSource;
+  echo: boolean;
   prompt?: AiOneClickPromptInput;
   token: string;
   attachments: ZentaoBugAttachment[];
 }
 
 export type LogSubmissionStatus = "queued" | "analyzing" | "creating_bug" | "analyzed" | "failed";
+
+export type LogSubmissionDecisionStatus =
+  | "awaiting_confirmation"
+  | "reanalyzing"
+  | "created"
+  | "expired";
 
 export type LogSubmissionFailureStage = "analysis" | "notification" | "creation";
 
@@ -224,6 +231,11 @@ export interface LogSubmissionRecord {
   previousAnalysis?: LogAnalysisSnapshot;
   attachments: Array<ZentaoBugAttachment & { size: number; sha256: string }>;
   status: LogSubmissionStatus;
+  echo?: boolean;
+  decisionStatus?: LogSubmissionDecisionStatus;
+  analysisRevision?: number;
+  analysisExpiresAt?: string;
+  lastDecisionRequestId?: string;
   analysis?: LogAnalysisDraft;
   outcome?: LogSubmissionOutcome;
   error?: string;
@@ -235,6 +247,10 @@ export interface LogSubmissionResult {
   previousSubmissionId?: string;
   submissionSource?: ZentaoSubmissionSource;
   status: LogSubmissionStatus;
+  echo: boolean;
+  decisionStatus?: LogSubmissionDecisionStatus;
+  analysisRevision?: number;
+  analysisExpiresAt?: string;
   duplicate: boolean;
   sha256: string;
   prompt?: Omit<AiOneClickPrompt, "content">;

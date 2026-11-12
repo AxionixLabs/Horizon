@@ -17,7 +17,7 @@ import { InvalidLogSubmission } from "./submission-payload.js";
 import { MAX_SUBMISSION_BODY_BYTES, parseLogSubmissionHttpBody,
   UnsupportedLogSubmissionMediaType } from "./http-payload.js";
 import { FileLogSubmissionRepository, InvalidLogSubmissionRecord } from "./submission-repository.js";
-import { LogSubmissionConflict, LogSubmissionPrerequisiteError,
+import { LogSubmissionConflict, LogSubmissionDecisionConflict, LogSubmissionExpiredError, LogSubmissionPrerequisiteError,
   ZentaoBugSubmissionService } from "./submission-service.js";
 import { submissionBugRequest } from "./submission-bug.js";
 import type { ZentaoBugAttachment, ZentaoBugAttachmentResult, ZentaoBugCreateInput,
@@ -263,6 +263,29 @@ const server = createServer(async (request, response) => {
         const failure = classifySubmissionFailure(error, "analysis");
         json(response, failureHttpStatus(failure), { error: failure.message, failure });
       } else json(response, 500, { error: "Log submission unavailable" });
+    }
+    return;
+  }
+  const confirmMatch = /^\/submissions\/([A-Za-z0-9._:-]{1,128})\/confirm$/.exec(url.pathname);
+  if (request.method === "POST" && confirmMatch?.[1]) {
+    try {
+      const body = parseJson(await readBody(request, MAX_CREATE_BODY_BYTES), new InvalidLogSubmission("body"));
+      const credentials = debugCredentials(body);
+      if (credentials) await retainDebugToken(credentials.submissionId, credentials.token);
+      const value = await submissionService.confirm(confirmMatch[1], body);
+      json(response, value ? 200 : 404, value ?? { error: "submission not found" });
+    } catch (error) {
+      if (error instanceof InvalidLogSubmission) json(response, 400, { error: error.message });
+      else if (error instanceof LogSubmissionExpiredError) {
+        json(response, 410, { error: "禅道分析数据已过期，需要重新发起", code: "analysis_expired" });
+      } else if (error instanceof LogSubmissionDecisionConflict) {
+        json(response, 409, { error: error.message, code: error.code });
+      } else if (error instanceof AiError || error instanceof InvalidAiLogAnalysis) {
+        const failure = classifySubmissionFailure(error, "analysis");
+        json(response, failureHttpStatus(failure), { error: failure.message, failure });
+      } else {
+        json(response, 502, { error: "ZenTao BUG creation unavailable" });
+      }
     }
     return;
   }

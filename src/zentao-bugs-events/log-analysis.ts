@@ -70,6 +70,7 @@ export interface LogAnalysisContext {
   submissionSource: ZentaoSubmissionSource;
   assignedTo?: string;
   prompt?: AiOneClickPrompt;
+  userRemark?: string;
   previousAnalysis?: LogAnalysisSnapshot;
   referenceImages?: Array<{
     fileName: string;
