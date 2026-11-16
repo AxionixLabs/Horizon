@@ -3,6 +3,27 @@ import { Buffer } from "node:buffer";
 export interface WeeklyReportConfig {
   enabled: boolean;
   encryptionKey: Buffer;
+  notificationWebhookUrl?: string;
+  contactMcpUrl?: string;
+}
+
+function connectorUrl(value: string): string {
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== "https:" || url.hostname !== "connector.dingtalk.com" || url.port
+      || url.username || url.password || url.search || url.hash
+      || !/^\/webhook\/flow\/[a-zA-Z0-9_-]+\/?$/.test(url.pathname)) throw new Error();
+    return url.href;
+  } catch { throw new Error("WEEKLY_REPORT_NOTIFY_WEBHOOK_URL must be a DingTalk connector HTTPS flow URL"); }
+}
+
+function contactMcpUrl(value: string): string {
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== "https:" || url.hostname !== "mcp-gw.dingtalk.com" || url.port
+      || url.username || url.password || url.hash || !url.searchParams.get("key")) throw new Error();
+    return url.href;
+  } catch { throw new Error("DINGTALK_CONTACT_MCP_URL must use the DingTalk HTTPS gateway with a key"); }
 }
 
 function decodeKey(value: string): Buffer {
@@ -24,5 +45,10 @@ export function loadWeeklyReportConfig(env: NodeJS.ProcessEnv = process.env): We
   }
   if (flag !== "true") return undefined;
   if (/[^\x21-\x7e]/.test(rawKey)) throw new Error("WEEKLY_REPORT_ENCRYPTION_KEY must be a single line");
-  return { enabled: flag === "true", encryptionKey: decodeKey(rawKey) };
+  const rawWebhook = env.WEEKLY_REPORT_NOTIFY_WEBHOOK_URL?.trim();
+  const rawContact = env.DINGTALK_CONTACT_MCP_URL?.trim();
+  if (rawWebhook && !rawContact) throw new Error("WEEKLY_REPORT_NOTIFY_WEBHOOK_URL requires DINGTALK_CONTACT_MCP_URL");
+  return { enabled: flag === "true", encryptionKey: decodeKey(rawKey),
+    ...(rawWebhook ? { notificationWebhookUrl: connectorUrl(rawWebhook) } : {}),
+    ...(rawContact && rawWebhook ? { contactMcpUrl: contactMcpUrl(rawContact) } : {}) };
 }

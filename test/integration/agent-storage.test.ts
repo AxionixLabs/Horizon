@@ -21,7 +21,7 @@ it("uses PostgreSQL to arbitrate duplicate submissions, competing workers, recov
     try {
       await root.query(`CREATE SCHEMA "${schema}"`);
       await database.initialize();
-      assert.equal((await database.query("SELECT max(version) AS version FROM schema_migrations")).rows[0]?.version, 11);
+      assert.equal((await database.query("SELECT max(version) AS version FROM schema_migrations")).rows[0]?.version, 12);
       const submitted = await Promise.all(Array.from({ length: 6 }, () => service.create(agentClient, { goal: "check" }, "duplicate")));
       assert.equal(submitted.filter(result => result.created).length, 1);
       const id = submitted[0]!.run.id;

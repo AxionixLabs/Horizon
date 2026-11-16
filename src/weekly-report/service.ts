@@ -23,7 +23,11 @@ export type WeeklyReportAutomationResult =
   | { status: "empty"; periodStart: string; periodEnd: string }
   | { status: "applied"; runId: string; periodStart: string; periodEnd: string };
 
-export const WEEKLY_REPORT_AUTO_APPLY_HOUR = 16;
+export const WEEKLY_REPORT_AUTO_APPLY_HOUR = 14;
+
+export function weeklyReportDueAt(periodEnd: string): number {
+  return Date.parse(`${periodEnd}T${String(WEEKLY_REPORT_AUTO_APPLY_HOUR).padStart(2, "0")}:00:00+08:00`);
+}
 
 function text(value: unknown): string {
   if (typeof value === "string") return value.trim();
@@ -204,6 +208,25 @@ export class WeeklyReportService {
     return { id, name, group, position, updatedAt: at };
   }
 
+  /** Replace one user's encrypted MCP URL after an out-of-band login. The new
+   * endpoint is initialized before it replaces the stored connection. */
+  async verifyMcpConnectionUrl(value: unknown): Promise<string> {
+    const url = validateConnectionUrl(value);
+    await this.verifyMcpUrl(url);
+    return url;
+  }
+
+  async replaceConnectionUrl(connectionId: string, value: unknown): Promise<{
+    id: string; name: string; group: WeeklyReportGroup; position: WeeklyReportPosition; updatedAt: string;
+  }> {
+    const connection = await this.connection(connectionId);
+    const url = await this.verifyMcpConnectionUrl(value);
+    const updatedAt = new Date().toISOString();
+    await this.repository.saveConnection({ ...connection, encryptedUrl: encryptConnectionUrl(url, this.config), updatedAt });
+    await this.repository.clearMcpFailure(connectionId);
+    return { id: connection.id, name: connection.name, group: connection.group, position: connection.position, updatedAt };
+  }
+
   async preview(connectionId: string): Promise<WeeklyReportPreview> {
     const connection = await this.connection(connectionId);
     const url = decryptConnectionUrl(connection.encryptedUrl, this.config);
@@ -263,15 +286,19 @@ export class WeeklyReportService {
   }
 
   /** Run the durable weekly automation once. A preview is reused for the period so
-   * the 15-minute poll cannot call the model repeatedly after a write failure. */
+   * the 15-minute poll cannot call the model repeatedly after a write failure. The
+   * current issue lookup intentionally happens first: every scheduled check reads
+   * this person's encrypted database MCP URL and performs a real MCP read, even
+   * before the due time or after an existing run was applied. */
   async autoApply(connectionId: string): Promise<WeeklyReportAutomationResult> {
     const connection = await this.connection(connectionId);
     const currentTime = this.now();
     const today = shanghaiDateTime(currentTime).slice(0, 10);
     const current = await this.currentIssue(connection, today);
+    await this.repository.clearMcpFailure(connectionId);
     const dueDate = current.workdays.at(-1);
     if (!dueDate) throw new Error("weekly report has no workday");
-    const dueAt = Date.parse(`${dueDate}T${String(WEEKLY_REPORT_AUTO_APPLY_HOUR).padStart(2, "0")}:30:00+08:00`);
+    const dueAt = weeklyReportDueAt(dueDate);
     if (currentTime.getTime() < dueAt) {
       return { status: "not_due", periodStart: current.start, periodEnd: current.end,
         dueAt: new Date(dueAt).toISOString() };
@@ -370,6 +397,12 @@ export class WeeklyReportService {
         .filter((issue): issue is WeeklyReportIssue => Boolean(issue));
       return issuePeriods(issues, today).current;
     } finally { await client.close(); }
+  }
+
+  private async verifyMcpUrl(url: string): Promise<void> {
+    const client = new DingTalkTableMcp(url, AbortSignal.timeout(120_000));
+    try { await client.initialize(); }
+    finally { await client.close(); }
   }
 
   private static recordId(value: Record<string, unknown>): string {

@@ -162,7 +162,10 @@ CREATE TABLE IF NOT EXISTS agent_runs (
   UNIQUE (client_id, key_hash)
 );
 CREATE INDEX IF NOT EXISTS agent_runs_pending_idx ON agent_runs (created_at)
-  WHERE status IN ('queued', 'running');` }];
+  WHERE status IN ('queued', 'running');` }, { version: 12, sql: `
+ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_failure_key text;
+ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_failure_started_at timestamptz;
+ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_failure_notified_at timestamptz;` }];
 
 async function migrate(client: PoolClient): Promise<void> {
   await client.query("SELECT pg_advisory_lock(hashtext('relayhub-schema-v1'))");

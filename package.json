@@ -7,6 +7,8 @@
     "build": "tsc -p tsconfig.json",
     "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
     "dev:worker": "tsx watch --env-file-if-exists=.env src/worker.ts",
+    "dingtalk:mcp:login": "tsx --env-file-if-exists=.env src/dingtalk-mcp/login.ts",
+    "dingtalk:mcp:serve": "tsx --env-file-if-exists=.env src/dingtalk-mcp/standalone.ts",
     "start": "node --env-file-if-exists=.env dist/index.js",
     "start:worker": "node --env-file-if-exists=.env dist/worker.js",
     "test": "tsx --test test/**/*.test.ts",
@@ -29,6 +31,7 @@
   "devDependencies": {
     "@types/node": "^26.2.0",
     "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.5",
     "@types/semver": "^7.8.0",
     "tsx": "^4.23.12",
     "typescript": "^7.0.2"
@@ -37,6 +40,8 @@
     "bullmq": "^6.3.4",
     "ioredis": "^5.11.1",
     "pg": "^8.23.0",
+    "playwright-core": "1.65.0",
+    "qrcode": "^1.5.4",
     "semver": "^7.8.6"
   }
 }

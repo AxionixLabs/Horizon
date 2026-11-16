@@ -31,6 +31,7 @@ import { createZentaoBugsEventsModule } from "./zentao-bugs-events/module.js";
 import { HttpZentaoBugsClient } from "./zentao-bugs-events/client.js";
 import { FileLogSubmissionRepository } from "./zentao-bugs-events/submission-repository.js";
 import { createDeskflowUpdateModule } from "./deskflow-update/module.js";
+import { createDingTalkMcpSessionModule } from "./dingtalk-mcp/module.js";
 
 export type RelayApplication = RelayRuntime;
 
@@ -60,6 +61,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
       config.ai));
   }
   if (config.deskflowUpdate) modules.push(createDeskflowUpdateModule(config.deskflowUpdate));
+  if (config.dingTalkMcpSession) modules.push(createDingTalkMcpSessionModule(config.dingTalkMcpSession));
   modules.push(
     createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
     createTestManagementModule(testRunRepository),

@@ -62,6 +62,12 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
 }
 
 export function createRelayServer(config: Config, application: RelayApplication = createDefaultRelayApplication(config)): Server {
+  return createRelayHttpServer(config, application);
+}
+
+export function createRelayHttpServer(config: Pick<Config, "releaseId" | "access"> & {
+  notificationQueue: Pick<Config["notificationQueue"], "driver">;
+}, application: RelayApplication): Server {
   const server = createServer(async (request, response) => {
     const correlationId = requestId(request);
     response.setHeader("x-request-id", correlationId);

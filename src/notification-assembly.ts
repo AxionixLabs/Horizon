@@ -11,10 +11,12 @@ import { formatGitPush } from "./git-push-formatter.js";
 import type { RelayModule } from "./core/module.js";
 import { zentaoWebhookNotificationRules } from "./zentao-webhook/notification-rules.js";
 import { zentaoTaskNotificationRules } from "./zentao-webhook/task-notifications.js";
+import { weeklyReportNotificationRules } from "./weekly-report/notification-rules.js";
 
 export function applicationNotificationRules(config: Config) {
   return [...gitNotificationRules(), ...pipelineNotificationRules(), ...qaNotificationRules(),
     ...webTaskNotificationRules(), ...publicationNotificationRules(config.publicationReview),
+    ...weeklyReportNotificationRules(config),
     ...zentaoWebhookNotificationRules(Boolean(config.zentaoWebhook), Boolean(config.zentaoWebhook?.connectorUrl)),
     ...zentaoTaskNotificationRules(Boolean(config.zentaoWebhook?.tasks), Boolean(config.zentaoWebhook?.connectorUrl))];
 }

@@ -8,6 +8,9 @@ export interface WeeklyReportRepository {
   getConnectionByName(name: string): Promise<WeeklyReportConnection | undefined>;
   listConnections(): Promise<WeeklyReportConnection[]>;
   touchConnection(id: string, at: string): Promise<void>;
+  beginMcpFailure(id: string, key: string, at: string): Promise<{ shouldNotify: boolean; startedAt: string }>;
+  markMcpFailureNotified(id: string, key: string, at: string): Promise<void>;
+  clearMcpFailure(id: string): Promise<void>;
   saveRun(run: WeeklyReportRun): Promise<void>;
   getRun(id: string): Promise<WeeklyReportRun | undefined>;
   getLatestRun(connectionId: string, periodStart: string, periodEnd: string): Promise<WeeklyReportRun | undefined>;
@@ -32,6 +35,26 @@ export class InMemoryWeeklyReportRepository implements WeeklyReportRepository {
     const value = this.connections.get(id);
     if (value) value.updatedAt = at;
   }
+  async beginMcpFailure(id: string, key: string, at: string): Promise<{ shouldNotify: boolean; startedAt: string }> {
+    const value = this.connections.get(id);
+    if (!value) return { shouldNotify: false, startedAt: at };
+    if (value.mcpFailureKey === key && value.mcpFailureStartedAt && value.mcpFailureNotifiedAt) {
+      return { shouldNotify: false, startedAt: value.mcpFailureStartedAt };
+    }
+    const startedAt = value.mcpFailureKey === key && value.mcpFailureStartedAt ? value.mcpFailureStartedAt : at;
+    value.mcpFailureKey = key;
+    value.mcpFailureStartedAt = startedAt;
+    delete value.mcpFailureNotifiedAt;
+    return { shouldNotify: true, startedAt };
+  }
+  async markMcpFailureNotified(id: string, key: string, at: string): Promise<void> {
+    const value = this.connections.get(id);
+    if (value?.mcpFailureKey === key) value.mcpFailureNotifiedAt = at;
+  }
+  async clearMcpFailure(id: string): Promise<void> {
+    const value = this.connections.get(id);
+    if (value) { delete value.mcpFailureKey; delete value.mcpFailureStartedAt; delete value.mcpFailureNotifiedAt; }
+  }
   async saveRun(run: WeeklyReportRun): Promise<void> { this.runs.set(run.id, structuredClone(run)); }
   async getRun(id: string): Promise<WeeklyReportRun | undefined> { return structuredClone(this.runs.get(id)); }
   async getLatestRun(connectionId: string, periodStart: string, periodEnd: string): Promise<WeeklyReportRun | undefined> {
@@ -46,6 +69,7 @@ interface Database extends SqlExecutor { withConnection<T>(run: (client: SqlExec
 
 interface ConnectionRow extends QueryResultRow {
   id: string; name: string; group_name: string; position: string; encrypted_url: string; created_at: Date; updated_at: Date;
+  mcp_failure_key: string | null; mcp_failure_started_at: Date | null; mcp_failure_notified_at: Date | null;
 }
 interface RunRow extends QueryResultRow {
   id: string; connection_id: string; period_start: string; period_end: string; status: WeeklyReportRun["status"];
@@ -55,7 +79,10 @@ interface RunRow extends QueryResultRow {
 function connection(row: ConnectionRow): WeeklyReportConnection {
   return { id: row.id, name: row.name, group: row.group_name as WeeklyReportConnection["group"],
     position: row.position as WeeklyReportConnection["position"], encryptedUrl: row.encrypted_url,
-    createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString() };
+    createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString(),
+    ...(row.mcp_failure_key ? { mcpFailureKey: row.mcp_failure_key } : {}),
+    ...(row.mcp_failure_started_at ? { mcpFailureStartedAt: row.mcp_failure_started_at.toISOString() } : {}),
+    ...(row.mcp_failure_notified_at ? { mcpFailureNotifiedAt: row.mcp_failure_notified_at.toISOString() } : {}) };
 }
 function run(row: RunRow): WeeklyReportRun {
   return { id: row.id, connectionId: row.connection_id, periodStart: row.period_start, periodEnd: row.period_end,
@@ -74,11 +101,15 @@ export class PostgresWeeklyReportRepository implements WeeklyReportRepository {
         }
         await client.query("DELETE FROM weekly_report_connections WHERE name = $1 AND id <> $2", [value.name, value.id]);
         await client.query(`INSERT INTO weekly_report_connections
-          (id, name, group_name, position, encrypted_url, created_at, updated_at)
-          VALUES ($1, $2, $3, $4, $5, $6, $6)
+          (id, name, group_name, position, encrypted_url, created_at, updated_at,
+           mcp_failure_key, mcp_failure_started_at, mcp_failure_notified_at)
+          VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8, $9)
           ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, group_name = EXCLUDED.group_name,
-            position = EXCLUDED.position, encrypted_url = EXCLUDED.encrypted_url, updated_at = EXCLUDED.updated_at`,
-          [value.id, value.name, value.group, value.position, value.encryptedUrl, value.updatedAt]);
+            position = EXCLUDED.position, encrypted_url = EXCLUDED.encrypted_url, updated_at = EXCLUDED.updated_at,
+            mcp_failure_key = EXCLUDED.mcp_failure_key, mcp_failure_started_at = EXCLUDED.mcp_failure_started_at,
+            mcp_failure_notified_at = EXCLUDED.mcp_failure_notified_at`,
+          [value.id, value.name, value.group, value.position, value.encryptedUrl, value.updatedAt,
+            value.mcpFailureKey ?? null, value.mcpFailureStartedAt ?? null, value.mcpFailureNotifiedAt ?? null]);
         if (transaction) await client.query("COMMIT");
       } catch (error) {
         if (transaction) await client.query("ROLLBACK").catch(() => undefined);
@@ -103,6 +134,27 @@ export class PostgresWeeklyReportRepository implements WeeklyReportRepository {
   }
   async touchConnection(id: string, at: string): Promise<void> {
     await this.database.query("UPDATE weekly_report_connections SET updated_at = $2 WHERE id = $1", [id, at]);
+  }
+  async beginMcpFailure(id: string, key: string, at: string): Promise<{ shouldNotify: boolean; startedAt: string }> {
+    const result = await this.database.query<ConnectionRow>("SELECT * FROM weekly_report_connections WHERE id = $1", [id]);
+    const value = result.rows[0];
+    if (!value) return { shouldNotify: false, startedAt: at };
+    if (value.mcp_failure_key === key && value.mcp_failure_started_at && value.mcp_failure_notified_at) {
+      return { shouldNotify: false, startedAt: value.mcp_failure_started_at.toISOString() };
+    }
+    const startedAt = value.mcp_failure_key === key && value.mcp_failure_started_at
+      ? value.mcp_failure_started_at.toISOString() : at;
+    await this.database.query(`UPDATE weekly_report_connections SET mcp_failure_key = $2,
+      mcp_failure_started_at = $3, mcp_failure_notified_at = NULL WHERE id = $1`, [id, key, startedAt]);
+    return { shouldNotify: true, startedAt };
+  }
+  async markMcpFailureNotified(id: string, key: string, at: string): Promise<void> {
+    await this.database.query(`UPDATE weekly_report_connections SET mcp_failure_notified_at = $3
+      WHERE id = $1 AND mcp_failure_key = $2`, [id, key, at]);
+  }
+  async clearMcpFailure(id: string): Promise<void> {
+    await this.database.query(`UPDATE weekly_report_connections SET mcp_failure_key = NULL,
+      mcp_failure_started_at = NULL, mcp_failure_notified_at = NULL WHERE id = $1`, [id]);
   }
   async saveRun(value: WeeklyReportRun): Promise<void> {
     await this.database.query(`INSERT INTO weekly_report_runs

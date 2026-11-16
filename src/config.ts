@@ -12,6 +12,7 @@ import { loadZentaoWebhookConfig, type ZentaoWebhookConfig } from "./zentao-webh
 import { loadZentaoBugsEventsConfig,
   type ZentaoBugsEventsRuntimeConfig } from "./zentao-bugs-events/config.js";
 import { loadDeskflowUpdateConfig, type DeskflowUpdateConfig } from "./deskflow-update/config.js";
+import { loadDingTalkMcpSessionConfig, type DingTalkMcpSessionConfig } from "./dingtalk-mcp/config.js";
 
 export type NotificationQueueDriver = "inline" | "redis";
 
@@ -53,6 +54,7 @@ export interface Config {
   zentaoStatistics?: ZentaoStatisticsConfig;
   zentaoBugsEvents?: ZentaoBugsEventsRuntimeConfig;
   deskflowUpdate?: DeskflowUpdateConfig;
+  dingTalkMcpSession?: DingTalkMcpSessionConfig;
   timeoutMs: number;
   notificationQueue: NotificationQueueConfig;
   storage: StorageConfig;
@@ -146,6 +148,10 @@ export function loadConfig(): Config {
   const zentaoStatistics = loadZentaoStatisticsConfig(qaReport, webQaReport);
   const zentaoBugsEvents = loadZentaoBugsEventsConfig();
   const deskflowUpdate = loadDeskflowUpdateConfig();
+  const dingTalkMcpSession = loadDingTalkMcpSessionConfig();
+  if (dingTalkMcpSession && !process.env.ADMIN_API_TOKEN?.trim()) {
+    throw new Error("DINGTALK_MCP_SESSION_ENABLED requires ADMIN_API_TOKEN");
+  }
   const testToken = process.env.ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN?.trim();
   const testSecret = process.env.ZENTAO_WEBHOOK_TEST_SECRET?.trim();
   if (Boolean(testToken) !== Boolean(testSecret)) throw new Error("ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN and ZENTAO_WEBHOOK_TEST_SECRET must be configured together");
@@ -207,6 +213,7 @@ export function loadConfig(): Config {
     ...(zentaoStatistics ? { zentaoStatistics } : {}),
     ...(zentaoBugsEvents ? { zentaoBugsEvents } : {}),
     ...(deskflowUpdate ? { deskflowUpdate } : {}),
+    ...(dingTalkMcpSession ? { dingTalkMcpSession } : {}),
     timeoutMs,
     notificationQueue,
     storage,

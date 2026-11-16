@@ -46,7 +46,9 @@ export function createNotificationModule(
         execute: () => [{ name: "dingtalk" }, ...(config.dingTalkApp ? [{ name: "dingtalk-astra-qa-app" }] : []),
           ...(config.dingTalkWeb ? [{ name: "dingtalk-astra-qa-web" }] : []),
           ...(config.dingTalkZentaoTest ? [{ name: "dingtalk-zentao-test" }] : []),
-          ...(config.zentaoWebhook?.connectorUrl ? [{ name: "dingtalk-zentao-connector" }] : [])],
+          ...(config.zentaoWebhook?.connectorUrl ? [{ name: "dingtalk-zentao-connector" }] : []),
+          ...(config.weeklyReport?.notificationWebhookUrl && config.weeklyReport.contactMcpUrl
+            ? [{ name: "dingtalk-weekly-report-connector" }] : [])],
       });
       const unregisterQueueStatus = capabilities.register({
         name: "notifications.queue.status",

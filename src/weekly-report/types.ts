@@ -15,6 +15,9 @@ export interface WeeklyReportConnection {
   encryptedUrl: string;
   createdAt: string;
   updatedAt: string;
+  mcpFailureKey?: string;
+  mcpFailureStartedAt?: string;
+  mcpFailureNotifiedAt?: string;
 }
 
 export interface WeeklyReportPeriod {
@@ -52,6 +55,12 @@ export interface WeeklyReportEventPayload {
   reportTable: { baseId: string; tableId: string; name: string };
   itemCount: number;
   longTermCount: number;
+}
+
+export interface WeeklyReportMcpFailureEventPayload {
+  name: string;
+  connectionId: string;
+  failureStartedAt: string;
 }
 
 export interface WeeklyReportRun {

@@ -73,11 +73,34 @@ flowchart LR
 
 ### 智能信息化部周报
 
-周报网页位于 `/weekly-reports`，用户无需登录，填写姓名、自己的 DingTalk MCP URL、组别和职位。配置提交后立即保存到 PostgreSQL；MCP URL 使用 AES-256-GCM 加密，数据库、日志和响应均不保存明文 URL。配置、预览和写回接口校验同源请求，并按来源地址和操作限流；连接 ID、预览运行 ID 继续绑定具体记录。启用周报要求 PostgreSQL 和 Redis，后台通过独立 BullMQ 调度器每 15 分钟检查一次，在本期最后一个工作日 16:30（按 2026 法定节假日和调休）自动写回。
+周报网页位于 `/weekly-reports`，用户无需登录，填写姓名、自己的 DingTalk MCP URL、组别和职位。配置提交后立即保存到 PostgreSQL；MCP URL 使用 AES-256-GCM 加密，数据库、日志和响应均不保存明文 URL。配置、预览、写回和 MCP 修复接口校验同源请求，并按来源地址和操作限流；连接 ID、预览运行 ID 继续绑定具体记录。启用周报要求 PostgreSQL 和 Redis，后台通过独立 BullMQ 调度器每 15 分钟检查一次，在本期最后一个工作日 **14:00（北京时间，按 2026 法定节假日和调休）**自动写回。每次检查先从数据库逐个读取每个人的加密 MCP URL，初始化 MCP 并读取周报 Base/表元数据，用于验证连接仍可用；因此即使已存在预览或已经写回，也会先检查当次连接，失败不会用旧结果伪装成功。
 
 每次生成先通过 `search_bases → get_base → get_tables → query_records` 发现周报与任务 Base。周报候选只保留包含“组别、职位、本周工作内容”字段的根层级格式，从而排除历史文件夹中的旧表；再按最新一期和上一期表名的实际起止日期及内置 2026 工作日历过滤工作日，读取任务管理对应月份分表的数据，避免按系统当前周猜测。任务表的人员引用只通过 `search_entities(PERSON)` 按企业 ID 与用户 ID 精确解析，进度按新接口的 `0~1` 数值处理。当前任务和上一期未完成任务分别调用 `ai.text.generate`，长期事项原样保留；生成条目会按规范化后的本周工作内容去重，重复条目的任一进度未完成时合并结果为“进行中”。再由 AI 根据去重后的工作内容生成不超过 120 字的精简下周计划；没有输入时不生成泛化计划。AI 摘要完成后才保存预览运行记录；写回按“每条工作内容一条记录”处理，第一条为本人根记录，其余记录使用新接口的 `parentRecordId` 创建子记录，重复内容更新已有记录，避免重复追加。
 
-`POST /api/v1/weekly-reports/preview` 只生成并保存预览，`POST /api/v1/weekly-reports/apply` 将冻结预览写回「智能信息化部 周报汇总」。后台自动任务复用同一份本期预览，按连接和起止日期查询运行记录，已写回或无内容的本期不会重复调用 AI；写回只保存数据库运行记录，不发布领域事件，也不调用机器人通知。周报配置和运行记录由数据库迁移 6 持久保存。状态可通过 `GET /api/v1/weekly-reports/status` 查询。
+`POST /api/v1/weekly-reports/preview` 只生成并保存预览，`POST /api/v1/weekly-reports/apply` 将冻结预览写回「智能信息化部 周报汇总」。后台自动任务复用同一份本期预览，按连接和起止日期查询运行记录，已写回或无内容的本期不会重复调用 AI；写回只保存数据库运行记录，不发布领域事件，也不调用机器人通知。周报配置和运行记录由数据库迁移 6 及后续迁移持久保存。状态可通过 `GET /api/v1/weekly-reports/status` 查询。调度器的间隔仍为 15 分钟，14:00 只是最后工作日的自动写回门槛；服务启动会补查当天任务。
+
+配置 `WEEKLY_REPORT_NOTIFY_WEBHOOK_URL` 和 `DINGTALK_CONTACT_MCP_URL` 后，MCP 连接检测到传输层失效时会通过通讯录 MCP 按周报姓名精确查询唯一 `userId`，再经统一通知规则、持久任务和队列 Worker 向连接器发送 `eventType=weekreport` 的结构化提醒。通知按一次失效周期去重，连接恢复后重新开启周期；用户查询不到、重名或通讯录不可用时不发送，通讯录或连接器失败会由通知队列重试。通知只包含姓名、用户 ID、连接 ID 和修复入口所需的状态，不包含 MCP URL 或访问密钥。
+`POST /api/v1/weekly-reports/mcp-repair/start` 通过普通 HTTP 生成 5 分钟有效的钉钉登录二维码，未填写个人资料时也可以调用；`POST /api/v1/weekly-reports/mcp-repair/poll` 轮询扫码结果。扫码成功后服务端读取固定实例详情中的 `mcpURL` 并先初始化 MCP 验证；如果已有连接则加密更新该连接，否则只将已验证的 MCP URL 回填到当前页面，用户补充个人资料后保存即可。登录响应带有 `nick` 时同时回填姓名；当前纯网页 OAuth 会话不提供可验证的部门、组别和职位，后两项仍由用户选择，不能从组织 ID 猜测。不发送钉钉单聊通知。
+
+### 钉钉 MCP 地址获取
+
+可选模块 `dingtalk-mcp-session` 通过钉钉登录会话按需读取固定实例详情的 `mcpURL`，不调用模型，也不操作表格。`DINGTALK_MCP_SESSION_ENABLED` 默认关闭；启用要求 `ADMIN_API_TOKEN`、独立的 `DINGTALK_MCP_SESSION_KEY`（32 字节 base64）及实例 ID，默认实例为 `5217696`。周报模块启用时还可使用 `DINGTALK_MCP_OAUTH_CLIENT_ID`（默认当前客户端）通过纯 HTTP 二维码登录修复用户连接。模块不会启动独立轮询；只有调用管理接口或用户在周报页发起修复时才读取上游地址。
+
+首次运行 `npm run dingtalk:mcp:login`，在本机 Chrome 中扫码并选择组织。命令验证真实详情接口后，仅将该域可用 Cookie 以 AES-256-GCM 加密并绑定实例 ID 保存，不输出 URL、Cookie 或密钥。可用 `DINGTALK_MCP_BROWSER_PATH` 指定浏览器；常驻 API 只使用普通 HTTP，无需安装浏览器。此详情接口来自当前页面实测，并非承诺兼容的公开 OpenAPI，返回结构变化时会停止提供地址。登录态过期需再次执行扫码命令，不能保证永久免扫码。
+
+`DINGTALK_MCP_SESSION_DIR` 本地默认为被忽略的 `.artifacts/dingtalk-mcp`，Compose 固定为 `/app/data/dingtalk-mcp` 并通过独立卷持久化。服务器需配置相同加密密钥，由部署管理员将本机生成的 `session-<instanceId>.enc` 导入该卷并限制访问；部署脚本不会上传本地会话或覆盖服务器配置。每个服务实例使用自己的会话目录，不提供跨实例会话写入协调。
+
+除随 RelayHub 主 API 装配外，也可通过 `npm run dingtalk:mcp:serve` 独立启动，只加载此模块、会话配置与管理员令牌。独立监听使用 `DINGTALK_MCP_HOST=127.0.0.1`、`DINGTALK_MCP_PORT=8001`，不启动通知、AI、数据库或其他业务模块。构建后可用 `node --env-file-if-exists=.env dist/dingtalk-mcp/standalone.js` 运行；`/health` 及 `/api/v1/runtime` 可检查进程与模块。
+
+以下接口均需 `Authorization: Bearer <ADMIN_API_TOKEN>`，响应禁止缓存：
+
+| 接口 | 行为 |
+|------|------|
+| `GET /api/v1/integrations/dingtalk-mcp/status` | 只读取本地状态与检查时间，不请求上游、不返回凭据 |
+| `GET /api/v1/integrations/dingtalk-mcp/endpoint` | 实时读取并校验实例、启用状态、有效期及网关地址，返回 `instanceId/name/url/checkedAt` |
+| `POST /api/v1/integrations/dingtalk-mcp/refresh` | 刷新后仅返回状态，不返回完整地址 |
+
+并发刷新合并为同一次请求。登录失效或缺少会话返回 `409 login_required`，其他故障返回受控 `503`；不返回上游错误、重定向地址或 Cookie，不用历史地址掩盖刷新失败。模块停机先取消并等待查询，再注销接口。现有 Web任务的 `.env` 地址及个人周报连接继续按各自配置使用，此模块不自动替换它们。
 
 ## 事件与投递语义
 
@@ -96,7 +119,8 @@ flowchart LR
 | `qa_digest`          | 禅道 QA 日报                 | `dingtalk-astra-qa-app`（AstraQA App） | 是      | 24 小时          |
 | `qa_web_digest`      | 禅道 Web QA 日报             | `dingtalk-astra-qa-web`（AstraQA Web） | 否      | 24 小时          |
 | `web_tasks`          | Web任务新增/变更             | `dingtalk-astra-qa-web`（AstraQA Web） | 否      | 30 天            |
-| `weekly_report`      | 智能信息化部周报写回             | 不发送通知                           | 否      | 7 天             |
+| `weekly_report`      | 智能信息化部周报写回             | 写回不发送                         | 否      | 7 天             |
+| `weekly_report_mcp_failure` | 周报 MCP 失效提醒          | `dingtalk-weekly-report-connector`（可选） | 否 | 失效周期 |
 
 `test_run` 进入测试管理和事件审计，默认没有通知规则；`pull_request` 目前只在事件类型中预留。各业务目录的 `notification-rules.ts` 定义规则，由 [src/notification-assembly.ts](src/notification-assembly.ts) 组合；[src/notifications/defaults.ts](src/notifications/defaults.ts) 只装配渠道与队列。通知基础设施不导入业务模板。
 
@@ -121,7 +145,7 @@ flowchart LR
 | `pipeline_evidence_state` | 每条流水线的 Job 证据、待处理事件、冻结摘要与完成标记；迁移版本 3 |
 | `relay_leases`             | Web任务、QA、流水线和其他后台操作的短期租约，避免长时间占用数据库连接 |
 
-迁移 5 为通知任务增加 `skip_reason` 和业务身份索引，回填旧跳过原因；迁移 6 增加周报连接和运行记录；迁移 7 增加后台短期租约及通知完成时间索引。任务状态与投递记录通过同一 SQL 语句原子写入。迁移在 [src/storage/database.ts](src/storage/database.ts) 管理，使用 PostgreSQL advisory lock 串行执行，API 与 Worker 可以同时启动。后续结构变更追加迁移版本。
+迁移 5 为通知任务增加 `skip_reason` 和业务身份索引，回填旧跳过原因；迁移 6 增加周报连接和运行记录；迁移 7 增加后台短期租约及通知完成时间索引；迁移 12 增加周报 MCP 失效周期和通知状态。任务状态与投递记录通过同一 SQL 语句原子写入。迁移在 [src/storage/database.ts](src/storage/database.ts) 管理，使用 PostgreSQL advisory lock 串行执行，API 与 Worker 可以同时启动。后续结构变更追加迁移版本。
 
 Web任务、QA 和流水线后台任务使用 `relay_leases` 短期租约协调多实例；租约只保护状态领取和提交，MCP、禅道、AI 及通知等外部 I/O 不再持有固定数据库连接。租约过期后可由下一轮恢复。
 

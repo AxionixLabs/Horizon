@@ -42,6 +42,7 @@ services:
       APP_PORT: 8000
       QA_REPORT_CALENDAR_CACHE_DIR: /app/data/calendars
       ZENTAO_BUGS_SUBMISSION_DIR: /app/data/zentao-bugs-events
+      DINGTALK_MCP_SESSION_DIR: /app/data/dingtalk-mcp
       NOTIFICATION_QUEUE_DRIVER: redis
       REDIS_URL: redis://redis:6379
       STORAGE_DRIVER: postgres
@@ -49,6 +50,7 @@ services:
     volumes:
       - calendar_data:/app/data/calendars
       - zentao_bugs_data:/app/data/zentao-bugs-events
+      - dingtalk_mcp_data:/app/data/dingtalk-mcp
     depends_on:
       postgres:
         condition: service_healthy
@@ -75,3 +77,4 @@ volumes:
   postgres_data:
   calendar_data:
   zentao_bugs_data:
+  dingtalk_mcp_data:

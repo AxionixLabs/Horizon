@@ -7,7 +7,7 @@ import { parseWeeklyIssue, type WeeklyReportTable } from "../../src/weekly-repor
 import { WeeklyReportSource } from "../../src/weekly-report/source.js";
 import type { DingTalkTableMcp } from "../../src/task-sync/mcp.js";
 import { InMemoryWeeklyReportRepository } from "../../src/weekly-report/repository.js";
-import { buildWeeklyReportItems, deduplicateWeeklyReportItems, normalizeProgress, progressForSummary, sanitizeNextWeekPlans, splitNextWeekPlans, WeeklyReportService } from "../../src/weekly-report/service.js";
+import { buildWeeklyReportItems, deduplicateWeeklyReportItems, normalizeProgress, progressForSummary, sanitizeNextWeekPlans, splitNextWeekPlans, WEEKLY_REPORT_AUTO_APPLY_HOUR, WeeklyReportService, weeklyReportDueAt } from "../../src/weekly-report/service.js";
 import { CHINA_CALENDAR } from "../../src/reporting/calendar.js";
 import { nextWorkWeekLastDay } from "../../src/weekly-report/period.js";
 
@@ -16,6 +16,11 @@ const config = { enabled: true, encryptionKey: key };
 const table = (name: string): WeeklyReportTable => ({ name, baseId: "base", tableId: name, fields: new Map() });
 
 describe("weekly report configuration and periods", () => {
+  it("uses 14:00 Shanghai time as the last-workday automation threshold", () => {
+    assert.equal(WEEKLY_REPORT_AUTO_APPLY_HOUR, 14);
+    assert.equal(new Date(weeklyReportDueAt("2026-11-13")).toISOString(), "2026-11-13T06:00:00.000Z");
+  });
+
   it("encrypts a connection URL and never returns it from configuration", async () => {
     const repository = new InMemoryWeeklyReportRepository();
     const service = new WeeklyReportService(config, repository, async () => ({ text: "", model: "test", apiStyle: "responses" as const }), async () => undefined);
@@ -56,6 +61,53 @@ describe("weekly report configuration and periods", () => {
     assert.equal(loadWeeklyReportConfig({ WEEKLY_REPORT_ENCRYPTION_KEY: key.toString("base64") }), undefined);
     assert.throws(() => loadWeeklyReportConfig({ WEEKLY_REPORT_ENABLED: "true" }), /ENCRYPTION_KEY/);
   });
+
+  it("configures the optional MCP failure connector only with a directory MCP", () => {
+    const values = { WEEKLY_REPORT_ENABLED: "true", WEEKLY_REPORT_ENCRYPTION_KEY: key.toString("base64"),
+      WEEKLY_REPORT_NOTIFY_WEBHOOK_URL: "https://connector.dingtalk.com/webhook/flow/weekreport",
+      DINGTALK_CONTACT_MCP_URL: "https://mcp-gw.dingtalk.com/server/contact?key=private" };
+    const loaded = loadWeeklyReportConfig(values)!;
+    assert.equal(loaded.notificationWebhookUrl, values.WEEKLY_REPORT_NOTIFY_WEBHOOK_URL);
+    assert.equal(loaded.contactMcpUrl, values.DINGTALK_CONTACT_MCP_URL);
+    assert.throws(() => loadWeeklyReportConfig({ ...values, DINGTALK_CONTACT_MCP_URL: "" }), /requires DINGTALK_CONTACT_MCP_URL/);
+    assert.throws(() => loadWeeklyReportConfig({ ...values, WEEKLY_REPORT_NOTIFY_WEBHOOK_URL: "https://evil.example/flow" }), /WEEKLY_REPORT_NOTIFY_WEBHOOK_URL/);
+  });
+});
+
+it("checks each saved MCP connection before the due time instead of trusting an old preview", async () => {
+  const repository = new InMemoryWeeklyReportRepository();
+  const service = new WeeklyReportService(config, repository, async () => ({ text: "", model: "test", apiStyle: "responses" as const }),
+    async () => undefined, 768, () => new Date("2026-11-13T05:00:00.000Z"));
+  const configured = await service.configure({ name: "定时检查人", url: "https://mcp-gw.dingtalk.com/server/person?key=private-key",
+    group: "AI组", position: "AI测试" });
+  const calls: Array<{ method: string; url: string }> = [];
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = (async (input, init) => {
+    const method = String(init?.method ?? "GET");
+    const url = String(input);
+    calls.push({ method, url });
+    if (method === "DELETE" || method === "POST" && !init?.body) return new Response(null, { status: 200 });
+    const body = JSON.parse(String(init?.body));
+    if (body.method === "initialize") return Response.json({ jsonrpc: "2.0", id: body.id, result: { protocolVersion: "2025-03-26" } }, { headers: { "Mcp-Session-Id": "test-session" } });
+    if (body.method === "notifications/initialized") return new Response(null, { status: 202 });
+    const name = body.params?.name;
+    const reportTables = [{ tableId: "previous-report", tableName: "11.02-11.06" }, { tableId: "report-table", tableName: "11.09-11.13" }];
+    const fields = ["姓名", "组别", "职位", "本周工作内容", "进度", "下周工作计划"]
+      .map((field, index) => ({ fieldName: field, fieldId: `field-${index}` }));
+    const data = name === "search_bases"
+      ? { bases: [{ baseId: "report-base", baseName: "智能信息化部 周报汇总" }] }
+      : name === "get_base"
+        ? { tables: reportTables }
+        : { tables: reportTables.map(table => ({ ...table, fields })) };
+    return Response.json({ jsonrpc: "2.0", id: body.id, result: { structuredContent: { status: "success", data } } });
+  }) as typeof fetch;
+  try {
+    const result = await service.autoApply(configured.id);
+    assert.equal(result.status, "not_due");
+    assert.equal(result.dueAt, "2026-11-13T06:00:00.000Z");
+    assert.ok(calls.some(call => call.method === "POST" && call.url === "https://mcp-gw.dingtalk.com/server/person?key=private-key"));
+    assert.ok(calls.some(call => call.method === "DELETE" && call.url === "https://mcp-gw.dingtalk.com/server/person?key=private-key"));
+  } finally { globalThis.fetch = previousFetch; }
 });
 
 describe("weekly report table discovery", () => {
