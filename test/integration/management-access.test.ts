@@ -26,7 +26,17 @@ it("authenticates management operations before parsing bodies or accessing queue
     const management = await fetch(base + "/management");
     assert.equal(management.status, 200);
     assert.match(management.headers.get("content-security-policy")!, /img-src data:/);
-    assert.match(await management.text(), /data:image\/png;base64,/);
+    const managementBody = await management.text();
+    assert.match(managementBody, /data:image\/png;base64,/);
+    assert.match(managementBody, /推进中…/);
+    assert.doesNotMatch(managementBody, /window\.confirm|window\.alert/);
+    const settings = await fetch(base + "/management?view=settings");
+    assert.equal(settings.status, 200);
+    const settingsBody = await settings.text();
+    assert.match(settingsBody, /恢复中…/);
+    assert.match(settingsBody, /localStorage\.getItem\('relayhub\.theme'\)/);
+    assert.match(settingsBody, /class="confirm-backdrop"/);
+    assert.doesNotMatch(settingsBody, /window\.confirm|window\.alert/);
   } finally {
     server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose();
   }
