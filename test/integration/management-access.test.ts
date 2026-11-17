@@ -29,6 +29,8 @@ it("authenticates management operations before parsing bodies or accessing queue
     const managementBody = await management.text();
     assert.match(managementBody, /data:image\/png;base64,/);
     assert.match(managementBody, /推进中…/);
+    assert.match(managementBody, /\.evidence-dialog \{[^}]*display: flex;[^}]*overflow: hidden/);
+    assert.match(managementBody, /scrollbar-gutter: stable/);
     assert.doesNotMatch(managementBody, /window\.confirm|window\.alert/);
     const settings = await fetch(base + "/management?view=settings");
     assert.equal(settings.status, 200);

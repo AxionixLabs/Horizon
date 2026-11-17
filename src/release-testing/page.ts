@@ -209,9 +209,9 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard): string {
     .target-add { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
     .evidence-modal { position: fixed; inset: 0; z-index: 6; display: grid; place-items: center; padding: 22px; background: rgba(16, 29, 34, .46); }
     .evidence-modal[hidden] { display: none; }
-    .evidence-dialog { width: min(760px, 100%); max-height: min(780px, 88vh); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 24px 80px rgba(18, 34, 40, .25); }
-    .evidence-dialog .stream-head { display: flex; justify-content: space-between; align-items: flex-start; position: sticky; top: 0; z-index: 1; background: #fff; }
-    .evidence-dialog .stream-body { padding: 22px 24px 26px; }
+    .evidence-dialog { width: min(760px, 100%); max-height: min(780px, 88vh); display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 24px 80px rgba(18, 34, 40, .25); }
+    .evidence-dialog .stream-head { display: flex; flex: 0 0 auto; justify-content: space-between; align-items: flex-start; position: relative; z-index: 1; padding-right: 24px; background: var(--panel); }
+    .evidence-dialog .stream-body { min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 22px 28px 34px 24px; }
     .evidence-close { border: 0; background: #f0f3f2; color: var(--muted); border-radius: 50%; width: 30px; height: 30px; font-size: 18px; }
     @media (max-width: 1120px) { main { padding: 24px; } .hero { grid-template-columns: 1fr; } .signal-map { border-left: 0; border-top: 1px solid #3a4d52; min-height: 170px; } }
     @media (max-width: 900px) { .app-shell { grid-template-columns: 208px minmax(0, 1fr); } .board-grid { grid-template-columns: 1fr; } .stream { position: static; } }
