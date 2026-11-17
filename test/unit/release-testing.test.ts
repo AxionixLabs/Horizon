@@ -33,6 +33,14 @@ describe("test management platform", () => {
     assert.equal((await service.board()).evidence.length, 1);
   });
 
+  it("allows a task without a firmware or version value", async () => {
+    const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
+    const project = await service.createProject({ name: "Neewer Home", kind: "software", owner: "owner" });
+    const task = await service.createCandidate({ projectId: project.id, title: "NF07 接入", owner: "tester" });
+
+    assert.equal(task.version, "");
+  });
+
   it("updates the current stage, status, apps and blockers without advancing automatically", async () => {
     const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
     const project = await service.createProject({ name: "Studio", kind: "software", owner: "owner", apps: ["Neewer Studio"] });

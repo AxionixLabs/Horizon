@@ -31,6 +31,10 @@ it("authenticates management operations before parsing bodies or accessing queue
     assert.match(managementBody, /推进中…/);
     assert.match(managementBody, /\.evidence-dialog \{[^}]*display: flex;[^}]*overflow: hidden/);
     assert.match(managementBody, /scrollbar-gutter: stable/);
+    for (const group of ["Neewer Home", "Neewer Studio", "Neewer Flash", "Neewer Mic", "Neewer Teleprompter", "Neewer Control Center (NCC)", "Neewer Studio Tablet"]) assert.ok(managementBody.includes(group), `missing project group ${group}`);
+    assert.match(managementBody, /HarmonyOS/);
+    assert.doesNotMatch(managementBody, /data-filter="hardware"|硬件项目|APP 项目/);
+    assert.match(managementBody, /版本、固件或批次（可选）/);
     assert.doesNotMatch(managementBody, /window\.confirm|window\.alert/);
     const settings = await fetch(base + "/management?view=settings");
     assert.equal(settings.status, 200);

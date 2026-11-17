@@ -94,18 +94,18 @@ export class ReleaseTestingService {
     return remaining;
   }
 
-  async createCandidate(input: { projectId: string; title: string; version: string; owner: string; linkedApps?: string[]; linkedTargets?: string[]; linkedDevices?: string[] }): Promise<ReleaseCandidate> {
+  async createCandidate(input: { projectId: string; title: string; version?: string; owner: string; linkedApps?: string[]; linkedTargets?: string[]; linkedDevices?: string[] }): Promise<ReleaseCandidate> {
     const projects = await this.repository.listProjects();
     const project = projects.find(item => item.id === input.projectId);
     if (!project) throw new ReleaseTestingValidationError("主项目不存在");
-    if (!input.title?.trim() || !input.version?.trim() || !input.owner?.trim()) throw new ReleaseTestingValidationError("候选标题、版本和负责人不能为空");
+    if (!input.title?.trim() || !input.owner?.trim()) throw new ReleaseTestingValidationError("候选标题和负责人不能为空");
     const catalog = await this.repository.listTargets();
     const projectTargets = project.targets ?? [];
     const targetIds = input.linkedTargets ?? catalog.filter(target => input.linkedApps?.includes(target.name)).map(target => target.id).filter(id => projectTargets.includes(id));
     const normalizedTargets = validTargets(targetIds.length ? targetIds : projectTargets, catalog);
     const timestamp = now();
     const candidate: ReleaseCandidate = {
-      id: randomUUID(), projectId: project.id, title: input.title.trim(), version: input.version.trim(), kind: project.kind,
+      id: randomUUID(), projectId: project.id, title: input.title.trim(), version: input.version?.trim() ?? "", kind: project.kind,
       owner: input.owner.trim(), linkedApps: targetNames(normalizedTargets, catalog), linkedTargets: normalizedTargets, linkedDevices: input.linkedDevices ?? project.devices,
       currentStage: "requirements-review", status: "on-track", stages: stageMap("requirements-review"), blockers: [], evidenceCount: 0,
       coverage: { done: 0, total: 0 }, updatedAt: timestamp, createdAt: timestamp,
@@ -128,7 +128,6 @@ export class ReleaseTestingService {
     const candidate = await this.repository.findCandidate(id);
     if (!candidate) throw new ReleaseTestingNotFoundError(id);
     if (input.title !== undefined && !input.title.trim()) throw new ReleaseTestingValidationError("测试任务标题不能为空");
-    if (input.version !== undefined && !input.version.trim()) throw new ReleaseTestingValidationError("版本或批次不能为空");
     if (input.owner !== undefined && !input.owner.trim()) throw new ReleaseTestingValidationError("测试负责人不能为空");
     if (input.currentStage !== undefined && !STAGE_IDS.includes(input.currentStage)) throw new ReleaseTestingValidationError("测试阶段无效");
     if (input.status !== undefined && !["not-started", "on-track", "blocked", "awaiting-review", "completed"].includes(input.status)) {
