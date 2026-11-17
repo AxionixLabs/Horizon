@@ -23,6 +23,10 @@ it("authenticates management operations before parsing bodies or accessing queue
     assert.deepEqual(await app.capabilities.invoke("audit.events.query", {}), []);
     assert.equal((await fetch(base + "/reports/qa?profile=web")).status, 200);
     assert.equal((await fetch(base + "/api/v1/runtime")).status, 200);
+    const management = await fetch(base + "/management");
+    assert.equal(management.status, 200);
+    assert.match(management.headers.get("content-security-policy")!, /img-src data:/);
+    assert.match(await management.text(), /data:image\/png;base64,/);
   } finally {
     server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose();
   }
