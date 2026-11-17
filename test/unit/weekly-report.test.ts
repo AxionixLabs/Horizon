@@ -7,7 +7,7 @@ import { parseWeeklyIssue, type WeeklyReportTable } from "../../src/weekly-repor
 import { WeeklyReportSource } from "../../src/weekly-report/source.js";
 import type { DingTalkTableMcp } from "../../src/task-sync/mcp.js";
 import { InMemoryWeeklyReportRepository } from "../../src/weekly-report/repository.js";
-import { buildWeeklyReportItems, deduplicateWeeklyReportItems, normalizeProgress, progressForSummary, sanitizeNextWeekPlans, splitNextWeekPlans, WEEKLY_REPORT_AUTO_APPLY_HOUR, WeeklyReportService, weeklyReportDueAt } from "../../src/weekly-report/service.js";
+import { buildWeeklyReportItems, deduplicateWeeklyReportItems, normalizeProgress, progressForSummary, sanitizeNextWeekPlans, splitNextWeekPlans, WEEKLY_REPORT_AUTO_APPLY_HOUR, WEEKLY_REPORT_MCP_CHECK_HOUR, WeeklyReportService, weeklyReportDueAt } from "../../src/weekly-report/service.js";
 import { CHINA_CALENDAR } from "../../src/reporting/calendar.js";
 import { nextWorkWeekLastDay } from "../../src/weekly-report/period.js";
 
@@ -16,9 +16,10 @@ const config = { enabled: true, encryptionKey: key };
 const table = (name: string): WeeklyReportTable => ({ name, baseId: "base", tableId: name, fields: new Map() });
 
 describe("weekly report configuration and periods", () => {
-  it("uses 14:00 Shanghai time as the last-workday automation threshold", () => {
-    assert.equal(WEEKLY_REPORT_AUTO_APPLY_HOUR, 14);
-    assert.equal(new Date(weeklyReportDueAt("2026-11-13")).toISOString(), "2026-11-13T06:00:00.000Z");
+  it("checks at 14:00 and writes back at 16:30 Shanghai time on the last workday", () => {
+    assert.equal(WEEKLY_REPORT_MCP_CHECK_HOUR, 14);
+    assert.equal(WEEKLY_REPORT_AUTO_APPLY_HOUR, 16);
+    assert.equal(new Date(weeklyReportDueAt("2026-11-13")).toISOString(), "2026-11-13T08:30:00.000Z");
   });
 
   it("encrypts a connection URL and never returns it from configuration", async () => {
@@ -40,6 +41,14 @@ describe("weekly report configuration and periods", () => {
     assert.equal(second.id, first.id);
     assert.deepEqual((await repository.listConnections()).map(value => value.name), ["陈仕奇"]);
     assert.match(decryptConnectionUrl((await repository.getConnection(second.id))!.encryptedUrl, config), /server\/two/);
+  });
+
+  it("returns a safe profile without the encrypted MCP URL", async () => {
+    const repository = new InMemoryWeeklyReportRepository();
+    const service = new WeeklyReportService(config, repository, async () => ({ text: "", model: "test", apiStyle: "responses" as const }), async () => undefined);
+    const configured = await service.configure({ name: "资料人", url: "https://mcp-gw.dingtalk.com/server/profile?key=private-key", group: "Web组", position: "Web测试" });
+    assert.deepEqual(await service.profile(configured.id), configured);
+    assert.equal("encryptedUrl" in await service.profile(configured.id), false);
   });
 
   it("requires a DingTalk HTTPS gateway URL", () => {
@@ -74,7 +83,7 @@ describe("weekly report configuration and periods", () => {
   });
 });
 
-it("checks each saved MCP connection before the due time instead of trusting an old preview", async () => {
+it("does not query MCP before the 14:00 checkpoint", async () => {
   const repository = new InMemoryWeeklyReportRepository();
   const service = new WeeklyReportService(config, repository, async () => ({ text: "", model: "test", apiStyle: "responses" as const }),
     async () => undefined, 768, () => new Date("2026-11-13T05:00:00.000Z"));
@@ -104,9 +113,8 @@ it("checks each saved MCP connection before the due time instead of trusting an 
   try {
     const result = await service.autoApply(configured.id);
     assert.equal(result.status, "not_due");
-    assert.equal(result.dueAt, "2026-11-13T06:00:00.000Z");
-    assert.ok(calls.some(call => call.method === "POST" && call.url === "https://mcp-gw.dingtalk.com/server/person?key=private-key"));
-    assert.ok(calls.some(call => call.method === "DELETE" && call.url === "https://mcp-gw.dingtalk.com/server/person?key=private-key"));
+    assert.equal(result.dueAt, "2026-11-13T08:30:00.000Z");
+    assert.equal(calls.length, 0);
   } finally { globalThis.fetch = previousFetch; }
 });
 

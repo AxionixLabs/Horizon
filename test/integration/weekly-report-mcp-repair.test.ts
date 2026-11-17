@@ -62,6 +62,10 @@ it("supports QR MCP repair before and after a weekly connection is saved", async
       url: "https://mcp-gw.dingtalk.com/server/old?key=old-private" });
     assert.equal(configured.status, 201);
     const connectionId = (configured.body as { id: string }).id;
+    const profileRoute = app.http.resolve("GET", "/api/v1/weekly-reports/config")!;
+    const profile = await profileRoute.handle({ method: "GET", url: new URL(`http://localhost/api/v1/weekly-reports/config?connectionId=${connectionId}`),
+      headers: { host: "localhost" }, body: {}, remoteAddress: "127.0.0.1" });
+    assert.deepEqual(profile.body, { id: connectionId, name: "扫码人", group: "AI组", position: "AI测试", updatedAt: (configured.body as { updatedAt: string }).updatedAt });
     const started = await request("/api/v1/weekly-reports/mcp-repair/start", { connectionId });
     assert.equal(started.status, 200);
     const startedBody = started.body as { repairId: string; qrDataUrl: string };
@@ -79,6 +83,7 @@ it("supports QR MCP repair before and after a weekly connection is saved", async
     assert.equal(page.status, 200);
     assert.match(String(page.body), /扫码更新 MCP/);
     assert.match(String(page.body), /mcp-repair\/start/);
+    assert.match(String(page.body), /weekly-reports\/config\?connectionId=/);
     assert.match(String(page.body), /value\.url/);
   } finally {
     globalThis.fetch = previousFetch;

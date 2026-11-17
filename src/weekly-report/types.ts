@@ -7,6 +7,9 @@ export const WEEKLY_REPORT_POSITIONS = [
 ] as const;
 export type WeeklyReportPosition = (typeof WEEKLY_REPORT_POSITIONS)[number];
 
+export type WeeklyReportMcpStage = "check_14" | "writeback_1630";
+export type WeeklyReportMcpStageStatus = "passed" | "failed";
+
 export interface WeeklyReportConnection {
   id: string;
   name: string;
@@ -18,6 +21,11 @@ export interface WeeklyReportConnection {
   mcpFailureKey?: string;
   mcpFailureStartedAt?: string;
   mcpFailureNotifiedAt?: string;
+  mcpFailureFinalNotifiedAt?: string;
+  mcpCheckPeriodEnd?: string;
+  mcpCheckStage?: WeeklyReportMcpStage;
+  mcpCheckStatus?: WeeklyReportMcpStageStatus;
+  mcpCheckedAt?: string;
 }
 
 export interface WeeklyReportPeriod {
@@ -61,6 +69,7 @@ export interface WeeklyReportMcpFailureEventPayload {
   name: string;
   connectionId: string;
   failureStartedAt: string;
+  stage: WeeklyReportMcpStage;
 }
 
 export interface WeeklyReportRun {

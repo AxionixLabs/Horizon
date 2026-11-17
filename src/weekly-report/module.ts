@@ -1,14 +1,15 @@
 import { exactPath } from "../core/http-routes.js";
+import { shanghaiDateTime } from "../integrations/work-calendar.js";
 import type { RelayModule } from "../core/module.js";
 import type { Config } from "../config.js";
 import { InMemoryWeeklyReportRepository, type WeeklyReportRepository } from "./repository.js";
 import { WeeklyReportService } from "./service.js";
 import { WEEKLY_REPORT_GROUPS, WEEKLY_REPORT_POSITIONS } from "./types.js";
 import { McpQueryError } from "../integrations/dingtalk-table-mcp.js";
-import { startWeeklyReportScheduler, WEEKLY_REPORT_SCHEDULE, type WeeklyReportScheduler } from "./scheduler.js";
+import { startWeeklyReportScheduler, WEEKLY_REPORT_SCHEDULE, type WeeklyReportJob, type WeeklyReportScheduler } from "./scheduler.js";
 import { DingTalkQrLoginService } from "../dingtalk-mcp/qr.js";
 import { DingTalkMcpSessionError } from "../dingtalk-mcp/session.js";
-import type { WeeklyReportMcpFailureEventPayload } from "./types.js";
+import type { WeeklyReportConnection, WeeklyReportMcpFailureEventPayload, WeeklyReportMcpStage } from "./types.js";
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("request body must be an object");
@@ -58,7 +59,7 @@ main{width:min(1120px,calc(100% - 32px));margin:0 auto;padding:34px 0 64px}.top{
 @media(max-width:760px){main{padding-top:22px}.top{margin-bottom:32px}.hero{grid-template-columns:1fr;gap:16px}.grid{grid-template-columns:1fr}.field.full{grid-column:auto}.card{padding:18px}.preview-head{display:block}.period{text-align:left;margin-top:6px}.actions .button{flex:1 1 150px}}
 </style></head><body><main>
 <header class="top"><div class="brand">NEEWER<span>智能信息化部周报</span></div><a class="back" href="/">返回内容中心 ↗</a></header>
-<section class="hero"><div><p class="eyebrow">WEEKLY REPORT WORKSPACE</p><h1>把任务表整理成周报。</h1><p>每个人填写自己的姓名和钉钉 MCP URL，再选择组别与职位。系统会按周报最新一期的实际起止日期读取任务，调用 AI 总结后逐条写回周报表。</p></div><aside class="hint"><strong>自动写回</strong>后台每 15 分钟检查一次，在本期最后一个工作日 14:00 按法定节假日和调休自动写回；每次检查都会使用数据库中该人员保存的 MCP 连接读取数据。长期事项按原文保留。</aside></section>
+<section class="hero"><div><p class="eyebrow">WEEKLY REPORT WORKSPACE</p><h1>把任务表整理成周报。</h1><p>每个人填写自己的姓名和钉钉 MCP URL，再选择组别与职位。系统会按周报最新一期的实际起止日期读取任务，调用 AI 总结后逐条写回周报表。</p></div><aside class="hint"><strong>自动写回</strong>本期最后一个工作日 14:00 检查 MCP，16:30 按法定节假日和调休自动写回；每个阶段都会使用数据库中该人员保存的 MCP 连接读取数据。长期事项按原文保留。</aside></section>
 <section class="card"><form id="profile"><div class="grid"><div class="field"><label for="name">姓名</label><input id="name" name="name" required maxlength="80" autocomplete="name" placeholder="请输入姓名"></div><div class="field"><label for="group">组别</label><select id="group" name="group">${groups}</select></div><div class="field"><label for="position">职位</label><select id="position" name="position">${positions}</select></div><div class="field full"><label for="url">个人 MCP URL</label><input id="url" name="url" type="url" required placeholder="https://mcp-gw.dingtalk.com/server/...?...key=..."><small class="saved">扫码成功后，最新 MCP URL 会回填到这里；钉钉返回昵称时会填入姓名，组别和职位仍需选择；保存配置时会加密写入 RelayHub。</small></div></div><div class="actions"><button class="button primary" id="save" type="submit">保存个人配置</button><button class="button" id="preview" type="button" disabled>读取并生成预览</button><button class="button" id="apply" type="button" disabled>确认写回本期周报</button><button class="button" id="repair" type="button" disabled>扫码更新 MCP</button></div><div class="repair" id="repair-box" hidden><img id="repair-qr" alt="钉钉登录二维码"><div class="repair-copy"><strong>扫码获取或更新 MCP</strong><span id="repair-status">请使用钉钉扫码，二维码 5 分钟内有效。</span></div></div><p id="status" class="status" role="status" aria-live="polite"></p><p id="saved" class="saved" hidden>当前配置：<code id="connection"></code></p></form></section>
 <section class="card preview" id="preview-box" hidden><div class="preview-head"><div><p class="eyebrow">PREVIEW</p><h2>本期周报内容</h2></div><div class="period" id="period"></div></div><div class="table-wrap"><table class="report-table"><thead><tr><th>姓名</th><th>组别</th><th>职位</th><th>本周工作内容</th><th>进度</th><th>下周工作计划</th><th>计划完成时间</th></tr></thead><tbody id="rows"></tbody></table></div><div class="note" id="note"></div></section>
 </main><script>
@@ -73,6 +74,8 @@ main{width:min(1120px,calc(100% - 32px));margin:0 auto;padding:34px 0 64px}.top{
   const repairBox = document.querySelector('#repair-box');
   const repairQr = document.querySelector('#repair-qr');
   const repairStatus = document.querySelector('#repair-status');
+  const group = document.querySelector('#group');
+  const position = document.querySelector('#position');
   const status = document.querySelector('#status');
   const saved = document.querySelector('#saved');
   const connection = document.querySelector('#connection');
@@ -108,7 +111,7 @@ main{width:min(1120px,calc(100% - 32px));margin:0 auto;padding:34px 0 64px}.top{
     note.innerHTML = '<strong>统计：</strong>本周摘要 ' + items.filter(item => !item.longTerm).length + ' 条；长期事项 ' + items.filter(item => item.longTerm).length + ' 条<br><strong>下周计划：</strong>' + escape(value.nextWeek || '暂无') + '<br><strong>目标表：</strong>' + escape(value.targetTable?.name || '智能信息化部周报汇总');
     box.hidden = false;
   };
-  form.addEventListener('submit', async event => { event.preventDefault(); save.disabled = true; setStatus('正在保存并加密个人配置…'); try { const value = await request('/api/v1/weekly-reports/config', Object.fromEntries(new FormData(form))); connectionId = value.id; window.localStorage.setItem('relayhub.weekly.connectionId', connectionId); connection.textContent = connectionId; saved.hidden = false; preview.disabled = false; repair.disabled = !repairAvailable; setStatus('配置已保存，可以生成预览。'); } catch (error) { setStatus(error.message, true); } finally { save.disabled = false; } });
+  form.addEventListener('submit', async event => { event.preventDefault(); save.disabled = true; setStatus('正在保存并加密个人配置…'); try { const value = await request('/api/v1/weekly-reports/config', { ...Object.fromEntries(new FormData(form)), ...(connectionId ? { id: connectionId } : {}) }); connectionId = value.id; window.localStorage.setItem('relayhub.weekly.connectionId', connectionId); connection.textContent = connectionId; saved.hidden = false; preview.disabled = false; repair.disabled = !repairAvailable; setStatus('配置已保存，可以生成预览。'); } catch (error) { setStatus(error.message, true); } finally { save.disabled = false; } });
   preview.addEventListener('click', async () => { preview.disabled = true; apply.disabled = true; setStatus('正在读取周报最新一期、任务表并调用 AI…'); try { const value = await request('/api/v1/weekly-reports/preview', { connectionId }); runId = value.runId || ''; render(value); apply.disabled = !runId; setStatus('预览已生成，请核对逐条内容后再写回。'); } catch (error) { setStatus(error.message, true); } finally { preview.disabled = false; } });
   apply.addEventListener('click', async () => { if (!runId) return; apply.disabled = true; setStatus('正在逐条写回周报表，请不要关闭页面…'); try { const value = await request('/api/v1/weekly-reports/apply', { connectionId, runId }); if (value.preview) render(value.preview); const current = value.preview?.current || {}; const periodText = current.start && current.end ? '（' + current.start + ' 至 ' + current.end + '）' : ''; setStatus('周报已写回' + periodText + '。'); } catch (error) { setStatus(error.message, true); apply.disabled = false; } });
   const pollRepair = async () => {
@@ -131,10 +134,19 @@ main{width:min(1120px,calc(100% - 32px));margin:0 auto;padding:34px 0 64px}.top{
     try { const value = await request('/api/v1/weekly-reports/mcp-repair/start', { connectionId: connectionId || undefined }); repairId = value.repairId; repairQr.src = value.qrDataUrl; repairBox.hidden = false; setRepairStatus('请使用钉钉扫码，二维码 5 分钟内有效。'); setStatus('二维码已生成，等待扫码。'); pollRepair(); }
     catch (error) { repair.disabled = false; setStatus(error.message, true); }
   });
+  const loadProfile = async (id, fromQuery) => {
+    try {
+      const response = await fetch('/api/v1/weekly-reports/config?connectionId=' + encodeURIComponent(id), { headers: { accept: 'application/json' } });
+      let value = {}; try { value = await response.json(); } catch { value = { error: '服务返回了无效内容' }; }
+      if (!response.ok) throw new Error(value.error || '用户配置加载失败');
+      name.value = value.name || ''; group.value = value.group || group.value; position.value = value.position || position.value;
+      setStatus(fromQuery ? '已载入链接对应的用户配置，可以读取预览或扫码更新 MCP。' : '已载入最近保存的配置，可以读取预览或扫码更新 MCP。');
+    } catch (error) { setStatus(error.message, true); }
+  };
   try {
     const queryId = new URLSearchParams(window.location.search).get('connectionId');
     const rememberedId = queryId && connectionIdPattern.test(queryId) ? queryId : window.localStorage.getItem('relayhub.weekly.connectionId');
-    if (rememberedId && connectionIdPattern.test(rememberedId)) { connectionId = rememberedId; connection.textContent = connectionId; saved.hidden = false; preview.disabled = false; repair.disabled = !repairAvailable; setStatus('已载入最近保存的配置，可以读取预览或扫码更新 MCP。'); }
+    if (rememberedId && connectionIdPattern.test(rememberedId)) { connectionId = rememberedId; connection.textContent = connectionId; saved.hidden = false; preview.disabled = false; repair.disabled = !repairAvailable; void loadProfile(rememberedId, Boolean(queryId)); }
   } catch { /* local storage may be disabled; saving the form still works. */ }
 })();
 </script></body></html>`;
@@ -167,28 +179,39 @@ export function createWeeklyReportModule(config: Config, repository: WeeklyRepor
   return {
     name: "weekly-reports",
     initialize() {
-      scheduler = startWeeklyReportScheduler(config.notificationQueue, async () => {
+      const notifyMcpFailure = async (connection: WeeklyReportConnection, stage: WeeklyReportMcpStage): Promise<void> => {
+        if (!failureNotificationEnabled) return;
+        try {
+          const failure = await repository.beginMcpFailure(connection.id, "connection_unavailable", stage, new Date().toISOString());
+          if (!failure.shouldNotify) return;
+          const eventId = `weekly-report-mcp-${connection.id}-${stage}-${failure.startedAt.replace(/[^0-9A-Za-z]/g, "")}`;
+          if (!publishFailureEvent) throw new Error("weekly report notification event bus is unavailable");
+          await publishFailureEvent({ id: eventId, type: "weekly_report_mcp_failure", source: "dingtalk_table",
+            occurredAt: new Date().toISOString(), dedupKey: eventId,
+            payload: { connectionId: connection.id, name: connection.name, failureStartedAt: failure.startedAt, stage } });
+          await repository.markMcpFailureNotified(connection.id, "connection_unavailable", stage, new Date().toISOString());
+        } catch (notificationError) {
+          console.error(JSON.stringify({ event: "weekly-report.mcp-failure-notification.error", connectionId: connection.id, stage,
+            error: notificationError instanceof Error ? notificationError.message : "notification failed" }));
+        }
+      };
+      const stageForJob = (job: WeeklyReportJob): WeeklyReportMcpStage => {
+        if (job.stage) return job.stage;
+        return shanghaiDateTime(new Date()).slice(11, 16) >= "16:30" ? "writeback_1630" : "check_14";
+      };
+      scheduler = startWeeklyReportScheduler(config.notificationQueue, async (job) => {
         const results: Array<{ connectionId: string; result: unknown }> = [];
         const failures: string[] = [];
         for (const connection of await repository.listConnections()) {
-          try { results.push({ connectionId: connection.id, result: await service.autoApply(connection.id) }); }
+          try {
+            const result = await service.autoApply(connection.id, job.stage);
+            results.push({ connectionId: connection.id, result });
+            if (result.status === "mcp_unavailable" || result.status === "manual_required") await notifyMcpFailure(connection, result.stage);
+          }
           catch (error) {
             failures.push(connection.id);
             if (failureNotificationEnabled && isMcpConnectionFailure(error)) {
-              try {
-                const failure = await repository.beginMcpFailure(connection.id, "connection_unavailable", new Date().toISOString());
-                if (failure.shouldNotify) {
-                  const eventId = `weekly-report-mcp-${connection.id}-${failure.startedAt.replace(/[^0-9A-Za-z]/g, "")}`;
-                  if (!publishFailureEvent) throw new Error("weekly report notification event bus is unavailable");
-                  await publishFailureEvent({ id: eventId, type: "weekly_report_mcp_failure", source: "dingtalk_table",
-                    occurredAt: new Date().toISOString(), dedupKey: eventId,
-                    payload: { connectionId: connection.id, name: connection.name, failureStartedAt: failure.startedAt } });
-                  await repository.markMcpFailureNotified(connection.id, "connection_unavailable", new Date().toISOString());
-                }
-              } catch (notificationError) {
-                console.error(JSON.stringify({ event: "weekly-report.mcp-failure-notification.error", connectionId: connection.id,
-                  error: notificationError instanceof Error ? notificationError.message : "notification failed" }));
-              }
+              await notifyMcpFailure(connection, stageForJob(job));
             }
             console.error(JSON.stringify({ event: "weekly-report.automation.error", connectionId: connection.id,
               error: error instanceof Error ? error.message : "weekly report automation failed" }));
@@ -232,6 +255,9 @@ export function createWeeklyReportModule(config: Config, repository: WeeklyRepor
           contentSecurityPolicy: "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", body: page(Boolean(config.dingTalkMcpSession)) }) }),
         http.register({ id: "weekly-reports.configure", method: "POST", match: exactPath("/api/v1/weekly-reports/config"), handle: request => {
           const denied = guard(request, "configure", 10); return denied ?? api(() => service.configure(request.body), 201);
+        } }),
+        http.register({ id: "weekly-reports.profile", method: "GET", match: exactPath("/api/v1/weekly-reports/config"), handle: request => {
+          const denied = guard(request, "profile", 20); return denied ?? api(() => service.profile(connectionId(request.url.searchParams.get("connectionId"))));
         } }),
         http.register({ id: "weekly-reports.preview", method: "POST", match: exactPath("/api/v1/weekly-reports/preview"), handle: request => {
           const denied = guard(request, "preview", 5); return denied ?? api(() => service.preview(connectionId(object(request.body).connectionId)));

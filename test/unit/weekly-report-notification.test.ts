@@ -24,8 +24,8 @@ it("resolves the exact DingTalk user and sends a weekreport connector payload", 
     "https://mcp-gw.dingtalk.com/server/contact?key=private", 5_000, "dingtalk-weekly-report-connector", request);
   const receipt = await channel.send({ title: "周报 MCP 连接失效", markdown: "连接失效", data: {
     schemaVersion: 1, source: "relayhub", eventType: "weekreport", level: "warning", title: "周报 MCP 连接失效",
-    content: "用户张三的周报 MCP 连接已失效，请打开周报页面扫码更新。", userName: "张三", connectionId: "connection-1",
-    failureStartedAt: "2026-11-14T02:55:00.000Z",
+    content: "张三 你的周报 MCP 连接在 14:00 检查时已失效，请在 16:30 前打开周报页面扫码更新。", userName: "张三", connectionId: "connection-1",
+    failureStartedAt: "2026-11-14T02:55:00.000Z", stage: "check_14",
   } }, { id: "weekly-report-mcp-event", type: "weekly_report_mcp_failure", source: "dingtalk_table",
     occurredAt: "2026-11-14T03:00:00.000Z", dedupKey: "weekly-report-mcp-event", payload: {} });
   assert.equal(receipt.status, "sent");
@@ -33,8 +33,8 @@ it("resolves the exact DingTalk user and sends a weekreport connector payload", 
   assert.deepEqual(sent[0], {
     schemaVersion: 1, source: "relayhub", eventType: "weekreport", eventId: "weekly-report-mcp-event",
     occurredAt: "2026-11-14T03:00:00.000Z", level: "warning", title: "周报 MCP 连接失效",
-    content: "用户张三的周报 MCP 连接已失效，请打开周报页面扫码更新。", userId: "ding-user-1", userName: "张三",
-    connectionId: "connection-1", failureStartedAt: "2026-11-14T02:55:00.000Z",
+    content: "张三 你的周报 MCP 连接在 14:00 检查时已失效，请在 16:30 前打开周报页面扫码更新。", userId: "ding-user-1", userName: "张三",
+    connectionId: "connection-1", failureStartedAt: "2026-11-14T02:55:00.000Z", stage: "check_14",
   });
   assert.doesNotMatch(JSON.stringify(sent), /mcp-gw|private/);
 });
@@ -43,11 +43,15 @@ it("deduplicates one failure cycle, retries before acceptance, and clears after 
   const repository = new InMemoryWeeklyReportRepository();
   await repository.saveConnection({ id: "connection-1", name: "张三", group: "AI组", position: "AI测试",
     encryptedUrl: "encrypted", createdAt: "now", updatedAt: "now" });
-  const first = await repository.beginMcpFailure("connection-1", "connection_unavailable", "2026-11-14T03:00:00.000Z");
+  const first = await repository.beginMcpFailure("connection-1", "connection_unavailable", "check_14", "2026-11-14T03:00:00.000Z");
   assert.equal(first.shouldNotify, true);
-  await repository.markMcpFailureNotified("connection-1", "connection_unavailable", "2026-11-14T03:01:00.000Z");
-  const duplicate = await repository.beginMcpFailure("connection-1", "connection_unavailable", "2026-11-14T03:15:00.000Z");
+  await repository.markMcpFailureNotified("connection-1", "connection_unavailable", "check_14", "2026-11-14T03:01:00.000Z");
+  const duplicate = await repository.beginMcpFailure("connection-1", "connection_unavailable", "check_14", "2026-11-14T03:15:00.000Z");
   assert.equal(duplicate.shouldNotify, false);
+  const final = await repository.beginMcpFailure("connection-1", "connection_unavailable", "writeback_1630", "2026-11-14T03:30:00.000Z");
+  assert.equal(final.shouldNotify, true);
+  await repository.markMcpFailureNotified("connection-1", "connection_unavailable", "writeback_1630", "2026-11-14T03:31:00.000Z");
+  assert.equal((await repository.beginMcpFailure("connection-1", "connection_unavailable", "writeback_1630", "2026-11-14T03:45:00.000Z")).shouldNotify, false);
   await repository.clearMcpFailure("connection-1");
-  assert.equal((await repository.beginMcpFailure("connection-1", "connection_unavailable", "2026-11-14T03:30:00.000Z")).shouldNotify, true);
+  assert.equal((await repository.beginMcpFailure("connection-1", "connection_unavailable", "check_14", "2026-11-14T04:00:00.000Z")).shouldNotify, true);
 });

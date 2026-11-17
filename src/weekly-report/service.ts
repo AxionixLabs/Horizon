@@ -4,10 +4,10 @@ import { DingTalkTableMcp, McpQueryError, object } from "../integrations/dingtal
 import type { WeeklyReportConfig } from "./config.js";
 import { decryptConnectionUrl, encryptConnectionUrl, validateConnectionUrl } from "./crypto.js";
 import type { WeeklyReportRepository } from "./repository.js";
-import { nextWorkWeekLastDay } from "./period.js";
+import { nextWorkWeekLastDay, reportPeriods } from "./period.js";
 import { parseWeeklyIssue, WeeklyReportSource, type WeeklyReportIssue } from "./source.js";
 import { WEEKLY_REPORT_GROUPS, WEEKLY_REPORT_POSITIONS, type WeeklyReportConnection, type WeeklyReportEventPayload,
-  type WeeklyReportGroup, type WeeklyReportPosition, type WeeklyReportPreview, type WeeklyReportRun } from "./types.js";
+  type WeeklyReportGroup, type WeeklyReportMcpStage, type WeeklyReportPosition, type WeeklyReportPreview, type WeeklyReportRun } from "./types.js";
 
 interface AiResult { model: string; apiStyle: "responses" | "chat-completions"; text: string }
 interface SummaryInput { ref: string; text: string; progress: string }
@@ -19,14 +19,23 @@ type Publish = (event: { id: string; type: "weekly_report"; source: "dingtalk_ta
 
 export type WeeklyReportAutomationResult =
   | { status: "not_due"; periodStart: string; periodEnd: string; dueAt: string }
+  | { status: "checked"; stage: "check_14"; periodStart: string; periodEnd: string }
+  | { status: "mcp_unavailable"; stage: WeeklyReportMcpStage; periodStart: string; periodEnd: string }
+  | { status: "manual_required"; stage: "writeback_1630"; periodStart: string; periodEnd: string }
   | { status: "already_applied"; runId: string; periodStart: string; periodEnd: string }
   | { status: "empty"; periodStart: string; periodEnd: string }
   | { status: "applied"; runId: string; periodStart: string; periodEnd: string };
 
-export const WEEKLY_REPORT_AUTO_APPLY_HOUR = 14;
+export const WEEKLY_REPORT_MCP_CHECK_HOUR = 14;
+export const WEEKLY_REPORT_AUTO_APPLY_HOUR = 16;
+export const WEEKLY_REPORT_AUTO_APPLY_MINUTE = 30;
+
+export function weeklyReportCheckAt(periodEnd: string): number {
+  return Date.parse(`${periodEnd}T${String(WEEKLY_REPORT_MCP_CHECK_HOUR).padStart(2, "0")}:00:00+08:00`);
+}
 
 export function weeklyReportDueAt(periodEnd: string): number {
-  return Date.parse(`${periodEnd}T${String(WEEKLY_REPORT_AUTO_APPLY_HOUR).padStart(2, "0")}:00:00+08:00`);
+  return Date.parse(`${periodEnd}T${String(WEEKLY_REPORT_AUTO_APPLY_HOUR).padStart(2, "0")}:${String(WEEKLY_REPORT_AUTO_APPLY_MINUTE).padStart(2, "0")}:00+08:00`);
 }
 
 function text(value: unknown): string {
@@ -208,6 +217,11 @@ export class WeeklyReportService {
     return { id, name, group, position, updatedAt: at };
   }
 
+  async profile(connectionId: string): Promise<{ id: string; name: string; group: WeeklyReportGroup; position: WeeklyReportPosition; updatedAt: string }> {
+    const connection = await this.connection(connectionId);
+    return { id: connection.id, name: connection.name, group: connection.group, position: connection.position, updatedAt: connection.updatedAt };
+  }
+
   /** Replace one user's encrypted MCP URL after an out-of-band login. The new
    * endpoint is initialized before it replaces the stored connection. */
   async verifyMcpConnectionUrl(value: unknown): Promise<string> {
@@ -285,23 +299,43 @@ export class WeeklyReportService {
     } finally { abort.abort(); await client.close(); }
   }
 
-  /** Run the durable weekly automation once. A preview is reused for the period so
-   * the 15-minute poll cannot call the model repeatedly after a write failure. The
-   * current issue lookup intentionally happens first: every scheduled check reads
-   * this person's encrypted database MCP URL and performs a real MCP read, even
-   * before the due time or after an existing run was applied. */
-  async autoApply(connectionId: string): Promise<WeeklyReportAutomationResult> {
+  /** Run one of the two durable weekly checkpoints. The 14:00 checkpoint only
+   * validates MCP; the 16:30 checkpoint validates again before writing the report. */
+  async autoApply(connectionId: string, requestedStage?: WeeklyReportMcpStage): Promise<WeeklyReportAutomationResult> {
     const connection = await this.connection(connectionId);
     const currentTime = this.now();
     const today = shanghaiDateTime(currentTime).slice(0, 10);
-    const current = await this.currentIssue(connection, today);
-    await this.repository.clearMcpFailure(connectionId);
-    const dueDate = current.workdays.at(-1);
-    if (!dueDate) throw new Error("weekly report has no workday");
-    const dueAt = weeklyReportDueAt(dueDate);
-    if (currentTime.getTime() < dueAt) {
-      return { status: "not_due", periodStart: current.start, periodEnd: current.end,
+    const calendarCurrent = reportPeriods(today, CHINA_CALENDAR).current;
+    const dueAt = weeklyReportDueAt(calendarCurrent.end);
+    if (calendarCurrent.end !== today || currentTime.getTime() < weeklyReportCheckAt(calendarCurrent.end)) {
+      return { status: "not_due", periodStart: calendarCurrent.start, periodEnd: calendarCurrent.end,
         dueAt: new Date(dueAt).toISOString() };
+    }
+    const stage = requestedStage ?? (currentTime.getTime() >= dueAt ? "writeback_1630" : "check_14");
+    if (stage === "writeback_1630" && currentTime.getTime() < dueAt) {
+      return { status: "not_due", periodStart: calendarCurrent.start, periodEnd: calendarCurrent.end,
+        dueAt: new Date(dueAt).toISOString() };
+    }
+    const savedStage = await this.repository.getMcpStage(connectionId, calendarCurrent.end, stage);
+    if (savedStage?.status === "failed") {
+      return stage === "writeback_1630"
+        ? { status: "manual_required", stage, periodStart: calendarCurrent.start, periodEnd: calendarCurrent.end }
+        : { status: "mcp_unavailable", stage, periodStart: calendarCurrent.start, periodEnd: calendarCurrent.end };
+    }
+    if (savedStage?.status === "passed" && stage === "check_14") {
+      return { status: "checked", stage, periodStart: calendarCurrent.start, periodEnd: calendarCurrent.end };
+    }
+    let current: WeeklyReportIssue;
+    try { current = await this.currentIssue(connection, today); }
+    catch (error) {
+      if (!(error instanceof McpQueryError) || !error.message.startsWith("DingTalk MCP ")) throw error;
+      await this.repository.saveMcpStage(connectionId, calendarCurrent.end, stage, "failed", currentTime.toISOString());
+      return { status: "mcp_unavailable", stage, periodStart: calendarCurrent.start, periodEnd: calendarCurrent.end };
+    }
+    await this.repository.saveMcpStage(connectionId, current.end, stage, "passed", currentTime.toISOString());
+    await this.repository.clearMcpFailure(connectionId);
+    if (stage === "check_14") {
+      return { status: "checked", stage, periodStart: current.start, periodEnd: current.end };
     }
     const existing = await this.repository.getLatestRun(connectionId, current.start, current.end);
     if (existing?.status === "applied") {

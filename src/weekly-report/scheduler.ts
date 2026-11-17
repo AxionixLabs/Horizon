@@ -3,9 +3,15 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { NotificationQueueConfig } from "../config.js";
 import { shanghaiDateTime } from "../integrations/work-calendar.js";
 import type { WeeklyReportAutomationResult } from "./service.js";
+import type { WeeklyReportMcpStage } from "./types.js";
 
-export const WEEKLY_REPORT_SCHEDULE = { every: 15 * 60 * 1000 };
-const SCHEDULER_ID = "weekly-report-automation";
+export const WEEKLY_REPORT_SCHEDULE = {
+  check14: { pattern: "0 14 * * *", tz: "Asia/Shanghai" },
+  writeback1630: { pattern: "30 16 * * *", tz: "Asia/Shanghai" },
+} as const;
+const LEGACY_SCHEDULER_ID = "weekly-report-automation";
+const CHECK_SCHEDULER_ID = "weekly-report-mcp-check";
+const WRITEBACK_SCHEDULER_ID = "weekly-report-mcp-writeback";
 
 export interface WeeklyReportSchedulerStatus {
   state: "starting" | "retrying" | "running" | "degraded" | "stopping" | "stopped";
@@ -17,7 +23,7 @@ export interface WeeklyReportScheduler {
   close(): Promise<void>;
 }
 
-type WeeklyReportJob = { scheduledAt?: number };
+export type WeeklyReportJob = { scheduledAt?: number; stage?: WeeklyReportMcpStage };
 
 function interruptible<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -31,7 +37,7 @@ function interruptible<T>(operation: Promise<T>, signal: AbortSignal): Promise<T
   });
 }
 
-/** Own the durable 15-minute poll and its worker lifecycle without blocking HTTP startup. */
+/** Own the two durable weekly checkpoints and their worker lifecycle without blocking HTTP startup. */
 export function startWeeklyReportScheduler(
   config: NotificationQueueConfig,
   process: (job: WeeklyReportJob) => Promise<WeeklyReportAutomationResult | string>,
@@ -47,7 +53,7 @@ export function startWeeklyReportScheduler(
     prefix: "relayhub", connection: { url: config.redisUrl, maxRetriesPerRequest: 1, enableOfflineQueue: false },
   });
   const worker = new clients.Worker<WeeklyReportJob, WeeklyReportAutomationResult | string>(name,
-    job => process({ scheduledAt: job.data.scheduledAt ?? job.opts.prevMillis }),
+    job => process({ scheduledAt: job.data.scheduledAt ?? job.opts.prevMillis, stage: job.data.stage }),
     { prefix: "relayhub", connection: { url: config.redisUrl, maxRetriesPerRequest: null }, concurrency: 1, autorun: false });
   const logError = (error: Error) => console.error(JSON.stringify({ event: "weekly-report.scheduler.error", error: error.message }));
   queue.on("error", logError);
@@ -57,8 +63,14 @@ export function startWeeklyReportScheduler(
   worker.on("completed", (job, result) => console.info(JSON.stringify({ event: "weekly-report.completed", jobId: job.id, result })));
 
   async function registerSchedule(): Promise<void> {
-    await queue.upsertJobScheduler(SCHEDULER_ID, WEEKLY_REPORT_SCHEDULE, {
-      name: "weekly-report-check", data: {}, opts: { attempts: 3, backoff: { type: "exponential", delay: 60_000 },
+    const removeJobScheduler = (queue as Queue<WeeklyReportJob>).removeJobScheduler;
+    if (typeof removeJobScheduler === "function") await removeJobScheduler.call(queue, LEGACY_SCHEDULER_ID).catch(() => undefined);
+    await queue.upsertJobScheduler(CHECK_SCHEDULER_ID, WEEKLY_REPORT_SCHEDULE.check14, {
+      name: "weekly-report-mcp-check", data: { stage: "check_14" }, opts: { attempts: 3, backoff: { type: "exponential", delay: 60_000 },
+        removeOnComplete: { age: 7 * 86_400 }, removeOnFail: { age: 30 * 86_400 } },
+    });
+    await queue.upsertJobScheduler(WRITEBACK_SCHEDULER_ID, WEEKLY_REPORT_SCHEDULE.writeback1630, {
+      name: "weekly-report-mcp-writeback", data: { stage: "writeback_1630" }, opts: { attempts: 3, backoff: { type: "exponential", delay: 60_000 },
         removeOnComplete: { age: 7 * 86_400 }, removeOnFail: { age: 30 * 86_400 } },
     });
     if (lifetime.signal.aborted) return;

@@ -14,7 +14,9 @@ function render(payload: WeeklyReportEventPayload): RenderedMessage {
 
 function renderMcpFailure(event: DomainEvent): RenderedMessage {
   const payload = event.payload as WeeklyReportMcpFailureEventPayload;
-  const content = `用户${payload.name}的周报 MCP 连接已失效，请打开周报页面扫码更新。`;
+  const content = payload.stage === "check_14"
+    ? `${payload.name} 你的周报 MCP 连接在 14:00 检查时已失效，请在 16:30 前打开周报页面扫码更新。`
+    : `${payload.name} 你的周报 MCP 连接在 16:30 写回前仍已失效，本期周报无法自动写回，请手动填写。`;
   return { title: "周报 MCP 连接失效", markdown: content, data: {
     schemaVersion: 1,
     source: "relayhub",
@@ -25,6 +27,7 @@ function renderMcpFailure(event: DomainEvent): RenderedMessage {
     userName: payload.name,
     connectionId: payload.connectionId,
     failureStartedAt: payload.failureStartedAt,
+    stage: payload.stage,
   } };
 }
 
