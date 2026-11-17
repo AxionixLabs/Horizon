@@ -12,9 +12,10 @@ function escape(value: string, length: number): string {
 export function formatQaDigest(digest: QaDigest): RenderedMessage {
   const title = `${digest.profile === "web" ? "Web" : "App"} QA 日报 · ${digest.date.slice(5)}`;
   const at = shanghaiDateTime(new Date(digest.collectedAt)).slice(11, 16);
-  const baseline = digest.comparison ? `较 ${digest.comparison.date.slice(5)} ${shanghaiDateTime(new Date(digest.comparison.collectedAt)).slice(11, 16)}`
-    : digest.baselineStatus === "first" ? "首次建立基线" : "暂无可比昨日基线";
-  const blocks = [`### ${title}`, `截至 ${at}${digest.failed ? "" : ` · ${baseline}`}`];
+  const comparisonLabel = digest.comparison
+    ? `较 ${digest.comparison.date.slice(5)} ${shanghaiDateTime(new Date(digest.comparison.collectedAt)).slice(11, 16)}`
+    : digest.baselineStatus === "first" ? "首次完整采集" : "暂无可比上一份完整快照";
+  const blocks = [`### ${title}`, `截至 ${at}${digest.failed ? "" : ` · ${comparisonLabel}`}`];
   const productName = (name: string) => escape(digest.profile === "web" ? name
     : name.replace(/^NEEWER\s+/i, "").replace(/^Control Center$/i, "NCC"), 30);
   if (digest.failed) {
@@ -46,10 +47,6 @@ export function formatQaDigest(digest: QaDigest): RenderedMessage {
       const flows = ["新建", "转待回归", "关闭", "重新激活"].filter(label => count(label) > 0).map(label => `${label} ${count(label)}`);
       blocks.push(`自 ${changes.date.slice(5)} 快照：${flows.length ? flows.join(" · ") : "新建、转待回归、关闭、重新激活均为 0"}`);
     }
-    if (digest.backlog) {
-      const b = digest.backlog;
-      blocks.push(`${b.date.slice(5)} 首日清单：已闭环 ${b.closed}/${b.total}` + (b.missing ? ` · 待核实 ${b.missing}` : ""));
-    }
     if (digest.weekly) {
       const week = digest.weekly;
       const delta = week.comparison?.delta.active;
@@ -57,22 +54,17 @@ export function formatQaDigest(digest: QaDigest): RenderedMessage {
         + (delta === undefined ? " · 暂无上周同期基线" : ` · 较 ${week.comparison!.date.slice(5)} 待修复净变化 ${delta > 0 ? "+" : ""}${delta}`));
     }
     const summaries = digest.aiSummary?.status === "generated" ? digest.aiSummary.items.filter(item => item.text.trim()
-      && (digest.highlights.some(bug => item.ref === `bug:${bug.id}`) || digest.products.some(product => item.ref === `product:${product.id}`))) : [];
-    if (summaries.length || digest.highlights.length) {
-      blocks.push(summaries.length ? "**AI 摘要**" : "**重点关注**");
+      && digest.highlights.some(bug => item.ref === `bug:${bug.id}`)) : [];
+    if (digest.highlights.length) {
+      blocks.push("**重点**");
       for (const item of digest.highlights) {
         const summary = summaries.find(entry => entry.ref === `bug:${item.id}`);
-        if (summaries.length && !summary) continue;
         const scope = digest.products.length > 1 ? `${productName(item.product)} · ` : "";
         const age = item.openedToday ? "今日新建" : item.ageDays ? `创建已 ${item.ageDays} 天` : "创建不足 1 天";
         const changes = [...new Set(item.changes)].filter(label => !(item.openedToday && label === "新建")).slice(0, 2);
         blocks.push(`**[#${item.id}](${item.url}) · ${scope}${item.priority ? `P${item.priority}` : "优先级未设置"}**`,
           escape(summary?.text ?? item.title, summary ? 30 : 65),
           `${escape(item.owner || "未指派", 30)} · ${age}` + (changes.length ? ` · ${escape(changes.join("、"), 40)}` : ""));
-      }
-      for (const summary of summaries.filter(item => item.ref.startsWith("product:"))) {
-        const product = digest.products.find(item => summary.ref === `product:${item.id}`)!;
-        blocks.push(`**${productName(product.name)}**`, escape(summary.text, 30));
       }
     }
   }

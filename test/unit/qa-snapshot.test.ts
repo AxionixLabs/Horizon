@@ -32,7 +32,7 @@ describe("QA daily evidence and fixed backlog", () => {
     ]);
     assert.equal(next.digest.baselineStatus, "available");
     assert.match(formatQaDigest(next.digest).markdown, /待修复 2（持平）/);
-    assert.match(formatQaDigest(next.digest).markdown, /09-22 首日清单：已闭环 1\/5 · 待核实 1/);
+    assert.doesNotMatch(formatQaDigest(next.digest).markdown, /09-22 首日清单|首日清单/);
     const reopened = qaData([qaBug(1)]);
     assert.equal(backlog(reopened, baseline).closed, 0);
     assert.equal(backlog(reopened, baseline).missing, 4);
@@ -62,7 +62,7 @@ describe("QA daily evidence and fixed backlog", () => {
     const missing = createSnapshot(qaData(), qaSettings, qaAt("2026-09-22"), baseline, first);
     assert.equal(missing.digest.baselineStatus, "missing");
     assert.equal(missing.digest.comparison, undefined);
-    assert.match(formatQaDigest(missing.digest).markdown, /暂无可比昨日基线/);
+    assert.match(formatQaDigest(missing.digest).markdown, /暂无可比上一份完整快照/);
     const changedScope = createSnapshot(qaData(), { ...qaSettings, products: ["12"] }, qaAt("2026-09-21"), undefined, yesterday);
     assert.equal(changedScope.digest.comparison, undefined);
     assert.notEqual(reportScope(qaSettings), reportScope({ ...qaSettings, profile: "app" }));
@@ -111,7 +111,7 @@ describe("QA daily evidence and fixed backlog", () => {
     assert.match(card.markdown, /简洁问题摘要/);
     assert.match(card.markdown, /开发＠所有人/);
     assert.doesNotMatch(card.markdown, /原始长标题|补发|\n---/);
-    assert.match(card.markdown, /首次建立基线/);
+    assert.match(card.markdown, /首次完整采集/);
     assert.equal(formatQaDigest({ ...snapshot.digest, profile: "app" }).atAll, true);
   });
 });

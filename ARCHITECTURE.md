@@ -225,11 +225,11 @@ const result = await application.capabilities.invoke("ai.text.generate", {
 
 ### QA/Web 通知的 AI 摘要
 
-分别设置 `AI_QA_DIGEST_ENABLED=true`、`AI_WEB_TASKS_ENABLED=true`，并启用 AI 总开关。两类摘要使用当前默认协议。普通程序先完成数据采集与人员解析，再生成摘要；模型不执行 MCP、不修改原始事实或决定接收人。日报最多三条「AI 摘要」，提示词要求每条最多 30 字符，只写设备或模块、必要触发条件和故障现象，保留必要的平台、条件和否定词，省略风险延伸、影响分析与建议；卡片渲染对新旧摘要都强制限制 30 个可见 Unicode 字符（含省略号）。Web每批最多五条，每条最多 180 字符。Web每条任务有摘要时替代「内容」，没有匹配摘要时显示原文，人员、所属系统、状态和变更字段仍分行展示。QA 日报保留各产品统计，有可显示的 AI 摘要时不再展示「重点关注」正文；没有可显示的摘要则保留原始重点，标题最多 65 字符。原始需求与重点缺陷、完整生成摘要仍保存在事件中。
+分别设置 `AI_QA_DIGEST_ENABLED=true`、`AI_WEB_TASKS_ENABLED=true`，并启用 AI 总开关。两类摘要使用当前默认协议。普通程序先完成数据采集与人员解析，再生成摘要；模型不执行 MCP、不修改原始事实或决定接收人。QA 日报最多三条程序选定的重点，AI 只逐条改写 BUG，必须对每个输入引用返回一条摘要，不能返回产品引用或删减重点；摘要无效或缺失时逐条回退到原始标题。每条最多 30 个字符，只写设备或模块、必要触发条件和故障现象，保留必要的平台、条件和否定词，省略风险延伸、影响分析与建议。Web每批最多五条，每条最多 180 字符。Web每条任务有摘要时替代「内容」，没有匹配摘要时显示原文，人员、所属系统、状态和变更字段仍分行展示。原始需求与重点缺陷、完整生成摘要仍保存在事件中。
 
-业务投影见 [src/reporting/insights.ts](src/reporting/insights.ts) 和 [src/task-sync/insights.ts](src/task-sync/insights.ts)。QA 输入为产品计数、最多三条重点 Bug、程序核验的昨日净变化与初始清单进度；只提供是否已指派，不传员工姓名、内网链接或 Token。没有有效昨日快照时禁止描述趋势，有对比时也不能把净减少当作修复量。Web输入为任务当前名称、系统、状态、需求和变更字段，不传人员身份及 MCP 地址；每条需求最多 1,500 字符并标记是否截断，模型没有需求旧值。
+业务投影见 [src/reporting/insights.ts](src/reporting/insights.ts) 和 [src/task-sync/insights.ts](src/task-sync/insights.ts)。QA 输入为程序选定的最多三条重点 Bug、变化标签和程序核验的昨日净变化，不传产品引用、员工姓名、内网链接或 Token。AI 不能选择或删减重点；没有有效昨日快照时禁止描述趋势，有对比时也不能把净减少当作修复量。Web输入为任务当前名称、系统、状态、需求和变更字段，不传人员身份及 MCP 地址；每条需求最多 1,500 字符并标记是否截断，模型没有需求旧值。
 
-[AiSummaryGenerator](src/ai/summary.ts) 要求文本回复为 JSON，校验条数、长度、引用标识和重复引用，拒绝模型生成的 URL。程序用原始产品/Bug 标签组织日报摘要，保留对应人员、优先级、创建时间与链接；Web摘要直接放在对应任务内，对 Markdown 与 @ 字符转义。两类提示词要求概括具体问题或需求，避免重复计数与已展示元信息，不附加无证据的建议。提示词版本为 `qaDigest-v5`、`webTasks-v2`。引用校验不能证明分析语义完全正确，AI 文字不用于自动更改优先级或质量门禁。
+[AiSummaryGenerator](src/ai/summary.ts) 要求文本回复为 JSON，校验条数、长度、引用标识和重复引用，拒绝模型生成的 URL。QA 额外要求返回全部程序选定的 BUG 引用，缺少任一引用则整批回退到原始重点；程序保留对应人员、优先级、创建时间与链接。Web摘要直接放在对应任务内，对 Markdown 与 @ 字符转义。两类提示词要求概括具体问题或需求，避免重复计数与已展示元信息，不附加无证据的建议。提示词版本为 `qaDigest-v6`、`webTasks-v2`。引用校验不能证明分析语义完全正确，AI 文字不用于自动更改优先级或质量门禁。
 
 默认每次摘要限时 8 秒（`AI_SUMMARY_TIMEOUT_MS`），输出最多 768 Token，且不超过通用 AI 上限；超时、繁忙、拒绝、上游故障或无效结果记录 `status=unavailable` 和受控原因，照常使用原模板。成功记录条目、模型、协议、用量、生成时间和提示词版本。QA 摘要随冻结事件持久保存到 PostgreSQL，再写入 BullMQ；Web摘要随待发事件写入 PostgreSQL。后续入队失败、重启及 Worker 重试复用已保存内容，不重新生成。外部模型调用与持久化不是原子操作，结果写入前进程崩溃仍可能再次生成。
 
@@ -295,13 +295,13 @@ Web 设置 `PUBLICATION_REVIEW_AT_USER_ID` 后启用，必须是一个企业 use
 
 ### App / Web QA 日报与回顾
 
-群聊卡片适配客户端现有宽度：各区域使用空行分段，产品分布使用 Markdown 列表，避免普通换行被合并。App 展示名省略 `NEEWER` 前缀，`Control Center` 统一简称 `NCC`（统计、BUG 标题和产品摘要一致），采集匹配和原数据名称不变；BUG 编号、产品与优先级为一段，摘要与负责人分别独立成段。保留主要存量的零值，省略产品内零值、延期/其他的零值和零次流转；四类主要流转全部为零时明确说明，不能据此断言没有改派或其他变化。首日清单标注基线日期，有缺失才展示待核实数量；“今日新建”不重复展示“新建”标签。正文不设置宽度，详情窗口参数不控制群聊卡片宽度。
+群聊卡片适配客户端现有宽度：各区域使用空行分段，产品分布使用 Markdown 列表，避免普通换行被合并。App 展示名省略 `NEEWER` 前缀，`Control Center` 统一简称 `NCC`（统计、BUG 标题和重点摘要一致），采集匹配和原数据名称不变；BUG 编号、产品与优先级为一段，摘要与负责人分别独立成段。保留主要存量的零值，省略产品内零值、延期/其他的零值和零次流转；四类主要流转全部为零时明确说明，不能据此断言没有改派或其他变化。首日清单只在明细页和历史回顾标注固定日期，日报卡片不展示；“今日新建”不重复展示“新建”标签。正文不设置宽度，详情窗口参数不控制群聊卡片宽度。
 
 App 产品为 **Studio（19）、Control Center（21）、Home（18）、Teleprompter（23）、Studio Tablet（20）、NEEWER Flash（38）**，通过 `ZENTAO_PRODUCTS=19,21,18,23,20,38` 配置；Web 产品为 **ERPQ7（12）、SZQ8WMS（14）、工厂ERPQ9（15）、P1财务系统（17）、项目管理系统（32）**，通过 `ZENTAO_WEB_PRODUCTS` 配置。名称采用唯一完整匹配，也支持 ID；按产品全量读取，不用项目 ID 排除未关联项目的历史问题。已有部署需要同步更新服务器的 `ZENTAO_PRODUCTS` 并重新创建 API 容器，使进程读取新范围；产品范围变化后使用独立快照和首日基线，首日不与旧范围计算趋势，旧历史按原范围保留。
 
 API 进程分别运行 `${NOTIFICATION_QUEUE_NAME}-qa-reports` 和 `...-qa-reports-web`，时区为 `Asia/Shanghai`，每天 17:30 完整采集并持久保存快照，周末和节假日也采集；工作日日历仅决定是否通知。两个报告独立开关、范围、队列和渠道。采集最多尝试 3 次，从 60 秒开始指数退避；工作日最终失败发送不可用提示，不将缺失数据填为零。
 
-日报指标：待修复为 `active`，待回归为 `resolved/fixed`，延期为 `resolved/postponed`；其他解决方式且未关闭单列。统一独立跳转 ActionCard 显示当前存量、较昨日净增减、系统分布和最多三条重点，不使用横线和宽表格。正文不绑定整卡跳转，底部「查看日报明细」是独立按钮；BUG 编号保留独立链接，以 `dingtalk://dingtalkclient/page/link` 包装并编码禅道地址，使用 `pc_slide=false` 在 PC 外部浏览器打开（[钉钉消息链接说明](https://open.dingtalk.com/document/orgapp/message-link-description)）。[src/reporting/digest.ts](src/reporting/digest.ts) 只构造事实，[src/reporting/formatter.ts](src/reporting/formatter.ts) 组织业务展示；消息保留普通链接及 `openIn` 用途，[钉钉渲染器](src/notifications/channels/dingtalk-renderer.ts) 在发送时转换链接，业务层不依赖钉钉协议。原始快照和历史页面仍保留普通禅道地址。有有效 AI 摘要时隐藏原始重点正文。重点优先 P1、重新激活、优先级变化、新建和未指派；普通旧问题仅变化或跨越 7/30/90 天阈值时展开，周五另展示创建满 30 天的遗留项与上周同期净变化，仍只发一条。
+日报指标：待修复为 `active`，待回归为 `resolved/fixed`，延期为 `resolved/postponed`；其他解决方式且未关闭单列。统一独立跳转 ActionCard 显示当前存量、较可比上一自然日完整快照的净变化、系统分布和最多三条程序选定的重点，不使用横线和宽表格。正文不绑定整卡跳转，底部「查看日报明细」是独立按钮；BUG 编号保留独立链接，以 `dingtalk://dingtalkclient/page/link` 包装并编码禅道地址，使用 `pc_slide=false` 在 PC 外部浏览器打开（[钉钉消息链接说明](https://open.dingtalk.com/document/orgapp/message-link-description)）。[src/reporting/digest.ts](src/reporting/digest.ts) 只构造事实，[src/reporting/formatter.ts](src/reporting/formatter.ts) 组织业务展示；消息保留普通链接及 `openIn` 用途，[钉钉渲染器](src/notifications/channels/dingtalk-renderer.ts) 在发送时转换链接，业务层不依赖钉钉协议。原始快照和历史页面仍保留普通禅道地址。AI 只改写程序已经选定的重点，缺少摘要时继续显示原始标题，不能改变重点集合；重点优先 P1、重新激活、优先级变化、新建和未指派，普通旧问题仅变化或跨越 7/30/90 天阈值时展开，周五另展示创建满 30 天的遗留项与上周同期净变化，仍只发一条。
 
 账号密码配置完整时，每次采集登录获取新 Token；也可使用单独 Token。产品、BUG 和必要的人员查询全部成功后才保存快照。人员按账号精确解析，不可见姓名保留账号。缺失页、错误记录或人员查询失败不推进基线。
 

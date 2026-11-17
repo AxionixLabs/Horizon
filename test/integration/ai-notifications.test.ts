@@ -39,7 +39,7 @@ function generated(input: RequestInit | undefined) {
 const httpInput = { method: "POST", url: new URL("http://localhost/"), headers: {}, body: {} };
 
 describe("AI-enriched notifications", () => {
-  for (const aiFails of [false, true]) it(`freezes QA analysis or fallback before enqueue and reuses it on retry (${aiFails ? "fallback" : "generated"})`, async t => {
+  for (const aiFails of [false, true]) it(`does not call QA AI without selected BUGs and reuses the frozen event on retry (${aiFails ? "provider unavailable" : "provider available"})`, async t => {
     t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-09-22T09:30:00Z") });
     t.mock.method(CalendarProvider.prototype, "forYear", async () => CHINA_CALENDAR);
     let aiCalls = 0;
@@ -77,27 +77,27 @@ describe("AI-enriched notifications", () => {
       assert.equal(aiPreview.status, 200);
       assert.equal((aiPreview.body as { sendsMessage: boolean }).sendsMessage, false);
       assert.equal(messages.length, 0);
-      assert.equal(aiCalls, 1);
+      // QA AI only rewrites selected BUGs; an empty collection has no model call.
+      assert.equal(aiCalls, 0);
       const job: QaReportJob = { scheduledAt: Date.now(), attemptsMade: 0, maxAttempts: 3, async save(event) { this.event = event; } };
       await assert.rejects(run(job), /deliveries failed/);
-      assert.equal(aiCalls, 2);
-      assert.equal(job.event?.payload.aiSummary?.status, aiFails ? "unavailable" : "generated");
+      assert.equal(aiCalls, 0);
+      assert.equal(job.event?.payload.aiSummary, undefined);
       const frozen = structuredClone(job.event);
       deliveryFails = false;
       assert.equal(await run({ ...job, event: frozen }), "queued");
-      assert.equal(aiCalls, 2);
+      assert.equal(aiCalls, 0);
       assert.deepEqual(messages[0], messages[1]);
       assert.deepEqual(messages[1]!.at, { isAtAll: true });
       assert.match(messages[1]!.markdown.text, /Teleprompter/);
-      assert.equal(messages[1]!.markdown.text.includes("AI 摘要"), !aiFails);
+      assert.equal(messages[1]!.markdown.text.includes("AI 摘要"), false);
       const saved = await repository.query({ status: "sent" });
-      assert.equal(saved[0]?.task.event.payload && (saved[0].task.event.payload as { aiSummary: { status: string } }).aiSummary.status,
-        aiFails ? "unavailable" : "generated");
+      assert.equal(saved[0]?.task.event.payload && (saved[0].task.event.payload as { aiSummary?: unknown }).aiSummary, undefined);
       const status = await app.capabilities.invoke("reports.qa.status", {}) as { aiSummaryEnabled: boolean };
       assert.equal(status.aiSummaryEnabled, true);
       t.mock.timers.setTime(new Date("2026-09-23T09:30:00Z").getTime());
       assert.equal(await run(job), "outside-delivery-window");
-      assert.equal(aiCalls, 2);
+      assert.equal(aiCalls, 0);
     } finally { await app.dispose(); }
     assert.equal(app.http.resolve("POST", "/api/v1/reports/qa/preview-ai"), undefined);
   });

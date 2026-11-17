@@ -37,12 +37,12 @@ export function renderQaPage(view: QaHistory, showAll = false): string {
     <label>报告日期<select name="date">${history.map(item => option(item.date, snapshot?.date)).join("")}</select></label>
     <label>对比日期<select name="compare"><option value="">前一自然日</option>${history.filter(item => snapshot && item.date < snapshot.date).map(item => option(item.date, view.comparisonDate)).join("")}</select></label>
     <button type="submit">查看回顾</button></form>`;
-  let body = `<section class="empty"><h2>尚无正式日报快照</h2><p>每日 17:30 完整采集后建立基线。预览不会保存历史数据。</p></section>`;
+  let body = `<section class="empty"><h2>尚无正式日报快照</h2><p>每日 17:30 完整采集后保存快照。预览不会保存历史数据。</p></section>`;
   if (snapshot) {
     const digest = snapshot.digest, totals = digest.totals!;
     const metrics = (["active", "regression", "postponed", "other"] as const).map(key => {
       const delta = comparison?.delta[key];
-      return `<article><span>${labels[key]}</span><strong>${totals[key]}</strong><small>${delta === undefined ? "暂无可比基线" : delta === 0 ? "较基线持平" : `较基线 ${delta > 0 ? "+" : ""}${delta}`}</small></article>`;
+      return `<article><span>${labels[key]}</span><strong>${totals[key]}</strong><small>${delta === undefined ? "暂无可比对比日" : delta === 0 ? "较对比日持平" : `较对比日 ${delta > 0 ? "+" : ""}${delta}`}</small></article>`;
     }).join("");
     const b = digest.backlog!;
     const bugs = snapshot.data.flatMap(group => group.bugs);
@@ -55,13 +55,13 @@ export function renderQaPage(view: QaHistory, showAll = false): string {
     const presentIds = new Set(bugs.map(bug => bug.id));
     const missing = baseline?.bugs.filter(bug => !presentIds.has(bug.id)) ?? [];
     const summaries = digest.aiSummary?.status === "generated" ? digest.aiSummary.items : [];
-    body = `<p class="meta">采集于 ${time(snapshot.collectedAt)}（北京时间）${comparison ? ` · 对比 ${time(comparison.collectedAt)}` : " · 暂无可比基线"}
+    body = `<p class="meta">采集于 ${time(snapshot.collectedAt)}（北京时间）${comparison ? ` · 对比 ${time(comparison.collectedAt)}` : " · 暂无可比对比日"}
       · ${snapshot.queuedAt ? "日报已入队，最终投递以通知中心为准" : "快照已保存"}</p>
       <div class="metrics">${metrics}</div>
       <section><div class="section-heading"><h2>系统分布</h2><span>数据来自完整采集</span></div><div class="table-wrap"><table><thead><tr><th>系统</th><th>待修复</th><th>待回归</th><th>延期</th><th>其他未关闭</th></tr></thead>
       <tbody>${digest.products.map(product => `<tr><td>${html(product.name)}</td><td>${product.active}</td><td>${product.regression}</td><td>${product.postponed ?? 0}</td><td>${product.other ?? 0}</td></tr>`).join("")}</tbody></table></div></section>
       ${summaries.length ? `<section><h2>日报观察</h2>${summaries.map(item => `<p>${html(item.text)}</p>`).join("")}</section>` : ""}
-      <section><h2>与基线的变化</h2><p class="hint">两次采集间的净状态变化，不代表期间所有流转次数。移出范围不能视为已关闭。</p>
+      <section><h2>与所选对比日的变化</h2><p class="hint">两次采集间的净状态变化，不代表期间所有流转次数。移出范围不能视为已关闭。</p>
       ${comparison ? `<div class="table-wrap"><table><thead><tr><th>BUG</th><th>问题</th><th>变化</th><th>此前</th><th>当前</th></tr></thead><tbody>${changes || '<tr><td colspan="5">没有状态、范围、指派人、优先级或标题变化。</td></tr>'}</tbody></table></div>` : "<p>所选对比日没有完整快照，暂不计算增减。</p>"}</section>
       <section><div class="section-heading"><h2>首日未闭环清单</h2><span>固定于 ${b.date}</span></div>
       <p><b>已闭环 ${b.closed} / ${b.total}</b> · 待修复 ${b.active} · 待回归 ${b.regression} · 延期 ${b.postponed} · 其他 ${b.other} · 待核实 ${b.missing}</p>
@@ -70,7 +70,7 @@ export function renderQaPage(view: QaHistory, showAll = false): string {
       ${missing.length ? `<p>待核实：${missing.map(bug => `#${bug.id} ${html(bug.title)}`).join("；")}</p>` : ""}</section>
       <section><div class="section-heading"><h2>${showAll ? "全部 BUG" : "未关闭 BUG"} · ${shown.length}</h2><a href="${html(path({ date: snapshot.date, ...(showAll ? {} : { all: "1" }) }))}">${showAll ? "只看未关闭" : "包含已关闭"}</a></div>
       <div class="table-wrap"><table><thead>${bugHeader()}</thead><tbody>${bugRows(shown, snapshot, view.baseUrl)}</tbody></table></div></section>
-      <section><h2>近期回顾</h2><p class="hint">最近 30 个采集日；日期选择器保留 90 天。首日清单长期保留。</p><div class="table-wrap"><table><thead><tr><th>日期</th><th>待修复</th><th>待回归</th><th>延期</th><th>初始清单已闭环</th></tr></thead><tbody>
+      <section><h2>近期回顾</h2><p class="hint">最近 30 个采集日；日期选择器保留 90 天。首日清单长期保留。</p><div class="table-wrap"><table><thead><tr><th>日期</th><th>待修复</th><th>待回归</th><th>延期</th><th>首日清单已闭环</th></tr></thead><tbody>
       ${history.slice(0, 30).map(item => `<tr><td><a href="${html(path({ date: item.date }))}">${item.date}</a></td><td>${item.totals.active}</td><td>${item.totals.regression}</td><td>${item.totals.postponed}</td><td>${item.backlog?.closed ?? 0} / ${item.backlog?.total ?? 0}</td></tr>`).join("")}</tbody></table></div></section>`;
   }
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} · AstraQA</title><style>
