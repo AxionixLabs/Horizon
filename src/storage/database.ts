@@ -170,7 +170,33 @@ ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_failure_final
 ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_check_period_end text;
 ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_check_stage text;
 ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_check_status text;
-ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_checked_at timestamptz;` }];
+ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_checked_at timestamptz;` }, { version: 14, sql: `
+CREATE TABLE IF NOT EXISTS release_testing_projects (
+  id text PRIMARY KEY,
+  data jsonb NOT NULL,
+  updated_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS release_testing_projects_updated_idx ON release_testing_projects (updated_at DESC);
+CREATE TABLE IF NOT EXISTS release_testing_candidates (
+  id text PRIMARY KEY,
+  project_id text NOT NULL REFERENCES release_testing_projects(id) ON DELETE CASCADE,
+  data jsonb NOT NULL,
+  updated_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS release_testing_candidates_project_idx ON release_testing_candidates (project_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS release_testing_evidence (
+  id text PRIMARY KEY,
+  candidate_id text NOT NULL REFERENCES release_testing_candidates(id) ON DELETE CASCADE,
+  data jsonb NOT NULL,
+  created_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS release_testing_evidence_candidate_idx ON release_testing_evidence (candidate_id, created_at DESC);` }, { version: 15, sql: `
+DROP TABLE IF EXISTS zentao_task_webhook_events;` }, { version: 16, sql: `
+CREATE TABLE IF NOT EXISTS release_testing_settings (
+  key text PRIMARY KEY,
+  data jsonb NOT NULL,
+  updated_at timestamptz NOT NULL
+);` }];
 
 async function migrate(client: PoolClient): Promise<void> {
   await client.query("SELECT pg_advisory_lock(hashtext('relayhub-schema-v1'))");

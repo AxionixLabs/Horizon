@@ -1,6 +1,6 @@
 # RelayHub 架构
 
-RelayHub 以领域事件连接研发系统、业务模块与通知渠道。当前实现包括 Git/CI 通知、文档发布审核提醒、测试管理、禅道 QA 日报和钉钉 AI 表格任务同步。确定性查询、统计、调度和投递均由普通程序执行，不依赖大模型。
+RelayHub 以领域事件连接研发系统、业务模块与通知渠道。当前实现包括 Git/CI 通知、文档发布审核提醒、测试管理平台、禅道 QA 日报和钉钉 AI 表格任务同步。确定性查询、统计、调度和投递均由普通程序执行，不依赖大模型。
 
 另提供默认关闭的 AI 文本生成模块，支持 OpenAI Compatible 的 Responses 与 Chat Completions 两种协议，可按请求选择适配器。QA 日报、Web任务新增/更新和有证据的流水线失败可分别启用 AI 观察或摘要；原始查询、统计、去重和投递由程序处理。
 
@@ -51,7 +51,8 @@ flowchart LR
 | [src/events](src/events)                         | `DomainEvent`、标准化、进程内事件总线、事件审计                |
 | [src/notifications](src/notifications)           | 规则、模板调用、队列、渠道、任务与失败管理                     |
 | [src/storage](src/storage)                       | PostgreSQL 连接、迁移、就绪检查                                |
-| [src/testing](src/testing)                       | 测试运行标准化、统计、仓储与质量门禁                           |
+| [src/testing](src/testing)                       | 测试运行标准化、统计、仓储与底层质量门禁                       |
+| [src/release-testing](src/release-testing)       | 测试管理平台、硬件/APP 双主线、阶段流程与执行证据             |
 | [src/publication-review](src/publication-review) | 文档待审核批次校验、定向提醒及审核卡片                         |
 | [src/reporting](src/reporting)                   | 禅道查询、QA 日报、日历与定时采集                              |
 | [src/zentao-statistics](src/zentao-statistics)     | 每天 17:00 的 App/Web BUG 统计、持久快照和连接器提交            |
@@ -61,7 +62,7 @@ flowchart LR
 | [src/integrations](src/integrations)             | 跨业务域共享的钉钉表格 MCP 客户端和工作日历基础设施            |
 | [src/dingtalk.ts](src/dingtalk.ts)               | 钉钉签名、Markdown/ActionCard 发送与结果校验                   |
 
-`RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → ai → pipeline-evidence → test-management → publication-review → qa-reports → web-task-sync → weekly-reports → zentao-statistics → zentao-webhook`；内存模式省略 `storage` 模块。
+`RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → ai → pipeline-evidence → test-management → test-platform → publication-review → qa-reports → web-task-sync → weekly-reports → zentao-statistics → zentao-webhook`；内存模式省略 `storage` 模块。
 
 运行时按注册顺序初始化，按逆序清理，保证采集停止后再关闭通知和数据库。初始化失败会回滚已经注册的模块；重复初始化共享同一启动 Promise。数据库迁移是启动依赖；日报的 Redis 连接、注册重试、日历预热，以及 Web任务查询都在后台运行，不阻塞 HTTP 监听。HTTP 请求生成并返回受校验的 `x-request-id`，错误日志携带该关联标识。
 
@@ -144,8 +145,11 @@ flowchart LR
 | `web_task_sync_state`     | 每个源表的字段指纹、初始化时间、扫描时间、待发布事件              |
 | `pipeline_evidence_state` | 每条流水线的 Job 证据、待处理事件、冻结摘要与完成标记；迁移版本 3 |
 | `relay_leases`             | Web任务、QA、流水线和其他后台操作的短期租约，避免长时间占用数据库连接 |
+| `release_testing_projects` | 硬件/APP 测试主项目及负责人、关联范围                         |
+| `release_testing_candidates` | 测试任务、阶段状态、阻塞项和覆盖摘要                         |
+| `release_testing_evidence` | 阶段证据索引、来源和登记时间                                  |
 
-迁移 5 为通知任务增加 `skip_reason` 和业务身份索引，回填旧跳过原因；迁移 6 增加周报连接和运行记录；迁移 7 增加后台短期租约及通知完成时间索引；迁移 12 增加周报 MCP 失效周期和通知状态。任务状态与投递记录通过同一 SQL 语句原子写入。迁移在 [src/storage/database.ts](src/storage/database.ts) 管理，使用 PostgreSQL advisory lock 串行执行，API 与 Worker 可以同时启动。后续结构变更追加迁移版本。
+迁移 5 为通知任务增加 `skip_reason` 和业务身份索引，回填旧跳过原因；迁移 6 增加周报连接和运行记录；迁移 7 增加后台短期租约及通知完成时间索引；迁移 12 增加周报 MCP 失效周期和通知状态；迁移 13 增加测试管理平台的主项目、测试任务和证据表。任务状态与投递记录通过同一 SQL 语句原子写入。迁移在 [src/storage/database.ts](src/storage/database.ts) 管理，使用 PostgreSQL advisory lock 串行执行，API 与 Worker 可以同时启动。后续结构变更追加迁移版本。
 
 Web任务、QA 和流水线后台任务使用 `relay_leases` 短期租约协调多实例；租约只保护状态领取和提交，MCP、禅道、AI 及通知等外部 I/O 不再持有固定数据库连接。租约过期后可由下一轮恢复。
 
@@ -455,23 +459,16 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 部署先补齐服务器的新配置，执行 `deploy.bat --use-server-env`，验收同时检查本模块后台任务。普通自动化测试使用替身；真实机器人验证须有用户指定的测试目标和发送授权。
 
-### 禅道新建任务与附件摘要
-
-同一 `POST /webhook` 可通过 `ZENTAO_TASK_WEBHOOK_ENABLED=true` 接收 `objectType=task`、`action=opened`；独立配置 `ZENTAO_TASK_PROJECTS` 的项目 ID 允许列表，按详情中的实际项目核对，不信任回调的项目字段。`request`、`devel`、`test` 等任务子类型均可处理，项目对象的创建、任务编辑/完成暂不触发。禅道 Webhook 的动作中还须勾选「任务 → 创建」。任务与 BUG 使用独立后台处理，沿用来源鉴权、唯一 80 端口入口、中文姓名精确匹配、双路通知和稳定事件 ID。
-
-任务详情经禅道 API 校验后，采集所属项目名称、类型、状态、优先级、截止时间、创建人与指派人、正文、上传附件及正文资料链接。`DINGTALK_CONTACT_MCP_URL` 配置为独立通讯录 MCP 时，在 BUG 或任务冻结前调用 `search_user_by_key_word(keyWord=assigneeName)` 查询唯一 `userId`，再随连接器 Webhook 发送 `assigneeUserId` 和 `assigneeUserIdStatus`；不调用 AI 表格 MCP。查询不到、结果不唯一或服务不可用时不阻塞任务通知，userId 为空并记录受控状态。`AI_ZENTAO_TASK_SUMMARY_ENABLED` 独立控制统一 AI 服务生成「任务摘要、关键规则、待确认」。人员、状态、范围和渠道由原始数据确定；AI 缺项、超时或调用失败使用任务原文，两路仍发送，不能把未读附件误判为原需求缺失。模型输入去除链接后的分享标签，区分文档正式要求、原型行为和 OCR；摘要提示词要求将资料间的规则冲突列入待确认，不能自行确定冲突口径。
-
-附件读取范围：DOCX 正文和表格、Word 内 PNG/JPEG 图片文字、独立 PNG/JPEG 图片、文本/Markdown/CSV/JSON/HTML、ZIP/RAR 内上述文件；HTML 只读取静态页面文字，脚本不执行。`ZENTAO_TASK_OCR_ENABLED=true` 使用镜像内的 Tesseract 中英文 OCR；只识别文字，不能代替布局/图形理解，摘要标注识别误差风险。未支持格式、加密包、解析失败、无权限、截断分别保留读取状态及受控原因。外部链接仅允许飞书和墨刀 HTTPS 域名，逐跳校验跳转且不带禅道凭据；仅处理可直接取得的文档正文，登录页或动态页面标记未读并保留原链接，不绕过访问限制。原始文件继续保存在禅道。
-
-每轮最多解析 12 项资料，总下载 24 MiB、单文件 8 MiB、外部页面 2 MiB；总采集时限 120 秒，工具单次 20 秒。压缩包最多 256 个目录项、最多处理 12 个文件，不递归解压 ZIP/RAR；拒绝绝对路径和路径穿越，只向标准输出读取成员，不将成员路径写入文件系统。工具输出最多 4 MiB；单张 OCR 图片最多 2500 万像素、单附件最多处理 8 张图片。临时文件由程序命名、在独立目录保存并清理；不执行附件。每项提取文本最多 12000 字，AI 正文与资料总预算 20000 字，截断显式记录。
-
-迁移 10 新增独立的 `zentao_task_webhook_events`，保存接收、冻结正文、资料读取结果、AI 输入与结果/失败状态、发布和重试记录；不改变旧 BUG 数据表或已发布迁移。首次冻结后，发布和投递重试不重复下载、OCR 或调用模型；重启不重发已发布任务，附件失败不阻塞有效任务事实发送。
-
-通知继续使用 `dingtalk-zentao-test`，不 @所有人，独立按钮「查看任务及附件」。卡片显示 AI 摘要或原文、资料名称和读取状态、创建人和指派人。配置连接器时另发 `eventType=task.created`、`schemaVersion=1`：稳定 `eventId`/`recordKey`、`taskId`、`title`、任务类型/状态、项目/执行/需求 ID、优先级/截止日、中文姓名、纯文本描述、AI 状态及摘要、`attachments` 元数据与读取状态、便于映射的 `attachmentsText`、`taskUrl`。模型输入全文不转发到连接器。接收流程按 `eventType` 与 BUG/每日统计分流，连接器接收确认不等于最终写表成功。
-
-状态接口增加 `taskNotificationsEnabled`、`taskSummaryEnabled`、`taskProjects`、`taskOcrEnabled`、`taskPending`、`lastTaskError`；详情接口同时支持任务事件，审计支持 `type=zentao_task_created`。部署使用 `deploy.bat --use-server-env`，新增配置仅补充到服务器环境。图片 OCR 依赖镜像内 `libarchive-tools`、`tesseract-ocr` 及中英文语言数据；本地运行如未安装工具，会明确记录附件解析或 OCR 不可用。
 
 ### Git、发布与测试管理
+
+#### 测试管理平台
+
+测试管理平台以“主项目 → 测试任务 → 阶段 → 证据”为核心链路，同时支持硬件项目和 APP 项目两条主线。`hardware` 项目回答设备能否完整交付，`software` 项目回答 APP 版本能否稳定发布；任务只保留一份，关联的 APP、设备和平台作为多维范围展示，避免跨端测试重复建账。适配 APP 使用固定清单：Neewer Studio、Neewer Home、Neewer Flash、Neewer Teleprompter、NCC，硬件和软件项目均可选择一个或多个。当前阶段模板覆盖需求评审、测试设计、研发开发、单机验证、多机型兼容、TF 验证、上架前验证、主管复核和上线确认。
+
+`src/testing` 继续保存 CI 测试运行和底层质量门禁；测试平台只保存交付归属、阶段状态、负责人、阻塞项和证据索引。阶段推进、阻塞和证据登记均持久化，缺失证据不当作通过。AI 后续通过统一 `ai.text.generate` 为需求评审、测试设计、日志聚类和报告摘要提供建议，不能直接修改测试结果或代替人工门禁。
+
+页面入口为 `/management`（兼容 `/management`），设置页为 `/management?view=settings`；只读看板为 `GET /api/v1/management/board`。主项目、测试任务、任务状态/阶段编辑、阶段推进和证据登记分别使用 `/api/v1/management/projects`、`/api/v1/management/tasks`、`PATCH /api/v1/management/tasks/{id}`、`/api/v1/management/tasks/{id}/advance` 和 `/api/v1/management/tasks/{id}/evidence`。适配端设置使用 `GET/PATCH /api/v1/management/targets`，包含 APP 的 Android/iOS 和 PC 的 Windows/macOS，也支持自定义端。任务状态支持未开始、进行中、待评审、阻塞和已完成；当前阶段可以回退或定位，不能只依赖顺序推进。当前第一阶段提供内存和 PostgreSQL 仓储，后续再接入 ZenTao、CI 测试运行、设备矩阵和报告快照。
 
 流水线证据模块位于 [src/pipeline](src/pipeline)。同时配置 `PIPELINE_EVIDENCE_TOKEN`（至少 32 个非空白字符）和 `PIPELINE_EVIDENCE_PROJECTS`（逗号分隔的精确仓库路径）启用；配置加载要求 PostgreSQL 和 Redis，测试可注入内存实现。CI 向 `POST /api/v1/pipelines/evidence` 上报，使用 `Authorization: Bearer <token>`；该接口仅保存证据，返回 `stored: true`，不触发群通知。不需要 GitLab API 读取 Token。
 
@@ -497,7 +494,7 @@ Web 手册发布的 `summary` 由文档项目比较本次正式清单与发布�
 
 Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook 请求上限为 16 MiB，普通 API 为 1 MiB；同一提交的 Push、流水线失败和正式发布是独立事件。
 
-测试运行经标准化后发布 `test_run`，由测试模块存档。质量门禁按失败数、错误数、通过率、耗时评估，取消的运行不能通过。输入模型见 [src/testing/types.ts](src/testing/types.ts)，完整 HTTP 示例见 [test/integration/test-management.test.ts](test/integration/test-management.test.ts)。
+测试运行经标准化后发布 `test_run`，由测试模块存档。质量门禁按失败数、错误数、通过率、耗时评估，取消的运行不能通过。输入模型见 [src/testing/types.ts](src/testing/types.ts)，完整 HTTP 示例见 [test/integration/management.test.ts](test/integration/management.test.ts)。
 
 ## HTTP 接口与能力入口
 
@@ -529,6 +526,9 @@ Webhook 根据来源选择认证：GitLab 使用 `WEBHOOK_GITLAB_TOKEN` 匹配 `
 | `POST /api/v1/notifications/failures/retry`                                                   | 批量重试失败任务                                     |
 | `POST /api/v1/test-runs`、`GET /api/v1/test-runs`                                             | 上报、筛选测试运行                                   |
 | `GET /api/v1/test-runs/{id}`、`POST /api/v1/test-runs/{id}/quality-gate`                      | 运行明细、质量门禁                                   |
+| `GET /api/v1/management/board`、`GET /management`                                  | 测试管理平台看板与页面                               |
+| `POST /api/v1/management/projects`、`POST /api/v1/management/tasks`                | 创建硬件/APP 主项目与测试任务                        |
+| `PATCH /api/v1/management/tasks/{id}`、`POST /api/v1/management/tasks/{id}/advance`、`POST /api/v1/management/tasks/{id}/evidence` | 编辑状态/阶段、推进阶段、登记执行证据 |
 | `GET /api/v1/reports/qa/status`、`GET /api/v1/reports/qa/preview`                             | 日报调度状态、只读预览                               |
 | `GET /api/v1/reports/qa/history`、`GET /reports/qa`                                        | 冻结日报与日期对比 API、只读 HTML 回顾页             |
 | `GET /api/v1/sync/web-tasks/status`、`GET /api/v1/sync/web-tasks/preview`                     | Web任务同步状态、只读预览                            |
