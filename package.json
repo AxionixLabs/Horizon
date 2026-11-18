@@ -37,7 +37,9 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
+    "@types/busboy": "^1.5.5",
     "bullmq": "^6.3.4",
+    "busboy": "^1.6.0",
     "ioredis": "^5.11.1",
     "pg": "^8.23.0",
     "playwright-core": "1.65.0",

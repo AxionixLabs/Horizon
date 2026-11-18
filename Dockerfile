@@ -15,6 +15,6 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
-RUN mkdir -p /app/data/calendars /app/data/zentao-bugs-events /app/data/dingtalk-mcp && chown -R node:node /app/data
+RUN mkdir -p /app/data/calendars /app/data/zentao-bugs-events /app/data/dingtalk-mcp /app/data/releases && chown -R node:node /app/data
 USER node
 CMD ["node", "dist/index.js"]

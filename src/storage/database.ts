@@ -196,7 +196,20 @@ CREATE TABLE IF NOT EXISTS release_testing_settings (
   key text PRIMARY KEY,
   data jsonb NOT NULL,
   updated_at timestamptz NOT NULL
-);` }];
+);` }, { version: 17, sql: `
+CREATE TABLE IF NOT EXISTS release_artifacts (
+  id text PRIMARY KEY,
+  project text NOT NULL,
+  channel text NOT NULL,
+  sha256 text NOT NULL,
+  uploaded_at timestamptz NOT NULL,
+  data jsonb NOT NULL,
+  UNIQUE (project, channel, sha256)
+);
+CREATE INDEX IF NOT EXISTS release_artifacts_scope_idx ON release_artifacts (project, channel, uploaded_at DESC);
+CREATE INDEX IF NOT EXISTS release_artifacts_uploaded_idx ON release_artifacts (uploaded_at DESC);` }, { version: 18, sql: `
+UPDATE release_testing_projects SET data = data - 'kind' WHERE data ? 'kind';
+UPDATE release_testing_candidates SET data = data - 'kind' WHERE data ? 'kind';` }];
 
 async function migrate(client: PoolClient): Promise<void> {
   await client.query("SELECT pg_advisory_lock(hashtext('relayhub-schema-v1'))");

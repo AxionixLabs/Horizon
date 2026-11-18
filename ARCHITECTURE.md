@@ -464,7 +464,7 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 #### 测试管理平台
 
-测试管理平台以“项目集 → 测试任务 → 阶段 → 证据”为核心链路。当前用户界面按 Neewer Home、Neewer Studio、Neewer Flash、Neewer Mic、Neewer Teleprompter、Neewer Control Center (NCC)、Neewer Studio Tablet 七个项目集组织任务，再按 iOS、Android、macOS、Windows、HarmonyOS 展示平台范围；历史数据中的 `hardware`/`software` 字段暂保留为兼容字段，不再作为页面分类入口。任务只保留一份，关联的平台、设备和执行证据在任务详情中维护，避免跨端测试重复建账。项目集和平台目录由测试管理模块统一提供，历史别名在读取时归一化为规范名称。当前阶段模板覆盖测试环境、预发布环境、上架前覆盖安装验证、复核与上线。
+测试管理平台以“项目集 → 测试任务 → 阶段 → 证据”为核心链路。当前用户界面按 Neewer Home、Neewer Studio、Neewer Flash、Neewer Mic、Neewer Teleprompter、Neewer Control Center (NCC)、Neewer Studio Tablet 七个项目集组织任务，再按 iOS、Android、macOS、Windows、HarmonyOS 展示平台范围；项目集和任务不再区分硬件或软件，历史记录读取时会丢弃旧的类型字段。任务只保留一份，关联的平台、设备和执行证据在任务详情中维护，避免跨端测试重复建账。项目集和平台目录由测试管理模块统一提供，历史别名在读取时归一化为规范名称。当前阶段模板覆盖测试环境、预发布环境、上架前覆盖安装验证、复核与上线。
 
 `src/testing` 继续保存 CI 测试运行和底层质量门禁；测试平台只保存交付归属、阶段状态、负责人、阻塞项和证据索引。阶段推进、阻塞和证据登记均持久化，缺失证据不当作通过。AI 后续通过统一 `ai.text.generate` 为需求评审、测试设计、日志聚类和报告摘要提供建议，不能直接修改测试结果或代替人工门禁。
 

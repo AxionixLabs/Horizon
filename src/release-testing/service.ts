@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { DEFAULT_TARGETS, WORKFLOW_STAGES, WORKFLOW_STATE_LABELS, WORKFLOW_STATE_STAGE, type DeliveryProject, type DeliveryProjectKind, type EvidenceRecord, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type WorkflowBoard, type WorkflowStage, type WorkflowState, type WorkflowStatus } from "./types.js";
+import { canonicalProjectGroup } from "./catalog.js";
+import { DEFAULT_TARGETS, WORKFLOW_STAGES, WORKFLOW_STATE_LABELS, WORKFLOW_STATE_STAGE, type DeliveryProject, type EvidenceRecord, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type WorkflowBoard, type WorkflowStage, type WorkflowState, type WorkflowStatus } from "./types.js";
 
 const STAGE_IDS = WORKFLOW_STAGES.map(stage => stage.id);
 const STATE_ORDER: WorkflowState[] = [
@@ -119,6 +120,12 @@ function statusForState(state: WorkflowState): WorkflowStatus {
 
 function now(): string { return new Date().toISOString(); }
 
+function migrationOrder(left: ReleaseCandidate, right: ReleaseCandidate): number {
+  const leftOrder = typeof left.sortOrder === "number" && Number.isFinite(left.sortOrder) ? left.sortOrder : Number.MAX_SAFE_INTEGER;
+  const rightOrder = typeof right.sortOrder === "number" && Number.isFinite(right.sortOrder) ? right.sortOrder : Number.MAX_SAFE_INTEGER;
+  return leftOrder - rightOrder || left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id);
+}
+
 function targetNames(ids: string[], catalog: SoftwareTarget[]): string[] {
   return [...new Set(ids.map(id => catalog.find(target => target.id === id)?.name).filter((value): value is string => Boolean(value)))];
 }
@@ -139,9 +146,57 @@ export class ReleaseTestingValidationError extends Error {
 }
 
 export class ReleaseTestingService {
+  private canonicalMigration?: Promise<void>;
+
   constructor(private readonly repository: ReleaseTestingRepository) {}
 
+  private async ensureCanonicalProjects(): Promise<void> {
+    this.canonicalMigration ??= this.migrateLegacyProjects();
+    await this.canonicalMigration;
+  }
+
+  private async migrateLegacyProjects(): Promise<void> {
+    const projects = await this.repository.listProjects();
+    const groups = new Map<string, DeliveryProject[]>();
+    for (const project of projects) {
+      const canonical = canonicalProjectGroup(project.name);
+      groups.set(canonical, [...(groups.get(canonical) ?? []), project]);
+    }
+    const migrations = [...groups.entries()].filter(([canonical, grouped]) => grouped.length > 1 || grouped.some(project => project.name !== canonical));
+    if (!migrations.length) return;
+    const candidates = await this.repository.listCandidates();
+    for (const [canonical, grouped] of migrations) {
+      const canonicalProject = grouped.find(project => project.name === canonical);
+      const source = canonicalProject ?? grouped[0];
+      if (!source) continue;
+      const target = canonicalProject ?? { ...source, id: (() => {
+        const baseId = `project-${slug(canonical)}`;
+        return projects.some(project => project.id === baseId) ? `${baseId}-${randomUUID().slice(0, 8)}` : baseId;
+      })(), name: canonical };
+      target.name = canonical;
+      target.targets = [...new Set(grouped.flatMap(project => project.targets ?? []))];
+      target.apps = [...new Set(grouped.flatMap(project => project.apps ?? []))];
+      target.devices = [...new Set(grouped.flatMap(project => project.devices ?? []))];
+      const sortOrders = grouped.map(project => project.sortOrder).filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+      target.sortOrder = sortOrders.length ? Math.min(...sortOrders) : undefined;
+      target.updatedAt = now();
+      await this.repository.saveProject(target);
+      const projectIds = new Set(grouped.map(project => project.id));
+      const mergedCandidates = candidates.filter(candidate => projectIds.has(candidate.projectId)).sort(migrationOrder);
+      for (const [sortOrder, candidate] of mergedCandidates.entries()) {
+        candidate.projectId = target.id;
+        candidate.sortOrder = sortOrder;
+        candidate.updatedAt = now();
+        await this.repository.saveCandidate(candidate);
+      }
+      for (const project of grouped) {
+        if (project.id !== target.id) await this.repository.deleteProject(project.id);
+      }
+    }
+  }
+
   async board(): Promise<WorkflowBoard> {
+    await this.ensureCanonicalProjects();
     const [projects, candidates, evidence, targets] = await Promise.all([
       this.repository.listProjects(), this.repository.listCandidates(), this.repository.listEvidence(), this.repository.listTargets(),
     ]);
@@ -160,16 +215,21 @@ export class ReleaseTestingService {
     };
   }
 
-  async createProject(input: { name: string; kind: DeliveryProjectKind; owner: string; apps?: string[]; targets?: string[]; devices?: string[] }): Promise<DeliveryProject> {
+  async createProject(input: { name: string; owner: string; apps?: string[]; targets?: string[]; devices?: string[] }): Promise<DeliveryProject> {
+    await this.ensureCanonicalProjects();
     if (!input.name?.trim() || !input.owner?.trim()) throw new ReleaseTestingValidationError("项目名称和负责人不能为空");
-    if (input.kind !== "hardware" && input.kind !== "software") throw new ReleaseTestingValidationError("项目类型无效");
     const catalog = await this.repository.listTargets();
     const targetIds = input.targets ?? catalog.filter(target => input.apps?.includes(target.name)).map(target => target.id);
     const existingProjects = await this.repository.listProjects();
     const timestamp = now();
+    const name = canonicalProjectGroup(input.name);
+    if (existingProjects.some(project => project.name === name)) {
+      throw new ReleaseTestingValidationError("项目集已存在，请直接创建测试任务");
+    }
+    const baseId = `project-${slug(name)}`;
+    const id = existingProjects.some(project => project.id === baseId) ? `${baseId}-${randomUUID().slice(0, 8)}` : baseId;
     const project: DeliveryProject = {
-      id: `${input.kind}-${slug(input.name)}`,
-      name: input.name.trim(), kind: input.kind, owner: input.owner.trim(),
+      id, name, owner: input.owner.trim(),
       apps: targetNames(validTargets(targetIds, catalog), catalog), targets: validTargets(targetIds, catalog), devices: input.devices ?? [], status: "active", createdAt: timestamp, updatedAt: timestamp,
       sortOrder: existingProjects.length,
     };
@@ -187,6 +247,7 @@ export class ReleaseTestingService {
   }
 
   async createCandidate(input: { projectId: string; title: string; version?: string; owner: string; linkedApps?: string[]; linkedTargets?: string[]; linkedDevices?: string[] }): Promise<ReleaseCandidate> {
+    await this.ensureCanonicalProjects();
     const projects = await this.repository.listProjects();
     const project = projects.find(item => item.id === input.projectId);
     if (!project) throw new ReleaseTestingValidationError("主项目不存在");
@@ -198,7 +259,7 @@ export class ReleaseTestingService {
     const existingCandidates = (await this.repository.listCandidates()).filter(candidate => candidate.projectId === project.id);
     const timestamp = now();
     const candidate: ReleaseCandidate = {
-      id: randomUUID(), projectId: project.id, title: input.title.trim(), version: input.version?.trim() ?? "", kind: project.kind,
+      id: randomUUID(), projectId: project.id, title: input.title.trim(), version: input.version?.trim() ?? "",
       owner: input.owner.trim(), linkedApps: targetNames(normalizedTargets, catalog), linkedTargets: normalizedTargets, linkedDevices: input.linkedDevices ?? project.devices,
       currentStage: "test-environment", currentState: "to-submit", status: "not-started", stages: stageMap("test-environment"), blockers: [], evidenceCount: 0,
       coverage: { done: 0, total: 0 }, sortOrder: existingCandidates.length, updatedAt: timestamp, createdAt: timestamp,
@@ -220,6 +281,7 @@ export class ReleaseTestingService {
     status?: WorkflowStatus;
     blockers?: string[];
   }): Promise<ReleaseCandidate> {
+    await this.ensureCanonicalProjects();
     const candidate = await this.repository.findCandidate(id);
     if (!candidate) throw new ReleaseTestingNotFoundError(id);
     if (input.title !== undefined && !input.title.trim()) throw new ReleaseTestingValidationError("测试任务标题不能为空");
@@ -267,6 +329,7 @@ export class ReleaseTestingService {
   }
 
   async advanceCandidate(id: string, input: { note?: string; status?: "on-track" | "blocked" | "awaiting-review"; targetId?: string }): Promise<ReleaseCandidate> {
+    await this.ensureCanonicalProjects();
     const candidate = await this.repository.findCandidate(id);
     if (!candidate) throw new ReleaseTestingNotFoundError(id);
     const timestamp = now();
@@ -288,6 +351,7 @@ export class ReleaseTestingService {
   }
 
   async reorderProjects(ids: string[]): Promise<DeliveryProject[]> {
+    await this.ensureCanonicalProjects();
     const projects = await this.repository.listProjects();
     this.validateOrder(ids, projects.map(project => project.id), "项目集排序");
     const timestamp = now();
@@ -303,6 +367,7 @@ export class ReleaseTestingService {
   }
 
   async reorderCandidates(projectId: string, ids: string[]): Promise<ReleaseCandidate[]> {
+    await this.ensureCanonicalProjects();
     const projects = await this.repository.listProjects();
     if (!projects.some(project => project.id === projectId)) throw new ReleaseTestingValidationError("主项目不存在");
     const candidates = (await this.repository.listCandidates()).filter(candidate => candidate.projectId === projectId);
@@ -321,11 +386,13 @@ export class ReleaseTestingService {
 
   private validateOrder(ids: string[], expected: string[], label: string): void {
     if (ids.length !== expected.length || new Set(ids).size !== ids.length || ids.some(id => !expected.includes(id))) {
-      throw new ReleaseTestingValidationError(`${label}必须包含当前全部项目且不能重复`);
+      const subject = label === "任务排序" ? "任务" : "项目集";
+      throw new ReleaseTestingValidationError(`${label}必须包含当前全部${subject}且不能重复`);
     }
   }
 
   async addEvidence(id: string, input: { kind: EvidenceRecord["kind"]; title: string; source?: string }): Promise<EvidenceRecord> {
+    await this.ensureCanonicalProjects();
     const candidate = await this.repository.findCandidate(id);
     if (!candidate) throw new ReleaseTestingNotFoundError(id);
     if (!input.title?.trim()) throw new ReleaseTestingValidationError("证据标题不能为空");

@@ -32,12 +32,20 @@ function orderValue(value: { sortOrder?: number; updatedAt: string }): number {
   return typeof value.sortOrder === "number" && Number.isFinite(value.sortOrder) ? value.sortOrder : Number.MAX_SAFE_INTEGER;
 }
 
-function sortByOrder<T extends { sortOrder?: number; updatedAt: string }>(left: T, right: T): number {
-  return orderValue(left) - orderValue(right) || right.updatedAt.localeCompare(left.updatedAt);
+function sortByOrder<T extends { id: string; sortOrder?: number; createdAt: string; updatedAt: string }>(left: T, right: T): number {
+  return orderValue(left) - orderValue(right)
+    || left.createdAt.localeCompare(right.createdAt)
+    || left.id.localeCompare(right.id);
+}
+
+function normalizeProject(value: DeliveryProject): DeliveryProject {
+  const { kind: _legacyKind, ...project } = value as DeliveryProject & { kind?: unknown };
+  return project;
 }
 
 function normalizeCandidate(value: ReleaseCandidate): ReleaseCandidate {
-  const raw = value as unknown as { currentStage?: unknown; currentState?: unknown; resumeState?: unknown; status?: unknown; stages?: Record<string, StageCheckpoint>; targetProgress?: Record<string, Partial<PlatformProgress>> };
+  const { kind: _legacyKind, ...candidate } = value as ReleaseCandidate & { kind?: unknown };
+  const raw = candidate as unknown as { currentStage?: unknown; currentState?: unknown; resumeState?: unknown; status?: unknown; stages?: Record<string, StageCheckpoint>; targetProgress?: Record<string, Partial<PlatformProgress>> };
   const rawStage = typeof raw.currentStage === "string" ? raw.currentStage : "requirements-review";
   const status = typeof raw.status === "string" ? raw.status : undefined;
   const currentState = normalizeState(raw.currentState, rawStage, status);
@@ -66,7 +74,7 @@ function normalizeCandidate(value: ReleaseCandidate): ReleaseCandidate {
       updatedAt: typeof progress.updatedAt === "string" ? progress.updatedAt : value.updatedAt,
     } satisfies PlatformProgress];
   }));
-  return { ...value, currentStage, currentState, status: normalizedStatus, resumeState: typeof raw.resumeState === "string" && Object.hasOwn(WORKFLOW_STATE_LABELS, raw.resumeState) ? raw.resumeState as WorkflowState : undefined, stages, targetProgress };
+  return { ...candidate, currentStage, currentState, status: normalizedStatus, resumeState: typeof raw.resumeState === "string" && Object.hasOwn(WORKFLOW_STATE_LABELS, raw.resumeState) ? raw.resumeState as WorkflowState : undefined, stages, targetProgress };
 }
 
 function normalizeEvidence(value: EvidenceRecord): EvidenceRecord {
@@ -81,11 +89,15 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
   private targets: SoftwareTarget[] = structuredClone(DEFAULT_TARGETS);
 
   async listProjects(): Promise<DeliveryProject[]> {
-    return [...this.projects.values()].sort(sortByOrder).map(value => structuredClone(value));
+    return [...this.projects.values()].sort(sortByOrder).map(value => structuredClone(normalizeProject(value)));
   }
 
   async saveProject(project: DeliveryProject): Promise<void> {
-    this.projects.set(project.id, structuredClone(project));
+    this.projects.set(project.id, structuredClone(normalizeProject(project)));
+  }
+
+  async deleteProject(id: string): Promise<void> {
+    this.projects.delete(id);
   }
 
   async listCandidates(): Promise<ReleaseCandidate[]> {
@@ -127,19 +139,23 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
   constructor(private readonly database: SqlExecutor) {}
 
   async listProjects(): Promise<DeliveryProject[]> {
-    const result = await this.database.query<ProjectRow>("SELECT data FROM release_testing_projects ORDER BY (data->>'sortOrder')::integer NULLS LAST, updated_at DESC");
-    return result.rows.map(row => row.data);
+    const result = await this.database.query<ProjectRow>("SELECT data FROM release_testing_projects");
+    return result.rows.map(row => normalizeProject(row.data)).sort(sortByOrder);
   }
 
   async saveProject(project: DeliveryProject): Promise<void> {
     await this.database.query(`INSERT INTO release_testing_projects (id, data, updated_at)
       VALUES ($1, $2::jsonb, $3) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
-    [project.id, JSON.stringify(project), project.updatedAt]);
+    [project.id, JSON.stringify(normalizeProject(project)), project.updatedAt]);
+  }
+
+  async deleteProject(id: string): Promise<void> {
+    await this.database.query("DELETE FROM release_testing_projects WHERE id = $1", [id]);
   }
 
   async listCandidates(): Promise<ReleaseCandidate[]> {
-    const result = await this.database.query<CandidateRow>("SELECT data FROM release_testing_candidates ORDER BY (data->>'sortOrder')::integer NULLS LAST, updated_at DESC");
-    return result.rows.map(row => normalizeCandidate(row.data));
+    const result = await this.database.query<CandidateRow>("SELECT data FROM release_testing_candidates");
+    return result.rows.map(row => normalizeCandidate(row.data)).sort(sortByOrder);
   }
 
   async findCandidate(id: string): Promise<ReleaseCandidate | undefined> {

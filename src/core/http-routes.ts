@@ -17,7 +17,7 @@ export interface ApiResponse {
 }
 
 export class ApiRequestBodyError extends Error {
-  constructor(readonly status: 400 | 415, message: string) {
+  constructor(readonly status: 400 | 413 | 415, message: string) {
     super(message);
   }
 }
@@ -25,6 +25,12 @@ export class ApiRequestBodyError extends Error {
 export interface ApiBodyParser {
   maxBytes: number;
   parse(body: Buffer, headers: ApiRequest["headers"]): Promise<unknown> | unknown;
+  /**
+   * Optional streaming parser for large request bodies. Routes that implement
+   * this hook receive the incoming body as it arrives and can persist it
+   * without first buffering the complete request in memory.
+   */
+  parseStream?(body: AsyncIterable<Uint8Array>, headers: ApiRequest["headers"]): Promise<unknown>;
 }
 
 export interface ApiRoute {

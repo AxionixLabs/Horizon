@@ -33,6 +33,8 @@ import { createDeskflowUpdateModule } from "./deskflow-update/module.js";
 import { createDingTalkMcpSessionModule } from "./dingtalk-mcp/module.js";
 import { createReleaseTestingModule } from "./release-testing/module.js";
 import { InMemoryReleaseTestingRepository, PostgresReleaseTestingRepository } from "./release-testing/repository.js";
+import { createReleaseArtifactModule } from "./release-artifacts/module.js";
+import { InMemoryReleaseArtifactRepository, PostgresReleaseArtifactRepository } from "./release-artifacts/repository.js";
 
 export type RelayApplication = RelayRuntime;
 
@@ -67,6 +69,9 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
     createTestManagementModule(testRunRepository),
     createReleaseTestingModule(database ? new PostgresReleaseTestingRepository(database) : new InMemoryReleaseTestingRepository()),
+    createReleaseArtifactModule(config,
+      database ? new PostgresReleaseArtifactRepository(database) : new InMemoryReleaseArtifactRepository(),
+      process.env.RELEASE_ARTIFACTS_DIR?.trim() || ".artifacts/releases"),
     createPublicationReviewModule(config),
     createQaReportModule(config, undefined, database ? new PostgresQaReportRepository(database) : new InMemoryQaReportRepository()),
     createWebTaskSyncModule(config, database ? new PostgresWebTaskSyncRepository(database) : new InMemoryWebTaskSyncRepository()),

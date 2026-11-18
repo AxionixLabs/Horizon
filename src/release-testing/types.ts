@@ -3,8 +3,6 @@ import type { TargetPlatformId } from "./catalog.js";
 export { TEST_PROJECT_GROUPS } from "./catalog.js";
 export type { TestProjectGroup } from "./catalog.js";
 
-export type DeliveryProjectKind = "hardware" | "software";
-
 export type TargetKind = "app" | "pc";
 export type TargetPlatform = TargetPlatformId;
 
@@ -154,7 +152,6 @@ export type StageStatus = "pending" | "in-progress" | "passed" | "blocked" | "sk
 export interface DeliveryProject {
   id: string;
   name: string;
-  kind: DeliveryProjectKind;
   owner: string;
   apps: string[];
   targets: string[];
@@ -189,7 +186,6 @@ export interface ReleaseCandidate {
   projectId: string;
   title: string;
   version: string;
-  kind: DeliveryProjectKind;
   owner: string;
   linkedApps: string[];
   linkedTargets: string[];
@@ -235,6 +231,7 @@ export interface WorkflowBoard {
 export interface ReleaseTestingRepository {
   listProjects(): Promise<DeliveryProject[]>;
   saveProject(project: DeliveryProject): Promise<void>;
+  deleteProject(id: string): Promise<void>;
   listCandidates(): Promise<ReleaseCandidate[]>;
   findCandidate(id: string): Promise<ReleaseCandidate | undefined>;
   saveCandidate(candidate: ReleaseCandidate): Promise<void>;

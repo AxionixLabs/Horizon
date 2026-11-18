@@ -66,7 +66,7 @@ describe("Relay runtime", () => {
   it("registers the default domain modules and their capabilities", async () => {
     const application = createDefaultRelayApplication(config);
 
-    assert.deepEqual(application.listModules(), ["event-history", "notifications", "ai", "pipeline-evidence", "test-management", "test-platform", "publication-review", "qa-reports", "web-task-sync", "weekly-reports", "zentao-statistics", "zentao-webhook"]);
+    assert.deepEqual(application.listModules(), ["event-history", "notifications", "ai", "pipeline-evidence", "test-management", "test-platform", "release-artifacts", "publication-review", "qa-reports", "web-task-sync", "weekly-reports", "zentao-statistics", "zentao-webhook"]);
     const capabilities = application.capabilities.list().map((capability) => capability.name);
     assert(capabilities.includes("notifications.preview-push"));
     assert(capabilities.includes("notifications.queue.status"));
@@ -82,6 +82,7 @@ describe("Relay runtime", () => {
     await application.dispose();
     assert.equal(application.http.resolve("GET", "/api/v1/test-runs"), undefined);
     assert.equal(application.http.resolve("GET", "/api/v1/notifications/queue"), undefined);
+    assert.equal(application.http.resolve("GET", "/api/v1/releases"), undefined);
   });
 
   it("registers DeskFlow routes only when the GitLab release source is configured", async () => {

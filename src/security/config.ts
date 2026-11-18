@@ -5,6 +5,8 @@ export interface AccessConfig {
   gitlabToken?: string;
   githubSecret?: string;
   releaseToken?: string;
+  releaseUploadToken?: string;
+  releaseReadToken?: string;
   trustedWebhookIps: string[];
 }
 
@@ -16,6 +18,11 @@ export function loadAccessConfig(env: NodeJS.ProcessEnv = process.env): AccessCo
   };
   const trustedWebhookIps = (env.WEBHOOK_TRUSTED_IPS ?? "127.0.0.1,::1").split(",").map(value => value.trim()).filter(Boolean);
   if (trustedWebhookIps.some(value => !isIP(value))) throw new Error("WEBHOOK_TRUSTED_IPS must contain exact IPv4 or IPv6 addresses");
+  const releaseToken = token("WEBHOOK_RELEASE_TOKEN");
+  const releaseUploadToken = token("RELEASE_UPLOAD_TOKEN") ?? releaseToken;
+  const releaseReadToken = token("RELEASE_READ_TOKEN") ?? releaseUploadToken;
   return { adminToken: token("ADMIN_API_TOKEN"), gitlabToken: token("WEBHOOK_GITLAB_TOKEN"),
-    githubSecret: token("WEBHOOK_GITHUB_SECRET"), releaseToken: token("WEBHOOK_RELEASE_TOKEN"), trustedWebhookIps };
+    githubSecret: token("WEBHOOK_GITHUB_SECRET"), releaseToken,
+    ...(releaseUploadToken ? { releaseUploadToken } : {}),
+    ...(releaseReadToken ? { releaseReadToken } : {}), trustedWebhookIps };
 }

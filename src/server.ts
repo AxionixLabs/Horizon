@@ -35,7 +35,7 @@ function byteStream(value: unknown): value is AsyncIterable<Uint8Array> {
 
 async function binary(response: ServerResponse, status: number, body: AsyncIterable<Uint8Array>,
   headers: Readonly<Record<string, string>> = {}): Promise<void> {
-  response.writeHead(status, { ...headers, "content-type": "application/octet-stream" });
+  response.writeHead(status, { "content-type": "application/octet-stream", ...headers });
   await pipeline(Readable.from(body), response);
 }
 
@@ -91,9 +91,11 @@ export function createRelayHttpServer(config: Pick<Config, "releaseId" | "access
         const rejected = route.authorize?.(request.headers);
         if (rejected) { json(response, rejected.status, rejected.body, rejected.headers); return; }
         const body = request.method === "GET" || request.method === "HEAD" ? {}
-          : route.bodyParser
-            ? await route.bodyParser.parse(await readBody(request, route.bodyParser.maxBytes), request.headers)
-            : await readJson(request);
+          : route.bodyParser?.parseStream
+            ? await route.bodyParser.parseStream(request, request.headers)
+            : route.bodyParser
+              ? await route.bodyParser.parse(await readBody(request, route.bodyParser.maxBytes), request.headers)
+              : await readJson(request);
         const requestAbort = new AbortController();
         request.once("aborted", () => requestAbort.abort());
         response.once("close", () => { if (!response.writableEnded) requestAbort.abort(); });
