@@ -8,6 +8,9 @@ export const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
 export const MAX_TOTAL_ATTACHMENT_BYTES = 64 * 1024 * 1024;
 export const MAX_ATTACHMENTS = 10;
 export const MAX_PROMPT_CHARACTERS = 16_000;
+export const MAX_EDITED_STEPS = 8;
+export const MAX_EDITED_STEP_CHARACTERS = 300;
+export const MAX_EDITED_ACTUAL_RESULT_CHARACTERS = 800;
 
 export type LogSubmissionDecision = {
   action: "create_bug" | "reanalyze";
@@ -15,6 +18,8 @@ export type LogSubmissionDecision = {
   analysisRevision: number;
   token?: string;
   remark?: string;
+  editedSteps?: string[];
+  editedActualResult?: string;
 };
 
 export class InvalidLogSubmission extends Error {
@@ -220,7 +225,7 @@ export function parseLogSubmission(input: unknown): LogSubmissionInput {
 
 export function parseLogSubmissionDecision(input: unknown): LogSubmissionDecision {
   const value = object(input);
-  const allowed = new Set(["action", "requestId", "analysisRevision", "token", "remark"]);
+  const allowed = new Set(["action", "requestId", "analysisRevision", "token", "remark", "editedSteps", "editedActualResult"]);
   const unknownField = Object.keys(value).find(key => !allowed.has(key));
   if (unknownField) throw new InvalidLogSubmission(`body.${unknownField}`);
   if (value.action !== "create_bug" && value.action !== "reanalyze") throw new InvalidLogSubmission("action");
@@ -230,7 +235,21 @@ export function parseLogSubmissionDecision(input: unknown): LogSubmissionDecisio
   const token = value.token === undefined ? undefined : singleLineText(value.token, "token", 8_192, true);
   if (token && /[\r\n]/.test(token)) throw new InvalidLogSubmission("token");
   const remark = value.remark === undefined ? undefined : freeText(value.remark, "remark", MAX_PROMPT_CHARACTERS, true);
+  let editedSteps: string[] | undefined;
+  if (value.editedSteps !== undefined) {
+    if (value.action !== "create_bug" || !Array.isArray(value.editedSteps)
+      || value.editedSteps.length > MAX_EDITED_STEPS) {
+      throw new InvalidLogSubmission("editedSteps");
+    }
+    editedSteps = value.editedSteps.map(step => freeText(step, "editedSteps", MAX_EDITED_STEP_CHARACTERS, true)!);
+  }
+  let editedActualResult: string | undefined;
+  if (value.editedActualResult !== undefined) {
+    if (value.action !== "create_bug") throw new InvalidLogSubmission("editedActualResult");
+    editedActualResult = freeText(value.editedActualResult, "editedActualResult", MAX_EDITED_ACTUAL_RESULT_CHARACTERS, true);
+  }
   if (value.action === "create_bug" && !token) throw new InvalidLogSubmission("token");
   if (value.action === "reanalyze" && !remark) throw new InvalidLogSubmission("remark");
-  return { action: value.action, requestId, analysisRevision, ...(token ? { token } : {}), ...(remark ? { remark } : {}) };
+  return { action: value.action, requestId, analysisRevision, ...(token ? { token } : {}), ...(remark ? { remark } : {}),
+    ...(editedSteps ? { editedSteps } : {}), ...(editedActualResult ? { editedActualResult } : {}) };
 }

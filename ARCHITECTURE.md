@@ -402,7 +402,7 @@ BUG 已创建后若截图上传或富文本回写失败，提交仍返回创建�
 提示客户端手动补充截图，不把局部失败误报为整张 BUG 创建失败。
 
 回显模式下，客户端直接确认时调用 `POST /submissions/:submissionId/confirm`，请求体为
-`{ action: "create_bug", requestId, analysisRevision, token }`；服务端校验当前分析版本和指派人后才创建禅道 BUG，重复使用同一
+`{ action: "create_bug", requestId, analysisRevision, token, editedSteps?, editedActualResult? }`；`editedSteps` 可选，最多 8 项、每项最多 300 个字符，支持修改、新增、删除和调整顺序。步骤数量或顺序变化时，客户端应同时传入 `editedActualResult`（最多 800 个字符）并更新其中的第 N 步引用；未传时沿用 AI 原始实际结果。服务端校验当前分析版本和指派人后才创建禅道 BUG，并将修改后的步骤和实际结果写入禅道正文；原始 AI 步骤和人工修改结果均持久保存，重复使用同一
 `requestId` 返回已有结果，不重复建单。客户端补充说明时调用同一路径，请求体为
 `{ action: "reanalyze", requestId, analysisRevision, remark }`；服务端复用已保存的可选日志、录屏、截图和原始提示词，将备注作为本轮上下文重新分析，完成后递增
 `analysisRevision` 并再次等待确认。当前文本 AI 适配器实际读取日志和 `reference_image`，录屏会保留并在提单时上传；若要求模型理解录屏画面，需要后续增加视频抽帧或视频模型适配。

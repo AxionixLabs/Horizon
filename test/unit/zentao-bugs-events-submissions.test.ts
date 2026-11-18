@@ -215,6 +215,7 @@ describe("ZenTao log submissions", () => {
     let receivedTitle = "";
     let receivedPriority = 0;
     let receivedSeverity = 0;
+    let receivedSteps = "";
     let receivedFiles: string[] = [];
     const client: ZentaoBugsClient = {
       bugViewUrl(id) { return `https://zentao.example/bug-view-${id}.html`; },
@@ -227,6 +228,7 @@ describe("ZenTao log submissions", () => {
         receivedTitle = bug.title;
         receivedPriority = bug.pri;
         receivedSeverity = bug.severity;
+        receivedSteps = String(bug.steps);
         receivedFiles = attachments.map(file => file.fileName);
         return { created: true, bugId: 4588,
           attachments: attachments.map(file => ({ attached: true as const, fileName: file.fileName })) };
@@ -242,6 +244,8 @@ describe("ZenTao log submissions", () => {
     assert.equal(completed.outcome, undefined);
     const confirmed = await service.confirm(input.submissionId, {
       action: "create_bug", requestId: "confirm-auto-create", analysisRevision: 1, token: "private-zentao-token",
+      editedSteps: ["点击新的连接按钮"],
+      editedActualResult: "1. 点击新的连接按钮后页面报错",
     });
 
     assert.deepEqual(confirmed?.outcome, {
@@ -255,7 +259,14 @@ describe("ZenTao log submissions", () => {
     assert.equal(receivedTitle, "Test failure");
     assert.equal(receivedPriority, 2);
     assert.equal(receivedSeverity, 3);
+    assert.equal(confirmed?.editedSteps?.[0], "点击新的连接按钮");
+    assert.equal(confirmed?.editedActualResult, "1. 点击新的连接按钮后页面报错");
+    assert.equal(confirmed?.analysis?.steps[0], "点击连接");
+    assert.match(receivedSteps, /点击新的连接按钮/);
+    assert.match(receivedSteps, /点击新的连接按钮后页面报错/);
+    assert.doesNotMatch(receivedSteps, /<li>点击连接<\/li>/);
     assert.deepEqual(receivedFiles, ["phone.log"]);
+    assert.deepEqual((await repository.read(input.submissionId))?.editedSteps, ["点击新的连接按钮"]);
     assert.doesNotMatch(JSON.stringify(await repository.read(input.submissionId)), /private-zentao-token/);
     await service.close();
   });
@@ -299,6 +310,41 @@ describe("ZenTao log submissions", () => {
     assert.equal(normal.echo, false);
     assert.equal(normal.outcome?.action, "notify_dingtalk");
     assert.equal(notifications.length, 1);
+    await service.close();
+  });
+
+  it("supports adding, deleting and reordering edited operation steps", async () => {
+    let receivedSteps = "";
+    let created = false;
+    const client: ZentaoBugsClient = {
+      bugViewUrl(id) { return `https://zentao.example/bug-view-${id}.html`; },
+      async resolveCurrentUser() { return { account: "tester", name: "测试员" }; },
+      async resolveProduct() { return { id: 1, name: "Product" }; },
+      async resolveAssignee() { return undefined; },
+      async createBug() { created = true; return { created: true, bugId: 1 }; },
+      async createBugWithFiles(bug) {
+        created = true;
+        receivedSteps = String(bug.steps);
+        return { created: true, bugId: 1, attachments: [] };
+      },
+      async attachFiles() { return []; },
+    };
+    const service = new ZentaoBugSubmissionService(new InMemoryLogSubmissionRepository(),
+      { analyze: async () => ({ ...analysis, steps: ["打开页面", "点击连接", "查看结果"], actualResult: "2. 点击连接后页面报错" }) }, client);
+
+    await service.submit({ ...input, submissionId: "edited-step-count" });
+    const completed = await until(service, "analyzed", "edited-step-count");
+    const confirmed = await service.confirm("edited-step-count", {
+      action: "create_bug", requestId: "edited-step-count-confirm", analysisRevision: completed.analysisRevision,
+      token: "token", editedSteps: ["查看结果", "新增复现动作"],
+      editedActualResult: "2. 新增复现动作后页面报错",
+    });
+    assert.equal(created, true);
+    assert.equal(confirmed?.editedSteps?.length, 2);
+    assert.deepEqual(confirmed?.editedSteps, ["查看结果", "新增复现动作"]);
+    assert.equal(confirmed?.editedActualResult, "2. 新增复现动作后页面报错");
+    assert.match(receivedSteps, /<li>查看结果<\/li><li>新增复现动作<\/li>/);
+    assert.match(receivedSteps, /2\. 新增复现动作后页面报错/);
     await service.close();
   });
 

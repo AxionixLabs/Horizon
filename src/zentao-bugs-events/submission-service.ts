@@ -91,6 +91,8 @@ function result(value: LogSubmissionRecord, duplicate: boolean): LogSubmissionRe
     ...(record.decisionStatus ? { decisionStatus: record.decisionStatus } : {}),
     ...(record.analysisRevision !== undefined ? { analysisRevision: record.analysisRevision } : {}),
     ...(record.analysisExpiresAt ? { analysisExpiresAt: record.analysisExpiresAt } : {}),
+    ...(record.editedSteps ? { editedSteps: record.editedSteps } : {}),
+    ...(record.editedActualResult ? { editedActualResult: record.editedActualResult } : {}),
     duplicate,
     sha256: record.sha256,
     ...(record.prompt ? { prompt: { targetApplication: record.prompt.targetApplication,
@@ -343,7 +345,9 @@ export class ZentaoBugSubmissionService {
         throw error;
       }
     }
-    record = { ...record, status: "creating_bug", lastDecisionRequestId: decision.requestId,
+    record = { ...record, ...(decision.editedSteps ? { editedSteps: decision.editedSteps } : {}),
+      ...(decision.editedActualResult ? { editedActualResult: decision.editedActualResult } : {}),
+      status: "creating_bug", lastDecisionRequestId: decision.requestId,
       error: undefined, failure: undefined };
     await this.repository.replace(record);
     try {
