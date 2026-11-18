@@ -192,7 +192,7 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .notice-close:hover { background: rgba(36,91,100,.1); opacity: 1; }
     .notice[hidden] { display: none; }
     .notice.show { animation: notice-in .22s ease-out; }
-    @keyframes notice-in { from { opacity: 0; transform: translate(-50%, calc(-50% + 8px)); } to { opacity: 1; transform: translate(-50%, -50%); } }
+    @keyframes notice-in { from { opacity: 0; transform: translate(-50%, -50%); } to { opacity: 1; transform: translate(-50%, -50%); } }
     .confirm-backdrop { position: fixed; inset: 0; z-index: 12; display: grid; place-items: center; padding: 20px; background: rgba(16, 29, 34, .52); backdrop-filter: blur(4px); }
     .confirm-backdrop[hidden] { display: none; }
     .confirm-dialog { width: min(420px, 100%); display: grid; grid-template-columns: 42px 1fr; gap: 14px; border: 1px solid #d8e1e1; border-radius: 18px; background: rgba(255,255,255,.98); padding: 22px; box-shadow: 0 28px 90px rgba(18,34,40,.28); animation: confirm-in .18s ease-out; }
@@ -389,20 +389,6 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .workspace-stat { min-width: 66px; min-height: 48px; display: flex; flex-direction: column; justify-content: center; border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; background: var(--surface-alt); box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--line) 65%, transparent); }
     .workspace-stat strong { display: block; font: 15px ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: -.04em; }
     .workspace-stat span { color: var(--muted); font-size: 9px; white-space: nowrap; }
-    .project-summary-grid { display: grid; gap: 0; padding: 0 22px 22px; }
-    .project-summary-card { display: grid; grid-template-columns: minmax(180px,1.15fr) minmax(170px,1fr) minmax(130px,.8fr) minmax(180px,1.2fr) minmax(120px,.8fr); align-items: center; gap: 16px; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); padding: 15px 10px; transition: background .16s, box-shadow .16s; }
-    .project-summary-card:hover { background: var(--surface-alt); box-shadow: inset 3px 0 0 var(--accent); }
-    .project-summary-card header { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
-    .project-summary-card header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-    .project-summary-card header span { color: var(--blue); font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; white-space: nowrap; }
-    .project-summary-card p { margin: 0; color: var(--muted); font-size: 11px; }
-    .project-summary-card .summary-status { display: flex; flex-wrap: wrap; gap: 8px 12px; color: var(--muted); font-size: 10px; }
-    .project-summary-card .summary-status b { color: var(--ink); font-weight: 650; }
-    .project-summary-card .summary-platforms { display: flex; gap: 5px; flex-wrap: wrap; }
-    .project-summary-card .summary-platforms span { border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; color: var(--muted); font-size: 10px; }
-    .project-summary-card .summary-bar { height: 4px; border-radius: 3px; overflow: hidden; background: #e3e9e7; }
-    .project-summary-card .summary-bar i { display: block; width: var(--progress,0%); height: 100%; background: var(--green); }
-    .project-summary-card .summary-bar i.warn { background: var(--accent); }
     .thread-grid { grid-template-columns: minmax(0, 1fr); }
     .thread-group { border-bottom: 0; }
     .thread-group-head { display: none; }
@@ -412,9 +398,6 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .thread .thread-kind { color: var(--quiet); }
     @media (max-width: 960px) {
       .project-board { grid-template-columns: 214px minmax(0,1fr); }
-      .project-summary-card { grid-template-columns: minmax(170px,1fr) minmax(140px,1fr) minmax(120px,.8fr); }
-      .project-summary-card .summary-platforms { grid-column: 1 / span 2; }
-      .project-summary-card .summary-bar { grid-column: 3; }
       .workspace-head { grid-template-columns: 1fr; align-items: start; gap: 10px; }
       .workspace-summary { width: 100%; }
       .workspace-stat { flex: 1; }
@@ -432,7 +415,6 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
       .workspace-summary { gap: 6px; }
       .workspace-stat { min-width: 0; min-height: 44px; padding: 5px 8px; }
       .thread-group { padding: 0 10px 14px; }
-      .project-summary-grid { padding: 0 14px 16px; }
       .thread-group-list { padding-left: 0; margin-left: 14px; }
       .thread { grid-template-columns: minmax(0,1fr) auto; min-height: 84px; padding: 11px 14px 11px 10px; }
       .thread-main, .thread-apps, .thread-stage { grid-column: 1; }
@@ -441,70 +423,67 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
       .thread-progress { grid-column: 1 / -1; max-width: none; }
     }
     @media (max-width: 680px) {
-      .project-summary-card { grid-template-columns: minmax(0,1fr) auto; gap: 8px 12px; padding: 14px 4px; }
-      .project-summary-card header { grid-column: 1; }
-      .project-summary-card p { grid-column: 1 / -1; }
-      .project-summary-card .summary-status { grid-column: 1; }
-      .project-summary-card .summary-platforms { grid-column: 1 / -1; }
-      .project-summary-card .summary-bar { grid-column: 1 / -1; }
     }
     @keyframes board-reveal { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
     @keyframes task-reveal { from { opacity: 0; transform: translateX(-5px); } to { opacity: 1; transform: translateX(0); } }
-    .project-summary-grid, .workspace-summary, .thread-group { animation: board-reveal .22s ease-out both; }
-    .project-summary-card { animation: board-reveal .22s ease-out both; }
-    .project-summary-card:nth-child(2) { animation-delay: .025s; }
-    .project-summary-card:nth-child(3) { animation-delay: .05s; }
-    .project-summary-card:nth-child(4) { animation-delay: .075s; }
-    .project-summary-card:nth-child(5) { animation-delay: .1s; }
-    /* Task cards keep the task as the primary object; platforms become small, actionable lanes inside it. */
-    .task-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; padding: 18px 14px 26px; background: linear-gradient(145deg, color-mix(in srgb, var(--surface-alt) 72%, var(--panel)), var(--panel)); }
-    .task-card { position: relative; display: flex; min-height: 300px; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); box-shadow: 0 10px 25px rgba(28, 42, 48, .07); cursor: grab; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease, opacity .18s ease; }
-    .task-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--theme-primary) 48%, var(--line)); box-shadow: 0 16px 30px rgba(28, 42, 48, .11); }
+    .workspace-summary, .thread-group { animation: board-reveal .22s ease-out both; }
+    /* Task cards use a quiet shell and reserve colour for the state and platform progress. */
+    .task-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(344px, 1fr)); align-items: start; gap: 20px; padding: 20px 18px 28px; background: var(--surface-alt); }
+    .task-card { --card-accent: var(--theme-primary); position: relative; display: flex; min-width: 0; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: 0 7px 18px rgba(28, 42, 48, .06); cursor: grab; transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease, opacity .16s ease; }
+    .task-card::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--card-accent); }
+    .task-card.completed { --card-accent: var(--green); }
+    .task-card.blocked { --card-accent: var(--red); }
+    .task-card.awaiting-review { --card-accent: var(--accent); }
+    .task-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--card-accent) 45%, var(--line)); box-shadow: 0 12px 24px rgba(28, 42, 48, .1); }
     .task-card.dragging { opacity: .48; transform: scale(.985); }
-    .task-card.drop-target { border-color: var(--theme-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-primary) 18%, transparent), 0 16px 30px rgba(28, 42, 48, .11); }
+    .task-card.drop-target { border-color: var(--theme-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-primary) 18%, transparent), 0 12px 24px rgba(28, 42, 48, .1); }
     .task-card.selected { border-color: var(--theme-primary); }
-    .task-card-glow { position: absolute; inset: 0 0 auto; height: 92px; pointer-events: none; background: linear-gradient(115deg, color-mix(in srgb, var(--theme-primary) 13%, transparent), transparent 68%); }
-    .task-card-head { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 15px 18px 0; }
-    .task-card-kind { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .drag-grip { width: 16px; height: 20px; flex: 0 0 16px; opacity: .62; cursor: grab; background: radial-gradient(circle, var(--muted) 1.4px, transparent 1.6px); background-size: 5px 5px; }
-    .task-card-open { position: relative; display: block; width: 100%; border: 0; background: transparent; color: var(--ink); padding: 14px 18px 8px; text-align: left; }
+    .task-card-glow { display: none; }
+    .task-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px 0 20px; }
+    .task-card-kind { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .drag-grip { display: block; width: 20px; height: 20px; flex: 0 0 20px; border: 1px solid var(--line); border-radius: 6px; opacity: .78; cursor: grab; background: radial-gradient(circle, var(--muted) 1.2px, transparent 1.4px); background-position: 4px 4px; background-size: 5px 5px; }
+    .task-card .thread-kind { color: var(--blue); font-size: 11px; font-weight: 650; letter-spacing: .04em; }
+    .task-card .thread-status { flex: 0 0 auto; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 6px; padding: 4px 8px; font-size: 10px; line-height: 1.2; }
+    .task-card-open { position: relative; display: block; width: 100%; border: 0; background: transparent; color: var(--ink); padding: 13px 18px 14px 20px; text-align: left; }
     .task-card-open:hover { color: var(--theme-secondary); }
-    .task-card-open h3 { margin: 0; font-size: 17px; line-height: 1.3; letter-spacing: -.02em; }
-    .task-card-version { display: block; margin-top: 7px; color: var(--muted); font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
-    .task-card-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px 18px 14px; }
-    .task-card-facts span { display: grid; min-width: 0; gap: 2px; }
-    .task-card-facts small { color: var(--muted); font-size: 10px; }
-    .task-card-facts strong { overflow: hidden; color: var(--ink); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-    .task-platforms { margin-top: auto; border-top: 1px solid var(--line-soft); background: color-mix(in srgb, var(--surface-alt) 62%, var(--panel)); padding: 13px 18px 12px; }
-    .task-platforms-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: var(--ink); font-size: 11px; }
-    .task-platforms-head small { color: var(--quiet); font-size: 10px; }
-    .task-platform-chips { display: flex; flex-wrap: wrap; gap: 7px; }
-    .task-platform-chip { position: relative; display: grid; flex: 1 1 122px; grid-template-columns: 24px minmax(0, 1fr); grid-template-rows: auto 3px; min-width: 122px; column-gap: 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 7px 8px; text-align: left; transition: transform .16s ease, border-color .16s ease, opacity .16s ease; }
-    .task-platform-chip:hover { transform: translateY(-1px); border-color: var(--theme-primary); }
+    .task-card-open h3 { display: -webkit-box; min-height: 46px; margin: 0; overflow: hidden; font-size: 18px; line-height: 1.28; letter-spacing: -.025em; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    .task-card-version { display: block; margin-top: 9px; overflow: hidden; color: var(--muted); font: 12px/1.25 ui-monospace, SFMono-Regular, Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; }
+    .task-card-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 18px 0 20px; padding: 12px 0 13px; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); }
+    .task-card-facts span { display: grid; min-width: 0; gap: 3px; }
+    .task-card-facts small { color: var(--muted); font-size: 10px; line-height: 1.2; }
+    .task-card-facts strong { overflow: hidden; color: var(--ink); font-size: 12px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+    .task-platforms { padding: 14px 18px 12px 20px; }
+    .task-platforms.empty { padding-bottom: 16px; }
+    .task-platforms-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; color: var(--ink); font-size: 11px; font-weight: 650; }
+    .task-platforms-head small { color: var(--quiet); font-size: 10px; font-weight: 400; }
+    .task-platform-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(142px, 1fr)); gap: 8px; }
+    .task-platform-chip { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr); grid-template-rows: auto 3px; min-width: 0; column-gap: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 9px 10px; text-align: left; transition: border-color .16s ease, background-color .16s ease, opacity .16s ease; }
+    .task-platform-chip:hover { border-color: color-mix(in srgb, var(--theme-primary) 55%, var(--line)); background: color-mix(in srgb, var(--theme-primary) 5%, var(--panel)); }
+    .task-platform-chip:focus-visible { position: relative; z-index: 1; }
     .task-platform-chip.is-loading { opacity: .6; pointer-events: none; }
-    .platform-chip-mark { display: grid; grid-row: 1 / span 2; place-items: center; width: 24px; height: 24px; border-radius: 8px; background: var(--theme-secondary); color: #fff; font-size: 9px; font-weight: 800; }
-    .platform-chip-copy { display: grid; min-width: 0; gap: 1px; }
-    .platform-chip-copy strong { font-size: 11px; }
-    .platform-chip-copy small { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-    .platform-chip-bar { grid-column: 2; height: 3px; margin-top: 5px; overflow: hidden; border-radius: 3px; background: var(--line-soft); }
-    .platform-chip-bar i { display: block; width: var(--platform-progress, 0%); height: 100%; background: var(--theme-primary); }
+    .platform-chip-mark { display: grid; grid-row: 1 / span 2; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--theme-secondary); color: #fff; font: 650 11px/1 ui-sans-serif, sans-serif; text-transform: uppercase; }
+    .platform-chip-mark::before { content: attr(data-mark); }
     .task-platform-chip.completed .platform-chip-mark { background: var(--green); }
     .task-platform-chip.blocked .platform-chip-mark { background: var(--red); }
-    .task-platform-empty { color: var(--quiet); font-size: 11px; }
-    .task-card-foot { display: flex; align-items: center; gap: 10px; padding: 12px 18px 15px; color: var(--muted); font-size: 10px; }
-    .task-card-progress { display: grid; flex: 1; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+    .platform-chip-copy { display: grid; min-width: 0; gap: 2px; align-content: center; }
+    .platform-chip-copy strong { overflow: hidden; font-size: 11px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+    .platform-chip-copy small { overflow: hidden; color: var(--muted); font-size: 10px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+    .platform-chip-bar { grid-column: 1 / -1; height: 3px; margin-top: 8px; overflow: hidden; border-radius: 3px; background: var(--line-soft); }
+    .platform-chip-bar i { display: block; width: var(--platform-progress, 0%); height: 100%; background: var(--card-accent); }
+    .task-platform-empty { display: flex; align-items: center; min-height: 34px; gap: 8px; color: var(--quiet); font-size: 11px; }
+    .task-platform-empty::before { content: ""; width: 7px; height: 7px; flex: 0 0 7px; border: 1px solid var(--line); border-radius: 50%; }
+    .task-card-foot { display: flex; align-items: center; gap: 11px; margin-top: 2px; padding: 12px 18px 15px 20px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: 10px; }
+    .task-card-foot > span { max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .task-card-progress { display: grid; flex: 1; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
     .task-card-progress i { height: 4px; border-radius: 4px; background: var(--line); }
     .task-card-progress i.passed { background: var(--green); }
-    .task-card-progress i.active { background: var(--theme-primary); }
+    .task-card-progress i.active { background: var(--card-accent); }
     .task-card-progress i.blocked { background: var(--red); }
-    .project-summary-card[draggable="true"], .project-filter-item[draggable="true"] { cursor: grab; }
-    .project-summary-card.dragging, .project-filter-item.dragging { opacity: .48; }
-    .project-summary-card.drop-target, .project-filter-item.drop-target { border-color: var(--theme-primary); box-shadow: inset 3px 0 0 var(--theme-primary); }
     @media (max-width: 680px) {
-      .task-card-grid { grid-template-columns: 1fr; gap: 12px; padding: 12px 10px 20px; }
-      .task-card { min-height: 280px; }
-      .task-card-open, .task-platforms, .task-card-foot { padding-left: 14px; padding-right: 14px; }
-      .task-card-facts { padding-left: 14px; padding-right: 14px; }
+      .task-card-grid { grid-template-columns: 1fr; gap: 14px; padding: 14px 12px 22px; }
+      .task-card-head { padding-left: 16px; padding-right: 16px; }
+      .task-card-open, .task-platforms, .task-card-foot { padding-left: 16px; padding-right: 16px; }
+      .task-card-facts { margin-left: 16px; margin-right: 16px; }
     }
     /* Readability and theme identity refinements. */
     body { font-size: 15px; }
@@ -518,7 +497,6 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .thread .meta, .thread-apps, .thread-owner { font-size: 12px; }
     .thread-stage strong { font-size: 12px; }
     .thread-stage small { font-size: 11px; }
-    .project-summary-card header strong { font-size: 15px; }
     .theme-panel .theme-grid { gap: 9px; }
     .theme-trigger { min-width: 132px; border-color: color-mix(in srgb, var(--theme-primary) 48%, var(--line)); background: color-mix(in srgb, var(--theme-primary) 10%, var(--panel)); color: var(--theme-secondary); }
     .theme-trigger:hover { border-color: var(--theme-primary); background: color-mix(in srgb, var(--theme-primary) 17%, var(--panel)); }
@@ -589,7 +567,7 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
           </div>
           <div class="project-board">
             <aside class="project-directory" aria-label="项目集目录"><div class="directory-head"><span>项目集目录</span><small>按业务线归档</small></div><div class="project-directory-list" id="project-filter"></div></aside>
-            <section class="project-workspace"><div class="workspace-head"><div><div class="section-kicker">当前项目集</div><h2 id="project-workspace-title">全部项目集</h2><p id="project-workspace-meta">选择左侧项目集查看平台树和任务。</p></div><div class="workspace-summary" id="workspace-summary" hidden aria-label="项目集统计"></div><button class="workspace-back" id="project-workspace-back" type="button" hidden>查看全部</button></div><div class="thread-grid" id="thread-grid"><div class="empty"><strong>还没有测试任务</strong>先创建项目集，再建立测试任务。</div></div></section>
+            <section class="project-workspace"><div class="workspace-head"><div><div class="section-kicker">当前项目集</div><h2 id="project-workspace-title">选择项目集</h2><p id="project-workspace-meta">从左侧项目集目录开始查看任务。</p></div><div class="workspace-summary" id="workspace-summary" hidden aria-label="项目集统计"></div></div><div class="thread-grid" id="thread-grid"><div class="empty"><strong>还没有测试任务</strong>先创建项目集，再建立测试任务。</div></div></section>
           </div>
         </div>
       </section>
@@ -604,8 +582,9 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
   <div class="modal-backdrop" id="targets-modal" hidden><div class="modal modal-scroll" role="dialog" aria-modal="true" aria-labelledby="targets-title"><div class="modal-head"><h2 id="targets-title">适配端设置</h2><button class="close" id="close-targets" aria-label="关闭适配端设置">×</button></div><p style="padding:0 20px;color:var(--muted);font-size:12px">每个项目集按 iOS、iPadOS、Android、Android Tablet、macOS、Windows、HarmonyOS 记录覆盖范围。</p><div class="target-list" id="target-list"></div><form class="target-add" id="target-form"><div class="form-grid"><label>端名称<input id="target-name" placeholder="例如：Neewer Studio" required></label><label>端类型<select id="target-kind"><option value="app">APP</option><option value="pc">PC</option></select></label></div><label>平台<div class="custom-select" id="target-platform-select"><input type="hidden" id="target-platform" value="android"><button type="button" class="custom-select-trigger">Android</button><div class="custom-select-menu"></div></div></label><div class="form-foot"><button class="btn" type="button" id="reset-targets">恢复默认</button><button class="btn primary" type="submit">新增适配端</button></div></form></div></div>
   <script${nonceAttribute}>
     (() => {
-      const initial = ${initialJson}; const uiConfig = ${uiConfigJson}; let board = initial; let selectedId = ''; let projectFilter = 'all';
+      const initial = ${initialJson}; const uiConfig = ${uiConfigJson}; let board = initial; let selectedId = ''; let projectFilter = '';
       const platformLabel = value => uiConfig.platformLabels[value] || value;
+      const platformMark = value => ({ios:'i', ipados:'i', android:'A', 'android-tablet':'A', macos:'M', windows:'W', harmonyos:'H'}[value] || '·');
       const platformOrder = uiConfig.platformOrder;
       const projectGroups = uiConfig.projectGroups;
       const projectGroup = name => uiConfig.projectAliases[name] || name;
@@ -650,16 +629,62 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
       const projectItems = name => board.candidates.filter(item => groupFor(item) === name);
       const projectStats = items => { const completed = items.filter(item => item.status === 'completed').length; const pending = items.filter(item => item.status === 'blocked' || item.status === 'awaiting-review').length; const active = items.length - completed - pending; const total = items.length * board.stages.length; const passed = items.reduce((sum, item) => sum + progressClasses(item).filter(value => value === 'passed').length, 0); return {completed, pending, active, progress: total ? Math.round(passed / total * 100) : 0}; };
       const platformsFor = item => { const values = item.linkedTargets.map(id => board.targets.find(target => target.id === id)?.platform).filter(value => value && (platformOrder.includes(value) || value === 'custom')); return [...new Set(values.length ? values : ['custom'])]; };
-      const selectProject = name => { projectFilter = name; renderProjectFilters(); renderThreads(); };
+      const selectProject = name => { projectFilter = name || availableProjectGroups()[0] || ''; renderProjectFilters(); renderThreads(); };
       const wireProjectDrag = root => { const items = [...root.querySelectorAll('[data-project-drag]')]; let draggedId = ''; let justDragged = false; const clear = () => items.forEach(item => item.classList.remove('dragging', 'drop-target')); items.forEach(item => { item.setAttribute('aria-grabbed', 'false'); item.addEventListener('dragstart', event => { draggedId = item.dataset.projectDrag || ''; if (!draggedId) return; justDragged = true; item.setAttribute('aria-grabbed', 'true'); item.classList.add('dragging'); event.dataTransfer?.setData('text/plain', draggedId); if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'; }); item.addEventListener('dragover', event => { if (!draggedId || draggedId === item.dataset.projectDrag) return; event.preventDefault(); clear(); item.classList.add('drop-target'); }); item.addEventListener('drop', async event => { event.preventDefault(); const targetId = item.dataset.projectDrag || ''; if (!draggedId || !targetId || draggedId === targetId) return; const groups = [...root.querySelectorAll('[data-project-drag]')].map(value => value.dataset.projectDrag).filter(Boolean); const from = groups.indexOf(draggedId); const to = groups.indexOf(targetId); if (from < 0 || to < 0) return; groups.splice(from, 1); groups.splice(to, 0, draggedId); const ids = projectIdsForGroups(groups); if (!ids.length) return; clear(); try { await request('/api/v1/management/projects/order', {method:'PATCH', body: JSON.stringify({ids})}); await refresh(); showNotice('项目集顺序已保存。'); } catch (error) { showNotice(error.message, true); await refresh(); } }); item.addEventListener('dragend', () => { clear(); item.setAttribute('aria-grabbed', 'false'); window.setTimeout(() => { justDragged = false; }, 0); }); item.addEventListener('click', event => { if (justDragged) { event.preventDefault(); event.stopPropagation(); justDragged = false; } }); }); };
-      const renderProjectFilters = () => { const node = document.querySelector('#project-filter'); if (!node) return; const available = availableProjectGroups(); if (projectFilter !== 'all' && !available.includes(projectFilter)) projectFilter = 'all'; const directoryItem = (name, label, items) => { const stats = projectStats(items); const draggable = name === 'all' ? '' : ' draggable="true" data-project-drag="' + esc(name) + '"'; return '<button class="project-filter-item ' + (projectFilter === name ? 'active' : '') + '" data-project-filter="' + esc(name) + '"' + draggable + '><strong>' + esc(label) + '</strong><span class="tab-count">' + items.length + '</span><small>' + (stats.pending ? stats.pending + ' 项待处理' : stats.completed === items.length && items.length ? '全部完成' : stats.active + ' 项进行中') + '</small><span class="directory-bar"><i class="' + (stats.pending ? 'warn' : '') + '" style="width:' + stats.progress + '%"></i></span></button>'; }; node.innerHTML = [directoryItem('all', '全部项目集', board.candidates), ...available.map(name => directoryItem(name, name, projectItems(name)))].join(''); node.querySelectorAll('[data-project-filter]').forEach(button => button.addEventListener('click', event => { if (event.defaultPrevented) return; selectProject(button.dataset.projectFilter || 'all'); })); wireProjectDrag(node); const back = document.querySelector('#project-workspace-back'); if (back) { back.hidden = projectFilter === 'all'; back.onclick = () => selectProject('all'); }; };
-      const renderProjectSummary = (name, items) => { const stats = projectStats(items); const platforms = [...new Set(items.flatMap(platformsFor))].map(platform => platform === 'custom' ? '未指定' : platformLabel(platform)); return '<button class="project-summary-card" draggable="true" data-project-drag="' + esc(name) + '" data-project-summary="' + esc(name) + '"><header><strong>' + esc(name) + '</strong><span>' + items.length + ' 项</span></header><p>' + (stats.pending ? stats.pending + ' 项待处理 · ' : '') + (stats.active ? stats.active + ' 项进行中 · ' : '') + (stats.completed ? stats.completed + ' 项已完成' : '等待执行') + '</p><div class="summary-status"><span>完成度 <b>' + stats.progress + '%</b></span><span>平台 <b>' + platforms.length + '</b></span></div><div class="summary-platforms">' + platforms.map(platform => '<span>' + esc(platform) + '</span>').join('') + '</div><div class="summary-bar"><i class="' + (stats.pending ? 'warn' : '') + '" style="--progress:' + stats.progress + '%"></i></div></button>'; };
+      const renderProjectFilters = () => { const node = document.querySelector('#project-filter'); if (!node) return; const available = availableProjectGroups(); if (!available.includes(projectFilter)) projectFilter = available[0] || ''; const directoryItem = (name, items) => { const stats = projectStats(items); return '<button class="project-filter-item ' + (projectFilter === name ? 'active' : '') + '" data-project-filter="' + esc(name) + '" draggable="true" data-project-drag="' + esc(name) + '"><strong>' + esc(name) + '</strong><span class="tab-count">' + items.length + '</span><small>' + (stats.pending ? stats.pending + ' 项待处理' : stats.completed === items.length && items.length ? '全部完成' : stats.active + ' 项进行中') + '</small><span class="directory-bar"><i class="' + (stats.pending ? 'warn' : '') + '" style="width:' + stats.progress + '%"></i></span></button>'; }; node.innerHTML = available.map(name => directoryItem(name, projectItems(name))).join(''); node.querySelectorAll('[data-project-filter]').forEach(button => button.addEventListener('click', event => { if (event.defaultPrevented) return; selectProject(button.dataset.projectFilter || ''); })); wireProjectDrag(node); };
       const targetFor = (item, targetId) => board.targets.find(target => target.id === targetId);
       const targetsForItem = item => item.linkedTargets.map(targetId => targetFor(item, targetId)).filter(Boolean).sort((left, right) => (platformOrder.indexOf(left.platform) - platformOrder.indexOf(right.platform)) || left.name.localeCompare(right.name));
       const targetProgressFor = (item, targetId) => item.targetProgress?.[targetId] || {currentStage: item.currentStage, currentState: item.currentState, status: item.status, stages: item.stages, blockers: item.blockers || []};
       const targetProgressPercent = progress => { const values = board.stages.map(stage => progress.stages?.[stage.id]?.status); return values.length ? Math.round(values.filter(status => status === 'passed').length / values.length * 100) : 0; };
       const wireTaskDrag = (root, projectId) => { const cards = [...root.querySelectorAll('[data-task-id]')]; let draggedId = ''; const clear = () => cards.forEach(card => card.classList.remove('dragging', 'drop-target')); cards.forEach(card => { card.setAttribute('aria-grabbed', 'false'); card.addEventListener('dragstart', event => { draggedId = card.dataset.taskId || ''; card.setAttribute('aria-grabbed', 'true'); card.classList.add('dragging'); event.dataTransfer?.setData('text/plain', draggedId); if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'; }); card.addEventListener('dragover', event => { if (!draggedId || draggedId === card.dataset.taskId) return; event.preventDefault(); clear(); card.classList.add('drop-target'); }); card.addEventListener('drop', async event => { event.preventDefault(); const targetId = card.dataset.taskId || ''; if (!draggedId || !targetId || draggedId === targetId) return; const ids = [...root.querySelectorAll('[data-task-id]')].map(value => value.dataset.taskId).filter(Boolean); const from = ids.indexOf(draggedId); const to = ids.indexOf(targetId); if (from < 0 || to < 0) return; ids.splice(from, 1); ids.splice(to, 0, draggedId); clear(); try { await request('/api/v1/management/tasks/order', {method:'PATCH', body: JSON.stringify({projectId, ids})}); await refresh(); showNotice('任务顺序已保存。'); } catch (error) { showNotice(error.message, true); await refresh(); } }); card.addEventListener('dragend', () => { clear(); card.setAttribute('aria-grabbed', 'false'); }); }); };
-      const renderThreads = () => { const title = document.querySelector('#project-workspace-title'); const meta = document.querySelector('#project-workspace-meta'); const workspace = document.querySelector('.project-workspace'); const summary = document.querySelector('#workspace-summary'); const node = document.querySelector('#thread-grid'); const count = document.querySelector('#task-count'); const list = projectFilter === 'all' ? board.candidates : projectItems(projectFilter); workspace?.classList.toggle('is-summary', projectFilter === 'all'); if (summary) { summary.hidden = true; summary.innerHTML = ''; } if (count) count.textContent = list.length + ' 项任务'; if (!list.length) { if (title) title.textContent = projectFilter === 'all' ? '全部项目集' : projectFilter; if (meta) meta.textContent = '这个项目集还没有测试任务。'; node.innerHTML = '<div class="empty"><strong>还没有测试任务</strong>创建任务后，这里会展示任务卡片。</div>'; return; } const allGroups = projectFilter === 'all' ? availableProjectGroups() : [projectFilter]; if (projectFilter === 'all') { if (title) title.textContent = '全部项目集'; if (meta) meta.textContent = '拖动项目集卡片或左侧目录即可调整顺序。'; node.innerHTML = '<div class="project-summary-grid">' + allGroups.map(name => renderProjectSummary(name, projectItems(name))).join('') + '</div>'; node.querySelectorAll('[data-project-summary]').forEach(button => button.addEventListener('click', event => { if (event.defaultPrevented) return; selectProject(button.dataset.projectSummary || 'all'); })); wireProjectDrag(node); return; } const stats = projectStats(list); const platformNames = [...new Set(list.flatMap(platformsFor))]; if (summary) { summary.innerHTML = '<div class="workspace-stat"><strong>' + list.length + '</strong><span>任务总数</span></div><div class="workspace-stat"><strong>' + stats.active + '</strong><span>进行中</span></div><div class="workspace-stat"><strong>' + stats.pending + '</strong><span>待处理</span></div><div class="workspace-stat"><strong>' + stats.progress + '%</strong><span>整体完成度</span></div>'; summary.hidden = false; } if (title) title.textContent = projectFilter; if (meta) meta.textContent = list.length + ' 项任务 · ' + platformNames.length + ' 个适配平台 · 拖动卡片可调整任务顺序'; const row = item => { const progress = progressClasses(item); const statusClass = item.status === 'blocked' ? 'blocked' : item.status === 'awaiting-review' ? 'awaiting-review' : ''; const targets = targetsForItem(item); const chips = targets.length ? targets.map(target => { const targetProgress = targetProgressFor(item, target.id); const percent = targetProgressPercent(targetProgress); return '<button type="button" class="task-platform-chip ' + (targetProgress.status || '') + '" data-platform-advance="' + esc(target.id) + '" aria-label="推进 ' + esc(platformLabel(target.platform)) + '" title="推进 ' + esc(target.name + ' · ' + platformLabel(target.platform)) + '"><span class="platform-chip-mark">' + esc(platformLabel(target.platform).slice(0, 2)) + '</span><span class="platform-chip-copy"><strong>' + esc(platformLabel(target.platform)) + '</strong><small>' + esc(stateLabel(targetProgress.currentState)) + '</small></span><span class="platform-chip-bar"><i style="--platform-progress:' + percent + '%"></i></span></button>'; }).join('') : '<span class="task-platform-empty">未选择适配端</span>'; return '<article class="task-card ' + statusClass + (item.id === selectedId ? ' selected' : '') + '" draggable="true" data-task-id="' + esc(item.id) + '"><div class="task-card-glow"></div><div class="task-card-head"><div class="task-card-kind"><span class="drag-grip" aria-hidden="true"></span><span class="thread-kind">' + esc(kindLabel(item.kind)) + '</span></div><span class="thread-status ' + statusClass + '">' + esc(statusLabel(item.status)) + '</span></div><button type="button" class="task-card-open" data-task-open="' + esc(item.id) + '"><h3>' + esc(item.title) + '</h3><span class="task-card-version">' + esc(item.version || '未填写版本') + '</span></button><div class="task-card-facts"><span><small>当前阶段</small><strong>' + esc(stateLabel(item.currentState)) + '</strong></span><span><small>负责人</small><strong>' + esc(item.owner || '未分配') + '</strong></span><span><small>证据</small><strong>' + esc(String(item.evidenceCount || 0)) + ' 份</strong></span></div><div class="task-platforms"><div class="task-platforms-head"><span>适配平台</span><small>点击平台推进</small></div><div class="task-platform-chips">' + chips + '</div></div><div class="task-card-foot"><div class="task-card-progress" aria-label="整体流程进度">' + progress.map(value => '<i class="' + value + '"></i>').join('') + '</div><span>' + esc(stageLabel(item.currentStage)) + '</span></div></article>'; }; node.innerHTML = '<div class="task-card-grid">' + list.map(row).join('') + '</div>'; wireTaskDrag(node.querySelector('.task-card-grid'), projectFor(list[0])?.id || ''); node.querySelectorAll('[data-task-open]').forEach(button => button.addEventListener('click', () => { selectedId = button.dataset.taskOpen; render(); openEvidence(); })); node.querySelectorAll('[data-platform-advance]').forEach(button => button.addEventListener('click', async event => { event.stopPropagation(); const targetId = button.dataset.platformAdvance; if (!targetId) return; button.disabled = true; button.classList.add('is-loading'); try { await request('/api/v1/management/tasks/' + encodeURIComponent(button.closest('[data-task-id]')?.dataset.taskId || '') + '/advance', {method:'POST', body: JSON.stringify({targetId})}); await refresh(); showNotice('平台进度已推进。'); } catch (error) { showNotice(error.message, true); } finally { button.disabled = false; button.classList.remove('is-loading'); } })); };
+      const renderThreads = () => {
+        const title = document.querySelector('#project-workspace-title');
+        const meta = document.querySelector('#project-workspace-meta');
+        const workspace = document.querySelector('.project-workspace');
+        const summary = document.querySelector('#workspace-summary');
+        const node = document.querySelector('#thread-grid');
+        const count = document.querySelector('#task-count');
+        const list = projectItems(projectFilter);
+        workspace?.classList.remove('is-summary');
+        if (summary) { summary.hidden = true; summary.innerHTML = ''; }
+        if (count) count.textContent = list.length + ' 项任务';
+        if (!projectFilter) {
+          if (title) title.textContent = '选择项目集';
+          if (meta) meta.textContent = '从左侧项目集目录开始查看任务。';
+          node.innerHTML = '<div class="empty"><strong>还没有项目集</strong>先创建项目集，再建立测试任务。</div>';
+          return;
+        }
+        if (!list.length) {
+          if (title) title.textContent = projectFilter;
+          if (meta) meta.textContent = '这个项目集还没有测试任务。';
+          node.innerHTML = '<div class="empty"><strong>还没有测试任务</strong>创建任务后，这里会展示任务卡片。</div>';
+          return;
+        }
+        const stats = projectStats(list);
+        const platformNames = [...new Set(list.flatMap(platformsFor))];
+        if (summary) {
+          summary.innerHTML = '<div class="workspace-stat"><strong>' + list.length + '</strong><span>任务总数</span></div><div class="workspace-stat"><strong>' + stats.active + '</strong><span>进行中</span></div><div class="workspace-stat"><strong>' + stats.pending + '</strong><span>待处理</span></div><div class="workspace-stat"><strong>' + stats.progress + '%</strong><span>整体完成度</span></div>';
+          summary.hidden = false;
+        }
+        if (title) title.textContent = projectFilter;
+        if (meta) meta.textContent = list.length + ' 项任务 · ' + platformNames.length + ' 个适配平台 · 拖动卡片可调整任务顺序';
+        const row = item => {
+          const progress = progressClasses(item);
+          const statusClass = item.status === 'blocked' ? 'blocked' : item.status === 'awaiting-review' ? 'awaiting-review' : item.status === 'completed' ? 'completed' : item.status === 'on-track' ? 'on-track' : '';
+          const targets = targetsForItem(item);
+          const chips = targets.length ? targets.map(target => {
+            const targetProgress = targetProgressFor(item, target.id);
+            const percent = targetProgressPercent(targetProgress);
+            const mark = platformMark(target.platform);
+            return '<button type="button" class="task-platform-chip ' + (targetProgress.status || '') + '" data-platform-advance="' + esc(target.id) + '" aria-label="推进 ' + esc(platformLabel(target.platform)) + '" title="推进 ' + esc(target.name + ' · ' + platformLabel(target.platform)) + '"><span class="platform-chip-mark" data-mark="' + esc(mark) + '" aria-hidden="true"></span><span class="platform-chip-copy"><strong>' + esc(platformLabel(target.platform)) + '</strong><small>' + esc(stateLabel(targetProgress.currentState)) + '</small></span><span class="platform-chip-bar"><i style="--platform-progress:' + percent + '%"></i></span></button>';
+          }).join('') : '<span class="task-platform-empty">未选择适配端</span>';
+          return '<article class="task-card ' + statusClass + (item.id === selectedId ? ' selected' : '') + '" draggable="true" data-task-id="' + esc(item.id) + '"><div class="task-card-head"><div class="task-card-kind"><span class="drag-grip" aria-hidden="true"></span><span class="thread-kind">' + esc(kindLabel(item.kind)) + '</span></div><span class="thread-status ' + statusClass + '">' + esc(statusLabel(item.status)) + '</span></div><button type="button" class="task-card-open" data-task-open="' + esc(item.id) + '"><h3>' + esc(item.title) + '</h3><span class="task-card-version">' + esc(item.version || '未填写版本') + '</span></button><div class="task-card-facts"><span><small>当前阶段</small><strong>' + esc(stateLabel(item.currentState)) + '</strong></span><span><small>负责人</small><strong>' + esc(item.owner || '未分配') + '</strong></span><span><small>证据</small><strong>' + esc(String(item.evidenceCount || 0)) + ' 份</strong></span></div><div class="task-platforms' + (targets.length ? '' : ' empty') + '"><div class="task-platforms-head"><span>适配平台</span><small>' + (targets.length ? '点击平台推进' : '详情中可设置') + '</small></div><div class="task-platform-chips">' + chips + '</div></div><div class="task-card-foot"><div class="task-card-progress" aria-label="整体流程进度">' + progress.map(value => '<i class="' + value + '"></i>').join('') + '</div><span>' + esc(stageLabel(item.currentStage)) + '</span></div></article>';
+        };
+        node.innerHTML = '<div class="task-card-grid">' + list.map(row).join('') + '</div>';
+        wireTaskDrag(node.querySelector('.task-card-grid'), projectFor(list[0])?.id || '');
+        node.querySelectorAll('[data-task-open]').forEach(button => button.addEventListener('click', () => { selectedId = button.dataset.taskOpen; render(); openEvidence(); }));
+        node.querySelectorAll('[data-platform-advance]').forEach(button => button.addEventListener('click', async event => { event.stopPropagation(); const targetId = button.dataset.platformAdvance; if (!targetId) return; button.disabled = true; button.classList.add('is-loading'); try { await request('/api/v1/management/tasks/' + encodeURIComponent(button.closest('[data-task-id]')?.dataset.taskId || '') + '/advance', {method:'POST', body: JSON.stringify({targetId})}); await refresh(); showNotice('平台进度已推进。'); } catch (error) { showNotice(error.message, true); } finally { button.disabled = false; button.classList.remove('is-loading'); } }));
+      };
       const renderStream = () => { const item = currentCandidate(); const body = document.querySelector('#stream-body'); if (!item) { body.innerHTML = '<div class="stream-empty">选择一个测试任务查看阶段、范围和证据。</div>'; return; } const project = board.projects.find(value => value.id === item.projectId); const evidence = board.evidence.filter(value => value.candidateId === item.id).slice(0, 6); body.innerHTML = '<div class="stream-focus"><div class="kicker">' + esc(kindLabel(item.kind)) + ' · ' + esc(project?.name || item.projectId) + '</div><h3>' + esc(item.title) + '</h3><div class="version">' + esc(item.version) + ' · ' + esc(item.owner) + '</div></div><div class="stream-list">' + board.stages.filter(stage => item.stages[stage.id]?.status === 'passed' || stage.id === item.currentStage).slice(-4).reverse().map(stage => '<div class="stream-item"><div><strong>' + esc(stage.label) + '</strong><small>' + esc(item.stages[stage.id]?.status === 'passed' ? '阶段已完成' : '当前阶段') + '</small></div></div>').join('') + (evidence.length ? evidence.map(value => '<div class="stream-item"><div><strong>' + esc(value.title) + '</strong><small>' + esc(stageLabel(value.stage)) + ' · 证据</small></div></div>').join('') : '') + '</div><div class="detail-actions"><button class="btn primary" id="advance-stage">推进流程状态</button><div class="evidence-entry"><input id="evidence-title" placeholder="登记日志或测试记录" aria-label="证据标题"><button class="btn" id="add-evidence">登记证据</button></div></div>'; const advance = document.querySelector('#advance-stage'); advance.addEventListener('click', async event => { const button = event.currentTarget; setButtonBusy(button, '推进中…'); try { await request('/api/v1/management/tasks/' + encodeURIComponent(item.id) + '/advance', {method:'POST', body: JSON.stringify({})}); await refresh(); showNotice('测试阶段已推进。'); } catch (error) { showNotice(error.message, true); } finally { setButtonBusy(button); } }); const addEvidence = document.querySelector('#add-evidence'); addEvidence.addEventListener('click', async event => { const input = document.querySelector('#evidence-title'); if (!input.value.trim()) { showNotice('请先填写证据标题', true); input.focus(); return; } const button = event.currentTarget; setButtonBusy(button, '登记中…'); try { await request('/api/v1/management/tasks/' + encodeURIComponent(item.id) + '/evidence', {method:'POST', body: JSON.stringify({kind:'document', title: input.value.trim()})}); await refresh(); showNotice('证据已登记。'); } catch (error) { showNotice(error.message, true); } finally { setButtonBusy(button); } }); };      const renderControls = () => { const item = currentCandidate(); const body = document.querySelector('#stream-body'); if (!item || body.querySelector('.control-grid')) return; const stateOptions = Object.entries(stateLabels).map(([state, label]) => '<option value="' + state + '"' + (state === item.currentState ? ' selected' : '') + '>' + label + '</option>').join(''); const stageOptions = board.stages.map(stage => '<option value="' + esc(stage.id) + '"' + (stage.id === item.currentStage ? ' selected' : '') + '>' + esc(stage.label) + '</option>').join(''); const statusOptions = ['not-started','on-track','awaiting-review','blocked','completed'].map(status => '<option value="' + status + '"' + (status === item.status ? ' selected' : '') + '>' + esc(statusLabel(status)) + '</option>').join(''); body.querySelector('.stream-focus').insertAdjacentHTML('afterend', '<div class="control-grid"><label>流程状态<select id="task-state">' + stateOptions + '</select></label><label>任务状态<select id="task-status">' + statusOptions + '</select></label><label>当前阶段<select id="task-stage">' + stageOptions + '</select></label></div><label class="control-blocker">阻塞说明<input id="task-blockers" value="' + esc(item.blockers.join('；')) + '" placeholder="无阻塞时留空"></label><fieldset class="detail-apps-field"><legend>适配端</legend><div class="app-picker" id="detail-apps"></div></fieldset>'); renderTargetPicker('detail-apps', item.linkedTargets, targetsForProject(item.projectId)); body.querySelector('#save-state')?.remove(); body.querySelector('.detail-actions').insertAdjacentHTML('afterbegin', '<button class="btn primary" id="save-state">保存任务状态</button>'); body.querySelector('#save-state').addEventListener('click', async event => { const button = event.currentTarget; setButtonBusy(button, '保存中…'); try { await request('/api/v1/management/tasks/' + encodeURIComponent(item.id), {method:'PATCH', body: JSON.stringify({currentState: document.querySelector('#task-state').value, status: document.querySelector('#task-status').value, currentStage: document.querySelector('#task-stage').value, blockers: document.querySelector('#task-blockers').value.split('；').map(value => value.trim()).filter(Boolean), linkedTargets: selectedValues('detail-apps')})}); await refresh(); showNotice('任务状态已保存。'); } catch (error) { showNotice(error.message, true); } finally { setButtonBusy(button); } }); };      const render = () => { renderHero(); renderQueue(); renderProjectFilters(); renderThreads(); renderStream(); renderControls(); };
       const selectedValues = id => [...document.querySelectorAll('#' + id + ' input:checked')].map(input => input.value);
       const targetsForProject = projectId => { const project = board.projects.find(value => value.id === projectId); const allowed = new Set(project?.targets || []); return board.targets.filter(target => target.enabled && allowed.has(target.id)); }; const renderTargetPicker = (id, selected = [], scope = board.targets) => { const node = document.querySelector('#' + id); node.innerHTML = scope.filter(target => target.enabled).map(target => '<label class="app-choice"><input type="checkbox" value="' + esc(target.id) + '"' + (selected.includes(target.id) ? ' checked' : '') + '><span>' + esc(targetLabel(target)) + '</span></label>').join(''); };

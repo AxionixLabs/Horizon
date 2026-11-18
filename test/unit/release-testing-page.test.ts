@@ -32,6 +32,7 @@ describe("release testing page boundaries", () => {
     assert.match(page, /relayhub\.sidebar\.restore/);
     assert.match(page, /sidebar-restore-expanded/);
     assert.doesNotMatch(page, /thread-table-head|任务 \/ 版本/);
+    assert.doesNotMatch(page, /全部项目集/);
     assert.match(page, /task-card-grid/);
     assert.match(page, /data-platform-advance/);
     assert.match(page, /data-task-id/);
