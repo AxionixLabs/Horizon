@@ -11,6 +11,7 @@ export const MAX_PROMPT_CHARACTERS = 16_000;
 export const MAX_EDITED_STEPS = 8;
 export const MAX_EDITED_STEP_CHARACTERS = 300;
 export const MAX_EDITED_ACTUAL_RESULT_CHARACTERS = 800;
+export const MAX_EDITED_EXPECTED_RESULT_CHARACTERS = 800;
 
 export type LogSubmissionDecision = {
   action: "create_bug" | "reanalyze";
@@ -20,6 +21,7 @@ export type LogSubmissionDecision = {
   remark?: string;
   editedSteps?: string[];
   editedActualResult?: string;
+  editedExpectedResult?: string;
 };
 
 export class InvalidLogSubmission extends Error {
@@ -225,7 +227,7 @@ export function parseLogSubmission(input: unknown): LogSubmissionInput {
 
 export function parseLogSubmissionDecision(input: unknown): LogSubmissionDecision {
   const value = object(input);
-  const allowed = new Set(["action", "requestId", "analysisRevision", "token", "remark", "editedSteps", "editedActualResult"]);
+  const allowed = new Set(["action", "requestId", "analysisRevision", "token", "remark", "editedSteps", "editedActualResult", "editedExpectedResult"]);
   const unknownField = Object.keys(value).find(key => !allowed.has(key));
   if (unknownField) throw new InvalidLogSubmission(`body.${unknownField}`);
   if (value.action !== "create_bug" && value.action !== "reanalyze") throw new InvalidLogSubmission("action");
@@ -248,8 +250,14 @@ export function parseLogSubmissionDecision(input: unknown): LogSubmissionDecisio
     if (value.action !== "create_bug") throw new InvalidLogSubmission("editedActualResult");
     editedActualResult = freeText(value.editedActualResult, "editedActualResult", MAX_EDITED_ACTUAL_RESULT_CHARACTERS, true);
   }
+  let editedExpectedResult: string | undefined;
+  if (value.editedExpectedResult !== undefined) {
+    if (value.action !== "create_bug") throw new InvalidLogSubmission("editedExpectedResult");
+    editedExpectedResult = freeText(value.editedExpectedResult, "editedExpectedResult", MAX_EDITED_EXPECTED_RESULT_CHARACTERS, true);
+  }
   if (value.action === "create_bug" && !token) throw new InvalidLogSubmission("token");
   if (value.action === "reanalyze" && !remark) throw new InvalidLogSubmission("remark");
   return { action: value.action, requestId, analysisRevision, ...(token ? { token } : {}), ...(remark ? { remark } : {}),
-    ...(editedSteps ? { editedSteps } : {}), ...(editedActualResult ? { editedActualResult } : {}) };
+    ...(editedSteps ? { editedSteps } : {}), ...(editedActualResult ? { editedActualResult } : {}),
+    ...(editedExpectedResult ? { editedExpectedResult } : {}) };
 }

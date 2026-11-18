@@ -238,6 +238,7 @@ export interface LogSubmissionRecord {
   lastDecisionRequestId?: string;
   editedSteps?: string[];
   editedActualResult?: string;
+  editedExpectedResult?: string;
   analysis?: LogAnalysisDraft;
   outcome?: LogSubmissionOutcome;
   error?: string;
@@ -255,6 +256,7 @@ export interface LogSubmissionResult {
   analysisExpiresAt?: string;
   editedSteps?: string[];
   editedActualResult?: string;
+  editedExpectedResult?: string;
   duplicate: boolean;
   sha256: string;
   prompt?: Omit<AiOneClickPrompt, "content">;

@@ -8,7 +8,8 @@ import { DingTalkLogSubmissionNotifier, DingTalkLogSubmissionUserDirectory } fro
 import { InvalidZentaoBugInput } from "./payload.js";
 import { ZentaoBugsEventsService } from "./service.js";
 import { classifySubmissionFailure, failureHttpStatus } from "./submission-failure.js";
-import { InvalidLogSubmission, MAX_EDITED_ACTUAL_RESULT_CHARACTERS, MAX_EDITED_STEP_CHARACTERS, MAX_EDITED_STEPS } from "./submission-payload.js";
+import { InvalidLogSubmission, MAX_EDITED_ACTUAL_RESULT_CHARACTERS, MAX_EDITED_EXPECTED_RESULT_CHARACTERS,
+  MAX_EDITED_STEP_CHARACTERS, MAX_EDITED_STEPS } from "./submission-payload.js";
 import { MAX_SUBMISSION_BODY_BYTES, parseLogSubmissionHttpBody,
   UnsupportedLogSubmissionMediaType } from "./http-payload.js";
 import { InMemoryLogSubmissionRepository, InvalidLogSubmissionRecord,
@@ -108,6 +109,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
             editedSteps: { type: "array", maxItems: MAX_EDITED_STEPS,
               items: { type: "string", minLength: 1, maxLength: MAX_EDITED_STEP_CHARACTERS } },
             editedActualResult: { type: "string", minLength: 1, maxLength: MAX_EDITED_ACTUAL_RESULT_CHARACTERS },
+            editedExpectedResult: { type: "string", minLength: 1, maxLength: MAX_EDITED_EXPECTED_RESULT_CHARACTERS },
           }, required: ["submissionId", "action", "requestId", "analysisRevision"], additionalProperties: false },
           async execute(input, context) {
             if (!input || typeof input !== "object" || Array.isArray(input)

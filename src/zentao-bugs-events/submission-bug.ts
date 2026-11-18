@@ -19,10 +19,11 @@ export async function submissionBugRequest(record: LogSubmissionRecord, token: s
     ? record.editedSteps.length ? record.editedSteps : ["日志未记录可复现操作步骤"]
     : analysis.steps.length ? analysis.steps : ["日志未记录可复现操作步骤"];
   const actualResult = record.editedActualResult ?? analysis.actualResult;
+  const expectedResult = record.editedExpectedResult ?? analysis.expectedResult;
   const steps = [
     `<p><strong>[操作步骤]</strong></p><ol>${operationSteps.map(step => `<li>${richText(step)}</li>`).join("")}</ol>`,
     `<p><strong>[实际结果]</strong></p><p>${richText(actualResult)}</p>`,
-    `<p><strong>[期望结果]</strong></p><p>${richText(analysis.expectedResult)}</p>`,
+    `<p><strong>[期望结果]</strong></p><p>${richText(expectedResult)}</p>`,
   ].join("<p><br /></p>");
   return {
     token,

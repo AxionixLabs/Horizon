@@ -338,13 +338,16 @@ describe("ZenTao log submissions", () => {
       action: "create_bug", requestId: "edited-step-count-confirm", analysisRevision: completed.analysisRevision,
       token: "token", editedSteps: ["查看结果", "新增复现动作"],
       editedActualResult: "2. 新增复现动作后页面报错",
+      editedExpectedResult: "页面应显示新增复现动作后的正常结果",
     });
     assert.equal(created, true);
     assert.equal(confirmed?.editedSteps?.length, 2);
     assert.deepEqual(confirmed?.editedSteps, ["查看结果", "新增复现动作"]);
     assert.equal(confirmed?.editedActualResult, "2. 新增复现动作后页面报错");
+    assert.equal(confirmed?.editedExpectedResult, "页面应显示新增复现动作后的正常结果");
     assert.match(receivedSteps, /<li>查看结果<\/li><li>新增复现动作<\/li>/);
     assert.match(receivedSteps, /2\. 新增复现动作后页面报错/);
+    assert.match(receivedSteps, /页面应显示新增复现动作后的正常结果/);
     await service.close();
   });
 
