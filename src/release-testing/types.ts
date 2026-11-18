@@ -1,18 +1,12 @@
+import type { TargetPlatformId } from "./catalog.js";
+
+export { TEST_PROJECT_GROUPS } from "./catalog.js";
+export type { TestProjectGroup } from "./catalog.js";
+
 export type DeliveryProjectKind = "hardware" | "software";
 
 export type TargetKind = "app" | "pc";
-export type TargetPlatform = "android" | "ios" | "android-tablet" | "ipados" | "windows" | "macos" | "harmonyos" | "custom";
-
-export const TEST_PROJECT_GROUPS = [
-  "Neewer Home",
-  "Neewer Studio",
-  "Neewer Flash",
-  "Neewer Mic",
-  "Neewer Teleprompter",
-  "Neewer Control Center (NCC)",
-  "Neewer Studio Tablet",
-] as const;
-export type TestProjectGroup = typeof TEST_PROJECT_GROUPS[number];
+export type TargetPlatform = TargetPlatformId;
 
 export interface SoftwareTarget {
   id: string;

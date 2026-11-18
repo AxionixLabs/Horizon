@@ -3,6 +3,7 @@ import type { RelayModule } from "../core/module.js";
 import { ReleaseTestingNotFoundError, ReleaseTestingService, ReleaseTestingValidationError } from "./service.js";
 import { InMemoryReleaseTestingRepository } from "./repository.js";
 import { renderReleaseTestingPage, renderReleaseTestingSettingsPage } from "./page.js";
+import { TARGET_PLATFORM_IDS } from "./catalog.js";
 import { WORKFLOW_STAGES, WORKFLOW_STATE_LABELS, type EvidenceRecord, type ReleaseTestingRepository, type SoftwareTarget, type TargetKind, type TargetPlatform, type WorkflowStage, type WorkflowState, type WorkflowStatus } from "./types.js";
 
 type Json = Record<string, unknown>;
@@ -31,7 +32,7 @@ function targetList(value: unknown): SoftwareTarget[] | undefined {
     const kind = string(target.kind, `targets[${index}].kind`);
     const platform = string(target.platform, `targets[${index}].platform`);
     if (kind !== "app" && kind !== "pc") throw new ReleaseTestingValidationError("target kind is invalid");
-    if (!["android", "ios", "android-tablet", "ipados", "windows", "macos", "harmonyos", "custom"].includes(platform)) throw new ReleaseTestingValidationError("target platform is invalid");
+    if (!(TARGET_PLATFORM_IDS as readonly string[]).includes(platform)) throw new ReleaseTestingValidationError("target platform is invalid");
     return { id: string(target.id, `targets[${index}].id`), name: string(target.name, `targets[${index}].name`), kind: kind as TargetKind, platform: platform as TargetPlatform, enabled: target.enabled !== false };
   });
 }
