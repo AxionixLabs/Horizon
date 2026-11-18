@@ -52,7 +52,7 @@ flowchart LR
 | [src/notifications](src/notifications)           | 规则、模板调用、队列、渠道、任务与失败管理                     |
 | [src/storage](src/storage)                       | PostgreSQL 连接、迁移、就绪检查                                |
 | [src/testing](src/testing)                       | 测试运行标准化、统计、仓储与底层质量门禁                       |
-| [src/release-testing](src/release-testing)       | 测试管理平台、硬件/APP 双主线、阶段流程与执行证据             |
+| [src/release-testing](src/release-testing)       | 测试管理平台、项目集与平台范围、阶段流程和执行证据             |
 | [src/publication-review](src/publication-review) | 文档待审核批次校验、定向提醒及审核卡片                         |
 | [src/reporting](src/reporting)                   | 禅道查询、QA 日报、日历与定时采集                              |
 | [src/zentao-statistics](src/zentao-statistics)     | 每天 17:00 的 App/Web BUG 统计、持久快照和连接器提交            |
@@ -145,7 +145,7 @@ flowchart LR
 | `web_task_sync_state`     | 每个源表的字段指纹、初始化时间、扫描时间、待发布事件              |
 | `pipeline_evidence_state` | 每条流水线的 Job 证据、待处理事件、冻结摘要与完成标记；迁移版本 3 |
 | `relay_leases`             | Web任务、QA、流水线和其他后台操作的短期租约，避免长时间占用数据库连接 |
-| `release_testing_projects` | 硬件/APP 测试主项目及负责人、关联范围                         |
+| `release_testing_projects` | 测试项目集及负责人、关联平台范围                         |
 | `release_testing_candidates` | 测试任务、阶段状态、阻塞项和覆盖摘要                         |
 | `release_testing_evidence` | 阶段证据索引、来源和登记时间                                  |
 
@@ -464,11 +464,15 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 #### 测试管理平台
 
-测试管理平台以“主项目 → 测试任务 → 阶段 → 证据”为核心链路，同时支持硬件项目和 APP 项目两条主线。`hardware` 项目回答设备能否完整交付，`software` 项目回答 APP 版本能否稳定发布；任务只保留一份，关联的 APP、设备和平台作为多维范围展示，避免跨端测试重复建账。适配 APP 使用固定清单：Neewer Studio、Neewer Home、Neewer Flash、Neewer Teleprompter、NCC，硬件和软件项目均可选择一个或多个。当前阶段模板覆盖需求评审、测试设计、研发开发、单机验证、多机型兼容、TF 验证、上架前验证、主管复核和上线确认。
+测试管理平台以“项目集 → 测试任务 → 阶段 → 证据”为核心链路。当前用户界面按 Neewer Home、Neewer Studio、Neewer Flash、Neewer Mic、Neewer Teleprompter、Neewer Control Center (NCC)、Neewer Studio Tablet 七个项目集组织任务，再按 iOS、Android、macOS、Windows、HarmonyOS 展示平台范围；历史数据中的 `hardware`/`software` 字段暂保留为兼容字段，不再作为页面分类入口。任务只保留一份，关联的平台、设备和执行证据在任务详情中维护，避免跨端测试重复建账。项目集和平台目录由测试管理模块统一提供，历史别名在读取时归一化为规范名称。当前阶段模板覆盖测试环境、预发布环境、上架前覆盖安装验证、复核与上线。
 
 `src/testing` 继续保存 CI 测试运行和底层质量门禁；测试平台只保存交付归属、阶段状态、负责人、阻塞项和证据索引。阶段推进、阻塞和证据登记均持久化，缺失证据不当作通过。AI 后续通过统一 `ai.text.generate` 为需求评审、测试设计、日志聚类和报告摘要提供建议，不能直接修改测试结果或代替人工门禁。
 
-页面入口为 `/management`（兼容 `/management`），设置页为 `/management?view=settings`；只读看板为 `GET /api/v1/management/board`。主项目、测试任务、任务状态/阶段编辑、阶段推进和证据登记分别使用 `/api/v1/management/projects`、`/api/v1/management/tasks`、`PATCH /api/v1/management/tasks/{id}`、`/api/v1/management/tasks/{id}/advance` 和 `/api/v1/management/tasks/{id}/evidence`。适配端设置使用 `GET/PATCH /api/v1/management/targets`，包含 APP 的 Android/iOS 和 PC 的 Windows/macOS，也支持自定义端。任务状态支持未开始、进行中、待评审、阻塞和已完成；当前阶段可以回退或定位，不能只依赖顺序推进。当前第一阶段提供内存和 PostgreSQL 仓储，后续再接入 ZenTao、CI 测试运行、设备矩阵和报告快照。
+页面入口为 `/management`（兼容 `/management`），设置页为 `/management?view=settings`；只读看板为 `GET /api/v1/management/board`。项目集、测试任务、任务状态/阶段编辑、阶段推进和证据登记分别使用 `/api/v1/management/projects`、`/api/v1/management/tasks`、`PATCH /api/v1/management/tasks/{id}`、`/api/v1/management/tasks/{id}/advance` 和 `/api/v1/management/tasks/{id}/evidence`。适配端设置使用 `GET/PATCH /api/v1/management/targets`，平台目录包含 iOS、Android、macOS、Windows、HarmonyOS，并保留历史自定义端的读取兼容。版本、固件或批次是可选描述字段；任务状态支持未开始、进行中、待评审、阻塞和已完成；当前阶段可以回退或定位，不能只依赖顺序推进。当前提供内存和 PostgreSQL 仓储，后续再接入 ZenTao、CI 测试运行、设备矩阵和报告快照。
+
+管理前端当前采用服务端生成页面、内联样式和内联客户端脚本，优点是部署简单、首屏数据直接可用，适合当前内网工具规模。长期演进必须保持以下边界：项目集、平台目录和工作流状态只在领域配置中定义一次；服务端只输出经过校验的看板 DTO，页面不重新推断业务状态；客户端请求、状态、筛选、弹层、提示和主题逻辑分别隔离；设置页与总览页共享通知、确认、主题和 API 客户端；页面模块不直接访问仓储。
+
+前端拆分应采用渐进方式，不一次性更换框架。第一阶段将 `page.ts` 拆为页面壳、样式、总览视图、设置视图和客户端入口，并把项目集/平台/状态标签移到共享配置；第二阶段以小型状态容器和事件委托替代全局变量与重复绑定事件，增加筛选器、任务详情和证据面板的纯函数测试；第三阶段再将客户端脚本和样式作为带版本的静态资源输出，收紧当前 `unsafe-inline` 的 CSP，并补充真实浏览器的键盘、主题、滚动和错误恢复测试。每一阶段都保持现有 API 和历史数据兼容，避免为了整理前端重写测试管理数据。
 
 流水线证据模块位于 [src/pipeline](src/pipeline)。同时配置 `PIPELINE_EVIDENCE_TOKEN`（至少 32 个非空白字符）和 `PIPELINE_EVIDENCE_PROJECTS`（逗号分隔的精确仓库路径）启用；配置加载要求 PostgreSQL 和 Redis，测试可注入内存实现。CI 向 `POST /api/v1/pipelines/evidence` 上报，使用 `Authorization: Bearer <token>`；该接口仅保存证据，返回 `stored: true`，不触发群通知。不需要 GitLab API 读取 Token。
 
@@ -527,7 +531,7 @@ Webhook 根据来源选择认证：GitLab 使用 `WEBHOOK_GITLAB_TOKEN` 匹配 `
 | `POST /api/v1/test-runs`、`GET /api/v1/test-runs`                                             | 上报、筛选测试运行                                   |
 | `GET /api/v1/test-runs/{id}`、`POST /api/v1/test-runs/{id}/quality-gate`                      | 运行明细、质量门禁                                   |
 | `GET /api/v1/management/board`、`GET /management`                                  | 测试管理平台看板与页面                               |
-| `POST /api/v1/management/projects`、`POST /api/v1/management/tasks`                | 创建硬件/APP 主项目与测试任务                        |
+| `POST /api/v1/management/projects`、`POST /api/v1/management/tasks`                | 创建项目集与测试任务                        |
 | `PATCH /api/v1/management/tasks/{id}`、`POST /api/v1/management/tasks/{id}/advance`、`POST /api/v1/management/tasks/{id}/evidence` | 编辑状态/阶段、推进阶段、登记执行证据 |
 | `GET /api/v1/reports/qa/status`、`GET /api/v1/reports/qa/preview`                             | 日报调度状态、只读预览                               |
 | `GET /api/v1/reports/qa/history`、`GET /reports/qa`                                        | 冻结日报与日期对比 API、只读 HTML 回顾页             |
