@@ -1,7 +1,7 @@
 export type DeliveryProjectKind = "hardware" | "software";
 
 export type TargetKind = "app" | "pc";
-export type TargetPlatform = "android" | "ios" | "windows" | "macos" | "harmonyos" | "custom";
+export type TargetPlatform = "android" | "ios" | "android-tablet" | "ipados" | "windows" | "macos" | "harmonyos" | "custom";
 
 export const TEST_PROJECT_GROUPS = [
   "Neewer Home",
@@ -58,6 +58,20 @@ export const DEFAULT_TARGETS: SoftwareTarget[] = [
   { id: "app-neewer-studio-tablet-ios", name: "Neewer Studio Tablet", kind: "app", platform: "ios", enabled: true },
   { id: "pc-neewer-studio-tablet-windows", name: "Neewer Studio Tablet", kind: "pc", platform: "windows", enabled: true },
   { id: "pc-neewer-studio-tablet-macos", name: "Neewer Studio Tablet", kind: "pc", platform: "macos", enabled: true },
+  { id: "app-neewer-studio-android-tablet", name: "Neewer Studio", kind: "app", platform: "android-tablet", enabled: true },
+  { id: "app-neewer-studio-ipados", name: "Neewer Studio", kind: "app", platform: "ipados", enabled: true },
+  { id: "app-neewer-home-android-tablet", name: "Neewer Home", kind: "app", platform: "android-tablet", enabled: true },
+  { id: "app-neewer-home-ipados", name: "Neewer Home", kind: "app", platform: "ipados", enabled: true },
+  { id: "app-neewer-flash-android-tablet", name: "Neewer Flash", kind: "app", platform: "android-tablet", enabled: true },
+  { id: "app-neewer-flash-ipados", name: "Neewer Flash", kind: "app", platform: "ipados", enabled: true },
+  { id: "app-neewer-teleprompter-android-tablet", name: "Neewer Teleprompter", kind: "app", platform: "android-tablet", enabled: true },
+  { id: "app-neewer-teleprompter-ipados", name: "Neewer Teleprompter", kind: "app", platform: "ipados", enabled: true },
+  { id: "app-neewer-mic-android-tablet", name: "Neewer Mic", kind: "app", platform: "android-tablet", enabled: true },
+  { id: "app-neewer-mic-ipados", name: "Neewer Mic", kind: "app", platform: "ipados", enabled: true },
+  { id: "app-neewer-studio-tablet-android-tablet", name: "Neewer Studio Tablet", kind: "app", platform: "android-tablet", enabled: true },
+  { id: "app-neewer-studio-tablet-ipados", name: "Neewer Studio Tablet", kind: "app", platform: "ipados", enabled: true },
+  { id: "app-ncc-android-tablet", name: "NCC", kind: "app", platform: "android-tablet", enabled: true },
+  { id: "app-ncc-ipados", name: "NCC", kind: "app", platform: "ipados", enabled: true },
 ];
 
 export const TEST_APPLICATIONS = [
@@ -72,15 +86,73 @@ export const TEST_APPLICATIONS = [
 export type TestApplication = typeof TEST_APPLICATIONS[number];
 
 export type WorkflowStage =
-  | "requirements-review"
-  | "test-design"
-  | "development"
-  | "single-device"
-  | "compatibility"
-  | "tf"
-  | "store-readiness"
-  | "release-gate"
+  | "test-environment"
+  | "pre-release"
+  | "install-verification"
+  | "release-review";
+
+export type WorkflowState =
+  | "to-submit"
+  | "ready-to-test"
+  | "testing"
+  | "test-paused"
+  | "test-completed"
+  | "test-fix-verification"
+  | "ready-for-pre-release"
+  | "pre-release-ready-to-test"
+  | "pre-release-testing"
+  | "pre-release-paused"
+  | "pre-release-completed"
+  | "pre-release-fix-verification"
+  | "ready-for-install-verification"
+  | "overwrite-verification"
+  | "review"
   | "launched";
+
+export const WORKFLOW_STAGES: Array<{ id: WorkflowStage; label: string; shortLabel: string }> = [
+  { id: "test-environment", label: "测试环境", shortLabel: "测试" },
+  { id: "pre-release", label: "预发布环境", shortLabel: "预发布" },
+  { id: "install-verification", label: "上架前覆盖安装验证", shortLabel: "覆盖安装" },
+  { id: "release-review", label: "复核与上线", shortLabel: "上线" },
+];
+
+export const WORKFLOW_STATE_LABELS: Record<WorkflowState, string> = {
+  "to-submit": "待提测",
+  "ready-to-test": "待测试",
+  testing: "测试中",
+  "test-paused": "已暂停",
+  "test-completed": "测试完成",
+  "test-fix-verification": "测试完成，待修复后验证",
+  "ready-for-pre-release": "可上预发布",
+  "pre-release-ready-to-test": "待测试",
+  "pre-release-testing": "测试中",
+  "pre-release-paused": "已暂停",
+  "pre-release-completed": "测试完成",
+  "pre-release-fix-verification": "测试完成，待修复后验证",
+  "ready-for-install-verification": "可上架前验证",
+  "overwrite-verification": "覆盖安装验证",
+  review: "复核",
+  launched: "上线",
+};
+
+export const WORKFLOW_STATE_STAGE: Record<WorkflowState, WorkflowStage> = {
+  "to-submit": "test-environment",
+  "ready-to-test": "test-environment",
+  testing: "test-environment",
+  "test-paused": "test-environment",
+  "test-completed": "test-environment",
+  "test-fix-verification": "test-environment",
+  "ready-for-pre-release": "test-environment",
+  "pre-release-ready-to-test": "pre-release",
+  "pre-release-testing": "pre-release",
+  "pre-release-paused": "pre-release",
+  "pre-release-completed": "pre-release",
+  "pre-release-fix-verification": "pre-release",
+  "ready-for-install-verification": "pre-release",
+  "overwrite-verification": "install-verification",
+  review: "release-review",
+  launched: "release-review",
+};
 
 export type WorkflowStatus = "not-started" | "on-track" | "blocked" | "awaiting-review" | "completed";
 export type StageStatus = "pending" | "in-progress" | "passed" | "blocked" | "skipped";
@@ -117,6 +189,8 @@ export interface ReleaseCandidate {
   linkedTargets: string[];
   linkedDevices: string[];
   currentStage: WorkflowStage;
+  currentState: WorkflowState;
+  resumeState?: WorkflowState;
   status: WorkflowStatus;
   stages: Record<WorkflowStage, StageCheckpoint>;
   blockers: string[];

@@ -1,19 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { DEFAULT_TARGETS, type DeliveryProject, type DeliveryProjectKind, type EvidenceRecord, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type WorkflowBoard, type WorkflowStage, type WorkflowStatus } from "./types.js";
-
-export const WORKFLOW_STAGES: WorkflowBoard["stages"] = [
-  { id: "requirements-review", label: "需求评审", shortLabel: "需求" },
-  { id: "test-design", label: "测试设计", shortLabel: "设计" },
-  { id: "development", label: "研发开发", shortLabel: "开发" },
-  { id: "single-device", label: "单机验证", shortLabel: "单机" },
-  { id: "compatibility", label: "多机型兼容", shortLabel: "兼容" },
-  { id: "tf", label: "TF 验证", shortLabel: "TF" },
-  { id: "store-readiness", label: "上架前验证", shortLabel: "上架" },
-  { id: "release-gate", label: "主管复核", shortLabel: "门禁" },
-  { id: "launched", label: "已上线", shortLabel: "上线" },
-];
+import { DEFAULT_TARGETS, WORKFLOW_STAGES, WORKFLOW_STATE_LABELS, WORKFLOW_STATE_STAGE, type DeliveryProject, type DeliveryProjectKind, type EvidenceRecord, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type WorkflowBoard, type WorkflowStage, type WorkflowState, type WorkflowStatus } from "./types.js";
 
 const STAGE_IDS = WORKFLOW_STAGES.map(stage => stage.id);
+const STATE_ORDER: WorkflowState[] = [
+  "to-submit", "ready-to-test", "testing", "test-completed", "test-fix-verification", "ready-for-pre-release",
+  "pre-release-ready-to-test", "pre-release-testing", "pre-release-completed", "pre-release-fix-verification", "ready-for-install-verification",
+  "overwrite-verification", "review", "launched",
+];
+
+const PAUSED_STATES = new Set<WorkflowState>(["test-paused", "pre-release-paused"]);
 
 function slug(value: string): string {
   return value.trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "-").replace(/^-|-$/g, "") || randomUUID();
@@ -25,6 +20,18 @@ function stageMap(currentStage: WorkflowStage): Record<WorkflowStage, StageCheck
     status: stageIndex < index ? "passed" : stageIndex === index ? "in-progress" : "pending",
     evidenceCount: 0,
   }])) as Record<WorkflowStage, StageCheckpoint>;
+}
+
+function stateForStage(stage: WorkflowStage): WorkflowState {
+  return stage === "pre-release" ? "pre-release-ready-to-test" : stage === "install-verification" ? "overwrite-verification" : stage === "release-review" ? "review" : "ready-to-test";
+}
+
+function statusForState(state: WorkflowState): WorkflowStatus {
+  if (PAUSED_STATES.has(state)) return "blocked";
+  if (state === "review") return "awaiting-review";
+  if (state === "launched") return "completed";
+  if (state === "to-submit") return "not-started";
+  return "on-track";
 }
 
 function now(): string { return new Date().toISOString(); }
@@ -65,7 +72,7 @@ export class ReleaseTestingService {
         activeCandidates: candidates.filter(candidate => candidate.status !== "completed").length,
         blockedCandidates: candidates.filter(candidate => candidate.status === "blocked").length,
         awaitingReview: candidates.filter(candidate => candidate.status === "awaiting-review").length,
-        readyToLaunch: candidates.filter(candidate => candidate.currentStage === "release-gate" && candidate.status !== "blocked").length,
+        readyToLaunch: candidates.filter(candidate => candidate.currentState === "review" && candidate.status !== "blocked").length,
       },
     };
   }
@@ -107,7 +114,7 @@ export class ReleaseTestingService {
     const candidate: ReleaseCandidate = {
       id: randomUUID(), projectId: project.id, title: input.title.trim(), version: input.version?.trim() ?? "", kind: project.kind,
       owner: input.owner.trim(), linkedApps: targetNames(normalizedTargets, catalog), linkedTargets: normalizedTargets, linkedDevices: input.linkedDevices ?? project.devices,
-      currentStage: "requirements-review", status: "on-track", stages: stageMap("requirements-review"), blockers: [], evidenceCount: 0,
+      currentStage: "test-environment", currentState: "to-submit", status: "not-started", stages: stageMap("test-environment"), blockers: [], evidenceCount: 0,
       coverage: { done: 0, total: 0 }, updatedAt: timestamp, createdAt: timestamp,
     };
     await this.repository.saveCandidate(candidate);
@@ -122,6 +129,7 @@ export class ReleaseTestingService {
     linkedTargets?: string[];
     linkedDevices?: string[];
     currentStage?: WorkflowStage;
+    currentState?: WorkflowState;
     status?: WorkflowStatus;
     blockers?: string[];
   }): Promise<ReleaseCandidate> {
@@ -130,6 +138,7 @@ export class ReleaseTestingService {
     if (input.title !== undefined && !input.title.trim()) throw new ReleaseTestingValidationError("测试任务标题不能为空");
     if (input.owner !== undefined && !input.owner.trim()) throw new ReleaseTestingValidationError("测试负责人不能为空");
     if (input.currentStage !== undefined && !STAGE_IDS.includes(input.currentStage)) throw new ReleaseTestingValidationError("测试阶段无效");
+    if (input.currentState !== undefined && !Object.hasOwn(WORKFLOW_STATE_LABELS, input.currentState)) throw new ReleaseTestingValidationError("测试状态无效");
     if (input.status !== undefined && !["not-started", "on-track", "blocked", "awaiting-review", "completed"].includes(input.status)) {
       throw new ReleaseTestingValidationError("任务状态无效");
     }
@@ -145,14 +154,22 @@ export class ReleaseTestingService {
     }
     if (input.linkedDevices !== undefined) candidate.linkedDevices = input.linkedDevices.map(value => value.trim()).filter(Boolean);
     if (input.blockers !== undefined) candidate.blockers = [...new Set(input.blockers.map(value => value.trim()).filter(Boolean))];
-    if (input.currentStage !== undefined && input.currentStage !== candidate.currentStage) {
+    if (input.currentState !== undefined && input.currentState !== candidate.currentState) {
+      candidate.currentState = input.currentState;
+      candidate.currentStage = WORKFLOW_STATE_STAGE[input.currentState];
+      candidate.status = statusForState(input.currentState);
+      if (PAUSED_STATES.has(input.currentState)) candidate.resumeState = candidate.resumeState ?? "testing";
+      else candidate.resumeState = undefined;
+      candidate.stages[candidate.currentStage].status = PAUSED_STATES.has(input.currentState) ? "blocked" : "in-progress";
+    } else if (input.currentStage !== undefined && input.currentStage !== candidate.currentStage) {
       candidate.currentStage = input.currentStage;
-      if (candidate.currentStage !== "launched" && candidate.stages[candidate.currentStage].status === "pending") {
+      candidate.currentState = stateForStage(input.currentStage);
+      if (candidate.stages[candidate.currentStage].status === "pending") {
         candidate.stages[candidate.currentStage].status = "in-progress";
       }
     }
     if (input.status !== undefined) candidate.status = input.status;
-    if (candidate.currentStage === "launched" && input.status === undefined) candidate.status = "completed";
+    if (candidate.currentState === "launched" && input.status === undefined) candidate.status = "completed";
     candidate.updatedAt = timestamp;
     await this.repository.saveCandidate(candidate);
     return candidate;
@@ -161,24 +178,43 @@ export class ReleaseTestingService {
   async advanceCandidate(id: string, input: { note?: string; status?: "on-track" | "blocked" | "awaiting-review" }): Promise<ReleaseCandidate> {
     const candidate = await this.repository.findCandidate(id);
     if (!candidate) throw new ReleaseTestingNotFoundError(id);
-    const currentIndex = STAGE_IDS.indexOf(candidate.currentStage);
-    if (currentIndex < 0) throw new ReleaseTestingValidationError("当前阶段无效");
     const timestamp = now();
     const current = candidate.stages[candidate.currentStage];
-    current.status = input.status === "blocked" ? "blocked" : "passed";
     current.note = input.note?.trim() || current.note;
     current.decidedAt = timestamp;
     if (input.status === "blocked") {
+      const pausedState: WorkflowState = candidate.currentStage === "pre-release" ? "pre-release-paused" : "test-paused";
+      candidate.resumeState = candidate.currentState;
+      candidate.currentState = pausedState;
       candidate.status = "blocked";
+      current.status = "blocked";
       if (input.note?.trim() && !candidate.blockers.includes(input.note.trim())) candidate.blockers.push(input.note.trim());
-    } else if (currentIndex < STAGE_IDS.length - 1) {
-      const nextStage = STAGE_IDS[currentIndex + 1]!;
-      candidate.currentStage = nextStage;
-      candidate.stages[nextStage].status = "in-progress";
-      candidate.status = nextStage === "launched" ? "completed" : input.status === "awaiting-review" ? "awaiting-review" : "on-track";
     } else {
-      candidate.currentStage = "launched";
-      candidate.status = "completed";
+      if (PAUSED_STATES.has(candidate.currentState)) {
+        candidate.currentState = candidate.resumeState ?? (candidate.currentStage === "pre-release" ? "pre-release-testing" : "testing");
+        candidate.resumeState = undefined;
+        candidate.status = "on-track";
+        current.status = "in-progress";
+      } else {
+        const currentIndex = STATE_ORDER.indexOf(candidate.currentState);
+        if (currentIndex < 0) throw new ReleaseTestingValidationError("当前流程状态无效");
+        current.status = "passed";
+        const nextState = STATE_ORDER[currentIndex + 1];
+        if (!nextState) {
+          current.status = "passed";
+          candidate.currentState = "launched";
+          candidate.currentStage = "release-review";
+          candidate.status = "completed";
+        } else {
+          const previousStage = candidate.currentStage;
+          candidate.currentState = nextState;
+          candidate.currentStage = WORKFLOW_STATE_STAGE[nextState];
+          current.status = candidate.currentStage === previousStage ? "in-progress" : "passed";
+          candidate.stages[candidate.currentStage].status = "in-progress";
+          candidate.status = statusForState(nextState);
+          if (input.status === "awaiting-review") candidate.status = "awaiting-review";
+        }
+      }
     }
     candidate.updatedAt = timestamp;
     await this.repository.saveCandidate(candidate);

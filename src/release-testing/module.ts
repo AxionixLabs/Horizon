@@ -3,7 +3,7 @@ import type { RelayModule } from "../core/module.js";
 import { ReleaseTestingNotFoundError, ReleaseTestingService, ReleaseTestingValidationError } from "./service.js";
 import { InMemoryReleaseTestingRepository } from "./repository.js";
 import { renderReleaseTestingPage, renderReleaseTestingSettingsPage } from "./page.js";
-import type { EvidenceRecord, ReleaseTestingRepository, SoftwareTarget, TargetKind, TargetPlatform, WorkflowStage, WorkflowStatus } from "./types.js";
+import { WORKFLOW_STAGES, WORKFLOW_STATE_LABELS, type EvidenceRecord, type ReleaseTestingRepository, type SoftwareTarget, type TargetKind, type TargetPlatform, type WorkflowStage, type WorkflowState, type WorkflowStatus } from "./types.js";
 
 type Json = Record<string, unknown>;
 
@@ -31,16 +31,22 @@ function targetList(value: unknown): SoftwareTarget[] | undefined {
     const kind = string(target.kind, `targets[${index}].kind`);
     const platform = string(target.platform, `targets[${index}].platform`);
     if (kind !== "app" && kind !== "pc") throw new ReleaseTestingValidationError("target kind is invalid");
-    if (!["android", "ios", "windows", "macos", "harmonyos", "custom"].includes(platform)) throw new ReleaseTestingValidationError("target platform is invalid");
+    if (!["android", "ios", "android-tablet", "ipados", "windows", "macos", "harmonyos", "custom"].includes(platform)) throw new ReleaseTestingValidationError("target platform is invalid");
     return { id: string(target.id, `targets[${index}].id`), name: string(target.name, `targets[${index}].name`), kind: kind as TargetKind, platform: platform as TargetPlatform, enabled: target.enabled !== false };
   });
 }
 
 function workflowStage(value: unknown): WorkflowStage | undefined {
   if (value === undefined) return undefined;
-  const stages: WorkflowStage[] = ["requirements-review", "test-design", "development", "single-device", "compatibility", "tf", "store-readiness", "release-gate", "launched"];
+  const stages = WORKFLOW_STAGES.map(stage => stage.id);
   if (typeof value !== "string" || !stages.includes(value as WorkflowStage)) throw new ReleaseTestingValidationError("currentStage is invalid");
   return value as WorkflowStage;
+}
+
+function workflowState(value: unknown): WorkflowState | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !Object.hasOwn(WORKFLOW_STATE_LABELS, value)) throw new ReleaseTestingValidationError("currentState is invalid");
+  return value as WorkflowState;
 }
 
 function workflowStatus(value: unknown): WorkflowStatus | undefined {
@@ -76,7 +82,7 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
         access: "action",
         inputSchema: { type: "object", required: ["id"], additionalProperties: false, properties: {
           id: { type: "string" }, title: { type: "string" }, version: { type: "string" }, owner: { type: "string" },
-          currentStage: { type: "string" }, status: { type: "string" }, blockers: { type: "array" }, linkedApps: { type: "array" }, linkedTargets: { type: "array" }, linkedDevices: { type: "array" },
+          currentStage: { type: "string" }, currentState: { type: "string" }, status: { type: "string" }, blockers: { type: "array" }, linkedApps: { type: "array" }, linkedTargets: { type: "array" }, linkedDevices: { type: "array" },
         } },
         execute: input => {
           const value = object(input, "test task");
@@ -85,7 +91,7 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
             version: typeof value.version === "string" ? value.version : undefined,
             owner: typeof value.owner === "string" ? value.owner : undefined,
             linkedApps: list(value.linkedApps, "linkedApps"), linkedTargets: list(value.linkedTargets, "linkedTargets"), linkedDevices: list(value.linkedDevices, "linkedDevices"),
-            currentStage: workflowStage(value.currentStage), status: workflowStatus(value.status), blockers: list(value.blockers, "blockers"),
+            currentStage: workflowStage(value.currentStage), currentState: workflowState(value.currentState), status: workflowStatus(value.status), blockers: list(value.blockers, "blockers"),
           });
         },
       }));
@@ -109,7 +115,7 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
             version: typeof value.version === "string" ? value.version : undefined,
             owner: typeof value.owner === "string" ? value.owner : undefined,
             linkedApps: list(value.linkedApps, "linkedApps"), linkedTargets: list(value.linkedTargets, "linkedTargets"), linkedDevices: list(value.linkedDevices, "linkedDevices"),
-            currentStage: workflowStage(value.currentStage), status: workflowStatus(value.status), blockers: list(value.blockers, "blockers"),
+            currentStage: workflowStage(value.currentStage), currentState: workflowState(value.currentState), status: workflowStatus(value.status), blockers: list(value.blockers, "blockers"),
           });
         }),
       }));

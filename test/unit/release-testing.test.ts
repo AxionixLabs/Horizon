@@ -25,12 +25,32 @@ describe("test management platform", () => {
 
     await service.addEvidence(task.id, { kind: "log", title: "需求评审记录" });
     const advanced = await service.advanceCandidate(task.id, {});
-    assert.equal(advanced.currentStage, "test-design");
-    assert.equal(advanced.stages["requirements-review"].status, "passed");
+    assert.equal(advanced.currentStage, "test-environment");
+    assert.equal(advanced.currentState, "ready-to-test");
+    assert.equal(advanced.stages["test-environment"].status, "in-progress");
     const blocked = await service.advanceCandidate(task.id, { status: "blocked", note: "缺少平板测试机" });
     assert.equal(blocked.status, "blocked");
+    assert.equal(blocked.currentState, "test-paused");
     assert.deepEqual(blocked.blockers, ["缺少平板测试机"]);
+    const resumed = await service.advanceCandidate(task.id, { status: "on-track" });
+    assert.equal(resumed.currentState, "ready-to-test");
     assert.equal((await service.board()).evidence.length, 1);
+  });
+
+  it("uses four phases and keeps pre-release states separate from test states", async () => {
+    const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
+    const project = await service.createProject({ name: "Studio", kind: "software", owner: "owner" });
+    const task = await service.createCandidate({ projectId: project.id, title: "完整发布流程", owner: "tester" });
+    const states: string[] = [];
+    for (let index = 0; index < 12; index += 1) states.push((await service.advanceCandidate(task.id, {})).currentState);
+    assert.deepEqual(states, [
+      "ready-to-test", "testing", "test-completed", "test-fix-verification", "ready-for-pre-release",
+      "pre-release-ready-to-test", "pre-release-testing", "pre-release-completed", "pre-release-fix-verification", "ready-for-install-verification",
+      "overwrite-verification", "review",
+    ]);
+    const launched = await service.advanceCandidate(task.id, {});
+    assert.equal(launched.currentState, "launched");
+    assert.equal(launched.currentStage, "release-review");
   });
 
   it("allows a task without a firmware or version value", async () => {
@@ -46,12 +66,13 @@ describe("test management platform", () => {
     const project = await service.createProject({ name: "Studio", kind: "software", owner: "owner", apps: ["Neewer Studio"] });
     const task = await service.createCandidate({ projectId: project.id, title: "兼容性", version: "4.2.0", owner: "tester" });
     const updated = await service.updateCandidate(task.id, {
-      currentStage: "compatibility", status: "awaiting-review", linkedApps: ["Neewer Studio", "NCC"], blockers: ["等待设备"],
+      currentState: "pre-release-testing", status: "awaiting-review", linkedApps: ["Neewer Studio", "NCC"], blockers: ["等待设备"],
     });
-    assert.equal(updated.currentStage, "compatibility");
+    assert.equal(updated.currentStage, "pre-release");
+    assert.equal(updated.currentState, "pre-release-testing");
     assert.equal(updated.status, "awaiting-review");
     assert.deepEqual(updated.linkedApps, ["Neewer Studio", "NCC"]);
     assert.deepEqual(updated.blockers, ["等待设备"]);
-    assert.equal(updated.stages.compatibility.status, "in-progress");
+    assert.equal(updated.stages["pre-release"].status, "in-progress");
   });
 });
