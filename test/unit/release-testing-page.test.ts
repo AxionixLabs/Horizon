@@ -17,14 +17,9 @@ describe("release testing page boundaries", () => {
     const pages = [renderReleaseTestingPage(board, "test-nonce"), renderReleaseTestingSettingsPage(board, "test-nonce")];
 
     for (const page of pages) {
-      assert.match(page, /<script nonce="test-nonce">/);
-      const scriptStart = page.indexOf("<script>");
-      const nonceScriptStart = page.indexOf('<script nonce="test-nonce">');
-      const actualScriptStart = nonceScriptStart >= 0 ? nonceScriptStart : scriptStart;
-      const scriptEnd = page.lastIndexOf("</script>");
-      assert.ok(actualScriptStart >= 0);
-      assert.ok(scriptEnd > actualScriptStart);
-      assert.doesNotThrow(() => new Script(page.slice(actualScriptStart + '<script nonce="test-nonce">'.length, scriptEnd)));
+      const scripts = [...page.matchAll(/<script nonce="test-nonce">([\s\S]*?)<\/script>/g)];
+      assert.ok(scripts.length > 0);
+      for (const script of scripts) assert.doesNotThrow(() => new Script(script[1] ?? ""));
     }
   });
 
@@ -36,6 +31,7 @@ describe("release testing page boundaries", () => {
     assert.match(page, /id="theme-current-name"/);
     assert.match(page, /class="theme-option-icon"/);
     assert.match(page, /relayhub\.sidebar\.restore/);
+    assert.match(page, /sidebar-restore-expanded/);
     assert.doesNotMatch(page, /sidebar-toggle[^>]*>[›‹]/);
   });
 });

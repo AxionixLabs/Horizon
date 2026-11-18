@@ -510,10 +510,34 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
       .platform-group-head { min-height: 44px; padding-top: 12px; padding-bottom: 12px; }
       .platform-group.is-open .thread-group-list { padding-top: 6px; padding-bottom: 4px; }
     }
+    /* Match the persisted sidebar state before the first paint so navigation does not flash collapsed. */
+    html.sidebar-restore-expanded .app-shell { grid-template-columns: 252px minmax(0, 1fr); }
+    html.sidebar-restore-expanded .app-shell.sidebar-collapsed .sidebar { padding-left: 14px; padding-right: 14px; }
+    html.sidebar-restore-expanded .app-shell.sidebar-collapsed .brand { justify-content: flex-start; padding-left: 9px; padding-right: 9px; }
+    html.sidebar-restore-expanded .app-shell.sidebar-collapsed .brand > div,
+    html.sidebar-restore-expanded .app-shell.sidebar-collapsed .workspace-switch,
+    html.sidebar-restore-expanded .app-shell.sidebar-collapsed .nav-label,
+    html.sidebar-restore-expanded .app-shell.sidebar-collapsed nav a { opacity: 1; pointer-events: auto; }
+    html.sidebar-restore-expanded .app-shell.sidebar-collapsed nav a { justify-content: flex-start; padding-left: 12px; padding-right: 12px; font-size: 14px; }
+    html.sidebar-restore-expanded .app-shell.sidebar-collapsed .sidebar-foot { padding-left: 9px; padding-right: 9px; }
+    html.sidebar-restore-expanded .app-shell.sidebar-collapsed .live-line { justify-content: flex-start; font-size: 11px; }
+    @media (max-width: 900px) and (min-width: 681px) {
+      html.sidebar-restore-expanded .app-shell { grid-template-columns: 208px minmax(0, 1fr); }
+    }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
     }
   </style>
+  <script${nonceAttribute}>
+    (() => {
+      try {
+        const navigationType = performance.getEntriesByType('navigation')[0]?.type;
+        if (navigationType !== 'reload' && sessionStorage.getItem('relayhub.sidebar.restore') === 'expanded') {
+          document.documentElement.classList.add('sidebar-restore-expanded');
+        }
+      } catch {}
+    })();
+  </script>
 </head>
 <body>
   <div class="ambient-field" aria-hidden="true"></div>
