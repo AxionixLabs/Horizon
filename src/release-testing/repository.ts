@@ -1,5 +1,5 @@
 import type { SqlExecutor } from "../storage/database.js";
-import { DEFAULT_TARGETS, WORKFLOW_STAGES, WORKFLOW_STATE_LABELS, WORKFLOW_STATE_STAGE, type DeliveryProject, type EvidenceRecord, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type WorkflowStage, type WorkflowState, type WorkflowStatus } from "./types.js";
+import { DEFAULT_TARGETS, WORKFLOW_STAGES, WORKFLOW_STATE_LABELS, WORKFLOW_STATE_STAGE, type DeliveryProject, type EvidenceRecord, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type WorkflowStage, type WorkflowState, type WorkflowStatus } from "./types.js";
 
 const LEGACY_STAGE_MAP: Record<string, WorkflowStage> = {
   "requirements-review": "test-environment",
@@ -28,8 +28,16 @@ function normalizeState(value: unknown, stage: string, status: string | undefine
   return typeof value === "string" && Object.hasOwn(WORKFLOW_STATE_LABELS, value) ? value as WorkflowState : legacyState(stage, status);
 }
 
+function orderValue(value: { sortOrder?: number; updatedAt: string }): number {
+  return typeof value.sortOrder === "number" && Number.isFinite(value.sortOrder) ? value.sortOrder : Number.MAX_SAFE_INTEGER;
+}
+
+function sortByOrder<T extends { sortOrder?: number; updatedAt: string }>(left: T, right: T): number {
+  return orderValue(left) - orderValue(right) || right.updatedAt.localeCompare(left.updatedAt);
+}
+
 function normalizeCandidate(value: ReleaseCandidate): ReleaseCandidate {
-  const raw = value as unknown as { currentStage?: unknown; currentState?: unknown; resumeState?: unknown; status?: unknown; stages?: Record<string, StageCheckpoint> };
+  const raw = value as unknown as { currentStage?: unknown; currentState?: unknown; resumeState?: unknown; status?: unknown; stages?: Record<string, StageCheckpoint>; targetProgress?: Record<string, Partial<PlatformProgress>> };
   const rawStage = typeof raw.currentStage === "string" ? raw.currentStage : "requirements-review";
   const status = typeof raw.status === "string" ? raw.status : undefined;
   const currentState = normalizeState(raw.currentState, rawStage, status);
@@ -44,7 +52,21 @@ function normalizeCandidate(value: ReleaseCandidate): ReleaseCandidate {
       evidenceCount,
     }];
   })) as Record<WorkflowStage, StageCheckpoint>;
-  return { ...value, currentStage, currentState, status: normalizedStatus, resumeState: typeof raw.resumeState === "string" && Object.hasOwn(WORKFLOW_STATE_LABELS, raw.resumeState) ? raw.resumeState as WorkflowState : undefined, stages };
+  const targetProgress = Object.fromEntries((value.linkedTargets ?? []).map(targetId => {
+    const stored = raw.targetProgress?.[targetId];
+    const progress = stored && typeof stored === "object" ? stored : {};
+    return [targetId, {
+      currentStage: progress.currentStage && WORKFLOW_STAGES.some(stageItem => stageItem.id === progress.currentStage) ? progress.currentStage : currentStage,
+      currentState: progress.currentState && Object.hasOwn(WORKFLOW_STATE_LABELS, progress.currentState) ? progress.currentState : currentState,
+      resumeState: progress.resumeState && Object.hasOwn(WORKFLOW_STATE_LABELS, progress.resumeState) ? progress.resumeState : undefined,
+      status: progress.status && ["not-started", "on-track", "blocked", "awaiting-review", "completed"].includes(progress.status) ? progress.status : normalizedStatus,
+      stages: progress.stages && typeof progress.stages === "object" ? progress.stages : structuredClone(stages),
+      blockers: Array.isArray(progress.blockers) ? progress.blockers.filter((item): item is string => typeof item === "string") : [],
+      evidenceCount: typeof progress.evidenceCount === "number" ? progress.evidenceCount : 0,
+      updatedAt: typeof progress.updatedAt === "string" ? progress.updatedAt : value.updatedAt,
+    } satisfies PlatformProgress];
+  }));
+  return { ...value, currentStage, currentState, status: normalizedStatus, resumeState: typeof raw.resumeState === "string" && Object.hasOwn(WORKFLOW_STATE_LABELS, raw.resumeState) ? raw.resumeState as WorkflowState : undefined, stages, targetProgress };
 }
 
 function normalizeEvidence(value: EvidenceRecord): EvidenceRecord {
@@ -59,7 +81,7 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
   private targets: SoftwareTarget[] = structuredClone(DEFAULT_TARGETS);
 
   async listProjects(): Promise<DeliveryProject[]> {
-    return [...this.projects.values()].map(value => structuredClone(value));
+    return [...this.projects.values()].sort(sortByOrder).map(value => structuredClone(value));
   }
 
   async saveProject(project: DeliveryProject): Promise<void> {
@@ -68,7 +90,7 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
 
   async listCandidates(): Promise<ReleaseCandidate[]> {
     return [...this.candidates.values()]
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .sort(sortByOrder)
       .map(value => structuredClone(normalizeCandidate(value)));
   }
 
@@ -105,7 +127,7 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
   constructor(private readonly database: SqlExecutor) {}
 
   async listProjects(): Promise<DeliveryProject[]> {
-    const result = await this.database.query<ProjectRow>("SELECT data FROM release_testing_projects ORDER BY updated_at DESC");
+    const result = await this.database.query<ProjectRow>("SELECT data FROM release_testing_projects ORDER BY (data->>'sortOrder')::integer NULLS LAST, updated_at DESC");
     return result.rows.map(row => row.data);
   }
 
@@ -116,7 +138,7 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
   }
 
   async listCandidates(): Promise<ReleaseCandidate[]> {
-    const result = await this.database.query<CandidateRow>("SELECT data FROM release_testing_candidates ORDER BY updated_at DESC");
+    const result = await this.database.query<CandidateRow>("SELECT data FROM release_testing_candidates ORDER BY (data->>'sortOrder')::integer NULLS LAST, updated_at DESC");
     return result.rows.map(row => normalizeCandidate(row.data));
   }
 

@@ -160,6 +160,7 @@ export interface DeliveryProject {
   targets: string[];
   devices: string[];
   status: "active" | "archived";
+  sortOrder?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -172,6 +173,17 @@ export interface StageCheckpoint {
   evidenceCount: number;
 }
 
+export interface PlatformProgress {
+  currentStage: WorkflowStage;
+  currentState: WorkflowState;
+  resumeState?: WorkflowState;
+  status: WorkflowStatus;
+  stages: Record<WorkflowStage, StageCheckpoint>;
+  blockers: string[];
+  evidenceCount: number;
+  updatedAt: string;
+}
+
 export interface ReleaseCandidate {
   id: string;
   projectId: string;
@@ -182,6 +194,7 @@ export interface ReleaseCandidate {
   linkedApps: string[];
   linkedTargets: string[];
   linkedDevices: string[];
+  sortOrder?: number;
   currentStage: WorkflowStage;
   currentState: WorkflowState;
   resumeState?: WorkflowState;
@@ -190,6 +203,7 @@ export interface ReleaseCandidate {
   blockers: string[];
   evidenceCount: number;
   coverage: { done: number; total: number };
+  targetProgress?: Record<string, PlatformProgress>;
   updatedAt: string;
   createdAt: string;
 }

@@ -23,15 +23,22 @@ describe("release testing page boundaries", () => {
     }
   });
 
-  it("collapses a platform in place without restoring page scroll", () => {
+  it("renders task cards with platform lanes and stable drag reorder hooks", () => {
     const page = renderReleaseTestingPage(board, "test-nonce");
 
-    assert.match(page, /group\?\.classList\.toggle\('is-open', isOpen\)/);
     assert.doesNotMatch(page, /preserveScroll|window\.scrollTo|scrollIntoView/);
     assert.match(page, /id="theme-current-name"/);
     assert.match(page, /class="theme-option-icon"/);
     assert.match(page, /relayhub\.sidebar\.restore/);
     assert.match(page, /sidebar-restore-expanded/);
+    assert.doesNotMatch(page, /thread-table-head|任务 \/ 版本/);
+    assert.match(page, /task-card-grid/);
+    assert.match(page, /data-platform-advance/);
+    assert.match(page, /data-task-id/);
+    assert.match(page, /data-project-drag/);
+    assert.match(page, /management\/projects\/order/);
+    assert.match(page, /management\/tasks\/order/);
+    assert.doesNotMatch(page, /platform-group|platform-toggle/);
     assert.doesNotMatch(page, /sidebar-toggle[^>]*>[›‹]/);
   });
 });

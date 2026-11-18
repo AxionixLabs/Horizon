@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { DEFAULT_TARGETS, WORKFLOW_STAGES, WORKFLOW_STATE_LABELS, WORKFLOW_STATE_STAGE, type DeliveryProject, type DeliveryProjectKind, type EvidenceRecord, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type WorkflowBoard, type WorkflowStage, type WorkflowState, type WorkflowStatus } from "./types.js";
+import { DEFAULT_TARGETS, WORKFLOW_STAGES, WORKFLOW_STATE_LABELS, WORKFLOW_STATE_STAGE, type DeliveryProject, type DeliveryProjectKind, type EvidenceRecord, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type WorkflowBoard, type WorkflowStage, type WorkflowState, type WorkflowStatus } from "./types.js";
 
 const STAGE_IDS = WORKFLOW_STAGES.map(stage => stage.id);
 const STATE_ORDER: WorkflowState[] = [
@@ -20,6 +20,89 @@ function stageMap(currentStage: WorkflowStage): Record<WorkflowStage, StageCheck
     status: stageIndex < index ? "passed" : stageIndex === index ? "in-progress" : "pending",
     evidenceCount: 0,
   }])) as Record<WorkflowStage, StageCheckpoint>;
+}
+
+function platformProgressFrom(candidate: Pick<ReleaseCandidate, "currentStage" | "currentState" | "resumeState" | "status" | "stages" | "blockers" | "evidenceCount" | "updatedAt">): PlatformProgress {
+  return {
+    currentStage: candidate.currentStage,
+    currentState: candidate.currentState,
+    resumeState: candidate.resumeState,
+    status: candidate.status,
+    stages: structuredClone(candidate.stages),
+    blockers: [...candidate.blockers],
+    evidenceCount: candidate.evidenceCount,
+    updatedAt: candidate.updatedAt,
+  };
+}
+
+function progressEntries(candidate: ReleaseCandidate): Array<[string, PlatformProgress]> {
+  const existing = candidate.targetProgress ?? {};
+  return candidate.linkedTargets.map(targetId => [targetId, existing[targetId] ? structuredClone(existing[targetId]) : platformProgressFrom(candidate)]);
+}
+
+function aggregatePlatformProgress(candidate: ReleaseCandidate): void {
+  const entries = Object.values(candidate.targetProgress ?? {});
+  if (!entries.length) return;
+  const active = entries.find(progress => progress.status !== "completed") ?? entries[0];
+  if (!active) return;
+  candidate.currentStage = active.currentStage;
+  candidate.currentState = active.currentState;
+  candidate.status = entries.every(progress => progress.status === "completed")
+    ? "completed"
+    : entries.some(progress => progress.status === "blocked")
+      ? "blocked"
+      : entries.some(progress => progress.status === "awaiting-review")
+        ? "awaiting-review"
+        : entries.some(progress => progress.status === "on-track")
+          ? "on-track"
+          : "not-started";
+  candidate.stages = structuredClone(active.stages);
+  candidate.blockers = [...new Set(entries.flatMap(progress => progress.blockers))];
+  candidate.coverage = {
+    done: entries.reduce((sum, progress) => sum + Object.values(progress.stages).filter(stage => stage.status === "passed").length, 0),
+    total: entries.length * STAGE_IDS.length,
+  };
+}
+
+type ProgressLike = Pick<ReleaseCandidate, "currentStage" | "currentState" | "resumeState" | "status" | "stages" | "blockers">;
+
+function advanceProgress(progress: ProgressLike, input: { note?: string; status?: "on-track" | "blocked" | "awaiting-review" }): void {
+  const timestamp = now();
+  const current = progress.stages[progress.currentStage];
+  current.note = input.note?.trim() || current.note;
+  current.decidedAt = timestamp;
+  if (input.status === "blocked") {
+    const pausedState: WorkflowState = progress.currentStage === "pre-release" ? "pre-release-paused" : "test-paused";
+    progress.resumeState = progress.currentState;
+    progress.currentState = pausedState;
+    progress.status = "blocked";
+    current.status = "blocked";
+    if (input.note?.trim() && !progress.blockers.includes(input.note.trim())) progress.blockers.push(input.note.trim());
+    return;
+  }
+  if (PAUSED_STATES.has(progress.currentState)) {
+    progress.currentState = progress.resumeState ?? (progress.currentStage === "pre-release" ? "pre-release-testing" : "testing");
+    progress.resumeState = undefined;
+    progress.status = "on-track";
+    current.status = "in-progress";
+    return;
+  }
+  const currentIndex = STATE_ORDER.indexOf(progress.currentState);
+  if (currentIndex < 0) throw new ReleaseTestingValidationError("当前流程状态无效");
+  current.status = "passed";
+  const nextState = STATE_ORDER[currentIndex + 1];
+  if (!nextState) {
+    progress.currentState = "launched";
+    progress.currentStage = "release-review";
+    progress.status = "completed";
+    return;
+  }
+  const previousStage = progress.currentStage;
+  progress.currentState = nextState;
+  progress.currentStage = WORKFLOW_STATE_STAGE[nextState];
+  current.status = progress.currentStage === previousStage ? "in-progress" : "passed";
+  progress.stages[progress.currentStage].status = "in-progress";
+  progress.status = input.status === "awaiting-review" ? "awaiting-review" : statusForState(nextState);
 }
 
 function stateForStage(stage: WorkflowStage): WorkflowState {
@@ -82,11 +165,13 @@ export class ReleaseTestingService {
     if (input.kind !== "hardware" && input.kind !== "software") throw new ReleaseTestingValidationError("项目类型无效");
     const catalog = await this.repository.listTargets();
     const targetIds = input.targets ?? catalog.filter(target => input.apps?.includes(target.name)).map(target => target.id);
+    const existingProjects = await this.repository.listProjects();
     const timestamp = now();
     const project: DeliveryProject = {
       id: `${input.kind}-${slug(input.name)}`,
       name: input.name.trim(), kind: input.kind, owner: input.owner.trim(),
       apps: targetNames(validTargets(targetIds, catalog), catalog), targets: validTargets(targetIds, catalog), devices: input.devices ?? [], status: "active", createdAt: timestamp, updatedAt: timestamp,
+      sortOrder: existingProjects.length,
     };
     await this.repository.saveProject(project);
     return project;
@@ -110,13 +195,15 @@ export class ReleaseTestingService {
     const projectTargets = project.targets ?? [];
     const targetIds = input.linkedTargets ?? catalog.filter(target => input.linkedApps?.includes(target.name)).map(target => target.id).filter(id => projectTargets.includes(id));
     const normalizedTargets = validTargets(targetIds.length ? targetIds : projectTargets, catalog);
+    const existingCandidates = (await this.repository.listCandidates()).filter(candidate => candidate.projectId === project.id);
     const timestamp = now();
     const candidate: ReleaseCandidate = {
       id: randomUUID(), projectId: project.id, title: input.title.trim(), version: input.version?.trim() ?? "", kind: project.kind,
       owner: input.owner.trim(), linkedApps: targetNames(normalizedTargets, catalog), linkedTargets: normalizedTargets, linkedDevices: input.linkedDevices ?? project.devices,
       currentStage: "test-environment", currentState: "to-submit", status: "not-started", stages: stageMap("test-environment"), blockers: [], evidenceCount: 0,
-      coverage: { done: 0, total: 0 }, updatedAt: timestamp, createdAt: timestamp,
+      coverage: { done: 0, total: 0 }, sortOrder: existingCandidates.length, updatedAt: timestamp, createdAt: timestamp,
     };
+    candidate.targetProgress = Object.fromEntries(normalizedTargets.map(targetId => [targetId, platformProgressFrom(candidate)]));
     await this.repository.saveCandidate(candidate);
     return candidate;
   }
@@ -151,6 +238,10 @@ export class ReleaseTestingService {
       const targetIds = input.linkedTargets ?? catalog.filter(target => input.linkedApps?.includes(target.name)).map(target => target.id);
       candidate.linkedTargets = validTargets(targetIds, catalog);
       candidate.linkedApps = targetNames(candidate.linkedTargets, catalog);
+      candidate.targetProgress = Object.fromEntries(progressEntries(candidate).filter(([targetId]) => candidate.linkedTargets.includes(targetId)));
+    }
+    if (!candidate.targetProgress || Object.keys(candidate.targetProgress).length !== candidate.linkedTargets.length) {
+      candidate.targetProgress = Object.fromEntries(progressEntries(candidate));
     }
     if (input.linkedDevices !== undefined) candidate.linkedDevices = input.linkedDevices.map(value => value.trim()).filter(Boolean);
     if (input.blockers !== undefined) candidate.blockers = [...new Set(input.blockers.map(value => value.trim()).filter(Boolean))];
@@ -175,50 +266,63 @@ export class ReleaseTestingService {
     return candidate;
   }
 
-  async advanceCandidate(id: string, input: { note?: string; status?: "on-track" | "blocked" | "awaiting-review" }): Promise<ReleaseCandidate> {
+  async advanceCandidate(id: string, input: { note?: string; status?: "on-track" | "blocked" | "awaiting-review"; targetId?: string }): Promise<ReleaseCandidate> {
     const candidate = await this.repository.findCandidate(id);
     if (!candidate) throw new ReleaseTestingNotFoundError(id);
     const timestamp = now();
-    const current = candidate.stages[candidate.currentStage];
-    current.note = input.note?.trim() || current.note;
-    current.decidedAt = timestamp;
-    if (input.status === "blocked") {
-      const pausedState: WorkflowState = candidate.currentStage === "pre-release" ? "pre-release-paused" : "test-paused";
-      candidate.resumeState = candidate.currentState;
-      candidate.currentState = pausedState;
-      candidate.status = "blocked";
-      current.status = "blocked";
-      if (input.note?.trim() && !candidate.blockers.includes(input.note.trim())) candidate.blockers.push(input.note.trim());
+    if (input.targetId !== undefined) {
+      if (!candidate.linkedTargets.includes(input.targetId)) throw new ReleaseTestingValidationError("该平台不属于当前测试任务");
+      candidate.targetProgress = Object.fromEntries(progressEntries(candidate));
+      const progress = candidate.targetProgress[input.targetId];
+      if (!progress) throw new ReleaseTestingValidationError("该平台没有可推进的状态");
+      advanceProgress(progress, input);
+      progress.updatedAt = timestamp;
+      aggregatePlatformProgress(candidate);
     } else {
-      if (PAUSED_STATES.has(candidate.currentState)) {
-        candidate.currentState = candidate.resumeState ?? (candidate.currentStage === "pre-release" ? "pre-release-testing" : "testing");
-        candidate.resumeState = undefined;
-        candidate.status = "on-track";
-        current.status = "in-progress";
-      } else {
-        const currentIndex = STATE_ORDER.indexOf(candidate.currentState);
-        if (currentIndex < 0) throw new ReleaseTestingValidationError("当前流程状态无效");
-        current.status = "passed";
-        const nextState = STATE_ORDER[currentIndex + 1];
-        if (!nextState) {
-          current.status = "passed";
-          candidate.currentState = "launched";
-          candidate.currentStage = "release-review";
-          candidate.status = "completed";
-        } else {
-          const previousStage = candidate.currentStage;
-          candidate.currentState = nextState;
-          candidate.currentStage = WORKFLOW_STATE_STAGE[nextState];
-          current.status = candidate.currentStage === previousStage ? "in-progress" : "passed";
-          candidate.stages[candidate.currentStage].status = "in-progress";
-          candidate.status = statusForState(nextState);
-          if (input.status === "awaiting-review") candidate.status = "awaiting-review";
-        }
-      }
+      advanceProgress(candidate, input);
+      if (candidate.targetProgress) candidate.targetProgress = Object.fromEntries(progressEntries(candidate));
     }
     candidate.updatedAt = timestamp;
     await this.repository.saveCandidate(candidate);
     return candidate;
+  }
+
+  async reorderProjects(ids: string[]): Promise<DeliveryProject[]> {
+    const projects = await this.repository.listProjects();
+    this.validateOrder(ids, projects.map(project => project.id), "项目集排序");
+    const timestamp = now();
+    const byId = new Map(projects.map(project => [project.id, project]));
+    for (const [sortOrder, id] of ids.entries()) {
+      const project = byId.get(id);
+      if (!project) throw new ReleaseTestingValidationError("项目集排序包含未知项目");
+      project.sortOrder = sortOrder;
+      project.updatedAt = timestamp;
+      await this.repository.saveProject(project);
+    }
+    return this.repository.listProjects();
+  }
+
+  async reorderCandidates(projectId: string, ids: string[]): Promise<ReleaseCandidate[]> {
+    const projects = await this.repository.listProjects();
+    if (!projects.some(project => project.id === projectId)) throw new ReleaseTestingValidationError("主项目不存在");
+    const candidates = (await this.repository.listCandidates()).filter(candidate => candidate.projectId === projectId);
+    this.validateOrder(ids, candidates.map(candidate => candidate.id), "任务排序");
+    const timestamp = now();
+    const byId = new Map(candidates.map(candidate => [candidate.id, candidate]));
+    for (const [sortOrder, id] of ids.entries()) {
+      const candidate = byId.get(id);
+      if (!candidate) throw new ReleaseTestingValidationError("任务排序包含未知任务");
+      candidate.sortOrder = sortOrder;
+      candidate.updatedAt = timestamp;
+      await this.repository.saveCandidate(candidate);
+    }
+    return (await this.repository.listCandidates()).filter(candidate => candidate.projectId === projectId);
+  }
+
+  private validateOrder(ids: string[], expected: string[], label: string): void {
+    if (ids.length !== expected.length || new Set(ids).size !== ids.length || ids.some(id => !expected.includes(id))) {
+      throw new ReleaseTestingValidationError(`${label}必须包含当前全部项目且不能重复`);
+    }
   }
 
   async addEvidence(id: string, input: { kind: EvidenceRecord["kind"]; title: string; source?: string }): Promise<EvidenceRecord> {

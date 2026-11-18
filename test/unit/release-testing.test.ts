@@ -75,4 +75,39 @@ describe("test management platform", () => {
     assert.deepEqual(updated.blockers, ["等待设备"]);
     assert.equal(updated.stages["pre-release"].status, "in-progress");
   });
+
+  it("persists project and task order while rejecting incomplete reorder payloads", async () => {
+    const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
+    const first = await service.createProject({ name: "First", kind: "software", owner: "owner" });
+    const second = await service.createProject({ name: "Second", kind: "software", owner: "owner" });
+    const third = await service.createProject({ name: "Third", kind: "software", owner: "owner" });
+    assert.deepEqual((await service.reorderProjects([third.id, first.id, second.id])).map(project => project.id), [third.id, first.id, second.id]);
+    await assert.rejects(() => service.reorderProjects([first.id, second.id]), /必须包含当前全部项目/);
+
+    const firstTask = await service.createCandidate({ projectId: first.id, title: "First task", owner: "tester" });
+    const secondTask = await service.createCandidate({ projectId: first.id, title: "Second task", owner: "tester" });
+    assert.deepEqual((await service.reorderCandidates(first.id, [secondTask.id, firstTask.id])).map(task => task.id), [secondTask.id, firstTask.id]);
+    await assert.rejects(() => service.reorderCandidates(first.id, [firstTask.id, firstTask.id]), /必须包含当前全部项目/);
+  });
+
+  it("advances one selected platform without moving its sibling platform", async () => {
+    const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
+    const project = await service.createProject({ name: "Neewer Studio", kind: "software", owner: "owner", apps: ["Neewer Studio"] });
+    const task = await service.createCandidate({ projectId: project.id, title: "平台分开推进", owner: "tester" });
+    assert.ok(task.linkedTargets.length > 1);
+    const [firstTarget, secondTarget] = task.linkedTargets;
+    if (!firstTarget || !secondTarget) throw new Error("expected two linked targets");
+
+    const advanced = await service.advanceCandidate(task.id, { targetId: firstTarget });
+    const targetProgress = advanced.targetProgress;
+    if (!targetProgress) throw new Error("expected platform progress");
+    const firstProgress = targetProgress[firstTarget];
+    const secondProgress = targetProgress[secondTarget];
+    if (!firstProgress || !secondProgress) throw new Error("expected progress for both platforms");
+    assert.equal(firstProgress.currentState, "ready-to-test");
+    assert.equal(secondProgress.currentState, "to-submit");
+    assert.equal(advanced.currentState, "ready-to-test");
+    assert.equal(advanced.status, "on-track");
+    await assert.rejects(() => service.advanceCandidate(task.id, { targetId: "unknown-target" }), /不属于当前测试任务/);
+  });
 });
