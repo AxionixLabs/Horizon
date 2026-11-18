@@ -21,7 +21,7 @@ npm run verify
 .\deploy.bat
 ```
 
-默认部署根目录 `.env`，目标为 `192.168.2.82:2033:/service/relayhub`；沿用服务器配置时加 `--use-server-env`。脚本先验证，失败时恢复旧镜像与配置。
+默认部署根目录 `.env`，目标为 `192.168.2.82:2033:/service/relayhub`；沿用服务器配置时加 `--use-server-env`。部署前先运行 `npm run verify`，部署脚本只负责打包、上传和替换。
 
 ## 文档
 

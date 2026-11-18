@@ -42,26 +42,22 @@ if defined ENV_ARCHIVE findstr /i /c:"replace-with" /c:"SECxxxxxxxx" ".env" >nul
   exit /b 1
 )
 
-echo [1/4] Verifying source, tests, coverage and production build...
-call npm run verify
-if errorlevel 1 goto :failed
-
 set "RELEASE_COMMIT=local"
 for /f %%i in ('git rev-parse --short HEAD 2^>nul') do set "RELEASE_COMMIT=%%i"
 set "RELEASE_DIRTY="
 for /f %%i in ('git status --porcelain --untracked-files^=normal 2^>nul') do set "RELEASE_DIRTY=-dirty"
 set "RELEASE_ID=%RELEASE_COMMIT%%RELEASE_DIRTY%-%DEPLOY_NONCE%"
 
-echo [2/4] Creating deployment archive...
+echo [1/3] Creating deployment archive...
 tar -czf "%LOCAL_ARCHIVE%" --exclude=node_modules --exclude=dist --exclude=.git --exclude=.idea .dockerignore %ENV_ARCHIVE% Dockerfile docker-compose.yml package.json package-lock.json tsconfig.json src deploy
 if errorlevel 1 goto :failed
 
-echo [3/4] Uploading to %DEPLOY_USER%@%DEPLOY_HOST%:%DEPLOY_PORT%...
+echo [2/3] Uploading to %DEPLOY_USER%@%DEPLOY_HOST%:%DEPLOY_PORT%...
 echo Enter the SSH password when prompted.
 scp -O -P %DEPLOY_PORT% -o StrictHostKeyChecking=accept-new "%LOCAL_ARCHIVE%" "%DEPLOY_USER%@%DEPLOY_HOST%:%REMOTE_ARCHIVE%"
 if errorlevel 1 goto :failed
 
-echo [4/4] Replacing containers on the server...
+echo [3/3] Replacing containers on the server...
 echo Enter the SSH password again when prompted.
 ssh -p %DEPLOY_PORT% -o StrictHostKeyChecking=accept-new "%DEPLOY_USER%@%DEPLOY_HOST%" "chmod 600 '%REMOTE_ARCHIVE%' && mkdir -m 700 '%REMOTE_STAGE%' && tar -xzf '%REMOTE_ARCHIVE%' -C '%REMOTE_STAGE%' && chmod 700 '%REMOTE_STAGE%/deploy/remote-deploy.sh' && '%REMOTE_STAGE%/deploy/remote-deploy.sh' '%DEPLOY_DIR%' '%REMOTE_STAGE%' '%RELEASE_ID%'; deploy_status=$?; rm -f '%REMOTE_ARCHIVE%'; exit $deploy_status"
 if errorlevel 1 goto :failed

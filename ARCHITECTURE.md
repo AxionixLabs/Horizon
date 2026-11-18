@@ -577,7 +577,7 @@ AI 默认地址为 `https://dashscope.aliyuncs.com/compatible-mode/v1`，模型�
 
 ## 部署与排查
 
-Windows 入口为 [deploy.bat](deploy.bat)，目标为 `root@192.168.2.82:2033:/service/relayhub`。脚本依赖 SSH、SCP、tar，先运行完整 `npm run verify`，再将归档解压到独立暂存目录并调用 [deploy/remote-deploy.sh](deploy/remote-deploy.sh)。
+Windows 入口为 [deploy.bat](deploy.bat)，目标为 `root@192.168.2.82:2033:/service/relayhub`。脚本依赖 SSH、SCP、tar，将归档解压到独立暂存目录并调用 [deploy/remote-deploy.sh](deploy/remote-deploy.sh)。部署前由发布流程运行完整 `npm run verify`。
 
 ```powershell
 # 更新现有服务，沿用服务器配置；新增变量需事先补齐。
