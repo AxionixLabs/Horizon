@@ -164,4 +164,25 @@ describe("test management platform", () => {
     assert.deepEqual((await service.reorderCandidates(canonicalId, board.candidates.map(candidate => candidate.id))).map(candidate => candidate.id), board.candidates.map(candidate => candidate.id));
     assert.equal((await repository.listProjects()).length, 1);
   });
+
+  it("renames legacy hardware and software project ids to neutral ids", async () => {
+    const repository = new InMemoryReleaseTestingRepository();
+    await repository.saveProject({
+      id: "software-neewer-home", name: "Neewer Home", owner: "legacy", apps: ["Neewer Home"], targets: ["app-neewer-home-android"],
+      devices: [], status: "active", sortOrder: 0, createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const setup = new ReleaseTestingService(repository);
+    await setup.board();
+    const legacyProject = (await repository.listProjects())[0];
+    if (!legacyProject) throw new Error("expected migrated project");
+    const task = await setup.createCandidate({ projectId: legacyProject.id, title: "历史任务", owner: "tester" });
+    await repository.saveProject({ ...legacyProject, id: "software-neewer-home", name: "Neewer Home" });
+    await repository.saveCandidate({ ...task, projectId: "software-neewer-home" });
+    const service = new ReleaseTestingService(repository);
+    const board = await service.board();
+    assert.equal(board.projects[0]?.id, "project-neewer-home");
+    assert.equal(board.candidates[0]?.projectId, "project-neewer-home");
+    assert.equal((await repository.listProjects()).some(project => project.id === "software-neewer-home"), false);
+    assert.equal((await repository.findCandidate(task.id))?.projectId, "project-neewer-home");
+  });
 });

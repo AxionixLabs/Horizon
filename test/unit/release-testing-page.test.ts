@@ -42,6 +42,9 @@ describe("release testing page boundaries", () => {
     assert.match(page, /data-project-drag/);
     assert.match(page, /management\/projects\/order/);
     assert.match(page, /management\/tasks\/order/);
+    assert.match(page, /#modal \.modal \{ width: min\(900px/);
+    assert.match(page, /scrollbar-gutter: stable/);
+    assert.match(page, /overflow: hidden; background: rgba\(16, 29, 34, \.45\)/);
     assert.match(page, /href="\/management#projects"/);
     assert.match(page, /href="\/management#execution"/);
     assert.match(page, /href="\/management#evidence"/);

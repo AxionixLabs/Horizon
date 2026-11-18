@@ -159,19 +159,19 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .app-choice input:checked + span { color: var(--blue); border-color: #8eabb2; background: var(--blue-pale); font-weight: 650; }
     fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
     fieldset legend { color: var(--muted); font-size: 12px; padding: 0; margin-bottom: 4px; }
-    .modal-scroll { max-height: 82vh; overflow: auto; }
+    .modal-scroll { display: flex; flex-direction: column; max-height: calc(100vh - 48px); overflow: hidden; }
     .detail-actions { display: grid; gap: 8px; margin-top: 17px; }
     .detail-actions .btn { width: 100%; }
     .evidence-entry { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-top: 12px; }
     .evidence-entry input { width: 100%; border: 1px solid var(--line); border-radius: 7px; padding: 7px 8px; }
     .empty { padding: 34px 20px; color: var(--muted); text-align: center; grid-column: 1 / -1; }
     .empty strong { display: block; color: var(--ink); margin-bottom: 4px; }
-    .modal-backdrop { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(16, 29, 34, .45); padding: 20px; }
+    .modal-backdrop { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; overflow: hidden; background: rgba(16, 29, 34, .45); padding: 24px; }
     .modal-backdrop[hidden] { display: none; }
     .modal { width: min(530px, 100%); background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 24px 70px rgba(18, 34, 40, .24); }
-    #modal .modal { width: min(760px, 100%); }
+    #modal .modal { width: min(900px, calc(100vw - 48px)); height: min(760px, calc(100vh - 48px)); max-height: calc(100vh - 48px); }
     #project-modal .modal { width: min(660px, 100%); }
-    .modal-head { padding: 18px 20px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; }
+    .modal-head { flex: 0 0 auto; padding: 20px 26px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; background: var(--panel); }
     .modal-head h2 { margin: 0; font-size: 17px; }
     .close { border: 0; background: transparent; color: var(--muted); font-size: 22px; line-height: 1; }
     form { padding: 20px; display: grid; gap: 13px; }
@@ -180,6 +180,13 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     input:focus, select:focus, button:focus-visible { outline: 3px solid #cfe2e5; outline-offset: 1px; }
     .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .form-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 5px; }
+    #modal .modal > form, #project-modal .modal > form { min-height: 0; flex: 1 1 auto; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 26px 30px 32px; align-content: start; }
+    #modal .modal > form::-webkit-scrollbar, #project-modal .modal > form::-webkit-scrollbar { width: 10px; }
+    #modal .modal > form::-webkit-scrollbar-track, #project-modal .modal > form::-webkit-scrollbar-track { background: transparent; }
+    #modal .modal > form::-webkit-scrollbar-thumb, #project-modal .modal > form::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background: color-mix(in srgb, var(--muted) 32%, transparent); background-clip: padding-box; }
+    #modal .modal > form::-webkit-scrollbar-thumb:hover, #project-modal .modal > form::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 52%, transparent); background-clip: padding-box; }
+    #targets-modal .modal > .target-list { min-height: 0; flex: 1 1 auto; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+    #targets-modal .modal > .target-add { flex: 0 0 auto; max-height: 45%; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; }
     .notice { position: fixed; top: 50%; left: 50%; z-index: 8; width: min(430px, calc(100vw - 32px)); display: grid; grid-template-columns: 30px minmax(0, 1fr) 24px; gap: 11px; align-items: start; transform: translate(-50%, -50%); border: 1px solid #bad1d2; background: rgba(238,247,246,.96); color: #245b64; border-radius: 14px; padding: 13px 13px 13px 12px; box-shadow: 0 18px 45px rgba(18, 34, 40, .18); backdrop-filter: blur(14px); font-size: 12px; }
     .notice[data-kind="error"] { border-color: #e2b5af; background: rgba(250,233,229,.97); color: #8e3f39; }
     .notice-icon { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 10px; background: #d8eeea; color: #287168; font-size: 15px; font-weight: 800; }
@@ -240,7 +247,7 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .evidence-dialog .stream-body { min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 26px 34px 38px 30px; }
     .evidence-close { border: 0; background: #f0f3f2; color: var(--muted); border-radius: 50%; width: 30px; height: 30px; font-size: 18px; }
     @media (max-width: 1120px) { main { padding: 24px; } .hero { grid-template-columns: 1fr; } .signal-map { border-left: 0; border-top: 1px solid #3a4d52; min-height: 170px; } }
-    @media (max-width: 680px) { .evidence-modal { padding: 8px; } .evidence-dialog { width: 100%; height: calc(100vh - 16px); max-height: none; border-radius: 14px; } .evidence-dialog .stream-head { padding: 16px 18px; } .evidence-dialog .stream-body { padding: 20px 16px 28px; } }
+    @media (max-width: 680px) { .modal-backdrop { padding: 12px; } #modal .modal { width: 100%; height: calc(100vh - 24px); max-height: none; border-radius: 14px; } #modal .modal > form, #project-modal .modal > form { padding: 22px 18px 26px; } .evidence-modal { padding: 8px; } .evidence-dialog { width: 100%; height: calc(100vh - 16px); max-height: none; border-radius: 14px; } .evidence-dialog .stream-head { padding: 16px 18px; } .evidence-dialog .stream-body { padding: 20px 16px 28px; } }
     @media (max-width: 900px) { .app-shell:not(.sidebar-collapsed) { grid-template-columns: 208px minmax(0, 1fr); } .board-grid { grid-template-columns: 1fr; } .stream { position: static; } }
     @media (max-width: 680px) { .app-shell { display: block; } .sidebar { padding: 16px; } .sidebar-toggle, .workspace-switch, .nav-label, .sidebar-foot { display: none; } nav { display: flex; overflow-x: auto; } nav a { white-space: nowrap; } main { padding: 18px 14px 34px; } .topbar { align-items: flex-start; flex-direction: column; margin-bottom: 22px; } .top-actions { width: 100%; justify-content: space-between; } .hero-copy { padding: 22px; } h1 { font-size: 36px; margin-top: 28px; } .thread-grid { grid-template-columns: 1fr; } .form-grid, .control-grid { grid-template-columns: 1fr; } .app-picker { grid-template-columns: 1fr 1fr; } }
     /* Homepage layout: one reading path, one dominant workspace. */

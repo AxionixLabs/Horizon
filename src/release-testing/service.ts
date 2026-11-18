@@ -15,6 +15,10 @@ function slug(value: string): string {
   return value.trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "-").replace(/^-|-$/g, "") || randomUUID();
 }
 
+function isLegacyProjectId(value: string): boolean {
+  return /^(hardware|software)-/i.test(value);
+}
+
 function stageMap(currentStage: WorkflowStage): Record<WorkflowStage, StageCheckpoint> {
   const index = STAGE_IDS.indexOf(currentStage);
   return Object.fromEntries(STAGE_IDS.map((stage, stageIndex) => [stage, {
@@ -162,17 +166,20 @@ export class ReleaseTestingService {
       const canonical = canonicalProjectGroup(project.name);
       groups.set(canonical, [...(groups.get(canonical) ?? []), project]);
     }
-    const migrations = [...groups.entries()].filter(([canonical, grouped]) => grouped.length > 1 || grouped.some(project => project.name !== canonical));
+    const migrations = [...groups.entries()].filter(([canonical, grouped]) => grouped.length > 1 || grouped.some(project => project.name !== canonical || isLegacyProjectId(project.id)));
     if (!migrations.length) return;
     const candidates = await this.repository.listCandidates();
     for (const [canonical, grouped] of migrations) {
       const canonicalProject = grouped.find(project => project.name === canonical);
       const source = canonicalProject ?? grouped[0];
       if (!source) continue;
-      const target = canonicalProject ?? { ...source, id: (() => {
-        const baseId = `project-${slug(canonical)}`;
-        return projects.some(project => project.id === baseId) ? `${baseId}-${randomUUID().slice(0, 8)}` : baseId;
-      })(), name: canonical };
+      const baseId = `project-${slug(canonical)}`;
+      const targetId = canonicalProject && !isLegacyProjectId(canonicalProject.id)
+        ? canonicalProject.id
+        : projects.some(project => project.id === baseId && !grouped.some(item => item.id === project.id))
+          ? `${baseId}-${randomUUID().slice(0, 8)}`
+          : baseId;
+      const target = targetId === source.id ? source : { ...source, id: targetId, name: canonical };
       target.name = canonical;
       target.targets = [...new Set(grouped.flatMap(project => project.targets ?? []))];
       target.apps = [...new Set(grouped.flatMap(project => project.apps ?? []))];
