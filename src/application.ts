@@ -26,12 +26,13 @@ import { createZentaoStatisticsModule } from "./zentao-statistics/module.js";
 import { InMemoryStatisticsRepository, PostgresStatisticsRepository } from "./zentao-statistics/repository.js";
 import { createZentaoWebhookModule } from "./zentao-webhook/module.js";
 import { InMemoryZentaoWebhookRepository, PostgresZentaoWebhookRepository } from "./zentao-webhook/repository.js";
-import type { TaskCreatedPayload, TaskOpenedHook } from "./zentao-webhook/task-payload.js";
 import { createZentaoBugsEventsModule } from "./zentao-bugs-events/module.js";
 import { HttpZentaoBugsClient } from "./zentao-bugs-events/client.js";
 import { FileLogSubmissionRepository } from "./zentao-bugs-events/submission-repository.js";
 import { createDeskflowUpdateModule } from "./deskflow-update/module.js";
 import { createDingTalkMcpSessionModule } from "./dingtalk-mcp/module.js";
+import { createReleaseTestingModule } from "./release-testing/module.js";
+import { InMemoryReleaseTestingRepository, PostgresReleaseTestingRepository } from "./release-testing/repository.js";
 
 export type RelayApplication = RelayRuntime;
 
@@ -65,13 +66,13 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
   modules.push(
     createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
     createTestManagementModule(testRunRepository),
+    createReleaseTestingModule(database ? new PostgresReleaseTestingRepository(database) : new InMemoryReleaseTestingRepository()),
     createPublicationReviewModule(config),
     createQaReportModule(config, undefined, database ? new PostgresQaReportRepository(database) : new InMemoryQaReportRepository()),
     createWebTaskSyncModule(config, database ? new PostgresWebTaskSyncRepository(database) : new InMemoryWebTaskSyncRepository()),
     createWeeklyReportModule(config, database ? new PostgresWeeklyReportRepository(database) : new InMemoryWeeklyReportRepository()),
     createZentaoStatisticsModule(config, database ? new PostgresStatisticsRepository(database) : new InMemoryStatisticsRepository()),
-    createZentaoWebhookModule(config, database ? new PostgresZentaoWebhookRepository(database) : new InMemoryZentaoWebhookRepository(),
-      database ? new PostgresZentaoWebhookRepository<TaskCreatedPayload, TaskOpenedHook>(database, "task") : new InMemoryZentaoWebhookRepository()),
+    createZentaoWebhookModule(config, database ? new PostgresZentaoWebhookRepository(database) : new InMemoryZentaoWebhookRepository()),
   );
   if (config.agent?.enabled) modules.push(createAgentModule(config,
     database ? new PostgresAgentRepository(database) : new InMemoryAgentRepository()));

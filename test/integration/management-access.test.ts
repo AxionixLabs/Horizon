@@ -23,6 +23,26 @@ it("authenticates management operations before parsing bodies or accessing queue
     assert.deepEqual(await app.capabilities.invoke("audit.events.query", {}), []);
     assert.equal((await fetch(base + "/reports/qa?profile=web")).status, 200);
     assert.equal((await fetch(base + "/api/v1/runtime")).status, 200);
+    const management = await fetch(base + "/management");
+    assert.equal(management.status, 200);
+    assert.match(management.headers.get("content-security-policy")!, /img-src data:/);
+    const managementBody = await management.text();
+    assert.match(managementBody, /data:image\/png;base64,/);
+    assert.match(managementBody, /推进中…/);
+    assert.match(managementBody, /\.evidence-dialog \{[^}]*display: flex;[^}]*overflow: hidden/);
+    assert.match(managementBody, /scrollbar-gutter: stable/);
+    for (const group of ["Neewer Home", "Neewer Studio", "Neewer Flash", "Neewer Mic", "Neewer Teleprompter", "Neewer Control Center (NCC)", "Neewer Studio Tablet"]) assert.ok(managementBody.includes(group), `missing project group ${group}`);
+    assert.match(managementBody, /HarmonyOS/);
+    assert.doesNotMatch(managementBody, /data-filter="hardware"|硬件项目|APP 项目/);
+    assert.match(managementBody, /版本、固件或批次（可选）/);
+    assert.doesNotMatch(managementBody, /window\.confirm|window\.alert/);
+    const settings = await fetch(base + "/management?view=settings");
+    assert.equal(settings.status, 200);
+    const settingsBody = await settings.text();
+    assert.match(settingsBody, /恢复中…/);
+    assert.match(settingsBody, /localStorage\.getItem\('relayhub\.theme'\)/);
+    assert.match(settingsBody, /class="confirm-backdrop"/);
+    assert.doesNotMatch(settingsBody, /window\.confirm|window\.alert/);
   } finally {
     server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose();
   }

@@ -8,7 +8,6 @@ export interface ZentaoWebhookConfig {
   trustedIps: string[];
   connectorUrl?: string;
   contactMcpUrl?: string;
-  tasks?: { projects: number[]; ocr: boolean };
 }
 
 export function loadZentaoWebhookConfig(app?: QaReportConfig, web?: QaReportConfig): ZentaoWebhookConfig | undefined {
@@ -42,15 +41,7 @@ export function loadZentaoWebhookConfig(app?: QaReportConfig, web?: QaReportConf
       contactMcpUrl = url.href;
     } catch { throw new Error("DINGTALK_CONTACT_MCP_URL must use the DingTalk HTTPS gateway with a key"); }
   }
-  const taskFlag = process.env.ZENTAO_TASK_WEBHOOK_ENABLED?.trim() || "false";
-  const ocrFlag = process.env.ZENTAO_TASK_OCR_ENABLED?.trim() || "false";
-  if (!["true", "false"].includes(taskFlag) || !["true", "false"].includes(ocrFlag)) throw new Error("ZENTAO_TASK flags must be true or false");
-  const projects = [...new Set((process.env.ZENTAO_TASK_PROJECTS ?? "").split(",").map(s => s.trim()).filter(Boolean))];
-  if (taskFlag === "true" && (!projects.length || projects.some(value => !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 1))) {
-    throw new Error("ZENTAO_TASK_PROJECTS must contain explicit project IDs when task notifications are enabled");
-  }
-  return { connection, token, trustedIps, connectorUrl, contactMcpUrl,
-    ...(taskFlag === "true" ? { tasks: { projects: projects.map(Number), ocr: ocrFlag === "true" } } : {}), groups: [
+  return { connection, token, trustedIps, connectorUrl, contactMcpUrl, groups: [
     ...(app ? [{ name: "app" as const, products: app.products }] : []),
     ...(web ? [{ name: "web" as const, products: web.products }] : []),
   ] };
