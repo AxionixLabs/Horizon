@@ -54,7 +54,8 @@ export function renderReleaseTestingSettingsPage(initial: WorkflowBoard, nonce?:
   .target-chips { display:flex; flex-wrap:wrap; gap:7px; padding:10px 12px 12px; }
   .target-chip { display:inline-flex; align-items:center; gap:7px; border:1px solid var(--line); border-radius:7px; background:var(--panel); color:var(--ink); padding:5px 7px 5px 9px; font-size:11px; }
   .target-chip::before { width:6px; height:6px; border-radius:50%; background:var(--theme-primary, var(--blue)); content:""; }
-  .target-chip-remove { display:grid; place-items:center; width:18px; height:18px; border:0; border-radius:5px; background:transparent; color:var(--quiet); cursor:pointer; font-size:14px; line-height:1; }
+  .target-chip-remove { position:relative; display:inline-flex; align-items:center; justify-content:center; flex:0 0 18px; width:18px; height:18px; padding:0; border:0; border-radius:5px; appearance:none; background:transparent; color:var(--quiet); cursor:pointer; font-size:0; }
+  .target-chip-remove::before { content:"×"; display:block; font:400 15px/18px Arial, sans-serif; transform:translateY(-1px); }
   .target-chip-remove:hover { background:color-mix(in srgb, var(--red) 10%, var(--panel)); color:var(--red); }
   .form { display:grid; gap:16px; padding:22px; }
   label { display:grid; gap:7px; color:var(--muted); font-size:12px; }
