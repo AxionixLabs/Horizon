@@ -27,4 +27,15 @@ describe("release testing page boundaries", () => {
       assert.doesNotThrow(() => new Script(page.slice(actualScriptStart + '<script nonce="test-nonce">'.length, scriptEnd)));
     }
   });
+
+  it("collapses a platform in place without restoring page scroll", () => {
+    const page = renderReleaseTestingPage(board, "test-nonce");
+
+    assert.match(page, /group\?\.classList\.toggle\('is-open', isOpen\)/);
+    assert.doesNotMatch(page, /preserveScroll|window\.scrollTo|scrollIntoView/);
+    assert.match(page, /id="theme-current-name"/);
+    assert.match(page, /class="theme-option-icon"/);
+    assert.match(page, /relayhub\.sidebar\.restore/);
+    assert.doesNotMatch(page, /sidebar-toggle[^>]*>[›‹]/);
+  });
 });
