@@ -499,6 +499,17 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .theme-panel .theme-grid { gap: 9px; }
     .theme-trigger { min-width: 132px; border-color: color-mix(in srgb, var(--theme-primary) 48%, var(--line)); background: color-mix(in srgb, var(--theme-primary) 10%, var(--panel)); color: var(--theme-secondary); }
     .theme-trigger:hover { border-color: var(--theme-primary); background: color-mix(in srgb, var(--theme-primary) 17%, var(--panel)); }
+    /* Give the platform board a clear reading rhythm: header, platform, then tasks. */
+    .thread-table-head { margin: 12px 14px 0; border: 1px solid var(--line); border-radius: 8px; padding-top: 10px; padding-bottom: 10px; background: var(--surface-alt); }
+    .thread-group { padding-top: 14px; }
+    .platform-group-head { min-height: 48px; padding-top: 14px; padding-bottom: 14px; }
+    .platform-group.is-open .thread-group-list { padding-top: 8px; padding-bottom: 6px; }
+    @media (max-width: 680px) {
+      .thread-table-head { margin: 10px 10px 0; padding-top: 9px; padding-bottom: 9px; }
+      .thread-group { padding-top: 10px; }
+      .platform-group-head { min-height: 44px; padding-top: 12px; padding-bottom: 12px; }
+      .platform-group.is-open .thread-group-list { padding-top: 6px; padding-bottom: 4px; }
+    }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
     }
