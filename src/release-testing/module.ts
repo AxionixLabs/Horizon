@@ -111,7 +111,7 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
       cleanups.push(http.register({ id: "test-management.targets.delete", method: "DELETE", match: pathname => { const match = /^\/api\/v1\/management\/targets\/([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(() => service.deleteTarget(params.id!)) }));
       cleanups.push(http.register({
         id: "test-management.task.update", method: "PATCH",
-        match: pathname => { const match = /^\/api\/v1\/management\/tasks\/([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; },
+        match: pathname => { const match = /^\/api\/v1\/management\/tasks\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; },
         handle: request => api(async () => {
           const value = object(request.body, "test task");
           return service.updateCandidate(request.url.pathname.split("/").pop()!, {

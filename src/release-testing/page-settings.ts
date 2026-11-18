@@ -73,7 +73,7 @@ export function renderReleaseTestingSettingsPage(initial: WorkflowBoard, nonce?:
   .info { margin:0 22px 22px; border:1px solid color-mix(in srgb, var(--accent) 26%, var(--line)); border-radius:10px; background:color-mix(in srgb, var(--accent) 7%, var(--panel)); color:var(--muted); padding:12px 13px; font-size:11px; }
   .info strong { display:block; margin-bottom:3px; color:var(--ink); font-size:12px; }
   .notice, .confirm-backdrop { position:fixed; inset:0; z-index:10; }
-  .notice { top:auto; right:22px; bottom:22px; left:auto; display:flex; align-items:center; gap:10px; min-width:260px; max-width:420px; border:1px solid var(--line); border-radius:12px; background:var(--panel); box-shadow:0 14px 30px rgba(28,42,48,.18); padding:12px 14px; }
+  .notice { top:50%; right:auto; bottom:auto; left:50%; display:flex; align-items:center; gap:10px; min-width:260px; max-width:420px; transform:translate(-50%,-50%); border:1px solid var(--line); border-radius:12px; background:var(--panel); box-shadow:0 14px 30px rgba(28,42,48,.18); padding:12px 14px; }
   .notice[hidden], .confirm-backdrop[hidden] { display:none; }
   .notice-copy { display:grid; gap:1px; flex:1; }
   .notice-title { font-size:12px; }
