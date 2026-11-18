@@ -2,9 +2,10 @@ import type { WorkflowBoard } from "./types.js";
 import { NEEWER_LOGO_DATA, SECURITY_ICON_DATA } from "./assets.js";
 import { MANAGEMENT_UI_CONFIG } from "./catalog.js";
 
-export function renderReleaseTestingPage(initial?: WorkflowBoard): string {
+export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string): string {
   const initialJson = JSON.stringify(initial ?? null).replace(/</g, "\\u003c");
   const uiConfigJson = JSON.stringify(MANAGEMENT_UI_CONFIG).replace(/</g, "\\u003c");
+  const nonceAttribute = nonce ? ` nonce="${nonce}"` : "";
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -514,7 +515,7 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard): string {
   <div class="confirm-backdrop" id="confirm" hidden><div class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message"><div class="confirm-icon" aria-hidden="true">!</div><div class="confirm-copy"><span class="confirm-kicker">请确认操作</span><h2 id="confirm-title">确认继续？</h2><p id="confirm-message"></p></div><div class="confirm-actions"><button class="btn" type="button" id="confirm-cancel">取消</button><button class="btn danger" type="button" id="confirm-accept">确认</button></div></div></div>
   <div class="theme-panel" id="theme-panel" hidden><h2>选择工作台主题</h2><p>主题只改变视觉氛围，任务和数据保持不变。</p><div class="theme-grid" id="theme-grid"></div></div>
   <div class="modal-backdrop" id="targets-modal" hidden><div class="modal modal-scroll" role="dialog" aria-modal="true" aria-labelledby="targets-title"><div class="modal-head"><h2 id="targets-title">适配端设置</h2><button class="close" id="close-targets" aria-label="关闭适配端设置">×</button></div><p style="padding:0 20px;color:var(--muted);font-size:12px">每个项目集按 iOS、iPadOS、Android、Android Tablet、macOS、Windows、HarmonyOS 记录覆盖范围。</p><div class="target-list" id="target-list"></div><form class="target-add" id="target-form"><div class="form-grid"><label>端名称<input id="target-name" placeholder="例如：Neewer Studio" required></label><label>端类型<select id="target-kind"><option value="app">APP</option><option value="pc">PC</option></select></label></div><label>平台<div class="custom-select" id="target-platform-select"><input type="hidden" id="target-platform" value="android"><button type="button" class="custom-select-trigger">Android</button><div class="custom-select-menu"></div></div></label><div class="form-foot"><button class="btn" type="button" id="reset-targets">恢复默认</button><button class="btn primary" type="submit">新增适配端</button></div></form></div></div>
-  <script>
+  <script${nonceAttribute}>
     (() => {
       const initial = ${initialJson}; const uiConfig = ${uiConfigJson}; let board = initial; let selectedId = ''; let projectFilter = 'all'; let collapsedPlatforms = new Set();
       const platformLabel = value => uiConfig.platformLabels[value] || value;

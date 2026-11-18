@@ -25,8 +25,12 @@ it("authenticates management operations before parsing bodies or accessing queue
     assert.equal((await fetch(base + "/api/v1/runtime")).status, 200);
     const management = await fetch(base + "/management");
     assert.equal(management.status, 200);
-    assert.match(management.headers.get("content-security-policy")!, /img-src data:/);
+    const managementPolicy = management.headers.get("content-security-policy")!;
+    assert.match(managementPolicy, /img-src data:/);
+    const managementNonce = managementPolicy.match(/script-src 'nonce-([^']+)'/)?.[1];
+    assert.ok(managementNonce);
     const managementBody = await management.text();
+    assert.match(managementBody, new RegExp(`<script nonce="${managementNonce}">`));
     assert.match(managementBody, /data:image\/png;base64,/);
     assert.match(managementBody, /推进中…/);
     assert.match(managementBody, /\.evidence-dialog \{[^}]*display: flex;[^}]*overflow: hidden/);
@@ -38,6 +42,8 @@ it("authenticates management operations before parsing bodies or accessing queue
     assert.doesNotMatch(managementBody, /window\.confirm|window\.alert/);
     const settings = await fetch(base + "/management?view=settings");
     assert.equal(settings.status, 200);
+    const settingsPolicy = settings.headers.get("content-security-policy")!;
+    assert.match(settingsPolicy, /script-src 'nonce-[^']+'/);
     const settingsBody = await settings.text();
     assert.match(settingsBody, /恢复中…/);
     assert.match(settingsBody, /localStorage\.getItem\('relayhub\.theme'\)/);

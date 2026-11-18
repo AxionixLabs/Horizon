@@ -14,14 +14,17 @@ const board = {
 
 describe("release testing page boundaries", () => {
   it("keeps overview and settings renderers independently loadable", () => {
-    const pages = [renderReleaseTestingPage(board), renderReleaseTestingSettingsPage(board)];
+    const pages = [renderReleaseTestingPage(board, "test-nonce"), renderReleaseTestingSettingsPage(board, "test-nonce")];
 
     for (const page of pages) {
+      assert.match(page, /<script nonce="test-nonce">/);
       const scriptStart = page.indexOf("<script>");
+      const nonceScriptStart = page.indexOf('<script nonce="test-nonce">');
+      const actualScriptStart = nonceScriptStart >= 0 ? nonceScriptStart : scriptStart;
       const scriptEnd = page.lastIndexOf("</script>");
-      assert.ok(scriptStart >= 0);
-      assert.ok(scriptEnd > scriptStart);
-      assert.doesNotThrow(() => new Script(page.slice(scriptStart + "<script>".length, scriptEnd)));
+      assert.ok(actualScriptStart >= 0);
+      assert.ok(scriptEnd > actualScriptStart);
+      assert.doesNotThrow(() => new Script(page.slice(actualScriptStart + '<script nonce="test-nonce">'.length, scriptEnd)));
     }
   });
 });
