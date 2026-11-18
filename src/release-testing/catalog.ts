@@ -49,6 +49,7 @@ export function platformLabel(value: string): string {
 
 export const MANAGEMENT_UI_CONFIG = {
   projectGroups: TEST_PROJECT_GROUPS,
+  platforms: PLATFORM_DEFINITIONS.map(({ id, label, kind }) => ({ id, label, kind })),
   platformOrder: PLATFORM_ORDER,
   platformLabels: Object.fromEntries(PLATFORM_DEFINITIONS.map(platform => [platform.id, platform.label])),
   projectAliases: PROJECT_GROUP_ALIASES,
