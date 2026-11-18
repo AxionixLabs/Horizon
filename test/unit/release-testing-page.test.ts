@@ -39,6 +39,10 @@ describe("release testing page boundaries", () => {
     assert.match(page, /data-project-drag/);
     assert.match(page, /management\/projects\/order/);
     assert.match(page, /management\/tasks\/order/);
+    assert.match(page, /href="\/management#projects"/);
+    assert.match(page, /href="\/management#execution"/);
+    assert.match(page, /href="\/management#evidence"/);
+    assert.doesNotMatch(page, /\/management\?view=(software|execution|evidence)/);
     assert.doesNotMatch(page, /platform-group|platform-toggle/);
     assert.doesNotMatch(page, /sidebar-toggle[^>]*>[›‹]/);
   });

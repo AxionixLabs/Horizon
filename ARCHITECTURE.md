@@ -470,9 +470,9 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 页面入口为 `/management`（兼容 `/management`），设置页为 `/management?view=settings`；只读看板为 `GET /api/v1/management/board`。项目集、测试任务、任务状态/阶段编辑、阶段推进和证据登记分别使用 `/api/v1/management/projects`、`/api/v1/management/tasks`、`PATCH /api/v1/management/tasks/{id}`、`/api/v1/management/tasks/{id}/advance` 和 `/api/v1/management/tasks/{id}/evidence`。适配端设置使用 `GET/PATCH /api/v1/management/targets`，平台目录包含 iOS、Android、macOS、Windows、HarmonyOS，并保留历史自定义端的读取兼容。版本、固件或批次是可选描述字段；任务状态支持未开始、进行中、待评审、阻塞和已完成；当前阶段可以回退或定位，不能只依赖顺序推进。当前提供内存和 PostgreSQL 仓储，后续再接入 ZenTao、CI 测试运行、设备矩阵和报告快照。
 
-管理前端当前采用服务端生成页面、内联样式和内联客户端脚本，优点是部署简单、首屏数据直接可用，适合当前内网工具规模。长期演进必须保持以下边界：项目集、平台目录和工作流状态只在领域配置中定义一次；服务端只输出经过校验的看板 DTO，页面不重新推断业务状态；客户端请求、状态、筛选、弹层、提示和主题逻辑分别隔离；设置页与总览页共享通知、确认、主题和 API 客户端；页面模块不直接访问仓储。
+管理前端当前采用服务端生成页面、内联样式和内联客户端脚本，优点是部署简单、首屏数据直接可用，适合当前内网工具规模。总览页的“项目集 / 测试执行 / 证据与日志”导航使用同一页面内的稳定锚点，不再伪装成没有独立内容的查询视图；设置页仍通过 `/management?view=settings` 独立渲染。页面边界必须保持：项目集、平台目录和工作流状态只在领域配置中定义一次；服务端只输出经过校验的看板 DTO，页面不重新推断业务状态；客户端请求、状态、筛选、弹层、提示和主题逻辑分别隔离；设置页与总览页共享通知、确认、主题和 API 客户端；页面模块不直接访问仓储。
 
-前端拆分应采用渐进方式，不一次性更换框架。第一阶段将 `page.ts` 拆为页面壳、样式、总览视图、设置视图和客户端入口，并把项目集/平台/状态标签移到共享配置；第二阶段以小型状态容器和事件委托替代全局变量与重复绑定事件，增加筛选器、任务详情和证据面板的纯函数测试；第三阶段再将客户端脚本和样式作为带版本的静态资源输出，收紧当前 `unsafe-inline` 的 CSP，并补充真实浏览器的键盘、主题、滚动和错误恢复测试。每一阶段都保持现有 API 和历史数据兼容，避免为了整理前端重写测试管理数据。
+前端拆分采用渐进方式，不一次性更换框架。当前已将总览页和设置页的共享运行时抽到 `management-shared.ts`，统一主题、提示、确认、请求超时和弹层焦点恢复；后续以小型状态容器和事件委托替代全局变量与重复绑定事件，增加筛选器、任务详情和证据面板的纯函数测试；再将客户端脚本和样式作为带版本的静态资源输出，收紧当前 `unsafe-inline` 的 CSP，并补充真实浏览器的键盘、主题、滚动和错误恢复测试。每一阶段都保持现有 API 和历史数据兼容，避免为了整理前端重写测试管理数据。
 
 流水线证据模块位于 [src/pipeline](src/pipeline)。同时配置 `PIPELINE_EVIDENCE_TOKEN`（至少 32 个非空白字符）和 `PIPELINE_EVIDENCE_PROJECTS`（逗号分隔的精确仓库路径）启用；配置加载要求 PostgreSQL 和 Redis，测试可注入内存实现。CI 向 `POST /api/v1/pipelines/evidence` 上报，使用 `Authorization: Bearer <token>`；该接口仅保存证据，返回 `stored: true`，不触发群通知。不需要 GitLab API 读取 Token。
 
