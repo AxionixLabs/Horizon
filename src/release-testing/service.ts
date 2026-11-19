@@ -70,22 +70,72 @@ function validPriority(value: TestPriority | undefined): TestPriority { return v
 function validTaskType(value: TaskType | undefined): TaskType { return value && TASK_TYPES.includes(value) ? value : "需求测试"; }
 function targetNames(ids: string[], catalog: SoftwareTarget[]): string[] { return [...new Set(ids.map(id => catalog.find(target => target.id === id)?.name).filter((value): value is string => Boolean(value)))]; }
 function validTargets(ids: string[] | undefined, catalog: SoftwareTarget[]): string[] { const values = ids ?? []; const allowed = new Set(catalog.filter(target => target.enabled).map(target => target.id)); if (values.some(value => !allowed.has(value))) throw new ReleaseTestingValidationError("适配端必须来自当前设置列表"); return [...new Set(values)]; }
+function sameValues(left: string[], right: string[]): boolean { return left.length === right.length && left.every((value, index) => value === right[index]); }
 
 export class ReleaseTestingNotFoundError extends Error { constructor(id: string) { super("release candidate '" + id + "' was not found"); this.name = "ReleaseTestingNotFoundError"; } }
 export class ReleaseTestingValidationError extends Error { constructor(message: string) { super(message); this.name = "ReleaseTestingValidationError"; } }
 
 export class ReleaseTestingService {
+  private projectsSynchronized = false;
+
   constructor(private readonly repository: ReleaseTestingRepository) {}
 
   async board(): Promise<WorkflowBoard> {
-    const projects = await this.repository.listProjects();
     const [candidates, evidence, attachments, targets] = await Promise.all([this.repository.listCandidates(), this.repository.listEvidence(), this.repository.listAttachments(), this.repository.listTargets()]);
+    let projects = await this.repository.listProjects();
+    if (projects.length) this.projectsSynchronized = true;
+    if (!projects.length && !this.projectsSynchronized) {
+      projects = await this.syncProjectsFromTargets(targets);
+      this.projectsSynchronized = true;
+    }
     return { stages: WORKFLOW_STAGES, projects, candidates, evidence, attachments, targets, metrics: {
       activeCandidates: candidates.filter(candidate => candidate.currentProgress !== "launched").length,
       blockedCandidates: candidates.filter(candidate => candidate.progressStatus === "blocked").length,
       awaitingReview: candidates.filter(candidate => candidate.progressStatus === "completed" && candidate.currentProgress !== "launched").length,
       readyToLaunch: candidates.filter(candidate => candidate.currentProgress === "release-ready").length,
     } };
+  }
+
+  async saveTargets(targets: SoftwareTarget[]): Promise<SoftwareTarget[]> {
+    await this.repository.saveTargets(targets);
+    await this.syncProjectsFromTargets(targets);
+    this.projectsSynchronized = true;
+    return targets;
+  }
+
+  private async syncProjectsFromTargets(targets: SoftwareTarget[]): Promise<DeliveryProject[]> {
+    const projects = await this.repository.listProjects();
+    const groups = new Map<string, SoftwareTarget[]>();
+    for (const target of targets) {
+      const name = canonicalProjectGroup(target.name);
+      const group = groups.get(name) ?? [];
+      group.push(target);
+      groups.set(name, group);
+    }
+    const byName = new Map(projects.map(project => [canonicalProjectGroup(project.name), project]));
+    let nextSortOrder = projects.reduce((max, project) => Math.max(max, project.sortOrder ?? -1), -1) + 1;
+    for (const [name, group] of groups) {
+      const targetIds = group.filter(target => target.enabled).map(target => target.id);
+      const apps = targetNames(targetIds, targets);
+      const existing = byName.get(name);
+      if (existing) {
+        if (!sameValues(existing.targets, targetIds) || !sameValues(existing.apps, apps) || existing.name !== name) {
+          existing.name = name;
+          existing.targets = targetIds;
+          existing.apps = apps;
+          existing.updatedAt = now();
+          await this.repository.saveProject(existing);
+        }
+        continue;
+      }
+      const slug = name.trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "-") || randomUUID();
+      const id = "project-" + slug;
+      const timestamp = now();
+      const project: DeliveryProject = { id, name, owner: "未设置", apps, targets: targetIds, status: "active", sortOrder: nextSortOrder++, createdAt: timestamp, updatedAt: timestamp };
+      await this.repository.saveProject(project);
+      byName.set(name, project);
+    }
+    return this.repository.listProjects();
   }
 
   async createProject(input: { name: string; owner: string; apps?: string[]; targets?: string[] }): Promise<DeliveryProject> {
@@ -101,7 +151,7 @@ export class ReleaseTestingService {
     await this.repository.saveProject(project); return project;
   }
 
-  async deleteTarget(id: string): Promise<SoftwareTarget[]> { const targets = await this.repository.listTargets(); if (!targets.some(target => target.id === id)) throw new ReleaseTestingValidationError("适配对象不存在"); const remaining = targets.filter(target => target.id !== id); if (!remaining.length) throw new ReleaseTestingValidationError("至少保留一个适配对象"); await this.repository.saveTargets(remaining); return remaining; }
+  async deleteTarget(id: string): Promise<SoftwareTarget[]> { const targets = await this.repository.listTargets(); if (!targets.some(target => target.id === id)) throw new ReleaseTestingValidationError("适配对象不存在"); const remaining = targets.filter(target => target.id !== id); if (!remaining.length) throw new ReleaseTestingValidationError("至少保留一个适配对象"); return this.saveTargets(remaining); }
 
   async createCandidate(input: { projectId: string; title: string; owner: string; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; linkedApps?: string[]; linkedTargets?: string[] }): Promise<ReleaseCandidate> {
     const projects = await this.repository.listProjects(); const project = projects.find(item => item.id === input.projectId); if (!project) throw new ReleaseTestingValidationError("项目不存在"); if (!input.title?.trim() || !input.owner?.trim()) throw new ReleaseTestingValidationError("测试任务标题和测试主责不能为空");

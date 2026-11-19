@@ -77,6 +77,9 @@ describe("release testing page boundaries", () => {
   it("renders settings targets with independent add and reorder controls", () => {
     const page = renderReleaseTestingSettingsPage(board, "test-nonce");
 
+    assert.match(page, /class="shell sidebar-collapsed"/);
+    assert.match(page, /sidebar-restore-expanded/);
+    assert.doesNotMatch(page, /sidebar-restore-collapsed/);
     assert.match(page, /data-group-drag/);
     assert.match(page, /data-target-drag/);
     assert.match(page, /id="target-project"/);

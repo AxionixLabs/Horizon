@@ -4,12 +4,37 @@ import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repo
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 
 describe("test management platform", () => {
-  it("does not create a default project while reading an empty board", async () => {
+  it("builds task projects from the configured target groups", async () => {
     const repository = new InMemoryReleaseTestingRepository();
     const service = new ReleaseTestingService(repository);
 
-    assert.deepEqual((await service.board()).projects, []);
-    assert.deepEqual(await repository.listProjects(), []);
+    const projects = (await service.board()).projects;
+    assert.ok(projects.some(project => project.name === "Neewer Home"));
+    assert.equal(projects.find(project => project.name === "Neewer Home")?.owner, "未设置");
+    assert.deepEqual((await service.board()).projects, await repository.listProjects());
+
+    const emptyRepository = new InMemoryReleaseTestingRepository();
+    await emptyRepository.saveTargets([]);
+    const emptyService = new ReleaseTestingService(emptyRepository);
+    assert.deepEqual((await emptyService.board()).projects, []);
+  });
+
+  it("updates synchronized projects when settings change", async () => {
+    const repository = new InMemoryReleaseTestingRepository();
+    const service = new ReleaseTestingService(repository);
+    await service.board();
+    const targets = await repository.listTargets();
+    await service.saveTargets(targets);
+    const homeTarget = targets.find(target => target.name === "Neewer Home");
+    assert.ok(homeTarget);
+    await service.saveTargets(targets.filter(target => target.id !== homeTarget.id));
+    const home = (await repository.listProjects()).find(project => project.name === "Neewer Home");
+    assert.ok(home);
+    assert.equal(home.targets.includes(homeTarget.id), false);
+
+    const customTarget = { id: "app-custom-android", name: "新项目", kind: "app" as const, platform: "android" as const, enabled: true };
+    await service.saveTargets([...targets, customTarget]);
+    assert.equal((await repository.listProjects()).find(project => project.name === "新项目")?.owner, "未设置");
   });
 
   it("keeps project sets and tasks independent of hardware or software categories", async () => {
