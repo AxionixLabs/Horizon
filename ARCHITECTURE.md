@@ -146,10 +146,11 @@ flowchart LR
 | `pipeline_evidence_state` | 每条流水线的 Job 证据、待处理事件、冻结摘要与完成标记；迁移版本 3 |
 | `relay_leases`             | Web任务、QA、流水线和其他后台操作的短期租约，避免长时间占用数据库连接 |
 | `release_testing_projects` | 测试项目集及负责人、关联平台范围                         |
-| `release_testing_candidates` | 测试任务、阶段状态、阻塞项和覆盖摘要                         |
+| `release_testing_candidates` | 测试任务、主责/支撑/研发人员、优先级、计划日期、阶段状态、阻塞项和覆盖摘要 |
 | `release_testing_evidence` | 阶段证据索引、来源和登记时间                                  |
+| `release_testing_attachments` | 测试任务提测单附件的文件元数据与二进制内容                  |
 
-迁移 5 为通知任务增加 `skip_reason` 和业务身份索引，回填旧跳过原因；迁移 6 增加周报连接和运行记录；迁移 7 增加后台短期租约及通知完成时间索引；迁移 12 增加周报 MCP 失效周期和通知状态；迁移 13 增加测试管理平台的主项目、测试任务和证据表。任务状态与投递记录通过同一 SQL 语句原子写入。迁移在 [src/storage/database.ts](src/storage/database.ts) 管理，使用 PostgreSQL advisory lock 串行执行，API 与 Worker 可以同时启动。后续结构变更追加迁移版本。
+迁移 5 为通知任务增加 `skip_reason` 和业务身份索引，回填旧跳过原因；迁移 6 增加周报连接和运行记录；迁移 7 增加后台短期租约及通知完成时间索引；迁移 12 增加周报 MCP 失效周期和通知状态；迁移 14 增加测试管理平台的主项目、测试任务和证据表，迁移 16 增加适配端设置，迁移 19 增加提测单附件表。任务状态与投递记录通过同一 SQL 语句原子写入。迁移在 [src/storage/database.ts](src/storage/database.ts) 管理，使用 PostgreSQL advisory lock 串行执行，API 与 Worker 可以同时启动。后续结构变更追加迁移版本。
 
 Web任务、QA 和流水线后台任务使用 `relay_leases` 短期租约协调多实例；租约只保护状态领取和提交，MCP、禅道、AI 及通知等外部 I/O 不再持有固定数据库连接。租约过期后可由下一轮恢复。
 
@@ -366,7 +367,7 @@ PostgreSQL 的 `zentao_statistics_runs` 保存统计和提交回执，按禅道�
 - `GET /api/v1/zentao-statistics/preview`：实时采集并返回 `{ payload, submitsToConnector: false, savesSnapshot: false }`，不调用连接器、不保存记录；来源不可用返回 502。
 - 进程内只读能力：`zentao-statistics.status`、`zentao-statistics.preview`。没有对外手动提交接口。
 
-部署先在服务器 `.env` 补齐这两个配置，使用 `deploy.bat --use-server-env`。部署验收包含统计调度器；可以访问 preview 核对产品和字段，正式提交由 17:00 调度执行。
+部署先在本地 `.env` 补齐这两个配置，使用 `deploy.bat` 同步到服务器。部署验收包含统计调度器；可以访问 preview 核对产品和字段，正式提交由 17:00 调度执行。
 
 ### 禅道新增 BUG 回调
 
@@ -457,7 +458,7 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 - `GET /api/v1/zentao-webhook/events/<eventId>`：接收、冻结数据、重试原因和 `publishedAt`；该时间仅代表事件已交给通知流程。
 - `GET /api/v1/events?type=zentao_bug_created` 或 `zentao_bug_updated` 查询审计；最终投递结果通过 `notifications.tasks.for-event` 能力或 `GET /api/v1/notifications/tasks/<taskId>` 查询。
 
-部署先补齐服务器的新配置，执行 `deploy.bat --use-server-env`，验收同时检查本模块后台任务。普通自动化测试使用替身；真实机器人验证须有用户指定的测试目标和发送授权。
+部署先补齐本地的新配置，执行 `deploy.bat` 同步到服务器，验收同时检查本模块后台任务。普通自动化测试使用替身；真实机器人验证须有用户指定的测试目标和发送授权。
 
 
 ### Git、发布与测试管理
@@ -468,7 +469,7 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 `src/testing` 继续保存 CI 测试运行和底层质量门禁；测试平台只保存交付归属、阶段状态、负责人、阻塞项和证据索引。阶段推进、阻塞和证据登记均持久化，缺失证据不当作通过。AI 后续通过统一 `ai.text.generate` 为需求评审、测试设计、日志聚类和报告摘要提供建议，不能直接修改测试结果或代替人工门禁。
 
-页面入口为 `/management`（兼容 `/management`），设置页为 `/management?view=settings`；只读看板为 `GET /api/v1/management/board`。项目集、测试任务、任务状态/阶段编辑、阶段推进和证据登记分别使用 `/api/v1/management/projects`、`/api/v1/management/tasks`、`PATCH /api/v1/management/tasks/{id}`、`/api/v1/management/tasks/{id}/advance` 和 `/api/v1/management/tasks/{id}/evidence`。适配端设置使用 `GET/PATCH /api/v1/management/targets`，平台目录包含 iOS、Android、macOS、Windows、HarmonyOS，并保留历史自定义端的读取兼容。版本、固件或批次是可选描述字段；任务状态支持未开始、进行中、待评审、阻塞和已完成；当前阶段可以回退或定位，不能只依赖顺序推进。当前提供内存和 PostgreSQL 仓储，后续再接入 ZenTao、CI 测试运行、设备矩阵和报告快照。
+页面入口为 `/management`（兼容 `/management`），设置页为 `/management?view=settings`；只读看板为 `GET /api/v1/management/board`。项目集、测试任务、任务状态/阶段编辑、阶段推进和证据登记分别使用 `/api/v1/management/projects`、`POST /api/v1/management/tasks`、`PATCH /api/v1/management/tasks/{id}`、`/api/v1/management/tasks/{id}/advance` 和 `/api/v1/management/tasks/{id}/evidence`。新建任务支持测试主责、多人测试支撑、多人研发人员、P0–P3 优先级、预计提测/预计完成/实际完成日期及 multipart 提测单附件；附件通过 `GET /api/v1/management/task-attachments/{id}` 下载。适配端设置使用 `GET/PATCH /api/v1/management/targets`，平台目录包含 iOS、Android、macOS、Windows、HarmonyOS，并保留历史自定义端的读取兼容。版本、固件或批次是可选描述字段；任务状态支持未开始、进行中、待评审、阻塞和已完成；当前阶段可以回退或定位，不能只依赖顺序推进。当前提供内存和 PostgreSQL 仓储，后续再接入 ZenTao、CI 测试运行、设备矩阵和报告快照。
 
 管理前端当前采用服务端生成页面、内联样式和内联客户端脚本，优点是部署简单、首屏数据直接可用，适合当前内网工具规模。总览页的“项目集 / 测试执行 / 证据与日志”导航使用同一页面内的稳定锚点，不再伪装成没有独立内容的查询视图；设置页仍通过 `/management?view=settings` 独立渲染。页面边界必须保持：项目集、平台目录和工作流状态只在领域配置中定义一次；服务端只输出经过校验的看板 DTO，页面不重新推断业务状态；客户端请求、状态、筛选、弹层、提示和主题逻辑分别隔离；设置页与总览页共享通知、确认、主题和 API 客户端；页面模块不直接访问仓储。
 
@@ -571,7 +572,7 @@ Webhook 根据来源选择认证：GitLab 使用 `WEBHOOK_GITLAB_TOKEN` 匹配 `
 
 MCP URL 包含 `key` 凭据，只存入 `.env`，不要记录完整地址。Web任务启用要求 PostgreSQL、Redis 与 Web 机器人凭据；缺少凭据不回退到主机器人。API 与 Worker 均通过 `.env` 注册独立的 `dingtalk-astra-qa-web` 渠道。任一 QA 日报启用都要求 PostgreSQL、Redis、对应机器人凭据和可访问的 `QA_REPORT_PUBLIC_URL`（纯 HTTP(S) origin，无路径、查询参数或凭据）。关闭调度开关后，数据源配置完整时仍可预览；预览通过 `profile=web` 选择 Web，默认 App。
 
-AI 默认地址为 `https://dashscope.aliyuncs.com/compatible-mode/v1`，模型为 `qwen3.8-max`。`AI_BASE_URL` 只填写 HTTPS API 根路径，不带 `/responses` 或 `/chat/completions`，不允许 URL 凭据、查询参数或 fragment。`.env.example` 对此模型设置 `AI_REASONING_EFFORT=none`，留空时不发送推理强度参数；切换模型/供应商前需确认其参数支持。AI 密钥只放 `.env` 或部署环境，部署时继续使用 `--use-server-env` 保留服务器配置。
+AI 默认地址为 `https://dashscope.aliyuncs.com/compatible-mode/v1`，模型为 `qwen3.8-max`。`AI_BASE_URL` 只填写 HTTPS API 根路径，不带 `/responses` 或 `/chat/completions`，不允许 URL 凭据、查询参数或 fragment。`.env.example` 对此模型设置 `AI_REASONING_EFFORT=none`，留空时不发送推理强度参数；切换模型/供应商前需确认其参数支持。AI 密钥只放 `.env` 或部署环境，部署时使用本地 `.env` 同步服务器配置。
 
 本地复制 `.env.example` 后默认监听 `127.0.0.1:8000`；直接使用代码缺省配置时监听地址为 `0.0.0.0`。内存模式数据在进程退出后丢失；Redis 通知队列必须与 PostgreSQL 持久化同时启用。使用 Redis 时另启动 `npm run dev:worker`；构建后对应命令为 `npm start` 和 `npm run start:worker`。
 
@@ -580,11 +581,11 @@ AI 默认地址为 `https://dashscope.aliyuncs.com/compatible-mode/v1`，模型�
 Windows 入口为 [deploy.bat](deploy.bat)，目标为 `root@192.168.2.82:2033:/service/relayhub`。脚本依赖 SSH、SCP、tar，将归档解压到独立暂存目录并调用 [deploy/remote-deploy.sh](deploy/remote-deploy.sh)。部署前由发布流程运行完整 `npm run verify`。
 
 ```powershell
-# 更新现有服务，沿用服务器配置；新增变量需事先补齐。
-.\deploy.bat --use-server-env
+# 更新现有服务，使用本地配置同步服务器；新增变量需事先补齐。
+.\deploy.bat
 ```
 
-不带参数使用本地 `.env`；`--use-server-env` 使用服务器现有配置。两种模式均先暂存、构建带版本的镜像并验证候选配置，通过后才替换线上文件。发布 ID 包含提交号、未提交状态标记和本次部署标识，写入镜像环境与标签。
+部署始终使用本地 `.env` 并覆盖服务器现有配置；先暂存、构建带版本的镜像并验证候选配置，通过后才替换线上文件。发布 ID 包含提交号、未提交状态标记和本次部署标识，写入镜像环境与标签。
 
 远端以 `flock` 防止同时部署，使用受限权限的 `.deployments/<releaseId>/` 保存上一版运行文件与配置、发布清单；清单只记录版本、镜像、配置 SHA-256 和时间。只重建 API/Worker，按需启动数据服务。验收校验预期版本、数据库、队列、通知 Worker、恢复器和启用的 QA/Web任务/流水线模块。失败时一起恢复上一镜像、`.env` 和 Compose 配置，并再次检查基础健康；首次部署无旧镜像时明确报告失败。数据库迁移不自动反向执行，本轮迁移为兼容旧镜像的追加字段与索引。
 

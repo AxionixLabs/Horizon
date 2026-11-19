@@ -8,6 +8,7 @@ const board = {
   projects: [],
   candidates: [],
   evidence: [],
+  attachments: [],
   targets: [],
   metrics: { activeCandidates: 0, blockedCandidates: 0, awaitingReview: 0, readyToLaunch: 0 },
 };
@@ -42,6 +43,11 @@ describe("release testing page boundaries", () => {
     assert.match(page, /data-project-drag/);
     assert.match(page, /management\/projects\/order/);
     assert.match(page, /management\/tasks\/order/);
+    assert.match(page, /测试主责/);
+    assert.match(page, /测试支撑（可多人）/);
+    assert.match(page, /candidate-priority/);
+    assert.match(page, /candidate-attachment/);
+    assert.match(page, /plannedSubmitDate/);
     assert.match(page, /#modal \.modal \{ width: min\(900px/);
     assert.match(page, /scrollbar-gutter: stable/);
     assert.match(page, /overflow: hidden; background: rgba\(16, 29, 34, \.45\)/);

@@ -80,6 +80,29 @@ describe("test management platform", () => {
     assert.equal(task.version, "");
   });
 
+  it("stores task ownership, priority, dates and a downloadable submission sheet", async () => {
+    const repository = new InMemoryReleaseTestingRepository();
+    const service = new ReleaseTestingService(repository);
+    const project = await service.createProject({ name: "Neewer Home", owner: "owner" });
+    const task = await service.createCandidate({
+      projectId: project.id, title: "NF07 提测", owner: "徐烈", testSupports: ["杨阳", "杨阳", "蒋芊"], developers: ["研发甲", "研发乙"], priority: "P0",
+      plannedSubmitDate: "2026-11-20", plannedCompletionDate: "2026-11-25", actualCompletionDate: "2026-11-24",
+      attachment: { fileName: "NF07-提测单.docx", mediaType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", size: 5, data: Buffer.from("brief") },
+    });
+
+    assert.equal(task.priority, "P0");
+    assert.deepEqual(task.testSupports, ["杨阳", "蒋芊"]);
+    assert.deepEqual(task.developers, ["研发甲", "研发乙"]);
+    assert.equal(task.plannedSubmitDate, "2026-11-20");
+    assert.equal(task.actualCompletionDate, "2026-11-24");
+    assert.equal((await service.board()).attachments[0]?.fileName, "NF07-提测单.docx");
+    const attachmentId = task.submissionAttachmentId;
+    assert.ok(attachmentId);
+    assert.deepEqual((await service.readAttachment(attachmentId)).data, Buffer.from("brief"));
+    const cleared = await service.updateCandidate(task.id, { actualCompletionDate: "" });
+    assert.equal(cleared.actualCompletionDate, undefined);
+  });
+
   it("updates the current stage, status, apps and blockers without advancing automatically", async () => {
     const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
     const project = await service.createProject({ name: "Studio", owner: "owner", apps: ["Neewer Studio"] });

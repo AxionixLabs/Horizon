@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { canonicalProjectGroup } from "./catalog.js";
-import { DEFAULT_TARGETS, WORKFLOW_STAGES, WORKFLOW_STATE_LABELS, WORKFLOW_STATE_STAGE, type DeliveryProject, type EvidenceRecord, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type WorkflowBoard, type WorkflowStage, type WorkflowState, type WorkflowStatus } from "./types.js";
+import { DEFAULT_TARGETS, WORKFLOW_STAGES, WORKFLOW_STATE_LABELS, WORKFLOW_STATE_STAGE, type DeliveryProject, type EvidenceRecord, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type TaskAttachment, type WorkflowBoard, type WorkflowStage, type WorkflowState, type WorkflowStatus, type TestPriority } from "./types.js";
 
 const STAGE_IDS = WORKFLOW_STAGES.map(stage => stage.id);
 const STATE_ORDER: WorkflowState[] = [
@@ -122,7 +122,26 @@ function statusForState(state: WorkflowState): WorkflowStatus {
   return "on-track";
 }
 
-function now(): string { return new Date().toISOString(); }
+let lastTimestamp = 0;
+function now(): string {
+  const timestamp = Math.max(Date.now(), lastTimestamp + 1);
+  lastTimestamp = timestamp;
+  return new Date(timestamp).toISOString();
+}
+
+function cleanPeople(values: string[] | undefined): string[] { return [...new Set((values ?? []).map(value => value.trim()).filter(Boolean))]; }
+
+function validDate(value: string | undefined, label: string): string | undefined {
+  if (value === undefined || value.trim() === "") return undefined;
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00Z`) : undefined;
+  const normalized = parsed && !Number.isNaN(parsed.valueOf()) ? `${parsed.getUTCFullYear().toString().padStart(4, "0")}-${(parsed.getUTCMonth() + 1).toString().padStart(2, "0")}-${parsed.getUTCDate().toString().padStart(2, "0")}` : "";
+  if (!parsed || normalized !== value) {
+    throw new ReleaseTestingValidationError(`${label}格式无效`);
+  }
+  return value;
+}
+
+function validPriority(value: TestPriority | undefined): TestPriority { return value === "P0" || value === "P1" || value === "P2" || value === "P3" ? value : "P1"; }
 
 function migrationOrder(left: ReleaseCandidate, right: ReleaseCandidate): number {
   const leftOrder = typeof left.sortOrder === "number" && Number.isFinite(left.sortOrder) ? left.sortOrder : Number.MAX_SAFE_INTEGER;
@@ -204,14 +223,15 @@ export class ReleaseTestingService {
 
   async board(): Promise<WorkflowBoard> {
     await this.ensureCanonicalProjects();
-    const [projects, candidates, evidence, targets] = await Promise.all([
-      this.repository.listProjects(), this.repository.listCandidates(), this.repository.listEvidence(), this.repository.listTargets(),
+    const [projects, candidates, evidence, attachments, targets] = await Promise.all([
+      this.repository.listProjects(), this.repository.listCandidates(), this.repository.listEvidence(), this.repository.listAttachments(), this.repository.listTargets(),
     ]);
     return {
       stages: WORKFLOW_STAGES,
       projects,
       candidates,
       evidence,
+      attachments,
       targets,
       metrics: {
         activeCandidates: candidates.filter(candidate => candidate.status !== "completed").length,
@@ -253,26 +273,33 @@ export class ReleaseTestingService {
     return remaining;
   }
 
-  async createCandidate(input: { projectId: string; title: string; version?: string; owner: string; linkedApps?: string[]; linkedTargets?: string[]; linkedDevices?: string[] }): Promise<ReleaseCandidate> {
+  async createCandidate(input: { projectId: string; title: string; version?: string; owner: string; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; linkedApps?: string[]; linkedTargets?: string[]; linkedDevices?: string[]; attachment?: Omit<TaskAttachment, "id" | "candidateId" | "createdAt"> }): Promise<ReleaseCandidate> {
     await this.ensureCanonicalProjects();
     const projects = await this.repository.listProjects();
     const project = projects.find(item => item.id === input.projectId);
     if (!project) throw new ReleaseTestingValidationError("主项目不存在");
-    if (!input.title?.trim() || !input.owner?.trim()) throw new ReleaseTestingValidationError("候选标题和负责人不能为空");
+    if (!input.title?.trim() || !input.owner?.trim()) throw new ReleaseTestingValidationError("测试任务标题和测试主责不能为空");
+    const plannedSubmitDate = validDate(input.plannedSubmitDate, "预计提测日期");
+    const plannedCompletionDate = validDate(input.plannedCompletionDate, "预计完成日期");
+    const actualCompletionDate = validDate(input.actualCompletionDate, "实际完成日期");
     const catalog = await this.repository.listTargets();
     const projectTargets = project.targets ?? [];
     const targetIds = input.linkedTargets ?? catalog.filter(target => input.linkedApps?.includes(target.name)).map(target => target.id).filter(id => projectTargets.includes(id));
     const normalizedTargets = validTargets(targetIds.length ? targetIds : projectTargets, catalog);
     const existingCandidates = (await this.repository.listCandidates()).filter(candidate => candidate.projectId === project.id);
     const timestamp = now();
+    const attachmentId = input.attachment ? randomUUID() : undefined;
     const candidate: ReleaseCandidate = {
       id: randomUUID(), projectId: project.id, title: input.title.trim(), version: input.version?.trim() ?? "",
-      owner: input.owner.trim(), linkedApps: targetNames(normalizedTargets, catalog), linkedTargets: normalizedTargets, linkedDevices: input.linkedDevices ?? project.devices,
+      owner: input.owner.trim(), testSupports: cleanPeople(input.testSupports), developers: cleanPeople(input.developers), priority: validPriority(input.priority),
+      ...(plannedSubmitDate ? { plannedSubmitDate } : {}), ...(plannedCompletionDate ? { plannedCompletionDate } : {}), ...(actualCompletionDate ? { actualCompletionDate } : {}),
+      ...(attachmentId ? { submissionAttachmentId: attachmentId } : {}), linkedApps: targetNames(normalizedTargets, catalog), linkedTargets: normalizedTargets, linkedDevices: input.linkedDevices ?? project.devices,
       currentStage: "test-environment", currentState: "to-submit", status: "not-started", stages: stageMap("test-environment"), blockers: [], evidenceCount: 0,
       coverage: { done: 0, total: 0 }, sortOrder: existingCandidates.length, updatedAt: timestamp, createdAt: timestamp,
     };
     candidate.targetProgress = Object.fromEntries(normalizedTargets.map(targetId => [targetId, platformProgressFrom(candidate)]));
     await this.repository.saveCandidate(candidate);
+    if (input.attachment && attachmentId) await this.repository.saveAttachment({ ...input.attachment, id: attachmentId, candidateId: candidate.id, createdAt: timestamp });
     return candidate;
   }
 
@@ -280,6 +307,12 @@ export class ReleaseTestingService {
     title?: string;
     version?: string;
     owner?: string;
+    testSupports?: string[];
+    developers?: string[];
+    priority?: TestPriority;
+    plannedSubmitDate?: string;
+    plannedCompletionDate?: string;
+    actualCompletionDate?: string;
     linkedApps?: string[];
     linkedTargets?: string[];
     linkedDevices?: string[];
@@ -292,7 +325,8 @@ export class ReleaseTestingService {
     const candidate = await this.repository.findCandidate(id);
     if (!candidate) throw new ReleaseTestingNotFoundError(id);
     if (input.title !== undefined && !input.title.trim()) throw new ReleaseTestingValidationError("测试任务标题不能为空");
-    if (input.owner !== undefined && !input.owner.trim()) throw new ReleaseTestingValidationError("测试负责人不能为空");
+    if (input.owner !== undefined && !input.owner.trim()) throw new ReleaseTestingValidationError("测试主责不能为空");
+    if (input.priority !== undefined && !["P0", "P1", "P2", "P3"].includes(input.priority)) throw new ReleaseTestingValidationError("优先级无效");
     if (input.currentStage !== undefined && !STAGE_IDS.includes(input.currentStage)) throw new ReleaseTestingValidationError("测试阶段无效");
     if (input.currentState !== undefined && !Object.hasOwn(WORKFLOW_STATE_LABELS, input.currentState)) throw new ReleaseTestingValidationError("测试状态无效");
     if (input.status !== undefined && !["not-started", "on-track", "blocked", "awaiting-review", "completed"].includes(input.status)) {
@@ -302,6 +336,12 @@ export class ReleaseTestingService {
     if (input.title !== undefined) candidate.title = input.title.trim();
     if (input.version !== undefined) candidate.version = input.version.trim();
     if (input.owner !== undefined) candidate.owner = input.owner.trim();
+    if (input.testSupports !== undefined) candidate.testSupports = cleanPeople(input.testSupports);
+    if (input.developers !== undefined) candidate.developers = cleanPeople(input.developers);
+    if (input.priority !== undefined) candidate.priority = validPriority(input.priority);
+    if (input.plannedSubmitDate !== undefined) candidate.plannedSubmitDate = validDate(input.plannedSubmitDate, "预计提测日期");
+    if (input.plannedCompletionDate !== undefined) candidate.plannedCompletionDate = validDate(input.plannedCompletionDate, "预计完成日期");
+    if (input.actualCompletionDate !== undefined) candidate.actualCompletionDate = validDate(input.actualCompletionDate, "实际完成日期");
     if (input.linkedApps !== undefined || input.linkedTargets !== undefined) {
       const catalog = await this.repository.listTargets();
       const targetIds = input.linkedTargets ?? catalog.filter(target => input.linkedApps?.includes(target.name)).map(target => target.id);
@@ -410,5 +450,11 @@ export class ReleaseTestingService {
     candidate.updatedAt = evidence.createdAt;
     await this.repository.saveCandidate(candidate);
     return evidence;
+  }
+
+  async readAttachment(id: string): Promise<TaskAttachment> {
+    const attachment = await this.repository.readAttachment(id);
+    if (!attachment) throw new ReleaseTestingNotFoundError(id);
+    return attachment;
   }
 }

@@ -209,7 +209,17 @@ CREATE TABLE IF NOT EXISTS release_artifacts (
 CREATE INDEX IF NOT EXISTS release_artifacts_scope_idx ON release_artifacts (project, channel, uploaded_at DESC);
 CREATE INDEX IF NOT EXISTS release_artifacts_uploaded_idx ON release_artifacts (uploaded_at DESC);` }, { version: 18, sql: `
 UPDATE release_testing_projects SET data = data - 'kind' WHERE data ? 'kind';
-UPDATE release_testing_candidates SET data = data - 'kind' WHERE data ? 'kind';` }];
+UPDATE release_testing_candidates SET data = data - 'kind' WHERE data ? 'kind';` }, { version: 19, sql: `
+CREATE TABLE IF NOT EXISTS release_testing_attachments (
+  id text PRIMARY KEY,
+  candidate_id text NOT NULL REFERENCES release_testing_candidates(id) ON DELETE CASCADE,
+  file_name text NOT NULL,
+  media_type text NOT NULL,
+  size integer NOT NULL,
+  data bytea NOT NULL,
+  created_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS release_testing_attachments_candidate_idx ON release_testing_attachments (candidate_id, created_at DESC);` }];
 
 async function migrate(client: PoolClient): Promise<void> {
   await client.query("SELECT pg_advisory_lock(hashtext('relayhub-schema-v1'))");

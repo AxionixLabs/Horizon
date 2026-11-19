@@ -148,6 +148,7 @@ export const WORKFLOW_STATE_STAGE: Record<WorkflowState, WorkflowStage> = {
 
 export type WorkflowStatus = "not-started" | "on-track" | "blocked" | "awaiting-review" | "completed";
 export type StageStatus = "pending" | "in-progress" | "passed" | "blocked" | "skipped";
+export type TestPriority = "P0" | "P1" | "P2" | "P3";
 
 export interface DeliveryProject {
   id: string;
@@ -187,6 +188,13 @@ export interface ReleaseCandidate {
   title: string;
   version: string;
   owner: string;
+  testSupports: string[];
+  developers: string[];
+  priority: TestPriority;
+  plannedSubmitDate?: string;
+  plannedCompletionDate?: string;
+  actualCompletionDate?: string;
+  submissionAttachmentId?: string;
   linkedApps: string[];
   linkedTargets: string[];
   linkedDevices: string[];
@@ -204,6 +212,19 @@ export interface ReleaseCandidate {
   createdAt: string;
 }
 
+export interface TaskAttachmentSummary {
+  id: string;
+  candidateId: string;
+  fileName: string;
+  mediaType: string;
+  size: number;
+  createdAt: string;
+}
+
+export interface TaskAttachment extends TaskAttachmentSummary {
+  data: Buffer;
+}
+
 export interface EvidenceRecord {
   id: string;
   candidateId: string;
@@ -219,6 +240,7 @@ export interface WorkflowBoard {
   projects: DeliveryProject[];
   candidates: ReleaseCandidate[];
   evidence: EvidenceRecord[];
+  attachments: TaskAttachmentSummary[];
   targets: SoftwareTarget[];
   metrics: {
     activeCandidates: number;
@@ -237,6 +259,9 @@ export interface ReleaseTestingRepository {
   saveCandidate(candidate: ReleaseCandidate): Promise<void>;
   listEvidence(candidateId?: string): Promise<EvidenceRecord[]>;
   saveEvidence(evidence: EvidenceRecord): Promise<void>;
+  listAttachments(candidateId?: string): Promise<TaskAttachmentSummary[]>;
+  saveAttachment(attachment: TaskAttachment): Promise<void>;
+  readAttachment(id: string): Promise<TaskAttachment | undefined>;
   listTargets(): Promise<SoftwareTarget[]>;
   saveTargets(targets: SoftwareTarget[]): Promise<void>;
 }

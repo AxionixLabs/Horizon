@@ -1,5 +1,5 @@
 import type { SqlExecutor } from "../storage/database.js";
-import { DEFAULT_TARGETS, WORKFLOW_STAGES, WORKFLOW_STATE_LABELS, WORKFLOW_STATE_STAGE, type DeliveryProject, type EvidenceRecord, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type WorkflowStage, type WorkflowState, type WorkflowStatus } from "./types.js";
+import { DEFAULT_TARGETS, WORKFLOW_STAGES, WORKFLOW_STATE_LABELS, WORKFLOW_STATE_STAGE, type DeliveryProject, type EvidenceRecord, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type TaskAttachment, type TaskAttachmentSummary, type WorkflowStage, type WorkflowState, type WorkflowStatus } from "./types.js";
 
 const LEGACY_STAGE_MAP: Record<string, WorkflowStage> = {
   "requirements-review": "test-environment",
@@ -74,7 +74,10 @@ function normalizeCandidate(value: ReleaseCandidate): ReleaseCandidate {
       updatedAt: typeof progress.updatedAt === "string" ? progress.updatedAt : value.updatedAt,
     } satisfies PlatformProgress];
   }));
-  return { ...candidate, currentStage, currentState, status: normalizedStatus, resumeState: typeof raw.resumeState === "string" && Object.hasOwn(WORKFLOW_STATE_LABELS, raw.resumeState) ? raw.resumeState as WorkflowState : undefined, stages, targetProgress };
+  const priority = candidate.priority === "P0" || candidate.priority === "P1" || candidate.priority === "P2" || candidate.priority === "P3" ? candidate.priority : "P1";
+  const testSupports = Array.isArray(candidate.testSupports) ? candidate.testSupports.filter(value => typeof value === "string") : [];
+  const developers = Array.isArray(candidate.developers) ? candidate.developers.filter(value => typeof value === "string") : [];
+  return { ...candidate, priority, testSupports, developers, currentStage, currentState, status: normalizedStatus, resumeState: typeof raw.resumeState === "string" && Object.hasOwn(WORKFLOW_STATE_LABELS, raw.resumeState) ? raw.resumeState as WorkflowState : undefined, stages, targetProgress };
 }
 
 function normalizeEvidence(value: EvidenceRecord): EvidenceRecord {
@@ -86,6 +89,7 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
   private readonly projects = new Map<string, DeliveryProject>();
   private readonly candidates = new Map<string, ReleaseCandidate>();
   private readonly evidence = new Map<string, EvidenceRecord>();
+  private readonly attachments = new Map<string, TaskAttachment>();
   private targets: SoftwareTarget[] = structuredClone(DEFAULT_TARGETS);
 
   async listProjects(): Promise<DeliveryProject[]> {
@@ -126,6 +130,18 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
     this.evidence.set(evidence.id, structuredClone(normalizeEvidence(evidence)));
   }
 
+  async listAttachments(candidateId?: string): Promise<TaskAttachmentSummary[]> {
+    return [...this.attachments.values()].filter(value => !candidateId || value.candidateId === candidateId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(({ data: _data, ...summary }) => structuredClone(summary));
+  }
+
+  async saveAttachment(attachment: TaskAttachment): Promise<void> { this.attachments.set(attachment.id, { ...attachment, data: Buffer.from(attachment.data) }); }
+
+  async readAttachment(id: string): Promise<TaskAttachment | undefined> {
+    const value = this.attachments.get(id);
+    return value ? { ...value, data: Buffer.from(value.data) } : undefined;
+  }
+
   async listTargets(): Promise<SoftwareTarget[]> { return structuredClone(this.targets); }
   async saveTargets(targets: SoftwareTarget[]): Promise<void> { this.targets = structuredClone(targets); }
 }
@@ -133,6 +149,7 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
 interface ProjectRow { data: DeliveryProject }
 interface CandidateRow { data: ReleaseCandidate }
 interface EvidenceRow { data: EvidenceRecord }
+interface AttachmentRow { id: string; candidate_id: string; file_name: string; media_type: string; size: number; data: Buffer; created_at: string }
 interface SettingsRow { data: SoftwareTarget[] }
 
 export class PostgresReleaseTestingRepository implements ReleaseTestingRepository {
@@ -181,6 +198,26 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
     await this.database.query(`INSERT INTO release_testing_evidence (id, candidate_id, data, created_at)
       VALUES ($1, $2, $3::jsonb, $4) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data`,
     [evidence.id, evidence.candidateId, JSON.stringify(evidence), evidence.createdAt]);
+  }
+
+  async listAttachments(candidateId?: string): Promise<TaskAttachmentSummary[]> {
+    const result = candidateId
+      ? await this.database.query<AttachmentRow>("SELECT id, candidate_id, file_name, media_type, size, created_at FROM release_testing_attachments WHERE candidate_id = $1 ORDER BY created_at DESC", [candidateId])
+      : await this.database.query<AttachmentRow>("SELECT id, candidate_id, file_name, media_type, size, created_at FROM release_testing_attachments ORDER BY created_at DESC");
+    return result.rows.map(row => ({ id: row.id, candidateId: row.candidate_id, fileName: row.file_name, mediaType: row.media_type, size: Number(row.size), createdAt: row.created_at }));
+  }
+
+  async saveAttachment(attachment: TaskAttachment): Promise<void> {
+    await this.database.query(`INSERT INTO release_testing_attachments (id, candidate_id, file_name, media_type, size, data, created_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO UPDATE SET file_name = EXCLUDED.file_name,
+      media_type = EXCLUDED.media_type, size = EXCLUDED.size, data = EXCLUDED.data`,
+    [attachment.id, attachment.candidateId, attachment.fileName, attachment.mediaType, attachment.size, attachment.data, attachment.createdAt]);
+  }
+
+  async readAttachment(id: string): Promise<TaskAttachment | undefined> {
+    const result = await this.database.query<AttachmentRow>("SELECT id, candidate_id, file_name, media_type, size, data, created_at FROM release_testing_attachments WHERE id = $1", [id]);
+    const row = result.rows[0];
+    return row ? { id: row.id, candidateId: row.candidate_id, fileName: row.file_name, mediaType: row.media_type, size: Number(row.size), data: Buffer.from(row.data), createdAt: row.created_at } : undefined;
   }
 
   async listTargets(): Promise<SoftwareTarget[]> {
