@@ -116,7 +116,7 @@ flowchart LR
 | `push`               | GitHub/GitLab Push           | `dingtalk`（AstraQA）                  | 否      | 5 分钟           |
 | `pipeline`           | GitLab 流水线失败            | `dingtalk`（AstraQA）                  | 否      | 5 分钟           |
 | `release`            | NEEWER 正式发布成功          | `dingtalk`（AstraQA）                  | 否      | 24 小时          |
-| `publication_review` | 文档修改/移除待审核（`api`） | `dingtalk`（AstraQA），定向 @ 配置用户 | 否      | 30 天            |
+| `publication_review` | 文档修改/移除待审核（`api`） | `dingtalk`（AstraQA），不 @ 个人 | 否      | 30 天            |
 | `qa_digest`          | 禅道 QA 日报                 | `dingtalk-astra-qa-app`（AstraQA App） | 是      | 24 小时          |
 | `qa_web_digest`      | 禅道 Web QA 日报             | `dingtalk-astra-qa-web`（AstraQA Web） | 否      | 24 小时          |
 | `web_tasks`          | Web任务新增/变更             | `dingtalk-astra-qa-web`（AstraQA Web） | 否      | 30 天            |
