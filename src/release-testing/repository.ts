@@ -1,5 +1,5 @@
 import type { SqlExecutor } from "../storage/database.js";
-import { DEFAULT_TARGETS, TASK_TYPES, WORKFLOW_STAGES, type DeliveryProject, type EvidenceRecord, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type TaskAttachment, type TaskAttachmentSummary, type TaskType, type WorkflowProgress } from "./types.js";
+import { DEFAULT_TARGETS, type DeliveryProject, type EvidenceRecord, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type TaskAttachment, type TaskAttachmentSummary } from "./types.js";
 
 function orderValue(value: { sortOrder?: number; updatedAt: string }): number {
   return typeof value.sortOrder === "number" && Number.isFinite(value.sortOrder) ? value.sortOrder : Number.MAX_SAFE_INTEGER;
@@ -11,45 +11,6 @@ function sortByOrder<T extends { id: string; sortOrder?: number; createdAt: stri
     || left.id.localeCompare(right.id);
 }
 
-function normalizeProject(value: DeliveryProject): DeliveryProject {
-  const { kind: _legacyKind, ...project } = value as DeliveryProject & { kind?: unknown };
-  return project;
-}
-
-function normalizeCandidate(value: ReleaseCandidate): ReleaseCandidate {
-  const { kind: _legacyKind, ...candidate } = value as ReleaseCandidate & { kind?: unknown };
-  const currentProgress = candidate.currentProgress;
-  const checkpoints = candidate.checkpoints;
-  const targetProgress = Object.fromEntries((candidate.linkedTargets ?? []).map(targetId => {
-    const stored = candidate.targetProgress?.[targetId];
-    const progress = stored && typeof stored === "object" ? stored : undefined;
-    return [targetId, progress ? {
-      currentProgress: progress.currentProgress,
-      progressStatus: progress.progressStatus,
-      checkpoints: progress.checkpoints,
-      blockers: Array.isArray(progress.blockers) ? progress.blockers.filter((item): item is string => typeof item === "string") : [],
-      evidenceCount: typeof progress.evidenceCount === "number" ? progress.evidenceCount : 0,
-      updatedAt: typeof progress.updatedAt === "string" ? progress.updatedAt : candidate.updatedAt,
-    } satisfies PlatformProgress : {
-      currentProgress,
-      progressStatus: candidate.progressStatus,
-      checkpoints: structuredClone(checkpoints),
-      blockers: [...candidate.blockers],
-      evidenceCount: candidate.evidenceCount,
-      updatedAt: candidate.updatedAt,
-    }];
-  }));
-  const priority = candidate.priority === "P0" || candidate.priority === "P1" || candidate.priority === "P2" || candidate.priority === "P3" ? candidate.priority : "P1";
-  const taskType = TASK_TYPES.includes(candidate.taskType as TaskType) ? candidate.taskType as TaskType : "需求测试";
-  const testSupports = Array.isArray(candidate.testSupports) ? candidate.testSupports.filter(value => typeof value === "string") : [];
-  const developers = Array.isArray(candidate.developers) ? candidate.developers.filter(value => typeof value === "string") : [];
-  return { ...candidate, taskType, priority, testSupports, developers, currentProgress, checkpoints, targetProgress };
-}
-
-function normalizeEvidence(value: EvidenceRecord): EvidenceRecord {
-  return { ...value };
-}
-
 export class InMemoryReleaseTestingRepository implements ReleaseTestingRepository {
   private readonly projects = new Map<string, DeliveryProject>();
   private readonly candidates = new Map<string, ReleaseCandidate>();
@@ -58,11 +19,11 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
   private targets: SoftwareTarget[] = structuredClone(DEFAULT_TARGETS);
 
   async listProjects(): Promise<DeliveryProject[]> {
-    return [...this.projects.values()].sort(sortByOrder).map(value => structuredClone(normalizeProject(value)));
+    return [...this.projects.values()].sort(sortByOrder).map(value => structuredClone(value));
   }
 
   async saveProject(project: DeliveryProject): Promise<void> {
-    this.projects.set(project.id, structuredClone(normalizeProject(project)));
+    this.projects.set(project.id, structuredClone(project));
   }
 
   async deleteProject(id: string): Promise<void> {
@@ -72,27 +33,23 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
   async listCandidates(): Promise<ReleaseCandidate[]> {
     return [...this.candidates.values()]
       .sort(sortByOrder)
-      .map(value => structuredClone(normalizeCandidate(value)));
+      .map(value => structuredClone(value));
   }
 
   async findCandidate(id: string): Promise<ReleaseCandidate | undefined> {
     const value = this.candidates.get(id);
-    return value ? structuredClone(normalizeCandidate(value)) : undefined;
+    return value ? structuredClone(value) : undefined;
   }
 
   async saveCandidate(candidate: ReleaseCandidate): Promise<void> {
-    this.candidates.set(candidate.id, structuredClone(normalizeCandidate(candidate)));
+    this.candidates.set(candidate.id, structuredClone(candidate));
   }
 
   async listEvidence(candidateId?: string): Promise<EvidenceRecord[]> {
     return [...this.evidence.values()]
       .filter(value => !candidateId || value.candidateId === candidateId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map(value => structuredClone(normalizeEvidence(value)));
-  }
-
-  async saveEvidence(evidence: EvidenceRecord): Promise<void> {
-    this.evidence.set(evidence.id, structuredClone(normalizeEvidence(evidence)));
+      .map(value => structuredClone(value));
   }
 
   async listAttachments(candidateId?: string): Promise<TaskAttachmentSummary[]> {
@@ -122,13 +79,13 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
 
   async listProjects(): Promise<DeliveryProject[]> {
     const result = await this.database.query<ProjectRow>("SELECT data FROM release_testing_projects");
-    return result.rows.map(row => normalizeProject(row.data)).sort(sortByOrder);
+    return result.rows.map(row => row.data).sort(sortByOrder);
   }
 
   async saveProject(project: DeliveryProject): Promise<void> {
     await this.database.query(`INSERT INTO release_testing_projects (id, data, updated_at)
       VALUES ($1, $2::jsonb, $3) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
-    [project.id, JSON.stringify(normalizeProject(project)), project.updatedAt]);
+    [project.id, JSON.stringify(project), project.updatedAt]);
   }
 
   async deleteProject(id: string): Promise<void> {
@@ -137,32 +94,26 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
 
   async listCandidates(): Promise<ReleaseCandidate[]> {
     const result = await this.database.query<CandidateRow>("SELECT data FROM release_testing_candidates");
-    return result.rows.map(row => normalizeCandidate(row.data)).sort(sortByOrder);
+    return result.rows.map(row => row.data).sort(sortByOrder);
   }
 
   async findCandidate(id: string): Promise<ReleaseCandidate | undefined> {
     const result = await this.database.query<CandidateRow>("SELECT data FROM release_testing_candidates WHERE id = $1", [id]);
-    return result.rows[0]?.data ? normalizeCandidate(result.rows[0].data) : undefined;
+    return result.rows[0]?.data;
   }
 
   async saveCandidate(candidate: ReleaseCandidate): Promise<void> {
     await this.database.query(`INSERT INTO release_testing_candidates (id, project_id, data, updated_at)
       VALUES ($1, $2, $3::jsonb, $4) ON CONFLICT (id) DO UPDATE SET project_id = EXCLUDED.project_id,
       data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
-    [candidate.id, candidate.projectId, JSON.stringify(normalizeCandidate(candidate)), candidate.updatedAt]);
+    [candidate.id, candidate.projectId, JSON.stringify(candidate), candidate.updatedAt]);
   }
 
   async listEvidence(candidateId?: string): Promise<EvidenceRecord[]> {
     const result = candidateId
       ? await this.database.query<EvidenceRow>("SELECT data FROM release_testing_evidence WHERE candidate_id = $1 ORDER BY created_at DESC", [candidateId])
       : await this.database.query<EvidenceRow>("SELECT data FROM release_testing_evidence ORDER BY created_at DESC");
-    return result.rows.map(row => normalizeEvidence(row.data));
-  }
-
-  async saveEvidence(evidence: EvidenceRecord): Promise<void> {
-    await this.database.query(`INSERT INTO release_testing_evidence (id, candidate_id, data, created_at)
-      VALUES ($1, $2, $3::jsonb, $4) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data`,
-    [evidence.id, evidence.candidateId, JSON.stringify(evidence), evidence.createdAt]);
+    return result.rows.map(row => row.data);
   }
 
   async listAttachments(candidateId?: string): Promise<TaskAttachmentSummary[]> {

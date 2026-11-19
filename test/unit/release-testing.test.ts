@@ -4,6 +4,14 @@ import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repo
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 
 describe("test management platform", () => {
+  it("does not create a default project while reading an empty board", async () => {
+    const repository = new InMemoryReleaseTestingRepository();
+    const service = new ReleaseTestingService(repository);
+
+    assert.deepEqual((await service.board()).projects, []);
+    assert.deepEqual(await repository.listProjects(), []);
+  });
+
   it("keeps project sets and tasks independent of hardware or software categories", async () => {
     const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
     const home = await service.createProject({ name: "Neewer Home", owner: "owner-a" });
@@ -17,16 +25,15 @@ describe("test management platform", () => {
     assert.equal((await service.board()).candidates.length, 2);
   });
 
-  it("advances the single lifecycle progress and records evidence", async () => {
+  it("advances the single lifecycle progress while keeping evidence read-only", async () => {
     const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
     const project = await service.createProject({ name: "CT90C-2", owner: "owner" });
     const task = await service.createCandidate({ projectId: project.id, title: "多客户端验证", owner: "tester" });
     await service.addAttachment(task.id, { fileName: "提测单.docx", mediaType: "application/octet-stream", size: 4, data: Buffer.from("form") });
-    await service.addEvidence(task.id, { kind: "log", title: "需求评审记录" });
     const advanced = await service.advanceCandidate(task.id, {});
     assert.equal(advanced.currentProgress, "test-ready");
     assert.equal(advanced.checkpoints["to-submit"].status, "passed");
-    assert.equal((await service.board()).evidence.length, 1);
+    assert.equal((await service.board()).evidence.length, 0);
   });
 
   it("walks every lifecycle progress in order and stops at launched", async () => {

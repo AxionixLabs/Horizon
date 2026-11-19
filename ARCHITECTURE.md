@@ -150,7 +150,7 @@ flowchart LR
 | `release_testing_evidence` | 阶段证据索引、来源和登记时间                                  |
 | `release_testing_attachments` | 测试任务提测单附件的文件元数据与二进制内容                  |
 
-迁移 5 为通知任务增加 `skip_reason` 和业务身份索引，回填旧跳过原因；迁移 6 增加周报连接和运行记录；迁移 7 增加后台短期租约及通知完成时间索引；迁移 12 增加周报 MCP 失效周期和通知状态；迁移 14 增加测试管理平台的主项目、测试任务和证据表，迁移 16 增加适配端设置，迁移 19 增加提测单附件表。任务状态与投递记录通过同一 SQL 语句原子写入。迁移在 [src/storage/database.ts](src/storage/database.ts) 管理，使用 PostgreSQL advisory lock 串行执行，API 与 Worker 可以同时启动。后续结构变更追加迁移版本。
+迁移 5 为通知任务增加 `skip_reason` 和业务身份索引，回填旧跳过原因；迁移 6 增加周报连接和运行记录；迁移 7 增加后台短期租约及通知完成时间索引；迁移 12 增加周报 MCP 失效周期和通知状态。任务状态与投递记录通过同一 SQL 语句原子写入。迁移在 [src/storage/database.ts](src/storage/database.ts) 管理，使用 PostgreSQL advisory lock 串行执行，API 与 Worker 可以同时启动。后续结构变更追加迁移版本。
 
 Web任务、QA 和流水线后台任务使用 `relay_leases` 短期租约协调多实例；租约只保护状态领取和提交，MCP、禅道、AI 及通知等外部 I/O 不再持有固定数据库连接。租约过期后可由下一轮恢复。
 
@@ -467,9 +467,9 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 测试管理平台以“项目集 → 测试任务 → 阶段 → 证据”为核心链路。当前用户界面按 Neewer Home、Neewer Studio、Neewer Flash、Neewer Mic、Neewer Teleprompter、Neewer Control Center (NCC)、Neewer Studio Tablet 七个项目集组织任务，再按 iOS、Android、macOS、Windows、HarmonyOS 展示平台范围；项目集和任务不再区分硬件或软件，历史记录读取时会丢弃旧的类型字段。任务只保留一份，关联的平台、设备和执行证据在任务详情中维护，避免跨端测试重复建账。项目集和平台目录由测试管理模块统一提供，历史别名在读取时归一化为规范名称。当前阶段模板覆盖测试环境、预发布环境、上架前覆盖安装验证、复核与上线。
 
-`src/testing` 继续保存 CI 测试运行和底层质量门禁；测试平台只保存交付归属、阶段状态、负责人、阻塞项和证据索引。阶段推进、阻塞和证据登记均持久化，缺失证据不当作通过。AI 后续通过统一 `ai.text.generate` 为需求评审、测试设计、日志聚类和报告摘要提供建议，不能直接修改测试结果或代替人工门禁。
+`src/testing` 继续保存 CI 测试运行和底层质量门禁；测试平台只保存交付归属、阶段状态、负责人、阻塞项和证据索引。阶段推进和阻塞状态持久化，历史证据仅供查看，不再提供登记入口，也不把缺失证据自动当作通过。AI 后续通过统一 `ai.text.generate` 为需求评审、测试设计、日志聚类和报告摘要提供建议，不能直接修改测试结果或代替人工门禁。
 
-页面入口为 `/management`（兼容 `/management`），设置页为 `/management?view=settings`；只读看板为 `GET /api/v1/management/board`。项目集、测试任务、任务状态/阶段编辑、阶段推进和证据登记分别使用 `/api/v1/management/projects`、`POST /api/v1/management/tasks`、`PATCH /api/v1/management/tasks/{id}`、`/api/v1/management/tasks/{id}/advance` 和 `/api/v1/management/tasks/{id}/evidence`。新建任务支持测试主责、多人测试支撑、多人研发人员、P0–P3 优先级、预计提测/预计完成/实际完成日期及 multipart 提测单附件；附件通过 `GET /api/v1/management/task-attachments/{id}` 下载。适配端设置使用 `GET/PATCH /api/v1/management/targets`，平台目录包含 iOS、Android、macOS、Windows、HarmonyOS，并保留历史自定义端的读取兼容。版本、固件或批次是可选描述字段；任务状态支持未开始、进行中、待评审、阻塞和已完成；当前阶段可以回退或定位，不能只依赖顺序推进。当前提供内存和 PostgreSQL 仓储，后续再接入 ZenTao、CI 测试运行、设备矩阵和报告快照。
+页面入口为 `/management`（兼容 `/management`），设置页为 `/management?view=settings`；只读看板为 `GET /api/v1/management/board`。项目集、测试任务、任务状态/阶段编辑和阶段推进分别使用 `/api/v1/management/projects`、`POST /api/v1/management/tasks`、`PATCH /api/v1/management/tasks/{id}` 和 `/api/v1/management/tasks/{id}/advance`。任务详情保留历史证据的只读展示，不提供登记证据接口。新建任务支持测试主责、多人测试支撑、多人研发人员、P0–P3 优先级、预计提测/预计完成/实际完成日期及 multipart 提测单附件；附件通过 `GET /api/v1/management/task-attachments/{id}` 下载。适配端设置使用 `GET/PATCH /api/v1/management/targets`，平台目录包含 iOS、Android、macOS、Windows、HarmonyOS，并保留历史自定义端的读取兼容。版本、固件或批次是可选描述字段；任务状态支持未开始、进行中、待评审、阻塞和已完成；当前阶段可以回退或定位，不能只依赖顺序推进。当前提供内存和 PostgreSQL 仓储，后续再接入 ZenTao、CI 测试运行、设备矩阵和报告快照。
 
 管理前端当前采用服务端生成页面、内联样式和内联客户端脚本，优点是部署简单、首屏数据直接可用，适合当前内网工具规模。总览页的“项目集 / 测试执行 / 证据与日志”导航使用同一页面内的稳定锚点，不再伪装成没有独立内容的查询视图；设置页仍通过 `/management?view=settings` 独立渲染。页面边界必须保持：项目集、平台目录和工作流状态只在领域配置中定义一次；服务端只输出经过校验的看板 DTO，页面不重新推断业务状态；客户端请求、状态、筛选、弹层、提示和主题逻辑分别隔离；设置页与总览页共享通知、确认、主题和 API 客户端；页面模块不直接访问仓储。
 
@@ -533,7 +533,7 @@ Webhook 根据来源选择认证：GitLab 使用 `WEBHOOK_GITLAB_TOKEN` 匹配 `
 | `GET /api/v1/test-runs/{id}`、`POST /api/v1/test-runs/{id}/quality-gate`                      | 运行明细、质量门禁                                   |
 | `GET /api/v1/management/board`、`GET /management`                                  | 测试管理平台看板与页面                               |
 | `POST /api/v1/management/projects`、`POST /api/v1/management/tasks`                | 创建项目集与测试任务                        |
-| `PATCH /api/v1/management/tasks/{id}`、`POST /api/v1/management/tasks/{id}/advance`、`POST /api/v1/management/tasks/{id}/evidence` | 编辑状态/阶段、推进阶段、登记执行证据 |
+| `PATCH /api/v1/management/tasks/{id}`、`POST /api/v1/management/tasks/{id}/advance` | 编辑状态/阶段、推进阶段 |
 | `GET /api/v1/reports/qa/status`、`GET /api/v1/reports/qa/preview`                             | 日报调度状态、只读预览                               |
 | `GET /api/v1/reports/qa/history`、`GET /reports/qa`                                        | 冻结日报与日期对比 API、只读 HTML 回顾页             |
 | `GET /api/v1/sync/web-tasks/status`、`GET /api/v1/sync/web-tasks/preview`                     | Web任务同步状态、只读预览                            |

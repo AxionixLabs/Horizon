@@ -66,6 +66,53 @@ CREATE TABLE IF NOT EXISTS test_runs (
 );
 CREATE INDEX IF NOT EXISTS test_runs_completed_at_idx ON test_runs (completed_at DESC);
 CREATE INDEX IF NOT EXISTS test_runs_filter_idx ON test_runs (project, repository, branch, status);
+
+CREATE TABLE IF NOT EXISTS release_testing_projects (
+  id text PRIMARY KEY,
+  data jsonb NOT NULL,
+  updated_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS release_testing_projects_updated_idx ON release_testing_projects (updated_at DESC);
+CREATE TABLE IF NOT EXISTS release_testing_candidates (
+  id text PRIMARY KEY,
+  project_id text NOT NULL REFERENCES release_testing_projects(id) ON DELETE CASCADE,
+  data jsonb NOT NULL,
+  updated_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS release_testing_candidates_project_idx ON release_testing_candidates (project_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS release_testing_evidence (
+  id text PRIMARY KEY,
+  candidate_id text NOT NULL REFERENCES release_testing_candidates(id) ON DELETE CASCADE,
+  data jsonb NOT NULL,
+  created_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS release_testing_evidence_candidate_idx ON release_testing_evidence (candidate_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS release_testing_settings (
+  key text PRIMARY KEY,
+  data jsonb NOT NULL,
+  updated_at timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS release_testing_attachments (
+  id text PRIMARY KEY,
+  candidate_id text NOT NULL REFERENCES release_testing_candidates(id) ON DELETE CASCADE,
+  file_name text NOT NULL,
+  media_type text NOT NULL,
+  size integer NOT NULL,
+  data bytea NOT NULL,
+  created_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS release_testing_attachments_candidate_idx ON release_testing_attachments (candidate_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS release_artifacts (
+  id text PRIMARY KEY,
+  project text NOT NULL,
+  channel text NOT NULL,
+  sha256 text NOT NULL,
+  uploaded_at timestamptz NOT NULL,
+  data jsonb NOT NULL,
+  UNIQUE (project, channel, sha256)
+);
+CREATE INDEX IF NOT EXISTS release_artifacts_scope_idx ON release_artifacts (project, channel, uploaded_at DESC);
+CREATE INDEX IF NOT EXISTS release_artifacts_uploaded_idx ON release_artifacts (uploaded_at DESC);
 `;
 
 const MIGRATIONS = [{ version: 1, sql: SCHEMA_SQL }, { version: 2, sql: `
@@ -141,13 +188,6 @@ CREATE TABLE IF NOT EXISTS zentao_webhook_events (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS zentao_webhook_pending_idx ON zentao_webhook_events (updated_at)
-  WHERE NOT state ? 'publishedAt' AND NOT state ? 'ignored';` }, { version: 10, sql: `
-CREATE TABLE IF NOT EXISTS zentao_task_webhook_events (
-  event_id text PRIMARY KEY,
-  state jsonb NOT NULL,
-  updated_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS zentao_task_webhook_pending_idx ON zentao_task_webhook_events (updated_at)
   WHERE NOT state ? 'publishedAt' AND NOT state ? 'ignored';` }, { version: 11, sql: `
 CREATE TABLE IF NOT EXISTS agent_runs (
   id text PRIMARY KEY,
@@ -170,56 +210,7 @@ ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_failure_final
 ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_check_period_end text;
 ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_check_stage text;
 ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_check_status text;
-ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_checked_at timestamptz;` }, { version: 14, sql: `
-CREATE TABLE IF NOT EXISTS release_testing_projects (
-  id text PRIMARY KEY,
-  data jsonb NOT NULL,
-  updated_at timestamptz NOT NULL
-);
-CREATE INDEX IF NOT EXISTS release_testing_projects_updated_idx ON release_testing_projects (updated_at DESC);
-CREATE TABLE IF NOT EXISTS release_testing_candidates (
-  id text PRIMARY KEY,
-  project_id text NOT NULL REFERENCES release_testing_projects(id) ON DELETE CASCADE,
-  data jsonb NOT NULL,
-  updated_at timestamptz NOT NULL
-);
-CREATE INDEX IF NOT EXISTS release_testing_candidates_project_idx ON release_testing_candidates (project_id, updated_at DESC);
-CREATE TABLE IF NOT EXISTS release_testing_evidence (
-  id text PRIMARY KEY,
-  candidate_id text NOT NULL REFERENCES release_testing_candidates(id) ON DELETE CASCADE,
-  data jsonb NOT NULL,
-  created_at timestamptz NOT NULL
-);
-CREATE INDEX IF NOT EXISTS release_testing_evidence_candidate_idx ON release_testing_evidence (candidate_id, created_at DESC);` }, { version: 15, sql: `
-DROP TABLE IF EXISTS zentao_task_webhook_events;` }, { version: 16, sql: `
-CREATE TABLE IF NOT EXISTS release_testing_settings (
-  key text PRIMARY KEY,
-  data jsonb NOT NULL,
-  updated_at timestamptz NOT NULL
-);` }, { version: 17, sql: `
-CREATE TABLE IF NOT EXISTS release_artifacts (
-  id text PRIMARY KEY,
-  project text NOT NULL,
-  channel text NOT NULL,
-  sha256 text NOT NULL,
-  uploaded_at timestamptz NOT NULL,
-  data jsonb NOT NULL,
-  UNIQUE (project, channel, sha256)
-);
-CREATE INDEX IF NOT EXISTS release_artifacts_scope_idx ON release_artifacts (project, channel, uploaded_at DESC);
-CREATE INDEX IF NOT EXISTS release_artifacts_uploaded_idx ON release_artifacts (uploaded_at DESC);` }, { version: 18, sql: `
-UPDATE release_testing_projects SET data = data - 'kind' WHERE data ? 'kind';
-UPDATE release_testing_candidates SET data = data - 'kind' WHERE data ? 'kind';` }, { version: 19, sql: `
-CREATE TABLE IF NOT EXISTS release_testing_attachments (
-  id text PRIMARY KEY,
-  candidate_id text NOT NULL REFERENCES release_testing_candidates(id) ON DELETE CASCADE,
-  file_name text NOT NULL,
-  media_type text NOT NULL,
-  size integer NOT NULL,
-  data bytea NOT NULL,
-  created_at timestamptz NOT NULL
-);
-CREATE INDEX IF NOT EXISTS release_testing_attachments_candidate_idx ON release_testing_attachments (candidate_id, created_at DESC);` }];
+ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_checked_at timestamptz;` }];
 
 async function migrate(client: PoolClient): Promise<void> {
   await client.query("SELECT pg_advisory_lock(hashtext('relayhub-schema-v1'))");

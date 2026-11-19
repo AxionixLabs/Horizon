@@ -40,6 +40,8 @@ describe("release testing page boundaries", () => {
     assert.match(page, /data-task-id/);
     assert.match(page, /data-project-id/);
     assert.match(page, /const projectChoices/);
+    assert.match(page, /const openCandidate = \(\) => \{ if \(!board\.projects\.length\)/);
+    assert.match(page, /需要新建项目。/);
     assert.doesNotMatch(page, /kind: ['"]software['"]/);
     assert.match(page, /data-project-drag/);
     assert.match(page, /management\/projects\/order/);
@@ -60,9 +62,12 @@ describe("release testing page boundaries", () => {
     assert.match(page, /#modal \.modal \{ width: min\(900px/);
     assert.match(page, /scrollbar-gutter: stable/);
     assert.match(page, /overflow: hidden; background: rgba\(16, 29, 34, \.45\)/);
-    assert.match(page, /href="\/management#projects"/);
+    assert.doesNotMatch(page, /data-anchor="projects"/);
     assert.match(page, /href="\/management#execution"/);
     assert.match(page, /href="\/management#evidence"/);
+    assert.match(page, /证据日志/);
+    assert.doesNotMatch(page, /证据与日志/);
+    assert.doesNotMatch(page, /evidence-entry|add-evidence|登记证据/);
     assert.match(page, /href="\/weekly-reports"[^>]*>\s*<span class="nav-icon round"><\/span>智能周报/);
     assert.doesNotMatch(page, /\/management\?view=(software|execution|evidence)/);
     assert.doesNotMatch(page, /platform-group|platform-toggle/);
