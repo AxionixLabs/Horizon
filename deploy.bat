@@ -2,7 +2,7 @@
 setlocal EnableExtensions
 
 rem NEEWER RelayHub Windows 部署入口，凭据通过 SSH 交互输入。
-rem NEEWER 更新部署可使用 --use-server-env 保留服务器环境配置。
+rem Every deployment syncs the local .env to the server.
 
 set "DEPLOY_HOST=192.168.2.82"
 set "DEPLOY_PORT=2033"
@@ -12,14 +12,12 @@ set "DEPLOY_NONCE=%RANDOM%-%RANDOM%"
 set "REMOTE_ARCHIVE=/tmp/relayhub-deploy-%DEPLOY_NONCE%.tar.gz"
 set "REMOTE_STAGE=/tmp/relayhub-stage-%DEPLOY_NONCE%"
 set "LOCAL_ARCHIVE=%TEMP%\relayhub-deploy-%RANDOM%-%RANDOM%.tar.gz"
-set "ENV_ARCHIVE=.env"
-if "%~1"=="--use-server-env" set "ENV_ARCHIVE="
-if not "%~1"=="" if not "%~1"=="--use-server-env" (
-  echo [ERROR] Usage: deploy.bat [--use-server-env]
+cd /d "%~dp0"
+
+if not "%~1"=="" (
+  echo [ERROR] Usage: deploy.bat
   exit /b 1
 )
-
-cd /d "%~dp0"
 
 where ssh >nul 2>&1 || (
   echo [ERROR] OpenSSH ssh was not found.
@@ -33,11 +31,11 @@ where tar >nul 2>&1 || (
   echo [ERROR] tar was not found.
   exit /b 1
 )
-if defined ENV_ARCHIVE if not exist ".env" (
+if not exist ".env" (
   echo [ERROR] .env was not found. Create it and set the webhook and DingTalk secrets.
   exit /b 1
 )
-if defined ENV_ARCHIVE findstr /i /c:"replace-with" /c:"SECxxxxxxxx" ".env" >nul && (
+findstr /i /c:"replace-with" /c:"SECxxxxxxxx" ".env" >nul && (
   echo [ERROR] .env still contains placeholder values. Set ASTRA_QA_ACCESS_TOKEN and ASTRA_QA_SECRET first.
   exit /b 1
 )
@@ -49,7 +47,7 @@ for /f %%i in ('git status --porcelain --untracked-files^=normal 2^>nul') do set
 set "RELEASE_ID=%RELEASE_COMMIT%%RELEASE_DIRTY%-%DEPLOY_NONCE%"
 
 echo [1/3] Creating deployment archive...
-tar -czf "%LOCAL_ARCHIVE%" --exclude=node_modules --exclude=dist --exclude=.git --exclude=.idea .dockerignore %ENV_ARCHIVE% Dockerfile docker-compose.yml package.json package-lock.json tsconfig.json src deploy
+tar -czf "%LOCAL_ARCHIVE%" --exclude=node_modules --exclude=dist --exclude=.git --exclude=.idea .dockerignore .env Dockerfile docker-compose.yml package.json package-lock.json tsconfig.json src deploy
 if errorlevel 1 goto :failed
 
 echo [2/3] Uploading to %DEPLOY_USER%@%DEPLOY_HOST%:%DEPLOY_PORT%...

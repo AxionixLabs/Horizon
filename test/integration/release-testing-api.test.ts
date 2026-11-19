@@ -17,7 +17,7 @@ async function withServer(run: (base: string) => Promise<void>): Promise<void> {
 }
 
 describe("test management task API", () => {
-  it("creates a task with multi-person fields and stores a multipart submission sheet", async () => {
+  it("creates a task with multi-person fields and uploads the submission sheet from task detail", async () => {
     await withServer(async base => {
       const projectResponse = await fetch(`${base}/api/v1/management/projects`, {
         method: "POST", headers: { "content-type": "application/json" },
@@ -29,6 +29,7 @@ describe("test management task API", () => {
       form.set("projectId", project.id);
       form.set("title", "NF07 提测");
       form.set("owner", "徐烈");
+      form.set("taskType", "线上问题");
       form.set("testSupports", JSON.stringify(["杨阳", "蒋芊"]));
       form.set("developers", JSON.stringify(["研发甲", "研发乙"]));
       form.set("priority", "P0");
@@ -36,20 +37,24 @@ describe("test management task API", () => {
       form.set("plannedCompletionDate", "2026-11-25");
       form.set("actualCompletionDate", "2026-11-24");
       form.set("linkedTargets", "[]");
-      form.set("linkedDevices", JSON.stringify(["NF07"]));
-      form.set("attachment", new Blob([Buffer.from("submission-sheet")], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), "NF07-提测单.docx");
       const createdResponse = await fetch(`${base}/api/v1/management/tasks`, { method: "POST", body: form });
       assert.equal(createdResponse.status, 201);
-      const created = await createdResponse.json() as { id: string; priority: string; testSupports: string[]; developers: string[]; submissionAttachmentId: string };
+      const created = await createdResponse.json() as { id: string; taskType: string; priority: string; testSupports: string[]; developers: string[] };
+      assert.equal(created.taskType, "线上问题");
       assert.equal(created.priority, "P0");
       assert.deepEqual(created.testSupports, ["杨阳", "蒋芊"]);
       assert.deepEqual(created.developers, ["研发甲", "研发乙"]);
-      assert.ok(created.submissionAttachmentId);
+      const attachmentForm = new FormData();
+      attachmentForm.set("attachment", new Blob([Buffer.from("submission-sheet")], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), "NF07-提测单.docx");
+      const attachmentResponse = await fetch(`${base}/api/v1/management/tasks/${created.id}/attachment`, { method: "POST", body: attachmentForm });
+      assert.equal(attachmentResponse.status, 201);
+      const attached = await attachmentResponse.json() as { submissionAttachmentId: string };
+      assert.ok(attached.submissionAttachmentId);
 
       const boardResponse = await fetch(`${base}/api/v1/management/board`);
       const board = await boardResponse.json() as { attachments: Array<{ id: string; fileName: string; size: number }> };
       assert.deepEqual(board.attachments.map(value => ({ fileName: value.fileName, size: value.size })), [{ fileName: "NF07-提测单.docx", size: 16 }]);
-      const download = await fetch(`${base}/api/v1/management/task-attachments/${created.submissionAttachmentId}`);
+      const download = await fetch(`${base}/api/v1/management/task-attachments/${attached.submissionAttachmentId}`);
       assert.equal(download.status, 200);
       assert.deepEqual(Buffer.from(await download.arrayBuffer()), Buffer.from("submission-sheet"));
 

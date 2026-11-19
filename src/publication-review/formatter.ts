@@ -37,7 +37,7 @@ function pendingSummary(data: PublicationReviewPayload): { overview: string; con
   return { overview, concerns: concerns.length ? concerns.slice(0, 2) : ["请核对完整变更与审核详情。"] };
 }
 
-export function formatPublicationReview(data: PublicationReviewPayload, atUserId?: string): RenderedMessage {
+export function formatPublicationReview(data: PublicationReviewPayload): RenderedMessage {
   const pending = data.status === "pending";
   const title = `NEEWER · ${data.group ? publicationProjects[data.group].name + " · " : ""}${pending ? (data.update ? "待审更新" : "文档待审") : data.status === "approved"
     ? (data.reviewMode === "ai" ? (data.group ? "自动审核通过" : "AI审核通过") : "审核通过") : "审核未通过"}`;
@@ -50,7 +50,7 @@ export function formatPublicationReview(data: PublicationReviewPayload, atUserId
   const status = pending ? (data.update ? "待审更新" : "文档待审") : data.status === "approved"
     ? (data.reviewMode === "ai" ? "自动审核通过" : "审核通过") : "审核未通过";
   const lines = [`### ${heading}`, "", `**${icon} ${status}**`, "",
-    pending ? (atUserId ? `@${atUserId}` : "等待管理员确认") : `审核人：${reviewer}`, "", counts, "", "---"];
+    pending ? "等待管理员确认" : `审核人：${reviewer}`, "", counts, "", "---"];
   if (pending && data.update) {
     lines.push("", `较上次通知：${countText(data.update.counts)}`);
     if (data.update.examples.length) {
@@ -76,6 +76,5 @@ export function formatPublicationReview(data: PublicationReviewPayload, atUserId
   }
   return { title, markdown: lines.join("\n"),
     actions: [{ title: pending ? "查看并确认" : "查看发布管理", url: pending ? data.url : new URL("./", data.url).href, openIn: "workspace" }],
-    ...(pending && atUserId ? { atUserIds: [atUserId] } : {}),
   };
 }

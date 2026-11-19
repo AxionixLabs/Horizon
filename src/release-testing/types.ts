@@ -77,78 +77,51 @@ export const TEST_APPLICATIONS = [
 ] as const;
 export type TestApplication = typeof TEST_APPLICATIONS[number];
 
-export type WorkflowStage =
-  | "test-environment"
-  | "pre-release"
-  | "install-verification"
-  | "release-review";
-
-export type WorkflowState =
+export type WorkflowProgress =
   | "to-submit"
-  | "ready-to-test"
-  | "testing"
-  | "test-paused"
-  | "test-completed"
-  | "test-fix-verification"
-  | "ready-for-pre-release"
-  | "pre-release-ready-to-test"
-  | "pre-release-testing"
-  | "pre-release-paused"
-  | "pre-release-completed"
-  | "pre-release-fix-verification"
-  | "ready-for-install-verification"
-  | "overwrite-verification"
-  | "review"
+  | "test-ready"
+  | "test-running"
+  | "pre-release-running"
+  | "install-running"
+  | "release-ready"
   | "launched";
 
-export const WORKFLOW_STAGES: Array<{ id: WorkflowStage; label: string; shortLabel: string }> = [
-  { id: "test-environment", label: "测试环境", shortLabel: "测试" },
-  { id: "pre-release", label: "预发布环境", shortLabel: "预发布" },
-  { id: "install-verification", label: "上架前覆盖安装验证", shortLabel: "覆盖安装" },
-  { id: "release-review", label: "复核与上线", shortLabel: "上线" },
+export type WorkflowProgressStatus = "in-progress" | "blocked" | "completed";
+
+export const WORKFLOW_STAGES: Array<{ id: WorkflowProgress; label: string; shortLabel: string }> = [
+  { id: "to-submit", label: "待提测", shortLabel: "待提测" },
+  { id: "test-ready", label: "待测试", shortLabel: "待测试" },
+  { id: "test-running", label: "测试中（测试环境）", shortLabel: "测试环境" },
+  { id: "pre-release-running", label: "测试中（预发环境）", shortLabel: "预发测试" },
+  { id: "install-running", label: "测试中（内测）", shortLabel: "内测" },
+  { id: "release-ready", label: "测试完成可上线", shortLabel: "可上线" },
+  { id: "launched", label: "已上线", shortLabel: "已上线" },
 ];
 
-export const WORKFLOW_STATE_LABELS: Record<WorkflowState, string> = {
-  "to-submit": "待提测",
-  "ready-to-test": "待测试",
-  testing: "测试中",
-  "test-paused": "已暂停",
-  "test-completed": "测试完成",
-  "test-fix-verification": "测试完成，待修复后验证",
-  "ready-for-pre-release": "可上预发布",
-  "pre-release-ready-to-test": "待测试",
-  "pre-release-testing": "测试中",
-  "pre-release-paused": "已暂停",
-  "pre-release-completed": "测试完成",
-  "pre-release-fix-verification": "测试完成，待修复后验证",
-  "ready-for-install-verification": "可上架前验证",
-  "overwrite-verification": "覆盖安装验证",
-  review: "复核",
-  launched: "上线",
-};
+export const WORKFLOW_PROGRESS_LABELS = Object.fromEntries(WORKFLOW_STAGES.map(stage => [stage.id, stage.label])) as Record<WorkflowProgress, string>;
 
-export const WORKFLOW_STATE_STAGE: Record<WorkflowState, WorkflowStage> = {
-  "to-submit": "test-environment",
-  "ready-to-test": "test-environment",
-  testing: "test-environment",
-  "test-paused": "test-environment",
-  "test-completed": "test-environment",
-  "test-fix-verification": "test-environment",
-  "ready-for-pre-release": "test-environment",
-  "pre-release-ready-to-test": "pre-release",
-  "pre-release-testing": "pre-release",
-  "pre-release-paused": "pre-release",
-  "pre-release-completed": "pre-release",
-  "pre-release-fix-verification": "pre-release",
-  "ready-for-install-verification": "pre-release",
-  "overwrite-verification": "install-verification",
-  review: "release-review",
-  launched: "release-review",
-};
-
-export type WorkflowStatus = "not-started" | "on-track" | "blocked" | "awaiting-review" | "completed";
 export type StageStatus = "pending" | "in-progress" | "passed" | "blocked" | "skipped";
+
 export type TestPriority = "P0" | "P1" | "P2" | "P3";
+
+export const TASK_TYPES = [
+  "需求测试",
+  "系统兼容",
+  "插件集成",
+  "版本回归",
+  "缺陷验证",
+  "线上问题",
+  "自动化测试",
+  "AI 测试建设",
+  "测试工具建设",
+  "测试环境建设",
+  "测试资源管理",
+  "测试规范建设",
+  "测试资产建设",
+  "技术预研",
+  "其他",
+] as const;
+export type TaskType = typeof TASK_TYPES[number];
 
 export interface DeliveryProject {
   id: string;
@@ -156,7 +129,6 @@ export interface DeliveryProject {
   owner: string;
   apps: string[];
   targets: string[];
-  devices: string[];
   status: "active" | "archived";
   sortOrder?: number;
   createdAt: string;
@@ -172,11 +144,9 @@ export interface StageCheckpoint {
 }
 
 export interface PlatformProgress {
-  currentStage: WorkflowStage;
-  currentState: WorkflowState;
-  resumeState?: WorkflowState;
-  status: WorkflowStatus;
-  stages: Record<WorkflowStage, StageCheckpoint>;
+  currentProgress: WorkflowProgress;
+  progressStatus: WorkflowProgressStatus;
+  checkpoints: Record<WorkflowProgress, StageCheckpoint>;
   blockers: string[];
   evidenceCount: number;
   updatedAt: string;
@@ -186,24 +156,21 @@ export interface ReleaseCandidate {
   id: string;
   projectId: string;
   title: string;
-  version: string;
   owner: string;
   testSupports: string[];
   developers: string[];
   priority: TestPriority;
+  taskType: TaskType;
   plannedSubmitDate?: string;
   plannedCompletionDate?: string;
   actualCompletionDate?: string;
   submissionAttachmentId?: string;
   linkedApps: string[];
   linkedTargets: string[];
-  linkedDevices: string[];
   sortOrder?: number;
-  currentStage: WorkflowStage;
-  currentState: WorkflowState;
-  resumeState?: WorkflowState;
-  status: WorkflowStatus;
-  stages: Record<WorkflowStage, StageCheckpoint>;
+  currentProgress: WorkflowProgress;
+  progressStatus: WorkflowProgressStatus;
+  checkpoints: Record<WorkflowProgress, StageCheckpoint>;
   blockers: string[];
   evidenceCount: number;
   coverage: { done: number; total: number };
@@ -231,12 +198,12 @@ export interface EvidenceRecord {
   kind: "log" | "screenshot" | "video" | "test-run" | "defect" | "document";
   title: string;
   source?: string;
-  stage: WorkflowStage;
+  stage: WorkflowProgress;
   createdAt: string;
 }
 
 export interface WorkflowBoard {
-  stages: Array<{ id: WorkflowStage; label: string; shortLabel: string }>;
+  stages: Array<{ id: WorkflowProgress; label: string; shortLabel: string }>;
   projects: DeliveryProject[];
   candidates: ReleaseCandidate[];
   evidence: EvidenceRecord[];

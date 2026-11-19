@@ -4,7 +4,7 @@ RelayHub 为研发流水线、桌面软件、测试工具和 DeviceMesh 提供�
 
 ## 认证
 
-上传使用 `RELEASE_UPLOAD_TOKEN`，查询和下载使用 `RELEASE_READ_TOKEN`。如果没有配置这两个变量，接口会回退到 `ADMIN_API_TOKEN`。建议生产环境为 CI 和客户端分别生成独立令牌。
+上传严格使用 `RELEASE_UPLOAD_TOKEN`，查询和下载严格使用 `RELEASE_READ_TOKEN`。两个变量均未配置时，对应接口返回 503；接口不会回退到 `ADMIN_API_TOKEN` 或 `WEBHOOK_RELEASE_TOKEN`。`WEBHOOK_RELEASE_TOKEN` 仅用于接收发布 Webhook，不能调用发布制品接口。
 
 请求头：
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { Script } from "node:vm";
 import { describe, it } from "node:test";
 import { renderReleaseTestingPage, renderReleaseTestingSettingsPage } from "../../src/release-testing/page.js";
+import { TASK_TYPES } from "../../src/release-testing/types.js";
 
 const board = {
   stages: [],
@@ -35,7 +36,7 @@ describe("release testing page boundaries", () => {
     assert.doesNotMatch(page, /thread-table-head|任务 \/ 版本/);
     assert.doesNotMatch(page, /全部项目集/);
     assert.match(page, /task-card-grid/);
-    assert.match(page, /data-platform-advance/);
+    assert.match(page, /data-platform-focus/);
     assert.match(page, /data-task-id/);
     assert.match(page, /data-project-id/);
     assert.match(page, /const projectChoices/);
@@ -43,11 +44,19 @@ describe("release testing page boundaries", () => {
     assert.match(page, /data-project-drag/);
     assert.match(page, /management\/projects\/order/);
     assert.match(page, /management\/tasks\/order/);
-    assert.match(page, /测试主责/);
-    assert.match(page, /测试支撑（可多人）/);
+    assert.match(page, /任务总览/);
+    assert.match(page, /负责人/);
+    assert.match(page, /协同人员（可多人）/);
+    assert.match(page, /任务类型/);
+    assert.match(page, /candidate-task-type/);
+    for (const taskType of TASK_TYPES) assert.match(page, new RegExp(taskType));
     assert.match(page, /candidate-priority/);
-    assert.match(page, /candidate-attachment/);
+    assert.doesNotMatch(page, /candidate-attachment/);
+    assert.doesNotMatch(page, /<select\b/);
+    assert.match(page, /setupCustomSelect/);
+    assert.match(page, /custom-select-menu/);
     assert.match(page, /plannedSubmitDate/);
+    assert.doesNotMatch(page, /candidate-version|candidate-devices/);
     assert.match(page, /#modal \.modal \{ width: min\(900px/);
     assert.match(page, /scrollbar-gutter: stable/);
     assert.match(page, /overflow: hidden; background: rgba\(16, 29, 34, \.45\)/);
@@ -58,5 +67,19 @@ describe("release testing page boundaries", () => {
     assert.doesNotMatch(page, /\/management\?view=(software|execution|evidence)/);
     assert.doesNotMatch(page, /platform-group|platform-toggle/);
     assert.doesNotMatch(page, /sidebar-toggle[^>]*>[›‹]/);
+  });
+
+  it("renders settings targets with independent add and reorder controls", () => {
+    const page = renderReleaseTestingSettingsPage(board, "test-nonce");
+
+    assert.match(page, /data-group-drag/);
+    assert.match(page, /data-target-drag/);
+    assert.match(page, /id="target-project"/);
+    assert.match(page, /target-form/);
+    assert.match(page, /data-group-add/);
+    assert.doesNotMatch(page, /对象名称|对象类型|data-add-target|target-group-add-panel/);
+    assert.match(page, /平台顺序已保存/);
+    assert.match(page, /项目集顺序已保存/);
+    assert.match(page, /拖动项目集调整项目顺序/);
   });
 });

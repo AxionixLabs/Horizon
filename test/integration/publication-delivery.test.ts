@@ -13,7 +13,7 @@ const config: Config = {
   host: "127.0.0.1", port: 8000, dingTalkAccessToken: "test", dingTalkSecret: "test", timeoutMs: 1000,
   notificationQueue: { driver: "inline", name: "test", redisUrl: "redis://localhost", attempts: 1, backoffMs: 1, workerConcurrency: 1 },
   storage: { driver: "memory", databaseUrl: "postgres://localhost/test" },
-  publicationReview: { atUserId: "reviewer", ai: { token: "x".repeat(32), repository: reviewPayload.repository } },
+  publicationReview: { ai: { token: "x".repeat(32), repository: reviewPayload.repository } },
 };
 const identity = { repository: reviewPayload.repository, requestId: reviewPayload.requestId };
 const path = "/api/v1/publication-reviews/delivery";

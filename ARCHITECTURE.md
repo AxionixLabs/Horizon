@@ -89,7 +89,7 @@ flowchart LR
 
 首次运行 `npm run dingtalk:mcp:login`，在本机 Chrome 中扫码并选择组织。命令验证真实详情接口后，仅将该域可用 Cookie 以 AES-256-GCM 加密并绑定实例 ID 保存，不输出 URL、Cookie 或密钥。可用 `DINGTALK_MCP_BROWSER_PATH` 指定浏览器；常驻 API 只使用普通 HTTP，无需安装浏览器。此详情接口来自当前页面实测，并非承诺兼容的公开 OpenAPI，返回结构变化时会停止提供地址。登录态过期需再次执行扫码命令，不能保证永久免扫码。
 
-`DINGTALK_MCP_SESSION_DIR` 本地默认为被忽略的 `.artifacts/dingtalk-mcp`，Compose 固定为 `/app/data/dingtalk-mcp` 并通过独立卷持久化。服务器需配置相同加密密钥，由部署管理员将本机生成的 `session-<instanceId>.enc` 导入该卷并限制访问；部署脚本不会上传本地会话或覆盖服务器配置。每个服务实例使用自己的会话目录，不提供跨实例会话写入协调。
+`DINGTALK_MCP_SESSION_DIR` 本地默认为被忽略的 `.artifacts/dingtalk-mcp`，Compose 固定为 `/app/data/dingtalk-mcp` 并通过独立卷持久化。服务器需配置相同加密密钥，由部署管理员将本机生成的 `session-<instanceId>.enc` 导入该卷并限制访问；部署脚本不会上传本地会话文件，但会按发布规则同步本地 `.env`。每个服务实例使用自己的会话目录，不提供跨实例会话写入协调。
 
 除随 RelayHub 主 API 装配外，也可通过 `npm run dingtalk:mcp:serve` 独立启动，只加载此模块、会话配置与管理员令牌。独立监听使用 `DINGTALK_MCP_HOST=127.0.0.1`、`DINGTALK_MCP_PORT=8001`，不启动通知、AI、数据库或其他业务模块。构建后可用 `node --env-file-if-exists=.env dist/dingtalk-mcp/standalone.js` 运行；`/health` 及 `/api/v1/runtime` 可检查进程与模块。
 
@@ -248,11 +248,11 @@ const result = await application.capabilities.invoke("ai.text.generate", {
 
 自动审核通过时，审核人统一显示为 **AstraQA**；人工审核显示实际管理员。
 
-审核卡片使用固定简版模板，字数由渲染代码强制限制，并按 Unicode 字符统计，包含 Markdown 与提醒 ID。待审正文最多 300 字、9 个非空行：标题、提醒人、非零变更数量、一条变更概况（最多 80 字）、至多两条待确认事项（每条最多 40 字）和下一步。旧版长摘要提取开头概况及明确标记的人工确认原因；没有明确原因时引导核对管理页，不猜测失败原因。结果正文最多 180 字、7 个非空行，展示审核结果、审核人、数量、拒绝原因（如有）与发布状态，不重复 AI 摘要或已过时的待确认事项。输入中的链接、换行及 Markdown 不能扩展卡片结构，按钮继续独立跳转。完整输入摘要保留在原审核记录与事件中，通知渲染不修改原数据。
+审核卡片使用固定简版模板，字数由渲染代码强制限制，并按 Unicode 字符统计。待审正文最多 300 字、9 个非空行：标题、等待管理员确认、非零变更数量、一条变更概况（最多 80 字）、至多两条待确认事项（每条最多 40 字）和下一步，不 @个人。旧版长摘要提取开头概况及明确标记的人工确认原因；没有明确原因时引导核对管理页，不猜测失败原因。结果正文最多 180 字、7 个非空行，展示审核结果、审核人、数量、拒绝原因（如有）与发布状态，不重复 AI 摘要或已过时的待确认事项。输入中的链接、换行及 Markdown 不能扩展卡片结构，按钮继续独立跳转。完整输入摘要保留在原审核记录与事件中，通知渲染不修改原数据。
 
 文档服务通过 `POST /api/v1/publication-reviews` 上报待审核批次和审核结果。输入包含仓库、32 位审核 ID、固定快照 ID、发生时间、修改/移除/新增数量、最多五项摘要和携带同一审核 ID 的 `/<组>/admin/?review=...` 链接，兼容旧 `/admin/` 入口。可选 `group=web|app|ai` 必须与链接路径一致，旧调用可由路径识别项目。`status` 支持 `pending`、`approved`、`rejected`，结果必须包含 `actor`，拒绝必须包含 `reason`；至少包含一项变更，支持纯新增审批。待审卡片中可选 `aiSummary` 替代文件名摘要，`reviewMode=ai|human` 区分审批方式；AI 同意不允许包含移除。契约见 [src/publication-review/event.ts](src/publication-review/event.ts)。
 
-Web 设置 `PUBLICATION_REVIEW_AT_USER_ID` 后启用，必须是一个企业 userId；App/AI 可用各自的 `DELIVERY_TOKEN` 和 `DELIVERY_REPOSITORY` 启用通知接入，并通过各自 `AT_USER_ID` 指定待审提醒人，未填时不 @任何人。通知复用 AstraQA 主机器人及现有队列，待审核、同意、拒绝均只生成一张 ActionCard。待审核正文单独一行写 `@userid`，同时在发送请求中传递 `atUserIds`，摘要下方使用“查看并确认”单按钮跳转；升级后保留原提醒规则 ID，复用既有去重记录。同意或拒绝结果展示审核人，拒绝时展示原因，并提供“查看发布管理”按钮。单按钮和多按钮均使用 `btns` 独立跳转，统一发送层不生成 `singleTitle` / `singleURL`，正文不绑定整卡链接，便于阅读和复制；保留提醒参数。不会切换到 App 机器人或 @所有人。
+Web 沿用审核令牌与仓库范围配置；App/AI 使用各自的 `DELIVERY_TOKEN` 和 `DELIVERY_REPOSITORY` 启用通知接入。三组审核通知均不 @个人，通知复用 AstraQA 主机器人及现有队列，待审核、同意、拒绝均只生成一张 ActionCard。待审摘要下方使用“查看并确认”单按钮跳转；升级后保留原提醒规则 ID，复用既有去重记录。同意或拒绝结果展示审核人，拒绝时展示原因，并提供“查看发布管理”按钮。单按钮和多按钮均使用 `btns` 独立跳转，统一发送层不生成 `singleTitle` / `singleURL`，正文不绑定整卡链接，便于阅读和复制；不会切换到 App 机器人或 @所有人。
 
 电脑端审核卡片（待审、待审更新、通过及拒绝）进入钉钉工作台大页面，App/Web 日报使用 1400 × 800 独立窗口，正文随窗口宽度伸缩，窄屏表格在容器内横向滚动，发布成功及流水线失败使用系统默认浏览器，Web 任务表进入工作台并保留子表参数。ActionCard 按钮通过 `open_platform_link` 分别提供电脑端和手机端目标；手机端均打开原始链接的完整页面，不携带桌面窗口参数。说明中心按钮直达首页，无浏览器中转页。正文 BUG 链接继续在电脑默认浏览器打开。协议仅由渠道渲染器生成，持久化消息保留原 URL 与 `openIn` 用途；已发送的历史卡片不会被改写。参考[钉钉协议示例](https://docs.aliwork.com/docs/yida_subject/_3/nd52murgz78n9wwd)。
 
@@ -428,7 +428,7 @@ BUG 已创建后若截图上传或富文本回写失败，提交仍返回创建�
 字段校验失败及拒绝请求；通知与禅道创建阶段使用独立的 `stage` 和错误码。响应不包含供应商原始错误、
 请求地址、提示词或凭据。
 
-生产环境将该模块装配到 RelayHub 主 API，通过 8000 端口提供 `POST /create-bugs`、
+生产环境将该模块装配到 RelayHub 主 API，通过内部 8000 端口提供 `POST /create-bugs`、
 `POST /submissions`、`GET /submissions/:submissionId`、`POST /submissions/:submissionId/confirm`、管理员接口
 `POST /submissions/:submissionId/analyze` 和 `GET /zentao-bugs-events/status`。API 容器使用
 `zentao_bugs_data` 卷持久保存日志提交记录；`ZENTAO_BUGS_URL` 指向禅道 v1 产品入口。
@@ -519,7 +519,7 @@ Webhook 根据来源选择认证：GitLab 使用 `WEBHOOK_GITLAB_TOKEN` 匹配 `
 | `POST /api/v1/pipelines/evidence`                                                             | Bearer 鉴权，接收 CI 证据，仅保存、不通知            |
 | `GET /api/v1/pipelines/evidence?repository=...&pipelineId=...`                                | 同一 Bearer 鉴权，查询证据、冻结结果与完成标记       |
 | `POST /api/v1/publication-reviews`、`POST /api/v1/publication-reviews/preview`                | 文档审核通知接入、只读消息预览                       |
-| `GET /api/v1/publication-reviews/status`                                                      | 审核通知开关、渠道和配置的提醒人                     |
+| `GET /api/v1/publication-reviews/status`                                                      | 审核通知开关、渠道和各项目配置范围                     |
 | `POST /api/v1/publication-reviews/delivery` | 独立审核令牌鉴权，查询最终投递或取消旧待审提醒 |
 | `POST /api/v1/publication-reviews/assess`                                                    | 独立令牌鉴权的 AI 审核与删除摘要，不发送通知          |
 | `GET /api/v1/events`                                                                          | 按类型、来源、仓库、数量查询事件                     |
@@ -549,6 +549,7 @@ Webhook 根据来源选择认证：GitLab 使用 `WEBHOOK_GITLAB_TOKEN` 匹配 `
 |--------------------|--------------------------------------------------------------------------------------------------------------------|
 | 管理接口 | `ADMIN_API_TOKEN`，至少 32 字符；仅写入忽略的 `.env` 或部署环境 |
 | Webhook 来源 | `WEBHOOK_GITLAB_TOKEN`、`WEBHOOK_GITHUB_SECRET`、`WEBHOOK_RELEASE_TOKEN`、`WEBHOOK_TRUSTED_IPS` |
+| 发布制品 API | `RELEASE_UPLOAD_TOKEN`、`RELEASE_READ_TOKEN`，分别授权上传与读取；不会回退到管理令牌或 Webhook 令牌 |
 | 通知恢复 | `NOTIFICATION_RECOVERY_INTERVAL_MS`，默认 30000 |
 | 发布标识 | `RELAYHUB_RELEASE_ID`，由部署镜像注入；通过 `/api/v1/runtime` 查询 |
 | HTTP / 投递超时    | `APP_HOST`、`APP_PORT`、`DELIVERY_TIMEOUT_MS`                                                                      |
@@ -560,7 +561,7 @@ Webhook 根据来源选择认证：GitLab 使用 `WEBHOOK_GITLAB_TOKEN` 匹配 `
 | AstraQA 主机器人   | `ASTRA_QA_ACCESS_TOKEN`、`ASTRA_QA_SECRET`                                                                         |
 | AstraQA App 机器人 | `ASTRA_QA_APP_ACCESS_TOKEN`、`ASTRA_QA_APP_SECRET`，成对配置                                                       |
 | AstraQA Web 机器人 | `ASTRA_QA_WEB_ACCESS_TOKEN`、`ASTRA_QA_WEB_SECRET`，成对配置                                                       |
-| 文档审核提醒       | `PUBLICATION_REVIEW_AT_USER_ID` 为 Web 提醒人；App/AI 各用 `PUBLICATION_REVIEW_APP_AT_USER_ID`、`PUBLICATION_REVIEW_AI_AT_USER_ID`，留空不继承其他组提醒人 |
+| 文档审核通知       | Web 使用审核令牌与仓库范围；App/AI 各用独立的投递令牌与仓库范围，三组均不 @个人 |
 | App/AI 审核投递查询 | `PUBLICATION_REVIEW_APP_DELIVERY_TOKEN/REPOSITORY`、`PUBLICATION_REVIEW_AI_DELIVERY_TOKEN/REPOSITORY`；每组 token 与仓库成对配置，凭据及范围必须独立，只能查询/取消本组待审提醒，不授予模型审批权限 |
 | 文档 AI 审核       | Web：`PUBLICATION_REVIEW_AI_TOKEN`、`PUBLICATION_REVIEW_AI_REPOSITORY`；App/AI：各自 `ASSESSMENT_TOKEN`，仓库沿用本组 `DELIVERY_REPOSITORY`；复用通用 AI 连接                       |
 | 持久化             | `STORAGE_DRIVER=postgres`、`DATABASE_URL`；Compose 使用 `POSTGRES_PASSWORD`                                        |
@@ -574,11 +575,11 @@ MCP URL 包含 `key` 凭据，只存入 `.env`，不要记录完整地址。Web�
 
 AI 默认地址为 `https://dashscope.aliyuncs.com/compatible-mode/v1`，模型为 `qwen3.8-max`。`AI_BASE_URL` 只填写 HTTPS API 根路径，不带 `/responses` 或 `/chat/completions`，不允许 URL 凭据、查询参数或 fragment。`.env.example` 对此模型设置 `AI_REASONING_EFFORT=none`，留空时不发送推理强度参数；切换模型/供应商前需确认其参数支持。AI 密钥只放 `.env` 或部署环境，部署时使用本地 `.env` 同步服务器配置。
 
-本地复制 `.env.example` 后默认监听 `127.0.0.1:8000`；直接使用代码缺省配置时监听地址为 `0.0.0.0`。内存模式数据在进程退出后丢失；Redis 通知队列必须与 PostgreSQL 持久化同时启用。使用 Redis 时另启动 `npm run dev:worker`；构建后对应命令为 `npm start` 和 `npm run start:worker`。
+本地复制 `.env.example` 后默认监听 `127.0.0.1:8000`；直接使用代码缺省配置时监听地址为 `0.0.0.0`。生产 Compose 只将 API 的 8000 端口绑定到服务器回环地址，由主机 Nginx 在 80/443 端口代理公开访问，用户 URL 不再包含 `:8000`。内存模式数据在进程退出后丢失；Redis 通知队列必须与 PostgreSQL 持久化同时启用。使用 Redis 时另启动 `npm run dev:worker`；构建后对应命令为 `npm start` 和 `npm run start:worker`。
 
 ## 部署与排查
 
-Windows 入口为 [deploy.bat](deploy.bat)，目标为 `root@192.168.2.82:2033:/service/relayhub`。脚本依赖 SSH、SCP、tar，将归档解压到独立暂存目录并调用 [deploy/remote-deploy.sh](deploy/remote-deploy.sh)。部署前由发布流程运行完整 `npm run verify`。
+Windows 入口为 [deploy.bat](deploy.bat)，目标为 `root@192.168.2.82:2033:/service/relayhub`。脚本依赖 SSH、SCP、tar，将归档解压到独立暂存目录并调用 [deploy/remote-deploy.sh](deploy/remote-deploy.sh)。API 只绑定服务器回环地址；主机 Nginx 使用 [deploy/nginx/relayhub.conf](deploy/nginx/relayhub.conf) 在 80 端口代理到 `127.0.0.1:8000`，配置 TLS 后可再提供 443。部署前由发布流程运行完整 `npm run verify`。
 
 ```powershell
 # 更新现有服务，使用本地配置同步服务器；新增变量需事先补齐。

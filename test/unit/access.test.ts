@@ -18,6 +18,19 @@ describe("notification access policy", () => {
     assert.deepEqual(loadAccessConfig({}).trustedWebhookIps, ["127.0.0.1", "::1"]);
   });
 
+  it("keeps release artifact credentials independent from webhook and admin credentials", () => {
+    const admin = "a".repeat(40), webhook = "w".repeat(40);
+    const settings = loadAccessConfig({ ADMIN_API_TOKEN: admin, WEBHOOK_RELEASE_TOKEN: webhook });
+    assert.equal(settings.releaseToken, webhook);
+    assert.equal(settings.releaseUploadToken, undefined);
+    assert.equal(settings.releaseReadToken, undefined);
+    const upload = "u".repeat(40), read = "r".repeat(40);
+    const scoped = loadAccessConfig({ ADMIN_API_TOKEN: admin, WEBHOOK_RELEASE_TOKEN: webhook,
+      RELEASE_UPLOAD_TOKEN: upload, RELEASE_READ_TOKEN: read });
+    assert.equal(scoped.releaseUploadToken, upload);
+    assert.equal(scoped.releaseReadToken, read);
+  });
+
   it("authenticates each webhook protocol and rejects modified bodies, conflicting sources and IP fallback with a configured secret", () => {
     const token = "x".repeat(40), settings = loadAccessConfig({ WEBHOOK_GITLAB_TOKEN: token,
       WEBHOOK_GITHUB_SECRET: token, WEBHOOK_RELEASE_TOKEN: token, WEBHOOK_TRUSTED_IPS: "127.0.0.1" });

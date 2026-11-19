@@ -39,8 +39,8 @@ export function createReleaseArtifactModule(config: Pick<Config, "access">, repo
   const store = new ReleaseArtifactStore(directory);
   const service = new ReleaseArtifactService(selectedRepository, store);
   const token = (kind: "upload" | "read") => kind === "upload"
-    ? config.access?.releaseUploadToken ?? config.access?.adminToken
-    : config.access?.releaseReadToken ?? config.access?.adminToken;
+    ? config.access?.releaseUploadToken
+    : config.access?.releaseReadToken;
   const authorize = (kind: "upload" | "read") => (headers: ApiRequest["headers"]): ApiResponse | undefined => {
     const expected = token(kind);
     if (!expected) return { status: 503, body: { error: "release_artifact_api_not_configured" } };

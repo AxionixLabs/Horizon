@@ -6,8 +6,8 @@ export const MAX_TASK_BODY_BYTES = 22 * 1024 * 1024;
 const MAX_FIELD_BYTES = 64 * 1024;
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 const ALLOWED_FIELDS = new Set([
-  "projectId", "title", "version", "owner", "testSupports", "developers", "priority",
-  "plannedSubmitDate", "plannedCompletionDate", "actualCompletionDate", "linkedTargets", "linkedDevices",
+  "projectId", "title", "owner", "taskType", "testSupports", "developers", "priority",
+  "plannedSubmitDate", "plannedCompletionDate", "actualCompletionDate", "linkedTargets",
 ]);
 
 export interface ParsedTaskAttachment { fileName: string; mediaType: string; size: number; data: Buffer }
@@ -45,7 +45,7 @@ function parseJson(body: Buffer): ParsedTaskCreate {
       else if (Array.isArray(item) && item.every(entry => typeof entry === "string")) fields[key] = JSON.stringify(item);
     }
     return { fields };
-  } catch { throw new TaskUploadInputError("body", "新建测试任务请求无效"); }
+  } catch { throw new TaskUploadInputError("body", "新建任务请求无效"); }
 }
 
 async function parseMultipart(body: AsyncIterable<Uint8Array>, headers: ApiRequest["headers"]): Promise<ParsedTaskCreate> {

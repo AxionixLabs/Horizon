@@ -4,7 +4,7 @@ import { normalizeReleaseEvent } from "../../src/events/release.js";
 import { formatRelease } from "../../src/release-formatter.js";
 import { normalizePublicationReview } from "../../src/publication-review/event.js";
 import { formatPublicationReview } from "../../src/publication-review/formatter.js";
-import { publicationReviewer, type PublicationReviewConfig } from "../../src/publication-review/config.js";
+import type { PublicationReviewConfig } from "../../src/publication-review/config.js";
 import { publicationProjects } from "../../src/events/publication-project.js";
 import { NotificationRuleEngine } from "../../src/notifications/rule-engine.js";
 import { gitNotificationRules } from "../../src/events/notification-rules.js";
@@ -14,9 +14,9 @@ import { reviewPayload } from "../helpers/publication-review-fixture.js";
 const release = { status: "success", repository: "neewer/shared-tech/Neewer.Project.Docs", branch: "master",
   version: "release-" + "a".repeat(20), commit: "b".repeat(40), summary: "更新报告", actor: "发布人",
   url: "http://docs.test/web/", pipelineUrl: "http://gitlab.test/pipelines/1", documents: 2, occurredAt: "2026-09-24T02:00:00Z" };
-const config: PublicationReviewConfig = { atUserId: "web-reviewer", groups: {
+const config: PublicationReviewConfig = { groups: {
   app: { repository: release.repository + "/app", token: "app".repeat(16) },
-  ai: { repository: release.repository + "/ai", token: "ai".repeat(24), atUserId: "ai-reviewer" },
+  ai: { repository: release.repository + "/ai", token: "ai".repeat(24) },
 } };
 
 it("identifies all three releases, keeps their deduplication separate and sends them to AstraQA", () => {
@@ -63,20 +63,18 @@ it("keeps review links inside their project and avoids inheriting the Web recipi
     const tasks = engine.evaluate(event);
     assert.equal(tasks.length, 1);
     assert.equal(tasks[0]!.channel, "dingtalk");
-    const reviewer = publicationReviewer(config, group);
-    assert.equal(reviewer, group === "app" ? undefined : group + "-reviewer");
     const card = tasks[0]!.message;
     assert.equal(card.actions![0]!.url, event.payload.url);
-    assert.deepEqual(card.atUserIds, reviewer ? [reviewer] : undefined);
+    assert.equal(card.atUserIds, undefined);
     assert.match(card.title, new RegExp(publicationProjects[group].name));
     assert.match(card.markdown, /\n---\n/);
-    const approved = formatPublicationReview({ ...event.payload, status: "approved", actor: "admin" }, reviewer);
+    const approved = formatPublicationReview({ ...event.payload, status: "approved", actor: "admin" });
     assert.equal(approved.markdown.split("\n")[0], `### NEEWER · ${publicationProjects[group].name}`);
     assert.equal(approved.markdown.split("\n")[2], "**✅ 审核通过**");
     assert.equal(approved.actions![0]!.url, `http://docs.test/${group}/admin/`);
     for (const status of ["pending", "approved", "rejected"] as const) {
       const large = formatPublicationReview({ ...event.payload, status, counts: { added: 1000000, modified: 1000000, removed: 1000000 },
-        actor: "人".repeat(64), reason: "原因".repeat(100), aiSummary: "变更：" + "内容".repeat(100) }, "u".repeat(128));
+        actor: "人".repeat(64), reason: "原因".repeat(100), aiSummary: "变更：" + "内容".repeat(100) });
       assert(Array.from(large.markdown).length <= (status === "pending" ? 300 : 180));
       assert.match(large.markdown, /\n---\n/);
     }

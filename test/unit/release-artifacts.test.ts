@@ -38,6 +38,26 @@ function form(content: string, version: string): FormData {
 }
 
 describe("release artifact API", () => {
+  it("does not fall back to admin or webhook credentials", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "relayhub-release-auth-test-"));
+    const admin = "a".repeat(32), webhook = "w".repeat(32);
+    const access = { adminToken: admin, releaseToken: webhook, trustedWebhookIps: [] };
+    const application = createRelayApplication([createReleaseArtifactModule({ access }, undefined, directory)]);
+    await application.initialize();
+    const server = createRelayHttpServer({ releaseId: "test", access, notificationQueue: { driver: "inline" } }, application);
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    assert(address && typeof address === "object");
+    try {
+      const response = await fetch(`http://127.0.0.1:${address.port}/api/v1/releases`, { headers: { authorization: `Bearer ${admin}` } });
+      assert.equal(response.status, 503);
+    } finally {
+      await application.dispose();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it("uploads, deduplicates, lists and downloads a package", async () => {
     await withServer(async base => {
       const headers = { authorization: `Bearer ${token}` };

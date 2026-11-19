@@ -41,10 +41,9 @@ const ENVIRONMENT_KEYS = [
   "DATABASE_URL",
   "WEB_TASK_SYNC_ENABLED",
   "DINGTALK_AI_TABLE_MCP_URL",
-  "PUBLICATION_REVIEW_AT_USER_ID",
   "PUBLICATION_REVIEW_AI_TOKEN", "PUBLICATION_REVIEW_AI_REPOSITORY",
-  "PUBLICATION_REVIEW_APP_DELIVERY_TOKEN", "PUBLICATION_REVIEW_APP_DELIVERY_REPOSITORY", "PUBLICATION_REVIEW_APP_AT_USER_ID",
-  "PUBLICATION_REVIEW_AI_DELIVERY_TOKEN", "PUBLICATION_REVIEW_AI_DELIVERY_REPOSITORY", "PUBLICATION_REVIEW_AI_AT_USER_ID",
+  "PUBLICATION_REVIEW_APP_DELIVERY_TOKEN", "PUBLICATION_REVIEW_APP_DELIVERY_REPOSITORY",
+  "PUBLICATION_REVIEW_AI_DELIVERY_TOKEN", "PUBLICATION_REVIEW_AI_DELIVERY_REPOSITORY",
   "PUBLICATION_REVIEW_APP_ASSESSMENT_TOKEN", "PUBLICATION_REVIEW_AI_ASSESSMENT_TOKEN",
   "AI_ENABLED", "AI_PROVIDER", "AI_API_STYLE", "AI_BASE_URL", "AI_API_KEY", "AI_MODEL", "AI_REASONING_EFFORT",
   "AI_TIMEOUT_MS", "AI_MAX_OUTPUT_TOKENS", "AI_MAX_INPUT_CHARS", "AI_MAX_CONCURRENT_REQUESTS",
@@ -173,22 +172,18 @@ describe("configuration", () => {
       { PUBLICATION_REVIEW_AI_TOKEN: "c".repeat(32), PUBLICATION_REVIEW_AI_REPOSITORY: "team/docs" },
     ]) withEnvironment({ ...base, ...value }, () => assert.throws(loadConfig, /ASSESSMENT_TOKEN|scoped delivery|distinct/));
   });
-  it("keeps App and AI delivery credentials separate from AI approval and makes mentions optional", () => {
+  it("keeps App and AI delivery credentials separate from AI approval without mention settings", () => {
     const base = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret",
       PUBLICATION_REVIEW_APP_DELIVERY_TOKEN: "a".repeat(32), PUBLICATION_REVIEW_APP_DELIVERY_REPOSITORY: "team/docs/app",
       PUBLICATION_REVIEW_AI_DELIVERY_TOKEN: "b".repeat(32), PUBLICATION_REVIEW_AI_DELIVERY_REPOSITORY: "team/docs/ai" };
     withEnvironment(base, () => {
       const config = loadConfig().publicationReview!;
       assert.equal(config.ai, undefined);
-      assert.equal(config.atUserId, "");
-      assert.equal(config.groups?.app?.atUserId, undefined);
       assert.equal(config.groups?.ai?.repository, "team/docs/ai");
     });
-    withEnvironment({ ...base, PUBLICATION_REVIEW_APP_AT_USER_ID: "app-reviewer" },
-      () => assert.equal(loadConfig().publicationReview?.groups?.app?.atUserId, "app-reviewer"));
     for (const value of [
       { PUBLICATION_REVIEW_APP_DELIVERY_TOKEN: "" }, { PUBLICATION_REVIEW_APP_DELIVERY_REPOSITORY: "invalid" },
-      { PUBLICATION_REVIEW_AI_DELIVERY_TOKEN: "a".repeat(32) }, { PUBLICATION_REVIEW_APP_AT_USER_ID: "@all" },
+      { PUBLICATION_REVIEW_AI_DELIVERY_TOKEN: "a".repeat(32) },
       { PUBLICATION_REVIEW_AI_DELIVERY_REPOSITORY: "team/docs/app" },
     ]) withEnvironment({ ...base, ...value }, () => assert.throws(loadConfig, /PUBLICATION_REVIEW|distinct/));
   });
@@ -214,7 +209,7 @@ describe("configuration", () => {
     withEnvironment({ ...ready, ZENTAO_WEB_PRODUCTS: "" }, () => assert.throws(loadConfig, /ZENTAO_WEB_PRODUCTS/));
   });
   it("requires a scoped independent token for publication assessment", () => {
-    const base = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", PUBLICATION_REVIEW_AT_USER_ID: "reviewer" };
+    const base = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret" };
     for (const value of [
       { PUBLICATION_REVIEW_AI_TOKEN: "short", PUBLICATION_REVIEW_AI_REPOSITORY: "team/docs" },
       { PUBLICATION_REVIEW_AI_TOKEN: "x".repeat(32) },
@@ -231,15 +226,11 @@ describe("configuration", () => {
     withEnvironment({ ...values, STORAGE_DRIVER: "postgres", NOTIFICATION_QUEUE_DRIVER: "redis" },
       () => assert.deepEqual(loadConfig().pipelineEvidence?.projects, ["team/docs"]));
   });
-  it("configures one review recipient without hardcoding an employee", () => {
+  it("does not enable publication review without a configured scope", () => {
     const credentials = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret" };
     withEnvironment(credentials, () => assert.equal(loadConfig().publicationReview, undefined));
-    withEnvironment({ ...credentials, PUBLICATION_REVIEW_AT_USER_ID: " reviewer-123 " },
-      () => assert.deepEqual(loadConfig().publicationReview, { atUserId: "reviewer-123" }));
-    for (const value of ["one,two", "@everyone", "bad user", "a".repeat(129)]) {
-      withEnvironment({ ...credentials, PUBLICATION_REVIEW_AT_USER_ID: value },
-        () => assert.throws(loadConfig, /PUBLICATION_REVIEW_AT_USER_ID/));
-    }
+    withEnvironment({ ...credentials, PUBLICATION_REVIEW_AI_TOKEN: "x".repeat(32), PUBLICATION_REVIEW_AI_REPOSITORY: "team/docs" },
+      () => assert.deepEqual(loadConfig().publicationReview, { ai: { token: "x".repeat(32), repository: "team/docs" } }));
   });
   it("requires durable storage and Redis before enabling Web task sync", () => {
     const credentials = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret" };

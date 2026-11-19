@@ -1,32 +1,5 @@
 import type { SqlExecutor } from "../storage/database.js";
-import { DEFAULT_TARGETS, WORKFLOW_STAGES, WORKFLOW_STATE_LABELS, WORKFLOW_STATE_STAGE, type DeliveryProject, type EvidenceRecord, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type TaskAttachment, type TaskAttachmentSummary, type WorkflowStage, type WorkflowState, type WorkflowStatus } from "./types.js";
-
-const LEGACY_STAGE_MAP: Record<string, WorkflowStage> = {
-  "requirements-review": "test-environment",
-  "test-design": "test-environment",
-  development: "test-environment",
-  "single-device": "test-environment",
-  compatibility: "test-environment",
-  tf: "pre-release",
-  "store-readiness": "install-verification",
-  "release-gate": "release-review",
-  launched: "release-review",
-};
-
-function legacyState(stage: string, status: string | undefined): WorkflowState {
-  if (stage === "launched" || status === "completed") return "launched";
-  if (stage === "release-gate" || status === "awaiting-review") return "review";
-  if (status === "blocked") return stage === "tf" || stage === "store-readiness" ? "pre-release-paused" : "test-paused";
-  if (stage === "requirements-review") return status === "not-started" ? "to-submit" : "ready-to-test";
-  if (stage === "test-design" || stage === "development" || stage === "single-device" || stage === "compatibility") return "testing";
-  if (stage === "tf") return "pre-release-testing";
-  if (stage === "store-readiness") return "overwrite-verification";
-  return "ready-to-test";
-}
-
-function normalizeState(value: unknown, stage: string, status: string | undefined): WorkflowState {
-  return typeof value === "string" && Object.hasOwn(WORKFLOW_STATE_LABELS, value) ? value as WorkflowState : legacyState(stage, status);
-}
+import { DEFAULT_TARGETS, TASK_TYPES, WORKFLOW_STAGES, type DeliveryProject, type EvidenceRecord, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type TaskAttachment, type TaskAttachmentSummary, type TaskType, type WorkflowProgress } from "./types.js";
 
 function orderValue(value: { sortOrder?: number; updatedAt: string }): number {
   return typeof value.sortOrder === "number" && Number.isFinite(value.sortOrder) ? value.sortOrder : Number.MAX_SAFE_INTEGER;
@@ -45,44 +18,36 @@ function normalizeProject(value: DeliveryProject): DeliveryProject {
 
 function normalizeCandidate(value: ReleaseCandidate): ReleaseCandidate {
   const { kind: _legacyKind, ...candidate } = value as ReleaseCandidate & { kind?: unknown };
-  const raw = candidate as unknown as { currentStage?: unknown; currentState?: unknown; resumeState?: unknown; status?: unknown; stages?: Record<string, StageCheckpoint>; targetProgress?: Record<string, Partial<PlatformProgress>> };
-  const rawStage = typeof raw.currentStage === "string" ? raw.currentStage : "requirements-review";
-  const status = typeof raw.status === "string" ? raw.status : undefined;
-  const currentState = normalizeState(raw.currentState, rawStage, status);
-  const currentStage = WORKFLOW_STATE_STAGE[currentState];
-  const normalizedStatus: WorkflowStatus = currentState.endsWith("paused") ? "blocked" : currentState === "review" ? "awaiting-review" : currentState === "launched" ? "completed" : currentState === "to-submit" ? "not-started" : status === "blocked" || status === "awaiting-review" || status === "completed" || status === "not-started" || status === "on-track" ? status : "on-track";
-  const stageIndex = WORKFLOW_STAGES.findIndex(stageItem => stageItem.id === currentStage);
-  const stages = Object.fromEntries(WORKFLOW_STAGES.map((stageItem, index) => {
-    const oldCheckpoint = raw.stages?.[stageItem.id];
-    const evidenceCount = Object.entries(raw.stages ?? {}).filter(([id]) => (LEGACY_STAGE_MAP[id] ?? id) === stageItem.id).reduce((sum, [, checkpoint]) => sum + (checkpoint?.evidenceCount ?? 0), 0);
-    return [stageItem.id, oldCheckpoint && LEGACY_STAGE_MAP[stageItem.id] === undefined ? oldCheckpoint : {
-      status: index < stageIndex ? "passed" : index === stageIndex ? (currentState.endsWith("paused") ? "blocked" : "in-progress") : "pending",
-      evidenceCount,
-    }];
-  })) as Record<WorkflowStage, StageCheckpoint>;
-  const targetProgress = Object.fromEntries((value.linkedTargets ?? []).map(targetId => {
-    const stored = raw.targetProgress?.[targetId];
-    const progress = stored && typeof stored === "object" ? stored : {};
-    return [targetId, {
-      currentStage: progress.currentStage && WORKFLOW_STAGES.some(stageItem => stageItem.id === progress.currentStage) ? progress.currentStage : currentStage,
-      currentState: progress.currentState && Object.hasOwn(WORKFLOW_STATE_LABELS, progress.currentState) ? progress.currentState : currentState,
-      resumeState: progress.resumeState && Object.hasOwn(WORKFLOW_STATE_LABELS, progress.resumeState) ? progress.resumeState : undefined,
-      status: progress.status && ["not-started", "on-track", "blocked", "awaiting-review", "completed"].includes(progress.status) ? progress.status : normalizedStatus,
-      stages: progress.stages && typeof progress.stages === "object" ? progress.stages : structuredClone(stages),
+  const currentProgress = candidate.currentProgress;
+  const checkpoints = candidate.checkpoints;
+  const targetProgress = Object.fromEntries((candidate.linkedTargets ?? []).map(targetId => {
+    const stored = candidate.targetProgress?.[targetId];
+    const progress = stored && typeof stored === "object" ? stored : undefined;
+    return [targetId, progress ? {
+      currentProgress: progress.currentProgress,
+      progressStatus: progress.progressStatus,
+      checkpoints: progress.checkpoints,
       blockers: Array.isArray(progress.blockers) ? progress.blockers.filter((item): item is string => typeof item === "string") : [],
       evidenceCount: typeof progress.evidenceCount === "number" ? progress.evidenceCount : 0,
-      updatedAt: typeof progress.updatedAt === "string" ? progress.updatedAt : value.updatedAt,
-    } satisfies PlatformProgress];
+      updatedAt: typeof progress.updatedAt === "string" ? progress.updatedAt : candidate.updatedAt,
+    } satisfies PlatformProgress : {
+      currentProgress,
+      progressStatus: candidate.progressStatus,
+      checkpoints: structuredClone(checkpoints),
+      blockers: [...candidate.blockers],
+      evidenceCount: candidate.evidenceCount,
+      updatedAt: candidate.updatedAt,
+    }];
   }));
   const priority = candidate.priority === "P0" || candidate.priority === "P1" || candidate.priority === "P2" || candidate.priority === "P3" ? candidate.priority : "P1";
+  const taskType = TASK_TYPES.includes(candidate.taskType as TaskType) ? candidate.taskType as TaskType : "需求测试";
   const testSupports = Array.isArray(candidate.testSupports) ? candidate.testSupports.filter(value => typeof value === "string") : [];
   const developers = Array.isArray(candidate.developers) ? candidate.developers.filter(value => typeof value === "string") : [];
-  return { ...candidate, priority, testSupports, developers, currentStage, currentState, status: normalizedStatus, resumeState: typeof raw.resumeState === "string" && Object.hasOwn(WORKFLOW_STATE_LABELS, raw.resumeState) ? raw.resumeState as WorkflowState : undefined, stages, targetProgress };
+  return { ...candidate, taskType, priority, testSupports, developers, currentProgress, checkpoints, targetProgress };
 }
 
 function normalizeEvidence(value: EvidenceRecord): EvidenceRecord {
-  const stage = LEGACY_STAGE_MAP[value.stage] ?? value.stage;
-  return { ...value, stage };
+  return { ...value };
 }
 
 export class InMemoryReleaseTestingRepository implements ReleaseTestingRepository {

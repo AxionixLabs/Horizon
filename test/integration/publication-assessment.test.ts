@@ -18,7 +18,7 @@ const config: Config = {
   host: "127.0.0.1", port: 8000, dingTalkAccessToken: "test", dingTalkSecret: "test", timeoutMs: 1000,
   notificationQueue: { driver: "inline", name: "test", redisUrl: "redis://localhost", attempts: 1, backoffMs: 1, workerConcurrency: 1 },
   storage: { driver: "memory", databaseUrl: "postgres://localhost/test" }, ai: aiConfig,
-  publicationReview: { atUserId: "reviewer", ai: { token: "x".repeat(32), repository: input.repository } },
+  publicationReview: { ai: { token: "x".repeat(32), repository: input.repository } },
 };
 
 describe("publication AI assessment", () => {

@@ -10,7 +10,7 @@ import { reviewPayload } from "../helpers/publication-review-fixture.js";
 
 const config: Config = {
   host: "127.0.0.1", port: 8000, dingTalkAccessToken: "astra-token", dingTalkSecret: "astra-secret", timeoutMs: 1000,
-  dingTalkApp: { accessToken: "other-token", secret: "other-secret" }, publicationReview: { atUserId: "reviewer-123" },
+  dingTalkApp: { accessToken: "other-token", secret: "other-secret" }, publicationReview: {},
   notificationQueue: { driver: "inline", name: "test-review", redisUrl: "redis://127.0.0.1:6379", attempts: 2, backoffMs: 10, workerConcurrency: 1 },
   storage: { driver: "memory", databaseUrl: "postgres://relayhub:relayhub@127.0.0.1:5432/relayhub" },
 };
@@ -40,7 +40,7 @@ async function fixture(settings = config) {
 }
 
 describe("publication review notification center", () => {
-  it("previews without publishing and sends one deduplicated AstraQA message with userId mention and review link", async () => {
+  it("previews without publishing and sends one deduplicated AstraQA message with a review link and no personal mention", async () => {
     const original = globalThis.fetch;
     const messages: Array<{ url: string; body: any }> = [];
     globalThis.fetch = async (url, init) => {
@@ -51,7 +51,7 @@ describe("publication review notification center", () => {
     try {
       const endpoint = f.base + "/api/v1/publication-reviews";
       const status = await request(endpoint + "/status");
-      assert.deepEqual(status.body, { enabled: true, channel: "dingtalk", atUserId: "reviewer-123" });
+      assert.deepEqual(status.body, { enabled: true, channel: "dingtalk" });
       const preview = await request(endpoint + "/preview", reviewPayload);
       assert.equal(preview.status, 200);
       assert.equal(preview.body.messages.length, 1);
@@ -66,8 +66,8 @@ describe("publication review notification center", () => {
       assert.equal(messages.length, 1);
       const mention = messages.find(item => item.body.msgtype === "actionCard")!;
       assert.equal(new URL(mention.url).searchParams.get("access_token"), "astra-token");
-      assert.deepEqual(mention.body.at, { isAtAll: false, atUserIds: ["reviewer-123"] });
-      assert.match(mention.body.actionCard.text, /@reviewer-123/);
+      assert.equal(mention.body.at, undefined);
+      assert.doesNotMatch(mention.body.actionCard.text, /@reviewer-123/);
       assert.match(mention.body.actionCard.text, /新增 2 项 · 修改 3 项 · 移除 1 项/);
       assert.equal(mention.body.actionCard.singleTitle, undefined);
       assert.equal(mention.body.actionCard.singleURL, undefined);
@@ -113,11 +113,11 @@ describe("publication review notification center", () => {
     } finally { globalThis.fetch = original; await f.close(); }
   });
 
-  it("requires an explicitly configured recipient", async () => {
+  it("requires publication review configuration", async () => {
     const f = await fixture({ ...config, publicationReview: undefined });
     try {
       const endpoint = f.base + "/api/v1/publication-reviews";
-      assert.equal((await request(endpoint + "/status")).body.atUserId, null);
+      assert.deepEqual((await request(endpoint + "/status")).body, { enabled: false, channel: "dingtalk" });
       assert.equal((await request(endpoint, reviewPayload)).status, 503);
       assert.equal((await request(endpoint + "/preview", reviewPayload)).status, 503);
     } finally { await f.close(); }

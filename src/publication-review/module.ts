@@ -7,7 +7,6 @@ import { formatPublicationReview } from "./formatter.js";
 import { assessPublication, InvalidAssessmentError, parseAssessment } from "./assessment.js";
 import { reviewDelivery } from "./delivery.js";
 import { matchesSecret } from "../security/http.js";
-import { publicationReviewer } from "./config.js";
 
 export function createPublicationReviewModule(config: Config): RelayModule {
   return {
@@ -17,10 +16,10 @@ export function createPublicationReviewModule(config: Config): RelayModule {
       const cleanups = [http.register({
         id: "publication-reviews.status", method: "GET", match: exactPath("/api/v1/publication-reviews/status"),
         handle: () => ({ status: 200, body: {
-          enabled: Boolean(config.publicationReview), channel: "dingtalk", atUserId: config.publicationReview?.atUserId ?? null,
+          enabled: Boolean(config.publicationReview), channel: "dingtalk",
           ...(config.publicationReview?.ai ? { aiReviewEnabled: Boolean(config.ai?.enabled), deletionApproval: "human" } : {}),
           ...(config.publicationReview?.groups ? { groups: Object.entries(config.publicationReview.groups).map(([group, settings]) => ({
-            group, repository: settings.repository, atUserId: settings.atUserId ?? null, channel: "dingtalk", deliveryConfigured: true,
+            group, repository: settings.repository, channel: "dingtalk", deliveryConfigured: true,
             aiReviewConfigured: Boolean(settings.assessmentToken), aiReviewEnabled: Boolean(settings.assessmentToken && config.ai?.enabled), deletionApproval: "human",
           })) } : {}),
         } }),
@@ -72,7 +71,7 @@ export function createPublicationReviewModule(config: Config): RelayModule {
           match: exactPath(`/api/v1/publication-reviews${preview ? "/preview" : ""}`),
           async handle(request) {
             if (!config.publicationReview) {
-              return { status: 503, body: { error: "请先配置 PUBLICATION_REVIEW_AT_USER_ID。" } };
+              return { status: 503, body: { error: "请先配置手册审核通知或审核凭据。" } };
             }
             try {
               const event = normalizePublicationReview(request.body);
@@ -82,7 +81,7 @@ export function createPublicationReviewModule(config: Config): RelayModule {
                 if (scope.repository !== event.repository) return { status: 400, body: { error: "审核项目与仓库范围不匹配。" } };
               }
               if (preview) return { status: 200, body: { preview: true, channel: "dingtalk", messages: [
-                formatPublicationReview(event.payload, publicationReviewer(config.publicationReview, event.payload.group)),
+                formatPublicationReview(event.payload),
               ] } };
               await events.publish(event);
               const queued = config.notificationQueue.driver === "redis";
