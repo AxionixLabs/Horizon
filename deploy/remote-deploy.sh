@@ -25,7 +25,7 @@ mkdir -p "$BACKUP_DIR"
 chmod 700 "$DEPLOY_DIR/.deployments" "$BACKUP_DIR"
 
 # The live environment is untouched until the new image and configuration pass preflight.
-[ -f "$STAGE_DIR/.env" ] || { echo '[ERROR] The deployment archive must contain the local .env.' >&2; exit 1; }
+[ -f "$STAGE_DIR/.env" ] || { echo '[ERROR] The staged deployment must contain an environment file.' >&2; exit 1; }
 chmod 600 "$STAGE_DIR/.env"
 previous_image=""
 if [ -f docker-compose.yml ]; then previous_image="$(docker compose images -q api | head -n 1)"; fi
