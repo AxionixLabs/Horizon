@@ -113,14 +113,17 @@ export class ReleaseTestingService {
       groups.set(name, group);
     }
     const byName = new Map(projects.map(project => [canonicalProjectGroup(project.name), project]));
+    const byTargetId = new Map<string, DeliveryProject>();
+    for (const project of projects) for (const targetId of project.targets) byTargetId.set(targetId, project);
     let nextSortOrder = projects.reduce((max, project) => Math.max(max, project.sortOrder ?? -1), -1) + 1;
     for (const [name, group] of groups) {
       const targetIds = group.filter(target => target.enabled).map(target => target.id);
       const apps = targetNames(targetIds, targets);
-      const existing = byName.get(name);
+      const existing = byName.get(name) ?? group.map(target => byTargetId.get(target.id)).find((project): project is DeliveryProject => Boolean(project));
       if (existing) {
-        if (!sameValues(existing.targets, targetIds) || !sameValues(existing.apps, apps) || existing.name !== name) {
-          existing.name = name;
+        const nextName = byName.get(name) ? name : existing.name;
+        if (!sameValues(existing.targets, targetIds) || !sameValues(existing.apps, apps) || existing.name !== nextName) {
+          existing.name = nextName;
           existing.targets = targetIds;
           existing.apps = apps;
           existing.updatedAt = now();
@@ -179,7 +182,30 @@ export class ReleaseTestingService {
   }
 
   async reorderProjects(ids: string[]): Promise<DeliveryProject[]> { const projects = await this.repository.listProjects(); this.validateOrder(ids, projects.map(project => project.id), "项目集排序"); const timestamp = now(); const byId = new Map(projects.map(project => [project.id, project])); for (const [sortOrder, id] of ids.entries()) { const project = byId.get(id); if (!project) throw new ReleaseTestingValidationError("项目集排序包含未知项目"); project.sortOrder = sortOrder; project.updatedAt = timestamp; await this.repository.saveProject(project); } return this.repository.listProjects(); }
-  async deleteProject(id: string): Promise<DeliveryProject[]> { const projects = await this.repository.listProjects(); const project = projects.find(item => item.id === id); if (!project) throw new ReleaseTestingNotFoundError(id); const candidates = await this.repository.listCandidates(); if (candidates.some(candidate => candidate.projectId === id)) throw new ReleaseTestingValidationError("项目下存在任务，请先处理任务后再删除项目"); await this.repository.deleteProject(id); return this.repository.listProjects(); }
+  async renameProject(id: string, name: string): Promise<DeliveryProject> {
+    const projects = await this.repository.listProjects();
+    const project = projects.find(item => item.id === id);
+    if (!project) throw new ReleaseTestingNotFoundError(id);
+    const normalizedName = canonicalProjectGroup(name);
+    if (!normalizedName) throw new ReleaseTestingValidationError("项目名称不能为空");
+    if (projects.some(item => item.id !== id && canonicalProjectGroup(item.name) === normalizedName)) throw new ReleaseTestingValidationError("项目集已存在，请使用其他名称");
+    project.name = normalizedName;
+    project.updatedAt = now();
+    await this.repository.saveProject(project);
+    return project;
+  }
+
+  async deleteProject(id: string): Promise<DeliveryProject[]> {
+    const projects = await this.repository.listProjects();
+    const project = projects.find(item => item.id === id);
+    if (!project) throw new ReleaseTestingNotFoundError(id);
+    const candidates = await this.repository.listCandidates();
+    if (candidates.some(candidate => candidate.projectId === id)) throw new ReleaseTestingValidationError("项目下存在任务，请先处理任务后再删除项目");
+    const targets = await this.repository.listTargets();
+    await this.repository.deleteProject(id);
+    if (project.targets.length) await this.repository.saveTargets(targets.filter(target => !project.targets.includes(target.id)));
+    return this.repository.listProjects();
+  }
   async reorderCandidates(projectId: string, ids: string[]): Promise<ReleaseCandidate[]> { const projects = await this.repository.listProjects(); if (!projects.some(project => project.id === projectId)) throw new ReleaseTestingValidationError("项目不存在"); const candidates = (await this.repository.listCandidates()).filter(candidate => candidate.projectId === projectId); this.validateOrder(ids, candidates.map(candidate => candidate.id), "任务排序"); const timestamp = now(); const byId = new Map(candidates.map(candidate => [candidate.id, candidate])); for (const [sortOrder, id] of ids.entries()) { const candidate = byId.get(id); if (!candidate) throw new ReleaseTestingValidationError("任务排序包含未知任务"); candidate.sortOrder = sortOrder; candidate.updatedAt = timestamp; await this.repository.saveCandidate(candidate); } return (await this.repository.listCandidates()).filter(candidate => candidate.projectId === projectId); }
   private validateOrder(ids: string[], expected: string[], label: string): void { if (ids.length !== expected.length || new Set(ids).size !== ids.length || ids.some(id => !expected.includes(id))) { const subject = label === "任务排序" ? "任务" : "项目集"; throw new ReleaseTestingValidationError(label + "必须包含当前全部" + subject + "且不能重复"); } }
   async addAttachment(id: string, input: Omit<TaskAttachment, "id" | "candidateId" | "createdAt">): Promise<ReleaseCandidate> { const candidate = await this.repository.findCandidate(id); if (!candidate) throw new ReleaseTestingNotFoundError(id); const timestamp = now(); const attachmentId = randomUUID(); await this.repository.saveAttachment({ ...input, id: attachmentId, candidateId: id, createdAt: timestamp }); candidate.submissionAttachmentId = attachmentId; candidate.updatedAt = timestamp; await this.repository.saveCandidate(candidate); return candidate; }

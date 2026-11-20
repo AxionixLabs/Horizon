@@ -37,6 +37,27 @@ describe("test management platform", () => {
     assert.equal((await repository.listProjects()).find(project => project.name === "新项目")?.owner, "未设置");
   });
 
+  it("renames projects without breaking existing task references and removes empty projects with their platforms", async () => {
+    const repository = new InMemoryReleaseTestingRepository();
+    const service = new ReleaseTestingService(repository);
+    const project = await service.createProject({ name: "待改名项目", owner: "owner", targets: ["app-neewer-home-android"] });
+    const task = await service.createCandidate({ projectId: project.id, title: "改名同步", owner: "tester" });
+
+    const renamed = await service.renameProject(project.id, "新项目名称");
+    assert.equal(renamed.name, "新项目名称");
+    const board = await service.board();
+    assert.equal(board.projects.find(item => item.id === project.id)?.name, "新项目名称");
+    assert.equal(board.candidates.find(item => item.id === task.id)?.projectId, project.id);
+    await service.saveTargets(await repository.listTargets());
+    assert.equal((await service.board()).projects.find(item => item.id === project.id)?.name, "新项目名称");
+
+    await assert.rejects(() => service.deleteProject(project.id), /项目下存在任务/);
+    const emptyProject = await service.createProject({ name: "待删除项目", owner: "owner", targets: ["app-neewer-home-ios"] });
+    await service.deleteProject(emptyProject.id);
+    assert.equal((await repository.listProjects()).some(item => item.id === emptyProject.id), false);
+    assert.equal((await repository.listTargets()).some(item => item.id === "app-neewer-home-ios"), false);
+  });
+
   it("keeps project sets and tasks independent of hardware or software categories", async () => {
     const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
     const home = await service.createProject({ name: "Neewer Home", owner: "owner-a" });

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { Script } from "node:vm";
 import { describe, it } from "node:test";
-import { renderReleaseTestingPage, renderReleaseTestingSettingsPage } from "../../src/release-testing/page.js";
+import { renderReleaseTestingPage } from "../../src/release-testing/page.js";
+import { renderReleaseTestingSettingsPage } from "../../src/release-testing/page-settings.js";
 import { TASK_TYPES } from "../../src/release-testing/types.js";
 
 const board = {
@@ -15,7 +16,7 @@ const board = {
 };
 
 describe("release testing page boundaries", () => {
-  it("keeps overview and settings renderers independently loadable", () => {
+  it("keeps the homepage and settings workbench scripts parseable", () => {
     const pages = [renderReleaseTestingPage(board, "test-nonce"), renderReleaseTestingSettingsPage(board, "test-nonce")];
 
     for (const page of pages) {
@@ -46,6 +47,7 @@ describe("release testing page boundaries", () => {
     assert.match(page, /data-project-drag/);
     assert.match(page, /management\/projects\/order/);
     assert.match(page, /management\/tasks\/order/);
+    assert.match(page, /任务页不支持删除项目，请前往设置页操作。/);
     assert.match(page, /任务总览/);
     assert.match(page, /负责人/);
     assert.match(page, /协同人员（可多人）/);
@@ -92,5 +94,21 @@ describe("release testing page boundaries", () => {
     assert.match(page, /\.shell \{[^}]*transition:none;/);
     assert.match(page, /grid-template-columns:minmax\(0,1fr\) minmax\(300px,360px\)/);
     assert.match(page, /@media \(max-width:1120px\) and \(min-width:851px\)/);
+  });
+
+  it("hosts settings inside the homepage workspace shell", () => {
+    const page = renderReleaseTestingPage(board, "test-nonce");
+    assert.match(page, /id="settings-workspace"/);
+    assert.match(page, /href="\/management#settings"/);
+    assert.match(page, /data-anchor="settings"/);
+    assert.match(page, /settings-open main > \.hero-grid/);
+    assert.match(page, /relayhub:settings-saved/);
+    assert.match(page, /data-project-rename/);
+    assert.match(page, /data-project-delete/);
+    assert.match(page, /project-rename-form/);
+    assert.doesNotMatch(page, /id="settings-shell"/);
+    const scripts = [...page.matchAll(/<script nonce="test-nonce">([\s\S]*?)<\/script>/g)];
+    assert.ok(scripts.length >= 2);
+    for (const script of scripts) assert.doesNotThrow(() => new Script(script[1] ?? ""));
   });
 });

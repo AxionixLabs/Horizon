@@ -48,7 +48,22 @@ it("authenticates management operations before parsing bodies or accessing queue
     assert.match(settingsBody, /恢复中…/);
     assert.match(settingsBody, /localStorage\.getItem\('relayhub\.theme'\)/);
     assert.match(settingsBody, /class="confirm-backdrop"/);
+    assert.match(settingsBody, /id="settings-workspace"/);
+    assert.match(settingsBody, /data-anchor="settings"/);
+    assert.doesNotMatch(settingsBody, /id="settings-shell"/);
     assert.doesNotMatch(settingsBody, /window\.confirm|window\.alert/);
+
+    const boardResponse = await fetch(base + "/api/v1/management/board");
+    const board = await boardResponse.json() as { projects: Array<{ id: string; name: string }> };
+    const project = board.projects[0];
+    assert.ok(project);
+    const renamedResponse = await fetch(base + "/api/v1/management/projects/" + encodeURIComponent(project.id), {
+      method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "管理测试项目" }),
+    });
+    assert.equal(renamedResponse.status, 200);
+    assert.equal((await renamedResponse.json()).name, "管理测试项目");
+    const restored = await app.capabilities.invoke("test-management.project.rename", { id: project.id, name: project.name });
+    assert.equal((restored as { name: string }).name, project.name);
   } finally {
     server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose();
   }
