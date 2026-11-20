@@ -37,7 +37,7 @@ describe("release testing page boundaries", () => {
     assert.doesNotMatch(page, /thread-table-head|任务 \/ 版本/);
     assert.doesNotMatch(page, /全部项目集/);
     assert.match(page, /task-card-grid/);
-    assert.match(page, /\.task-card-kind \{[^}]*justify-content: center;[^}]*flex: 1 1 auto;/);
+    assert.match(page, /\.task-card-kind \{[^}]*align-items: center;[^}]*justify-content: flex-start;[^}]*text-align: left;/);
     assert.match(page, /task-card-version\.priority-P0/);
     assert.match(page, /priorityClass/);
     assert.match(page, /aria-label="优先级 P0"/);

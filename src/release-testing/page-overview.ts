@@ -516,7 +516,7 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .task-card.selected { border-color: var(--theme-primary); }
     .task-card-glow { display: none; }
     .task-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px 0 20px; }
-    .task-card-kind { display: flex; align-items: center; justify-content: center; flex: 1 1 auto; gap: 9px; min-width: 0; text-align: center; }
+    .task-card-kind { display: flex; align-items: center; justify-content: flex-start; gap: 9px; min-width: 0; text-align: left; }
     .drag-grip { display: block; width: 20px; height: 20px; flex: 0 0 20px; border: 1px solid var(--line); border-radius: 6px; opacity: .78; cursor: grab; background: radial-gradient(circle, var(--muted) 1.2px, transparent 1.4px); background-position: 4px 4px; background-size: 5px 5px; }
     .task-card .thread-kind { color: var(--blue); font-size: 11px; font-weight: 650; letter-spacing: .04em; }
     .task-card .thread-status { flex: 0 0 auto; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 6px; padding: 4px 8px; font-size: 10px; line-height: 1.2; }
