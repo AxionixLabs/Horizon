@@ -22,7 +22,7 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; overflow-x: hidden; }
     button, input, select { font: inherit; }
     button { cursor: pointer; }
-    .app-shell { min-height: 100vh; display: grid; grid-template-columns: 72px minmax(0, 1fr); transition: grid-template-columns .22s ease; }
+    .app-shell { min-height: 100vh; display: grid; grid-template-columns: 72px minmax(0, 1fr); transition: none; }
     .app-shell:not(.sidebar-collapsed) { grid-template-columns: 252px minmax(0, 1fr); }
     .sidebar { background: var(--nav); color: #e9f0f0; padding: 24px 16px 18px; display: flex; flex-direction: column; }
     .brand { display: flex; align-items: center; gap: 11px; padding: 0 9px 27px; }
@@ -51,7 +51,7 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .sidebar-toggle::before { content: ""; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .16s ease; }
     .app-shell:not(.sidebar-collapsed) .sidebar-toggle::before { transform: rotate(135deg); }
     .sidebar-toggle:hover { background: #2d454d; }
-    .sidebar { position: relative; z-index: 3; min-width: 0; overflow: visible; transition: padding .22s ease; }
+    .sidebar { position: relative; z-index: 3; min-width: 0; overflow: visible; transition: none; }
     .app-shell.sidebar-collapsed .sidebar { padding-left: 12px; padding-right: 12px; }
     .app-shell.sidebar-collapsed .brand { justify-content: center; padding-left: 0; padding-right: 0; }
     .app-shell.sidebar-collapsed .brand > div, .app-shell.sidebar-collapsed .workspace-switch, .app-shell.sidebar-collapsed .nav-label, .app-shell.sidebar-collapsed nav a { overflow: hidden; }

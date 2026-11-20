@@ -89,5 +89,8 @@ describe("release testing page boundaries", () => {
     assert.match(page, /平台顺序已保存/);
     assert.match(page, /项目集顺序已保存/);
     assert.match(page, /拖动项目集调整项目顺序/);
+    assert.match(page, /\.shell \{[^}]*transition:none;/);
+    assert.match(page, /grid-template-columns:minmax\(0,1fr\) minmax\(300px,360px\)/);
+    assert.match(page, /@media \(max-width:1120px\) and \(min-width:851px\)/);
   });
 });
