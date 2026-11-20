@@ -67,7 +67,7 @@ export function renderManagementSharedScript(config: ManagementUiConfig): string
       try { applyTheme(Number(localStorage.getItem('relayhub.theme') || 0), false); } catch { applyTheme(0, false); }
       document.querySelector('.notice-close')?.addEventListener('click', closeNotice);
       const openDialog = (dialog, focusTarget) => { if (!dialog) return; dialog.hidden = false; dialog.__returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null; focusTarget?.focus(); };
-      const closeDialog = dialog => { if (!dialog) return; const returnFocus = dialog.__returnFocus; dialog.hidden = true; delete dialog.__returnFocus; if (returnFocus instanceof HTMLElement) returnFocus.focus(); };
+      const closeDialog = dialog => { if (!dialog) return; if (dialog.__requestClose) { void dialog.__requestClose(); return; } const returnFocus = dialog.__returnFocus; dialog.hidden = true; delete dialog.__returnFocus; if (returnFocus instanceof HTMLElement) returnFocus.focus(); };
       document.addEventListener('keydown', event => { if (event.key !== 'Escape') return; const dialog = [...document.querySelectorAll('.modal-backdrop:not([hidden]), .evidence-modal:not([hidden])')].pop(); if (dialog) closeDialog(dialog); });
       `;
 }

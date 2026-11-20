@@ -33,7 +33,7 @@ it("authenticates management operations before parsing bodies or accessing queue
     assert.match(managementBody, new RegExp(`<script nonce="${managementNonce}">`));
     assert.match(managementBody, /data:image\/png;base64,/);
     assert.match(managementBody, /推进中…/);
-    assert.match(managementBody, /\.evidence-dialog \{[^}]*display: flex;[^}]*overflow: hidden/);
+    assert.match(managementBody, /role="dialog" aria-modal="true" aria-labelledby="evidence-title"/);
     assert.match(managementBody, /scrollbar-gutter: stable/);
     assert.match(managementBody, /还没有项目集/);
     assert.match(managementBody, /HarmonyOS/);
@@ -45,7 +45,7 @@ it("authenticates management operations before parsing bodies or accessing queue
     const settingsPolicy = settings.headers.get("content-security-policy")!;
     assert.match(settingsPolicy, /script-src 'nonce-[^']+'/);
     const settingsBody = await settings.text();
-    assert.match(settingsBody, /清空中…/);
+    assert.match(settingsBody, /id="target-add-modal"/);
     assert.match(settingsBody, /localStorage\.getItem\('relayhub\.theme'\)/);
     assert.match(settingsBody, /class="confirm-backdrop"/);
     assert.match(settingsBody, /id="settings-workspace"/);

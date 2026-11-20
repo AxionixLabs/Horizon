@@ -5,6 +5,8 @@ import { renderManagementSharedScript } from "./management-shared.js";
 import { renderReleaseTestingSettingsWorkbench } from "./page-settings.js";
 import { PLATFORM_ICON_STYLES } from "./platform-icons.js";
 import { PROJECT_LOGO_STYLES } from "./project-logos.js";
+import { TASK_DETAIL_MARKUP, TASK_DETAIL_SCRIPT } from "./task-detail.js";
+import { TASK_DETAIL_STYLES } from "./task-detail-styles.js";
 
 const BEIJING_DATE_OPTIONS = { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" } as const;
 
@@ -14,14 +16,18 @@ const SETTINGS_WORKBENCH_STYLES = `
     .settings-workspace { min-width:0; }
     .settings-workspace .layout { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:24px; align-items:start; }
     .settings-workspace .panel { min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:16px; background:var(--panel); box-shadow:0 8px 24px rgba(30,48,52,.05); }
-    .settings-workspace .targets-panel { grid-column:span 7; }
-    .settings-workspace .platform-panel { grid-column:span 5; }
+    .settings-workspace .targets-panel { grid-column:1 / -1; }
+    .settings-workspace .platform-panel { display:none; }
     .settings-workspace .personnel-panel { grid-column:1 / -1; display:grid; grid-template-columns:minmax(280px,.8fr) minmax(0,1.2fr); align-items:stretch; }
     .settings-workspace .panel-head { grid-column:1 / -1; border-bottom:1px solid var(--line-soft); border-radius:0; background:var(--panel); padding:20px 24px 16px; }
     .settings-workspace .panel-head h2 { margin:0 0 5px; font-size:17px; line-height:1.25; letter-spacing:-.02em; }
     .settings-workspace .panel-head p { max-width:760px; margin:0; color:var(--muted); font-size:12px; line-height:1.6; }
+    .settings-workspace .targets-panel .panel-head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
+    .settings-workspace .targets-panel .panel-head > div { min-width:0; }
+    .settings-workspace .target-reset { flex:0 0 auto; border:0; background:transparent; color:var(--muted); padding:2px 0; font-size:11px; cursor:pointer; }
+    .settings-workspace .target-reset:hover, .settings-workspace .target-reset:focus-visible { color:var(--red); outline:0; }
     .settings-workspace .targets { display:grid; gap:12px; min-width:0; min-height:230px; padding:16px 20px 20px; }
-    .settings-workspace .targets:empty::before { content:"暂无适配范围"; display:grid; place-items:center; min-height:180px; border:1px dashed var(--line); border-radius:10px; color:var(--muted); font-size:12px; background:color-mix(in srgb,var(--mist) 34%,var(--panel)); }
+    .settings-workspace .targets-empty { display:grid; place-items:center; min-height:180px; border:1px dashed var(--line); border-radius:10px; color:var(--muted); font-size:12px; background:color-mix(in srgb,var(--mist) 34%,var(--panel)); }
     .settings-workspace .target-group { overflow:hidden; border:1px solid var(--line); border-radius:12px; background:color-mix(in srgb,var(--mist) 34%,var(--panel)); }
     .settings-workspace .target-group-head { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:48px; border-bottom:1px solid var(--line-soft); padding:10px 12px 8px; }
     .settings-workspace .target-group-title, .settings-workspace .target-group-actions { display:flex; align-items:center; min-width:0; }
@@ -38,6 +44,12 @@ const SETTINGS_WORKBENCH_STYLES = `
     .settings-workspace .target-chip-label { min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .settings-workspace .target-chip-remove { border:0; background:transparent; color:var(--muted); font-size:16px; cursor:pointer; }
     .settings-workspace .target-group-add { display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; border:1px solid var(--line); border-radius:7px; background:var(--panel); color:var(--theme-primary,var(--blue)); font:700 16px/1 Arial,sans-serif; cursor:pointer; }
+    .settings-workspace .target-add-placeholder { display:flex; align-items:center; gap:12px; width:100%; min-height:72px; border:1px dashed var(--line); border-radius:12px; background:transparent; color:var(--muted); padding:12px 14px; text-align:left; cursor:pointer; transition:border-color .16s ease,background .16s ease,color .16s ease; }
+    .settings-workspace .target-add-placeholder:hover, .settings-workspace .target-add-placeholder:focus-visible { border-color:var(--theme-primary,var(--blue)); background:color-mix(in srgb,var(--theme-primary,var(--blue)) 5%,var(--panel)); color:var(--ink); outline:0; }
+    .settings-workspace .target-add-placeholder-icon { display:grid; place-items:center; width:32px; height:32px; flex:0 0 32px; border:1px solid currentColor; border-radius:9px; color:var(--theme-primary,var(--blue)); font-size:22px; font-weight:400; line-height:1; }
+    .settings-workspace .target-add-placeholder span:last-child { display:grid; gap:2px; min-width:0; }
+    .settings-workspace .target-add-placeholder strong { color:var(--ink); font-size:13px; font-weight:600; }
+    .settings-workspace .target-add-placeholder small { color:var(--muted); font-size:11px; }
     .settings-workspace .form { display:grid; gap:16px; padding:22px 24px 24px; }
     .settings-workspace .platform-panel .form { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
     .settings-workspace .platform-panel .form-foot { grid-column:1 / -1; }
@@ -65,7 +77,7 @@ const SETTINGS_WORKBENCH_STYLES = `
     .target-add-head p { margin:0; color:var(--muted); font-size:12px; }
     .target-add-form { display:grid; gap:16px; padding:22px 24px 24px; }
     @media (max-width:1120px) and (min-width:721px) { .settings-workspace .targets-panel, .settings-workspace .platform-panel { grid-column:1 / -1; } }
-    @media (max-width:720px) { .settings-workspace .layout { grid-template-columns:minmax(0,1fr); gap:16px; } .settings-workspace .targets-panel, .settings-workspace .platform-panel, .settings-workspace .personnel-panel { grid-column:1; } .settings-workspace .personnel-panel { display:block; } .settings-workspace .personnel-panel > .form { border-right:0; border-bottom:1px solid var(--line-soft); } .settings-workspace .targets { padding-left:16px; padding-right:16px; } .settings-workspace .form, .settings-workspace .platform-panel .form { grid-template-columns:minmax(0,1fr); padding:20px 16px; } .settings-workspace .platform-panel .form-foot { grid-column:auto; } .settings-workspace .info { margin-left:16px; margin-right:16px; } .settings-workspace .personnel-list-column { padding:20px 16px 22px; } .target-add-backdrop { padding:12px; } .target-add-head { padding:20px 18px 16px; } .target-add-form { padding:20px 18px 22px; } }
+    @media (max-width:720px) { .settings-workspace .layout { grid-template-columns:minmax(0,1fr); gap:16px; } .settings-workspace .targets-panel, .settings-workspace .platform-panel, .settings-workspace .personnel-panel { grid-column:1; } .settings-workspace .personnel-panel { display:block; } .settings-workspace .personnel-panel > .form { border-right:0; border-bottom:1px solid var(--line-soft); } .settings-workspace .targets-panel .panel-head { gap:10px; } .settings-workspace .targets { padding-left:16px; padding-right:16px; } .settings-workspace .form, .settings-workspace .platform-panel .form { grid-template-columns:minmax(0,1fr); padding:20px 16px; } .settings-workspace .platform-panel .form-foot { grid-column:auto; } .settings-workspace .info { margin-left:16px; margin-right:16px; } .settings-workspace .personnel-list-column { padding:20px 16px 22px; } .target-add-backdrop { padding:12px; } .target-add-head { padding:20px 18px 16px; } .target-add-form { padding:20px 18px 22px; } }
 `;
 
 export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string): string {
@@ -188,7 +200,7 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .queue-empty { color: var(--muted); font-size: 12px; padding: 17px 0; }
     .board-grid { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 16px; align-items: start; }
     .threads, .stream { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
-    .threads-head, .stream-head { padding: 17px 18px; border-bottom: 1px solid var(--line); }
+    .threads-head { padding: 17px 18px; border-bottom: 1px solid var(--line); }
     .filter-tabs { display: flex; gap: 5px; margin-top: 15px; }
     .filter-tabs button { color: var(--muted); background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 0 0 6px; margin-right: 12px; font-size: 12px; }
     .filter-tabs button.active { color: var(--blue); border-color: var(--accent); font-weight: 700; }
@@ -209,27 +221,6 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .thread-progress i.passed { background: #83b493; }
     .thread-progress i.active { background: #d4a154; }
     .thread-progress i.blocked { background: #b75b51; }
-    .stream { position: sticky; top: 20px; }
-    .stream-body { padding: 18px; }
-    .stream-focus { padding-bottom: 17px; border-bottom: 1px solid var(--line); }
-    .stream-focus .kicker { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .1em; }
-    .stream-focus h3 { margin: 5px 0; font-size: 18px; letter-spacing: -.04em; }
-    .stream-focus .version { color: var(--blue); font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; }
-    .stream-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 9px; color: var(--muted); font-size: 11px; }
-    .stream-meta span { padding: 4px 7px; border-radius: 6px; background: var(--mist); }
-    .stream-item a { color: var(--blue); text-decoration: underline; text-underline-offset: 2px; }
-    .stream-list { display: grid; gap: 13px; margin-top: 18px; }
-    .stream-item { display: grid; grid-template-columns: 9px 1fr; gap: 9px; }
-    .stream-item::before { content: ""; width: 7px; height: 7px; border: 2px solid #aac3c6; border-radius: 50%; margin-top: 4px; }
-    .stream-item strong { display: block; font-size: 12px; }
-    .stream-item small { color: var(--muted); font-size: 10px; }
-    .stream-empty { color: var(--muted); font-size: 12px; padding-top: 14px; }
-    .control-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 15px; }
-    .control-grid label { color: var(--muted); font-size: 10px; }
-    .control-grid select { width: 100%; padding: 7px 8px; font-size: 12px; }
-    .control-blocker { display: grid; gap: 5px; color: var(--muted); font-size: 10px; margin-top: 9px; }
-    .control-blocker input { padding: 7px 8px; font-size: 12px; }
-    .detail-apps-field { margin-top: 10px; }
     .app-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 6px; }
     .app-choice { position: relative; }
     .app-choice input { position: absolute; opacity: 0; pointer-events: none; }
@@ -239,10 +230,6 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
     fieldset legend { color: var(--muted); font-size: 12px; padding: 0; margin-bottom: 4px; }
     .modal-scroll { display: flex; flex-direction: column; max-height: calc(100vh - 48px); overflow: hidden; }
-    .detail-actions { display: grid; gap: 8px; margin-top: 17px; }
-    .detail-actions .btn { width: 100%; }
-    .submission-upload { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-top: 12px; align-items: center; }
-    .submission-upload input { min-width: 0; width: 100%; border: 1px dashed var(--line); border-radius: 7px; padding: 7px 8px; background: var(--mist); color: var(--muted); font-size: 11px; }
     .empty { padding: 34px 20px; color: var(--muted); text-align: center; grid-column: 1 / -1; }
     .empty strong { display: block; color: var(--ink); margin-bottom: 4px; }
     .modal-backdrop { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; overflow: hidden; background: rgba(16, 29, 34, .45); padding: 24px; }
@@ -325,14 +312,10 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .target-add { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
     .evidence-modal { position: fixed; inset: 0; z-index: 6; display: grid; place-items: center; padding: 18px; background: rgba(16, 29, 34, .46); }
     .evidence-modal[hidden] { display: none; }
-    .evidence-dialog { width: min(1120px, calc(100vw - 36px)); height: min(860px, calc(100vh - 36px)); max-height: calc(100vh - 36px); display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 24px 80px rgba(18, 34, 40, .25); }
-    .evidence-dialog .stream-head { display: flex; flex: 0 0 auto; justify-content: space-between; align-items: flex-start; position: relative; z-index: 1; padding: 20px 26px; background: var(--panel); }
-    .evidence-dialog .stream-body { min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 26px 34px 38px 30px; }
-    .evidence-close { border: 0; background: #f0f3f2; color: var(--muted); border-radius: 50%; width: 30px; height: 30px; font-size: 18px; }
     @media (max-width: 1120px) { main { padding: 24px; } .hero { grid-template-columns: 1fr; } .signal-map { border-left: 0; border-top: 1px solid #3a4d52; min-height: 170px; } }
-    @media (max-width: 680px) { .modal-backdrop { padding: 12px; } #modal .modal { width: 100%; height: calc(100vh - 24px); max-height: none; border-radius: 14px; } #modal .modal > form, #project-modal .modal > form { padding: 22px 18px 26px; } .evidence-modal { padding: 8px; } .evidence-dialog { width: 100%; height: calc(100vh - 16px); max-height: none; border-radius: 14px; } .evidence-dialog .stream-head { padding: 16px 18px; } .evidence-dialog .stream-body { padding: 20px 16px 28px; } }
-    @media (max-width: 900px) { .app-shell:not(.sidebar-collapsed) { grid-template-columns: 208px minmax(0, 1fr); } .board-grid { grid-template-columns: 1fr; } .stream { position: static; } }
-    @media (max-width: 680px) { .app-shell { display: block; } .sidebar { padding: 16px; } .sidebar-toggle, .workspace-switch, .nav-label, .sidebar-foot { display: none; } nav { display: flex; overflow-x: auto; } nav a { white-space: nowrap; } main { padding: 18px 14px 34px; } .topbar { align-items: flex-start; flex-direction: column; margin-bottom: 22px; } .top-actions { width: 100%; justify-content: space-between; } .hero-copy { padding: 22px; } h1 { font-size: 36px; margin-top: 28px; } .thread-grid { grid-template-columns: 1fr; } .form-grid, .control-grid { grid-template-columns: 1fr; } .app-picker { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 680px) { .modal-backdrop { padding: 12px; } #modal .modal { width: 100%; height: calc(100vh - 24px); max-height: none; border-radius: 14px; } #modal .modal > form, #project-modal .modal > form { padding: 22px 18px 26px; } }
+    @media (max-width: 900px) { .app-shell:not(.sidebar-collapsed) { grid-template-columns: 208px minmax(0, 1fr); } .board-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 680px) { .app-shell { display: block; } .sidebar { padding: 16px; } .sidebar-toggle, .workspace-switch, .nav-label, .sidebar-foot { display: none; } nav { display: flex; overflow-x: auto; } nav a { white-space: nowrap; } main { padding: 18px 14px 34px; } .topbar { align-items: flex-start; flex-direction: column; margin-bottom: 22px; } .top-actions { width: 100%; justify-content: space-between; } .hero-copy { padding: 22px; } h1 { font-size: 36px; margin-top: 28px; } .thread-grid { grid-template-columns: 1fr; } .form-grid { grid-template-columns: 1fr; } .app-picker { grid-template-columns: 1fr 1fr; } }
     /* Homepage layout: one reading path, one dominant workspace. */
     main { max-width: none; width: 100%; margin: 0; padding: 24px 24px 44px; }
     .topbar { margin-bottom: 20px; }
@@ -357,9 +340,6 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .thread-stage { margin: 0; }
     .thread-progress { width: 100%; margin: 0; }
     .thread-status { justify-self: end; }
-    .stream { position: sticky; top: 16px; }
-    .stream-head { padding: 16px 18px; }
-    .stream-body { padding: 16px 18px 18px; }
     .queue-item { min-width: 0; }
     @media (max-width: 1100px) { .thread { grid-template-columns: minmax(210px, 1.7fr) minmax(110px, .8fr) minmax(130px, 1fr) 100px 82px 105px; gap: 10px; } }
     @media (max-width: 900px) { main { padding: 20px; } .queue-list { grid-template-columns: 1fr 1fr; } .thread { grid-template-columns: minmax(220px, 1.5fr) minmax(110px, .8fr) minmax(130px, 1fr) 100px 82px; } .thread-progress { grid-column: 1 / -1; max-width: 320px; } }
@@ -428,7 +408,6 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .thread-progress { margin: 0; align-self: center; }
     .thread-progress i { height: 4px; border-radius: 1px; }
     .empty { padding: 44px 22px; }
-    .stream-focus h3 { letter-spacing: -.02em; }
     .btn:hover { transform: none; }
     .btn:active { transform: none; }
     @media (max-width: 1100px) {
@@ -537,7 +516,7 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .task-card.selected { border-color: var(--theme-primary); }
     .task-card-glow { display: none; }
     .task-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px 0 20px; }
-    .task-card-kind { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .task-card-kind { display: flex; align-items: center; justify-content: center; flex: 1 1 auto; gap: 9px; min-width: 0; text-align: center; }
     .drag-grip { display: block; width: 20px; height: 20px; flex: 0 0 20px; border: 1px solid var(--line); border-radius: 6px; opacity: .78; cursor: grab; background: radial-gradient(circle, var(--muted) 1.2px, transparent 1.4px); background-position: 4px 4px; background-size: 5px 5px; }
     .task-card .thread-kind { color: var(--blue); font-size: 11px; font-weight: 650; letter-spacing: .04em; }
     .task-card .thread-status { flex: 0 0 auto; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 6px; padding: 4px 8px; font-size: 10px; line-height: 1.2; }
@@ -633,7 +612,7 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .hero { border-radius:18px; box-shadow:0 16px 35px rgba(30,48,52,.12); }
     .queue, .threads, .stream { border-color:var(--line); border-radius:16px; box-shadow:0 10px 26px rgba(30,48,52,.055); }
     .queue { background:var(--panel); }
-    .threads-head, .stream-head { background:color-mix(in srgb, var(--panel) 92%, var(--mist)); }
+    .threads-head { background:color-mix(in srgb, var(--panel) 92%, var(--mist)); }
     .project-board { min-height:560px; }
     .project-directory { background:color-mix(in srgb, var(--surface-alt) 84%, var(--panel)); }
     .project-filter-item { border-radius:10px; padding:12px 11px 11px; }
@@ -659,8 +638,8 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .btn:hover { border-color:color-mix(in srgb, var(--theme-primary) 55%, var(--line)); background:color-mix(in srgb, var(--theme-primary) 7%, var(--panel)); }
     .btn.primary:hover { background:color-mix(in srgb, var(--theme-secondary) 86%, #fff); }
     .modal-backdrop, .evidence-modal { background:rgba(16,29,34,.54); backdrop-filter:blur(5px); }
-    .modal, .evidence-dialog { border-color:var(--line); border-radius:20px; box-shadow:0 28px 90px rgba(16,29,34,.26); }
-    .modal-head, .evidence-dialog .stream-head { padding:22px 28px; background:color-mix(in srgb, var(--panel) 92%, var(--mist)); }
+    .modal { border-color:var(--line); border-radius:20px; box-shadow:0 28px 90px rgba(16,29,34,.26); }
+    .modal-head { padding:22px 28px; background:color-mix(in srgb, var(--panel) 92%, var(--mist)); }
     #modal .modal > form, #project-modal .modal > form { padding:28px 32px 34px; gap:18px; }
     label { color:var(--muted); font-size:12px; font-weight:560; }
     input { min-height:44px; border-radius:10px; border-color:var(--line); background:var(--panel); padding:0 12px; }
@@ -687,12 +666,12 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .theme-panel { border-radius:18px; box-shadow:0 24px 70px rgba(16,29,34,.22); }
     .theme-option { border-radius:12px; }
     .theme-option:hover, .theme-option.selected { transform:none; box-shadow:0 8px 20px rgba(20,42,45,.1); }
-    .stream-meta span { border:1px solid var(--line-soft); background:var(--surface-alt); border-radius:8px; }
     @media (max-width:680px) { main { padding:18px 14px 34px; } #modal .modal > form, #project-modal .modal > form { padding:22px 18px 28px; } .task-card-grid { padding:16px 14px 24px; } }
     @media (max-width:680px) { .top-actions { flex-wrap:wrap; } .top-actions .today { flex:0 0 100%; } .top-actions > .btn { white-space:nowrap; } }
 ${SETTINGS_WORKBENCH_STYLES}
   ${PLATFORM_ICON_STYLES}
   ${PROJECT_LOGO_STYLES}
+  ${TASK_DETAIL_STYLES}
 </style>
   <script${nonceAttribute}>
     (() => {
@@ -745,7 +724,7 @@ ${SETTINGS_WORKBENCH_STYLES}
       ${settingsWorkbench.markup}
     </main>
   </div>
-  <div class="evidence-modal" id="evidence-modal" hidden><div class="evidence-dialog" role="dialog" aria-modal="true" aria-labelledby="evidence-title"><div class="stream-head"><div class="section-head"><div><h2 id="evidence-title">任务详情与证据</h2><p>阶段、状态、适配 APP 和执行记录</p></div></div><button class="evidence-close" id="close-evidence" aria-label="关闭任务详情">×</button></div><div class="stream-body" id="stream-body"><div class="stream-empty">选择一个任务查看阶段、范围和证据。</div></div></div></div>
+  ${TASK_DETAIL_MARKUP}
   <div class="modal-backdrop" id="modal" hidden><div class="modal modal-scroll" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><div><h2 id="modal-title">新建任务</h2><p class="modal-subtitle">先补齐提测信息；创建后请在任务详情上传提测单，再推进到待测试。</p></div><button class="close" id="close-modal" aria-label="关闭">×</button></div><form id="candidate-form"><div class="form-grid"><label>项目<div class="custom-select" id="project-id-select"><input type="hidden" id="project-id" value=""><button type="button" class="custom-select-trigger" aria-haspopup="listbox" aria-expanded="false">选择项目</button><div class="custom-select-menu" role="listbox"></div></div></label><label>任务类型<div class="custom-select" id="candidate-task-type-select"><input type="hidden" id="candidate-task-type" value="需求测试"><button type="button" class="custom-select-trigger" aria-haspopup="listbox" aria-expanded="false">需求测试</button><div class="custom-select-menu" role="listbox"></div></div></label></div><label>任务标题<input id="candidate-title" placeholder="例如：CT90C-2 多客户端适配" required></label><div class="form-grid"><label>负责人<input id="candidate-owner" placeholder="姓名或账号" required></label><label>协同人员（可多人）<input id="candidate-supports" placeholder="多人用逗号或分号分隔"></label></div><div class="form-grid"><label>研发人员（可多人）<input id="candidate-developers" placeholder="多人用逗号或分号分隔"></label><label>优先级<div class="custom-select" id="candidate-priority-select"><input type="hidden" id="candidate-priority" value="P1"><button type="button" class="custom-select-trigger" aria-haspopup="listbox" aria-expanded="false">P1 · 高</button><div class="custom-select-menu" role="listbox"></div></div></label></div><div class="form-grid date-grid"><label>预计提测日期<input id="candidate-planned-submit" type="date"></label><label>预计完成日期<input id="candidate-planned-completion" type="date"></label><label>实际完成日期<input id="candidate-actual-completion" type="date"></label></div><fieldset><legend>适配端</legend><div class="app-picker" id="candidate-apps"></div></fieldset><div class="form-foot"><button class="btn" type="button" id="cancel-modal">取消</button><button class="btn primary" type="submit">创建任务</button></div></form></div></div>
   <div class="notice" id="notice" role="status" aria-live="polite" hidden><span class="notice-icon" aria-hidden="true"></span><div class="notice-copy"><strong class="notice-title">操作完成</strong><span class="notice-message"></span></div><button class="notice-close" type="button" aria-label="关闭提示">×</button></div>
   <div class="confirm-backdrop" id="confirm" hidden><div class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message"><div class="confirm-icon" aria-hidden="true">!</div><div class="confirm-copy"><span class="confirm-kicker">请确认操作</span><h2 id="confirm-title">确认继续？</h2><p id="confirm-message"></p></div><div class="confirm-actions"><button class="btn" type="button" id="confirm-cancel">取消</button><button class="btn danger" type="button" id="confirm-accept">确认</button></div></div></div>
@@ -808,8 +787,7 @@ ${SETTINGS_WORKBENCH_STYLES}
       const progressClasses = item => board.stages.map(stage => item.checkpoints[stage.id]?.status === 'passed' ? 'passed' : item.checkpoints[stage.id]?.status === 'blocked' ? 'blocked' : item.checkpoints[stage.id]?.status === 'in-progress' ? 'active' : '');
       const coverage = () => { const candidates = board.candidates; if (!candidates.length) return null; const total = candidates.length * board.stages.length; const done = candidates.reduce((sum, item) => sum + progressClasses(item).filter(value => value === 'passed').length, 0); return Math.round(done / total * 100); };
       const renderHero = () => { const value = coverage(); document.querySelector('#coverage-value').textContent = value === null ? '—' : value + '%'; document.querySelector('#coverage-line').style.setProperty('--coverage', (value || 0) + '%'); document.querySelector('#hero-active').textContent = board.metrics.activeCandidates; document.querySelector('#hero-blocked').textContent = board.metrics.blockedCandidates; document.querySelector('#hero-evidence').textContent = board.evidence.length; document.querySelector('#track-labels').innerHTML = board.stages.map(stage => '<span>' + esc(stage.shortLabel) + '</span>').join(''); const item = currentCandidate(); document.querySelector('#stage-ladder').innerHTML = board.stages.map(stage => '<i class="' + (item ? (item.checkpoints[stage.id]?.status === 'passed' ? 'passed' : item.checkpoints[stage.id]?.status === 'blocked' ? 'blocked' : item.checkpoints[stage.id]?.status === 'in-progress' ? 'active' : '') : '') + '" title="' + esc(stage.label) + '"></i>').join(''); };
-      const openEvidence = () => { openDialog(document.querySelector('#evidence-modal'), document.querySelector('#close-evidence')); };
-      const closeEvidence = () => { closeDialog(document.querySelector('#evidence-modal')); };
+      const openEvidence = targetId => taskDetail.open(currentCandidate()?.id, targetId);
        const renderQueue = () => { const queue = board.candidates.filter(item => item.progressStatus === 'blocked' || item.currentProgress === 'release-ready').slice(0, 4); document.querySelector('#queue-list').innerHTML = queue.length ? queue.map(item => '<button class="queue-item ' + esc(progressClass(item.currentProgress, item.progressStatus)) + '" data-id="' + esc(item.id) + '"><strong>' + esc(item.title) + '</strong><span>' + esc(progressLabel(item.currentProgress)) + '</span></button>').join('') : '<div class="queue-empty">暂无阻塞或待评审任务</div>'; document.querySelectorAll('.queue-item[data-id]').forEach(button => button.addEventListener('click', () => { selectedId = button.dataset.id; render(); openEvidence(); })); };
       const projectFor = item => board.projects.find(value => value.id === item.projectId);
       const groupFor = item => projectGroup(projectFor(item)?.name || item.projectId || '未归档项目');
@@ -863,18 +841,19 @@ ${SETTINGS_WORKBENCH_STYLES}
           const chips = targets.length ? targets.map(target => {
             const targetProgress = targetProgressFor(item, target.id);
             const percent = targetProgressPercent(targetProgress);
-             return '<button type="button" class="task-platform-chip ' + (progressClass(targetProgress.currentProgress, targetProgress.progressStatus)) + '" data-platform-focus="' + esc(target.id) + '" aria-label="推进 ' + esc(platformLabel(target.platform)) + '" title="推进 ' + esc(target.name + ' · ' + platformLabel(target.platform)) + '"><span class="platform-chip-mark" aria-hidden="true">' + platformIcon(target.platform) + '</span><span class="platform-chip-copy"><strong>' + esc(platformLabel(target.platform)) + '</strong><small>' + esc(progressLabel(targetProgress.currentProgress)) + '</small></span><span class="platform-chip-bar"><i style="--platform-progress:' + percent + '%"></i></span></button>';
+             return '<button type="button" class="task-platform-chip ' + (progressClass(targetProgress.currentProgress, targetProgress.progressStatus)) + '" data-platform-focus="' + esc(target.id) + '" aria-label="查看 ' + esc(platformLabel(target.platform)) + '" title="查看 ' + esc(target.name + ' · ' + platformLabel(target.platform)) + '"><span class="platform-chip-mark" aria-hidden="true">' + platformIcon(target.platform) + '</span><span class="platform-chip-copy"><strong>' + esc(platformLabel(target.platform)) + '</strong><small>' + esc(progressLabel(targetProgress.currentProgress)) + '</small></span><span class="platform-chip-bar"><i style="--platform-progress:' + percent + '%"></i></span></button>';
           }).join('') : '<span class="task-platform-empty">未选择适配端</span>';
            const priority = item.priority || 'P1'; const priorityClass = priority === 'P0' ? ' priority-P0' : '';
-           return '<article class="task-card ' + statusClass + (item.id === selectedId ? ' selected' : '') + '" draggable="true" data-task-id="' + esc(item.id) + '" data-project-id="' + esc(item.projectId) + '"><div class="task-card-head"><div class="task-card-kind"><span class="drag-grip" aria-hidden="true"></span><span class="thread-kind">' + esc(item.taskType || '需求测试') + '</span></div><span class="thread-status ' + statusClass + '">' + esc(progressLabel(item.currentProgress)) + '</span></div><button type="button" class="task-card-open" data-task-open="' + esc(item.id) + '"><h3>' + esc(item.title) + '</h3><span class="task-card-version' + priorityClass + '"' + (priority === 'P0' ? ' aria-label="优先级 P0"' : '') + '>' + esc(priority) + '</span></button><div class="task-card-facts"><span><small>任务进度</small><strong>' + esc(progressLabel(item.currentProgress)) + '</strong></span><span><small>负责人</small><strong>' + esc(item.owner || '未分配') + '</strong></span><span><small>证据</small><strong>' + esc(String(item.evidenceCount || 0)) + ' 份</strong></span></div><div class="task-platforms' + (targets.length ? '' : ' empty') + '"><div class="task-platforms-head"><span>适配平台</span><small>' + (targets.length ? '点击平台推进' : '详情中可设置') + '</small></div><div class="task-platform-chips">' + chips + '</div></div><div class="task-card-foot"><div class="task-card-progress" aria-label="整体流程进度">' + progress.map(value => '<i class="' + value + '"></i>').join('') + '</div><span>' + esc(progressLabel(item.currentProgress)) + '</span></div></article>';
+           return '<article class="task-card ' + statusClass + (item.id === selectedId ? ' selected' : '') + '" draggable="true" data-task-id="' + esc(item.id) + '" data-project-id="' + esc(item.projectId) + '"><div class="task-card-head"><div class="task-card-kind"><span class="drag-grip" aria-hidden="true"></span><span class="thread-kind">' + esc(item.taskType || '需求测试') + '</span></div><span class="thread-status ' + statusClass + '">' + esc(progressLabel(item.currentProgress)) + '</span></div><button type="button" class="task-card-open" data-task-open="' + esc(item.id) + '"><h3>' + esc(item.title) + '</h3><span class="task-card-version' + priorityClass + '"' + (priority === 'P0' ? ' aria-label="优先级 P0"' : '') + '>' + esc(priority) + '</span></button><div class="task-card-facts"><span><small>任务进度</small><strong>' + esc(progressLabel(item.currentProgress)) + '</strong></span><span><small>负责人</small><strong>' + esc(item.owner || '未分配') + '</strong></span><span><small>证据</small><strong>' + esc(String(item.evidenceCount || 0)) + ' 份</strong></span></div><div class="task-platforms' + (targets.length ? '' : ' empty') + '"><div class="task-platforms-head"><span>适配平台</span><small>' + (targets.length ? '查看适配详情' : '详情中可设置') + '</small></div><div class="task-platform-chips">' + chips + '</div></div><div class="task-card-foot"><div class="task-card-progress" aria-label="整体流程进度">' + progress.map(value => '<i class="' + value + '"></i>').join('') + '</div><span>' + esc(progressLabel(item.currentProgress)) + '</span></div></article>';
         };
         node.innerHTML = '<div class="task-card-grid">' + list.map(row).join('') + '</div>';
         wireTaskDrag(node.querySelector('.task-card-grid'));
         node.querySelectorAll('[data-task-open]').forEach(button => button.addEventListener('click', () => { selectedId = button.dataset.taskOpen; render(); openEvidence(); }));
-        node.querySelectorAll('[data-platform-focus]').forEach(button => button.addEventListener('click', event => { event.stopPropagation(); const taskId = button.closest('[data-task-id]')?.dataset.taskId; if (!taskId) return; selectedId = taskId; render(); openEvidence(); }));
+        node.querySelectorAll('[data-platform-focus]').forEach(button => button.addEventListener('click', event => { event.stopPropagation(); const taskId = button.closest('[data-task-id]')?.dataset.taskId; if (!taskId) return; selectedId = taskId; render(); openEvidence(button.dataset.platformFocus); }));
       };
-      const renderStream = () => { const item = currentCandidate(); const body = document.querySelector('#stream-body'); if (!item) { body.innerHTML = '<div class="stream-empty">选择一个任务查看阶段、范围和证据。</div>'; return; } const project = board.projects.find(value => value.id === item.projectId); const evidence = board.evidence.filter(value => value.candidateId === item.id).slice(0, 6); const attachments = (board.attachments || []).filter(value => value.candidateId === item.id); const dateText = [item.plannedSubmitDate ? '预计提测 ' + item.plannedSubmitDate : '', item.plannedCompletionDate ? '预计完成 ' + item.plannedCompletionDate : '', item.actualCompletionDate ? '实际完成 ' + item.actualCompletionDate : ''].filter(Boolean).join(' · '); body.innerHTML = '<div class="stream-focus"><div class="kicker">' + esc(item.taskType || '需求测试') + ' · ' + esc(project?.name || item.projectId) + '</div><h3>' + esc(item.title) + '</h3><div class="version">任务进度：' + esc(progressLabel(item.currentProgress)) + ' · 进度状态：' + esc(progressStatusLabel(item.progressStatus)) + ' · 负责人：' + esc(item.owner) + ' · ' + esc(item.priority || 'P1') + '</div><div class="stream-meta">' + (item.testSupports?.length ? '<span>协同人员：' + esc(item.testSupports.join('、')) + '</span>' : '') + (item.developers?.length ? '<span>研发：' + esc(item.developers.join('、')) + '</span>' : '') + (dateText ? '<span>' + esc(dateText) + '</span>' : '') + '</div></div><div class="stream-list">' + board.stages.filter(stage => item.checkpoints[stage.id]?.status === 'passed' || stage.id === item.currentProgress).slice(-4).reverse().map(stage => '<div class="stream-item"><div><strong>' + esc(stage.label) + '</strong><small>' + esc(item.checkpoints[stage.id]?.status === 'passed' ? '阶段已完成' : '当前阶段') + '</small></div></div>').join('') + (evidence.length ? evidence.map(value => '<div class="stream-item"><div><strong>' + esc(value.title) + '</strong><small>' + esc(progressLabel(value.stage)) + ' · 证据</small></div></div>').join('') : '') + (attachments.length ? attachments.map(value => '<div class="stream-item"><div><strong>提测单：<a href="/api/v1/management/task-attachments/' + encodeURIComponent(value.id) + '">' + esc(value.fileName) + '</a></strong><small>' + esc(Math.ceil(value.size / 1024) + ' KB') + '</small></div></div>').join('') : '') + '</div><div class="detail-actions"><button class="btn primary" id="advance-stage">推进流程状态</button><div class="submission-upload"><input id="task-attachment" type="file" aria-label="选择提测单" accept=".doc,.docx,.pdf,.xlsx,.xls,.zip"><button class="btn" id="upload-attachment" type="button">上传提测单</button></div></div>'; const advance = document.querySelector('#advance-stage'); advance.addEventListener('click', async event => { const button = event.currentTarget; setButtonBusy(button, '推进中…'); try { await request('/api/v1/management/tasks/' + encodeURIComponent(item.id) + '/advance', {method:'POST', body: JSON.stringify({})}); await refresh(); showNotice('任务进度已推进。'); } catch (error) { showNotice(error.message, true); } finally { setButtonBusy(button); } });       const uploadAttachment = document.querySelector('#upload-attachment'); uploadAttachment.addEventListener('click', async event => { const input = document.querySelector('#task-attachment'); const file = input.files?.[0]; if (!file) { showNotice('请选择提测单文件', true); input.focus(); return; } const data = new FormData(); data.append('attachment', file); const button = event.currentTarget; setButtonBusy(button, '上传中…'); try { await request('/api/v1/management/tasks/' + encodeURIComponent(item.id) + '/attachment', {method:'POST', body:data}); await refresh(); showNotice('提测单已上传。'); } catch (error) { showNotice(error.message, true); } finally { setButtonBusy(button); } });};      const renderControls = () => { const item = currentCandidate(); const body = document.querySelector('#stream-body'); if (!item || body.querySelector('.control-grid')) return; const progressOptions = board.stages.map(stage => [stage.id, stage.label]); body.querySelector('.stream-focus').insertAdjacentHTML('afterend', '<div class="control-grid"><label>任务进度<div class="custom-select" id="task-progress-select"><input type="hidden" id="task-progress"><button type="button" class="custom-select-trigger" aria-haspopup="listbox" aria-expanded="false">请选择</button><div class="custom-select-menu" role="listbox"></div></div></label><label>进度状态<div class="custom-select" id="task-progress-status-select"><input type="hidden" id="task-progress-status"><button type="button" class="custom-select-trigger" aria-haspopup="listbox" aria-expanded="false">请选择</button><div class="custom-select-menu" role="listbox"></div></div></div><label class="control-blocker">阻塞说明<input id="task-blockers" value="' + esc(item.blockers.join('；')) + '" placeholder="需要说明时填写"></label><fieldset class="detail-apps-field"><legend>适配端</legend><div class="app-picker" id="detail-apps"></div></fieldset>'); setupCustomSelect('#task-progress-select', '#task-progress', progressOptions, item.currentProgress); setupCustomSelect('#task-progress-status-select', '#task-progress-status', [['in-progress','进行中'],['blocked','待修复'],['completed','已完成']], item.progressStatus); body.querySelector('#save-state')?.remove(); body.querySelector('.detail-actions').insertAdjacentHTML('afterbegin', '<button class="btn primary" id="save-state">保存任务状态</button>'); body.querySelector('#save-state').addEventListener('click', async event => { const button = event.currentTarget; setButtonBusy(button, '保存中…'); try { await request('/api/v1/management/tasks/' + encodeURIComponent(item.id), {method:'PATCH', body: JSON.stringify({progress: document.querySelector('#task-progress').value, progressStatus: document.querySelector('#task-progress-status').value, blockers: document.querySelector('#task-blockers').value.split('；').map(value => value.trim()).filter(Boolean), linkedTargets: selectedValues('detail-apps')})}); await refresh(); showNotice('任务状态已保存。'); } catch (error) { showNotice(error.message, true); } finally { setButtonBusy(button); } }); };
-      const render = () => { renderHero(); renderQueue(); renderProjectFilters(); renderThreads(); renderStream(); renderControls(); };
+      ${TASK_DETAIL_SCRIPT}
+      const taskDetail = createTaskDetail({ getBoard: () => board, request, refresh: () => refresh(), esc, projectLogo, platformIcon, platformLabel, setupCustomSelect, askConfirm });
+      const render = () => { renderHero(); renderQueue(); renderProjectFilters(); renderThreads(); taskDetail.render(); };
       const selectedValues = id => [...document.querySelectorAll('#' + id + ' input:checked')].map(input => input.value);
       const targetLabel = target => target.name + ' · ' + platformLabel(target.platform); const targetsForProject = projectId => { const project = board.projects.find(value => value.id === projectId); const allowed = new Set(project?.targets || []); return board.targets.filter(target => target.enabled && allowed.has(target.id)); }; const renderTargetPicker = (id, selected = [], scope = board.targets) => { const node = document.querySelector('#' + id); node.innerHTML = scope.filter(target => target.enabled).map(target => '<label class="app-choice"><input type="checkbox" value="' + esc(target.id) + '"' + (selected.includes(target.id) ? ' checked' : '') + '><span>' + platformIcon(target.platform) + esc(targetLabel(target)) + '</span></label>').join(''); };
       const projectChoices = () => { const choices = new Map(); board.projects.forEach(project => { const name = projectDisplayName(project.name); const existing = choices.get(name); if (!existing || (project.name === name && existing.project.name !== name)) choices.set(name, {name, project}); }); return [...choices.values()]; }; const fillProjects = () => { const input = document.querySelector('#project-id'); const choices = projectChoices(); const options = choices.map(choice => [choice.project.id, choice.name]); setupCustomSelect('#project-id-select', '#project-id', options.length ? options : [['','暂无项目集，请先创建']], input.value || options[0]?.[0] || '', value => { const project = board.projects.find(item => item.id === value); renderTargetPicker('candidate-apps', project?.targets || [], targetsForProject(project?.id)); }, id => id ? projectLogo(board.projects.find(project => project.id === id)?.name) : ''); const project = board.projects.find(value => value.id === input.value); renderTargetPicker('candidate-apps', project?.targets || [], targetsForProject(project?.id)); };
@@ -890,8 +869,6 @@ ${SETTINGS_WORKBENCH_STYLES}
        document.querySelector('#new-candidate')?.addEventListener('click', openCandidate);
       document.querySelector('#close-modal')?.addEventListener('click', closeModal);
       document.querySelector('#cancel-modal')?.addEventListener('click', closeModal);
-      document.querySelector('#close-evidence')?.addEventListener('click', closeEvidence);
-      document.querySelector('#evidence-modal')?.addEventListener('click', event => { if (event.target === event.currentTarget) closeEvidence(); });
       document.querySelector('#refresh')?.addEventListener('click', async event => { const button = event.currentTarget; setButtonBusy(button, '刷新中…'); try { await refresh(); showNotice('任务列表已刷新。'); } catch (error) { showNotice(error.message, true); } finally { setButtonBusy(button); } });
       document.querySelector('#candidate-form').addEventListener('submit', async event => { event.preventDefault(); const form = event.currentTarget; const projectId = document.querySelector('#project-id').value; if (!projectId) { showNotice('需要新建项目。', true); return; } const button = event.submitter || form.querySelector('button[type="submit"]'); const body = new FormData(); body.append('projectId', projectId); body.append('taskType', document.querySelector('#candidate-task-type').value); body.append('title', document.querySelector('#candidate-title').value); body.append('owner', document.querySelector('#candidate-owner').value); body.append('testSupports', JSON.stringify(document.querySelector('#candidate-supports').value.split(/[;,，；\\n]/).map(value => value.trim()).filter(Boolean))); body.append('developers', JSON.stringify(document.querySelector('#candidate-developers').value.split(/[;,，；\\n]/).map(value => value.trim()).filter(Boolean))); body.append('priority', document.querySelector('#candidate-priority').value); body.append('plannedSubmitDate', document.querySelector('#candidate-planned-submit').value); body.append('plannedCompletionDate', document.querySelector('#candidate-planned-completion').value); body.append('actualCompletionDate', document.querySelector('#candidate-actual-completion').value); body.append('linkedTargets', JSON.stringify(selectedValues('candidate-apps'))); setButtonBusy(button, '创建中…'); try { const value = await request('/api/v1/management/tasks', {method:'POST', body}); selectedId = value.id; closeModal(); form.reset(); setupCustomSelect('#candidate-task-type-select', '#candidate-task-type', taskTypeOptions, '需求测试'); setupCustomSelect('#candidate-priority-select', '#candidate-priority', priorityOptions, 'P1'); renderTargetPicker('candidate-apps'); await refresh(); showNotice('任务已创建。'); } catch (error) { showNotice(error.message, true); } finally { setButtonBusy(button); } });      render(); refresh().catch(error => showNotice(error.message, true));
     })();
