@@ -850,6 +850,7 @@ describe("ZenTao source-specific log analysis", () => {
     assert.match(requests[0]!.instructions ?? "", /所有平台的开发人员配置为同一姓名时，必须填写该姓名/);
     assert.match(requests[0]!.instructions ?? "", /Activity START\/Displayed/);
     assert.match(requests[0]!.instructions ?? "", /点击拍摄按钮/);
+    assert.match(requests[0]!.instructions ?? "", /实际结果、缺陷描述和参考图片用途说明提取明确动作/);
     assert.match(requests[0]!.instructions ?? "", /技术名称或编造具体按钮/);
     assert.match(requests[0]!.instructions ?? "", /当前页面或执行操作\+缺陷描述/);
     assert.match(requests[0]!.instructions ?? "", /禁止添加 `1\.`/);
@@ -863,7 +864,8 @@ describe("ZenTao source-specific log analysis", () => {
     assert.deepEqual(requests[1]!.images, [{ mediaType: "image/png", contentBase64: referenceImage }]);
     assert.match(requests[1]!.input, /manual-reference\.png（reference_image/);
     assert.match(requests[1]!.input, /必须结合本次人工补充提示词分析/);
-    assert.match(requests[1]!.instructions ?? "", /操作步骤必须优先从本次补充提示词中提取/);
+    assert.match(requests[1]!.instructions ?? "", /操作步骤必须优先从本次补充提示词中的实际结果和缺陷描述提取/);
+    assert.match(requests[1]!.instructions ?? "", /实际结果和缺陷描述提取/);
     assert.match(requests[1]!.instructions ?? "", /站在普通用户视角/);
     assert.match(requests[1]!.instructions ?? "", /不得原样输出/);
     assert.match(requests[1]!.instructions ?? "", /人工提单只解析 reference_image/);
