@@ -87,21 +87,3 @@ test("report renderers and HTTP routes expose one frozen report", async () => {
   const configured = createConfiguredTestReportsModule({ qaReport: undefined }, { releaseRepository });
   assert.equal(configured.name, "test-reports");
 });
-
-test("seeds one deterministic full workflow simulation when enabled", async () => {
-  const releaseRepository = new InMemoryReleaseTestingRepository();
-  const app = createRelayApplication([createTestReportsModule({ releaseRepository, seedSimulation: true })]);
-  await app.initialize();
-
-  const projects = await releaseRepository.listProjects();
-  const candidates = await releaseRepository.listCandidates();
-  const candidate = candidates.find(item => item.id === "demo-neewer-home-full-flow");
-  assert.equal(projects.find(item => item.name === "Neewer Home")?.id, "project-neewer-home");
-  assert.equal(candidate?.currentProgress, "release-ready");
-  assert.equal(candidate?.progressStatus, "completed");
-  assert.equal(Object.values(candidate?.checkpoints ?? {}).every(checkpoint => checkpoint.status === "passed"), true);
-  assert.equal((await releaseRepository.listAttachments(candidate?.id)).length, 1);
-  assert.equal((await releaseRepository.listEvidence(candidate?.id)).length, 7);
-
-  await app.dispose();
-});

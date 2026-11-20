@@ -2,25 +2,6 @@ import type { SqlExecutor } from "../storage/database.js";
 import { defaultRuleSets } from "./rules.js";
 import type { ReportRuleSet, TestReport, TestReportRepository } from "./types.js";
 
-const TEST_REPORT_SCHEMA_SQL = `
-CREATE TABLE IF NOT EXISTS test_report_rule_sets (
-  id text PRIMARY KEY,
-  project_name text NOT NULL,
-  version integer NOT NULL,
-  data jsonb NOT NULL,
-  updated_at timestamptz NOT NULL
-);
-CREATE INDEX IF NOT EXISTS test_report_rule_sets_project_idx ON test_report_rule_sets (project_name, version DESC);
-CREATE TABLE IF NOT EXISTS test_report_runs (
-  id text PRIMARY KEY,
-  candidate_id text NOT NULL,
-  project_id text NOT NULL,
-  status text NOT NULL,
-  data jsonb NOT NULL,
-  generated_at timestamptz NOT NULL
-);
-CREATE INDEX IF NOT EXISTS test_report_runs_candidate_idx ON test_report_runs (candidate_id, generated_at DESC);`;
-
 interface JsonRow<T> { data: T }
 
 export class InMemoryTestReportRepository implements TestReportRepository {
@@ -63,11 +44,6 @@ export class InMemoryTestReportRepository implements TestReportRepository {
 
 export class PostgresTestReportRepository implements TestReportRepository {
   constructor(private readonly database: SqlExecutor) {}
-
-  /** Test report storage is owned by this module rather than a numbered migration. */
-  async initialize(): Promise<void> {
-    await this.database.query(TEST_REPORT_SCHEMA_SQL);
-  }
 
   async listRuleSets(): Promise<ReportRuleSet[]> {
     const result = await this.database.query<JsonRow<ReportRuleSet>>("SELECT data FROM test_report_rule_sets ORDER BY project_name, version");

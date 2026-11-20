@@ -73,7 +73,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
     createTestManagementModule(testRunRepository),
     createReleaseTestingModule(releaseTestingRepository),
-    createConfiguredTestReportsModule(config, { repository: testReportRepository, releaseRepository: releaseTestingRepository, seedSimulation: config.storage.driver === "postgres" }),
+    createConfiguredTestReportsModule(config, { repository: testReportRepository, releaseRepository: releaseTestingRepository }),
     createReleaseArtifactModule(config,
       database ? new PostgresReleaseArtifactRepository(database) : new InMemoryReleaseArtifactRepository(),
       process.env.RELEASE_ARTIFACTS_DIR?.trim() || ".artifacts/releases"),

@@ -8,7 +8,6 @@ import { InMemoryTestReportRepository } from "./repository.js";
 import { renderTestReportMarkdown, renderTestReportPage } from "./page.js";
 import { TestReportNotFoundError, TestReportService, TestReportSourceError, TestReportValidationError, type TestReportZentaoSource } from "./service.js";
 import type { ReportRuleSet, TestReportRepository } from "./types.js";
-import { seedTestReportSimulation } from "./simulation.js";
 
 type Json = Record<string, unknown>;
 
@@ -56,7 +55,6 @@ export interface TestReportsModuleOptions {
   repository?: TestReportRepository;
   releaseRepository: ReleaseTestingRepository;
   zentao?: TestReportZentaoSource;
-  seedSimulation?: boolean;
 }
 
 export function createTestReportsModule(options: TestReportsModuleOptions): RelayModule {
@@ -65,11 +63,9 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
   return {
     name: "test-reports",
     async initialize() {
-      await repository.initialize?.();
       if (!(await service.listRuleSets()).length) {
         for (const ruleSet of defaultRuleSets()) await repository.saveRuleSet(ruleSet);
       }
-      if (options.seedSimulation) await seedTestReportSimulation(options.releaseRepository);
     },
     register({ http, capabilities }) {
       const cleanup = [
