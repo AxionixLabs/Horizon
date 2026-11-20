@@ -49,7 +49,7 @@ RelayHub 要形成一条可追溯的发布前测试链路：
 | Neewer Teleprompter | 23 | NEEWER Teleprompter | 是 |
 | Neewer Flash | 38 | NEEWER Flash | 是 |
 
-当前 App 日报投递渠道为 `dingtalk-astra-qa-app`（AstraQA App）。需求已确认七个项目集全部纳入 App 日报，目标产品范围为 `19,21,18,23,20,38,22`；当前 `.env` 中的 `ZENTAO_PRODUCTS` 仍是旧的六产品范围，进入实现阶段时需要同步更新配置并重新验证日报快照基线。
+当前 App 日报投递渠道为 `dingtalk-astra-qa-app`（AstraQA App）。需求已确认七个项目集全部纳入 App 日报，目标产品范围为 `19,21,18,23,20,38,22`；本地 `.env` 与 `.env.example` 已补齐 Neewer Mic 的产品 ID `22`，部署后需要重新验证日报快照基线。
 
 发布前测试报告直接复用现有禅道查询能力，拉取报告生成时的未解决 BUG，并将完整清单拼接进报告。报告不额外按优先级、解决方案或其他业务规则过滤清单；AI 只基于这份完整清单评估风险，不能删除、改写或补造 BUG。
 
@@ -505,7 +505,7 @@ AI 只读取以上冻结内容，基于遗留 BUG、当前阶段和兼容性结�
 ### 12.7 项目集映射与配置缺口
 
 - [x] 源码默认项目集包含 Neewer Mic 和 Neewer Studio Tablet。
-- [~] Neewer Mic 已写入需求映射，但当前 `.env` 与 `.env.example` 的 `ZENTAO_PRODUCTS` 仍为 `19,21,18,23,20,38`，缺少禅道产品 ID `22`；App 日报尚未完成七项目集范围的配置同步和快照复核。
+- [~] Neewer Mic 已写入需求映射，本地 `.env` 与 `.env.example` 已补齐禅道产品 ID `22`；服务器配置和 App 日报七项目集范围的快照复核仍待部署后完成。
 - [x] 新建任务默认不自动创建主项目，项目不存在时不能直接创建任务。
 - [~] 报告规则集当前只有 Neewer Home，其他六个项目集尚无对应业务规则、版本内容来源和回归范围配置。
 - [ ] 尚未完成七个项目集从待提测到已上线的真实闭环验收。
@@ -530,4 +530,4 @@ AI 只读取以上冻结内容，基于遗留 BUG、当前阶段和兼容性结�
 6. [ ] 基于同一 `ReportModel` 实现 PDF、DOCX、MD 导出、生成物状态和内容哈希。
 7. [ ] 实现服务端签名指纹、公共验证页面、人工复核和历史报告版本。
 8. [ ] 接入项目联系人、AstraQA-APP、AI Table webhook 和人员/默认通知人配置。
-9. [ ] 将 `ZENTAO_PRODUCTS` 补齐 ID `22`，重新验证 App 日报七项目集范围。
+9. [~] 将 `ZENTAO_PRODUCTS` 补齐 ID `22`，部署后重新验证 App 日报七项目集范围。

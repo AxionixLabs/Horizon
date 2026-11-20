@@ -305,7 +305,7 @@ Web 沿用审核令牌与仓库范围配置；App/AI 使用各自的 `DELIVERY_T
 
 群聊卡片适配客户端现有宽度：各区域使用空行分段，产品分布使用 Markdown 列表，避免普通换行被合并。App 展示名省略 `NEEWER` 前缀，`Control Center` 统一简称 `NCC`（统计、BUG 标题和重点摘要一致），采集匹配和原数据名称不变；BUG 编号、产品与优先级为一段，摘要与负责人分别独立成段。保留主要存量的零值，省略产品内零值、延期/其他的零值和零次流转；四类主要流转全部为零时明确说明，不能据此断言没有改派或其他变化。首日清单只在明细页和历史回顾标注固定日期，日报卡片不展示；“今日新建”不重复展示“新建”标签。正文不设置宽度，详情窗口参数不控制群聊卡片宽度。
 
-App 产品为 **Studio（19）、Control Center（21）、Home（18）、Teleprompter（23）、Studio Tablet（20）、NEEWER Flash（38）**，通过 `ZENTAO_PRODUCTS=19,21,18,23,20,38` 配置；Web 产品为 **ERPQ7（12）、SZQ8WMS（14）、工厂ERPQ9（15）、P1财务系统（17）、项目管理系统（32）**，通过 `ZENTAO_WEB_PRODUCTS` 配置。名称采用唯一完整匹配，也支持 ID；按产品全量读取，不用项目 ID 排除未关联项目的历史问题。已有部署需要同步更新服务器的 `ZENTAO_PRODUCTS` 并重新创建 API 容器，使进程读取新范围；产品范围变化后使用独立快照和首日基线，首日不与旧范围计算趋势，旧历史按原范围保留。
+App 产品为 **Studio（19）、Control Center（21）、Home（18）、Teleprompter（23）、Studio Tablet（20）、NEEWER Flash（38）、NEEWER Mic（22）**，通过 `ZENTAO_PRODUCTS=19,21,18,23,20,38,22` 配置；Web 产品为 **ERPQ7（12）、SZQ8WMS（14）、工厂ERPQ9（15）、P1财务系统（17）、项目管理系统（32）**，通过 `ZENTAO_WEB_PRODUCTS` 配置。名称采用唯一完整匹配，也支持 ID；按产品全量读取，不用项目 ID 排除未关联项目的历史问题。已有部署需要同步更新服务器的 `ZENTAO_PRODUCTS` 并重新创建 API 容器，使进程读取新范围；产品范围变化后使用独立快照和首日基线，首日不与旧范围计算趋势，旧历史按原范围保留。
 
 API 进程分别运行 `${NOTIFICATION_QUEUE_NAME}-qa-reports` 和 `...-qa-reports-web`，时区为 `Asia/Shanghai`，每天 17:30 完整采集并持久保存快照，周末和节假日也采集；工作日日历仅决定是否通知。两个报告独立开关、范围、队列和渠道。采集最多尝试 3 次，从 60 秒开始指数退避；工作日最终失败发送不可用提示，不将缺失数据填为零。
 
@@ -346,7 +346,7 @@ API 进程分别运行 `${NOTIFICATION_QUEUE_NAME}-qa-reports` 和 `...-qa-repor
 
 `src/zentao-statistics` 将原手动统计接入 API 进程。配置 `ZENTAO_STATS_ENABLED=true` 与 `ZENTAO_STATS_WEBHOOK_URL` 后，每天北京时间 **17:00（含周末和节假日）** 向钉钉连接器提交一份 App + Web 统计。URL 必须为 `https://connector.dingtalk.com/webhook/flow/<流程标识>`，视为凭据，不出现在日志、状态响应或版本控制中。默认关闭；启用要求 PostgreSQL、Redis、有效禅道凭据及两个产品范围。
 
-任务复用 `ZENTAO_BASE_URL`、`ZENTAO_TOKEN` 或 `ZENTAO_ACCOUNT/ZENTAO_PASSWORD`，App 范围读取 `ZENTAO_PRODUCTS`，Web 范围读取 `ZENTAO_WEB_PRODUCTS`。当前为 App 6 个产品（19、21、18、23、20、38）和 Web 5 个产品（12、14、15、17、32）。不依赖 QA 日报开关、机器人或 AI；17:30 的 QA 快照与日报沿用自己的调度和基线。
+任务复用 `ZENTAO_BASE_URL`、`ZENTAO_TOKEN` 或 `ZENTAO_ACCOUNT/ZENTAO_PASSWORD`，App 范围读取 `ZENTAO_PRODUCTS`，Web 范围读取 `ZENTAO_WEB_PRODUCTS`。当前为 App 7 个产品（19、21、18、23、20、38、22）和 Web 5 个产品（12、14、15、17、32）。不依赖 QA 日报开关、机器人或 AI；17:30 的 QA 快照与日报沿用自己的调度和基线。
 
 独立 BullMQ 队列为 `${NOTIFICATION_QUEUE_NAME}-zentao-statistics`，时区 `Asia/Shanghai`，cron 为 `0 0 17 * * *`。当天 17:00–19:00 启动可补采一次；窗口外或跨日任务跳过，不用次日实时数据冒充昨日统计。每个任务最多尝试 3 次，从 60 秒开始指数退避，Redis 启动/注册失败在后台恢复，不阻塞 HTTP。
 

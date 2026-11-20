@@ -98,6 +98,27 @@ describe("test management platform", () => {
     assert.equal((await service.advanceCandidate(task.id, {})).currentProgress, "launched");
   });
 
+  it("同步整体推进后的平台进度并完成已上线阶段", async () => {
+    const repository = new InMemoryReleaseTestingRepository();
+    await seedReleaseTargets(repository);
+    const service = new ReleaseTestingService(repository);
+    const project = await service.createProject({ name: "Neewer Studio", owner: "owner", apps: ["Neewer Studio"] });
+    const task = await service.createCandidate({ projectId: project.id, title: "平台整体上线", owner: "tester" });
+    await service.addAttachment(task.id, { fileName: "提测单.docx", mediaType: "application/octet-stream", size: 4, data: Buffer.from("form") });
+    for (let index = 0; index < 6; index += 1) await service.advanceCandidate(task.id, {});
+
+    const launched = await repository.findCandidate(task.id);
+    assert.ok(launched);
+    assert.equal(launched.currentProgress, "launched");
+    assert.equal(launched.progressStatus, "completed");
+    assert.equal(launched.checkpoints.launched.status, "passed");
+    for (const targetId of launched.linkedTargets) {
+      assert.equal(launched.targetProgress?.[targetId]?.currentProgress, "launched");
+      assert.equal(launched.targetProgress?.[targetId]?.progressStatus, "completed");
+      assert.equal(launched.targetProgress?.[targetId]?.checkpoints.launched.status, "passed");
+    }
+  });
+
   it("keeps a blocked state attached to the current progress until it is resolved", async () => {
     const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
     const project = await service.createProject({ name: "Neewer Home", owner: "owner" });

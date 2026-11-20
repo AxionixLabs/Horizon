@@ -43,7 +43,8 @@ function advanceProgress(progress: ProgressLike, input: { note?: string }): void
   current.decidedAt = new Date().toISOString();
   current.status = "passed";
   const nextProgress = PROGRESS_ORDER[PROGRESS_ORDER.indexOf(progress.currentProgress) + 1];
-  if (!nextProgress) { progress.currentProgress = "launched"; progress.progressStatus = "completed"; return; }
+  if (!nextProgress) { progress.currentProgress = "launched"; progress.progressStatus = "completed"; progress.checkpoints.launched.status = "passed"; return; }
+  if (nextProgress === "launched") { progress.currentProgress = "launched"; progress.progressStatus = "completed"; progress.checkpoints.launched.status = "passed"; return; }
   progress.currentProgress = nextProgress;
   progress.progressStatus = "in-progress";
   progress.checkpoints[nextProgress].status = "in-progress";
@@ -177,8 +178,9 @@ export class ReleaseTestingService {
 
   async advanceCandidate(id: string, input: { note?: string; targetId?: string }): Promise<ReleaseCandidate> {
     const candidate = await this.repository.findCandidate(id); if (!candidate) throw new ReleaseTestingNotFoundError(id); const timestamp = now(); if (candidate.currentProgress === "to-submit" && !candidate.submissionAttachmentId) throw new ReleaseTestingValidationError("请先上传提测单，再推进到待测试");
-    if (input.targetId !== undefined) { if (!candidate.linkedTargets.includes(input.targetId)) throw new ReleaseTestingValidationError("该平台不属于当前测试任务"); candidate.targetProgress = Object.fromEntries(progressEntries(candidate)); const progress = candidate.targetProgress[input.targetId]; if (!progress) throw new ReleaseTestingValidationError("该平台没有可推进的状态"); advanceProgress(progress, input); progress.updatedAt = timestamp; aggregatePlatformProgress(candidate); } else { advanceProgress(candidate, input); if (candidate.targetProgress) candidate.targetProgress = Object.fromEntries(progressEntries(candidate)); }
-    candidate.updatedAt = timestamp; await this.repository.saveCandidate(candidate); return candidate;
+    candidate.updatedAt = timestamp;
+    if (input.targetId !== undefined) { if (!candidate.linkedTargets.includes(input.targetId)) throw new ReleaseTestingValidationError("该平台不属于当前测试任务"); candidate.targetProgress = Object.fromEntries(progressEntries(candidate)); const progress = candidate.targetProgress[input.targetId]; if (!progress) throw new ReleaseTestingValidationError("该平台没有可推进的状态"); advanceProgress(progress, input); progress.updatedAt = timestamp; aggregatePlatformProgress(candidate); } else { advanceProgress(candidate, input); if (candidate.targetProgress) candidate.targetProgress = Object.fromEntries(candidate.linkedTargets.map(targetId => [targetId, platformProgressFrom(candidate)])); }
+    await this.repository.saveCandidate(candidate); return candidate;
   }
 
   async reorderProjects(ids: string[]): Promise<DeliveryProject[]> {

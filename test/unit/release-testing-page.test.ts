@@ -37,7 +37,13 @@ describe("release testing page boundaries", () => {
     assert.doesNotMatch(page, /thread-table-head|任务 \/ 版本/);
     assert.doesNotMatch(page, /全部项目集/);
     assert.match(page, /task-card-grid/);
+    assert.match(page, /task-card-version\.priority-P0/);
+    assert.match(page, /priorityClass/);
+    assert.match(page, /aria-label="优先级 P0"/);
+    assert.match(page, /任务进度/);
+    assert.doesNotMatch(page, /测试进度/);
     assert.match(page, /data-platform-focus/);
+    assert.match(page, /evidence-modal.*event\.target === event\.currentTarget/);
     assert.match(page, /data-task-id/);
     assert.match(page, /data-project-id/);
     assert.match(page, /const projectChoices/);
@@ -45,9 +51,12 @@ describe("release testing page boundaries", () => {
     assert.match(page, /需要新建项目。/);
     assert.doesNotMatch(page, /kind: ['"]software['"]/);
     assert.match(page, /data-project-drag/);
+    assert.match(page, /title="拖动调整项目集顺序"/);
+    assert.match(page, /aria-label="项目集 .*可拖动调整顺序"/);
     assert.match(page, /management\/projects\/order/);
     assert.match(page, /management\/tasks\/order/);
-    assert.match(page, /任务页不支持删除项目，请前往设置页操作。/);
+    assert.doesNotMatch(page, /任务页不支持删除项目，请前往设置页操作。/);
+    assert.doesNotMatch(page, /class="project-delete"/);
     assert.match(page, /任务总览/);
     assert.match(page, /负责人/);
     assert.match(page, /协同人员（可多人）/);
