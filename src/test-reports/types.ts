@@ -108,6 +108,7 @@ export interface TestReport {
 }
 
 export interface TestReportRepository {
+  initialize?(): Promise<void>;
   listRuleSets(): Promise<ReportRuleSet[]>;
   findRuleSet(id: string): Promise<ReportRuleSet | undefined>;
   saveRuleSet(ruleSet: ReportRuleSet): Promise<void>;

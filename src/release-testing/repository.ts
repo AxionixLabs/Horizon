@@ -52,6 +52,10 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
       .map(value => structuredClone(value));
   }
 
+  async saveEvidence(evidence: EvidenceRecord): Promise<void> {
+    this.evidence.set(evidence.id, structuredClone(evidence));
+  }
+
   async listAttachments(candidateId?: string): Promise<TaskAttachmentSummary[]> {
     return [...this.attachments.values()].filter(value => !candidateId || value.candidateId === candidateId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(({ data: _data, ...summary }) => structuredClone(summary));
@@ -114,6 +118,13 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
       ? await this.database.query<EvidenceRow>("SELECT data FROM release_testing_evidence WHERE candidate_id = $1 ORDER BY created_at DESC", [candidateId])
       : await this.database.query<EvidenceRow>("SELECT data FROM release_testing_evidence ORDER BY created_at DESC");
     return result.rows.map(row => row.data);
+  }
+
+  async saveEvidence(evidence: EvidenceRecord): Promise<void> {
+    await this.database.query(`INSERT INTO release_testing_evidence (id, candidate_id, data, created_at)
+      VALUES ($1, $2, $3::jsonb, $4) ON CONFLICT (id) DO UPDATE SET candidate_id = EXCLUDED.candidate_id,
+      data = EXCLUDED.data, created_at = EXCLUDED.created_at`,
+    [evidence.id, evidence.candidateId, JSON.stringify(evidence), evidence.createdAt]);
   }
 
   async listAttachments(candidateId?: string): Promise<TaskAttachmentSummary[]> {

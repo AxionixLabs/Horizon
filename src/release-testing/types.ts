@@ -225,6 +225,7 @@ export interface ReleaseTestingRepository {
   findCandidate(id: string): Promise<ReleaseCandidate | undefined>;
   saveCandidate(candidate: ReleaseCandidate): Promise<void>;
   listEvidence(candidateId?: string): Promise<EvidenceRecord[]>;
+  saveEvidence(evidence: EvidenceRecord): Promise<void>;
   listAttachments(candidateId?: string): Promise<TaskAttachmentSummary[]>;
   saveAttachment(attachment: TaskAttachment): Promise<void>;
   readAttachment(id: string): Promise<TaskAttachment | undefined>;
