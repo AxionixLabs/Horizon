@@ -1,8 +1,5 @@
 import type { TargetPlatformId } from "./catalog.js";
 
-export { TEST_PROJECT_GROUPS } from "./catalog.js";
-export type { TestProjectGroup } from "./catalog.js";
-
 export type TargetKind = "app" | "pc";
 export type TargetPlatform = TargetPlatformId;
 
@@ -14,68 +11,8 @@ export interface SoftwareTarget {
   enabled: boolean;
 }
 
-export const DEFAULT_TARGETS: SoftwareTarget[] = [
-  { id: "app-neewer-studio-android", name: "Neewer Studio", kind: "app", platform: "android", enabled: true },
-  { id: "app-neewer-studio-ios", name: "Neewer Studio", kind: "app", platform: "ios", enabled: true },
-  { id: "app-neewer-home-android", name: "Neewer Home", kind: "app", platform: "android", enabled: true },
-  { id: "app-neewer-home-ios", name: "Neewer Home", kind: "app", platform: "ios", enabled: true },
-  { id: "app-neewer-flash-android", name: "Neewer Flash", kind: "app", platform: "android", enabled: true },
-  { id: "app-neewer-flash-ios", name: "Neewer Flash", kind: "app", platform: "ios", enabled: true },
-  { id: "app-neewer-teleprompter-android", name: "Neewer Teleprompter", kind: "app", platform: "android", enabled: true },
-  { id: "app-neewer-teleprompter-ios", name: "Neewer Teleprompter", kind: "app", platform: "ios", enabled: true },
-  { id: "app-ncc-android", name: "NCC", kind: "app", platform: "android", enabled: true },
-  { id: "app-ncc-ios", name: "NCC", kind: "app", platform: "ios", enabled: true },
-  { id: "pc-ncc-windows", name: "NCC", kind: "pc", platform: "windows", enabled: true },
-  { id: "pc-ncc-macos", name: "NCC", kind: "pc", platform: "macos", enabled: true },
-  { id: "app-neewer-home-harmonyos", name: "Neewer Home", kind: "app", platform: "harmonyos", enabled: true },
-  { id: "app-neewer-studio-harmonyos", name: "Neewer Studio", kind: "app", platform: "harmonyos", enabled: true },
-  { id: "app-neewer-flash-harmonyos", name: "Neewer Flash", kind: "app", platform: "harmonyos", enabled: true },
-  { id: "app-neewer-mic-harmonyos", name: "Neewer Mic", kind: "app", platform: "harmonyos", enabled: true },
-  { id: "app-neewer-teleprompter-harmonyos", name: "Neewer Teleprompter", kind: "app", platform: "harmonyos", enabled: true },
-  { id: "app-ncc-harmonyos", name: "NCC", kind: "app", platform: "harmonyos", enabled: true },
-  { id: "app-neewer-studio-tablet-harmonyos", name: "Neewer Studio Tablet", kind: "app", platform: "harmonyos", enabled: true },
-  { id: "pc-neewer-home-windows", name: "Neewer Home", kind: "pc", platform: "windows", enabled: true },
-  { id: "pc-neewer-home-macos", name: "Neewer Home", kind: "pc", platform: "macos", enabled: true },
-  { id: "pc-neewer-studio-windows", name: "Neewer Studio", kind: "pc", platform: "windows", enabled: true },
-  { id: "pc-neewer-studio-macos", name: "Neewer Studio", kind: "pc", platform: "macos", enabled: true },
-  { id: "pc-neewer-flash-windows", name: "Neewer Flash", kind: "pc", platform: "windows", enabled: true },
-  { id: "pc-neewer-flash-macos", name: "Neewer Flash", kind: "pc", platform: "macos", enabled: true },
-  { id: "app-neewer-mic-android", name: "Neewer Mic", kind: "app", platform: "android", enabled: true },
-  { id: "app-neewer-mic-ios", name: "Neewer Mic", kind: "app", platform: "ios", enabled: true },
-  { id: "pc-neewer-mic-windows", name: "Neewer Mic", kind: "pc", platform: "windows", enabled: true },
-  { id: "pc-neewer-mic-macos", name: "Neewer Mic", kind: "pc", platform: "macos", enabled: true },
-  { id: "pc-neewer-teleprompter-windows", name: "Neewer Teleprompter", kind: "pc", platform: "windows", enabled: true },
-  { id: "pc-neewer-teleprompter-macos", name: "Neewer Teleprompter", kind: "pc", platform: "macos", enabled: true },
-  { id: "app-neewer-studio-tablet-android", name: "Neewer Studio Tablet", kind: "app", platform: "android", enabled: true },
-  { id: "app-neewer-studio-tablet-ios", name: "Neewer Studio Tablet", kind: "app", platform: "ios", enabled: true },
-  { id: "pc-neewer-studio-tablet-windows", name: "Neewer Studio Tablet", kind: "pc", platform: "windows", enabled: true },
-  { id: "pc-neewer-studio-tablet-macos", name: "Neewer Studio Tablet", kind: "pc", platform: "macos", enabled: true },
-  { id: "app-neewer-studio-android-tablet", name: "Neewer Studio", kind: "app", platform: "android-tablet", enabled: true },
-  { id: "app-neewer-studio-ipados", name: "Neewer Studio", kind: "app", platform: "ipados", enabled: true },
-  { id: "app-neewer-home-android-tablet", name: "Neewer Home", kind: "app", platform: "android-tablet", enabled: true },
-  { id: "app-neewer-home-ipados", name: "Neewer Home", kind: "app", platform: "ipados", enabled: true },
-  { id: "app-neewer-flash-android-tablet", name: "Neewer Flash", kind: "app", platform: "android-tablet", enabled: true },
-  { id: "app-neewer-flash-ipados", name: "Neewer Flash", kind: "app", platform: "ipados", enabled: true },
-  { id: "app-neewer-teleprompter-android-tablet", name: "Neewer Teleprompter", kind: "app", platform: "android-tablet", enabled: true },
-  { id: "app-neewer-teleprompter-ipados", name: "Neewer Teleprompter", kind: "app", platform: "ipados", enabled: true },
-  { id: "app-neewer-mic-android-tablet", name: "Neewer Mic", kind: "app", platform: "android-tablet", enabled: true },
-  { id: "app-neewer-mic-ipados", name: "Neewer Mic", kind: "app", platform: "ipados", enabled: true },
-  { id: "app-neewer-studio-tablet-android-tablet", name: "Neewer Studio Tablet", kind: "app", platform: "android-tablet", enabled: true },
-  { id: "app-neewer-studio-tablet-ipados", name: "Neewer Studio Tablet", kind: "app", platform: "ipados", enabled: true },
-  { id: "app-ncc-android-tablet", name: "NCC", kind: "app", platform: "android-tablet", enabled: true },
-  { id: "app-ncc-ipados", name: "NCC", kind: "app", platform: "ipados", enabled: true },
-];
-
-export const TEST_APPLICATIONS = [
-  "Neewer Studio",
-  "Neewer Home",
-  "Neewer Flash",
-  "Neewer Teleprompter",
-  "NCC",
-  "Neewer Mic",
-  "Neewer Studio Tablet",
-] as const;
-export type TestApplication = typeof TEST_APPLICATIONS[number];
+/** Projects and platforms are user settings; an empty installation stays empty until configured. */
+export const DEFAULT_TARGETS: SoftwareTarget[] = [];
 
 export type WorkflowProgress =
   | "to-submit"

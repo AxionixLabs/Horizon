@@ -1,15 +1,3 @@
-export const TEST_PROJECT_GROUPS = [
-  "Neewer Home",
-  "Neewer Studio",
-  "Neewer Flash",
-  "Neewer Mic",
-  "Neewer Teleprompter",
-  "Neewer Control Center (NCC)",
-  "Neewer Studio Tablet",
-] as const;
-
-export type TestProjectGroup = typeof TEST_PROJECT_GROUPS[number];
-
 export const TARGET_PLATFORM_IDS = [
   "android", "ios", "android-tablet", "ipados", "windows", "macos", "harmonyos", "custom",
 ] as const;
@@ -31,12 +19,8 @@ export const PLATFORM_ORDER = PLATFORM_DEFINITIONS
   .filter(platform => platform.id !== "custom")
   .map(platform => platform.id);
 
-export const PROJECT_GROUP_ALIASES: Readonly<Record<string, TestProjectGroup>> = {
-  "Neewer Control Center": "Neewer Control Center (NCC)",
-  NCC: "Neewer Control Center (NCC)",
-  Teleprompter: "Neewer Teleprompter",
-  BF07: "Neewer Home",
-};
+/** Project names come from user settings; this map is kept empty for API compatibility. */
+export const PROJECT_GROUP_ALIASES: Readonly<Record<string, string>> = {};
 
 export function canonicalProjectGroup(value: string): string {
   const name = value.trim();
@@ -48,7 +32,6 @@ export function platformLabel(value: string): string {
 }
 
 export const MANAGEMENT_UI_CONFIG = {
-  projectGroups: TEST_PROJECT_GROUPS,
   platforms: PLATFORM_DEFINITIONS.map(({ id, label, kind }) => ({ id, label, kind })),
   platformOrder: PLATFORM_ORDER,
   platformLabels: Object.fromEntries(PLATFORM_DEFINITIONS.map(platform => [platform.id, platform.label])),

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
+import { seedReleaseTargets } from "../helpers/release-testing-fixture.js";
 
 describe("test management platform", () => {
   it("builds task projects from the configured target groups", async () => {
@@ -9,8 +10,8 @@ describe("test management platform", () => {
     const service = new ReleaseTestingService(repository);
 
     const projects = (await service.board()).projects;
-    assert.ok(projects.some(project => project.name === "Neewer Home"));
-    assert.equal(projects.find(project => project.name === "Neewer Home")?.owner, "未设置");
+    assert.deepEqual(projects, []);
+    assert.deepEqual(await repository.listTargets(), []);
     assert.deepEqual((await service.board()).projects, await repository.listProjects());
 
     const emptyRepository = new InMemoryReleaseTestingRepository();
@@ -22,6 +23,7 @@ describe("test management platform", () => {
   it("updates synchronized projects when settings change", async () => {
     const repository = new InMemoryReleaseTestingRepository();
     const service = new ReleaseTestingService(repository);
+    await seedReleaseTargets(repository);
     await service.board();
     const targets = await repository.listTargets();
     await service.saveTargets(targets);
@@ -40,6 +42,7 @@ describe("test management platform", () => {
   it("renames projects without breaking existing task references and removes empty projects with their platforms", async () => {
     const repository = new InMemoryReleaseTestingRepository();
     const service = new ReleaseTestingService(repository);
+    await seedReleaseTargets(repository);
     const project = await service.createProject({ name: "待改名项目", owner: "owner", targets: ["app-neewer-home-android"] });
     const task = await service.createCandidate({ projectId: project.id, title: "改名同步", owner: "tester" });
 
@@ -131,7 +134,9 @@ describe("test management platform", () => {
   });
 
   it("updates progress, apps and blockers without advancing automatically", async () => {
-    const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
+    const repository = new InMemoryReleaseTestingRepository();
+    await seedReleaseTargets(repository);
+    const service = new ReleaseTestingService(repository);
     const project = await service.createProject({ name: "Studio", owner: "owner", apps: ["Neewer Studio"] });
     const task = await service.createCandidate({ projectId: project.id, title: "兼容性", owner: "tester" });
     const updated = await service.updateCandidate(task.id, { progress: "pre-release-running", linkedApps: ["Neewer Studio", "NCC"], blockers: ["等待设备"] });
@@ -154,8 +159,27 @@ describe("test management platform", () => {
     await assert.rejects(() => service.reorderCandidates(first.id, [firstTask.id, firstTask.id]), /必须包含当前全部任务/);
   });
 
+  it("keeps the selected project order when project records are rebuilt from targets", async () => {
+    const repository = new InMemoryReleaseTestingRepository();
+    await seedReleaseTargets(repository);
+    const service = new ReleaseTestingService(repository);
+    const initial = await service.board();
+    const home = initial.projects.find(project => project.name === "Neewer Home");
+    const studio = initial.projects.find(project => project.name === "Neewer Studio");
+    assert.ok(home && studio);
+    const ids = [studio.id, home.id, ...initial.projects.filter(project => project.id !== home.id && project.id !== studio.id).map(project => project.id)];
+    await service.reorderProjects(ids);
+
+    const rebuiltRepository = new InMemoryReleaseTestingRepository();
+    await rebuiltRepository.saveTargets(await repository.listTargets());
+    const rebuilt = await new ReleaseTestingService(rebuiltRepository).board();
+    assert.deepEqual(rebuilt.projects.slice(0, 2).map(project => project.name), ["Neewer Studio", "Neewer Home"]);
+  });
+
   it("advances one selected platform without moving its sibling platform", async () => {
-    const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
+    const repository = new InMemoryReleaseTestingRepository();
+    await seedReleaseTargets(repository);
+    const service = new ReleaseTestingService(repository);
     const project = await service.createProject({ name: "Neewer Studio", owner: "owner", apps: ["Neewer Studio"] });
     const task = await service.createCandidate({ projectId: project.id, title: "平台分开推进", owner: "tester" });
     await service.addAttachment(task.id, { fileName: "提测单.docx", mediaType: "application/octet-stream", size: 4, data: Buffer.from("form") });

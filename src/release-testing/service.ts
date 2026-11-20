@@ -154,7 +154,7 @@ export class ReleaseTestingService {
     await this.repository.saveProject(project); return project;
   }
 
-  async deleteTarget(id: string): Promise<SoftwareTarget[]> { const targets = await this.repository.listTargets(); if (!targets.some(target => target.id === id)) throw new ReleaseTestingValidationError("适配对象不存在"); const remaining = targets.filter(target => target.id !== id); if (!remaining.length) throw new ReleaseTestingValidationError("至少保留一个适配对象"); return this.saveTargets(remaining); }
+  async deleteTarget(id: string): Promise<SoftwareTarget[]> { const targets = await this.repository.listTargets(); if (!targets.some(target => target.id === id)) throw new ReleaseTestingValidationError("适配对象不存在"); return this.saveTargets(targets.filter(target => target.id !== id)); }
 
   async createCandidate(input: { projectId: string; title: string; owner: string; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; linkedApps?: string[]; linkedTargets?: string[] }): Promise<ReleaseCandidate> {
     const projects = await this.repository.listProjects(); const project = projects.find(item => item.id === input.projectId); if (!project) throw new ReleaseTestingValidationError("项目不存在"); if (!input.title?.trim() || !input.owner?.trim()) throw new ReleaseTestingValidationError("测试任务标题和测试主责不能为空");
@@ -181,7 +181,28 @@ export class ReleaseTestingService {
     candidate.updatedAt = timestamp; await this.repository.saveCandidate(candidate); return candidate;
   }
 
-  async reorderProjects(ids: string[]): Promise<DeliveryProject[]> { const projects = await this.repository.listProjects(); this.validateOrder(ids, projects.map(project => project.id), "项目集排序"); const timestamp = now(); const byId = new Map(projects.map(project => [project.id, project])); for (const [sortOrder, id] of ids.entries()) { const project = byId.get(id); if (!project) throw new ReleaseTestingValidationError("项目集排序包含未知项目"); project.sortOrder = sortOrder; project.updatedAt = timestamp; await this.repository.saveProject(project); } return this.repository.listProjects(); }
+  async reorderProjects(ids: string[]): Promise<DeliveryProject[]> {
+    const projects = await this.repository.listProjects();
+    this.validateOrder(ids, projects.map(project => project.id), "项目集排序");
+    const targets = await this.repository.listTargets();
+    const byId = new Map(projects.map(project => [project.id, project]));
+    const projectTargetIds = new Set(projects.flatMap(project => project.targets));
+    const targetsById = new Map(targets.map(target => [target.id, target]));
+    const orderedTargets = [
+      ...ids.flatMap(id => byId.get(id)?.targets ?? []).map(id => targetsById.get(id)).filter((target): target is SoftwareTarget => Boolean(target)),
+      ...targets.filter(target => !projectTargetIds.has(target.id)),
+    ];
+    const timestamp = now();
+    for (const [sortOrder, id] of ids.entries()) {
+      const project = byId.get(id);
+      if (!project) throw new ReleaseTestingValidationError("项目集排序包含未知项目");
+      project.sortOrder = sortOrder;
+      project.updatedAt = timestamp;
+      await this.repository.saveProject(project);
+    }
+    if (!sameValues(orderedTargets.map(target => target.id), targets.map(target => target.id))) await this.repository.saveTargets(orderedTargets);
+    return this.repository.listProjects();
+  }
   async renameProject(id: string, name: string): Promise<DeliveryProject> {
     const projects = await this.repository.listProjects();
     const project = projects.find(item => item.id === id);

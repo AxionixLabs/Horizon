@@ -35,7 +35,7 @@ it("authenticates management operations before parsing bodies or accessing queue
     assert.match(managementBody, /推进中…/);
     assert.match(managementBody, /\.evidence-dialog \{[^}]*display: flex;[^}]*overflow: hidden/);
     assert.match(managementBody, /scrollbar-gutter: stable/);
-    for (const group of ["Neewer Home", "Neewer Studio", "Neewer Flash", "Neewer Mic", "Neewer Teleprompter", "Neewer Control Center (NCC)", "Neewer Studio Tablet"]) assert.ok(managementBody.includes(group), `missing project group ${group}`);
+    assert.match(managementBody, /还没有项目集/);
     assert.match(managementBody, /HarmonyOS/);
     assert.doesNotMatch(managementBody, /data-filter="hardware"|硬件项目|APP 项目/);
     assert.doesNotMatch(managementBody, /candidate-version|candidate-devices|版本、固件或批次|关联设备/);
@@ -45,7 +45,7 @@ it("authenticates management operations before parsing bodies or accessing queue
     const settingsPolicy = settings.headers.get("content-security-policy")!;
     assert.match(settingsPolicy, /script-src 'nonce-[^']+'/);
     const settingsBody = await settings.text();
-    assert.match(settingsBody, /恢复中…/);
+    assert.match(settingsBody, /清空中…/);
     assert.match(settingsBody, /localStorage\.getItem\('relayhub\.theme'\)/);
     assert.match(settingsBody, /class="confirm-backdrop"/);
     assert.match(settingsBody, /id="settings-workspace"/);
@@ -53,6 +53,14 @@ it("authenticates management operations before parsing bodies or accessing queue
     assert.doesNotMatch(settingsBody, /id="settings-shell"/);
     assert.doesNotMatch(settingsBody, /window\.confirm|window\.alert/);
 
+    const initialBoardResponse = await fetch(base + "/api/v1/management/board");
+    const initialBoard = await initialBoardResponse.json() as { projects: Array<{ id: string; name: string }> };
+    assert.deepEqual(initialBoard.projects, []);
+    const targetsResponse = await fetch(base + "/api/v1/management/targets", {
+      method: "PATCH", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ targets: [{ id: "app-configurable-android", name: "可配置项目", kind: "app", platform: "android", enabled: true }] }),
+    });
+    assert.equal(targetsResponse.status, 200);
     const boardResponse = await fetch(base + "/api/v1/management/board");
     const board = await boardResponse.json() as { projects: Array<{ id: string; name: string }> };
     const project = board.projects[0];

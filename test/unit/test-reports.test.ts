@@ -8,9 +8,11 @@ import { createNeewerHomeRuleSet } from "../../src/test-reports/rules.js";
 import { TestReportService } from "../../src/test-reports/service.js";
 import { createConfiguredTestReportsModule, createTestReportsModule } from "../../src/test-reports/module.js";
 import { renderTestReportMarkdown, renderTestReportPage } from "../../src/test-reports/page.js";
+import { seedReleaseTargets } from "../helpers/release-testing-fixture.js";
 
 test("Neewer Home report freezes requirement rules and unresolved ZenTao BUGs", async () => {
   const releaseRepository = new InMemoryReleaseTestingRepository();
+  await seedReleaseTargets(releaseRepository);
   const releaseService = new ReleaseTestingService(releaseRepository);
   const project = await releaseService.createProject({ name: "Neewer Home", owner: "测试主责", targets: ["app-neewer-home-android", "app-neewer-home-ios"] });
   const candidate = await releaseService.createCandidate({ projectId: project.id, title: "Home 2.1.8 / 2.2.4 测试", owner: "测试主责", testSupports: ["支撑一"], developers: ["研发一"] });
@@ -43,6 +45,7 @@ test("Neewer Home report freezes requirement rules and unresolved ZenTao BUGs", 
 
 test("report generation stops when ZenTao cannot provide unresolved BUGs", async () => {
   const releaseRepository = new InMemoryReleaseTestingRepository();
+  await seedReleaseTargets(releaseRepository);
   const releaseService = new ReleaseTestingService(releaseRepository);
   const project = await releaseService.createProject({ name: "Neewer Home", owner: "测试主责", targets: ["app-neewer-home-android"] });
   const candidate = await releaseService.createCandidate({ projectId: project.id, title: "Home smoke", owner: "测试主责" });
@@ -55,6 +58,7 @@ test("report generation stops when ZenTao cannot provide unresolved BUGs", async
 
 test("report renderers and HTTP routes expose one frozen report", async () => {
   const releaseRepository = new InMemoryReleaseTestingRepository();
+  await seedReleaseTargets(releaseRepository);
   const releaseService = new ReleaseTestingService(releaseRepository);
   const project = await releaseService.createProject({ name: "Neewer Home", owner: "主责", targets: ["app-neewer-home-android"] });
   const candidate = await releaseService.createCandidate({ projectId: project.id, title: "Home route test", owner: "主责" });
