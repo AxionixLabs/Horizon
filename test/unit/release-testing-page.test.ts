@@ -99,6 +99,11 @@ describe("release testing page boundaries", () => {
     assert.match(page, /id="target-project"/);
     assert.match(page, /target-form/);
     assert.match(page, /data-group-add/);
+    assert.match(page, /测试人员与开发人员/);
+    assert.match(page, /personnel-form/);
+    assert.match(page, /查询并新增/);
+    assert.match(page, /management\/personnel/);
+    assert.match(page, /userid 已匹配/);
     assert.doesNotMatch(page, /对象名称|对象类型|data-add-target|target-group-add-panel/);
     assert.match(page, /平台顺序已保存/);
     assert.match(page, /项目集顺序已保存/);

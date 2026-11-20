@@ -478,6 +478,10 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 管理前端当前采用服务端生成页面、内联样式和内联客户端脚本，优点是部署简单、首屏数据直接可用，适合当前内网工具规模。总览页的“项目集 / 测试执行 / 证据与日志”导航使用同一页面内的稳定锚点，不再伪装成没有独立内容的查询视图；设置页仍通过 `/management?view=settings` 独立渲染。页面边界必须保持：项目集、平台目录和工作流状态只在领域配置中定义一次；服务端只输出经过校验的看板 DTO，页面不重新推断业务状态；客户端请求、状态、筛选、弹层、提示和主题逻辑分别隔离；设置页与总览页共享通知、确认、主题和 API 客户端；页面模块不直接访问仓储。
 
+任务卡片、适配端选择和设置页共用 `platform-icons.ts` 中的平台图标，覆盖 iOS、iPadOS、Android、Android Tablet、macOS、Windows、HarmonyOS；自定义及未知平台显示通用图标。平台名称保留为可访问文本，SVG 以内嵌 data URL 随页面交付，兼容 `img-src data:`，无需访问外部图片服务。图标来源、版本及平台映射见 [平台图标说明](src/release-testing/brand-assets/platform-icons.md)。
+
+项目目录、当前项目标题、新建任务的项目选择器及设置页项目分组共用 `project-logos.ts` 的产品图标映射。Home、Studio、Flash、Mic、Teleprompter、Control Center（NCC）、Studio Tablet 使用 NEEWER 官方 App Store 图标，PNG 资源及来源清单保存在 [项目图标目录](src/release-testing/brand-assets/projects/README.md)，通过生成的 `project-logo-data.ts` 内嵌交付。名称匹配只影响图标展示，不重命名或合并项目；不识别的自定义名称显示通用图标。
+
 前端拆分采用渐进方式，不一次性更换框架。当前已将总览页和设置页的共享运行时抽到 `management-shared.ts`，统一主题、提示、确认、请求超时和弹层焦点恢复；后续以小型状态容器和事件委托替代全局变量与重复绑定事件，增加筛选器、任务详情和证据面板的纯函数测试；再将客户端脚本和样式作为带版本的静态资源输出，收紧当前 `unsafe-inline` 的 CSP，并补充真实浏览器的键盘、主题、滚动和错误恢复测试。每一阶段都保持现有 API 和历史数据兼容，避免为了整理前端重写测试管理数据。
 
 流水线证据模块位于 [src/pipeline](src/pipeline)。同时配置 `PIPELINE_EVIDENCE_TOKEN`（至少 32 个非空白字符）和 `PIPELINE_EVIDENCE_PROJECTS`（逗号分隔的精确仓库路径）启用；配置加载要求 PostgreSQL 和 Redis，测试可注入内存实现。CI 向 `POST /api/v1/pipelines/evidence` 上报，使用 `Authorization: Bearer <token>`；该接口仅保存证据，返回 `stored: true`，不触发群通知。不需要 GitLab API 读取 Token。

@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createRelayApplication } from "../../src/application.js";
 import { createRelayHttpServer } from "../../src/server.js";
-import { createReleaseTestingModule } from "../../src/release-testing/module.js";
+import { createReleaseTestingModule, type ReleaseTestingModuleOptions } from "../../src/release-testing/module.js";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
 
-async function withServer(run: (base: string) => Promise<void>): Promise<void> {
-  const application = createRelayApplication([createReleaseTestingModule(new InMemoryReleaseTestingRepository())]);
+async function withServer(run: (base: string) => Promise<void>, options: ReleaseTestingModuleOptions = {}): Promise<void> {
+  const application = createRelayApplication([createReleaseTestingModule(new InMemoryReleaseTestingRepository(), options)]);
   await application.initialize();
   const server = createRelayHttpServer({ releaseId: "test", access: { trustedWebhookIps: [] }, notificationQueue: { driver: "inline" } }, application);
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -17,6 +17,21 @@ async function withServer(run: (base: string) => Promise<void>): Promise<void> {
 }
 
 describe("test management task API", () => {
+  it("requires a unique DingTalk user ID before adding personnel", async () => {
+    await withServer(async base => {
+      const missing = await fetch(`${base}/api/v1/management/personnel`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "不存在", role: "tester" }) });
+      assert.equal(missing.status, 400);
+      const createdResponse = await fetch(`${base}/api/v1/management/personnel`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "张三", role: "tester" }) });
+      assert.equal(createdResponse.status, 201);
+      const created = await createdResponse.json() as { name: string; role: string; userId: string };
+      assert.equal(created.name, "张三");
+      assert.equal(created.role, "tester");
+      assert.equal(created.userId, "ding-zhang-san");
+      const board = await fetch(`${base}/api/v1/management/board`).then(response => response.json()) as { personnel?: Array<{ userId: string }> };
+      assert.deepEqual(board.personnel?.map(person => person.userId), ["ding-zhang-san"]);
+    }, { resolveDingTalkUserIds: async name => name === "张三" ? ["ding-zhang-san"] : [] });
+  });
+
   it("creates a task with multi-person fields and uploads the submission sheet from task detail", async () => {
     await withServer(async base => {
       const projectResponse = await fetch(`${base}/api/v1/management/projects`, {

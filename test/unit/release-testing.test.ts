@@ -20,6 +20,24 @@ describe("test management platform", () => {
     assert.deepEqual((await emptyService.board()).projects, []);
   });
 
+  it("only adds personnel after a unique DingTalk user ID match", async () => {
+    const repository = new InMemoryReleaseTestingRepository();
+    const service = new ReleaseTestingService(repository, {
+      resolveDingTalkUserIds: async name => name === "张三" ? ["ding-zhang-san"] : name === "重名" ? ["ding-a", "ding-b"] : [],
+    });
+
+    await assert.rejects(() => service.createPersonnel({ name: "不存在", role: "tester" }), /未查询到/);
+    await assert.rejects(() => service.createPersonnel({ name: "重名", role: "developer" }), /多个/);
+    assert.deepEqual(await repository.listPersonnel(), []);
+
+    const person = await service.createPersonnel({ name: "张三", role: "tester" });
+    assert.equal(person.userId, "ding-zhang-san");
+    assert.equal((await service.board()).personnel?.[0]?.name, "张三");
+    await assert.rejects(() => service.createPersonnel({ name: "张三", role: "tester" }), /已存在/);
+    await service.deletePersonnel(person.id);
+    assert.deepEqual(await repository.listPersonnel(), []);
+  });
+
   it("updates synchronized projects when settings change", async () => {
     const repository = new InMemoryReleaseTestingRepository();
     const service = new ReleaseTestingService(repository);

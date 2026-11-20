@@ -7,6 +7,9 @@ import { renderReleaseTestingPage } from "./page.js";
 import { TARGET_PLATFORM_IDS } from "./catalog.js";
 import { TASK_TYPES, WORKFLOW_STAGES, type ReleaseTestingRepository, type SoftwareTarget, type TargetKind, type TargetPlatform, type TaskType, type TestPriority, type WorkflowProgress, type WorkflowProgressStatus } from "./types.js";
 import { MAX_TASK_BODY_BYTES, parseTaskCreate, TaskUploadInputError, type ParsedTaskCreate } from "./task-payload.js";
+import { createDingTalkContactResolver } from "../integrations/dingtalk-contact-mcp.js";
+import type { ReleaseTestingConfig } from "./config.js";
+import type { ReleaseTestingServiceOptions } from "./service.js";
 
 type Json = Record<string, unknown>;
 
@@ -121,8 +124,13 @@ function api(operation: () => Promise<unknown>, successStatus = 200): Promise<Ap
   });
 }
 
-export function createReleaseTestingModule(repository: ReleaseTestingRepository = new InMemoryReleaseTestingRepository()): RelayModule {
-  const service = new ReleaseTestingService(repository);
+export interface ReleaseTestingModuleOptions extends ReleaseTestingConfig, Pick<ReleaseTestingServiceOptions, "resolveDingTalkUserIds"> {}
+
+export function createReleaseTestingModule(repository: ReleaseTestingRepository = new InMemoryReleaseTestingRepository(), options: ReleaseTestingModuleOptions = {}): RelayModule {
+  const service = new ReleaseTestingService(repository, {
+    resolveDingTalkUserIds: options.resolveDingTalkUserIds
+      ?? (options.contactMcpUrl ? createDingTalkContactResolver(options.contactMcpUrl) : undefined),
+  });
   return {
     name: "test-platform",
     register({ http, capabilities }) {
@@ -134,6 +142,9 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
       cleanups.push(capabilities.register({ name: "test-management.task.create", description: "Create a test task under a project set.", access: "action", inputSchema: { type: "object", required: ["projectId", "title", "owner"], additionalProperties: false, properties: { projectId: { type: "string" }, title: { type: "string" }, owner: { type: "string" }, taskType: { type: "string", enum: [...TASK_TYPES] } } }, execute: input => { const value = taskInput(input); return service.createCandidate(value); } }));
       cleanups.push(capabilities.register({ name: "test-management.targets.get", description: "Read the configurable test targets and platforms.", access: "read", inputSchema: { type: "object", additionalProperties: false }, execute: () => repository.listTargets() }));
       cleanups.push(capabilities.register({ name: "test-management.targets.update", description: "Update the configurable APP and PC target catalog.", access: "action", inputSchema: { type: "object", required: ["targets"], additionalProperties: false }, execute: async input => { const value = object(input, "targets"); const targets = targetList(value.targets); if (!targets) throw new ReleaseTestingValidationError("targets is required"); return service.saveTargets(targets); } }));
+      cleanups.push(capabilities.register({ name: "test-management.personnel.get", description: "Read configured test personnel.", access: "read", inputSchema: { type: "object", additionalProperties: false }, execute: () => service.listPersonnel() }));
+      cleanups.push(capabilities.register({ name: "test-management.personnel.create", description: "Add a tester or developer after resolving a unique DingTalk user ID.", access: "action", inputSchema: { type: "object", required: ["name", "role"], additionalProperties: false }, execute: input => { const value = object(input, "personnel"); return service.createPersonnel({ name: string(value.name, "name"), role: value.role === "tester" || value.role === "developer" ? value.role : (() => { throw new ReleaseTestingValidationError("人员类型无效"); })() }); } }));
+      cleanups.push(capabilities.register({ name: "test-management.personnel.delete", description: "Delete configured test personnel.", access: "action", inputSchema: { type: "object", required: ["id"], additionalProperties: false }, execute: input => { const value = object(input, "personnel"); return service.deletePersonnel(string(value.id, "id")); } }));
       cleanups.push(capabilities.register({ name: "test-management.task.advance", description: "Advance the current test progress.", access: "action", inputSchema: { type: "object", required: ["id"], additionalProperties: false, properties: { id: { type: "string" }, targetId: { type: "string" }, note: { type: "string" } } }, execute: input => { const value = object(input, "advance"); return service.advanceCandidate(string(value.id, "id"), { targetId: typeof value.targetId === "string" ? value.targetId : undefined, note: typeof value.note === "string" ? value.note : undefined }); } }));
       cleanups.push(capabilities.register({ name: "test-management.project.reorder", description: "Persist the display order of project sets.", access: "action", inputSchema: { type: "object", required: ["ids"], additionalProperties: false }, execute: input => { const value = object(input, "project order"); const ids = list(value.ids, "ids"); if (!ids) throw new ReleaseTestingValidationError("ids is required"); return service.reorderProjects(ids); } }));
       cleanups.push(capabilities.register({ name: "test-management.task.reorder", description: "Persist the display order of tasks within a project set.", access: "action", inputSchema: { type: "object", required: ["projectId", "ids"], additionalProperties: false }, execute: input => { const value = object(input, "task order"); const ids = list(value.ids, "ids"); if (!ids) throw new ReleaseTestingValidationError("ids is required"); return service.reorderCandidates(string(value.projectId, "projectId"), ids); } }));
@@ -169,6 +180,9 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
       cleanups.push(http.register({ id: "test-management.targets.get", method: "GET", match: pathname => pathname === "/api/v1/management/targets" ? {} : undefined, handle: () => api(() => repository.listTargets()) }));
       cleanups.push(http.register({ id: "test-management.targets.update", method: "PATCH", match: pathname => pathname === "/api/v1/management/targets" ? {} : undefined, handle: request => api(async () => { const value = object(request.body, "targets"); const targets = targetList(value.targets); if (!targets) throw new ReleaseTestingValidationError("targets is required"); return service.saveTargets(targets); }) }));
       cleanups.push(http.register({ id: "test-management.targets.delete", method: "DELETE", match: pathname => { const match = /^\/api\/v1\/management\/targets\/([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(() => service.deleteTarget(params.id!)) }));
+      cleanups.push(http.register({ id: "test-management.personnel.get", method: "GET", match: pathname => pathname === "/api/v1/management/personnel" ? {} : undefined, handle: () => api(() => service.listPersonnel()) }));
+      cleanups.push(http.register({ id: "test-management.personnel.create", method: "POST", match: pathname => pathname === "/api/v1/management/personnel" ? {} : undefined, handle: request => api(async () => { const value = object(request.body, "personnel"); const role = value.role === "tester" || value.role === "developer" ? value.role : undefined; if (!role) throw new ReleaseTestingValidationError("人员类型无效"); return service.createPersonnel({ name: string(value.name, "name"), role }); }, 201) }));
+      cleanups.push(http.register({ id: "test-management.personnel.delete", method: "DELETE", match: pathname => { const match = /^\/api\/v1\/management\/personnel\/([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(() => service.deletePersonnel(params.id!)) }));
       cleanups.push(http.register({
         id: "test-management.task.update", method: "PATCH",
         match: pathname => { const match = /^\/api\/v1\/management\/tasks\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; },

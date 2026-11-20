@@ -1,5 +1,5 @@
 import type { SqlExecutor } from "../storage/database.js";
-import { DEFAULT_TARGETS, type DeliveryProject, type EvidenceRecord, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type TaskAttachment, type TaskAttachmentSummary } from "./types.js";
+import { DEFAULT_TARGETS, type DeliveryProject, type EvidenceRecord, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type TaskAttachment, type TaskAttachmentSummary, type TestPersonnel } from "./types.js";
 
 function orderValue(value: { sortOrder?: number; updatedAt: string }): number {
   return typeof value.sortOrder === "number" && Number.isFinite(value.sortOrder) ? value.sortOrder : Number.MAX_SAFE_INTEGER;
@@ -17,6 +17,7 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
   private readonly evidence = new Map<string, EvidenceRecord>();
   private readonly attachments = new Map<string, TaskAttachment>();
   private targets: SoftwareTarget[] = structuredClone(DEFAULT_TARGETS);
+  private personnel: TestPersonnel[] = [];
 
   async listProjects(): Promise<DeliveryProject[]> {
     return [...this.projects.values()].sort(sortByOrder).map(value => structuredClone(value));
@@ -66,6 +67,8 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
 
   async listTargets(): Promise<SoftwareTarget[]> { return structuredClone(this.targets); }
   async saveTargets(targets: SoftwareTarget[]): Promise<void> { this.targets = structuredClone(targets); }
+  async listPersonnel(): Promise<TestPersonnel[]> { return structuredClone(this.personnel); }
+  async savePersonnel(personnel: TestPersonnel[]): Promise<void> { this.personnel = structuredClone(personnel); }
 }
 
 interface ProjectRow { data: DeliveryProject }
@@ -73,6 +76,7 @@ interface CandidateRow { data: ReleaseCandidate }
 interface EvidenceRow { data: EvidenceRecord }
 interface AttachmentRow { id: string; candidate_id: string; file_name: string; media_type: string; size: number; data: Buffer; created_at: string }
 interface SettingsRow { data: SoftwareTarget[] }
+interface PersonnelSettingsRow { data: TestPersonnel[] }
 
 export class PostgresReleaseTestingRepository implements ReleaseTestingRepository {
   constructor(private readonly database: SqlExecutor) {}
@@ -144,5 +148,15 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
   async saveTargets(targets: SoftwareTarget[]): Promise<void> {
     await this.database.query(`INSERT INTO release_testing_settings (key, data, updated_at)
       VALUES ('targets', $1::jsonb, now()) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`, [JSON.stringify(targets)]);
+  }
+
+  async listPersonnel(): Promise<TestPersonnel[]> {
+    const result = await this.database.query<PersonnelSettingsRow>("SELECT data FROM release_testing_settings WHERE key = 'personnel'");
+    return result.rows[0]?.data ?? [];
+  }
+
+  async savePersonnel(personnel: TestPersonnel[]): Promise<void> {
+    await this.database.query(`INSERT INTO release_testing_settings (key, data, updated_at)
+      VALUES ('personnel', $1::jsonb, now()) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`, [JSON.stringify(personnel)]);
   }
 }

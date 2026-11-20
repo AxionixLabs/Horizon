@@ -3,22 +3,30 @@ import { NEEWER_LOGO_DATA, SECURITY_ICON_DATA } from "./assets.js";
 import { MANAGEMENT_UI_CONFIG } from "./catalog.js";
 import { renderManagementSharedScript } from "./management-shared.js";
 import { renderReleaseTestingSettingsWorkbench } from "./page-settings.js";
+import { PLATFORM_ICON_STYLES } from "./platform-icons.js";
+import { PROJECT_LOGO_STYLES } from "./project-logos.js";
+
+const BEIJING_DATE_OPTIONS = { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" } as const;
 
 const SETTINGS_WORKBENCH_STYLES = `
     .app-shell.settings-open main > .hero-grid, .app-shell.settings-open main > .board-grid { display:none; }
     .settings-workspace[hidden] { display:none; }
-    .settings-workspace .panel, .settings-workspace .target-group { min-width:0; }
-    .settings-workspace .layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(300px,360px); gap:18px; align-items:start; }
-    .settings-workspace .panel { overflow:visible; border:1px solid var(--line); border-radius:18px; background:var(--panel); box-shadow:0 14px 32px rgba(30,48,52,.06); }
-    .settings-workspace .panel-head { border-bottom:1px solid var(--line-soft); border-radius:18px 18px 0 0; background:color-mix(in srgb,var(--mist) 66%,var(--panel)); padding:21px 23px 17px; }
-    .settings-workspace .panel-head h2 { margin:0 0 5px; font-size:17px; }
-    .settings-workspace .panel-head p { max-width:100%; margin:0; color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
-    .settings-workspace .targets { display:grid; gap:12px; min-width:0; padding:16px 22px 22px; }
-    .settings-workspace .target-group { overflow:hidden; border:1px solid var(--line); border-radius:13px; background:color-mix(in srgb,var(--mist) 32%,var(--panel)); }
+    .settings-workspace { min-width:0; }
+    .settings-workspace .layout { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:24px; align-items:start; }
+    .settings-workspace .panel { min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:16px; background:var(--panel); box-shadow:0 8px 24px rgba(30,48,52,.05); }
+    .settings-workspace .targets-panel { grid-column:span 7; }
+    .settings-workspace .platform-panel { grid-column:span 5; }
+    .settings-workspace .personnel-panel { grid-column:1 / -1; display:grid; grid-template-columns:minmax(280px,.8fr) minmax(0,1.2fr); align-items:stretch; }
+    .settings-workspace .panel-head { grid-column:1 / -1; border-bottom:1px solid var(--line-soft); border-radius:0; background:var(--panel); padding:20px 24px 16px; }
+    .settings-workspace .panel-head h2 { margin:0 0 5px; font-size:17px; line-height:1.25; letter-spacing:-.02em; }
+    .settings-workspace .panel-head p { max-width:760px; margin:0; color:var(--muted); font-size:12px; line-height:1.6; }
+    .settings-workspace .targets { display:grid; gap:12px; min-width:0; min-height:230px; padding:16px 20px 20px; }
+    .settings-workspace .targets:empty::before { content:"暂无适配范围"; display:grid; place-items:center; min-height:180px; border:1px dashed var(--line); border-radius:10px; color:var(--muted); font-size:12px; background:color-mix(in srgb,var(--mist) 34%,var(--panel)); }
+    .settings-workspace .target-group { overflow:hidden; border:1px solid var(--line); border-radius:12px; background:color-mix(in srgb,var(--mist) 34%,var(--panel)); }
     .settings-workspace .target-group-head { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:48px; border-bottom:1px solid var(--line-soft); padding:10px 12px 8px; }
     .settings-workspace .target-group-title, .settings-workspace .target-group-actions { display:flex; align-items:center; min-width:0; }
     .settings-workspace .target-group-title { gap:8px; }
-    .settings-workspace .target-group-actions { gap:10px; }
+    .settings-workspace .target-group-actions { gap:8px; }
     .settings-workspace .target-group-head strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
     .settings-workspace .target-group-head small { color:var(--muted); font-size:10px; white-space:nowrap; }
     .settings-workspace .target-group-project-actions { display:flex; align-items:center; gap:6px; margin-left:auto; }
@@ -26,29 +34,42 @@ const SETTINGS_WORKBENCH_STYLES = `
     .settings-workspace .target-group-project-action:hover, .settings-workspace .target-group-project-action:focus-visible { border-color:var(--theme-primary,var(--blue)); color:var(--theme-primary,var(--blue)); outline:0; }
     .settings-workspace .target-group-project-action.danger:hover, .settings-workspace .target-group-project-action.danger:focus-visible { border-color:var(--red); color:var(--red); }
     .settings-workspace .target-chips { display:flex; flex-wrap:wrap; gap:7px; min-width:0; padding:10px 12px 12px; }
-    .settings-workspace .target-chip { display:inline-flex; align-items:center; gap:6px; min-width:0; border:1px solid var(--line); border-radius:9px; background:var(--panel); color:var(--ink); padding:6px 8px 6px 10px; font-size:11px; }
-    .settings-workspace .target-chip::before { width:6px; height:6px; flex:0 0 6px; border-radius:50%; background:var(--theme-primary,var(--blue)); content:""; }
+    .settings-workspace .target-chip { display:inline-flex; align-items:center; gap:6px; min-width:0; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--ink); padding:6px 8px 6px 10px; font-size:11px; }
     .settings-workspace .target-chip-label { min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .settings-workspace .target-chip-remove { border:0; background:transparent; color:var(--muted); font-size:16px; cursor:pointer; }
     .settings-workspace .target-group-add { display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; border:1px solid var(--line); border-radius:7px; background:var(--panel); color:var(--theme-primary,var(--blue)); font:700 16px/1 Arial,sans-serif; cursor:pointer; }
-    .settings-workspace .form { display:grid; gap:16px; padding:22px; }
+    .settings-workspace .form { display:grid; gap:16px; padding:22px 24px 24px; }
+    .settings-workspace .platform-panel .form { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+    .settings-workspace .platform-panel .form-foot { grid-column:1 / -1; }
     .settings-workspace .form label, .target-add-form label { display:grid; gap:7px; color:var(--muted); font-size:12px; }
     .settings-workspace .form input, .target-add-form input { width:100%; min-height:44px; border:1px solid var(--line); border-radius:10px; background:var(--panel); color:var(--ink); padding:0 11px; }
-    .settings-workspace .form-foot, .target-add-form .form-foot { display:flex; justify-content:flex-end; gap:9px; padding-top:2px; }
-    .settings-workspace .info { margin:0 22px 22px; border:1px solid color-mix(in srgb,var(--accent) 26%,var(--line)); border-radius:12px; background:color-mix(in srgb,var(--accent) 7%,var(--panel)); color:var(--muted); padding:14px 15px; font-size:11px; }
-    .settings-workspace .info strong { display:block; margin-bottom:3px; color:var(--ink); font-size:12px; }
+    .settings-workspace .form-foot, .target-add-form .form-foot { display:flex; justify-content:flex-end; gap:9px; padding-top:4px; }
+    .settings-workspace .info { display:grid; gap:3px; margin:0 24px 22px; border-left:3px solid var(--accent); border-radius:0 8px 8px 0; background:color-mix(in srgb,var(--mist) 46%,var(--panel)); color:var(--muted); padding:10px 12px; font-size:11px; }
+    .settings-workspace .info strong { color:var(--ink); font-size:12px; }
+    .settings-workspace .personnel-panel > .form { border-right:1px solid var(--line-soft); }
+    .settings-workspace .personnel-list-column { min-width:0; display:grid; align-content:start; gap:12px; padding:22px 24px 24px; }
+    .settings-workspace .personnel-list-heading { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+    .settings-workspace .personnel-list-heading strong { font-size:13px; }
+    .settings-workspace .personnel-list-heading span { color:var(--muted); font-size:11px; }
+    .settings-workspace .personnel-list { display:grid; gap:8px; min-width:0; }
+    .settings-workspace .personnel-row { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:52px; border:1px solid var(--line); border-radius:10px; background:color-mix(in srgb,var(--mist) 30%,var(--panel)); padding:10px 12px; }
+    .settings-workspace .personnel-main { min-width:0; display:grid; gap:2px; }
+    .settings-workspace .personnel-main strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
+    .settings-workspace .personnel-main small { color:var(--muted); font-size:10px; }
+    .settings-workspace .personnel-empty { min-height:112px; display:grid; place-items:center; border:1px dashed var(--line); border-radius:10px; color:var(--muted); padding:16px; font-size:11px; }
     .target-add-backdrop { position:fixed; inset:0; z-index:90; display:grid; place-items:center; padding:20px; background:rgba(16,29,34,.45); }
     .target-add-backdrop[hidden] { display:none; }
-    .target-add-dialog { width:min(480px,100%); border:1px solid var(--line-soft); border-radius:18px; background:var(--panel); box-shadow:0 24px 70px rgba(16,29,34,.22); }
-    .target-add-head { display:flex; align-items:flex-start; justify-content:space-between; gap:18px; border-bottom:1px solid var(--line-soft); padding:22px 24px 18px; }
+    .target-add-dialog { width:min(480px,100%); border:1px solid var(--line-soft); border-radius:16px; background:var(--panel); box-shadow:0 24px 70px rgba(16,29,34,.22); }
+    .target-add-head { display:flex; align-items:flex-start; justify-content:space-between; gap:18px; border-bottom:1px solid var(--line-soft); padding:20px 24px 16px; }
     .target-add-head h2 { margin:4px 0 5px; font-size:20px; }
     .target-add-head p { margin:0; color:var(--muted); font-size:12px; }
     .target-add-form { display:grid; gap:16px; padding:22px 24px 24px; }
-    @media (max-width:1120px) and (min-width:681px) { .settings-workspace .layout { grid-template-columns:minmax(0,1fr); } }
-    @media (max-width:680px) { .settings-workspace .layout { grid-template-columns:minmax(0,1fr); } .settings-workspace .targets { padding-left:16px; padding-right:16px; } .settings-workspace .form { padding:20px 16px; } .settings-workspace .info { margin-left:16px; margin-right:16px; } .target-add-backdrop { padding:12px; } .target-add-head { padding:20px 18px 16px; } .target-add-form { padding:20px 18px 22px; } }
+    @media (max-width:1120px) and (min-width:721px) { .settings-workspace .targets-panel, .settings-workspace .platform-panel { grid-column:1 / -1; } }
+    @media (max-width:720px) { .settings-workspace .layout { grid-template-columns:minmax(0,1fr); gap:16px; } .settings-workspace .targets-panel, .settings-workspace .platform-panel, .settings-workspace .personnel-panel { grid-column:1; } .settings-workspace .personnel-panel { display:block; } .settings-workspace .personnel-panel > .form { border-right:0; border-bottom:1px solid var(--line-soft); } .settings-workspace .targets { padding-left:16px; padding-right:16px; } .settings-workspace .form, .settings-workspace .platform-panel .form { grid-template-columns:minmax(0,1fr); padding:20px 16px; } .settings-workspace .platform-panel .form-foot { grid-column:auto; } .settings-workspace .info { margin-left:16px; margin-right:16px; } .settings-workspace .personnel-list-column { padding:20px 16px 22px; } .target-add-backdrop { padding:12px; } .target-add-head { padding:20px 18px 16px; } .target-add-form { padding:20px 18px 22px; } }
 `;
 
 export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string): string {
+  const today = new Intl.DateTimeFormat("sv-SE", BEIJING_DATE_OPTIONS).format(new Date());
   const initialJson = JSON.stringify(initial ?? null).replace(/</g, "\\u003c");
   const sharedScript = renderManagementSharedScript(MANAGEMENT_UI_CONFIG);
   const taskTypesJson = JSON.stringify(TASK_TYPES);
@@ -120,7 +141,7 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .crumb { color: var(--muted); font-size: 12px; }
     .crumb strong { color: var(--ink); font-weight: 600; }
     .top-actions { display: flex; align-items: center; gap: 12px; }
-    .today { color: var(--muted); font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .today { color: var(--muted); font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; white-space:nowrap; }
     .btn { border: 1px solid var(--line); color: var(--ink); background: var(--panel); border-radius: 8px; padding: 8px 12px; font-weight: 650; transition: background .16s, border-color .16s, transform .16s, box-shadow .16s; }
     .btn:hover { background: #f6f8f7; border-color: #aebdc0; transform: translateY(-1px); }
     .btn:active { transform: translateY(1px) scale(.98); box-shadow: inset 0 2px 4px rgba(18,34,40,.12); }
@@ -212,8 +233,9 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .app-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 6px; }
     .app-choice { position: relative; }
     .app-choice input { position: absolute; opacity: 0; pointer-events: none; }
-    .app-choice span { display: block; border: 1px solid var(--line); border-radius: 7px; padding: 7px 8px; color: var(--muted); font-size: 11px; background: #fff; cursor: pointer; }
+    .app-choice span { display: flex; align-items: center; width: 100%; gap: 7px; border: 1px solid var(--line); border-radius: 7px; padding: 7px 8px; color: var(--muted); font-size: 11px; background: var(--panel); cursor: pointer; }
     .app-choice input:checked + span { color: var(--blue); border-color: #8eabb2; background: var(--blue-pale); font-weight: 650; }
+    .app-choice input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
     fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
     fieldset legend { color: var(--muted); font-size: 12px; padding: 0; margin-bottom: 4px; }
     .modal-scroll { display: flex; flex-direction: column; max-height: calc(100vh - 48px); overflow: hidden; }
@@ -438,20 +460,24 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .directory-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 16px 16px 12px; border-bottom: 1px solid var(--line); color: var(--ink); font-size: 12px; font-weight: 700; }
     .directory-head small { color: var(--muted); font-size: 10px; font-weight: 500; }
     .project-directory-list { display: grid; gap: 4px; padding: 9px; }
-    .project-filter-item { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 9px; align-items: center; text-align: left; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ink); padding: 10px 10px 9px; }
+    .project-filter-item { width: 100%; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 2px 9px; align-items: center; text-align: left; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ink); padding: 10px 10px 9px; }
+    .project-filter-item > .project-logo { grid-column: 1; grid-row: 1 / span 2; }
     .project-filter-item[draggable="true"] { cursor: grab; }
     .project-filter-item[draggable="true"]:active { cursor: grabbing; }
     .project-filter-item:hover { background: #eef3f0; }
     .project-filter-item.active { border-color: #b9cfd0; background: var(--panel); box-shadow: 0 3px 10px rgba(28,42,48,.05); }
-    .project-filter-item strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-    .project-filter-item small { color: var(--muted); font-size: 10px; grid-column: 1; }
-    .project-filter-item .tab-count { color: var(--blue); font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; grid-row: 1 / span 2; grid-column: 2; }
-    .project-filter-item .directory-bar { height: 3px; grid-column: 1 / -1; margin-top: 5px; border-radius: 3px; background: #e1e8e5; overflow: hidden; }
+    .project-filter-item strong { grid-column: 2; min-width: 0; overflow-wrap: anywhere; white-space: normal; font-size: 12px; line-height: 1.4; }
+    .project-filter-item small { color: var(--muted); font-size: 10px; grid-column: 2; }
+    .project-filter-item .tab-count { color: var(--blue); font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; grid-row: 1 / span 2; grid-column: 3; }
+    .project-filter-item .directory-bar { height: 3px; grid-column: 2 / -1; margin-top: 5px; border-radius: 3px; background: #e1e8e5; overflow: hidden; }
     .project-filter-item .directory-bar i { display: block; height: 100%; background: var(--green); border-radius: inherit; }
     .project-filter-item .directory-bar i.warn { background: var(--accent); }
     .project-workspace { min-width: 0; background: var(--panel); }
     .workspace-head { display: grid; grid-template-columns: minmax(210px, 1fr) auto auto; align-items: center; gap: 18px; padding: 14px 22px; border-bottom: 1px solid var(--line); }
     .workspace-head h2 { margin: 0; font-size: 18px; letter-spacing: -.03em; }
+    #project-workspace-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    #project-workspace-title > span { min-width: 0; overflow-wrap: anywhere; }
+    #project-workspace-title > .project-logo { width: 36px; height: 36px; flex-basis: 36px; border-radius: 9px; }
     .workspace-head p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
     .workspace-back { border: 0; border-bottom: 1px solid var(--blue); background: transparent; color: var(--blue); padding: 3px 0; font-size: 11px; white-space: nowrap; }
     .workspace-back:hover { color: var(--accent); }
@@ -534,10 +560,8 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .task-platform-chip:hover { border-color: color-mix(in srgb, var(--theme-primary) 55%, var(--line)); background: color-mix(in srgb, var(--theme-primary) 5%, var(--panel)); }
     .task-platform-chip:focus-visible { position: relative; z-index: 1; }
     .task-platform-chip.is-loading { opacity: .6; pointer-events: none; }
-    .platform-chip-mark { display: grid; grid-row: 1 / span 2; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--theme-secondary); color: #fff; font: 650 11px/1 ui-sans-serif, sans-serif; text-transform: uppercase; }
-    .platform-chip-mark::before { content: attr(data-mark); }
-    .task-platform-chip.completed .platform-chip-mark { background: var(--green); }
-    .task-platform-chip.blocked .platform-chip-mark { background: var(--red); }
+    .platform-chip-mark { display: grid; grid-row: 1 / span 2; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--panel); }
+    .platform-chip-mark .platform-icon { width: 22px; height: 22px; }
     .platform-chip-copy { display: grid; min-width: 0; gap: 2px; align-content: center; }
     .platform-chip-copy strong { overflow: hidden; font-size: 11px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
     .platform-chip-copy small { overflow: hidden; color: var(--muted); font-size: 10px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
@@ -665,8 +689,11 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .theme-option:hover, .theme-option.selected { transform:none; box-shadow:0 8px 20px rgba(20,42,45,.1); }
     .stream-meta span { border:1px solid var(--line-soft); background:var(--surface-alt); border-radius:8px; }
     @media (max-width:680px) { main { padding:18px 14px 34px; } #modal .modal > form, #project-modal .modal > form { padding:22px 18px 28px; } .task-card-grid { padding:16px 14px 24px; } }
+    @media (max-width:680px) { .top-actions { flex-wrap:wrap; } .top-actions .today { flex:0 0 100%; } .top-actions > .btn { white-space:nowrap; } }
 ${SETTINGS_WORKBENCH_STYLES}
-  </style>
+  ${PLATFORM_ICON_STYLES}
+  ${PROJECT_LOGO_STYLES}
+</style>
   <script${nonceAttribute}>
     (() => {
       try {
@@ -695,7 +722,7 @@ ${SETTINGS_WORKBENCH_STYLES}
       <div class="sidebar-foot"><a class="sidebar-settings" data-anchor="settings" href="/management#settings" aria-label="设置" title="设置"><span class="sidebar-settings-gear" aria-hidden="true">⚙</span></a><div class="live-line"><span class="live-dot"></span>测试数据流在线</div></div>
     </aside>
     <main>
-      <header class="topbar"><div class="crumb">Quality lab <span>/</span> <strong id="topbar-view-title">任务总览</strong></div><div class="top-actions"><span class="today">BEIJING · <span id="today">—</span></span><button class="btn theme-trigger" id="theme-trigger" aria-label="切换主题" title="切换主题"><span class="theme-trigger-mark" aria-hidden="true"></span><span id="theme-current-label">主题</span></button><button class="btn" id="refresh">刷新</button><button class="btn primary" id="new-candidate">新建任务</button></div></header>
+      <header class="topbar"><div class="crumb">Quality lab <span>/</span> <strong id="topbar-view-title">任务总览</strong></div><div class="top-actions"><span class="today" title="北京时间（UTC+8）">BEIJING · <time id="today" datetime="${today}">${today}</time></span><button class="btn theme-trigger" id="theme-trigger" aria-label="切换主题" title="切换主题"><span class="theme-trigger-mark" aria-hidden="true"></span><span id="theme-current-label">主题</span></button><button class="btn" id="refresh">刷新</button><button class="btn primary" id="new-candidate">新建任务</button></div></header>
       <section class="hero-grid" id="evidence">
         <article class="hero">
           <div class="hero-copy"><div><div class="eyebrow">测试工作台 / 证据总览</div><h1>每个版本<br><em>都要有证据</em></h1><p>按项目归组查看任务，进入详情后再处理阶段、适配端和执行记录。</p></div><div class="hero-footer"><div><strong id="hero-active">0</strong>进行中</div><div><strong id="hero-evidence">0</strong>份证据</div><div><strong id="hero-blocked">0</strong>项阻塞</div></div></div>
@@ -725,9 +752,18 @@ ${SETTINGS_WORKBENCH_STYLES}
   <div class="theme-panel" id="theme-panel" hidden><div class="theme-panel-head"><span class="theme-mark" id="theme-mark" aria-hidden="true"></span><div><span class="theme-kicker">当前工作台主题</span><h2 id="theme-current-name">深海测站</h2></div></div><p>主题会同步改变导航、强调色、标题和面板层次。</p><div class="theme-grid" id="theme-grid"></div></div>
   <script${nonceAttribute}>
     (() => {
+      const beijingDateFormatter = new Intl.DateTimeFormat('sv-SE', ${JSON.stringify(BEIJING_DATE_OPTIONS)});
+      const updateToday = () => {
+        const date = beijingDateFormatter.format(new Date());
+        const node = document.querySelector('#today');
+        node.textContent = date;
+        node.dateTime = date;
+      };
+      updateToday();
+      window.setInterval(updateToday, 60000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) updateToday(); });
       ${sharedScript}
       const initial = ${initialJson}; let board = initial; let selectedId = ''; let projectFilter = '';
-      const platformMark = value => ({ios:'i', ipados:'i', android:'A', 'android-tablet':'A', macos:'M', windows:'W', harmonyos:'H'}[value] || '·');
       const platformOrder = uiConfig.platformOrder;
       const projectDisplayName = name => projectGroup(name);
       const progressLabel = value => (board?.stages || []).find(stage => stage.id === value)?.label || value || '未设置';
@@ -741,7 +777,7 @@ ${SETTINGS_WORKBENCH_STYLES}
       const customSelectRoots = new Set();
       const closeCustomSelects = except => customSelectRoots.forEach(root => { if (root !== except) { root.classList.remove('open'); root.querySelector('.custom-select-trigger')?.setAttribute('aria-expanded', 'false'); } });
       document.addEventListener('click', event => { if (!event.target?.closest?.('.custom-select')) closeCustomSelects(); });
-      const setupCustomSelect = (rootOrSelector, inputOrSelector, options, value, onChange) => {
+      const setupCustomSelect = (rootOrSelector, inputOrSelector, options, value, onChange, iconForValue) => {
         const root = typeof rootOrSelector === 'string' ? document.querySelector(rootOrSelector) : rootOrSelector;
         const input = typeof inputOrSelector === 'string' ? document.querySelector(inputOrSelector) : inputOrSelector;
         if (!root || !input) return null;
@@ -760,8 +796,10 @@ ${SETTINGS_WORKBENCH_STYLES}
           menu.addEventListener('keydown', event => { const option = event.target?.closest?.('.custom-select-option'); if (!option) return; const optionsNodes = [...menu.querySelectorAll('.custom-select-option')]; const current = optionsNodes.indexOf(option); if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); state.set(option.dataset.value || '', true); trigger.focus(); } else if (event.key === 'Escape') { event.preventDefault(); root.classList.remove('open'); trigger.setAttribute('aria-expanded', 'false'); trigger.focus(); } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); const next = event.key === 'ArrowDown' ? Math.min(optionsNodes.length - 1, current + 1) : Math.max(0, current - 1); optionsNodes[next]?.focus(); } });
         }
         state.onChange = onChange || state.onChange;
-        state.update = (nextOptions, nextValue = input.value, notify = false) => { state.options = nextOptions.map(item => [String(item[0]), String(item[1])]); menu.innerHTML = state.options.map(item => '<button type="button" class="custom-select-option" role="option" aria-selected="false" data-value="' + esc(item[0]) + '">' + esc(item[1]) + '</button>').join(''); state.set(nextValue, notify); };
-        state.set = (nextValue, notify = false) => { const selected = state.options.find(item => item[0] === String(nextValue)) || state.options[0]; input.value = selected?.[0] || ''; trigger.textContent = selected?.[1] || '请选择'; menu.querySelectorAll('.custom-select-option').forEach(option => { const selectedOption = option.dataset.value === input.value; option.classList.toggle('selected', selectedOption); option.setAttribute('aria-selected', String(selectedOption)); }); root.classList.remove('open'); trigger.setAttribute('aria-expanded', 'false'); if (notify) state.onChange?.(input.value); };
+        state.iconForValue = iconForValue;
+        const optionContent = item => (state.iconForValue?.(item[0]) || '') + esc(item[1]);
+        state.update = (nextOptions, nextValue = input.value, notify = false) => { state.options = nextOptions.map(item => [String(item[0]), String(item[1])]); menu.innerHTML = state.options.map(item => '<button type="button" class="custom-select-option" role="option" aria-selected="false" data-value="' + esc(item[0]) + '">' + optionContent(item) + '</button>').join(''); state.set(nextValue, notify); };
+        state.set = (nextValue, notify = false) => { const selected = state.options.find(item => item[0] === String(nextValue)) || state.options[0]; input.value = selected?.[0] || ''; trigger.innerHTML = selected ? optionContent(selected) : '请选择'; menu.querySelectorAll('.custom-select-option').forEach(option => { const selectedOption = option.dataset.value === input.value; option.classList.toggle('selected', selectedOption); option.setAttribute('aria-selected', String(selectedOption)); }); root.classList.remove('open'); trigger.setAttribute('aria-expanded', 'false'); if (notify) state.onChange?.(input.value); };
         state.update(options, value, false);
         return state;
       };
@@ -781,7 +819,7 @@ ${SETTINGS_WORKBENCH_STYLES}
       const platformsFor = item => { const values = item.linkedTargets.map(id => board.targets.find(target => target.id === id)?.platform).filter(value => value && (platformOrder.includes(value) || value === 'custom')); return [...new Set(values.length ? values : ['custom'])]; };
       const selectProject = name => { projectFilter = name || availableProjectGroups()[0] || ''; renderProjectFilters(); renderThreads(); };
       const wireProjectDrag = root => { const items = [...root.querySelectorAll('[data-project-drag]')]; let draggedId = ''; let justDragged = false; const clear = () => items.forEach(item => item.classList.remove('dragging', 'drop-target')); items.forEach(item => { item.setAttribute('aria-grabbed', 'false'); item.addEventListener('dragstart', event => { draggedId = item.dataset.projectDrag || ''; if (!draggedId) return; justDragged = true; item.setAttribute('aria-grabbed', 'true'); item.classList.add('dragging'); event.dataTransfer?.setData('text/plain', draggedId); if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'; }); item.addEventListener('dragover', event => { if (!draggedId || draggedId === item.dataset.projectDrag) return; event.preventDefault(); clear(); item.classList.add('drop-target'); }); item.addEventListener('drop', async event => { event.preventDefault(); const targetId = item.dataset.projectDrag || ''; if (!draggedId || !targetId || draggedId === targetId) return; const groups = [...root.querySelectorAll('[data-project-drag]')].map(value => value.dataset.projectDrag).filter(Boolean); const from = groups.indexOf(draggedId); const to = groups.indexOf(targetId); if (from < 0 || to < 0) return; groups.splice(from, 1); groups.splice(to, 0, draggedId); const ids = projectIdsForGroups(groups); if (!ids.length) return; clear(); try { await request('/api/v1/management/projects/order', {method:'PATCH', body: JSON.stringify({ids})}); await refresh(); showNotice('项目集顺序已保存。'); } catch (error) { showNotice(error.message, true); await refresh(); } }); item.addEventListener('dragend', () => { clear(); item.setAttribute('aria-grabbed', 'false'); window.setTimeout(() => { justDragged = false; }, 0); }); item.addEventListener('click', event => { if (justDragged) { event.preventDefault(); event.stopPropagation(); justDragged = false; } }); }); };
-      const renderProjectFilters = () => { const node = document.querySelector('#project-filter'); if (!node) return; const available = availableProjectGroups(); if (!available.includes(projectFilter)) projectFilter = available[0] || ''; const directoryItem = (name, items) => { const stats = projectStats(items); return '<div class="project-filter-item ' + (projectFilter === name ? 'active' : '') + '" data-project-filter="' + esc(name) + '" draggable="true" data-project-drag="' + esc(name) + '" role="button" tabindex="0" title="拖动调整项目集顺序" aria-label="项目集 ' + esc(name) + '，可拖动调整顺序"><strong>' + esc(name) + '</strong><span class="tab-count">' + items.length + '</span><small>' + (stats.pending ? stats.pending + ' 项待处理' : stats.completed === items.length && items.length ? '全部完成' : stats.active + ' 项进行中') + '</small><span class="directory-bar"><i class="' + (stats.pending ? 'warn' : '') + '" style="width:' + stats.progress + '%"></i></span></div>'; }; node.innerHTML = available.map(name => directoryItem(name, projectItems(name))).join(''); node.querySelectorAll('[data-project-filter]').forEach(button => { button.addEventListener('click', event => { if (event.defaultPrevented) return; selectProject(button.dataset.projectFilter || ''); }); button.addEventListener('keydown', event => { if (event.key !== 'Enter' && event.key !== ' ') return; event.preventDefault(); selectProject(button.dataset.projectFilter || ''); }); }); wireProjectDrag(node); };
+      const renderProjectFilters = () => { const node = document.querySelector('#project-filter'); if (!node) return; const available = availableProjectGroups(); if (!available.includes(projectFilter)) projectFilter = available[0] || ''; const directoryItem = (name, items) => { const stats = projectStats(items); return '<div class="project-filter-item ' + (projectFilter === name ? 'active' : '') + '" data-project-filter="' + esc(name) + '" draggable="true" data-project-drag="' + esc(name) + '" role="button" tabindex="0" title="拖动调整项目集顺序" aria-label="项目集 ' + esc(name) + '，可拖动调整顺序">' + projectLogo(name) + '<strong>' + esc(name) + '</strong><span class="tab-count">' + items.length + '</span><small>' + (stats.pending ? stats.pending + ' 项待处理' : stats.completed === items.length && items.length ? '全部完成' : stats.active + ' 项进行中') + '</small><span class="directory-bar"><i class="' + (stats.pending ? 'warn' : '') + '" style="width:' + stats.progress + '%"></i></span></div>'; }; node.innerHTML = available.map(name => directoryItem(name, projectItems(name))).join(''); node.querySelectorAll('[data-project-filter]').forEach(button => { button.addEventListener('click', event => { if (event.defaultPrevented) return; selectProject(button.dataset.projectFilter || ''); }); button.addEventListener('keydown', event => { if (event.key !== 'Enter' && event.key !== ' ') return; event.preventDefault(); selectProject(button.dataset.projectFilter || ''); }); }); wireProjectDrag(node); };
       const targetFor = (item, targetId) => board.targets.find(target => target.id === targetId);
       const targetsForItem = item => item.linkedTargets.map(targetId => targetFor(item, targetId)).filter(Boolean).sort((left, right) => (platformOrder.indexOf(left.platform) - platformOrder.indexOf(right.platform)) || left.name.localeCompare(right.name));
        const targetProgressFor = (item, targetId) => item.targetProgress?.[targetId] || {currentProgress: item.currentProgress, progressStatus: item.progressStatus, checkpoints: item.checkpoints, blockers: item.blockers || []};
@@ -805,7 +843,7 @@ ${SETTINGS_WORKBENCH_STYLES}
           return;
         }
         if (!list.length) {
-          if (title) title.textContent = projectFilter;
+          if (title) title.innerHTML = projectLogo(projectFilter) + '<span>' + esc(projectFilter) + '</span>';
           if (meta) meta.textContent = '这个项目集还没有任务。';
           node.innerHTML = '<div class="empty"><strong>还没有任务</strong>创建任务后，这里会展示任务卡片。</div>';
           return;
@@ -816,7 +854,7 @@ ${SETTINGS_WORKBENCH_STYLES}
           summary.innerHTML = '<div class="workspace-stat"><strong>' + list.length + '</strong><span>任务总数</span></div><div class="workspace-stat"><strong>' + stats.active + '</strong><span>进行中</span></div><div class="workspace-stat"><strong>' + stats.pending + '</strong><span>待处理</span></div><div class="workspace-stat"><strong>' + stats.progress + '%</strong><span>整体完成度</span></div>';
           summary.hidden = false;
         }
-        if (title) title.textContent = projectFilter;
+        if (title) title.innerHTML = projectLogo(projectFilter) + '<span>' + esc(projectFilter) + '</span>';
         if (meta) meta.textContent = list.length + ' 项任务 · ' + platformNames.length + ' 个适配平台 · 拖动卡片可调整任务顺序';
         const row = item => {
           const progress = progressClasses(item);
@@ -825,8 +863,7 @@ ${SETTINGS_WORKBENCH_STYLES}
           const chips = targets.length ? targets.map(target => {
             const targetProgress = targetProgressFor(item, target.id);
             const percent = targetProgressPercent(targetProgress);
-            const mark = platformMark(target.platform);
-             return '<button type="button" class="task-platform-chip ' + (progressClass(targetProgress.currentProgress, targetProgress.progressStatus)) + '" data-platform-focus="' + esc(target.id) + '" aria-label="推进 ' + esc(platformLabel(target.platform)) + '" title="推进 ' + esc(target.name + ' · ' + platformLabel(target.platform)) + '"><span class="platform-chip-mark" data-mark="' + esc(mark) + '" aria-hidden="true"></span><span class="platform-chip-copy"><strong>' + esc(platformLabel(target.platform)) + '</strong><small>' + esc(progressLabel(targetProgress.currentProgress)) + '</small></span><span class="platform-chip-bar"><i style="--platform-progress:' + percent + '%"></i></span></button>';
+             return '<button type="button" class="task-platform-chip ' + (progressClass(targetProgress.currentProgress, targetProgress.progressStatus)) + '" data-platform-focus="' + esc(target.id) + '" aria-label="推进 ' + esc(platformLabel(target.platform)) + '" title="推进 ' + esc(target.name + ' · ' + platformLabel(target.platform)) + '"><span class="platform-chip-mark" aria-hidden="true">' + platformIcon(target.platform) + '</span><span class="platform-chip-copy"><strong>' + esc(platformLabel(target.platform)) + '</strong><small>' + esc(progressLabel(targetProgress.currentProgress)) + '</small></span><span class="platform-chip-bar"><i style="--platform-progress:' + percent + '%"></i></span></button>';
           }).join('') : '<span class="task-platform-empty">未选择适配端</span>';
            const priority = item.priority || 'P1'; const priorityClass = priority === 'P0' ? ' priority-P0' : '';
            return '<article class="task-card ' + statusClass + (item.id === selectedId ? ' selected' : '') + '" draggable="true" data-task-id="' + esc(item.id) + '" data-project-id="' + esc(item.projectId) + '"><div class="task-card-head"><div class="task-card-kind"><span class="drag-grip" aria-hidden="true"></span><span class="thread-kind">' + esc(item.taskType || '需求测试') + '</span></div><span class="thread-status ' + statusClass + '">' + esc(progressLabel(item.currentProgress)) + '</span></div><button type="button" class="task-card-open" data-task-open="' + esc(item.id) + '"><h3>' + esc(item.title) + '</h3><span class="task-card-version' + priorityClass + '"' + (priority === 'P0' ? ' aria-label="优先级 P0"' : '') + '>' + esc(priority) + '</span></button><div class="task-card-facts"><span><small>任务进度</small><strong>' + esc(progressLabel(item.currentProgress)) + '</strong></span><span><small>负责人</small><strong>' + esc(item.owner || '未分配') + '</strong></span><span><small>证据</small><strong>' + esc(String(item.evidenceCount || 0)) + ' 份</strong></span></div><div class="task-platforms' + (targets.length ? '' : ' empty') + '"><div class="task-platforms-head"><span>适配平台</span><small>' + (targets.length ? '点击平台推进' : '详情中可设置') + '</small></div><div class="task-platform-chips">' + chips + '</div></div><div class="task-card-foot"><div class="task-card-progress" aria-label="整体流程进度">' + progress.map(value => '<i class="' + value + '"></i>').join('') + '</div><span>' + esc(progressLabel(item.currentProgress)) + '</span></div></article>';
@@ -839,8 +876,8 @@ ${SETTINGS_WORKBENCH_STYLES}
       const renderStream = () => { const item = currentCandidate(); const body = document.querySelector('#stream-body'); if (!item) { body.innerHTML = '<div class="stream-empty">选择一个任务查看阶段、范围和证据。</div>'; return; } const project = board.projects.find(value => value.id === item.projectId); const evidence = board.evidence.filter(value => value.candidateId === item.id).slice(0, 6); const attachments = (board.attachments || []).filter(value => value.candidateId === item.id); const dateText = [item.plannedSubmitDate ? '预计提测 ' + item.plannedSubmitDate : '', item.plannedCompletionDate ? '预计完成 ' + item.plannedCompletionDate : '', item.actualCompletionDate ? '实际完成 ' + item.actualCompletionDate : ''].filter(Boolean).join(' · '); body.innerHTML = '<div class="stream-focus"><div class="kicker">' + esc(item.taskType || '需求测试') + ' · ' + esc(project?.name || item.projectId) + '</div><h3>' + esc(item.title) + '</h3><div class="version">任务进度：' + esc(progressLabel(item.currentProgress)) + ' · 进度状态：' + esc(progressStatusLabel(item.progressStatus)) + ' · 负责人：' + esc(item.owner) + ' · ' + esc(item.priority || 'P1') + '</div><div class="stream-meta">' + (item.testSupports?.length ? '<span>协同人员：' + esc(item.testSupports.join('、')) + '</span>' : '') + (item.developers?.length ? '<span>研发：' + esc(item.developers.join('、')) + '</span>' : '') + (dateText ? '<span>' + esc(dateText) + '</span>' : '') + '</div></div><div class="stream-list">' + board.stages.filter(stage => item.checkpoints[stage.id]?.status === 'passed' || stage.id === item.currentProgress).slice(-4).reverse().map(stage => '<div class="stream-item"><div><strong>' + esc(stage.label) + '</strong><small>' + esc(item.checkpoints[stage.id]?.status === 'passed' ? '阶段已完成' : '当前阶段') + '</small></div></div>').join('') + (evidence.length ? evidence.map(value => '<div class="stream-item"><div><strong>' + esc(value.title) + '</strong><small>' + esc(progressLabel(value.stage)) + ' · 证据</small></div></div>').join('') : '') + (attachments.length ? attachments.map(value => '<div class="stream-item"><div><strong>提测单：<a href="/api/v1/management/task-attachments/' + encodeURIComponent(value.id) + '">' + esc(value.fileName) + '</a></strong><small>' + esc(Math.ceil(value.size / 1024) + ' KB') + '</small></div></div>').join('') : '') + '</div><div class="detail-actions"><button class="btn primary" id="advance-stage">推进流程状态</button><div class="submission-upload"><input id="task-attachment" type="file" aria-label="选择提测单" accept=".doc,.docx,.pdf,.xlsx,.xls,.zip"><button class="btn" id="upload-attachment" type="button">上传提测单</button></div></div>'; const advance = document.querySelector('#advance-stage'); advance.addEventListener('click', async event => { const button = event.currentTarget; setButtonBusy(button, '推进中…'); try { await request('/api/v1/management/tasks/' + encodeURIComponent(item.id) + '/advance', {method:'POST', body: JSON.stringify({})}); await refresh(); showNotice('任务进度已推进。'); } catch (error) { showNotice(error.message, true); } finally { setButtonBusy(button); } });       const uploadAttachment = document.querySelector('#upload-attachment'); uploadAttachment.addEventListener('click', async event => { const input = document.querySelector('#task-attachment'); const file = input.files?.[0]; if (!file) { showNotice('请选择提测单文件', true); input.focus(); return; } const data = new FormData(); data.append('attachment', file); const button = event.currentTarget; setButtonBusy(button, '上传中…'); try { await request('/api/v1/management/tasks/' + encodeURIComponent(item.id) + '/attachment', {method:'POST', body:data}); await refresh(); showNotice('提测单已上传。'); } catch (error) { showNotice(error.message, true); } finally { setButtonBusy(button); } });};      const renderControls = () => { const item = currentCandidate(); const body = document.querySelector('#stream-body'); if (!item || body.querySelector('.control-grid')) return; const progressOptions = board.stages.map(stage => [stage.id, stage.label]); body.querySelector('.stream-focus').insertAdjacentHTML('afterend', '<div class="control-grid"><label>任务进度<div class="custom-select" id="task-progress-select"><input type="hidden" id="task-progress"><button type="button" class="custom-select-trigger" aria-haspopup="listbox" aria-expanded="false">请选择</button><div class="custom-select-menu" role="listbox"></div></div></label><label>进度状态<div class="custom-select" id="task-progress-status-select"><input type="hidden" id="task-progress-status"><button type="button" class="custom-select-trigger" aria-haspopup="listbox" aria-expanded="false">请选择</button><div class="custom-select-menu" role="listbox"></div></div></div><label class="control-blocker">阻塞说明<input id="task-blockers" value="' + esc(item.blockers.join('；')) + '" placeholder="需要说明时填写"></label><fieldset class="detail-apps-field"><legend>适配端</legend><div class="app-picker" id="detail-apps"></div></fieldset>'); setupCustomSelect('#task-progress-select', '#task-progress', progressOptions, item.currentProgress); setupCustomSelect('#task-progress-status-select', '#task-progress-status', [['in-progress','进行中'],['blocked','待修复'],['completed','已完成']], item.progressStatus); body.querySelector('#save-state')?.remove(); body.querySelector('.detail-actions').insertAdjacentHTML('afterbegin', '<button class="btn primary" id="save-state">保存任务状态</button>'); body.querySelector('#save-state').addEventListener('click', async event => { const button = event.currentTarget; setButtonBusy(button, '保存中…'); try { await request('/api/v1/management/tasks/' + encodeURIComponent(item.id), {method:'PATCH', body: JSON.stringify({progress: document.querySelector('#task-progress').value, progressStatus: document.querySelector('#task-progress-status').value, blockers: document.querySelector('#task-blockers').value.split('；').map(value => value.trim()).filter(Boolean), linkedTargets: selectedValues('detail-apps')})}); await refresh(); showNotice('任务状态已保存。'); } catch (error) { showNotice(error.message, true); } finally { setButtonBusy(button); } }); };
       const render = () => { renderHero(); renderQueue(); renderProjectFilters(); renderThreads(); renderStream(); renderControls(); };
       const selectedValues = id => [...document.querySelectorAll('#' + id + ' input:checked')].map(input => input.value);
-      const targetLabel = target => target.name + ' · ' + platformLabel(target.platform); const targetsForProject = projectId => { const project = board.projects.find(value => value.id === projectId); const allowed = new Set(project?.targets || []); return board.targets.filter(target => target.enabled && allowed.has(target.id)); }; const renderTargetPicker = (id, selected = [], scope = board.targets) => { const node = document.querySelector('#' + id); node.innerHTML = scope.filter(target => target.enabled).map(target => '<label class="app-choice"><input type="checkbox" value="' + esc(target.id) + '"' + (selected.includes(target.id) ? ' checked' : '') + '><span>' + esc(targetLabel(target)) + '</span></label>').join(''); };
-      const projectChoices = () => { const choices = new Map(); board.projects.forEach(project => { const name = projectDisplayName(project.name); const existing = choices.get(name); if (!existing || (project.name === name && existing.project.name !== name)) choices.set(name, {name, project}); }); return [...choices.values()]; }; const fillProjects = () => { const input = document.querySelector('#project-id'); const choices = projectChoices(); const options = choices.map(choice => [choice.project.id, choice.name]); setupCustomSelect('#project-id-select', '#project-id', options.length ? options : [['','暂无项目集，请先创建']], input.value || options[0]?.[0] || '', value => { const project = board.projects.find(item => item.id === value); renderTargetPicker('candidate-apps', project?.targets || [], targetsForProject(project?.id)); }); const project = board.projects.find(value => value.id === input.value); renderTargetPicker('candidate-apps', project?.targets || [], targetsForProject(project?.id)); };
+      const targetLabel = target => target.name + ' · ' + platformLabel(target.platform); const targetsForProject = projectId => { const project = board.projects.find(value => value.id === projectId); const allowed = new Set(project?.targets || []); return board.targets.filter(target => target.enabled && allowed.has(target.id)); }; const renderTargetPicker = (id, selected = [], scope = board.targets) => { const node = document.querySelector('#' + id); node.innerHTML = scope.filter(target => target.enabled).map(target => '<label class="app-choice"><input type="checkbox" value="' + esc(target.id) + '"' + (selected.includes(target.id) ? ' checked' : '') + '><span>' + platformIcon(target.platform) + esc(targetLabel(target)) + '</span></label>').join(''); };
+      const projectChoices = () => { const choices = new Map(); board.projects.forEach(project => { const name = projectDisplayName(project.name); const existing = choices.get(name); if (!existing || (project.name === name && existing.project.name !== name)) choices.set(name, {name, project}); }); return [...choices.values()]; }; const fillProjects = () => { const input = document.querySelector('#project-id'); const choices = projectChoices(); const options = choices.map(choice => [choice.project.id, choice.name]); setupCustomSelect('#project-id-select', '#project-id', options.length ? options : [['','暂无项目集，请先创建']], input.value || options[0]?.[0] || '', value => { const project = board.projects.find(item => item.id === value); renderTargetPicker('candidate-apps', project?.targets || [], targetsForProject(project?.id)); }, id => id ? projectLogo(board.projects.find(project => project.id === id)?.name) : ''); const project = board.projects.find(value => value.id === input.value); renderTargetPicker('candidate-apps', project?.targets || [], targetsForProject(project?.id)); };
       const refresh = async () => { board = await request('/api/v1/management/board'); render(); fillProjects(); };
       window.addEventListener('relayhub:settings-saved', () => { void refresh(); });
        const openModal = () => { const form = document.querySelector('#candidate-form'); form.reset(); setupCustomSelect('#candidate-task-type-select', '#candidate-task-type', taskTypeOptions, '需求测试'); setupCustomSelect('#candidate-priority-select', '#candidate-priority', priorityOptions, 'P1'); fillProjects(); openDialog(document.querySelector('#modal'), document.querySelector('#candidate-title')); };

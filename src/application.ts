@@ -72,7 +72,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
   modules.push(
     createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
     createTestManagementModule(testRunRepository),
-    createReleaseTestingModule(releaseTestingRepository),
+    createReleaseTestingModule(releaseTestingRepository, config.releaseTesting),
     createConfiguredTestReportsModule(config, { repository: testReportRepository, releaseRepository: releaseTestingRepository }),
     createReleaseArtifactModule(config,
       database ? new PostgresReleaseArtifactRepository(database) : new InMemoryReleaseArtifactRepository(),

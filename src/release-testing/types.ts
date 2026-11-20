@@ -11,6 +11,19 @@ export interface SoftwareTarget {
   enabled: boolean;
 }
 
+export type PersonnelRole = "tester" | "developer";
+
+export interface TestPersonnel {
+  id: string;
+  name: string;
+  role: PersonnelRole;
+  userId: string;
+  enabled: boolean;
+  sortOrder?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /** Projects and platforms are user settings; an empty installation stays empty until configured. */
 export const DEFAULT_TARGETS: SoftwareTarget[] = [];
 
@@ -146,6 +159,7 @@ export interface WorkflowBoard {
   evidence: EvidenceRecord[];
   attachments: TaskAttachmentSummary[];
   targets: SoftwareTarget[];
+  personnel?: TestPersonnel[];
   metrics: {
     activeCandidates: number;
     blockedCandidates: number;
@@ -167,4 +181,6 @@ export interface ReleaseTestingRepository {
   readAttachment(id: string): Promise<TaskAttachment | undefined>;
   listTargets(): Promise<SoftwareTarget[]>;
   saveTargets(targets: SoftwareTarget[]): Promise<void>;
+  listPersonnel(): Promise<TestPersonnel[]>;
+  savePersonnel(personnel: TestPersonnel[]): Promise<void>;
 }

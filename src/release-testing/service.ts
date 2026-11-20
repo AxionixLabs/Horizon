@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { canonicalProjectGroup } from "./catalog.js";
-import { TASK_TYPES, WORKFLOW_STAGES, type DeliveryProject, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type TaskAttachment, type TaskType, type WorkflowBoard, type WorkflowProgress, type WorkflowProgressStatus, type TestPriority } from "./types.js";
+import { TASK_TYPES, WORKFLOW_STAGES, type DeliveryProject, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type TaskAttachment, type TaskType, type WorkflowBoard, type WorkflowProgress, type WorkflowProgressStatus, type TestPriority, type PersonnelRole, type TestPersonnel } from "./types.js";
 
 const PROGRESS_IDS = WORKFLOW_STAGES.map(stage => stage.id);
 const PROGRESS_ORDER: WorkflowProgress[] = [...PROGRESS_IDS];
@@ -76,13 +76,17 @@ function sameValues(left: string[], right: string[]): boolean { return left.leng
 export class ReleaseTestingNotFoundError extends Error { constructor(id: string) { super("release candidate '" + id + "' was not found"); this.name = "ReleaseTestingNotFoundError"; } }
 export class ReleaseTestingValidationError extends Error { constructor(message: string) { super(message); this.name = "ReleaseTestingValidationError"; } }
 
+export interface ReleaseTestingServiceOptions {
+  resolveDingTalkUserIds?: (name: string) => Promise<string[]>;
+}
+
 export class ReleaseTestingService {
   private projectsSynchronized = false;
 
-  constructor(private readonly repository: ReleaseTestingRepository) {}
+  constructor(private readonly repository: ReleaseTestingRepository, private readonly options: ReleaseTestingServiceOptions = {}) {}
 
   async board(): Promise<WorkflowBoard> {
-    const [candidates, evidence, attachments, targets] = await Promise.all([this.repository.listCandidates(), this.repository.listEvidence(), this.repository.listAttachments(), this.repository.listTargets()]);
+    const [candidates, evidence, attachments, targets, personnel] = await Promise.all([this.repository.listCandidates(), this.repository.listEvidence(), this.repository.listAttachments(), this.repository.listTargets(), this.repository.listPersonnel()]);
     let projects = await this.repository.listProjects();
     if (projects.length) this.projectsSynchronized = true;
     if (!projects.length && !this.projectsSynchronized) {
@@ -94,7 +98,36 @@ export class ReleaseTestingService {
       blockedCandidates: candidates.filter(candidate => candidate.progressStatus === "blocked").length,
       awaitingReview: candidates.filter(candidate => candidate.progressStatus === "completed" && candidate.currentProgress !== "launched").length,
       readyToLaunch: candidates.filter(candidate => candidate.currentProgress === "release-ready").length,
-    } };
+    }, personnel };
+  }
+
+  async listPersonnel(): Promise<TestPersonnel[]> { return this.repository.listPersonnel(); }
+
+  async createPersonnel(input: { name: string; role: PersonnelRole }): Promise<TestPersonnel> {
+    const name = input.name?.trim();
+    if (!name) throw new ReleaseTestingValidationError("人员姓名不能为空");
+    if (input.role !== "tester" && input.role !== "developer") throw new ReleaseTestingValidationError("人员类型无效");
+    if (!this.options.resolveDingTalkUserIds) throw new ReleaseTestingValidationError("未配置钉钉联系人查询服务");
+    let ids: string[];
+    try { ids = await this.options.resolveDingTalkUserIds(name); }
+    catch { throw new ReleaseTestingValidationError("钉钉联系人查询失败，暂时无法新增人员"); }
+    const uniqueIds = [...new Set(ids.map(value => value.trim()).filter(Boolean))];
+    if (uniqueIds.length === 0) throw new ReleaseTestingValidationError("未查询到该姓名对应的钉钉联系人");
+    if (uniqueIds.length > 1) throw new ReleaseTestingValidationError("该姓名匹配到多个钉钉联系人，请使用更准确的姓名");
+    const personnel = await this.repository.listPersonnel();
+    if (personnel.some(value => value.role === input.role && value.userId === uniqueIds[0])) {
+      throw new ReleaseTestingValidationError("该人员已存在");
+    }
+    const timestamp = now();
+    const person: TestPersonnel = { id: randomUUID(), name, role: input.role, userId: uniqueIds[0]!, enabled: true, sortOrder: personnel.length, createdAt: timestamp, updatedAt: timestamp };
+    await this.repository.savePersonnel([...personnel, person]);
+    return person;
+  }
+
+  async deletePersonnel(id: string): Promise<void> {
+    const personnel = await this.repository.listPersonnel();
+    if (!personnel.some(value => value.id === id)) throw new ReleaseTestingValidationError("人员不存在");
+    await this.repository.savePersonnel(personnel.filter(value => value.id !== id));
   }
 
   async saveTargets(targets: SoftwareTarget[]): Promise<SoftwareTarget[]> {

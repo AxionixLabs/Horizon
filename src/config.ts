@@ -13,6 +13,7 @@ import { loadZentaoBugsEventsConfig,
   type ZentaoBugsEventsRuntimeConfig } from "./zentao-bugs-events/config.js";
 import { loadDeskflowUpdateConfig, type DeskflowUpdateConfig } from "./deskflow-update/config.js";
 import { loadDingTalkMcpSessionConfig, type DingTalkMcpSessionConfig } from "./dingtalk-mcp/config.js";
+import { loadReleaseTestingConfig, type ReleaseTestingConfig } from "./release-testing/config.js";
 
 export type NotificationQueueDriver = "inline" | "redis";
 
@@ -55,6 +56,7 @@ export interface Config {
   zentaoBugsEvents?: ZentaoBugsEventsRuntimeConfig;
   deskflowUpdate?: DeskflowUpdateConfig;
   dingTalkMcpSession?: DingTalkMcpSessionConfig;
+  releaseTesting?: ReleaseTestingConfig;
   timeoutMs: number;
   notificationQueue: NotificationQueueConfig;
   storage: StorageConfig;
@@ -149,6 +151,7 @@ export function loadConfig(): Config {
   const zentaoBugsEvents = loadZentaoBugsEventsConfig();
   const deskflowUpdate = loadDeskflowUpdateConfig();
   const dingTalkMcpSession = loadDingTalkMcpSessionConfig();
+  const releaseTesting = loadReleaseTestingConfig();
   if (dingTalkMcpSession && !process.env.ADMIN_API_TOKEN?.trim()) {
     throw new Error("DINGTALK_MCP_SESSION_ENABLED requires ADMIN_API_TOKEN");
   }
@@ -214,6 +217,7 @@ export function loadConfig(): Config {
     ...(zentaoBugsEvents ? { zentaoBugsEvents } : {}),
     ...(deskflowUpdate ? { deskflowUpdate } : {}),
     ...(dingTalkMcpSession ? { dingTalkMcpSession } : {}),
+    ...(releaseTesting.contactMcpUrl ? { releaseTesting } : {}),
     timeoutMs,
     notificationQueue,
     storage,
