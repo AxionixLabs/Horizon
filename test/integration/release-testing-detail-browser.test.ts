@@ -127,29 +127,49 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     } finally { await context.close(); }
   });
 
-  it("paginates all records and files in a fixed frame on desktop and mobile without overflowing the normal viewport", async () => {
-    const { page, context, errors } = await fixture();
+  it("shows seven records or six files with pagination pinned to the bottom across full, short and empty pages", async () => {
+    const { page, context, board, errors } = await fixture();
     try {
-      const frame = await stableFrame(page);
       assert.equal(await page.locator("#detail-record-count").textContent(), "23");
-      assert.equal(await page.locator("#detail-records .detail-record").count(), 5);
-      for (let index = 0; index < 4; index++) await page.locator('[aria-label="下一页记录"]').click();
-      assert.match((await page.locator("#detail-records").textContent())!, /设备回归记录 20/);
-      await page.locator('[data-detail-tab="files"]').click();
-      for (let index = 0; index < 4; index++) await page.locator('[aria-label="下一页提测单"]').click();
-      assert.match((await page.locator("#detail-files").textContent())!, /提测单-17.pdf/);
-      assert.deepEqual(await stableFrame(page), frame);
       for (const viewport of [{ width: 1366, height: 768 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {
         await page.setViewportSize(viewport);
         if (viewport.width < 900) await page.locator('[data-detail-tab="execute"]').click();
-        const dimensions = await page.locator("#stream-body").evaluate(element => ({ height: element.clientHeight, content: element.scrollHeight, width: element.clientWidth, contentWidth: element.scrollWidth }));
-        assert.ok(dimensions.content <= dimensions.height + 1, JSON.stringify({ viewport, dimensions }));
-        assert.ok(dimensions.contentWidth <= dimensions.width + 1);
-        const mobileFrame = await stableFrame(page);
-        await page.locator('[data-detail-tab="records"]').click();
-        await page.locator('[data-detail-tab="files"]').click();
-        assert.deepEqual(await stableFrame(page), mobileFrame);
+        const frame = await stableFrame(page);
+        let pagerTop: number | undefined;
+        for (const kind of ["records", "files"] as const) {
+          await page.locator(`[data-detail-tab="${kind}"]`).click();
+          const previous = page.locator(`[data-detail-list="${kind}"][data-detail-page="-1"]`);
+          const next = page.locator(`[data-detail-list="${kind}"][data-detail-page="1"]`);
+          while (await previous.isEnabled()) await previous.click();
+          assert.equal(await page.locator(`#detail-${kind} .detail-record`).count(), kind === "records" ? 7 : 6);
+          const titles: string[] = [];
+          while (true) {
+            const dimensions = await page.locator("#stream-body").evaluate(element => ({ height: element.clientHeight, content: element.scrollHeight, width: element.clientWidth, contentWidth: element.scrollWidth }));
+            assert.ok(dimensions.content <= dimensions.height + 1, JSON.stringify({ viewport, kind, dimensions }));
+            assert.ok(dimensions.contentWidth <= dimensions.width + 1);
+            const pager = await previous.locator("..").boundingBox();
+            assert.ok(pager);
+            pagerTop ??= pager.y;
+            assert.equal(pager.y, pagerTop, "pagination must not move between pages or tabs");
+            const bottomGap = frame.footerTop - pager.y - pager.height;
+            assert.ok(bottomGap >= 12 && bottomGap <= 17, JSON.stringify({ viewport, kind, bottomGap }));
+            const lastRow = await page.locator(`#detail-${kind} .detail-record`).last().boundingBox();
+            assert.ok(lastRow && lastRow.y + lastRow.height <= pager.y - 8);
+            titles.push(...await page.locator(`#detail-${kind} .detail-record ${kind === "records" ? "strong" : "a"}`).allTextContents());
+            assert.deepEqual(await stableFrame(page), frame);
+            if (await next.isDisabled()) break;
+            await next.click();
+          }
+          assert.equal(new Set(titles).size, kind === "records" ? 23 : 17);
+          assert.ok(titles.includes(kind === "records" ? "设备回归记录 20" : "提测单-17.pdf"));
+        }
       }
+      const pager = await page.locator("#detail-file-panel .detail-pager").boundingBox();
+      board.attachments = [];
+      await refresh(page);
+      assert.equal(await page.locator("#detail-files .detail-empty").isVisible(), true);
+      assert.deepEqual(await page.locator("#detail-file-panel .detail-pager").boundingBox(), pager);
+      assert.equal(await page.locator('[aria-label="下一页提测单"]').isDisabled(), true);
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });

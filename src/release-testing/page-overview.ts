@@ -550,8 +550,8 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .task-platform-empty::before { content: ""; width: 7px; height: 7px; flex: 0 0 7px; border: 1px solid var(--line); border-radius: 50%; }
     .task-card-foot { display: flex; align-items: center; gap: 11px; margin-top: 2px; padding: 12px 18px 15px 20px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: 10px; }
     .task-card-foot > span { max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .task-card-progress { display: grid; flex: 1; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
-    .task-card-progress i { height: 4px; border-radius: 4px; background: var(--line); }
+    .task-card-progress { display: flex; flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; gap: 4px; }
+    .task-card-progress i { flex: 1 1 0; min-width: 0; height: 4px; border-radius: 4px; background: var(--line); }
     .task-card-progress i.passed { background: var(--green); }
     .task-card-progress i.active { background: var(--card-accent); }
     .task-card-progress i.blocked { background: var(--red); }

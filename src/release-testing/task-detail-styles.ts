@@ -61,26 +61,26 @@ export const TASK_DETAIL_STYLES = `
     #evidence-modal .detail-platform input:checked + span::after { background:var(--detail-ink); border-color:var(--detail-ink); box-shadow:inset 0 0 0 2px #fff; }
     #evidence-modal .detail-platform input:focus-visible + span { outline:2px solid var(--blue); outline-offset:2px; }
     #evidence-modal .detail-platform.is-focused > span { border-color:var(--accent); }
-    #evidence-modal .detail-library { display:flex; flex-direction:column; min-width:0; padding:20px 24px; }
-    #evidence-modal .detail-library-head { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:24px; margin-bottom:12px; }
+    #evidence-modal .detail-library { display:flex; flex-direction:column; min-width:0; min-height:100%; padding:16px 24px 12px; }
+    #evidence-modal .detail-library > [role=tabpanel] { display:flex; flex-direction:column; flex:1; }
+    #evidence-modal .detail-library-head { display:flex; flex:none; align-items:center; justify-content:space-between; gap:12px; min-height:24px; margin-bottom:8px; }
     #evidence-modal h3 { margin:0; font-size:14px; font-weight:600; letter-spacing:0; }
     #evidence-modal .detail-library-head small { color:var(--detail-muted); font-size:12px; font-variant-numeric:tabular-nums; }
-    #evidence-modal .detail-records { min-height:260px; }
-    #evidence-modal .detail-record { display:grid; grid-template-columns:20px minmax(0,1fr); align-items:center; gap:12px; height:52px; padding:6px 0; border-bottom:1px solid var(--detail-line); }
+    #evidence-modal .detail-records { display:flex; flex-direction:column; flex:1 0 auto; min-height:0; }
+    #evidence-modal .detail-record { display:grid; flex:none; grid-template-columns:20px minmax(0,1fr); align-items:center; gap:12px; height:42px; padding:3px 0; border-bottom:1px solid var(--detail-line); }
     #evidence-modal .detail-record .detail-icon { color:var(--detail-muted); }
     #evidence-modal .detail-record strong, #evidence-modal .detail-record a { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; line-height:18px; font-weight:500; color:var(--detail-ink); }
     #evidence-modal .detail-record a { text-decoration:underline; text-underline-offset:3px; }
-    #evidence-modal .detail-record small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:4px; color:var(--detail-muted); font-size:12px; line-height:16px; font-variant-numeric:tabular-nums; }
-    #evidence-modal .detail-empty { display:grid; place-content:center; min-height:260px; gap:8px; text-align:center; color:var(--detail-muted); font-size:13px; }
+    #evidence-modal .detail-record small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:2px; color:var(--detail-muted); font-size:12px; line-height:16px; font-variant-numeric:tabular-nums; }
+    #evidence-modal .detail-empty { display:grid; flex:1; place-content:center; min-height:168px; gap:8px; text-align:center; color:var(--detail-muted); font-size:13px; }
     #evidence-modal .detail-empty strong { color:var(--detail-secondary); font-size:14px; font-weight:500; }
-    #evidence-modal .detail-pager { display:flex; align-items:center; justify-content:space-between; gap:12px; height:40px; margin-top:12px; color:var(--detail-muted); font-size:12px; font-variant-numeric:tabular-nums; }
+    #evidence-modal .detail-pager { display:flex; flex:none; align-items:center; justify-content:space-between; gap:12px; height:32px; margin-top:8px; color:var(--detail-muted); font-size:12px; font-variant-numeric:tabular-nums; }
     #evidence-modal .detail-pager button { display:grid; place-items:center; width:32px; height:32px; border:1px solid var(--detail-line); border-radius:8px; color:var(--detail-secondary); background:#fff; }
-    #evidence-modal .detail-upload { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; margin-bottom:12px; }
+    #evidence-modal .detail-upload { display:grid; flex:none; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; margin-bottom:8px; }
     #evidence-modal .detail-file { position:relative; height:40px; display:flex; align-items:center; gap:8px; min-width:0; padding:8px 12px; border:1px dashed #aeb8bc; border-radius:8px; color:var(--detail-secondary); }
     #evidence-modal .detail-file input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
     #evidence-modal .detail-file:focus-within { outline:2px solid var(--blue); outline-offset:2px; }
     #evidence-modal .detail-file span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
-    #evidence-modal .detail-attachments .detail-records, #evidence-modal .detail-attachments .detail-empty { min-height:208px; }
     #evidence-modal .detail-button { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:40px; padding:8px 16px; border:1px solid #cbd2d5; border-radius:8px; background:#fff; color:var(--detail-ink); font-size:13px; font-weight:500; white-space:nowrap; box-shadow:none; }
     #evidence-modal .detail-button:hover { background:var(--detail-surface); }
     #evidence-modal .detail-button.primary { border-color:var(--detail-ink); background:var(--detail-ink); color:#fff; }

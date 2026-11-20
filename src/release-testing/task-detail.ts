@@ -153,8 +153,8 @@ export const TASK_DETAIL_SCRIPT = String.raw`
           const files = (board.attachments || []).filter(value => value.candidateId === item.id);
           text('detail-record-count',String(records.length));
           text('detail-file-count',String(files.length));
-          renderList('records',records,5);
-          renderList('files',files,4);
+          renderList('records',records,7);
+          renderList('files',files,6);
           syncTabs();
           updateButtons();
         };
