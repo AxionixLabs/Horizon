@@ -1,0 +1,97 @@
+import type { Config } from "../config.js";
+import { exactPath, type ApiResponse } from "../core/http-routes.js";
+import type { RelayModule } from "../core/module.js";
+import { ZentaoClient } from "../reporting/zentao.js";
+import type { ReleaseTestingRepository } from "../release-testing/types.js";
+import { defaultRuleSets } from "./rules.js";
+import { InMemoryTestReportRepository } from "./repository.js";
+import { renderTestReportMarkdown, renderTestReportPage } from "./page.js";
+import { TestReportNotFoundError, TestReportService, TestReportSourceError, TestReportValidationError, type TestReportZentaoSource } from "./service.js";
+import type { ReportRuleSet, TestReportRepository } from "./types.js";
+
+type Json = Record<string, unknown>;
+
+function object(value: unknown): Json {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new TestReportValidationError("请求体必须是对象");
+  return value as Json;
+}
+
+function text(value: unknown, name: string): string {
+  if (typeof value !== "string" || !value.trim()) throw new TestReportValidationError(`${name}不能为空`);
+  return value.trim();
+}
+
+function jsonParser(maxBytes = 1024 * 1024) {
+  return { maxBytes, async parse(body: Buffer): Promise<unknown> {
+    if (!body.length) return {};
+    try { return JSON.parse(body.toString("utf8")); }
+    catch { throw new TestReportValidationError("请求体不是有效 JSON"); }
+  } };
+}
+
+function matchId(prefix: string, pathname: string): Record<string, string> | undefined {
+  if (!pathname.startsWith(prefix)) return undefined;
+  const id = pathname.slice(prefix.length);
+  return /^[A-Za-z0-9_-]{8,128}$/.test(id) ? { id } : undefined;
+}
+
+function matchDownload(pathname: string): Record<string, string> | undefined {
+  const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/download$/.exec(pathname);
+  return match?.[1] ? { id: match[1] } : undefined;
+}
+
+function bytes(value: string): AsyncIterable<Uint8Array> {
+  return (async function* () { yield Buffer.from(value, "utf8"); })();
+}
+
+function errorResponse(error: unknown): ApiResponse {
+  if (error instanceof TestReportNotFoundError) return { status: 404, body: { error: error.message } };
+  if (error instanceof TestReportValidationError) return { status: 400, body: { error: error.message } };
+  if (error instanceof TestReportSourceError) return { status: 503, body: { error: error.message } };
+  return { status: 500, body: { error: "测试报告生成失败" } };
+}
+
+export interface TestReportsModuleOptions {
+  repository?: TestReportRepository;
+  releaseRepository: ReleaseTestingRepository;
+  zentao?: TestReportZentaoSource;
+}
+
+export function createTestReportsModule(options: TestReportsModuleOptions): RelayModule {
+  const repository = options.repository ?? new InMemoryTestReportRepository();
+  const service = new TestReportService(repository, options.releaseRepository, options.zentao);
+  return {
+    name: "test-reports",
+    async initialize() {
+      if (!(await service.listRuleSets()).length) {
+        for (const ruleSet of defaultRuleSets()) await repository.saveRuleSet(ruleSet);
+      }
+    },
+    register({ http, capabilities }) {
+      const cleanup = [
+        capabilities.register({ name: "reports.test.list-rules", description: "List configurable test report rule sets.", access: "read",
+          inputSchema: { type: "object", additionalProperties: false }, execute: () => service.listRuleSets() }),
+        capabilities.register({ name: "reports.test.generate", description: "Generate a frozen HTML-first test report.", access: "action",
+          inputSchema: { type: "object", properties: { candidateId: { type: "string" }, ruleSetId: { type: "string" } }, required: ["candidateId"], additionalProperties: false },
+          execute: async input => { const value = object(input); return service.generate(text(value.candidateId, "candidateId"), typeof value.ruleSetId === "string" ? value.ruleSetId : undefined); } }),
+        http.register({ id: "reports.test.rules", method: "GET", match: exactPath("/api/v1/test-reports/rules"), handle: async () => ({ status: 200, body: await service.listRuleSets() }) }),
+        http.register({ id: "reports.test.generate", method: "POST", access: "admin", bodyParser: jsonParser(), match: exactPath("/api/v1/test-reports"),
+          handle: async request => { try { const value = object(request.body); const report = await service.generate(text(value.candidateId, "candidateId"), typeof value.ruleSetId === "string" ? value.ruleSetId : undefined); return { status: 201, body: report }; } catch (error) { return errorResponse(error); } } }),
+        http.register({ id: "reports.test.get", method: "GET", match: (pathname) => matchId("/api/v1/test-reports/", pathname),
+          handle: async (_request, params) => { try { return { status: 200, body: await service.getReport(params.id!) }; } catch (error) { return errorResponse(error); } } }),
+        http.register({ id: "reports.test.page", method: "GET", match: pathname => { const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/page$/.exec(pathname); return match?.[1] ? { id: match[1] } : undefined; },
+          handle: async (_request, params) => { try { return { status: 200, contentType: "text/html" as const, body: renderTestReportPage(await service.getReport(params.id!)) }; } catch (error) { return errorResponse(error); } } }),
+        http.register({ id: "reports.test.download", method: "GET", match: matchDownload,
+          handle: async (request, params) => { try { const report = await service.getReport(params.id!); const format = request.url.searchParams.get("format") ?? "md"; if (format !== "md") return { status: 501, body: { error: `${format.toUpperCase()} 导出将在阶段 5 接入` } }; return { status: 200, contentType: "application/octet-stream" as const, headers: { "content-disposition": `attachment; filename="test-report-${report.id}.md"` }, body: bytes(renderTestReportMarkdown(report)) }; } catch (error) { return errorResponse(error); } } }),
+        http.register({ id: "reports.test.update-rules", method: "PUT", access: "admin", bodyParser: jsonParser(), match: pathname => matchId("/api/v1/test-reports/rules/", pathname),
+          handle: async request => { try { const value = object(request.body) as unknown as ReportRuleSet; return { status: 200, body: await service.saveRuleSet(value) }; } catch (error) { return errorResponse(error); } } }),
+      ];
+      return () => { for (const unregister of cleanup) unregister(); };
+    },
+  };
+}
+
+export function createConfiguredTestReportsModule(config: Pick<Config, "qaReport">, options: Omit<TestReportsModuleOptions, "zentao">): RelayModule {
+  const source = config.qaReport ? new ZentaoClient(config.qaReport) : undefined;
+  return createTestReportsModule({ ...options, ...(source && config.qaReport ? { zentao: { baseUrl: config.qaReport.baseUrl, bugs: productId => source.bugs(productId) } } : {}) });
+}

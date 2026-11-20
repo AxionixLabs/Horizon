@@ -1,0 +1,117 @@
+import type { ZentaoBug } from "../reporting/zentao.js";
+
+export type TestReportStatus = "ready" | "blocked";
+export type TestReportConclusion = "pending" | "allowed-with-changes" | "blocked";
+
+export interface ReportVersionContent {
+  title: string;
+  conclusion?: string;
+  source: "requirements" | "manual";
+}
+
+export interface RegressionScopeRule {
+  module: string;
+  points: string;
+}
+
+export interface CompatibilityRule {
+  deviceType: string;
+  model: string;
+  systemVersion: string;
+  enabled: boolean;
+}
+
+export interface ReportRuleSet {
+  id: string;
+  projectName: string;
+  zentaoProductId: number;
+  templateId: string;
+  version: number;
+  enabled: boolean;
+  title: string;
+  testType: string;
+  clientVersions: string[];
+  sourceDocumentName?: string;
+  versionContentSource: "requirements-document" | "manual";
+  versionContents: ReportVersionContent[];
+  regressionScopeSource: "submission-document" | "settings" | "manual";
+  regressionScope: RegressionScopeRule[];
+  riskWarnings: string[];
+  compatibilityTargets: CompatibilityRule[];
+  unresolvedBugStatuses: Array<ZentaoBug["status"]>;
+  defaultConclusion: TestReportConclusion;
+  defaultReviewText: string;
+  sourceDocumentCounts?: { unresolvedBugs?: number; defectTotal?: number };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReportBug {
+  id: number;
+  title: string;
+  priority: number;
+  severity: number;
+  status: ZentaoBug["status"];
+  owner: string;
+  url: string;
+  openedAt: string;
+}
+
+export interface ReportPlatformResult {
+  name: string;
+  progress: string;
+  status: string;
+}
+
+export interface TestReportModel {
+  document: {
+    projectName: string;
+    taskTitle: string;
+    reportTitle: string;
+    testType: string;
+    clientVersions: string[];
+    owner: string;
+    testSupports: string[];
+    developers: string[];
+    generatedAt: string;
+    templateId: string;
+    ruleSetId: string;
+    ruleSetVersion: number;
+  };
+  conclusion: {
+    status: TestReportConclusion;
+    unresolvedBugCount: number;
+    reviewText: string;
+    gateReasons: string[];
+  };
+  risks: string[];
+  versionContents: ReportVersionContent[];
+  regressionScope: RegressionScopeRule[];
+  bugs: ReportBug[];
+  compatibilityTargets: CompatibilityRule[];
+  platformResults: ReportPlatformResult[];
+  dataQualityWarnings: string[];
+}
+
+export interface TestReport {
+  id: string;
+  candidateId: string;
+  projectId: string;
+  projectName: string;
+  ruleSetId: string;
+  templateId: string;
+  generatedAt: string;
+  sourceFingerprint: string;
+  status: TestReportStatus;
+  fingerprint: string;
+  model: TestReportModel;
+}
+
+export interface TestReportRepository {
+  listRuleSets(): Promise<ReportRuleSet[]>;
+  findRuleSet(id: string): Promise<ReportRuleSet | undefined>;
+  saveRuleSet(ruleSet: ReportRuleSet): Promise<void>;
+  findReport(id: string): Promise<TestReport | undefined>;
+  findReportBySource(candidateId: string, ruleSetId: string, sourceFingerprint: string): Promise<TestReport | undefined>;
+  saveReport(report: TestReport): Promise<void>;
+}

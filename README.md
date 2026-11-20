@@ -28,6 +28,7 @@ npm run verify
 ## 文档
 
 - [架构、业务规则与运维](ARCHITECTURE.md)
+- [测试交付与发布验证需求基线](REQUIREMENTS.md)
 - [开发与 Agent 协作约定](AGENTS.md)
 - [环境变量示例](.env.example)
 - [发布制品 API（APK/IPA）](docs/RELEASE_ARTIFACTS_API.md)

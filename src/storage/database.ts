@@ -210,7 +210,24 @@ ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_failure_final
 ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_check_period_end text;
 ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_check_stage text;
 ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_check_status text;
-ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_checked_at timestamptz;` }];
+ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_checked_at timestamptz;` }, { version: 14, sql: `
+CREATE TABLE IF NOT EXISTS test_report_rule_sets (
+  id text PRIMARY KEY,
+  project_name text NOT NULL,
+  version integer NOT NULL,
+  data jsonb NOT NULL,
+  updated_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS test_report_rule_sets_project_idx ON test_report_rule_sets (project_name, version DESC);
+CREATE TABLE IF NOT EXISTS test_report_runs (
+  id text PRIMARY KEY,
+  candidate_id text NOT NULL,
+  project_id text NOT NULL,
+  status text NOT NULL,
+  data jsonb NOT NULL,
+  generated_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS test_report_runs_candidate_idx ON test_report_runs (candidate_id, generated_at DESC);` }];
 
 async function migrate(client: PoolClient): Promise<void> {
   await client.query("SELECT pg_advisory_lock(hashtext('relayhub-schema-v1'))");

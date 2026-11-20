@@ -33,6 +33,8 @@ import { createDeskflowUpdateModule } from "./deskflow-update/module.js";
 import { createDingTalkMcpSessionModule } from "./dingtalk-mcp/module.js";
 import { createReleaseTestingModule } from "./release-testing/module.js";
 import { InMemoryReleaseTestingRepository, PostgresReleaseTestingRepository } from "./release-testing/repository.js";
+import { createConfiguredTestReportsModule } from "./test-reports/module.js";
+import { InMemoryTestReportRepository, PostgresTestReportRepository } from "./test-reports/repository.js";
 import { createReleaseArtifactModule } from "./release-artifacts/module.js";
 import { InMemoryReleaseArtifactRepository, PostgresReleaseArtifactRepository } from "./release-artifacts/repository.js";
 
@@ -50,6 +52,8 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
   const notificationRepository = database
     ? new PostgresNotificationTaskRepository(database) : new InMemoryNotificationTaskRepository();
   const testRunRepository = database ? new PostgresTestRunRepository(database) : new InMemoryTestRunRepository();
+  const releaseTestingRepository = database ? new PostgresReleaseTestingRepository(database) : new InMemoryReleaseTestingRepository();
+  const testReportRepository = database ? new PostgresTestReportRepository(database) : new InMemoryTestReportRepository();
   const modules: RelayModule[] = [];
   if (database) modules.push(createStorageModule(database));
   modules.push(
@@ -68,7 +72,8 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
   modules.push(
     createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
     createTestManagementModule(testRunRepository),
-    createReleaseTestingModule(database ? new PostgresReleaseTestingRepository(database) : new InMemoryReleaseTestingRepository()),
+    createReleaseTestingModule(releaseTestingRepository),
+    createConfiguredTestReportsModule(config, { repository: testReportRepository, releaseRepository: releaseTestingRepository }),
     createReleaseArtifactModule(config,
       database ? new PostgresReleaseArtifactRepository(database) : new InMemoryReleaseArtifactRepository(),
       process.env.RELEASE_ARTIFACTS_DIR?.trim() || ".artifacts/releases"),
