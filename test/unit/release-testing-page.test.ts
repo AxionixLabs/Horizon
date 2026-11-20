@@ -71,6 +71,9 @@ describe("release testing page boundaries", () => {
     assert.doesNotMatch(page, /证据与日志/);
     assert.doesNotMatch(page, /evidence-entry|add-evidence|登记证据/);
     assert.match(page, /href="\/weekly-reports"[^>]*>\s*<span class="nav-icon round"><\/span>智能周报/);
+    assert.match(page, /class="sidebar-settings"[^>]*data-anchor="settings"/);
+    assert.match(page, /class="sidebar-settings-gear"/);
+    assert.doesNotMatch(page, /id="settings-trigger"/);
     assert.doesNotMatch(page, /\/management\?view=(software|execution|evidence)/);
     assert.doesNotMatch(page, /platform-group|platform-toggle/);
     assert.doesNotMatch(page, /sidebar-toggle[^>]*>[›‹]/);
@@ -94,6 +97,8 @@ describe("release testing page boundaries", () => {
     assert.match(page, /\.shell \{[^}]*transition:none;/);
     assert.match(page, /grid-template-columns:minmax\(0,1fr\) minmax\(300px,360px\)/);
     assert.match(page, /@media \(max-width:1120px\) and \(min-width:851px\)/);
+    assert.doesNotMatch(page, /<div class="top">/);
+    assert.doesNotMatch(page, /返回测试总览/);
   });
 
   it("hosts settings inside the homepage workspace shell", () => {

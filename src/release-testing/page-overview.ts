@@ -7,12 +7,7 @@ import { renderReleaseTestingSettingsWorkbench } from "./page-settings.js";
 const SETTINGS_WORKBENCH_STYLES = `
     .app-shell.settings-open main > .hero-grid, .app-shell.settings-open main > .board-grid { display:none; }
     .settings-workspace[hidden] { display:none; }
-    .settings-workspace .top { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; margin-bottom:28px; }
-    .settings-workspace .top > div, .settings-workspace .panel, .settings-workspace .target-group { min-width:0; }
-    .settings-workspace .crumb { color:var(--muted); font-size:12px; }
-    .settings-workspace .crumb a { color:var(--blue); text-decoration:none; }
-    .settings-workspace h1 { margin:0 0 7px; font-size:32px; letter-spacing:-.04em; }
-    .settings-workspace .lead { max-width:640px; margin:0; color:var(--muted); font-size:13px; }
+    .settings-workspace .panel, .settings-workspace .target-group { min-width:0; }
     .settings-workspace .layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(300px,360px); gap:18px; align-items:start; }
     .settings-workspace .panel { overflow:visible; border:1px solid var(--line); border-radius:18px; background:var(--panel); box-shadow:0 14px 32px rgba(30,48,52,.06); }
     .settings-workspace .panel-head { border-bottom:1px solid var(--line-soft); border-radius:18px 18px 0 0; background:color-mix(in srgb,var(--mist) 66%,var(--panel)); padding:21px 23px 17px; }
@@ -50,7 +45,7 @@ const SETTINGS_WORKBENCH_STYLES = `
     .target-add-head p { margin:0; color:var(--muted); font-size:12px; }
     .target-add-form { display:grid; gap:16px; padding:22px 24px 24px; }
     @media (max-width:1120px) and (min-width:681px) { .settings-workspace .layout { grid-template-columns:minmax(0,1fr); } }
-    @media (max-width:680px) { .settings-workspace .top { align-items:flex-start; flex-direction:column; gap:14px; } .settings-workspace .top > .btn { width:max-content; } .settings-workspace .layout { grid-template-columns:minmax(0,1fr); } .settings-workspace .targets { padding-left:16px; padding-right:16px; } .settings-workspace .form { padding:20px 16px; } .settings-workspace .info { margin-left:16px; margin-right:16px; } .target-add-backdrop { padding:12px; } .target-add-head { padding:20px 18px 16px; } .target-add-form { padding:20px 18px 22px; } }
+    @media (max-width:680px) { .settings-workspace .layout { grid-template-columns:minmax(0,1fr); } .settings-workspace .targets { padding-left:16px; padding-right:16px; } .settings-workspace .form { padding:20px 16px; } .settings-workspace .info { margin-left:16px; margin-right:16px; } .target-add-backdrop { padding:12px; } .target-add-head { padding:20px 18px 16px; } .target-add-form { padding:20px 18px 22px; } }
 `;
 
 export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string): string {
@@ -97,6 +92,10 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .nav-icon { width: 7px; height: 7px; border: 1px solid currentColor; border-radius: 2px; }
     .nav-icon.round { border-radius: 50%; }
     .sidebar-foot { margin-top: auto; border-top: 1px solid #385057; padding: 16px 9px 0; color: var(--nav-muted); font-size: 11px; }
+    .sidebar-settings { display:grid; place-items:center; width:30px; height:30px; margin:0 0 12px; border-radius:8px; color:var(--nav-muted); text-decoration:none; transition:background .16s ease,color .16s ease,transform .16s ease; }
+    .sidebar-settings:hover, .sidebar-settings.active { background:#2d454d; color:#fff; }
+    .sidebar-settings:hover { transform:translateY(-1px); }
+    .sidebar-settings-gear { font-size:18px; line-height:1; }
     .live-line { display: flex; align-items: center; gap: 8px; color: #c7d5d6; margin-bottom: 8px; }
     .live-dot { width: 7px; height: 7px; border-radius: 50%; background: #74ae87; }
     .sidebar-toggle { position: absolute; top: 78px; right: -11px; z-index: 2; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid #4b656b; border-radius: 50%; background: var(--nav); color: #d5e0df; font-size: 0; line-height: 1; box-shadow: 0 4px 12px rgba(18,34,40,.16); }
@@ -112,6 +111,7 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .app-shell.sidebar-collapsed nav a { opacity: 1; pointer-events: auto; font-size: 0; }
     .app-shell.sidebar-collapsed nav a { justify-content: center; padding-left: 0; padding-right: 0; }
     .app-shell.sidebar-collapsed .sidebar-foot { padding-left: 0; padding-right: 0; }
+    .app-shell.sidebar-collapsed .sidebar-settings { margin-left:auto; margin-right:auto; }
     .app-shell.sidebar-collapsed .live-line { justify-content: center; font-size: 0; }
     .app-shell.sidebar-collapsed .live-line .live-dot { margin: 0; }
     .ambient-field { display: none; }
@@ -690,13 +690,12 @@ ${SETTINGS_WORKBENCH_STYLES}
         <a class="active" data-anchor="overview" href="/management"><span class="nav-icon"></span>任务总览</a>
         <a data-anchor="execution" href="/management#execution"><span class="nav-icon round"></span>测试执行</a>
         <a data-anchor="evidence" href="/management#evidence"><span class="nav-icon"></span>证据日志</a>
-        <a data-anchor="settings" href="/management#settings"><span class="nav-icon round"></span>设置</a>
         <a href="/weekly-reports"><span class="nav-icon round"></span>智能周报</a>
       </nav>
-      <div class="sidebar-foot"><div class="live-line"><span class="live-dot"></span>测试数据流在线</div></div>
+      <div class="sidebar-foot"><a class="sidebar-settings" data-anchor="settings" href="/management#settings" aria-label="设置" title="设置"><span class="sidebar-settings-gear" aria-hidden="true">⚙</span></a><div class="live-line"><span class="live-dot"></span>测试数据流在线</div></div>
     </aside>
     <main>
-      <header class="topbar"><div class="crumb">Quality lab <span>/</span> <strong id="topbar-view-title">任务总览</strong></div><div class="top-actions"><span class="today">BEIJING · <span id="today">—</span></span><button class="btn theme-trigger" id="theme-trigger" aria-label="切换主题" title="切换主题"><span class="theme-trigger-mark" aria-hidden="true"></span><span id="theme-current-label">主题</span></button><a class="btn theme-trigger" id="settings-trigger" href="/management#settings" aria-label="设置" title="设置">设置</a><button class="btn" id="refresh">刷新</button><button class="btn primary" id="new-candidate">新建任务</button></div></header>
+      <header class="topbar"><div class="crumb">Quality lab <span>/</span> <strong id="topbar-view-title">任务总览</strong></div><div class="top-actions"><span class="today">BEIJING · <span id="today">—</span></span><button class="btn theme-trigger" id="theme-trigger" aria-label="切换主题" title="切换主题"><span class="theme-trigger-mark" aria-hidden="true"></span><span id="theme-current-label">主题</span></button><button class="btn" id="refresh">刷新</button><button class="btn primary" id="new-candidate">新建任务</button></div></header>
       <section class="hero-grid" id="evidence">
         <article class="hero">
           <div class="hero-copy"><div><div class="eyebrow">测试工作台 / 证据总览</div><h1>每个版本<br><em>都要有证据</em></h1><p>按项目归组查看任务，进入详情后再处理阶段、适配端和执行记录。</p></div><div class="hero-footer"><div><strong id="hero-active">0</strong>进行中</div><div><strong id="hero-evidence">0</strong>份证据</div><div><strong id="hero-blocked">0</strong>项阻塞</div></div></div>
@@ -738,7 +737,7 @@ ${SETTINGS_WORKBENCH_STYLES}
       const appShell = document.querySelector('#app-shell'); const sidebarToggle = document.querySelector('#sidebar-toggle'); const sidebarRestoreKey = 'relayhub.sidebar.restore'; let restoreExpanded = false; try { const navigationType = performance.getEntriesByType('navigation')[0]?.type; if (navigationType === 'reload') sessionStorage.removeItem(sidebarRestoreKey); restoreExpanded = navigationType !== 'reload' && sessionStorage.getItem(sidebarRestoreKey) === 'expanded'; sessionStorage.removeItem(sidebarRestoreKey); } catch {}
       const setSidebarCollapsed = collapsed => { appShell.classList.toggle('sidebar-collapsed', collapsed); sidebarToggle.setAttribute('aria-label', collapsed ? '展开侧边栏' : '折叠侧边栏'); sidebarToggle.title = collapsed ? '展开侧边栏' : '折叠侧边栏'; };
       sidebarToggle.addEventListener('click', () => setSidebarCollapsed(!appShell.classList.contains('sidebar-collapsed'))); if (restoreExpanded) setSidebarCollapsed(false); document.documentElement.classList.remove('sidebar-restore-expanded'); document.querySelectorAll('a[href^="/management"]').forEach(link => link.addEventListener('click', () => { try { sessionStorage.setItem(sidebarRestoreKey, appShell.classList.contains('sidebar-collapsed') ? 'collapsed' : 'expanded'); } catch {} }));
-      const navLinks = [...document.querySelectorAll('nav a[data-anchor]')]; const settingsWorkspace = document.querySelector('#settings-workspace'); const setActiveNav = hash => { const anchor = hash.replace(/^#/, '') || 'overview'; navLinks.forEach(link => link.classList.toggle('active', link.dataset.anchor === anchor)); }; const setWorkspace = hash => { const anchor = hash.replace(/^#/, '') || 'overview'; const settingsOpen = anchor === 'settings'; settingsWorkspace.hidden = !settingsOpen; appShell.classList.toggle('settings-open', settingsOpen); document.querySelector('#topbar-view-title').textContent = settingsOpen ? '设置' : '任务总览'; }; const syncWorkspace = hash => { setActiveNav(hash); setWorkspace(hash); }; navLinks.forEach(link => link.addEventListener('click', () => syncWorkspace(link.hash))); syncWorkspace(window.location.hash); window.addEventListener('hashchange', () => syncWorkspace(window.location.hash));
+      const navLinks = [...document.querySelectorAll('nav a[data-anchor], .sidebar-settings[data-anchor]')]; const settingsWorkspace = document.querySelector('#settings-workspace'); const setActiveNav = hash => { const anchor = hash.replace(/^#/, '') || 'overview'; navLinks.forEach(link => link.classList.toggle('active', link.dataset.anchor === anchor)); }; const setWorkspace = hash => { const anchor = hash.replace(/^#/, '') || 'overview'; const settingsOpen = anchor === 'settings'; settingsWorkspace.hidden = !settingsOpen; appShell.classList.toggle('settings-open', settingsOpen); document.querySelector('#topbar-view-title').textContent = settingsOpen ? '设置' : '任务总览'; }; const syncWorkspace = hash => { setActiveNav(hash); setWorkspace(hash); }; navLinks.forEach(link => link.addEventListener('click', () => syncWorkspace(link.hash))); syncWorkspace(window.location.hash); window.addEventListener('hashchange', () => syncWorkspace(window.location.hash));
       const customSelectRoots = new Set();
       const closeCustomSelects = except => customSelectRoots.forEach(root => { if (root !== except) { root.classList.remove('open'); root.querySelector('.custom-select-trigger')?.setAttribute('aria-expanded', 'false'); } });
       document.addEventListener('click', event => { if (!event.target?.closest?.('.custom-select')) closeCustomSelects(); });
