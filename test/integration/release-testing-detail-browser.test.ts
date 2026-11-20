@@ -18,7 +18,14 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
 
   async function fixture() {
     const repository = new InMemoryReleaseTestingRepository();
-    const service = new ReleaseTestingService(repository);
+    const service = new ReleaseTestingService(repository, { resolveDingTalkUserIds: async name => [`fixture-${name}`] });
+    await repository.savePersonnel([
+      { id: "tester-1", name: "林悦", role: "tester", userId: "u1", enabled: true, sortOrder: 0, createdAt: "2026-11-20", updatedAt: "2026-11-20" },
+      { id: "tester-2", name: "陈晨", role: "tester", userId: "u2", enabled: true, sortOrder: 1, createdAt: "2026-11-20", updatedAt: "2026-11-20" },
+      { id: "tester-disabled", name: "已停用测试人员", role: "tester", userId: "u3", enabled: false, createdAt: "2026-11-20", updatedAt: "2026-11-20" },
+      { id: "developer-1", name: "王浩", role: "developer", userId: "u4", enabled: true, createdAt: "2026-11-20", updatedAt: "2026-11-20" },
+      { id: "developer-2", name: "李璇", role: "developer", userId: "u5", enabled: true, createdAt: "2026-11-20", updatedAt: "2026-11-20" },
+    ]);
     const targets = PLATFORM_DEFINITIONS.filter(platform => platform.id !== "custom").map(platform => ({ id: `studio-${platform.id}`, name: "Neewer Studio", kind: platform.kind, platform: platform.id, enabled: true }));
     await repository.saveTargets([...targets, { id: "other-project", name: "Neewer Home", kind: "pc", platform: "windows", enabled: true }]);
     const project = await service.createProject({ name: "Neewer Studio", owner: "测试人员", targets: targets.map(target => target.id) });
@@ -30,8 +37,9 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     const board = await service.board();
     board.evidence = Array.from({ length: 20 }, (_, index) => ({ id: `record-${index}`, candidateId: task.id, kind: "log", title: `设备回归记录 ${index + 1}`, stage: "test-running", createdAt: "2026-11-20T03:00:00Z" }));
     board.attachments = Array.from({ length: 17 }, (_, index) => ({ id: `file-${index}`, candidateId: task.id, fileName: `提测单-${index + 1}.pdf`, mediaType: "application/pdf", size: 2048, createdAt: "2026-11-20T03:00:00Z" }));
-    const flags = { failWrite: false, failRead: false };
+    const flags = { failWrite: false, failRead: false, failCreate: false };
     const writes: Array<Record<string, unknown>> = [];
+    const creations: Array<Record<string, string>> = [];
     const advances: string[] = [];
     const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, locale: "zh-CN", reducedMotion: "reduce" });
     const page = await context.newPage();
@@ -42,6 +50,25 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       const path = new URL(request.url()).pathname;
       if (path === "/management") return route.fulfill({ contentType: "text/html; charset=utf-8", body: renderReleaseTestingPage(board, "detail-test"), headers: { "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-detail-test'; img-src data:; connect-src 'self'" } });
       if (path === "/api/v1/management/board") return route.fulfill({ status: flags.failRead ? 503 : 200, json: flags.failRead ? { error: "列表暂不可用" } : board });
+      if (path === "/api/v1/management/tasks" && request.method() === "POST") {
+        const form = await new Response(new Uint8Array(request.postDataBuffer()!), { headers: { "content-type": request.headers()["content-type"]! } }).formData();
+        const value = Object.fromEntries([...form].map(([key, entry]) => [key, String(entry)]));
+        creations.push(value);
+        if (flags.failCreate) return route.fulfill({ status: 503, json: { error: "创建暂时失败" } });
+        const created = await service.createCandidate({ projectId: value.projectId!, title: value.title!, owner: value.owner!, testSupports: JSON.parse(value.testSupports!), developers: JSON.parse(value.developers!), linkedTargets: JSON.parse(value.linkedTargets!) });
+        board.candidates.push(created);
+        return route.fulfill({ json: created });
+      }
+      if (path === "/api/v1/management/personnel" && request.method() === "POST") {
+        const person = await service.createPersonnel(request.postDataJSON() as { name: string; role: "tester" | "developer" });
+        board.personnel = await service.listPersonnel();
+        return route.fulfill({ json: person });
+      }
+      if (path.startsWith("/api/v1/management/personnel/") && request.method() === "DELETE") {
+        await service.deletePersonnel(decodeURIComponent(path.split("/").at(-1)!));
+        board.personnel = await service.listPersonnel();
+        return route.fulfill({ json: { ok: true } });
+      }
       if (request.method() === "PATCH" && path === `/api/v1/management/tasks/${task.id}`) {
         const value = request.postDataJSON() as Record<string, unknown>;
         writes.push(value);
@@ -66,7 +93,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     await page.goto("http://127.0.0.1/management", { waitUntil: "networkidle" });
     await page.locator("[data-task-open]").first().click();
     await page.locator("#evidence-modal").waitFor({ state: "visible" });
-    return { page, context, board, flags, writes, advances, errors };
+    return { page, context, board, flags, writes, creations, advances, errors };
   }
 
   async function refresh(page: Page) {
@@ -215,6 +242,122 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator('[data-detail-tab="records"]').getAttribute("aria-selected"), "true");
       await page.keyboard.press("ArrowRight");
       assert.equal(await page.locator('[data-detail-tab="files"]').getAttribute("aria-selected"), "true");
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
+  it("creates tasks from classified personnel selections and preserves multiple choices after a failed submission", async () => {
+    const { page, context, flags, creations, errors } = await fixture();
+    try {
+      await page.locator("#close-evidence").click();
+      await page.locator("#new-candidate").click();
+      await page.locator("#candidate-title").fill("人员选择回归");
+      await page.locator('#candidate-form button[type="submit"]').click();
+      assert.equal(creations.length, 0);
+      assert.equal(await page.locator("#candidate-owner-select .custom-select-trigger").getAttribute("aria-invalid"), "true");
+      await page.locator("#candidate-owner-select .custom-select-trigger").click();
+      assert.deepEqual(await page.locator("#candidate-owner-options [role=option]").allTextContents(), ["林悦", "陈晨"]);
+      await page.locator('#candidate-owner-select input[type="search"]').fill("林");
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      assert.equal(await page.locator("#candidate-owner").inputValue(), "tester-1");
+      await page.locator("#candidate-supports-select .custom-select-trigger").click();
+      await page.locator('#candidate-supports-options [data-person-id="tester-1"]').click();
+      await page.locator('#candidate-supports-options [data-person-id="tester-2"]').click();
+      assert.equal(await page.locator('#candidate-supports-options [aria-selected="true"]').count(), 2);
+      await page.locator("#candidate-supports-select [data-personnel-done]").click();
+      await page.locator("#candidate-developers-select .custom-select-trigger").click();
+      assert.deepEqual(await page.locator("#candidate-developers-options [role=option]").allTextContents(), ["王浩", "李璇"]);
+      await page.locator('#candidate-developers-options [data-person-id="developer-1"]').click();
+      await page.locator('#candidate-developers-options [data-person-id="developer-2"]').click();
+      await page.keyboard.press("Escape");
+      assert.equal(await page.locator("#modal").isVisible(), true);
+      assert.equal(await page.locator(".personnel-menu:popover-open").count(), 0);
+      flags.failCreate = true;
+      await page.locator('#candidate-form button[type="submit"]').click();
+      await page.waitForFunction(() => document.querySelector("#notice .notice-message")?.textContent === "创建暂时失败");
+      assert.equal(await page.locator("#candidate-title").inputValue(), "人员选择回归");
+      assert.equal(await page.locator("#candidate-supports-value").textContent(), "林悦、陈晨");
+      flags.failCreate = false;
+      await page.locator('#candidate-form button[type="submit"]').click();
+      await page.locator("#modal").waitFor({ state: "hidden" });
+      assert.equal(creations.length, 2);
+      assert.equal(creations[1]!.owner, "林悦");
+      assert.deepEqual(JSON.parse(creations[1]!.testSupports!), ["林悦", "陈晨"]);
+      assert.deepEqual(JSON.parse(creations[1]!.developers!), ["王浩", "李璇"]);
+      await page.locator("#new-candidate").click();
+      assert.equal(await page.locator("#candidate-owner").inputValue(), "");
+      assert.equal(await page.locator("#candidate-supports").inputValue(), "[]");
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
+  it("syncs personnel additions and deletions from settings and handles an empty eligible list", async () => {
+    const { page, context, board, errors } = await fixture();
+    try {
+      await page.locator("#close-evidence").click();
+      await page.locator(".sidebar-settings").click();
+      await page.locator("#personnel-name").fill("周宁");
+      await Promise.all([
+        page.waitForResponse(response => response.url().endsWith("/api/v1/management/board")),
+        page.locator('#personnel-form button[type="submit"]').click(),
+      ]);
+      const added = board.personnel!.find(person => person.name === "周宁")!;
+      await page.locator("#new-candidate").click();
+      await page.locator("#candidate-owner-select .custom-select-trigger").click();
+      await page.locator(`#candidate-owner-options [data-person-id="${added.id}"]`).click();
+      await page.locator("#candidate-title").fill("保留草稿");
+      board.personnel = board.personnel!.filter(person => person.id !== added.id);
+      await refresh(page);
+      await page.waitForFunction(() => (document.querySelector("#candidate-owner") as HTMLInputElement).value === "");
+      assert.equal(await page.locator("#candidate-title").inputValue(), "保留草稿");
+      await page.locator("#cancel-modal").click();
+      await page.locator(`[data-personnel-delete="${added.id}"]`).click();
+      await Promise.all([
+        page.waitForResponse(response => response.url().endsWith("/api/v1/management/board")),
+        page.locator("#confirm-accept").click(),
+      ]);
+      await page.locator("#new-candidate").click();
+      await page.locator("#candidate-owner-select .custom-select-trigger").click();
+      assert.equal(await page.locator(`#candidate-owner-options [data-person-id="${added.id}"]`).count(), 0);
+      await page.keyboard.press("Escape");
+      board.personnel = [];
+      await refresh(page);
+      await page.locator("#candidate-owner-select .custom-select-trigger").click();
+      assert.equal(await page.locator("#candidate-owner-options [role=option]").count(), 0);
+      assert.match((await page.locator("#candidate-owner-options").textContent())!, /请先在设置中添加测试人员/);
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
+  it("keeps long personnel lists visible above the scrolling form on desktop and mobile", async () => {
+    const { page, context, board, errors } = await fixture();
+    try {
+      board.personnel = Array.from({ length: 30 }, (_, index) => ({ id: `person-${index}`, name: index === 0 ? '<img src=x onerror="alert(1)"> 姓名' : `测试人员 ${index + 1}`, role: "tester", userId: `u${index}`, enabled: true, createdAt: "2026-11-20", updatedAt: "2026-11-20" }));
+      await refresh(page);
+      await page.locator("#close-evidence").click();
+      for (const viewport of [{ width: 1366, height: 768 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(viewport);
+        await page.locator("#new-candidate").click();
+        const dialog = await page.locator("#modal .modal").boundingBox();
+        await page.locator("#candidate-supports-select .custom-select-trigger").click();
+        const menu = page.locator("#candidate-supports-select .personnel-menu");
+        assert.equal(await menu.locator("img").count(), 0);
+        const bounds = await menu.boundingBox();
+        assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= viewport.height);
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("End");
+        await page.keyboard.press("Enter");
+        assert.equal(await page.locator("#candidate-supports").inputValue(), '["person-29"]');
+        await menu.locator("[data-personnel-done]").click({ trial: true });
+        const footerHit = await menu.locator("[data-personnel-done]").evaluate(button => { const rect = button.getBoundingClientRect(); const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2); return { visible: button.contains(hit), bounds: rect.toJSON() }; });
+        assert.equal(footerHit.visible, true, JSON.stringify({ viewport, footerHit }));
+        assert.deepEqual(await page.locator("#modal .modal").boundingBox(), dialog);
+        await page.keyboard.press("Escape");
+        assert.equal(await page.locator("#modal").isVisible(), true);
+        await page.locator("#cancel-modal").click();
+        assert.equal(await page.locator(".personnel-menu:popover-open").count(), 0);
+      }
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });

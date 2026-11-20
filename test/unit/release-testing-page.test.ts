@@ -15,6 +15,28 @@ const board = {
   metrics: { activeCandidates: 0, blockedCandidates: 0, awaitingReview: 0, readyToLaunch: 0 },
 };
 
+const configuredBoard = {
+  ...board,
+  projects: [{
+    id: "project-1",
+    name: "Home Studio",
+    owner: "测试负责人",
+    apps: [],
+    targets: ["android-1"],
+    status: "active" as const,
+    sortOrder: 0,
+    createdAt: "2026-11-20T00:00:00.000Z",
+    updatedAt: "2026-11-20T00:00:00.000Z",
+  }],
+  targets: [{
+    id: "android-1",
+    name: "Home Studio",
+    kind: "app" as const,
+    platform: "android" as const,
+    enabled: true,
+  }],
+};
+
 describe("release testing page boundaries", () => {
   it("keeps the homepage and settings workbench scripts parseable", () => {
     const pages = [renderReleaseTestingPage(board, "test-nonce"), renderReleaseTestingSettingsPage(board, "test-nonce")];
@@ -39,6 +61,7 @@ describe("release testing page boundaries", () => {
     assert.match(page, /task-card-grid/);
     assert.match(page, /\.task-card-progress \{[^}]*display: flex;[^}]*flex-wrap: nowrap;[^}]*min-width: 0;/);
     assert.match(page, /\.task-card-kind \{[^}]*align-items: center;[^}]*justify-content: flex-start;[^}]*text-align: left;/);
+    assert.match(page, /\.task-card \.thread-kind \{[^}]*margin: 0;[^}]*line-height: 1;/);
     assert.match(page, /task-card-version\.priority-P0/);
     assert.match(page, /priorityClass/);
     assert.match(page, /aria-label="优先级 P0"/);
@@ -60,8 +83,8 @@ describe("release testing page boundaries", () => {
     assert.doesNotMatch(page, /任务页不支持删除项目，请前往设置页操作。/);
     assert.doesNotMatch(page, /class="project-delete"/);
     assert.match(page, /任务总览/);
-    assert.match(page, /负责人/);
-    assert.match(page, /协同人员（可多人）/);
+    assert.match(page, /任务主责/);
+    assert.match(page, /任务支撑/);
     assert.match(page, /任务类型/);
     assert.match(page, /candidate-task-type/);
     for (const taskType of TASK_TYPES) assert.match(page, new RegExp(taskType));
@@ -129,7 +152,13 @@ describe("release testing page boundaries", () => {
     assert.match(page, /relayhub:settings-saved/);
     assert.match(page, /data-project-rename/);
     assert.match(page, /data-project-delete/);
-    assert.match(page, /project-rename-form/);
+    assert.match(page, /beginProjectRename/);
+    assert.match(page, /target-group-project-input/);
+    assert.doesNotMatch(page, /project-rename-form/);
+    const configuredPage = renderReleaseTestingPage(configuredBoard, "test-nonce");
+    assert.match(configuredPage, /target-group-project-name/);
+    assert.match(configuredPage, /data-project-rename/);
+    assert.doesNotMatch(configuredPage, /project-rename-form/);
     assert.doesNotMatch(page, /id="settings-shell"/);
     const scripts = [...page.matchAll(/<script nonce="test-nonce">([\s\S]*?)<\/script>/g)];
     assert.ok(scripts.length >= 2);

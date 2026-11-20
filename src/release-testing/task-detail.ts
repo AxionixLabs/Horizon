@@ -141,7 +141,7 @@ export const TASK_DETAIL_SCRIPT = String.raw`
           text('evidence-title',item.title);
           node('evidence-title').title = item.title;
           html('detail-dates', [['预计提测',item.plannedSubmitDate],['预计完成',item.plannedCompletionDate],['实际完成',item.actualCompletionDate]].filter(value => value[1]).map(([label,date]) => '<span>' + label + ' ' + esc(date) + '</span>').join('') || '<span>尚未设置计划日期</span>');
-          html('detail-people', [['负责人',item.owner || '未分配'],['协同人员',item.testSupports?.join('、') || '未分配'],['研发人员',item.developers?.join('、') || '未分配']].map(([label,value]) => '<div><dt>' + label + '</dt><dd title="' + esc(value) + '">' + esc(value) + '</dd></div>').join(''));
+          html('detail-people', [['任务主责',item.owner || '未分配'],['任务支撑',item.testSupports?.join('、') || '未分配'],['研发人员',item.developers?.join('、') || '未分配']].map(([label,value]) => '<div><dt>' + label + '</dt><dd title="' + esc(value) + '">' + esc(value) + '</dd></div>').join(''));
           html('detail-route', board.stages.map((stage,index) => {
             const passed = item.checkpoints[stage.id]?.status === 'passed';
             const active = stage.id === item.currentProgress;
