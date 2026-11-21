@@ -478,11 +478,19 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 管理平台采用 React + Vite + TypeScript，定位为集成数据和配置平台。`frontend/index.html` 是页面入口，`frontend/app` 管理固定外壳、导航、主题与页面选择；`frontend/features` 按业务组织视图；共享控件和请求入口放在 `frontend/shared`，平台样式独立维护在 `frontend/styles/platform.css`。`frontend/app/modules.ts` 统一登记已实现的业务入口；提交设置、通知设置和设备管理属于后续扩展，当前没有这些页面或保存接口。
 
+`frontend/tsconfig.json` 是编辑器自动发现的前端配置入口，继承根目录 `tsconfig.frontend.json` 的严格类型规则；后者同时检查 Vite 构建和本地开发脚本。`frontend/vite-env.d.ts` 显式引入 `vite/client`，为 PNG/SVG 等静态资源及构建期虚拟模块提供类型，避免命令行通过而编辑器把前端文件识别为普通 Node 项目。
+
 `src/management-ui` 作为独立 `RelayModule` 在应用中装配，提供 `/management` 及 `/management/assets/<内容哈希文件>`。后端业务模块继续提供原 JSON API；平台外壳不访问仓储，访问控制继续由各业务路由执行，隐藏前端入口不能替代鉴权。生产构建先运行 Vite，将 HTML、JS、CSS、图片与 manifest 写入 `dist/frontend`，再编译 Node 源码；Docker 和部署归档均包含前端构建输入。HTML 不缓存，带哈希资源长期缓存，静态路由只允许固定目录和文件名/扩展名，不公开 `.env`、源码或 source map。管理页面的脚本 CSP 使用 `script-src 'self'`，不依赖内联脚本或动态求值；旧业务视图的动态样式仍需要 `style-src 'unsafe-inline'`。
 
 平台总览、任务管理、数据设置在同一 React 外壳内切换；侧栏首次加载/刷新默认收起，页内切换不会重建侧栏。旧 `#overview`、`#execution`、`#evidence`、`#projects` 地址进入任务管理，`?view=settings` 进入数据设置。周报和 App/Web QA 日报暂保留各自独立页面入口，发布报告保留独立 HTML/下载地址。十二套主题继续使用 `relayhub.theme` 偏好，由平台主题控件和 `src/management-ui/themes.ts` 的纯数据统一维护。
 
-第一阶段保留任务与设置的旧业务视图，通过 `build/legacy-workbench.ts` 在构建期提取为静态模块。该适配器移除旧侧栏、导航、日期和主题控件初始化，严格检查提取边界；不将实时看板内容写入静态资源，也不使用 `eval`。`LegacyWorkbench` 首次进入任务或设置时加载并仅初始化一次，随后隐藏/显示视图而不重建表单。详情与确认浮层通过 Portal 放在外壳之外，保留背景 inert、焦点恢复、草稿和文件选择。业务刷新通过 `relayhub:board-updated` 将最新只读看板同步至平台首页。新业务页面必须直接使用 React 和独立 CSS，不继续扩大旧字符串模板；临时适配器将在第二阶段逐块迁移后删除。
+任务总览、项目目录和任务卡片已迁为 React：`TaskBoard` 按项目 ID 保留选择，`TaskCard` 按任务 ID 保留 DOM 与焦点；卡片样式维护在 `frontend/features/testing/task-board.css`，平台图标使用本地 SVG。排序从最新看板取得完整项目/同项目任务 ID 集合，支持拖动、Alt + 上下方向键，以及任务拖动手柄内的上移/下移按钮。保存期间禁止重复排序；不提前改写本地顺序，接口成功后以最新看板为准。请求拒绝后重读数据，保存成功但重读失败时明确提示“已保存、待刷新”，不自动重放写请求。
+
+`frontend/shared/api.ts` 提供统一同源 JSON/Multipart 请求、超时、取消和错误处理。`board-store.ts` 为首页、任务和迁移中的设置提供同一看板快照；较新读取取消旧请求，迟到的旧结果不覆盖新状态，刷新失败保留上一次有效数据。首次进入任务/设置不重复读取看板。旧 `relayhub:settings-saved` 仅作为过渡刷新入口，已移除 `relayhub:board-updated` 全局数据广播。
+
+`frontend/shared/FeedbackProvider.tsx` 提供整个平台唯一的 `notify` / `confirm` 入口，任务、设置及过渡脚本均复用；提示和确认样式独立维护在 `feedback.css`，使用当前主题变量。提示居中显示，连续消息替换旧计时，鼠标悬停或键盘焦点停留时暂停自动消失。确认请求顺序处理，组件卸载时取消未决请求。共享 `Dialog` 将背景设为 inert、锁定页面滚动、约束键盘焦点并恢复原有焦点与 inert 状态；Esc 只关闭当前确认，不穿透到后面的未保存任务详情。
+
+新建任务、任务详情和设置仍通过 `build/legacy-workbench.ts` 在构建期提取为静态模块；适配器移除旧外壳、卡片渲染/排序、独立网络请求及提示/确认的脚本、标记和样式，严格检查提取边界，不包含实时数据或 `eval`。`TestingWorkspace` 首次进入业务页面时加载，使用 `bridge.ts` 的明确接口调用旧弹层，页内导航不重新初始化。详情与确认浮层通过 Portal 放在外壳之外，保留背景 inert、草稿、文件和焦点；设置列表同步最新项目顺序与人员，正在编辑的项目名不会被列表刷新替换。新业务页面必须直接使用 React 和独立 CSS；旧字符串模板及剩余适配器将在对应组件迁移后删除。
 
 设置中的平台配置与人员配置使用 `settings-sections.ts` 提供的独立折叠分区，独立设置页与总览内的设置工作区共用结构、样式和状态逻辑。默认展开，浏览器本地保存各分区的展开状态；切换导航、刷新看板不重建分区，折叠不清空表单草稿。标题栏支持键盘操作，内容自然展开且不使用高度动画，人员下拉菜单保留可溢出的空间。
 
@@ -496,7 +504,7 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 详情视图维护独立编辑草稿和分页状态，看板刷新不重建表单，不丢弃未保存输入或待上传文件。保存、推进及上传复用原管理 API；有未保存修改时先保存再推进，失败保留草稿，写入成功但列表刷新失败分别提示。关闭有未保存内容的详情时确认放弃，键盘焦点限制在弹窗内，关闭后恢复到对应任务。浏览器回归测试使用拦截的 HTTP 和本地 Chromium/Edge；未安装受支持浏览器的环境跳过浏览器用例，仍运行页面脚本与 HTTP 边界测试。
 
-前端迁移顺序与验收记录见 [FRONTEND_REFACTOR_CHECKLIST.md](FRONTEND_REFACTOR_CHECKLIST.md)。下一阶段依次迁移任务卡片、新建任务、任务详情、平台与人员设置，收敛通知、下拉和弹层组件后删除旧模板。当前真实浏览器测试直接加载 Vite 生产产物，覆盖导航、主题、排序、移动布局、失败恢复及原任务详情的交互语义；不会因更换外壳而降低原有行为检查。
+前端迁移顺序与验收记录见 [FRONTEND_REFACTOR_CHECKLIST.md](FRONTEND_REFACTOR_CHECKLIST.md)。下一批迁移新建任务、任务详情、平台与人员设置，收敛通知、下拉和弹层组件后删除旧模板。当前真实浏览器测试直接加载 Vite 生产产物，覆盖导航、主题、拖动/键盘/点击排序、重命名后选择与焦点、旧列表冲突、重复提交、移动布局、失败恢复及原任务详情的交互语义；不会因更换外壳而降低原有行为检查。
 
 前端隔离开发使用 `npm run dev:management`：一个 Node 进程在 `127.0.0.1:8787` 提供 Vite 热更新与内存管理 API，不读取 `.env`、不连接生产数据库、不启动模型或通知。可用 `--snapshot=<本地看板 JSON>` 装载只读快照的内存副本；此入口只供开发，所有更改在内存中，重启即丢失；周报/日报服务不在该隔离入口装配。正常完整服务仍使用 `npm run dev`，其页面来自 `npm run build:frontend` 的构建结果。
 

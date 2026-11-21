@@ -570,9 +570,9 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .task-card-open { position: relative; display: block; width: 100%; border: 0; background: transparent; color: var(--ink); padding: 13px 18px 14px 20px; text-align: left; }
     .task-card-open:hover { color: var(--theme-secondary); }
     .task-card-open h3 { display: -webkit-box; min-height: 46px; margin: 0; overflow: hidden; font-size: 18px; line-height: 1.28; letter-spacing: -.025em; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-    .task-card-version { display: block; margin-top: 9px; overflow: hidden; color: var(--muted); font: 12px/1.25 ui-monospace, SFMono-Regular, Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; }
-    .task-card-version.priority-P0 { display: inline-flex; align-items: center; width: max-content; min-height: 24px; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--red) 72%, #fff); border-radius: 6px; background: var(--red); color: #fff; padding: 4px 8px; box-shadow: 0 3px 8px color-mix(in srgb, var(--red) 24%, transparent); font: 800 11px/1 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .08em; }
-    .task-card-version.priority-P0::before { content: ""; width: 5px; height: 5px; margin-right: 5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px color-mix(in srgb, #fff 24%, transparent); }
+    .task-card-version { display: inline-flex; align-items: center; width: max-content; min-width: 40px; min-height: 24px; box-sizing: border-box; margin-top: 9px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--muted) 45%, #fff); border-radius: 6px; background: color-mix(in srgb, var(--muted) 10%, var(--panel)); color: var(--muted); padding: 4px 8px; box-shadow: 0 3px 8px color-mix(in srgb, var(--muted) 14%, transparent); font: 800 11px/1 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .08em; white-space: nowrap; }
+    .task-card-version::before { content: ""; width: 5px; height: 5px; margin-right: 5px; flex: 0 0 5px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 24%, transparent); }
+    .task-card-version.priority-P0 { border-color: color-mix(in srgb, var(--red) 72%, #fff); background: var(--red); color: #fff; box-shadow: 0 3px 8px color-mix(in srgb, var(--red) 24%, transparent); }
     .task-card-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 18px 0 20px; padding: 12px 0 13px; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); }
     .task-card-facts span { display: grid; min-width: 0; gap: 3px; }
     .task-card-facts small { color: var(--muted); font-size: 10px; line-height: 1.2; }
@@ -582,16 +582,16 @@ export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string
     .task-platforms-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; color: var(--ink); font-size: 11px; font-weight: 650; }
     .task-platforms-head small { color: var(--quiet); font-size: 10px; font-weight: 400; }
     .task-platform-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(142px, 1fr)); gap: 8px; }
-    .task-platform-chip { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr); grid-template-rows: auto 3px; min-width: 0; column-gap: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 9px 10px; text-align: left; transition: border-color .16s ease, background-color .16s ease, opacity .16s ease; }
+    .task-platform-chip { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr); grid-template-rows: 26px 11px; min-width: 0; column-gap: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 9px 10px; text-align: left; transition: border-color .16s ease, background-color .16s ease, opacity .16s ease; }
     .task-platform-chip:hover { border-color: color-mix(in srgb, var(--theme-primary) 55%, var(--line)); background: color-mix(in srgb, var(--theme-primary) 5%, var(--panel)); }
     .task-platform-chip:focus-visible { position: relative; z-index: 1; }
     .task-platform-chip.is-loading { opacity: .6; pointer-events: none; }
-    .platform-chip-mark { display: grid; grid-row: 1 / span 2; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--panel); }
+    .platform-chip-mark { display: grid; grid-row: 1; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--panel); }
     .platform-chip-mark .platform-icon { width: 22px; height: 22px; }
-    .platform-chip-copy { display: grid; min-width: 0; gap: 2px; align-content: center; }
-    .platform-chip-copy strong { overflow: hidden; font-size: 11px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
-    .platform-chip-copy small { overflow: hidden; color: var(--muted); font-size: 10px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
-    .platform-chip-bar { grid-column: 1 / -1; height: 3px; margin-top: 8px; overflow: hidden; border-radius: 3px; background: var(--line-soft); }
+    .platform-chip-copy { display: flex; align-items: center; align-self: center; width: 100%; height: 23px; min-width: 0; gap: 6px; }
+    .platform-chip-copy strong { min-width: 0; flex: 1 1 auto; overflow: hidden; font-size: 11px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+    .platform-chip-copy small { min-width: 0; flex: 0 1 auto; overflow: hidden; color: var(--muted); font-size: 10px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+    .platform-chip-bar { grid-column: 1 / -1; grid-row: 2; height: 3px; margin-top: 8px; overflow: hidden; border-radius: 3px; background: var(--line-soft); }
     .platform-chip-bar i { display: block; width: var(--platform-progress, 0%); height: 100%; background: var(--card-accent); }
     .task-platform-empty { display: flex; align-items: center; min-height: 34px; gap: 8px; color: var(--quiet); font-size: 11px; }
     .task-platform-empty::before { content: ""; width: 7px; height: 7px; flex: 0 0 7px; border: 1px solid var(--line); border-radius: 50%; }

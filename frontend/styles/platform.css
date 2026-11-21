@@ -88,7 +88,6 @@ body { margin: 0; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; }
 .platform-error h1 { font-size: 22px; color: var(--ink); font-weight: 500; }
 .platform-workbench { min-width: 0; }
 .platform-shell[data-view="home"] .platform-workbench { display: none; }
-.platform-shell[data-view="settings"] .platform-workbench > .hero-grid, .platform-shell[data-view="settings"] .platform-workbench > .board-grid { display: none; }
 .platform-shell[data-view="tasks"] #settings-workspace { display: none; }
 .platform-shell[data-view="settings"] #settings-workspace:not([hidden]) { display: block; }
 .platform-workbench .hero-grid { margin-top: 0; }

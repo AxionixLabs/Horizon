@@ -93,7 +93,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     await page.goto("http://127.0.0.1/management#tasks", { waitUntil: "networkidle" });
     await page.locator("[data-task-open]").first().click();
     await page.locator("#evidence-modal").waitFor({ state: "visible" });
-    return { page, context, board, flags, writes, creations, advances, errors };
+    return { page, context, board, service, flags, writes, creations, advances, errors };
   }
 
   async function refresh(page: Page) {
@@ -295,7 +295,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
   });
 
   it("syncs personnel additions and deletions from settings and handles an empty eligible list", async () => {
-    const { page, context, board, errors } = await fixture();
+    const { page, context, board, service, errors } = await fixture();
     try {
       await page.locator("#close-evidence").click();
       await page.locator('.platform-sidebar a[href="#settings"]').click();
@@ -309,12 +309,14 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await page.locator("#candidate-owner-select .custom-select-trigger").click();
       await page.locator(`#candidate-owner-options [data-person-id="${added.id}"]`).click();
       await page.locator("#candidate-title").fill("保留草稿");
+      await service.deletePersonnel(added.id);
       board.personnel = board.personnel!.filter(person => person.id !== added.id);
       await refresh(page);
       await page.waitForFunction(() => (document.querySelector("#candidate-owner") as HTMLInputElement).value === "");
       assert.equal(await page.locator("#candidate-title").inputValue(), "保留草稿");
       await page.locator("#cancel-modal").click();
-      await page.locator(`[data-personnel-delete="${added.id}"]`).click();
+      assert.equal(await page.locator(`[data-personnel-delete="${added.id}"]`).count(), 0, "settings must also remove a person deleted elsewhere");
+      await page.locator('[data-personnel-delete="tester-2"]').click();
       await Promise.all([
         page.waitForResponse(response => response.url().endsWith("/api/v1/management/board")),
         page.locator("#confirm-accept").click(),
@@ -322,6 +324,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await page.locator("#new-candidate").click();
       await page.locator("#candidate-owner-select .custom-select-trigger").click();
       assert.equal(await page.locator(`#candidate-owner-options [data-person-id="${added.id}"]`).count(), 0);
+      assert.equal(await page.locator('#candidate-owner-options [data-person-id="tester-2"]').count(), 0);
       await page.keyboard.press("Escape");
       board.personnel = [];
       await refresh(page);

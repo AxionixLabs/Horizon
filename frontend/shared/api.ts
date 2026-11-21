@@ -1,10 +1,37 @@
-import type { WorkflowBoard } from "../../src/release-testing/types.js";
+/** Same-origin JSON transport shared by React and the remaining migration bridge.
+ * Mutations are never retried automatically: a lost response may still mean saved. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status?: number) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
 
-export async function loadBoard(signal: AbortSignal): Promise<WorkflowBoard> {
-  const response = await fetch("/api/v1/management/board", { signal, headers: { accept: "application/json" } });
-  if (!response.ok) throw new Error("数据暂时无法加载，请稍后重试");
-  const value: unknown = await response.json();
-  if (!value || typeof value !== "object" || !["projects", "candidates", "stages", "targets", "evidence", "attachments"].every(key => Array.isArray((value as Record<string, unknown>)[key]))
-    || !("metrics" in value) || !value.metrics) throw new Error("数据格式不完整，请刷新重试");
-  return value as WorkflowBoard;
+export async function requestJson<T = unknown>(path: string, options: RequestInit = {}, timeoutMs = 15000): Promise<T> {
+  if (!path.startsWith("/api/") || path.includes("\\")) throw new ApiError("请求地址无效");
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
+  const headers = new Headers(options.headers);
+  headers.set("accept", "application/json");
+  if (options.body != null && !(options.body instanceof FormData) && !headers.has("content-type")) headers.set("content-type", "application/json");
+  try {
+    const response = await fetch(path, { ...options, headers, signal, credentials: "same-origin" });
+    if (response.status === 204) return undefined as T;
+    let value: unknown;
+    try { value = await response.json(); } catch {
+      if (signal.aborted) throw signal.reason;
+      throw new ApiError(response.ok ? "服务器返回的数据格式不完整，请刷新重试" : "请求失败，请稍后重试", response.status);
+    }
+    if (!response.ok) {
+      const message = value && typeof value === "object" && "error" in value && typeof value.error === "string" ? value.error.slice(0, 500) : "请求失败，请稍后重试";
+      throw new ApiError(message, response.status);
+    }
+    return value as T;
+  } catch (error) {
+    if (options.signal?.aborted) throw options.signal.reason;
+    if (controller.signal.aborted) throw new ApiError("请求超时，请刷新确认操作结果后再试");
+    if (error instanceof ApiError) throw error;
+    throw new ApiError("连接中断，请检查网络后刷新确认操作结果");
+  } finally { clearTimeout(timeout); }
 }

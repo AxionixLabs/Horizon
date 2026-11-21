@@ -1,13 +1,13 @@
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from "react";
-import type { WorkflowBoard } from "../../src/release-testing/types.js";
+import { Component, lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import securityIcon from "../assets/security.png";
 import neewerLogo from "../assets/neewer.png";
 import { HomePage } from "../features/home/HomePage.js";
-const LegacyWorkbench = lazy(() => import("../features/testing/LegacyWorkbench.js").then(module => ({ default: module.LegacyWorkbench })));
-import { loadBoard } from "../shared/api.js";
+const TestingWorkspace = lazy(() => import("../features/testing/TestingWorkspace.js").then(module => ({ default: module.TestingWorkspace })));
+import { createBoardStore } from "../features/testing/board-store.js";
 import { Icon } from "../shared/Icon.js";
 import { modules, resolvePage } from "./modules.js";
 import { ThemePicker } from "./ThemePicker.js";
+import { FeedbackProvider } from "../shared/FeedbackProvider.js";
 
 class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -16,33 +16,27 @@ class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean 
 }
 
 export function App() {
+  return <FeedbackProvider><PlatformApp /></FeedbackProvider>;
+}
+
+function PlatformApp() {
   const [page, setPage] = useState(() => resolvePage(location));
   const [collapsed, setCollapsed] = useState(true);
   const [workbenchStarted, setWorkbenchStarted] = useState(() => resolvePage(location) !== "home");
-  const [board, setBoard] = useState<WorkflowBoard>();
-  const [error, setError] = useState("");
-  const [revision, setRevision] = useState(0);
+  const [store] = useState(createBoardStore);
+  const { board, error } = useSyncExternalStore(store.subscribe, store.getSnapshot);
   useEffect(() => {
     const change = () => { const next = resolvePage(location); setPage(next); if (next !== "home") setWorkbenchStarted(true); };
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
   useEffect(() => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
-    let disposed = false;
-    setError("");
-    loadBoard(controller.signal).then(value => { if (!disposed) setBoard(value); }).catch(() => { if (!disposed) setError("数据暂时无法加载，请检查连接后重试"); }).finally(() => clearTimeout(timer));
-    return () => { disposed = true; clearTimeout(timer); controller.abort(); };
-  }, [revision]);
+    void store.refresh().catch(() => {});
+    return () => store.dispose();
+  }, [store]);
   useEffect(() => {
     document.title = `${modules.find(module => module.page === page)?.title} · RelayHub`;
   }, [page]);
-  useEffect(() => {
-    const sync = (event: Event) => { setBoard((event as CustomEvent<WorkflowBoard>).detail); };
-    window.addEventListener("relayhub:board-updated", sync);
-    return () => window.removeEventListener("relayhub:board-updated", sync);
-  }, []);
   const current = modules.find(module => module.page === page)!;
   return <PageBoundary><div id="app-shell" className={`platform-shell ${collapsed ? "is-collapsed" : ""}`} data-view={page}>
     <a className="platform-skip" href="#platform-content" onClick={event => { event.preventDefault(); document.getElementById("platform-content")?.focus(); }}>跳转到内容</a>
@@ -55,9 +49,9 @@ export function App() {
     </aside>
     <main className="platform-main" id="platform-content" tabIndex={-1}>
       <header className="platform-topbar"><div className="platform-breadcrumb"><span>RelayHub</span><span aria-hidden="true">/</span><strong>{current.title}</strong></div><div className="platform-toolbar"><ThemePicker /><div className="platform-task-actions" hidden={page === "home" || !board}><button className="btn" id="refresh">刷新</button><button className="btn primary" id="new-candidate">新建任务</button></div></div></header>
-      {error && <div className="platform-error" role="alert"><h1>暂时无法读取工作空间</h1><p>{error}</p><button className="platform-button" onClick={() => setRevision(value => value + 1)}>重试</button></div>}
+      {error && !board && <div className="platform-error" role="alert"><h1>暂时无法读取工作空间</h1><p>{error}</p><button className="platform-button" onClick={() => void store.refresh().catch(() => {})}>重试</button></div>}
       {!board && !error && <div className="platform-loading" role="status">正在读取业务数据…</div>}
-      {board && <><div hidden={page !== "home"}><HomePage board={board} /></div>{workbenchStarted && <Suspense fallback={<div className="platform-loading" role="status">正在载入业务视图…</div>}><LegacyWorkbench board={board} view={page} /></Suspense>}</>}
+      {board && <><div hidden={page !== "home"}><HomePage board={board} /></div>{workbenchStarted && <Suspense fallback={<div className="platform-loading" role="status">正在载入业务视图…</div>}><TestingWorkspace board={board} view={page} store={store} /></Suspense>}</>}
     </main>
   </div></PageBoundary>;
 }
