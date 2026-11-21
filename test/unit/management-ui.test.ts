@@ -55,6 +55,9 @@ it("compiles the legacy business view without shell ownership, runtime data or e
   assert.match(assets.script, /services.loadBoard/);
   assert.match(assets.script, /const showNotice = services.notify; const askConfirm = services.confirm/);
   assert.doesNotMatch(assets.overlays, /id="notice"|id="confirm"/);
+  assert.doesNotMatch(assets.overlays, /id="candidate-form"|id="modal"/);
+  assert.doesNotMatch(assets.script, /createTaskPersonnelPicker|candidate-form|new-candidate|fillProjects/);
+  assert.doesNotMatch(assets.styles, /#modal\b|\.personnel-menu\b/);
   assert.doesNotMatch(assets.script, /__noticeTimer|confirmReturnFocus|closeNotice/);
   assert.doesNotMatch(assets.styles, /\.notice\b|\.confirm-dialog\b/);
   assert.doesNotMatch(assets.markup, /<script|<aside class="sidebar"|id="theme-panel"/);

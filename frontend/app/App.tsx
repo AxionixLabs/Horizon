@@ -7,7 +7,7 @@ import { createBoardStore } from "../features/testing/board-store.js";
 import { Icon } from "../shared/Icon.js";
 import { modules, resolvePage } from "./modules.js";
 import { ThemePicker } from "./ThemePicker.js";
-import { FeedbackProvider } from "../shared/FeedbackProvider.js";
+import { FeedbackProvider, useFeedback } from "../shared/FeedbackProvider.js";
 
 class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -20,11 +20,18 @@ export function App() {
 }
 
 function PlatformApp() {
+  const { notify } = useFeedback();
   const [page, setPage] = useState(() => resolvePage(location));
   const [collapsed, setCollapsed] = useState(true);
   const [workbenchStarted, setWorkbenchStarted] = useState(() => resolvePage(location) !== "home");
   const [store] = useState(createBoardStore);
-  const { board, error } = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const [newTaskOpen, setNewTaskOpen] = useState(false);
+  const { board, error, loading } = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const refresh = async () => {
+    if (store.getSnapshot().loading) return;
+    try { await store.refresh(); notify("任务列表已刷新。"); }
+    catch (error) { notify(error instanceof Error ? error.message : "刷新失败，请重试。", true); }
+  };
   useEffect(() => {
     const change = () => { const next = resolvePage(location); setPage(next); if (next !== "home") setWorkbenchStarted(true); };
     window.addEventListener("hashchange", change);
@@ -48,10 +55,10 @@ function PlatformApp() {
       <div className="platform-sidebar-foot"><span className="platform-connection-dot" /><span>统一工作空间</span></div>
     </aside>
     <main className="platform-main" id="platform-content" tabIndex={-1}>
-      <header className="platform-topbar"><div className="platform-breadcrumb"><span>RelayHub</span><span aria-hidden="true">/</span><strong>{current.title}</strong></div><div className="platform-toolbar"><ThemePicker /><div className="platform-task-actions" hidden={page === "home" || !board}><button className="btn" id="refresh">刷新</button><button className="btn primary" id="new-candidate">新建任务</button></div></div></header>
+      <header className="platform-topbar"><div className="platform-breadcrumb"><span>RelayHub</span><span aria-hidden="true">/</span><strong>{current.title}</strong></div><div className="platform-toolbar"><ThemePicker /><div className="platform-task-actions" hidden={page === "home" || !board}><button className="btn" id="refresh" disabled={loading} onClick={() => void refresh()}>{loading ? "刷新中…" : "刷新"}</button><button className="btn primary" id="new-candidate" onClick={() => { if (!board?.projects.length) notify("需要新建项目。", true); else setNewTaskOpen(true); }}>新建任务</button></div></div></header>
       {error && !board && <div className="platform-error" role="alert"><h1>暂时无法读取工作空间</h1><p>{error}</p><button className="platform-button" onClick={() => void store.refresh().catch(() => {})}>重试</button></div>}
       {!board && !error && <div className="platform-loading" role="status">正在读取业务数据…</div>}
-      {board && <><div hidden={page !== "home"}><HomePage board={board} /></div>{workbenchStarted && <Suspense fallback={<div className="platform-loading" role="status">正在载入业务视图…</div>}><TestingWorkspace board={board} view={page} store={store} /></Suspense>}</>}
+      {board && <><div hidden={page !== "home"}><HomePage board={board} /></div>{workbenchStarted && <Suspense fallback={<div className="platform-loading" role="status">正在载入业务视图…</div>}><TestingWorkspace board={board} view={page} store={store} newTaskOpen={newTaskOpen} closeNewTask={() => setNewTaskOpen(false)} /></Suspense>}</>}
     </main>
   </div></PageBoundary>;
 }

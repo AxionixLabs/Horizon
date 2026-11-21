@@ -9,8 +9,9 @@ export const TASK_DETAIL_MARKUP = `
       <div class="detail-tabs" role="tablist" aria-label="任务详情分区">
         <span class="detail-tabs-caption">任务详情与证据</span>
         <button class="detail-execute-tab" id="detail-execute-tab" data-detail-tab="execute" role="tab" aria-controls="detail-execution" aria-selected="true" type="button">执行</button>
-        <button id="detail-records-tab" data-detail-tab="records" role="tab" aria-controls="detail-record-panel" aria-selected="false" type="button">阶段与证据 <small id="detail-record-count">0</small></button>
-        <button id="detail-files-tab" data-detail-tab="files" role="tab" aria-controls="detail-file-panel" aria-selected="false" type="button">提测单 <small id="detail-file-count">0</small></button>
+        <button id="detail-records-tab" data-detail-tab="records" role="tab" aria-controls="detail-record-panel" aria-selected="false" type="button">阶段证据 <small id="detail-record-count">0</small></button>
+        <button id="detail-files-tab" data-detail-tab="files" role="tab" aria-controls="detail-file-panel" aria-selected="false" type="button">提测内容 <small id="detail-file-count">0</small></button>
+        <button id="detail-plan-tab" data-detail-tab="plan" role="tab" aria-controls="detail-plan-panel" aria-selected="false" type="button">测试计划 <small id="detail-plan-count">0</small></button>
       </div>
       <div class="detail-content" id="stream-body" data-view="execute">
         <section class="detail-execution" id="detail-execution" aria-label="任务执行">
@@ -22,17 +23,23 @@ export const TASK_DETAIL_MARKUP = `
           <label class="detail-blockers">阻塞说明<input id="task-blockers" placeholder="有阻塞时填写，多个原因用分号隔开" autocomplete="off"></label>
           <fieldset class="detail-platform-field"><legend>适配端 <small id="detail-platform-count"></small></legend><div class="detail-platforms" id="detail-apps"></div></fieldset>
         </section>
-        <aside class="detail-library" aria-label="任务记录与提测单">
+        <aside class="detail-library" aria-label="任务记录与提测内容">
           <section id="detail-record-panel" role="tabpanel" aria-labelledby="detail-records-tab">
-            <div class="detail-library-head"><h3>阶段与证据</h3><small>历史记录 · 只读</small></div>
+            <div class="detail-library-head"><h3>阶段证据</h3><small>历史记录 · 只读</small></div>
             <div class="detail-records" id="detail-records"></div>
             <div class="detail-pager"><button type="button" data-detail-page="-1" data-detail-list="records" aria-label="上一页记录">‹</button><span id="detail-record-page"></span><button type="button" data-detail-page="1" data-detail-list="records" aria-label="下一页记录">›</button></div>
           </section>
           <section class="detail-attachments" id="detail-file-panel" role="tabpanel" aria-labelledby="detail-files-tab" hidden>
-            <div class="detail-library-head"><h3>提测单与附件</h3><small>原始文件可下载</small></div>
-            <div class="detail-upload"><label class="detail-file"><span id="detail-file-name">选择附件</span><input id="task-attachment" type="file" aria-label="选择附件" accept=".doc,.docx,.pdf,.xlsx,.xls,.zip"></label><button class="detail-button" id="upload-attachment" type="button">上传</button></div>
+            <div class="detail-library-head"><h3>提测内容</h3><small>原始文件可下载</small></div>
+            <div class="detail-upload"><label class="detail-file"><span id="detail-file-name">选择附件</span><input id="task-attachment" type="file" aria-label="选择附件（可多选）" multiple accept=".doc,.docx,.pdf,.xlsx,.xls,.zip"></label><button class="detail-button" id="upload-attachment" type="button">上传</button></div>
             <div class="detail-records" id="detail-files"></div>
-            <div class="detail-pager"><button type="button" data-detail-page="-1" data-detail-list="files" aria-label="上一页提测单">‹</button><span id="detail-file-page"></span><button type="button" data-detail-page="1" data-detail-list="files" aria-label="下一页提测单">›</button></div>
+            <div class="detail-pager"><button type="button" data-detail-page="-1" data-detail-list="files" aria-label="上一页提测内容">‹</button><span id="detail-file-page"></span><button type="button" data-detail-page="1" data-detail-list="files" aria-label="下一页提测内容">›</button></div>
+          </section>
+          <section class="detail-attachments" id="detail-plan-panel" role="tabpanel" aria-labelledby="detail-plan-tab" hidden>
+            <div class="detail-library-head"><h3>测试计划</h3><small>原始文件可下载</small></div>
+            <div class="detail-upload"><label class="detail-file"><span id="detail-plan-file-name">选择附件</span><input id="test-plan-attachment" type="file" aria-label="选择附件（可多选）" multiple accept=".doc,.docx,.pdf,.xlsx,.xls,.csv,.xmind"></label><button class="detail-button" id="upload-test-plan" type="button">上传</button></div>
+            <div class="detail-records" id="detail-plan-files"></div>
+            <div class="detail-pager"><button type="button" data-detail-page="-1" data-detail-list="files" aria-label="上一页测试计划附件">‹</button><span id="detail-plan-file-page"></span><button type="button" data-detail-page="1" data-detail-list="files" aria-label="下一页测试计划附件">›</button></div>
           </section>
         </aside>
       </div>
@@ -46,7 +53,15 @@ export const TASK_DETAIL_SCRIPT = String.raw`
       const createTaskDetail = ({getBoard, request, refresh, esc, projectLogo, platformIcon, platformLabel, setupCustomSelect, askConfirm}) => {
         const root = document.querySelector('#evidence-modal');
         const node = id => root.querySelector('#' + id);
-        const state = { id:'', view:'execute', library:'records', pages:{records:0,files:0}, draft:null, baseline:'', dirty:false, busy:false, closing:false, focusedTarget:'', targetKey:'' };
+        const state = { id:'', view:'execute', library:'records', viewExplicit:false, pages:{records:0,files:0}, draft:null, baseline:'', dirty:false, busy:false, closing:false, focusedTarget:'', targetKey:'', selectedFiles:[], planFiles:[] };
+        const uploadConfigs = [
+          {kind:'submission', inputId:'task-attachment', labelId:'detail-file-name', buttonId:'upload-attachment', emptyLabel:'选择附件', successLabel:'提测内容'},
+          {kind:'plan', inputId:'test-plan-attachment', labelId:'detail-plan-file-name', buttonId:'upload-test-plan', emptyLabel:'选择附件', successLabel:'测试计划附件'},
+        ];
+        const queueFor = kind => kind === 'plan' ? state.planFiles : state.selectedFiles;
+        const setQueue = (kind, files) => { if (kind === 'plan') state.planFiles = files; else state.selectedFiles = files; };
+        let progressSelect;
+        let statusSelect;
         const smallScreen = window.matchMedia('(max-width:900px)');
         const current = () => getBoard()?.candidates.find(item => item.id === state.id);
         const projection = item => ({progress:item.currentProgress, progressStatus:item.progressStatus, blockers:item.blockers.join('；'), linkedTargets:[...item.linkedTargets]});
@@ -59,12 +74,24 @@ export const TASK_DETAIL_SCRIPT = String.raw`
           if (!value || !Number.isFinite(Date.parse(value))) return '';
           return new Intl.DateTimeFormat('zh-CN', {timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value));
         };
+        const progressStatusSelectable = progress => ['test-running','pre-release-running','install-running'].includes(progress);
+        const progressStatusOptions = progress => progressStatusSelectable(progress) ? [['in-progress','进行中'],['blocked','待修复'],['completed','已完成']] : [];
+        const syncProgressSelect = progress => { if (progressSelect) progressSelect.setDisabled(progress === 'to-submit'); };
+        const syncProgressStatusSelect = progress => {
+          if (!statusSelect) return;
+          const enabled = progressStatusSelectable(progress);
+          statusSelect.update(enabled ? progressStatusOptions(progress) : [], enabled ? state.draft.progressStatus : '', false);
+          statusSelect.setDisabled(!enabled);
+        };
         const feedback = (message, kind = '') => { text('detail-feedback', message); node('detail-feedback').dataset.kind = kind; node('detail-feedback').title = message; };
         const updateButtons = () => {
-          root.querySelectorAll('#detail-execution input, #detail-execution .custom-select button, #task-attachment, #upload-attachment').forEach(element => { element.disabled = state.busy; });
+          root.querySelectorAll('#detail-execution input, #detail-execution .custom-select-trigger, #task-attachment, #upload-attachment, #test-plan-attachment, #upload-test-plan').forEach(element => {
+            const selectState = element.closest('.custom-select')?.__relayhubSelectState;
+            element.disabled = state.busy || Boolean(selectState?.disabled);
+          });
           node('save-state').disabled = state.busy || !state.dirty || !current();
           node('advance-stage').disabled = state.busy || state.dirty || !current() || current().currentProgress === 'launched';
-          node('upload-attachment').disabled = state.busy || !node('task-attachment').files?.length;
+          uploadConfigs.forEach(config => { node(config.buttonId).disabled = state.busy || !queueFor(config.kind).length; });
           text('detail-platform-count', (state.draft?.linkedTargets.length || 0) + ' 个已选');
         };
         const changed = () => {
@@ -76,8 +103,10 @@ export const TASK_DETAIL_SCRIPT = String.raw`
           state.draft = projection(item);
           state.baseline = fingerprint(state.draft);
           state.dirty = false;
-          setupCustomSelect('#task-progress-select', '#task-progress', getBoard().stages.map(stage => [stage.id,stage.label,stage.selectable === false]), state.draft.progress, value => { state.draft.progress = value; changed(); });
-          setupCustomSelect('#task-progress-status-select', '#task-progress-status', [['in-progress','进行中'],['blocked','待修复'],['completed','已完成']], state.draft.progressStatus, value => { state.draft.progressStatus = value; changed(); });
+          progressSelect = setupCustomSelect('#task-progress-select', '#task-progress', getBoard().stages.map(stage => [stage.id,stage.label,stage.selectable === false,true]), state.draft.progress, value => { state.draft.progress = value; syncProgressSelect(value); syncProgressStatusSelect(value); changed(); });
+          syncProgressSelect(state.draft.progress);
+          statusSelect = setupCustomSelect('#task-progress-status-select', '#task-progress-status', progressStatusOptions(state.draft.progress), state.draft.progressStatus, value => { state.draft.progressStatus = value; changed(); });
+          syncProgressStatusSelect(state.draft.progress);
           node('task-blockers').value = state.draft.blockers;
           state.targetKey = '';
         };
@@ -85,6 +114,7 @@ export const TASK_DETAIL_SCRIPT = String.raw`
           node('stream-body').dataset.view = state.view;
           node('detail-record-panel').hidden = state.library !== 'records';
           node('detail-file-panel').hidden = state.library !== 'files';
+          node('detail-plan-panel').hidden = state.library !== 'plan';
           const active = smallScreen.matches ? state.view : state.library;
           root.querySelectorAll('[data-detail-tab]').forEach(button => {
             const selected = button.dataset.detailTab === active;
@@ -93,6 +123,7 @@ export const TASK_DETAIL_SCRIPT = String.raw`
           });
         };
         const setView = view => {
+          state.viewExplicit = true;
           state.view = view;
           if (view !== 'execute') state.library = view;
           syncTabs();
@@ -126,8 +157,9 @@ export const TASK_DETAIL_SCRIPT = String.raw`
             const date = dateLabel(value.createdAt || value.date);
             return '<div class="detail-record">' + icon(value.kind) + '<div>' + title + '<small>' + esc(meta + (date ? ' · ' + date : '')) + '</small></div></div>';
           }).join('');
-          html(kind === 'files' ? 'detail-files' : 'detail-records', markup || '<div class="detail-empty"><strong>' + (kind === 'files' ? '还没有提测单' : '还没有阶段或证据记录') + '</strong><span>' + (kind === 'files' ? '选择原始文件后上传' : '阶段推进后会在这里保留记录') + '</span></div>');
-          text(kind === 'files' ? 'detail-file-page' : 'detail-record-page', (state.pages[kind] + 1) + ' / ' + total + ' 页 · 共 ' + items.length + ' 条');
+          const empty = '<div class="detail-empty"><strong>' + (kind === 'files' ? '还没有提测内容' : '还没有阶段证据记录') + '</strong><span>' + (kind === 'files' ? '选择原始文件后上传' : '阶段推进后会在这里保留记录') + '</span></div>';
+          (kind === 'files' ? ['detail-files','detail-plan-files'] : ['detail-records']).forEach(id => html(id, markup || empty));
+          (kind === 'files' ? ['detail-file-page','detail-plan-file-page'] : ['detail-record-page']).forEach(id => text(id, (state.pages[kind] + 1) + ' / ' + total + ' 页 · 共 ' + items.length + ' 条'));
           root.querySelectorAll('[data-detail-list="' + kind + '"]').forEach(button => { button.disabled = Number(button.dataset.detailPage) < 0 ? state.pages[kind] === 0 : state.pages[kind] === total - 1; });
         };
         const render = () => {
@@ -151,10 +183,15 @@ export const TASK_DETAIL_SCRIPT = String.raw`
             return '<li class="detail-stop' + (disabled ? ' is-disabled' : '') + (passed ? ' is-passed' : '') + (active ? ' is-current' : '') + (blocked ? ' is-blocked' : '') + '"' + (active ? ' aria-current="step"' : '') + (title ? ' title="' + esc(title) + '"' : '') + '><span class="detail-stop-line"><span class="detail-tick">' + (disabled ? '' : passed ? '✓' : index + 1) + '</span></span><span class="detail-stop-label">' + esc(stage.shortLabel) + '</span></li>';
           }).join(''));
           renderPlatforms(item);
+          if (!state.viewExplicit) {
+            if (item.currentProgress === 'to-submit') { state.view = 'files'; state.library = 'files'; }
+            else if (item.currentProgress === 'test-ready') { state.view = 'plan'; state.library = 'plan'; }
+          }
           const records = recordsFor(item);
           const files = (board.attachments || []).filter(value => value.candidateId === item.id);
           text('detail-record-count',String(records.length));
           text('detail-file-count',String(files.length));
+          text('detail-plan-count',String(files.length));
           renderList('records',records,7);
           renderList('files',files,6);
           syncTabs();
@@ -163,7 +200,7 @@ export const TASK_DETAIL_SCRIPT = String.raw`
         const close = async () => {
           if (state.closing) return;
           if (state.busy) { feedback('操作进行中，请稍候'); return; }
-          if (state.dirty || node('task-attachment').files?.length) {
+          if (state.dirty || state.selectedFiles.length || state.planFiles.length) {
             state.closing = true;
             let discard;
             try { discard = await askConfirm('关闭任务详情？','未保存的修改和未上传的文件将被丢弃','放弃并关闭'); }
@@ -190,12 +227,56 @@ export const TASK_DETAIL_SCRIPT = String.raw`
             const board = getBoard();
             board.candidates = board.candidates.map(item => item.id === id ? updated : item);
             if (action === 'save' || action === 'advance') hydrate(updated);
-            if (action === 'upload') { node('task-attachment').value = ''; text('detail-file-name','选择附件'); }
             render();
             try { await refresh(); feedback(success + (state.dirty ? ' · 任务修改尚未保存' : '')); }
             catch { feedback(success + '，列表刷新失败，请稍后刷新','error'); }
           } catch (error) { feedback(error.message || '操作失败，请稍后重试','error'); }
           finally {
+            state.busy = false;
+            button.textContent = originalLabel;
+            updateButtons();
+            if (!root.hidden && (document.activeElement === document.body || document.activeElement === button)) button.focus({preventScroll:true});
+          }
+        };
+        const syncUploadSelection = config => {
+          const files = queueFor(config.kind);
+          const label = files.length === 0 ? config.emptyLabel : files.length === 1 ? files[0].name : '已选择 ' + files.length + ' 个附件';
+          text(config.labelId, label);
+          node(config.labelId).title = files.length > 1 ? files.map(file => file.name).join('、') : label;
+        };
+        const syncSelectedFiles = () => syncUploadSelection(uploadConfigs[0]);
+        const uploadFileQueue = async config => {
+          if (state.busy || !current()) return;
+          const files = [...queueFor(config.kind)];
+          if (!files.length) { feedback('请先选择附件','error'); return; }
+          const button = node(config.buttonId);
+          state.busy = true;
+          const id = state.id;
+          const originalLabel = button.textContent;
+          let completed = 0;
+          try {
+            for (const file of files) {
+              button.textContent = files.length > 1 ? '上传 ' + (completed + 1) + '/' + files.length + '…' : '上传中…';
+              updateButtons();
+              const data = new FormData();
+              data.append('attachment', file);
+              const updated = await request('/api/v1/management/tasks/' + encodeURIComponent(id) + '/attachment', {method:'POST',body:data});
+              const board = getBoard();
+              board.candidates = board.candidates.map(item => item.id === id ? updated : item);
+              completed += 1;
+              setQueue(config.kind, queueFor(config.kind).filter(value => value !== file));
+              syncUploadSelection(config);
+              feedback('已上传 ' + completed + '/' + files.length + ' 个' + config.successLabel);
+            }
+            node(config.inputId).value = '';
+            render();
+            try { await refresh(); feedback(config.successLabel + '已上传' + (completed > 1 ? '（' + completed + ' 个）' : '') + (state.dirty ? ' · 任务修改尚未保存' : '')); }
+            catch { feedback(config.successLabel + '已上传，但列表刷新失败，请稍后刷新','error'); }
+          } catch (error) {
+            node(config.inputId).value = '';
+            syncUploadSelection(config);
+            feedback(completed ? '已上传 ' + completed + '/' + files.length + ' 个，' + (error.message || '后续上传失败') : (error.message || '上传失败，请稍后重试'),'error');
+          } finally {
             state.busy = false;
             button.textContent = originalLabel;
             updateButtons();
@@ -211,11 +292,9 @@ export const TASK_DETAIL_SCRIPT = String.raw`
           if (state.dirty) return;
           void run('advance',node('advance-stage'),{method:'POST',body:JSON.stringify({})},'任务已推进至下一阶段');
         });
-        node('upload-attachment').addEventListener('click', () => {
-          const file = node('task-attachment').files?.[0];
-          if (!file) { feedback('请先选择附件','error'); return; }
-          const data = new FormData(); data.append('attachment',file);
-          void run('upload',node('upload-attachment'),{method:'POST',body:data},'提测单已上传');
+        uploadConfigs.forEach(config => {
+          node(config.buttonId).addEventListener('click', () => { void uploadFileQueue(config); });
+          node(config.inputId).addEventListener('change', () => { setQueue(config.kind, [...node(config.inputId).files]); syncUploadSelection(config); updateButtons(); });
         });
         node('task-blockers').addEventListener('input', event => { state.draft.blockers = event.target.value; changed(); });
         node('detail-apps').addEventListener('change', event => {
@@ -224,7 +303,6 @@ export const TASK_DETAIL_SCRIPT = String.raw`
           if (input.checked) selected.add(input.value); else selected.delete(input.value);
           state.draft.linkedTargets = [...selected]; changed();
         });
-        node('task-attachment').addEventListener('change', () => { text('detail-file-name',node('task-attachment').files?.[0]?.name || '选择附件'); updateButtons(); });
         root.addEventListener('click', event => {
           const tab = event.target.closest('[data-detail-tab]'); if (tab) setView(tab.dataset.detailTab);
           const page = event.target.closest('[data-detail-page]'); if (page && !page.disabled) { state.pages[page.dataset.detailList] += Number(page.dataset.detailPage); render(); }
@@ -258,9 +336,11 @@ export const TASK_DETAIL_SCRIPT = String.raw`
           render,
           open(id, focusedTarget = '') {
             const item = getBoard().candidates.find(value => value.id === id); if (!item) return;
-            state.id = id; state.view = 'execute'; state.library = 'records'; state.pages = {records:0,files:0}; state.focusedTarget = focusedTarget;
+            const showSubmission = item.currentProgress === 'to-submit';
+            const showPlan = item.currentProgress === 'test-ready';
+            state.id = id; state.view = showSubmission ? 'files' : showPlan ? 'plan' : 'execute'; state.library = showSubmission ? 'files' : showPlan ? 'plan' : 'records'; state.viewExplicit = false; state.pages = {records:0,files:0}; state.focusedTarget = focusedTarget; state.selectedFiles = []; state.planFiles = [];
             hydrate(item);
-            node('task-attachment').value = ''; text('detail-file-name','选择附件');
+            uploadConfigs.forEach(config => { node(config.inputId).value = ''; syncUploadSelection(config); });
             feedback('修改后保存任务状态');
             render();
             root.hidden = false;

@@ -33,7 +33,6 @@ export type WorkflowProgress =
   | "test-running"
   | "pre-release-running"
   | "install-running"
-  | "release-ready"
   | "launched";
 
 export type WorkflowProgressStatus = "in-progress" | "blocked" | "completed";
@@ -46,13 +45,12 @@ export interface WorkflowStage {
 }
 
 export const WORKFLOW_STAGES: WorkflowStage[] = [
-  { id: "to-submit", label: "", shortLabel: "", selectable: false },
-  { id: "test-ready", label: "", shortLabel: "", selectable: false },
+  { id: "to-submit", label: "待提测", shortLabel: "待提测", selectable: false },
+  { id: "test-ready", label: "待测试", shortLabel: "待测试", selectable: false },
   { id: "test-running", label: "测试环境", shortLabel: "测试环境", selectable: true },
   { id: "pre-release-running", label: "预发环境", shortLabel: "预发环境", selectable: true },
   { id: "install-running", label: "内测", shortLabel: "内测", selectable: true },
-  { id: "release-ready", label: "", shortLabel: "", selectable: false },
-  { id: "launched", label: "", shortLabel: "", selectable: false },
+  { id: "launched", label: "已上线", shortLabel: "已上线", selectable: false },
 ];
 
 export const WORKFLOW_PROGRESS_LABELS = Object.fromEntries(WORKFLOW_STAGES.map(stage => [stage.id, stage.label])) as Record<WorkflowProgress, string>;

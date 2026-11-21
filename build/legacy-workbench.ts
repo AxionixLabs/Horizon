@@ -1,5 +1,6 @@
 import { renderReleaseTestingPage } from "../src/release-testing/page.js";
 import type { WorkflowBoard } from "../src/release-testing/types.js";
+import { TASK_PERSONNEL_STYLES } from "../src/release-testing/task-personnel-picker.js";
 
 /** Build-time boundary only. Removed once the task/settings views are React components. */
 export function legacyWorkbench() {
@@ -16,7 +17,8 @@ export function legacyWorkbench() {
   }
   const scriptStart = html.indexOf("<script", detailStart);
   const overlays = html.slice(detailStart, scriptStart).replace(/<div class="theme-panel"[\s\S]*$/, "")
-    .replace(/^\s*<div class="(?:notice|confirm-backdrop)"[^\n]*(?:\n|$)/gm, "");
+    .replace(/^\s*<div class="(?:notice|confirm-backdrop)"[^\n]*(?:\n|$)/gm, "")
+    .replace(/^\s*<div class="modal-backdrop" id="modal"[^\n]*(?:\n|$)/gm, "");
   let taskScript = scripts[1]!;
   const remove = (start: string, end: string) => {
     const from = taskScript.indexOf(start), to = taskScript.indexOf(end, from);
@@ -27,19 +29,15 @@ export function legacyWorkbench() {
   remove("const appShell =", "const customSelectRoots");
   remove("const renderThemes =", "const currentCandidate");
   remove("const currentCandidate =", "const createTaskDetail =");
-  remove("renderThemes();", "const taskTypeOptions");
-  const replace = (before: string, after: string) => {
-    if (!taskScript.includes(before)) throw new Error(`Legacy bridge marker missing: ${before.slice(0, 60)}`);
-    taskScript = taskScript.replace(before, after);
-  };
-  replace("const render = () => { renderHero(); renderQueue(); renderProjectFilters(); renderThreads(); taskDetail.render(); };", "const render = () => { taskDetail.render(); };");
-  replace("const refresh = async () => { board = await request('/api/v1/management/board'); render(); fillProjects(); candidatePeople.refresh(); };", `
-    const updateBoard = value => { if (board === value) return; board = value; render(); if (document.querySelector('#modal').hidden) fillProjects(); candidatePeople.refresh(); };
+  const creationStart = taskScript.indexOf("const createTaskPersonnelPicker ="), taskEnd = taskScript.lastIndexOf("})();");
+  if (creationStart < 0 || taskEnd < creationStart) throw new Error("Missing legacy task creation boundary");
+  taskScript = taskScript.slice(0, creationStart) + `
+    const updateBoard = value => { if (board === value) return; board = value; taskDetail.render(); };
     const refresh = async () => { updateBoard(await services.loadBoard()); };
     handle = { updateBoard, openTask: (id, targetId) => { if (!board.candidates.some(item => item.id === id)) return; selectedId = id; taskDetail.open(id, targetId); } };
-  `);
-  replace("selectedId = value.id;", "selectedId = value.id; services.selectTask(value.id);");
-  replace("render(); refresh().catch(error => showNotice(error.message, true));", "render();");
+    window.addEventListener('relayhub:settings-saved', () => { void refresh().catch(error => showNotice(error.message, true)); });
+    taskDetail.render();
+  ` + taskScript.slice(taskEnd);
   // The server data remains runtime input, never baked into public static assets.
   const serialized = JSON.stringify(empty).replace(/</g, "\\u003c");
   const settingsScript = scripts[2]!;
@@ -69,6 +67,9 @@ export function legacyWorkbench() {
   }).join("\n");
   return {
     styles: styles
+      .replace(TASK_PERSONNEL_STYLES, "")
+      .replace(/#modal \.modal > form[^,{]*,\s*/g, "")
+      .replace(/#modal \.modal\s*\{[^}]*\}/g, "")
       .replace(/    \/\* Task cards use[\s\S]*?(?=    \/\* Readability and theme identity refinements)/, "")
       .replace(/    \.task-card-grid \{ gap:18px;[\s\S]*?(?=    \.btn \{ min-height:40px;)/, "")
       .replace(".task-card-grid { padding:16px 14px 24px; }", "")

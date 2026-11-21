@@ -19,7 +19,7 @@ export function progressClasses(board: WorkflowBoard, item: Pick<ReleaseCandidat
 }
 export function projectStats(board: WorkflowBoard, items: ReleaseCandidate[]) {
   const completed = items.filter(item => item.currentProgress === "launched").length;
-  const pending = items.filter(item => item.currentProgress !== "launched" && (item.progressStatus === "blocked" || item.currentProgress === "release-ready")).length;
+  const pending = items.filter(item => item.currentProgress !== "launched" && item.progressStatus === "blocked").length;
   const total = items.length * board.stages.filter(stage => stage.selectable !== false).length;
   const passed = items.reduce((sum, item) => sum + progressClasses(board, item).filter(value => value === "passed").length, 0);
   return { completed, pending, active: items.length - completed - pending, progress: total ? Math.round(passed / total * 100) : 0 };

@@ -6,6 +6,26 @@ import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { seedReleaseTargets } from "../helpers/release-testing-fixture.js";
 
 describe("test management platform", () => {
+  it("uses project platforms only when omitted and preserves an explicitly empty selection", async () => {
+    const repository = new InMemoryReleaseTestingRepository();
+    const service = new ReleaseTestingService(repository);
+    await service.saveTargets([
+      { id: "home-ios", name: "Home", kind: "app", platform: "ios", enabled: true },
+      { id: "home-android", name: "Home", kind: "app", platform: "android", enabled: true },
+      { id: "studio-ios", name: "Studio", kind: "app", platform: "ios", enabled: true },
+    ]);
+    const project = (await service.board()).projects.find(value => value.name === "Home")!;
+    const input = { projectId: project.id, title: "适配范围", owner: "主责" };
+    assert.deepEqual((await service.createCandidate(input)).linkedTargets, ["home-ios", "home-android"]);
+    const empty = await service.createCandidate({ ...input, linkedTargets: [] });
+    assert.deepEqual(empty.linkedTargets, []);
+    assert.deepEqual(empty.targetProgress, {});
+    assert.deepEqual((await service.createCandidate({ ...input, linkedTargets: ["home-ios"] })).linkedTargets, ["home-ios"]);
+    assert.deepEqual((await service.createCandidate({ ...input, linkedApps: [] })).linkedTargets, []);
+    await assert.rejects(() => service.createCandidate({ ...input, linkedTargets: ["studio-ios"] }), /必须属于当前项目集/);
+    assert.equal((await service.board()).candidates.length, 4);
+  });
+
   it("builds task projects from the configured target groups", async () => {
     const repository = new InMemoryReleaseTestingRepository();
     const service = new ReleaseTestingService(repository);
@@ -123,9 +143,9 @@ describe("test management platform", () => {
     const task = await service.createCandidate({ projectId: project.id, title: "完整发布流程", owner: "tester" });
     await service.addAttachment(task.id, { fileName: "提测单.docx", mediaType: "application/octet-stream", size: 4, data: Buffer.from("form") });
     const progresses: string[] = [task.currentProgress];
-    for (let index = 0; index < 6; index += 1) progresses.push((await service.advanceCandidate(task.id, {})).currentProgress);
+    for (let index = 0; index < 5; index += 1) progresses.push((await service.advanceCandidate(task.id, {})).currentProgress);
     assert.deepEqual(progresses, [
-      "to-submit", "test-ready", "test-running", "pre-release-running", "install-running", "release-ready", "launched",
+      "to-submit", "test-ready", "test-running", "pre-release-running", "install-running", "launched",
     ]);
     assert.equal((await service.advanceCandidate(task.id, {})).currentProgress, "launched");
   });
@@ -137,7 +157,7 @@ describe("test management platform", () => {
     const project = await service.createProject({ name: "Neewer Studio", owner: "owner", apps: ["Neewer Studio"] });
     const task = await service.createCandidate({ projectId: project.id, title: "平台整体上线", owner: "tester" });
     await service.addAttachment(task.id, { fileName: "提测单.docx", mediaType: "application/octet-stream", size: 4, data: Buffer.from("form") });
-    for (let index = 0; index < 6; index += 1) await service.advanceCandidate(task.id, {});
+    for (let index = 0; index < 5; index += 1) await service.advanceCandidate(task.id, {});
 
     const launched = await repository.findCandidate(task.id);
     assert.ok(launched);

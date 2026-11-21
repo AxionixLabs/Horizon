@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { WorkflowBoard } from "../../../src/release-testing/types.js";
 import { ProjectLogo } from "../../shared/BrandIcon.js";
 import type { BoardStore } from "./board-store.js";
@@ -17,6 +17,11 @@ interface Props {
 
 export function TaskBoard({ board, store, selectedId, openTask, notify }: Props) {
   const [projectId, setProjectId] = useState(() => board.projects[0]?.id ?? "");
+  const lastSelection = useRef("");
+  useEffect(() => {
+    const task = board.candidates.find(item => item.id === selectedId);
+    if (task && lastSelection.current !== selectedId) { lastSelection.current = selectedId; setProjectId(task.projectId); }
+  }, [board.candidates, selectedId]);
   useEffect(() => {
     if (!board.projects.some(project => project.id === projectId)) setProjectId(board.projects[0]?.id ?? "");
   }, [board.projects, projectId]);
@@ -25,7 +30,7 @@ export function TaskBoard({ board, store, selectedId, openTask, notify }: Props)
   const stats = projectStats(board, items);
   const overall = projectStats(board, board.candidates).progress;
   const selected = board.candidates.find(task => task.id === selectedId) ?? board.candidates[0];
-  const queue = board.candidates.filter(task => task.progressStatus === "blocked" || task.currentProgress === "release-ready").slice(0, 4);
+  const queue = board.candidates.filter(task => task.progressStatus === "blocked").slice(0, 4);
   const platformCount = new Set(items.flatMap(task => targetsForTask(board, task).map(target => target.platform))).size;
   const order = useBoardOrder(store, notify);
   const inspect = (id: string, targetId?: string) => {
@@ -39,7 +44,7 @@ export function TaskBoard({ board, store, selectedId, openTask, notify }: Props)
       <article className="hero"><div className="hero-copy"><div><div className="eyebrow">测试工作台 / 证据总览</div><h1>每个版本<br /><em>都要有证据</em></h1><p>按项目归组查看任务，进入详情后再处理阶段、适配端和执行记录。</p></div><div className="hero-footer"><div><strong id="hero-active">{board.metrics.activeCandidates}</strong>进行中</div><div><strong id="hero-evidence">{board.evidence.length}</strong>份证据</div><div><strong id="hero-blocked">{board.metrics.blockedCandidates}</strong>项阻塞</div></div></div>
         <div className="signal-map"><div className="signal-heading"><span>整体测试覆盖</span><strong id="coverage-value">{board.candidates.length ? `${overall}%` : "—"}</strong></div><div className="signal-track"><div className="track-line" id="coverage-line" style={{ "--coverage": `${overall}%` } as CSSProperties} /><div className="track-labels" id="track-labels">{board.stages.map(stage => <span key={stage.id} className={stage.selectable === false ? "is-disabled" : ""}>{stage.shortLabel}</span>)}</div></div><div className="stage-ladder" id="stage-ladder">{board.stages.map((stage, index) => <i key={stage.id} className={selected ? progressClasses(board, selected)[index] : stage.selectable === false ? "disabled" : ""} title={stage.selectable === false ? undefined : stage.label} />)}</div></div>
       </article>
-      <aside className="queue"><div className="section-head"><div><h2>注意队列</h2><p>需要负责人处理的任务</p></div><a href="#execution">查看全部</a></div><div className="queue-list" id="queue-list">{queue.length ? queue.map(task => <button type="button" key={task.id} className={`queue-item ${progressClass(board, task.currentProgress, task.progressStatus)}`} data-id={task.id} onClick={() => inspect(task.id)}><strong>{task.title}</strong><span>{progressLabel(board, task.currentProgress)}</span></button>) : <div className="queue-empty">暂无阻塞或待评审任务</div>}</div></aside>
+      <aside className="queue"><div className="section-head"><div><h2>注意队列</h2><p>需要负责人处理的任务</p></div><a href="#execution">查看全部</a></div><div className="queue-list" id="queue-list">{queue.length ? queue.map(task => <button type="button" key={task.id} className={`queue-item ${progressClass(board, task.currentProgress, task.progressStatus)}`} data-id={task.id} onClick={() => inspect(task.id)}><strong>{task.title}</strong><span>{progressLabel(board, task.currentProgress)}</span></button>) : <div className="queue-empty">暂无阻塞或待处理任务</div>}</div></aside>
     </section>
     <section className="board-grid" id="execution" aria-busy={order.saving}>
       <p className="board-sr-only" id="board-sort-help">拖动调整顺序，或聚焦后按 Alt 加上、下方向键移动。</p>

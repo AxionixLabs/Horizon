@@ -64,7 +64,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     if (confirmation) { setHovered(false); setFocused(false); }
   }, [confirmation]);
   const actions = useMemo(() => ({ notify, confirm }), [notify, confirm]);
-  return <FeedbackContext value={actions}>{children}{createPortal(<div className="platform-feedback">
+  return <FeedbackContext value={actions}>{children}{createPortal(<div className="platform-feedback" data-dialog-announcements>
     <div id="notice" className={`notice${notice ? " show" : ""}`} role={notice?.error ? "alert" : "status"} aria-live={notice?.error ? "assertive" : "polite"} aria-atomic="true" data-kind={notice?.error ? "error" : "success"} hidden={!notice || !!confirmation}
       onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} onFocus={() => setFocused(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
       <span className="notice-icon" aria-hidden="true" />

@@ -16,6 +16,9 @@ export const TASK_DETAIL_STYLES = `
     #evidence-modal h2 { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; min-height:48px; margin:8px 0 0; font-size:22px; line-height:24px; letter-spacing:0; font-weight:600; }
     #evidence-modal .detail-close { width:36px; height:36px; display:grid; place-items:center; border:1px solid var(--detail-line); border-radius:8px; background:#fff; color:var(--detail-secondary); }
     #evidence-modal .detail-close:hover { background:var(--detail-surface); }
+    #evidence-modal .custom-select-trigger.is-disabled, #evidence-modal .custom-select-trigger:disabled { color:var(--detail-muted); background:var(--detail-surface); border-color:#cbd2d5; cursor:not-allowed; }
+    #evidence-modal #task-progress-select [data-value="to-submit"] { cursor:not-allowed; }
+    #evidence-modal #task-progress-select [data-value="to-submit"]:hover, #evidence-modal #task-progress-select [data-value="to-submit"]:focus-visible { background:transparent; color:inherit; }
     #evidence-modal .detail-icon { width:18px; height:18px; flex:none; stroke:currentColor; stroke-width:1.5; fill:none; stroke-linecap:round; stroke-linejoin:round; }
     #evidence-modal .detail-route { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); align-items:center; gap:8px; padding:8px 24px; margin:0; list-style:none; border-bottom:1px solid var(--detail-line); }
     #evidence-modal .detail-stop { min-width:0; color:var(--detail-muted); font-size:12px; }
@@ -94,6 +97,7 @@ export const TASK_DETAIL_STYLES = `
     #evidence-modal #save-state { width:112px; }
     #evidence-modal #advance-stage { width:128px; }
     #evidence-modal #upload-attachment { width:80px; }
+    #evidence-modal #upload-test-plan { width:80px; }
     #evidence-modal .detail-dates { display:flex; align-items:center; gap:16px; color:var(--detail-muted); font-size:12px; font-variant-numeric:tabular-nums; }
     @media (max-width:900px) {
       #evidence-modal { padding:12px; }
@@ -125,5 +129,5 @@ export const TASK_DETAIL_STYLES = `
       #evidence-modal .detail-stop.is-current .detail-stop-label { width:88px; overflow:visible; }
       #evidence-modal .detail-stop.is-current:last-child .detail-stop-label { transform:translateX(-24px); }
     }
-    @media (prefers-reduced-motion:reduce) { #evidence-modal * { transition:none !important; } }
+    @media (prefers-reduced-motion:reduce) { #evidence-modal * { transition:none !important; animation:none !important; } }
 `;

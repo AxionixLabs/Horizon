@@ -472,7 +472,7 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 `src/testing` 继续保存 CI 测试运行和底层质量门禁；测试平台只保存交付归属、阶段状态、负责人、阻塞项和证据索引。阶段推进和阻塞状态持久化，历史证据仅供查看，不再提供登记入口，也不把缺失证据自动当作通过。AI 后续通过统一 `ai.text.generate` 为需求评审、测试设计、日志聚类和报告摘要提供建议，不能直接修改测试结果或代替人工门禁。
 
-平台总览入口为 `/management`，任务管理为 `/management#tasks`，数据设置为 `/management#settings`（兼容 `/management?view=settings`）；只读看板为 `GET /api/v1/management/board`。项目集、测试任务、任务状态/阶段编辑和阶段推进分别使用 `/api/v1/management/projects`、`POST /api/v1/management/tasks`、`PATCH /api/v1/management/tasks/{id}` 和 `/api/v1/management/tasks/{id}/advance`。任务详情保留历史证据的只读展示，不提供登记证据接口。新建任务支持测试主责、多人测试支撑、多人研发人员、P0–P3 优先级、预计提测/预计完成/实际完成日期及 multipart 提测单附件；附件通过 `GET /api/v1/management/task-attachments/{id}` 下载。适配端设置使用 `GET/PATCH /api/v1/management/targets`，平台目录包含 iOS、Android、macOS、Windows、HarmonyOS，并保留历史自定义端的读取兼容。版本、固件或批次是可选描述字段；任务状态支持未开始、进行中、待评审、阻塞和已完成；当前阶段可以回退或定位，不能只依赖顺序推进。当前提供内存和 PostgreSQL 仓储；发布前报告通过 `src/test-reports` 的规则集和生成接口读取测试任务，后续再接入提测单结构化解析、设备矩阵和报告快照扩展。
+平台总览入口为 `/management`，任务管理为 `/management#tasks`，数据设置为 `/management#settings`（兼容 `/management?view=settings`）；只读看板为 `GET /api/v1/management/board`。项目集、测试任务、任务状态/阶段编辑和阶段推进分别使用 `/api/v1/management/projects`、`POST /api/v1/management/tasks`、`PATCH /api/v1/management/tasks/{id}` 和 `/api/v1/management/tasks/{id}/advance`。任务详情保留历史证据的只读展示，不提供登记证据接口。新建任务支持测试主责、多人测试支撑、多人研发人员、P0–P3 优先级、预计提测/预计完成/实际完成日期及适配平台；提测单在任务详情通过 Multipart 单独上传，附件通过 `GET /api/v1/management/task-attachments/{id}` 下载。适配端设置使用 `GET/PATCH /api/v1/management/targets`，平台目录包含 iOS、Android、macOS、Windows、HarmonyOS，并保留历史自定义端的读取兼容。任务记录不再区分硬件/软件，创建表单不含版本、固件或关联设备；任务进度与阶段内状态分别保存，可标记阻塞与完成，可选测试阶段允许定位或回退。当前提供内存和 PostgreSQL 仓储；发布前报告通过 `src/test-reports` 的规则集和生成接口读取测试任务，后续再接入提测单结构化解析、设备矩阵和报告快照扩展。
 
 发布前报告页面入口为 `GET /api/v1/test-reports/{id}/page`，生成接口为管理员 `POST /api/v1/test-reports`，规则集可通过 `GET /api/v1/test-reports/rules` 查询并通过管理员 `PUT /api/v1/test-reports/rules/{id}` 更新。当前阶段冻结项目规则、任务平台结果、设置中的兼容性基线和禅道未解决 BUG，渲染 HTML 与 Markdown 并计算 SHA-256 指纹；相同任务、规则版本和输入快照通过源指纹复用既有报告，避免重复生成。报告表由部署运维在服务器数据库一次性创建，不在应用启动时执行 DDL，也不写入模拟任务。提测单解析、AI 风险评估、PDF/DOCX 导出、公共指纹验证和 DeskFlow 证据仍按 REQUIREMENTS.md 的后续阶段实现。报告只读取生成时的快照，页面刷新不会重新查询禅道。
 
@@ -490,7 +490,11 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 `frontend/shared/FeedbackProvider.tsx` 提供整个平台唯一的 `notify` / `confirm` 入口，任务、设置及过渡脚本均复用；提示和确认样式独立维护在 `feedback.css`，使用当前主题变量。提示居中显示，连续消息替换旧计时，鼠标悬停或键盘焦点停留时暂停自动消失。确认请求顺序处理，组件卸载时取消未决请求。共享 `Dialog` 将背景设为 inert、锁定页面滚动、约束键盘焦点并恢复原有焦点与 inert 状态；Esc 只关闭当前确认，不穿透到后面的未保存任务详情。
 
-新建任务、任务详情和设置仍通过 `build/legacy-workbench.ts` 在构建期提取为静态模块；适配器移除旧外壳、卡片渲染/排序、独立网络请求及提示/确认的脚本、标记和样式，严格检查提取边界，不包含实时数据或 `eval`。`TestingWorkspace` 首次进入业务页面时加载，使用 `bridge.ts` 的明确接口调用旧弹层，页内导航不重新初始化。详情与确认浮层通过 Portal 放在外壳之外，保留背景 inert、草稿、文件和焦点；设置列表同步最新项目顺序与人员，正在编辑的项目名不会被列表刷新替换。新业务页面必须直接使用 React 和独立 CSS；旧字符串模板及剩余适配器将在对应组件迁移后删除。
+新建任务已迁入 `NewTaskDialog`，由顶栏 React 按钮打开，`new-task-model.ts` 管理草稿、配置同步和请求字段，`new-task.css` 维护布局。项目、类型、优先级和人员字段共用 `frontend/shared/Select.tsx`，支持人员搜索、多选和键盘操作；`useAnchoredPopover` 使用浏览器 Popover 顶层避免菜单被滚动容器裁切，关闭时清理定位与事件监听。配置刷新只移除失效人员/平台，不清空其他草稿或重选已取消的平台；原项目被删除时要求用户重新选择，不自动改挂项目。保存期间禁止重复提交，写入成功与列表刷新失败分开提示，已成功但响应损坏时先读取列表核对。新建后显示对应项目的任务，保留现有排序。
+
+任务创建接口在没有指定适配范围时沿用项目平台；显式提交空数组表示不选择平台，不再回退为全选，指定的平台必须属于该项目。创建时不接收提测单，附件继续在任务详情单独上传。
+
+任务详情和设置仍通过 `build/legacy-workbench.ts` 在构建期提取为静态模块；适配器移除旧外壳、卡片渲染/排序、新建表单及人员选择器、独立网络请求、提示/确认的脚本、标记和专属样式，严格检查提取边界，不包含实时数据或 `eval`。`TestingWorkspace` 首次进入业务页面时加载，使用 `bridge.ts` 的明确接口调用旧弹层，页内导航不重新初始化。详情与确认浮层通过 Portal 放在外壳之外，保留背景 inert、草稿、文件和焦点；设置列表同步最新项目顺序与人员，正在编辑的项目名不会被列表刷新替换。新业务页面必须直接使用 React 和独立 CSS；旧字符串模板及剩余适配器将在对应组件迁移后删除。
 
 设置中的平台配置与人员配置使用 `settings-sections.ts` 提供的独立折叠分区，独立设置页与总览内的设置工作区共用结构、样式和状态逻辑。默认展开，浏览器本地保存各分区的展开状态；切换导航、刷新看板不重建分区，折叠不清空表单草稿。标题栏支持键盘操作，内容自然展开且不使用高度动画，人员下拉菜单保留可溢出的空间。
 

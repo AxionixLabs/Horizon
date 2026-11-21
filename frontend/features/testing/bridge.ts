@@ -6,7 +6,6 @@ import type { FeedbackActions } from "../../shared/FeedbackProvider.js";
 export interface WorkbenchServices extends FeedbackActions {
   request: typeof requestJson;
   loadBoard: () => Promise<WorkflowBoard>;
-  selectTask: (id: string) => void;
 }
 export interface WorkbenchHandle {
   openTask: (id: string, targetId?: string) => void;

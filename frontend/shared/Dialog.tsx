@@ -12,6 +12,8 @@ interface DialogProps {
   children: ReactNode;
 }
 
+const dialogStack: HTMLElement[] = [];
+
 /** Render inside a body portal, outside the page it makes inert. */
 export function Dialog({ id, titleId, descriptionId, className, backdropClassName, initialFocus, returnFocus, onClose, children }: DialogProps) {
   const dialog = useRef<HTMLDivElement>(null);
@@ -19,8 +21,10 @@ export function Dialog({ id, titleId, descriptionId, className, backdropClassNam
   close.current = onClose;
   useLayoutEffect(() => {
     const root = dialog.current!;
+    dialogStack.push(root);
+    const isTop = () => dialogStack.at(-1) === root;
     const previousFocus = returnFocus ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-    const siblings = [...document.body.children].filter((node): node is HTMLElement => node instanceof HTMLElement && !node.contains(root));
+    const siblings = [...document.body.children].filter((node): node is HTMLElement => node instanceof HTMLElement && !node.contains(root) && !node.hasAttribute("data-dialog-announcements"));
     const previousInert = siblings.map(node => [node, node.inert] as const);
     previousInert.forEach(([node]) => { node.inert = true; });
     const overflow = document.documentElement.style.overflow;
@@ -29,7 +33,9 @@ export function Dialog({ id, titleId, descriptionId, className, backdropClassNam
       .filter(node => node.tabIndex >= 0 && !node.matches(":disabled") && !node.closest("[hidden], [inert]") && node.getClientRects().length > 0);
     const focusInside = () => (initialFocus?.current ?? focusable()[0] ?? root).focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!isTop()) return;
       if (event.key === "Escape") {
+        if (root.querySelector("[data-dialog-popup]:popover-open")) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         close.current();
@@ -40,11 +46,12 @@ export function Dialog({ id, titleId, descriptionId, className, backdropClassNam
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
       }
     };
-    const onFocus = (event: FocusEvent) => { if (!root.contains(event.target as Node)) focusInside(); };
+    const onFocus = (event: FocusEvent) => { if (isTop() && !root.contains(event.target as Node) && !(event.target as Element)?.closest("[data-dialog-announcements]")) focusInside(); };
     document.addEventListener("keydown", onKeyDown, true);
     document.addEventListener("focusin", onFocus);
     focusInside();
     return () => {
+      dialogStack.splice(dialogStack.indexOf(root), 1);
       document.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("focusin", onFocus);
       previousInert.forEach(([node, value]) => { node.inert = value; });

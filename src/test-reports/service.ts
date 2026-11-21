@@ -113,7 +113,7 @@ export class TestReportService {
     if (ruleSet.sourceDocumentCounts?.unresolvedBugs !== undefined && ruleSet.sourceDocumentCounts.unresolvedBugs !== unresolved.length) {
       warnings.push(`源文档记录未解决 BUG ${ruleSet.sourceDocumentCounts.unresolvedBugs} 条，当前禅道快照为 ${unresolved.length} 条，已按禅道快照生成。`);
     }
-    if (candidate.currentProgress !== "release-ready" && candidate.currentProgress !== "launched") {
+    if (candidate.currentProgress !== "launched") {
       warnings.push(`当前任务处于${candidate.currentProgress}阶段，AI 风险评估和上线门禁尚未完成。`);
     }
     warnings.push("AI 风险评估尚未接入，当前报告仅展示规则风险和禅道未解决 BUG。");
@@ -122,9 +122,9 @@ export class TestReportService {
       document: { projectName: project.name, taskTitle: candidate.title, reportTitle: ruleSet.title, testType: ruleSet.testType,
         clientVersions: [...ruleSet.clientVersions], owner: candidate.owner, testSupports: [...candidate.testSupports], developers: [...candidate.developers],
         generatedAt, templateId: ruleSet.templateId, ruleSetId: ruleSet.id, ruleSetVersion: ruleSet.version },
-      conclusion: { status: candidate.currentProgress === "release-ready" || candidate.currentProgress === "launched" ? ruleSet.defaultConclusion : "pending",
+      conclusion: { status: candidate.currentProgress === "launched" ? ruleSet.defaultConclusion : "pending",
         unresolvedBugCount: unresolved.length, reviewText: ruleSet.defaultReviewText,
-        gateReasons: candidate.currentProgress === "release-ready" || candidate.currentProgress === "launched" ? [] : ["任务尚未到达测试完成可上线阶段"] },
+        gateReasons: candidate.currentProgress === "launched" ? [] : ["任务尚未到达已上线阶段"] },
       risks: warnings,
       versionContents: structuredClone(ruleSet.versionContents), regressionScope: scopeCopy(ruleSet.regressionScope),
       bugs: unresolved.map(bug => reportBug(bug, this.zentao!.baseUrl)), compatibilityTargets: structuredClone(ruleSet.compatibilityTargets),

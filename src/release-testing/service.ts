@@ -112,7 +112,7 @@ export class ReleaseTestingService {
       activeCandidates: candidates.filter(candidate => candidate.currentProgress !== "launched").length,
       blockedCandidates: candidates.filter(candidate => candidate.progressStatus === "blocked").length,
       awaitingReview: candidates.filter(candidate => candidate.progressStatus === "completed" && candidate.currentProgress !== "launched").length,
-      readyToLaunch: candidates.filter(candidate => candidate.currentProgress === "release-ready").length,
+      readyToLaunch: 0,
     }, personnel };
   }
 
@@ -209,7 +209,13 @@ export class ReleaseTestingService {
   async createCandidate(input: { projectId: string; title: string; owner: string; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; linkedApps?: string[]; linkedTargets?: string[] }): Promise<ReleaseCandidate> {
     const projects = await this.repository.listProjects(); const project = projects.find(item => item.id === input.projectId); if (!project) throw new ReleaseTestingValidationError("项目不存在"); if (!input.title?.trim() || !input.owner?.trim()) throw new ReleaseTestingValidationError("测试任务标题和测试主责不能为空");
     const plannedSubmitDate = validDate(input.plannedSubmitDate, "预计提测日期"); const plannedCompletionDate = validDate(input.plannedCompletionDate, "预计完成日期"); const actualCompletionDate = validDate(input.actualCompletionDate, "实际完成日期");
-    const catalog = await this.repository.listTargets(); const projectTargets = project.targets ?? []; const targetIds = input.linkedTargets ?? catalog.filter(target => input.linkedApps?.includes(target.name)).map(target => target.id).filter(id => projectTargets.includes(id)); const normalizedTargets = validTargets(targetIds.length ? targetIds : projectTargets, catalog); const existingCandidates = (await this.repository.listCandidates()).filter(candidate => candidate.projectId === project.id); const timestamp = now();
+    const catalog = await this.repository.listTargets();
+    const projectTargets = project.targets ?? [];
+    const targetIds = input.linkedTargets ?? (input.linkedApps === undefined ? projectTargets : catalog.filter(target => input.linkedApps?.includes(target.name) && projectTargets.includes(target.id)).map(target => target.id));
+    if (targetIds.some(id => !projectTargets.includes(id))) throw new ReleaseTestingValidationError("适配端必须属于当前项目集");
+    const normalizedTargets = validTargets(targetIds, catalog);
+    const existingCandidates = (await this.repository.listCandidates()).filter(candidate => candidate.projectId === project.id);
+    const timestamp = now();
     const candidate: ReleaseCandidate = { id: randomUUID(), projectId: project.id, title: input.title.trim(), owner: input.owner.trim(), taskType: validTaskType(input.taskType), testSupports: cleanPeople(input.testSupports), developers: cleanPeople(input.developers), priority: validPriority(input.priority), ...(plannedSubmitDate ? { plannedSubmitDate } : {}), ...(plannedCompletionDate ? { plannedCompletionDate } : {}), ...(actualCompletionDate ? { actualCompletionDate } : {}), linkedApps: targetNames(normalizedTargets, catalog), linkedTargets: normalizedTargets, currentProgress: "to-submit", progressStatus: "in-progress", checkpoints: stageMap("to-submit"), blockers: [], evidenceCount: 0, coverage: { done: 0, total: 0 }, sortOrder: existingCandidates.length, updatedAt: timestamp, createdAt: timestamp };
     candidate.targetProgress = Object.fromEntries(normalizedTargets.map(targetId => [targetId, platformProgressFrom(candidate)])); await this.repository.saveCandidate(candidate); return candidate;
   }

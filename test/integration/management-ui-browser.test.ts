@@ -23,6 +23,11 @@ describe("integrated management platform", { skip: !executablePath }, () => {
     const repository = new InMemoryReleaseTestingRepository();
     const service = new ReleaseTestingService(repository);
     if (!empty) {
+      await repository.savePersonnel([
+        { id: "tester-1", name: "林悦", role: "tester", userId: "u1", enabled: true, createdAt: "2026-11-21", updatedAt: "2026-11-21" },
+        { id: "tester-2", name: "陈晨", role: "tester", userId: "u2", enabled: true, createdAt: "2026-11-21", updatedAt: "2026-11-21" },
+        { id: "developer-1", name: "王浩", role: "developer", userId: "u3", enabled: true, createdAt: "2026-11-21", updatedAt: "2026-11-21" },
+      ]);
       await service.saveTargets([
         { id: "home-ios", name: "Neewer Home", platform: "ios", kind: "app", enabled: true },
         { id: "home-android", name: "Neewer Home", platform: "android", kind: "app", enabled: true },
@@ -42,7 +47,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
-    return { page, base, context, service, errors, async close() { await context.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };
+    return { page, base, context, service, repository, errors, async close() { await context.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };
   }
 
   it("keeps one shell and mounted workbench across navigation, history, aliases and reload", async () => {
@@ -353,6 +358,148 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.locator("#refresh").focus();
       await page.clock.runFor(4300);
       await page.locator("#notice").waitFor({ state: "hidden" });
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("creates a task with exact selected fields, changes projects without layout shifts and preserves an empty platform selection", async () => {
+    const f = await fixture();
+    try {
+      const { page, base, service } = f;
+      await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
+      const before = await service.board(), studio = before.projects.find(project => project.name === "Neewer Studio")!;
+      await page.locator("#new-candidate").click();
+      const frame = await page.locator("#modal .modal").boundingBox();
+      assert.equal(await page.locator('#candidate-form input[type="file"]').count(), 0);
+      await page.locator("#project-id-select .custom-select-trigger").press("ArrowDown");
+      await page.keyboard.press("End");
+      await page.keyboard.press("Enter");
+      assert.equal(await page.locator("#project-id").inputValue(), studio.id);
+      assert.deepEqual(await page.locator("#modal .modal").boundingBox(), frame);
+      assert.deepEqual(await page.locator("#candidate-apps input").evaluateAll(nodes => nodes.map(node => (node as HTMLInputElement).value)), ["studio-windows"]);
+      await page.locator("#candidate-title").fill("完整任务录入");
+      await page.locator("#candidate-task-type-select .custom-select-trigger").click();
+      await page.locator('#candidate-task-type-select [data-value="系统兼容"]').click();
+      await page.locator("#candidate-owner-select .custom-select-trigger").click();
+      await page.locator('#candidate-owner-options [data-person-id="tester-1"]').click();
+      await page.locator("#candidate-supports-select .custom-select-trigger").click();
+      await page.locator('#candidate-supports-options [data-person-id="tester-2"]').click();
+      await page.keyboard.press("Escape");
+      assert.equal(await page.locator("#modal").isVisible(), true);
+      await page.locator("#candidate-developers-select .custom-select-trigger").click();
+      await page.locator('#candidate-developers-options [data-person-id="developer-1"]').click();
+      await page.locator("#candidate-developers-select [data-personnel-done]").click();
+      await page.locator("#candidate-priority-select .custom-select-trigger").click();
+      await page.locator('#candidate-priority-select [data-value="P3"]').click();
+      await page.locator("#candidate-planned-submit").fill("2026-11-22");
+      await page.locator("#candidate-planned-completion").fill("2026-11-26");
+      await page.locator("#candidate-actual-completion").fill("2026-11-25");
+      await page.locator("#candidate-apps input").uncheck();
+      await page.locator('#candidate-form button[type="submit"]').click();
+      await page.locator("#modal").waitFor({ state: "hidden" });
+      await page.getByRole("heading", { name: "完整任务录入", exact: true }).waitFor();
+      const after = await service.board(), created = after.candidates.find(task => task.title === "完整任务录入")!;
+      assert.equal(created.projectId, studio.id);
+      assert.equal(created.taskType, "系统兼容");
+      assert.equal(created.priority, "P3");
+      assert.equal(created.owner, "林悦");
+      assert.deepEqual(created.testSupports, ["陈晨"]);
+      assert.deepEqual(created.developers, ["王浩"]);
+      assert.deepEqual([created.plannedSubmitDate, created.plannedCompletionDate, created.actualCompletionDate], ["2026-11-22", "2026-11-26", "2026-11-25"]);
+      assert.deepEqual(created.linkedTargets, []);
+      assert.equal(created.currentProgress, "to-submit");
+      assert.deepEqual(after.candidates.filter(task => task.id !== created.id).map(task => task.id), before.candidates.map(task => task.id));
+      assert.equal(await page.evaluate(() => document.activeElement?.id), "new-candidate");
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("prevents repeated creation while pending and distinguishes creation success from a failed refresh", async () => {
+    const f = await fixture();
+    let release!: () => void;
+    try {
+      const { page, base, service } = f;
+      await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
+      await page.locator("#new-candidate").click();
+      await page.locator("#candidate-title").fill("仅创建一次");
+      await page.locator("#candidate-owner-select .custom-select-trigger").click();
+      await page.locator('#candidate-owner-options [data-person-id="tester-1"]').click();
+      const gate = new Promise<void>(resolve => { release = resolve; });
+      let count = 0;
+      await page.route("**/api/v1/management/tasks", async route => { count++; await gate; await route.continue(); });
+      await page.route("**/api/v1/management/board", route => route.fulfill({ json: { invalid: true } }), { times: 1 });
+      await page.locator('#candidate-form button[type="submit"]').click();
+      await page.waitForFunction(() => document.querySelector("#candidate-form")?.getAttribute("aria-busy") === "true");
+      await page.locator("#candidate-form").dispatchEvent("submit");
+      assert.equal(await page.locator("#candidate-title").isDisabled(), true);
+      assert.equal(await page.locator("#cancel-modal").isDisabled(), true);
+      await page.keyboard.press("Escape");
+      assert.equal(await page.locator("#modal").isVisible(), true);
+      assert.equal(count, 1);
+      release();
+      await page.locator("#modal").waitFor({ state: "hidden" });
+      await page.waitForFunction(() => document.querySelector("#notice")?.textContent?.includes("任务已提交，列表暂未刷新"));
+      assert.equal((await service.board()).candidates.filter(task => task.title === "仅创建一次").length, 1);
+      await page.locator("#refresh").click();
+      await page.getByRole("heading", { name: "仅创建一次", exact: true }).waitFor();
+      assert.equal(count, 1);
+      await page.locator("#new-candidate").click();
+      assert.equal(await page.locator("#candidate-title").inputValue(), "");
+      assert.equal(await page.locator("#candidate-owner").inputValue(), "");
+      assert.deepEqual(f.errors, []);
+    } finally { release?.(); await f.close(); }
+  });
+
+  it("reconciles removed configuration without changing the draft project or reselecting unchecked platforms", async () => {
+    const f = await fixture();
+    try {
+      const { page, base, service, repository } = f;
+      await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
+      await page.locator("#new-candidate").click();
+      await page.locator("#candidate-title").fill("配置变动时保留");
+      await page.locator("#candidate-owner-select .custom-select-trigger").click();
+      await page.locator('#candidate-owner-options [data-person-id="tester-1"]').click();
+      await page.locator('#candidate-apps input[value="home-ios"]').uncheck();
+      const refresh = async () => {
+        await Promise.all([page.waitForResponse("**/api/v1/management/board"), page.evaluate(() => window.dispatchEvent(new Event("relayhub:settings-saved")))]);
+      };
+      await refresh();
+      assert.equal(await page.locator('#candidate-apps input[value="home-ios"]').isChecked(), false);
+      await repository.savePersonnel((await repository.listPersonnel()).map(person => person.id === "tester-1" ? { ...person, enabled: false } : person));
+      await refresh();
+      await page.waitForFunction(() => (document.querySelector("#candidate-owner") as HTMLInputElement).value === "");
+      const studio = (await service.board()).projects.find(project => project.name === "Neewer Studio")!;
+      await page.locator("#project-id-select .custom-select-trigger").click();
+      await page.locator(`#project-id-select [data-value="${studio.id}"]`).click();
+      await service.deleteProject(studio.id);
+      await refresh();
+      await page.waitForFunction(() => (document.querySelector("#project-id") as HTMLInputElement).value === "");
+      assert.equal(await page.locator("#candidate-title").inputValue(), "配置变动时保留");
+      await page.locator('#candidate-form button[type="submit"]').click();
+      assert.equal((await service.board()).candidates.length, 3);
+      assert.equal(await page.locator("#project-id-select .custom-select-trigger").getAttribute("aria-invalid"), "true");
+      assert.equal(await page.locator("#candidate-apps input").count(), 0);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("does not offer a duplicate submission after a successful create with an unreadable response", async () => {
+    const f = await fixture();
+    try {
+      const { page, base, service } = f;
+      await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
+      let writes = 0;
+      await page.route("**/api/v1/management/tasks", async route => { writes++; await route.fetch(); await route.fulfill({ status: 201, contentType: "application/json", body: "{" }); });
+      await page.locator("#new-candidate").click();
+      await page.locator("#candidate-title").fill("创建响应损坏");
+      await page.locator("#candidate-owner-select .custom-select-trigger").click();
+      await page.locator('#candidate-owner-options [data-person-id="tester-1"]').click();
+      await page.locator('#candidate-form button[type="submit"]').click();
+      await page.locator("#modal").waitFor({ state: "hidden" });
+      await page.waitForFunction(() => document.querySelector("#notice")?.textContent?.includes("创建响应未完整返回"));
+      await page.getByRole("heading", { name: "创建响应损坏", exact: true }).waitFor();
+      assert.equal(writes, 1);
+      assert.equal((await service.board()).candidates.filter(task => task.title === "创建响应损坏").length, 1);
       assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
   });
