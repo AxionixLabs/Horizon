@@ -82,11 +82,11 @@ const SETTINGS_WORKBENCH_STYLES = `
     .target-add-form { display:grid; gap:16px; padding:22px 24px 24px; }
     .target-add-kicker { color:var(--theme-primary,var(--blue)); font-size:10px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; }
     .target-add-logo-input { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
-    .target-group-logo-button { display:inline-grid; place-items:center; width:64px; height:64px; padding:0; border:0; border-radius:16px; background:transparent; cursor:pointer; }
+    .target-group-logo-button { display:inline-grid; place-items:center; flex:0 0 30px; width:30px; height:30px; padding:0; border:0; border-radius:8px; background:transparent; cursor:pointer; }
     .target-group-logo-button:hover { background:var(--mist); }
     .target-group-logo-button:focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
-    .target-group-logo-stage { display:grid; justify-items:center; padding:16px 16px 4px; }
-    .target-group-logo-stage .project-logo { width:56px; height:56px; flex-basis:56px; border-radius:14px; box-shadow:0 4px 12px rgba(22,36,43,.08); }
+    .target-group-title .target-group-logo-button { margin-left:-2px; }
+    .target-group-title .target-group-logo-button .project-logo { width:28px; height:28px; flex-basis:28px; border-radius:7px; }
     .target-add-logo-editor { display:grid; gap:7px; }
     .target-add-logo-editor[hidden] { display:none; }
     .target-add-logo-canvas { position:relative; width:min(100%,220px); aspect-ratio:1; overflow:hidden; border:1px solid var(--line); border-radius:12px; background:repeating-conic-gradient(#f0f2ef 0 25%,#e7ebea 0 50%) 50% / 16px 16px; }

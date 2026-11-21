@@ -131,6 +131,8 @@ describe("release testing page boundaries", () => {
     assert.match(page, /data-corner="nw"/);
     assert.match(page, /data-corner="se"/);
     assert.match(page, /data-group-logo/);
+    assert.match(page, /target-group-head[\s\S]*target-group-logo-button[\s\S]*target-group-project-name/);
+    assert.doesNotMatch(page, /target-group-logo-stage/);
     assert.match(page, /恢复默认图标/);
     assert.match(page, /target-add-form/);
     assert.match(page, /id="target-add-placeholder"/);
