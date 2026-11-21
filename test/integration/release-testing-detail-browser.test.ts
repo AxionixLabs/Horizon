@@ -434,5 +434,3 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     } finally { await context.close(); }
   });
 });
-
-\r\n

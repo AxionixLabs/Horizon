@@ -187,5 +187,3 @@ describe("release testing page boundaries", () => {
     for (const script of scripts) assert.doesNotThrow(() => new Script(script[1] ?? ""));
   });
 });
-
-\r\n

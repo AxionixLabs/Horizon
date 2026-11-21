@@ -482,7 +482,7 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 任务卡片、适配端选择和设置页共用 `platform-icons.ts` 中的平台图标，覆盖 iOS、iPadOS、Android、Android Tablet、macOS、Windows、HarmonyOS；自定义及未知平台显示通用图标。平台名称保留为可访问文本，SVG 以内嵌 data URL 随页面交付，兼容 `img-src data:`，无需访问外部图片服务。图标来源、版本及平台映射见 [平台图标说明](src/release-testing/brand-assets/platform-icons.md)。
 
-项目目录、当前项目标题、新建任务的项目选择器及设置页项目分组共用 `project-logos.ts` 的产品图标映射。Home、Studio、Flash、Mic、Teleprompter、Control Center（NCC）、Studio Tablet 使用 NEEWER 官方 App Store 图标，PNG 资源及来源清单保存在 [项目图标目录](src/release-testing/brand-assets/projects/README.md)，通过生成的 `project-logo-data.ts` 内嵌交付。新增项目平台使用带底色的通用默认图标；已建项目可点击卡片中央的 LOGO，在独立编辑弹框中选择 PNG、JPG 或 WebP、四角拖动裁剪（单个不超过 512KB），项目记录保存 `logoDataUrl`，也可删除并恢复默认图标。名称匹配只影响图标展示，不重命名或合并项目；不识别且未上传 LOGO 的自定义名称显示通用图标。
+项目目录、当前项目标题、新建任务的项目选择器及设置页项目分组共用 `project-logos.ts` 的通用默认图标。项目名称不会映射到内置品牌图片；上传的 PNG、JPG 或 WebP 经过四角拖动裁剪后保存到项目记录的 `logoDataUrl`，可替换、删除并恢复通用默认图标（单个不超过 512KB）。新增项目平台使用通用默认图标，已有项目没有上传图片时也使用该默认图标。
 
 任务详情由 `task-detail.ts` 和 `task-detail-styles.ts` 独立维护，采用固定外框、验收阶段路径和固定操作栏。桌面并排展示执行表单与历史资料，窄屏通过执行、阶段与证据、提测单标签切换；记录每页七条、提测单每页六条，保留全部历史记录的访问入口。分页始终位于资料区底部，不随当前页的记录数量上下移动。常规屏幕尽量一屏完成操作，内容超出可用高度时仅中间内容区滚动。阶段刻度只反映已保存状态；任务平台选择限于当前项目范围，同时保留任务已经关联的历史平台。
 

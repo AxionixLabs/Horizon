@@ -27,7 +27,7 @@ export function renderManagementSharedScript(config: ManagementUiConfig): string
       const platformLabel = value => uiConfig.platformLabels[value] || value;
       const platformIcons = ${JSON.stringify(PLATFORM_ICON_DATA)};
       const platformIcon = value => '<img class="platform-icon" src="' + (Object.hasOwn(platformIcons, value) ? platformIcons[value] : platformIcons.custom) + '" alt="" aria-hidden="true" width="18" height="18" draggable="false">';
-      const projectLogos = ${JSON.stringify(PROJECT_LOGO_CONFIG)};
+      const projectLogos = { generic: ${JSON.stringify(PROJECT_LOGO_CONFIG.generic)} };
       const projectLogo = value => {
         const project = value && typeof value === 'object' ? value : null;
         const custom = typeof project?.logoDataUrl === 'string' && /^data:image\\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(project.logoDataUrl) ? project.logoDataUrl : '';

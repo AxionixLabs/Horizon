@@ -64,7 +64,7 @@ describe("test management platform", () => {
     const repository = new InMemoryReleaseTestingRepository();
     const service = new ReleaseTestingService(repository);
     const home = await service.createProject({ name: "Neewer Home", owner: "owner" });
-    assert.equal(home.logoDataUrl, PROJECT_LOGO_CONFIG.images.home);
+    assert.equal(home.logoDataUrl, PROJECT_LOGO_CONFIG.generic);
     const uploaded = "data:image/png;base64,AA==";
     assert.equal((await service.updateProject(home.id, { logoDataUrl: uploaded })).logoDataUrl, uploaded);
     assert.equal((await service.updateProject(home.id, { logoDataUrl: null })).logoDataUrl, PROJECT_LOGO_CONFIG.generic);
