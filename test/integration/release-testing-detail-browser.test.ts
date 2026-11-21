@@ -18,7 +18,9 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
 
   async function fixture() {
     const repository = new InMemoryReleaseTestingRepository();
-    const service = new ReleaseTestingService(repository, { resolveDingTalkUserIds: async name => [`fixture-${name}`] });
+    const service = new ReleaseTestingService(repository, { resolveDingTalkUsers: async name => name === "林泽"
+      ? [{ userId: "lin-z-a", name: "林泽", department: "质量中心", position: "测试工程师", jobNumber: "A001" }, { userId: "lin-z-b", name: "林泽", department: "研发中心", position: "后端工程师", jobNumber: "B002" }]
+      : [{ userId: `fixture-${name}`, name }] });
     await repository.savePersonnel([
       { id: "tester-1", name: "林悦", role: "tester", userId: "u1", enabled: true, sortOrder: 0, createdAt: "2026-11-20", updatedAt: "2026-11-20" },
       { id: "tester-2", name: "陈晨", role: "tester", userId: "u2", enabled: true, sortOrder: 1, createdAt: "2026-11-20", updatedAt: "2026-11-20" },
@@ -62,7 +64,14 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
         return route.fulfill({ json: created });
       }
       if (path === "/api/v1/management/personnel" && request.method() === "POST") {
-        const person = await service.createPersonnel(request.postDataJSON() as { name: string; role: "tester" | "developer" });
+        let person;
+        try {
+          person = await service.createPersonnel(request.postDataJSON() as { name: string; role: "tester" | "developer"; userId?: string });
+        } catch (error) {
+          const candidates = error && typeof error === "object" && "candidates" in error ? (error as { candidates?: unknown }).candidates : undefined;
+          if (Array.isArray(candidates)) return route.fulfill({ status: 409, json: { error: "该姓名匹配到多个钉钉联系人，请在候选列表中选择正确的联系人", candidates } });
+          throw error;
+        }
         board.personnel = await service.listPersonnel();
         return route.fulfill({ json: person });
       }
@@ -364,6 +373,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     try {
       await page.locator("#close-evidence").click();
       await page.locator('.platform-sidebar a[href="#settings"]').click();
+      await page.locator("#settings-personnel > summary").click();
       await page.locator("#personnel-name").fill("周宁");
       await Promise.all([
         page.waitForResponse(response => response.url().endsWith("/api/v1/management/board")),
@@ -400,6 +410,27 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     } finally { await context.close(); }
   });
 
+  it("shows labeled DingTalk candidates before saving an ambiguous personnel name", async () => {
+    const { page, context, board, errors } = await fixture();
+    try {
+      await page.locator("#close-evidence").click();
+      await page.locator('.platform-sidebar a[href="#settings"]').click();
+      await page.locator("#settings-personnel > summary").click();
+      await page.locator("#personnel-name").fill("林泽");
+      await page.locator('#personnel-form button[type="submit"]').click();
+      await page.locator("#personnel-match-picker").waitFor({ state: "visible" });
+      assert.match((await page.locator("#personnel-match-options").textContent())!, /质量中心/);
+      assert.match((await page.locator("#personnel-match-options").textContent())!, /后端工程师/);
+      await page.locator("#personnel-match-trigger").click();
+      assert.equal(await page.locator("#personnel-match-options .personnel-match-option").count(), 2);
+      await page.locator("#personnel-match-options .personnel-match-option").nth(1).click();
+      assert.match((await page.locator("#personnel-match-preview").textContent())!, /研发中心/);
+      await page.locator("#personnel-match-confirm").click();
+      assert.equal(board.personnel!.find(person => person.userId === "lin-z-b")?.name, "林泽");
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
   it("folds settings independently without losing drafts or clipping personnel options", async () => {
     const { page, context, errors } = await fixture();
     try {
@@ -410,6 +441,12 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       for (const viewport of [{ width: 1366, height: 768 }, { width: 390, height: 844 }]) {
         await page.setViewportSize(viewport);
         await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        if (viewport.width === 1366) {
+          assert.equal(await page.locator("#targets").isVisible(), false);
+          assert.equal(await page.locator("#personnel-form").isVisible(), false);
+          await platform.locator("summary").click();
+          await personnel.locator("summary").click();
+        }
         await page.locator("#personnel-name").fill("待添加人员");
         const platformHead = await platform.locator("summary").boundingBox();
         const personnelHead = await personnel.locator("summary").boundingBox();
@@ -446,13 +483,29 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     } finally { await context.close(); }
   });
 
+  it("starts data settings with every section collapsed", async () => {
+    const { page, context, errors } = await fixture();
+    try {
+      await page.locator("#close-evidence").click();
+      await page.locator('.platform-sidebar a[href="#settings"]').click();
+      assert.equal(await page.locator("#settings-platform").evaluate(element => (element as HTMLDetailsElement).open), false);
+      assert.equal(await page.locator("#settings-personnel").evaluate(element => (element as HTMLDetailsElement).open), false);
+      assert.equal(await page.locator("#targets").isVisible(), false);
+      assert.equal(await page.locator("#personnel-form").isVisible(), false);
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
   it("remembers each settings section through board refresh, navigation and page reload", async () => {
     const { page, context, errors } = await fixture();
     try {
       await page.locator("#close-evidence").click();
       await page.locator('.platform-sidebar a[href="#settings"]').click();
+      assert.equal(await page.locator("#targets").isVisible(), false);
       await page.locator("#settings-platform > summary").click();
-      await page.waitForFunction(() => localStorage.getItem("relayhub.settings.section.platform") === "collapsed");
+      assert.equal(await page.locator("#targets").isVisible(), true);
+      await page.locator("#settings-platform > summary").click();
+      await page.waitForFunction(() => localStorage.getItem("relayhub.settings.section.v2.platform") === "collapsed");
       await refresh(page);
       assert.equal(await page.locator("#targets").isVisible(), false);
       await page.evaluate(() => { location.hash = "overview"; });
@@ -460,9 +513,12 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#targets").isVisible(), false);
       await page.reload({ waitUntil: "networkidle" });
       assert.equal(await page.locator("#targets").isVisible(), false);
+      assert.equal(await page.locator("#personnel-form").isVisible(), false);
+      await page.locator("#settings-personnel > summary").click();
       assert.equal(await page.locator("#personnel-form").isVisible(), true);
       await page.locator("#settings-personnel > summary").click();
-      await page.waitForFunction(() => localStorage.getItem("relayhub.settings.section.personnel") === "collapsed");
+      assert.equal(await page.locator("#personnel-form").isVisible(), false);
+      await page.waitForFunction(() => localStorage.getItem("relayhub.settings.section.v2.personnel") === "collapsed");
       await page.reload({ waitUntil: "networkidle" });
       assert.equal(await page.locator("#targets").isVisible(), false);
       assert.equal(await page.locator("#personnel-form").isVisible(), false);

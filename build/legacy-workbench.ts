@@ -16,9 +16,10 @@ export function legacyWorkbench() {
     throw new Error("Legacy workbench structure changed; review the migration adapter before building");
   }
   const scriptStart = html.indexOf("<script", detailStart);
-  const overlays = html.slice(detailStart, scriptStart).replace(/<div class="theme-panel"[\s\S]*$/, "")
-    .replace(/^\s*<div class="(?:notice|confirm-backdrop)"[^\n]*(?:\n|$)/gm, "")
-    .replace(/^\s*<div class="modal-backdrop" id="modal"[^\n]*(?:\n|$)/gm, "");
+  // Task details, creation and feedback are now owned by React. Keep the legacy
+  // adapter's overlay slot empty so duplicate IDs and competing focus managers
+  // cannot return when the old page template changes.
+  const overlays = "";
   let taskScript = scripts[1]!;
   const remove = (start: string, end: string) => {
     const from = taskScript.indexOf(start), to = taskScript.indexOf(end, from);
@@ -29,14 +30,14 @@ export function legacyWorkbench() {
   remove("const appShell =", "const customSelectRoots");
   remove("const renderThemes =", "const currentCandidate");
   remove("const currentCandidate =", "const createTaskDetail =");
+  remove("const createTaskDetail =", "const createTaskPersonnelPicker =");
   const creationStart = taskScript.indexOf("const createTaskPersonnelPicker ="), taskEnd = taskScript.lastIndexOf("})();");
   if (creationStart < 0 || taskEnd < creationStart) throw new Error("Missing legacy task creation boundary");
   taskScript = taskScript.slice(0, creationStart) + `
-    const updateBoard = value => { if (board === value) return; board = value; taskDetail.render(); };
+    const updateBoard = value => { if (board === value) return; board = value; };
     const refresh = async () => { updateBoard(await services.loadBoard()); };
-    handle = { updateBoard, openTask: (id, targetId) => { if (!board.candidates.some(item => item.id === id)) return; selectedId = id; taskDetail.open(id, targetId); } };
+    handle = { updateBoard, openTask: () => {} };
     window.addEventListener('relayhub:settings-saved', () => { void refresh().catch(error => showNotice(error.message, true)); });
-    taskDetail.render();
   ` + taskScript.slice(taskEnd);
   // The server data remains runtime input, never baked into public static assets.
   const serialized = JSON.stringify(empty).replace(/</g, "\\u003c");

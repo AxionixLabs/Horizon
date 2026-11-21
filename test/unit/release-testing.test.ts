@@ -59,6 +59,28 @@ describe("test management platform", () => {
     assert.deepEqual(await repository.listPersonnel(), []);
   });
 
+  it("returns labeled DingTalk candidates for an ambiguous name and accepts the selected identity", async () => {
+    const repository = new InMemoryReleaseTestingRepository();
+    const service = new ReleaseTestingService(repository, {
+      resolveDingTalkUsers: async name => name === "林泽" ? [
+        { userId: "lin-z-a", name: "林泽", department: "质量中心", position: "测试工程师", jobNumber: "A001" },
+        { userId: "lin-z-b", name: "林泽", department: "研发中心", position: "后端工程师", jobNumber: "B002" },
+      ] : [],
+    });
+
+    await assert.rejects(() => service.createPersonnel({ name: "林泽", role: "tester" }), error => {
+      assert.match((error as Error).message, /候选列表/);
+      assert.deepEqual((error as { candidates?: unknown[] }).candidates, [
+        { userId: "lin-z-a", name: "林泽", department: "质量中心", position: "测试工程师", jobNumber: "A001" },
+        { userId: "lin-z-b", name: "林泽", department: "研发中心", position: "后端工程师", jobNumber: "B002" },
+      ]);
+      return true;
+    });
+
+    const selected = await service.createPersonnel({ name: "林泽", role: "tester", userId: "lin-z-b" });
+    assert.equal(selected.userId, "lin-z-b");
+  });
+
   it("updates synchronized projects when settings change", async () => {
     const repository = new InMemoryReleaseTestingRepository();
     const service = new ReleaseTestingService(repository);

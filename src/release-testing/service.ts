@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { canonicalProjectGroup } from "./catalog.js";
 import { PROJECT_LOGO_CONFIG } from "./project-logos.js";
 import { TASK_TYPES, WORKFLOW_STAGES, type DeliveryProject, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type TaskAttachment, type TaskType, type WorkflowBoard, type WorkflowProgress, type WorkflowProgressStatus, type TestPriority, type PersonnelRole, type TestPersonnel } from "./types.js";
+import type { DingTalkContactCandidate } from "../integrations/dingtalk-contact-mcp.js";
 
 const PROGRESS_IDS = WORKFLOW_STAGES.map(stage => stage.id);
 const PROGRESS_ORDER: WorkflowProgress[] = [...PROGRESS_IDS];
@@ -90,9 +91,16 @@ function defaultProjectLogoDataUrl(): string { return PROJECT_LOGO_CONFIG.generi
 
 export class ReleaseTestingNotFoundError extends Error { constructor(id: string) { super("release candidate '" + id + "' was not found"); this.name = "ReleaseTestingNotFoundError"; } }
 export class ReleaseTestingValidationError extends Error { constructor(message: string) { super(message); this.name = "ReleaseTestingValidationError"; } }
+export class ReleaseTestingAmbiguousPersonnelError extends ReleaseTestingValidationError {
+  constructor(readonly candidates: DingTalkContactCandidate[]) {
+    super("该姓名匹配到多个钉钉联系人，请在候选列表中选择正确的联系人");
+    this.name = "ReleaseTestingAmbiguousPersonnelError";
+  }
+}
 
 export interface ReleaseTestingServiceOptions {
   resolveDingTalkUserIds?: (name: string) => Promise<string[]>;
+  resolveDingTalkUsers?: (name: string) => Promise<DingTalkContactCandidate[]>;
 }
 
 export class ReleaseTestingService {
@@ -118,17 +126,33 @@ export class ReleaseTestingService {
 
   async listPersonnel(): Promise<TestPersonnel[]> { return this.repository.listPersonnel(); }
 
-  async createPersonnel(input: { name: string; role: PersonnelRole }): Promise<TestPersonnel> {
+  async createPersonnel(input: { name: string; role: PersonnelRole; userId?: string }): Promise<TestPersonnel> {
     const name = input.name?.trim();
     if (!name) throw new ReleaseTestingValidationError("人员姓名不能为空");
     if (input.role !== "tester" && input.role !== "developer") throw new ReleaseTestingValidationError("人员类型无效");
-    if (!this.options.resolveDingTalkUserIds) throw new ReleaseTestingValidationError("未配置钉钉联系人查询服务");
-    let ids: string[];
-    try { ids = await this.options.resolveDingTalkUserIds(name); }
-    catch { throw new ReleaseTestingValidationError("钉钉联系人查询失败，暂时无法新增人员"); }
-    const uniqueIds = [...new Set(ids.map(value => value.trim()).filter(Boolean))];
-    if (uniqueIds.length === 0) throw new ReleaseTestingValidationError("未查询到该姓名对应的钉钉联系人");
-    if (uniqueIds.length > 1) throw new ReleaseTestingValidationError("该姓名匹配到多个钉钉联系人，请使用更准确的姓名");
+    const selectedUserId = input.userId?.trim();
+    if (selectedUserId && (selectedUserId.length > 160 || /[\r\n\u0000]/.test(selectedUserId))) {
+      throw new ReleaseTestingValidationError("钉钉 userId 格式无效");
+    }
+    let candidates: DingTalkContactCandidate[];
+    if (selectedUserId) {
+      candidates = [{ userId: selectedUserId, name }];
+    } else {
+      if (!this.options.resolveDingTalkUsers && !this.options.resolveDingTalkUserIds) throw new ReleaseTestingValidationError("未配置钉钉联系人查询服务");
+      try {
+        candidates = this.options.resolveDingTalkUsers
+          ? await this.options.resolveDingTalkUsers(name)
+          : (await this.options.resolveDingTalkUserIds!(name)).map(userId => ({ userId }));
+      } catch { throw new ReleaseTestingValidationError("钉钉联系人查询失败，暂时无法新增人员"); }
+    }
+    const uniqueCandidates = candidates
+      .filter(candidate => candidate && typeof candidate.userId === "string")
+      .map(candidate => ({ ...candidate, userId: candidate.userId.trim() }))
+      .filter(candidate => candidate.userId && candidate.userId.length <= 160 && !/[\r\n\u0000]/.test(candidate.userId))
+      .filter((candidate, index, values) => values.findIndex(value => value.userId === candidate.userId) === index);
+    if (uniqueCandidates.length === 0) throw new ReleaseTestingValidationError("未查询到该姓名对应的钉钉联系人");
+    if (uniqueCandidates.length > 1) throw new ReleaseTestingAmbiguousPersonnelError(uniqueCandidates);
+    const uniqueIds = [uniqueCandidates[0]!.userId];
     const personnel = await this.repository.listPersonnel();
     if (personnel.some(value => value.role === input.role && value.userId === uniqueIds[0])) {
       throw new ReleaseTestingValidationError("该人员已存在");

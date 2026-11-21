@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { markup, overlays, mountWorkbench } from "virtual:workbench";
 import type { WorkflowBoard } from "../../../src/release-testing/types.js";
@@ -9,6 +9,7 @@ import { requestJson } from "../../shared/api.js";
 import { TaskBoard } from "./TaskBoard.js";
 import { useFeedback } from "../../shared/FeedbackProvider.js";
 import { NewTaskDialog } from "./NewTaskDialog.js";
+import { TaskDetail } from "./TaskDetail.js";
 
 /** One mount per document. Navigation hides views, never reinitializes scripts.
  * Static trusted markup is generated at build time; runtime data comes from API.
@@ -19,6 +20,8 @@ export function TestingWorkspace({ board, view, store, newTaskOpen, closeNewTask
   const overlayHost = useRef<HTMLDivElement>(null);
   const handle = useRef<WorkbenchHandle | undefined>(undefined);
   const [selectedId, setSelectedId] = useState("");
+  const [detailId, setDetailId] = useState("");
+  const [focusedTarget, setFocusedTarget] = useState("");
   useLayoutEffect(() => {
     if (!host.current || !overlayHost.current) return;
     if (!handle.current) {
@@ -35,8 +38,13 @@ export function TestingWorkspace({ board, view, store, newTaskOpen, closeNewTask
     const settings = host.current?.querySelector<HTMLElement>("#settings-workspace");
     if (settings) settings.hidden = view !== "settings";
   }, [view, board]);
+  useEffect(() => {
+    const refreshFromSettings = () => { void store.refresh().catch(() => undefined); };
+    window.addEventListener("relayhub:settings-saved", refreshFromSettings);
+    return () => window.removeEventListener("relayhub:settings-saved", refreshFromSettings);
+  }, [store]);
   return <><div className="platform-workbench">
-    <div className="react-task-board" hidden={view !== "tasks"}><TaskBoard board={board} store={store} selectedId={selectedId} openTask={(id, targetId) => { setSelectedId(id); handle.current?.openTask(id, targetId); }} notify={feedback.notify} /></div>
+    <div className="react-task-board" hidden={view !== "tasks"}><TaskBoard board={board} store={store} selectedId={selectedId} openTask={(id, targetId) => { setSelectedId(id); setDetailId(id); setFocusedTarget(targetId ?? ""); }} notify={feedback.notify} /></div>
     <div className="legacy-settings-workbench" ref={host} />
-  </div>{createPortal(<div className="platform-overlays" ref={overlayHost} />, document.body)}{newTaskOpen && <NewTaskDialog board={board} store={store} onCreated={setSelectedId} onClose={closeNewTask} />}</>;
+  </div>{createPortal(<div className="platform-overlays" ref={overlayHost} />, document.body)}{newTaskOpen && <NewTaskDialog board={board} store={store} onCreated={setSelectedId} onClose={closeNewTask} />}{detailId && overlayHost.current && createPortal(<TaskDetail board={board} store={store} taskId={detailId} focusedTarget={focusedTarget} onClose={() => { setDetailId(""); setFocusedTarget(""); }} />, overlayHost.current)}</>;
 }

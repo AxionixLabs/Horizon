@@ -73,6 +73,20 @@ const SETTINGS_WORKBENCH_STYLES = `
     .settings-workspace .personnel-main strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
     .settings-workspace .personnel-main small { color:var(--muted); font-size:10px; }
     .settings-workspace .personnel-empty { min-height:112px; display:grid; place-items:center; border:1px dashed var(--line); border-radius:10px; color:var(--muted); padding:16px; font-size:11px; }
+    .settings-workspace .personnel-match-picker { display:grid; gap:11px; border:1px solid color-mix(in srgb,var(--blue) 32%,var(--line)); border-radius:12px; background:color-mix(in srgb,var(--blue) 5%,var(--panel)); padding:13px; }
+    .settings-workspace .personnel-match-heading { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+    .settings-workspace .personnel-match-heading strong { color:var(--ink); font-size:12px; }
+    .settings-workspace .personnel-match-heading span { color:var(--muted); font-size:10px; }
+    .settings-workspace .personnel-match-select { position:relative; }
+    .settings-workspace .personnel-match-select .custom-select-trigger { min-height:40px; background:var(--panel); }
+    .settings-workspace .personnel-match-select .custom-select-menu { max-height:220px; overflow:auto; }
+    .settings-workspace .personnel-match-option { display:grid; gap:2px; border:0; border-radius:7px; background:transparent; color:var(--ink); padding:8px 9px; text-align:left; cursor:pointer; }
+    .settings-workspace .personnel-match-option strong { font-size:12px; font-weight:600; }
+    .settings-workspace .personnel-match-option small { color:var(--muted); font-size:10px; }
+    .settings-workspace .personnel-match-option:hover, .settings-workspace .personnel-match-option.selected { background:var(--mist); color:var(--blue); }
+    .settings-workspace .personnel-match-preview { display:flex; flex-wrap:wrap; gap:6px; min-height:18px; color:var(--muted); font-size:10px; }
+    .settings-workspace .personnel-match-tag { display:inline-flex; align-items:center; border:1px solid var(--line); border-radius:999px; background:var(--panel); padding:3px 7px; }
+    .settings-workspace .personnel-match-actions { display:flex; justify-content:flex-end; gap:8px; }
     .target-add-backdrop { position:fixed; inset:0; z-index:90; display:grid; place-items:center; padding:20px; background:rgba(16,29,34,.45); }
     .target-add-backdrop[hidden] { display:none; }
     .target-add-dialog { width:min(480px,100%); border:1px solid var(--line-soft); border-radius:16px; background:var(--panel); box-shadow:0 24px 70px rgba(16,29,34,.22); }

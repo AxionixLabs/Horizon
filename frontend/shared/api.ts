@@ -1,9 +1,15 @@
 /** Same-origin JSON transport shared by React and the remaining migration bridge.
  * Mutations are never retried automatically: a lost response may still mean saved. */
 export class ApiError extends Error {
-  constructor(message: string, readonly status?: number) {
+  readonly details?: Record<string, unknown>;
+
+  constructor(message: string, readonly status?: number, details?: unknown) {
     super(message);
     this.name = "ApiError";
+    if (details && typeof details === "object" && !Array.isArray(details)) {
+      this.details = details as Record<string, unknown>;
+      Object.assign(this, this.details);
+    }
   }
 }
 
@@ -25,7 +31,7 @@ export async function requestJson<T = unknown>(path: string, options: RequestIni
     }
     if (!response.ok) {
       const message = value && typeof value === "object" && "error" in value && typeof value.error === "string" ? value.error.slice(0, 500) : "请求失败，请稍后重试";
-      throw new ApiError(message, response.status);
+      throw new ApiError(message, response.status, value);
     }
     return value as T;
   } catch (error) {

@@ -1,6 +1,6 @@
 /** Shared disclosure panels for the standalone and embedded settings pages. */
 export function renderSettingsSection(id: "platform" | "personnel", title: string, description: string, body: string): string {
-  return `<details class="panel settings-section ${id === "platform" ? "targets" : "personnel"}-panel" id="settings-${id}" data-settings-section="${id}" open>
+  return `<details class="panel settings-section ${id === "platform" ? "targets" : "personnel"}-panel" id="settings-${id}" data-settings-section="${id}">
     <summary class="settings-section-head" aria-controls="settings-${id}-body">
       <div class="settings-section-copy"><h2 id="settings-${id}-title">${title}</h2><p>${description}</p></div>
       <span class="settings-section-action" aria-hidden="true"><span class="settings-section-expand">展开</span><span class="settings-section-collapse">收起</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
@@ -43,7 +43,7 @@ export const SETTINGS_SECTION_STYLES = `
 
 export const SETTINGS_SECTION_SCRIPT = `
   document.querySelectorAll('[data-settings-section]').forEach(section => {
-    const storageKey = 'relayhub.settings.section.' + section.dataset.settingsSection;
+    const storageKey = 'relayhub.settings.section.v2.' + section.dataset.settingsSection;
     try {
       const saved = localStorage.getItem(storageKey);
       if (saved === 'collapsed' || saved === 'expanded') section.open = saved === 'expanded';

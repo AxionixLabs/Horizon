@@ -46,7 +46,7 @@ it("maps old management links and exposes only implemented modules", () => {
 
 it("compiles the legacy business view without shell ownership, runtime data or eval", () => {
   const assets = legacyWorkbench();
-  assert.match(assets.overlays, /id="evidence-modal"/);
+  assert.equal(assets.overlays, "");
   assert.match(assets.markup, /id="settings-workspace"/);
   assert.match(assets.styles, /scrollbar-gutter/);
   assert.match(assets.script, /const initial = initialBoard/);

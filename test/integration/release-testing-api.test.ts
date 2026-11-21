@@ -33,6 +33,25 @@ describe("test management task API", () => {
     }, { resolveDingTalkUserIds: async name => name === "张三" ? ["ding-zhang-san"] : [] });
   });
 
+  it("returns labeled candidates when a DingTalk name is ambiguous", async () => {
+    await withServer(async base => {
+      const ambiguous = await fetch(`${base}/api/v1/management/personnel`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "林泽", role: "tester" }) });
+      assert.equal(ambiguous.status, 409);
+      const body = await ambiguous.json() as { error: string; candidates: Array<{ userId: string; department?: string; position?: string }> };
+      assert.match(body.error, /候选列表/);
+      assert.deepEqual(body.candidates, [
+        { userId: "lin-z-a", name: "林泽", department: "质量中心", position: "测试工程师" },
+        { userId: "lin-z-b", name: "林泽", department: "研发中心", position: "后端工程师" },
+      ]);
+      const selected = await fetch(`${base}/api/v1/management/personnel`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "林泽", role: "tester", userId: "lin-z-b" }) });
+      assert.equal(selected.status, 201);
+      assert.equal((await selected.json()).userId, "lin-z-b");
+    }, { resolveDingTalkUsers: async name => name === "林泽" ? [
+      { userId: "lin-z-a", name: "林泽", department: "质量中心", position: "测试工程师" },
+      { userId: "lin-z-b", name: "林泽", department: "研发中心", position: "后端工程师" },
+    ] : [] });
+  });
+
   it("creates a task with multi-person fields and uploads the submission sheet from task detail", async () => {
     await withServer(async base => {
       const projectResponse = await fetch(`${base}/api/v1/management/projects`, {

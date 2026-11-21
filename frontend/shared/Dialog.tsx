@@ -25,7 +25,12 @@ export function Dialog({ id, titleId, descriptionId, className, backdropClassNam
     const isTop = () => dialogStack.at(-1) === root;
     const previousFocus = returnFocus ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     const siblings = [...document.body.children].filter((node): node is HTMLElement => node instanceof HTMLElement && !node.contains(root) && !node.hasAttribute("data-dialog-announcements"));
-    const previousInert = siblings.map(node => [node, node.inert] as const);
+    // The application shell is nested under #root, so it is not a body-level
+    // sibling. Track it explicitly so consumers can observe and restore the
+    // same inert state while a nested dialog is open.
+    const pageShell = document.querySelector<HTMLElement>("#app-shell, #settings-shell");
+    const inertTargets = pageShell && !root.contains(pageShell) && !siblings.includes(pageShell) ? [...siblings, pageShell] : siblings;
+    const previousInert = inertTargets.map(node => [node, node.inert] as const);
     previousInert.forEach(([node]) => { node.inert = true; });
     const overflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = "hidden";
