@@ -1,9 +1,7 @@
-import { randomBytes } from "node:crypto";
 import { ApiRequestBodyError, type ApiResponse } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
 import { ReleaseTestingNotFoundError, ReleaseTestingService, ReleaseTestingValidationError } from "./service.js";
 import { InMemoryReleaseTestingRepository } from "./repository.js";
-import { renderReleaseTestingPage } from "./page.js";
 import { TARGET_PLATFORM_IDS } from "./catalog.js";
 import { TASK_TYPES, WORKFLOW_STAGES, type ReleaseTestingRepository, type SoftwareTarget, type TargetKind, type TargetPlatform, type TaskType, type TestPriority, type WorkflowProgress, type WorkflowProgressStatus } from "./types.js";
 import { MAX_TASK_BODY_BYTES, parseTaskCreate, TaskUploadInputError, type ParsedTaskCreate } from "./task-payload.js";
@@ -175,9 +173,7 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
           });
         },
       }));
-      const pageMatch = (pathname: string) => pathname === "/management" ? {} : undefined;
       const boardMatch = (pathname: string) => pathname === "/api/v1/management/board" ? {} : undefined;
-      cleanups.push(http.register({ id: "test-management.page", method: "GET", match: pageMatch, handle: async _request => { const board = await service.board(); const nonce = randomBytes(18).toString("base64url"); return { status: 200, contentType: "text/html" as const, contentSecurityPolicy: `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; img-src data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`, body: renderReleaseTestingPage(board, nonce) }; } }));
       cleanups.push(http.register({ id: "test-management.board", method: "GET", match: boardMatch, handle: () => api(() => service.board()) }));
       cleanups.push(http.register({ id: "test-management.project.create", method: "POST", match: pathname => pathname === "/api/v1/management/projects" ? {} : undefined, handle: request => api(() => { const value = object(request.body, "project"); return service.createProject({ name: string(value.name, "name"), owner: string(value.owner, "owner"), apps: list(value.apps, "apps"), targets: list(value.targets, "targets"), logoDataUrl: optionalLogo(value.logoDataUrl) }); }, 201) }));
       cleanups.push(http.register({ id: "test-management.project.rename", method: "PATCH", match: pathname => { const match = /^\/api\/v1\/management\/projects\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (request, params) => api(() => { const value = object(request.body, "project"); const hasName = Object.hasOwn(value, "name"); const hasLogo = Object.hasOwn(value, "logoDataUrl"); if (!hasName && !hasLogo) throw new ReleaseTestingValidationError("项目更新内容不能为空"); return service.updateProject(params.id!, { ...(hasName ? { name: string(value.name, "name") } : {}), ...(hasLogo ? { logoDataUrl: optionalLogo(value.logoDataUrl) } : {}) }); }) }));

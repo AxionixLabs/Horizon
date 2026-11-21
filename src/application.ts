@@ -38,6 +38,8 @@ import { InMemoryTestReportRepository, PostgresTestReportRepository } from "./te
 import { createReleaseArtifactModule } from "./release-artifacts/module.js";
 import { InMemoryReleaseArtifactRepository, PostgresReleaseArtifactRepository } from "./release-artifacts/repository.js";
 
+import { createManagementUiModule } from "./management-ui/module.js";
+
 export type RelayApplication = RelayRuntime;
 
 export function createRelayApplication(modules: Iterable<RelayModule> = []): RelayApplication {
@@ -71,6 +73,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
   if (config.dingTalkMcpSession) modules.push(createDingTalkMcpSessionModule(config.dingTalkMcpSession));
   modules.push(
     createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
+    createManagementUiModule(),
     createTestManagementModule(testRunRepository),
     createReleaseTestingModule(releaseTestingRepository, config.releaseTesting),
     createConfiguredTestReportsModule(config, { repository: testReportRepository, releaseRepository: releaseTestingRepository }),

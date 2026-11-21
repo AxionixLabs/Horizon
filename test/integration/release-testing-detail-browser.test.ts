@@ -3,13 +3,13 @@ import { existsSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { PLATFORM_DEFINITIONS } from "../../src/release-testing/catalog.js";
-import { renderReleaseTestingPage } from "../../src/release-testing/page.js";
+import { fulfillFrontend } from "../helpers/frontend-route.js";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 
 // These tests use a local installed browser and intercepted HTTP only. Environments
 // without a browser still run the page/script boundary tests in the unit suite.
-const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "/usr/bin/chromium", "/usr/bin/google-chrome"].find(existsSync);
+const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/chromium", "/usr/bin/google-chrome"].find(existsSync);
 
 describe("task detail browser behavior", { skip: !executablePath }, () => {
   let browser: Browser;
@@ -48,7 +48,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     await context.route("**/*", async route => {
       const request = route.request();
       const path = new URL(request.url()).pathname;
-      if (path === "/management") return route.fulfill({ contentType: "text/html; charset=utf-8", body: renderReleaseTestingPage(board, "detail-test"), headers: { "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-detail-test'; img-src data:; connect-src 'self'" } });
+      if (await fulfillFrontend(route)) return;
       if (path === "/api/v1/management/board") return route.fulfill({ status: flags.failRead ? 503 : 200, json: flags.failRead ? { error: "列表暂不可用" } : board });
       if (path === "/api/v1/management/tasks" && request.method() === "POST") {
         const form = await new Response(new Uint8Array(request.postDataBuffer()!), { headers: { "content-type": request.headers()["content-type"]! } }).formData();
@@ -90,7 +90,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       }
       return route.fulfill({ status: 404, json: { error: "未配置的测试请求" } });
     });
-    await page.goto("http://127.0.0.1/management", { waitUntil: "networkidle" });
+    await page.goto("http://127.0.0.1/management#tasks", { waitUntil: "networkidle" });
     await page.locator("[data-task-open]").first().click();
     await page.locator("#evidence-modal").waitFor({ state: "visible" });
     return { page, context, board, flags, writes, creations, advances, errors };
@@ -298,7 +298,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     const { page, context, board, errors } = await fixture();
     try {
       await page.locator("#close-evidence").click();
-      await page.locator(".sidebar-settings").click();
+      await page.locator('.platform-sidebar a[href="#settings"]').click();
       await page.locator("#personnel-name").fill("周宁");
       await Promise.all([
         page.waitForResponse(response => response.url().endsWith("/api/v1/management/board")),
@@ -336,7 +336,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     const { page, context, errors } = await fixture();
     try {
       await page.locator("#close-evidence").click();
-      await page.locator(".sidebar-settings").click();
+      await page.locator('.platform-sidebar a[href="#settings"]').click();
       const platform = page.locator("#settings-platform");
       const personnel = page.locator("#settings-personnel");
       for (const viewport of [{ width: 1366, height: 768 }, { width: 390, height: 844 }]) {
@@ -382,13 +382,13 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     const { page, context, errors } = await fixture();
     try {
       await page.locator("#close-evidence").click();
-      await page.locator(".sidebar-settings").click();
+      await page.locator('.platform-sidebar a[href="#settings"]').click();
       await page.locator("#settings-platform > summary").click();
       await page.waitForFunction(() => localStorage.getItem("relayhub.settings.section.platform") === "collapsed");
       await refresh(page);
       assert.equal(await page.locator("#targets").isVisible(), false);
       await page.evaluate(() => { location.hash = "overview"; });
-      await page.locator(".sidebar-settings").click();
+      await page.locator('.platform-sidebar a[href="#settings"]').click();
       assert.equal(await page.locator("#targets").isVisible(), false);
       await page.reload({ waitUntil: "networkidle" });
       assert.equal(await page.locator("#targets").isVisible(), false);

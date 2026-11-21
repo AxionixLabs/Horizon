@@ -4,7 +4,7 @@
   "description": "AI-ready engineering event and capability hub",
   "main": "dist/index.js",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "npm run build:frontend && tsc -p tsconfig.json",
     "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
     "dev:worker": "tsx watch --env-file-if-exists=.env src/worker.ts",
     "dingtalk:mcp:login": "tsx --env-file-if-exists=.env src/dingtalk-mcp/login.ts",
@@ -19,7 +19,12 @@
     "test:coverage": "tsx --test --experimental-test-coverage --test-coverage-include=src/**/*.ts --test-coverage-exclude=src/index.ts --test-coverage-exclude=src/worker.ts --test-coverage-exclude=src/notifications/worker.ts --test-coverage-exclude=src/storage/** --test-coverage-exclude=src/**/repository.ts --test-coverage-lines=85 --test-coverage-branches=75 --test-coverage-functions=90 test/**/*.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "typecheck:test": "tsc -p tsconfig.test.json",
-    "verify": "npm run typecheck && npm run typecheck:test && npm run test:coverage && npm run build"
+    "verify": "npm run typecheck && npm run typecheck:test && npm run typecheck:frontend && npm run build:frontend && npm run test:coverage && npm run build",
+    "build:frontend": "vite build",
+    "typecheck:frontend": "tsc -p tsconfig.frontend.json",
+    "dev:management": "node --import tsx scripts/dev-management.ts",
+    "pretest": "npm run build:frontend",
+    "pretest:integration": "npm run build:frontend"
   },
   "keywords": [],
   "author": "",
@@ -32,9 +37,13 @@
     "@types/node": "^26.2.0",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
     "@types/semver": "^7.8.0",
+    "@vitejs/plugin-react": "6.3.0",
     "tsx": "^4.23.12",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vite": "8.3.8"
   },
   "dependencies": {
     "@types/busboy": "^1.5.5",
@@ -44,6 +53,8 @@
     "pg": "^8.23.0",
     "playwright-core": "1.65.0",
     "qrcode": "^1.5.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "semver": "^7.8.6"
   }
 }

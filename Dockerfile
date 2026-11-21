@@ -4,6 +4,9 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY tsconfig.json ./
 COPY src ./src
+COPY frontend ./frontend
+COPY build ./build
+COPY vite.config.ts tsconfig.frontend.json ./
 RUN npm run build
 
 FROM node:24-alpine AS runtime

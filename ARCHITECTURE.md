@@ -63,7 +63,7 @@ flowchart LR
 | [src/integrations](src/integrations)             | 跨业务域共享的钉钉表格 MCP 客户端和工作日历基础设施            |
 | [src/dingtalk.ts](src/dingtalk.ts)               | 钉钉签名、Markdown/ActionCard 发送与结果校验                   |
 
-`RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → ai → pipeline-evidence → test-management → release-testing → test-reports → release-artifacts → publication-review → qa-reports → web-task-sync → weekly-reports → zentao-statistics → zentao-webhook`；内存模式省略 `storage` 模块。
+`RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → ai → pipeline-evidence → management-ui → test-management → release-testing → test-reports → release-artifacts → publication-review → qa-reports → web-task-sync → weekly-reports → zentao-statistics → zentao-webhook`；内存模式省略 `storage` 模块。
 
 运行时按注册顺序初始化，按逆序清理，保证采集停止后再关闭通知和数据库。初始化失败会回滚已经注册的模块；重复初始化共享同一启动 Promise。数据库迁移是启动依赖；日报的 Redis 连接、注册重试、日历预热，以及 Web任务查询都在后台运行，不阻塞 HTTP 监听。HTTP 请求生成并返回受校验的 `x-request-id`，错误日志携带该关联标识。
 
@@ -472,11 +472,17 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 `src/testing` 继续保存 CI 测试运行和底层质量门禁；测试平台只保存交付归属、阶段状态、负责人、阻塞项和证据索引。阶段推进和阻塞状态持久化，历史证据仅供查看，不再提供登记入口，也不把缺失证据自动当作通过。AI 后续通过统一 `ai.text.generate` 为需求评审、测试设计、日志聚类和报告摘要提供建议，不能直接修改测试结果或代替人工门禁。
 
-页面入口为 `/management`（兼容 `/management`），设置页为 `/management?view=settings`；只读看板为 `GET /api/v1/management/board`。项目集、测试任务、任务状态/阶段编辑和阶段推进分别使用 `/api/v1/management/projects`、`POST /api/v1/management/tasks`、`PATCH /api/v1/management/tasks/{id}` 和 `/api/v1/management/tasks/{id}/advance`。任务详情保留历史证据的只读展示，不提供登记证据接口。新建任务支持测试主责、多人测试支撑、多人研发人员、P0–P3 优先级、预计提测/预计完成/实际完成日期及 multipart 提测单附件；附件通过 `GET /api/v1/management/task-attachments/{id}` 下载。适配端设置使用 `GET/PATCH /api/v1/management/targets`，平台目录包含 iOS、Android、macOS、Windows、HarmonyOS，并保留历史自定义端的读取兼容。版本、固件或批次是可选描述字段；任务状态支持未开始、进行中、待评审、阻塞和已完成；当前阶段可以回退或定位，不能只依赖顺序推进。当前提供内存和 PostgreSQL 仓储；发布前报告通过 `src/test-reports` 的规则集和生成接口读取测试任务，后续再接入提测单结构化解析、设备矩阵和报告快照扩展。
+平台总览入口为 `/management`，任务管理为 `/management#tasks`，数据设置为 `/management#settings`（兼容 `/management?view=settings`）；只读看板为 `GET /api/v1/management/board`。项目集、测试任务、任务状态/阶段编辑和阶段推进分别使用 `/api/v1/management/projects`、`POST /api/v1/management/tasks`、`PATCH /api/v1/management/tasks/{id}` 和 `/api/v1/management/tasks/{id}/advance`。任务详情保留历史证据的只读展示，不提供登记证据接口。新建任务支持测试主责、多人测试支撑、多人研发人员、P0–P3 优先级、预计提测/预计完成/实际完成日期及 multipart 提测单附件；附件通过 `GET /api/v1/management/task-attachments/{id}` 下载。适配端设置使用 `GET/PATCH /api/v1/management/targets`，平台目录包含 iOS、Android、macOS、Windows、HarmonyOS，并保留历史自定义端的读取兼容。版本、固件或批次是可选描述字段；任务状态支持未开始、进行中、待评审、阻塞和已完成；当前阶段可以回退或定位，不能只依赖顺序推进。当前提供内存和 PostgreSQL 仓储；发布前报告通过 `src/test-reports` 的规则集和生成接口读取测试任务，后续再接入提测单结构化解析、设备矩阵和报告快照扩展。
 
 发布前报告页面入口为 `GET /api/v1/test-reports/{id}/page`，生成接口为管理员 `POST /api/v1/test-reports`，规则集可通过 `GET /api/v1/test-reports/rules` 查询并通过管理员 `PUT /api/v1/test-reports/rules/{id}` 更新。当前阶段冻结项目规则、任务平台结果、设置中的兼容性基线和禅道未解决 BUG，渲染 HTML 与 Markdown 并计算 SHA-256 指纹；相同任务、规则版本和输入快照通过源指纹复用既有报告，避免重复生成。报告表由部署运维在服务器数据库一次性创建，不在应用启动时执行 DDL，也不写入模拟任务。提测单解析、AI 风险评估、PDF/DOCX 导出、公共指纹验证和 DeskFlow 证据仍按 REQUIREMENTS.md 的后续阶段实现。报告只读取生成时的快照，页面刷新不会重新查询禅道。
 
-管理前端当前采用服务端生成页面、内联样式和内联客户端脚本，优点是部署简单、首屏数据直接可用，适合当前内网工具规模。总览页的“项目集 / 测试执行 / 证据与日志”导航使用同一页面内的稳定锚点，不再伪装成没有独立内容的查询视图；设置页仍通过 `/management?view=settings` 独立渲染。页面边界必须保持：项目集、平台目录和工作流状态只在领域配置中定义一次；服务端只输出经过校验的看板 DTO，页面不重新推断业务状态；客户端请求、状态、筛选、弹层、提示和主题逻辑分别隔离；设置页与总览页共享通知、确认、主题和 API 客户端；页面模块不直接访问仓储。
+管理平台采用 React + Vite + TypeScript，定位为集成数据和配置平台。`frontend/index.html` 是页面入口，`frontend/app` 管理固定外壳、导航、主题与页面选择；`frontend/features` 按业务组织视图；共享控件和请求入口放在 `frontend/shared`，平台样式独立维护在 `frontend/styles/platform.css`。`frontend/app/modules.ts` 统一登记已实现的业务入口；提交设置、通知设置和设备管理属于后续扩展，当前没有这些页面或保存接口。
+
+`src/management-ui` 作为独立 `RelayModule` 在应用中装配，提供 `/management` 及 `/management/assets/<内容哈希文件>`。后端业务模块继续提供原 JSON API；平台外壳不访问仓储，访问控制继续由各业务路由执行，隐藏前端入口不能替代鉴权。生产构建先运行 Vite，将 HTML、JS、CSS、图片与 manifest 写入 `dist/frontend`，再编译 Node 源码；Docker 和部署归档均包含前端构建输入。HTML 不缓存，带哈希资源长期缓存，静态路由只允许固定目录和文件名/扩展名，不公开 `.env`、源码或 source map。管理页面的脚本 CSP 使用 `script-src 'self'`，不依赖内联脚本或动态求值；旧业务视图的动态样式仍需要 `style-src 'unsafe-inline'`。
+
+平台总览、任务管理、数据设置在同一 React 外壳内切换；侧栏首次加载/刷新默认收起，页内切换不会重建侧栏。旧 `#overview`、`#execution`、`#evidence`、`#projects` 地址进入任务管理，`?view=settings` 进入数据设置。周报和 App/Web QA 日报暂保留各自独立页面入口，发布报告保留独立 HTML/下载地址。十二套主题继续使用 `relayhub.theme` 偏好，由平台主题控件和 `src/management-ui/themes.ts` 的纯数据统一维护。
+
+第一阶段保留任务与设置的旧业务视图，通过 `build/legacy-workbench.ts` 在构建期提取为静态模块。该适配器移除旧侧栏、导航、日期和主题控件初始化，严格检查提取边界；不将实时看板内容写入静态资源，也不使用 `eval`。`LegacyWorkbench` 首次进入任务或设置时加载并仅初始化一次，随后隐藏/显示视图而不重建表单。详情与确认浮层通过 Portal 放在外壳之外，保留背景 inert、焦点恢复、草稿和文件选择。业务刷新通过 `relayhub:board-updated` 将最新只读看板同步至平台首页。新业务页面必须直接使用 React 和独立 CSS，不继续扩大旧字符串模板；临时适配器将在第二阶段逐块迁移后删除。
 
 设置中的平台配置与人员配置使用 `settings-sections.ts` 提供的独立折叠分区，独立设置页与总览内的设置工作区共用结构、样式和状态逻辑。默认展开，浏览器本地保存各分区的展开状态；切换导航、刷新看板不重建分区，折叠不清空表单草稿。标题栏支持键盘操作，内容自然展开且不使用高度动画，人员下拉菜单保留可溢出的空间。
 
@@ -490,7 +496,9 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 详情视图维护独立编辑草稿和分页状态，看板刷新不重建表单，不丢弃未保存输入或待上传文件。保存、推进及上传复用原管理 API；有未保存修改时先保存再推进，失败保留草稿，写入成功但列表刷新失败分别提示。关闭有未保存内容的详情时确认放弃，键盘焦点限制在弹窗内，关闭后恢复到对应任务。浏览器回归测试使用拦截的 HTTP 和本地 Chromium/Edge；未安装受支持浏览器的环境跳过浏览器用例，仍运行页面脚本与 HTTP 边界测试。
 
-前端拆分采用渐进方式，不一次性更换框架。当前已将总览页和设置页的共享运行时抽到 `management-shared.ts`，统一主题、提示、确认、请求超时和弹层焦点恢复；后续以小型状态容器和事件委托替代全局变量与重复绑定事件，增加筛选器、任务详情和证据面板的纯函数测试；再将客户端脚本和样式作为带版本的静态资源输出，收紧当前 `unsafe-inline` 的 CSP，并补充真实浏览器的键盘、主题、滚动和错误恢复测试。每一阶段都保持现有 API 和历史数据兼容，避免为了整理前端重写测试管理数据。
+前端迁移顺序与验收记录见 [FRONTEND_REFACTOR_CHECKLIST.md](FRONTEND_REFACTOR_CHECKLIST.md)。下一阶段依次迁移任务卡片、新建任务、任务详情、平台与人员设置，收敛通知、下拉和弹层组件后删除旧模板。当前真实浏览器测试直接加载 Vite 生产产物，覆盖导航、主题、排序、移动布局、失败恢复及原任务详情的交互语义；不会因更换外壳而降低原有行为检查。
+
+前端隔离开发使用 `npm run dev:management`：一个 Node 进程在 `127.0.0.1:8787` 提供 Vite 热更新与内存管理 API，不读取 `.env`、不连接生产数据库、不启动模型或通知。可用 `--snapshot=<本地看板 JSON>` 装载只读快照的内存副本；此入口只供开发，所有更改在内存中，重启即丢失；周报/日报服务不在该隔离入口装配。正常完整服务仍使用 `npm run dev`，其页面来自 `npm run build:frontend` 的构建结果。
 
 流水线证据模块位于 [src/pipeline](src/pipeline)。同时配置 `PIPELINE_EVIDENCE_TOKEN`（至少 32 个非空白字符）和 `PIPELINE_EVIDENCE_PROJECTS`（逗号分隔的精确仓库路径）启用；配置加载要求 PostgreSQL 和 Redis，测试可注入内存实现。CI 向 `POST /api/v1/pipelines/evidence` 上报，使用 `Authorization: Bearer <token>`；该接口仅保存证据，返回 `stored: true`，不触发群通知。不需要 GitLab API 读取 Token。
 
@@ -626,7 +634,7 @@ Web任务未收到消息时，依次检查：`initialized` 和 `lastScannedAt` �
 
 ## 验证与扩展
 
-`npm run verify` 依次执行源码类型检查、测试类型检查、覆盖率测试和生产构建；覆盖率门槛为行 85%、分支 75%、函数 90%。测试按 `unit`、`integration`、`architecture` 分层，覆盖范围和排除项以 `package.json` 为准。
+`npm run verify` 依次执行源码、测试和前端类型检查、前端构建、覆盖率测试（含构建产物的浏览器回归）和完整生产构建；覆盖率门槛为行 85%、分支 75%、函数 90%。测试按 `unit`、`integration`、`architecture` 分层，覆盖范围和排除项以 `package.json` 为准。
 
 新增业务域实现独立模块，通过事件、能力与 HTTP 契约接入；新增通知渠道实现 `NotificationChannel`。扩展时保留生命周期清理、持久化去重、失败恢复和只读预览边界。架构测试校验通知基础设施不依赖业务模块、业务模块不导入钉钉发送或渲染。
 

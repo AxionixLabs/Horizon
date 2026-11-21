@@ -1,0 +1,49 @@
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { createServer as createViteServer } from "vite";
+import { createRelayApplication } from "../src/application.js";
+import { createRelayServer } from "../src/server.js";
+import { createReleaseTestingModule } from "../src/release-testing/module.js";
+import { InMemoryReleaseTestingRepository } from "../src/release-testing/repository.js";
+import type { WorkflowBoard } from "../src/release-testing/types.js";
+
+// Isolated UI development: one HTTP listener, no .env, schedules or notifications.
+const repository = new InMemoryReleaseTestingRepository();
+const snapshotPath = process.argv.find(value => value.startsWith("--snapshot="))?.slice("--snapshot=".length);
+if (snapshotPath) {
+  const board = JSON.parse(await readFile(snapshotPath, "utf8")) as WorkflowBoard;
+  await repository.saveTargets(board.targets);
+  for (const project of board.projects) await repository.saveProject(project);
+  for (const candidate of board.candidates) await repository.saveCandidate(candidate);
+  await repository.savePersonnel(board.personnel || []);
+}
+const app = createRelayApplication([createReleaseTestingModule(repository)]);
+const backend = createRelayServer({ host: "127.0.0.1", port: 8787, dingTalkAccessToken: "", dingTalkSecret: "", timeoutMs: 1000,
+  notificationQueue: { driver: "inline", name: "ui-preview", redisUrl: "redis://127.0.0.1", attempts: 1, backoffMs: 1, workerConcurrency: 1 },
+  storage: { driver: "memory", databaseUrl: "postgres://unused" },
+}, app);
+const server = createServer();
+const vite = await createViteServer({ server: { middlewareMode: true, hmr: { server } }, appType: "custom" });
+server.on("request", (request, response) => {
+  const path = new URL(request.url || "/", "http://localhost").pathname;
+  if (path.startsWith("/api/") || path === "/health") { backend.emit("request", request, response); return; }
+  if (path === "/management" || path === "/management/") {
+    void readFile("frontend/index.html", "utf8").then(html => vite.transformIndexHtml(request.url!, html)).then(html => {
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8" }); response.end(html);
+    }).catch(() => { response.writeHead(500); response.end("Frontend development build failed"); });
+    return;
+  }
+  vite.middlewares(request, response, () => { response.writeHead(404); response.end("Not available in isolated UI preview"); });
+});
+server.listen(8787, "127.0.0.1", () => console.log("Management UI: http://127.0.0.1:8787/management (isolated memory data, hot reload)"));
+let stopping = false;
+async function close() {
+  if (stopping) return;
+  stopping = true;
+  await vite.close();
+  server.closeAllConnections();
+  await new Promise<void>(resolve => server.close(() => resolve()));
+  await app.dispose();
+}
+process.once("SIGINT", () => void close());
+process.once("SIGTERM", () => void close());

@@ -1,0 +1,16 @@
+import type { IconName } from "../app/modules.js";
+
+const paths: Record<IconName, string> = {
+  home: "m3 10 9-7 9 7v10H3V10Zm6 10v-7h6v7",
+  tasks: "M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1",
+  settings: "M4 7h16M4 17h16M8 4v6M16 14v6",
+  report: "M5 3h10l4 4v14H5V3Zm9 0v5h5M9 12h6M9 16h6",
+  calendar: "M4 5h16v16H4V5Zm4-3v6m8-6v6M4 11h16M8 15h2m4 0h2",
+  chevron: "m9 5 7 7-7 7",
+  arrow: "M4 12h16m-6-6 6 6-6 6",
+  theme: "M12 3a9 9 0 1 0 0 18V3Z",
+  close: "m6 6 12 12M6 18 18 6",
+};
+export function Icon({ name }: { name: IconName }) {
+  return <svg className="platform-icon-line" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
+}
