@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { createRelayApplication } from "../../src/application.js";
 import { createRelayHttpServer } from "../../src/server.js";
 import { createReleaseTestingModule, type ReleaseTestingModuleOptions } from "../../src/release-testing/module.js";
+import { PROJECT_LOGO_CONFIG } from "../../src/release-testing/project-logos.js";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
 
 async function withServer(run: (base: string) => Promise<void>, options: ReleaseTestingModuleOptions = {}): Promise<void> {
@@ -51,7 +52,7 @@ describe("test management task API", () => {
         method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ logoDataUrl: null }),
       });
       assert.equal(clearedProjectResponse.status, 200);
-      assert.equal("logoDataUrl" in await clearedProjectResponse.json(), false);
+      assert.equal((await clearedProjectResponse.json()).logoDataUrl, PROJECT_LOGO_CONFIG.generic);
       const form = new FormData();
       form.set("projectId", project.id);
       form.set("title", "NF07 提测");

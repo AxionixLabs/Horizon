@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { canonicalProjectGroup } from "./catalog.js";
+import { PROJECT_LOGO_CONFIG } from "./project-logos.js";
 import { TASK_TYPES, WORKFLOW_STAGES, type DeliveryProject, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type TaskAttachment, type TaskType, type WorkflowBoard, type WorkflowProgress, type WorkflowProgressStatus, type TestPriority, type PersonnelRole, type TestPersonnel } from "./types.js";
 
 const PROGRESS_IDS = WORKFLOW_STAGES.map(stage => stage.id);
@@ -83,6 +84,12 @@ function normalizeProjectLogo(value: string | null | undefined): string | undefi
   const bytes = Math.floor(payload.length * 3 / 4) - padding;
   if (bytes > MAX_PROJECT_LOGO_BYTES) throw new ReleaseTestingValidationError("项目 LOGO 不能超过 512KB");
   return value;
+}
+
+function defaultProjectLogoDataUrl(name: string): string {
+  const key = name.trim().toLowerCase().replace(/\s+/g, " ");
+  const logoId = Object.hasOwn(PROJECT_LOGO_CONFIG.aliases, key) ? PROJECT_LOGO_CONFIG.aliases[key] : undefined;
+  return logoId ? PROJECT_LOGO_CONFIG.images[logoId] : PROJECT_LOGO_CONFIG.generic;
 }
 
 export class ReleaseTestingNotFoundError extends Error { constructor(id: string) { super("release candidate '" + id + "' was not found"); this.name = "ReleaseTestingNotFoundError"; } }
@@ -180,7 +187,7 @@ export class ReleaseTestingService {
       const slug = name.trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "-") || randomUUID();
       const id = "project-" + slug;
       const timestamp = now();
-      const project: DeliveryProject = { id, name, owner: "未设置", apps, targets: targetIds, status: "active", sortOrder: nextSortOrder++, createdAt: timestamp, updatedAt: timestamp };
+      const project: DeliveryProject = { id, name, owner: "未设置", apps, targets: targetIds, logoDataUrl: defaultProjectLogoDataUrl(name), status: "active", sortOrder: nextSortOrder++, createdAt: timestamp, updatedAt: timestamp };
       await this.repository.saveProject(project);
       byName.set(name, project);
     }
@@ -196,8 +203,8 @@ export class ReleaseTestingService {
     const name = canonicalProjectGroup(input.name);
     if (existingProjects.some(project => project.name === name)) throw new ReleaseTestingValidationError("项目集已存在，请直接创建测试任务");
     const slug = name.trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "-") || randomUUID();
-    const logoDataUrl = normalizeProjectLogo(input.logoDataUrl);
-    const project: DeliveryProject = { id: "project-" + slug, name, owner: input.owner.trim(), apps: targetNames(validTargets(targetIds, catalog), catalog), targets: validTargets(targetIds, catalog), ...(logoDataUrl ? { logoDataUrl } : {}), status: "active", sortOrder: existingProjects.length, createdAt: timestamp, updatedAt: timestamp };
+    const logoDataUrl = normalizeProjectLogo(input.logoDataUrl) ?? defaultProjectLogoDataUrl(name);
+    const project: DeliveryProject = { id: "project-" + slug, name, owner: input.owner.trim(), apps: targetNames(validTargets(targetIds, catalog), catalog), targets: validTargets(targetIds, catalog), logoDataUrl, status: "active", sortOrder: existingProjects.length, createdAt: timestamp, updatedAt: timestamp };
     await this.repository.saveProject(project); return project;
   }
 
@@ -263,8 +270,7 @@ export class ReleaseTestingService {
     }
     if (Object.hasOwn(input, "logoDataUrl")) {
       const logoDataUrl = normalizeProjectLogo(input.logoDataUrl);
-      if (logoDataUrl) project.logoDataUrl = logoDataUrl;
-      else delete project.logoDataUrl;
+      project.logoDataUrl = logoDataUrl ?? PROJECT_LOGO_CONFIG.generic;
     }
     project.updatedAt = now();
     await this.repository.saveProject(project);

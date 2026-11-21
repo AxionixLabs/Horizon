@@ -23,9 +23,8 @@ const aliases: Readonly<Record<string, keyof typeof PROJECT_LOGO_DATA>> = {
   "studio tablet": "studio-tablet",
 };
 
-const GENERIC_PROJECT_LOGO = "data:image/svg+xml;base64," + Buffer.from(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="#E8F1EF"/><path d="M35 47.5 64 31l29 16.5v33L64 97 35 80.5z" fill="#176F70" opacity=".16"/><path d="M35 47.5 64 64l29-16.5M64 64v33M35 47.5v33L64 97l29-16.5v-33" fill="none" stroke="#176F70" stroke-width="6" stroke-linejoin="round"/><circle cx="64" cy="31" r="9" fill="#C77B1A"/></svg>',
-).toString("base64");
+// A neutral PNG resource keeps the default editable, serializable, and usable by browsers that do not accept SVG uploads.
+const GENERIC_PROJECT_LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAACqklEQVR42u3dPWobURiFYa/BTcCNd5XGi4j7tM7aspV0wSuY4IBACGPNj0Zzv+88xWkFc98HoUZzH6ZperDcOQQAHAIABoABYAAYAAbAmv15/zvZfXcoAAF6gBA+HIL44QjED0cAAADiJyMAAAAAAAAAAPEzEQAAAAAAAAAAAAAAAEAegN8/nwBIAvAR/NoAaApgTvyOCABYGL8bgngAa+J3QhANYEv8LggAAAAAAAAAIA3ALeID4BsAAAAAAAAAAAAotudfb/+3Jf7pMwAoGP58W+KfD4Bi4dciuPZZABSLvwTB3M8CoFD4PQdAaPgqEFoBGDH86BDaAKgQf0QE5QFUCj8ihLIAKocfCUI5AJ3CjwChDIDO4Y+EMCSAx+8vsfE/Q3B5Hq0BfDzs+RLjn3Z5Fu0BXD5wKoSvziHuGyAJwrVnj/oNkARhzvNG/Qj89uN11qFUhzD3GSMBnNYRwpLw8QC6IVgTPx5ABwhrwwOwEkKn+AAUhXCL8AAUhHDL8AAUgrBHeAAKQNgzPAA7ItgK4R7hARgQwj3DAzAQhCPCAzAIgiPjA3AghKPDAzAABACaAqgEAYBwCACEQwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGj3jiAAXqa9z7jES6ISAXhL2IEIUuKXfE9gZwDeEzgIhITwbd4VXBmAdwUX/zdR5fAt7wuoAMB9AQUgJISPuDNoBADuDCoIISF83L2B9wTg3sDiEBLCx98dfEsA7g5uBiEhPAAb3k/c6bkB+ARBSnwAFtxX0PVZAQAAgGsIOj8nAAuurwMgDEDCAAAAAAAAAAAAABYDgKBvfAAAAAAAAACAIDM+AADMBwBBv/iLAUDQK/4qACD0CL8ZABA1g+8GwGrOIQDgEAAwAAwAA8DS9g+W6NagM9vUSwAAAABJRU5ErkJggg==";
 
 export const PROJECT_LOGO_CONFIG = { images: PROJECT_LOGO_DATA, aliases, generic: GENERIC_PROJECT_LOGO } as const;
 

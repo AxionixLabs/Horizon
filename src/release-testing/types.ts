@@ -86,8 +86,8 @@ export interface DeliveryProject {
   owner: string;
   apps: string[];
   targets: string[];
-  /** Optional user-provided project mark. Static catalog logos remain the fallback. */
-  logoDataUrl?: string;
+  /** Project logo data resource. */
+  logoDataUrl: string;
   status: "active" | "archived";
   sortOrder?: number;
   createdAt: string;

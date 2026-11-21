@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
+import { PROJECT_LOGO_CONFIG } from "../../src/release-testing/project-logos.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { seedReleaseTargets } from "../helpers/release-testing-fixture.js";
 
@@ -54,7 +55,20 @@ describe("test management platform", () => {
 
     const customTarget = { id: "app-custom-android", name: "新项目", kind: "app" as const, platform: "android" as const, enabled: true };
     await service.saveTargets([...targets, customTarget]);
-    assert.equal((await repository.listProjects()).find(project => project.name === "新项目")?.owner, "未设置");
+    const customProject = (await repository.listProjects()).find(project => project.name === "新项目");
+    assert.equal(customProject?.owner, "未设置");
+    assert.equal(customProject?.logoDataUrl, PROJECT_LOGO_CONFIG.generic);
+  });
+
+  it("persists catalog and generic logo resources across replacement and deletion", async () => {
+    const repository = new InMemoryReleaseTestingRepository();
+    const service = new ReleaseTestingService(repository);
+    const home = await service.createProject({ name: "Neewer Home", owner: "owner" });
+    assert.equal(home.logoDataUrl, PROJECT_LOGO_CONFIG.images.home);
+    const uploaded = "data:image/png;base64,AA==";
+    assert.equal((await service.updateProject(home.id, { logoDataUrl: uploaded })).logoDataUrl, uploaded);
+    assert.equal((await service.updateProject(home.id, { logoDataUrl: null })).logoDataUrl, PROJECT_LOGO_CONFIG.generic);
+    assert.equal((await repository.listProjects()).find(project => project.id === home.id)?.logoDataUrl, PROJECT_LOGO_CONFIG.generic);
   });
 
   it("renames projects without breaking existing task references and removes empty projects with their platforms", async () => {

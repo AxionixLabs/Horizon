@@ -23,6 +23,7 @@ const configuredBoard = {
     owner: "测试负责人",
     apps: [],
     targets: ["android-1"],
+    logoDataUrl: "data:image/png;base64,AA==",
     status: "active" as const,
     sortOrder: 0,
     createdAt: "2026-11-20T00:00:00.000Z",
@@ -140,7 +141,7 @@ describe("release testing page boundaries", () => {
     assert.match(page, /target-group-head[\s\S]*target-group-logo-button[\s\S]*target-group-project-name/);
     assert.doesNotMatch(page, /target-group-logo-stage/);
     assert.match(page, /恢复默认图标/);
-    assert.match(page, /projectLogo\(name\|\|''\)/);
+    assert.match(page, /targetAddLogoDefaultDataUrl=projectLogos\.generic/);
     assert.match(page, /target-add-form/);
     assert.match(page, /id="target-add-placeholder"/);
     assert.match(page, /新增项目平台/);
