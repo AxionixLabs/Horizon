@@ -132,6 +132,10 @@ describe("release testing page boundaries", () => {
     assert.match(page, /data-corner="se"/);
     assert.match(page, /id="target-add-logo-restore"/);
     assert.match(page, /restoreTargetLogo/);
+    assert.match(page, /syncTargetLogoActionButtons/);
+    assert.match(page, /draftMatchesOriginal/);
+    assert.match(page, /clearTargetLogo/);
+    assert.match(page, /target-logo-editor-modal.*target-add-logo-clear, #target-add-logo-restore/);
     assert.match(page, /data-group-logo/);
     assert.match(page, /target-group-head[\s\S]*target-group-logo-button[\s\S]*target-group-project-name/);
     assert.doesNotMatch(page, /target-group-logo-stage/);
