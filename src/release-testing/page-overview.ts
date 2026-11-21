@@ -80,6 +80,41 @@ const SETTINGS_WORKBENCH_STYLES = `
     .target-add-head h2 { margin:4px 0 5px; font-size:20px; }
     .target-add-head p { margin:0; color:var(--muted); font-size:12px; }
     .target-add-form { display:grid; gap:16px; padding:22px 24px 24px; }
+    .target-add-kicker { color:var(--theme-primary,var(--blue)); font-size:10px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; }
+    .target-add-logo-input { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
+    .target-group-logo-button { display:inline-grid; place-items:center; width:64px; height:64px; padding:0; border:0; border-radius:16px; background:transparent; cursor:pointer; }
+    .target-group-logo-button:hover { background:var(--mist); }
+    .target-group-logo-button:focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
+    .target-group-logo-stage { display:grid; justify-items:center; padding:16px 16px 4px; }
+    .target-group-logo-stage .project-logo { width:56px; height:56px; flex-basis:56px; border-radius:14px; box-shadow:0 4px 12px rgba(22,36,43,.08); }
+    .target-add-logo-editor { display:grid; gap:7px; }
+    .target-add-logo-editor[hidden] { display:none; }
+    .target-add-logo-canvas { position:relative; width:min(100%,220px); aspect-ratio:1; overflow:hidden; border:1px solid var(--line); border-radius:12px; background:repeating-conic-gradient(#f0f2ef 0 25%,#e7ebea 0 50%) 50% / 16px 16px; }
+    .target-add-logo-canvas > img { display:block; width:100%; height:100%; object-fit:contain; user-select:none; pointer-events:none; }
+    .target-add-logo-crop { position:absolute; border:1px solid #fff; box-shadow:0 0 0 999px rgba(15,27,31,.42),0 0 0 1px rgba(15,27,31,.55); cursor:move; touch-action:none; }
+    .target-add-logo-crop::before, .target-add-logo-crop::after { content:""; position:absolute; pointer-events:none; }
+    .target-add-logo-crop::before { inset:0 33.33%; border-left:1px solid rgba(255,255,255,.55); border-right:1px solid rgba(255,255,255,.55); }
+    .target-add-logo-crop::after { inset:33.33% 0; border-top:1px solid rgba(255,255,255,.55); border-bottom:1px solid rgba(255,255,255,.55); }
+    .target-add-logo-handle { position:absolute; width:13px; height:13px; border:2px solid #fff; border-radius:4px; background:var(--accent); box-shadow:0 1px 4px rgba(15,27,31,.35); touch-action:none; }
+    .target-add-logo-handle[data-corner="nw"] { left:-7px; top:-7px; cursor:nwse-resize; }
+    .target-add-logo-handle[data-corner="ne"] { right:-7px; top:-7px; cursor:nesw-resize; }
+    .target-add-logo-handle[data-corner="sw"] { left:-7px; bottom:-7px; cursor:nesw-resize; }
+    .target-add-logo-handle[data-corner="se"] { right:-7px; bottom:-7px; cursor:nwse-resize; }
+    .target-add-logo-actions { display:flex; justify-content:center; gap:8px; }
+    .target-add-logo-tool { display:grid; place-items:center; width:34px; height:34px; padding:0; border:1px solid var(--line); border-radius:50%; background:var(--panel); color:var(--ink); font-size:18px; line-height:1; cursor:pointer; }
+    .target-add-logo-tool:hover { border-color:var(--blue); color:var(--blue); background:var(--mist); }
+    .target-add-logo-tool.danger { color:var(--red); }
+    .target-logo-editor-backdrop { z-index:110; }
+    .target-logo-editor-dialog { display:flex; flex-direction:column; width:min(360px,calc(100vw - 24px)); aspect-ratio:1; overflow:hidden; border:1px solid var(--line-soft); border-radius:18px; background:var(--panel); box-shadow:0 24px 70px rgba(16,29,34,.22); }
+    .target-logo-editor-head { display:flex; align-items:flex-start; justify-content:space-between; gap:18px; border-bottom:1px solid var(--line-soft); padding:20px 22px 16px; }
+    .target-logo-editor-head h2 { margin:4px 0 0; font-size:18px; line-height:1.2; }
+    .target-logo-editor-body { display:grid; flex:1; align-content:center; gap:10px; justify-items:center; padding:12px 22px 14px; }
+    .target-logo-editor-body .target-add-logo-editor { justify-items:center; width:100%; }
+    .target-logo-editor-dialog .target-add-logo-input { width:1px; height:1px; min-width:0; min-height:0; max-width:1px; max-height:1px; padding:0; border:0; appearance:none; }
+    .target-logo-editor-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; width:100%; }
+    .target-logo-editor-actions .target-add-logo-actions { margin-right:auto; }
+    .target-logo-editor-actions .btn { min-width:64px; }
+    .target-logo-editor-dialog .target-add-logo-canvas { width:min(100%,168px); }
     ${TARGET_ADD_CONTROL_STYLES}
     @media (max-width:1120px) and (min-width:721px) { .settings-workspace .targets-panel, .settings-workspace .platform-panel { grid-column:1 / -1; } }
     @media (max-width:720px) { .settings-workspace .layout { grid-template-columns:minmax(0,1fr); gap:16px; } .settings-workspace .targets-panel, .settings-workspace .platform-panel, .settings-workspace .personnel-panel { grid-column:1; } .settings-workspace .targets-panel .panel-head { gap:10px; } .settings-workspace .targets { padding-left:16px; padding-right:16px; } .settings-workspace .form, .settings-workspace .platform-panel .form { grid-template-columns:minmax(0,1fr); padding:20px 16px; } .settings-workspace .platform-panel .form-foot { grid-column:auto; } .settings-workspace .info { margin-left:16px; margin-right:16px; } .settings-workspace .personnel-list-column { padding:20px 16px 22px; } .target-add-backdrop { padding:12px; } .target-add-head { padding:20px 18px 16px; } .target-add-form { padding:20px 18px 22px; } }
