@@ -30,7 +30,7 @@ export const TASK_DETAIL_MARKUP = `
           </section>
           <section class="detail-attachments" id="detail-file-panel" role="tabpanel" aria-labelledby="detail-files-tab" hidden>
             <div class="detail-library-head"><h3>提测单与附件</h3><small>原始文件可下载</small></div>
-            <div class="detail-upload"><label class="detail-file"><span id="detail-file-name">选择提测单</span><input id="task-attachment" type="file" aria-label="选择提测单" accept=".doc,.docx,.pdf,.xlsx,.xls,.zip"></label><button class="detail-button" id="upload-attachment" type="button">上传</button></div>
+            <div class="detail-upload"><label class="detail-file"><span id="detail-file-name">选择附件</span><input id="task-attachment" type="file" aria-label="选择附件" accept=".doc,.docx,.pdf,.xlsx,.xls,.zip"></label><button class="detail-button" id="upload-attachment" type="button">上传</button></div>
             <div class="detail-records" id="detail-files"></div>
             <div class="detail-pager"><button type="button" data-detail-page="-1" data-detail-list="files" aria-label="上一页提测单">‹</button><span id="detail-file-page"></span><button type="button" data-detail-page="1" data-detail-list="files" aria-label="下一页提测单">›</button></div>
           </section>
@@ -54,7 +54,7 @@ export const TASK_DETAIL_SCRIPT = String.raw`
         const text = (id, value) => { const element = node(id); if (element.textContent !== value) element.textContent = value; };
         const html = (id, value) => { const element = node(id); if (element.__detailMarkup !== value) { element.innerHTML = value; element.__detailMarkup = value; } };
         const icon = kind => '<svg class="detail-icon" viewBox="0 0 24 24" aria-hidden="true">' + (kind === 'stage' ? '<path d="m5 12 4 4L19 6"/>' : kind === 'current-stage' ? '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/>' : '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5"/>') + '</svg>';
-        const stageLabel = id => getBoard().stages.find(stage => stage.id === id)?.label || id;
+        const stageLabel = id => { const stage = getBoard().stages.find(value => value.id === id); return stage ? stage.label : id; };
         const dateLabel = value => {
           if (!value || !Number.isFinite(Date.parse(value))) return '';
           return new Intl.DateTimeFormat('zh-CN', {timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value));
@@ -76,7 +76,7 @@ export const TASK_DETAIL_SCRIPT = String.raw`
           state.draft = projection(item);
           state.baseline = fingerprint(state.draft);
           state.dirty = false;
-          setupCustomSelect('#task-progress-select', '#task-progress', getBoard().stages.map(stage => [stage.id,stage.label]), state.draft.progress, value => { state.draft.progress = value; changed(); });
+          setupCustomSelect('#task-progress-select', '#task-progress', getBoard().stages.map(stage => [stage.id,stage.label,stage.selectable === false]), state.draft.progress, value => { state.draft.progress = value; changed(); });
           setupCustomSelect('#task-progress-status-select', '#task-progress-status', [['in-progress','进行中'],['blocked','待修复'],['completed','已完成']], state.draft.progressStatus, value => { state.draft.progressStatus = value; changed(); });
           node('task-blockers').value = state.draft.blockers;
           state.targetKey = '';
@@ -112,7 +112,7 @@ export const TASK_DETAIL_SCRIPT = String.raw`
         };
         const recordsFor = item => {
           const board = getBoard();
-          const stages = board.stages.filter(stage => item.checkpoints[stage.id]?.status === 'passed' || stage.id === item.currentProgress).reverse().map(stage => ({kind:stage.id === item.currentProgress ? 'current-stage' : 'stage', title:stage.label, meta:stage.id === item.currentProgress ? '当前阶段' : '阶段已完成', date:item.checkpoints[stage.id]?.decidedAt}));
+          const stages = board.stages.filter(stage => stage.selectable !== false && (item.checkpoints[stage.id]?.status === 'passed' || stage.id === item.currentProgress)).reverse().map(stage => ({kind:stage.id === item.currentProgress ? 'current-stage' : 'stage', title:stage.label, meta:stage.id === item.currentProgress ? '当前阶段' : '阶段已完成', date:item.checkpoints[stage.id]?.decidedAt}));
           return stages.concat(board.evidence.filter(value => value.candidateId === item.id).map(value => ({kind:'evidence',title:value.title,meta:stageLabel(value.stage) + ' · 证据',date:value.createdAt})));
         };
         const renderList = (kind, items, size) => {
@@ -137,16 +137,18 @@ export const TASK_DETAIL_SCRIPT = String.raw`
           if (!state.dirty && !state.busy && fingerprint(projection(item)) !== state.baseline) hydrate(item);
           const board = getBoard();
           const project = board.projects.find(value => value.id === item.projectId);
-          html('detail-context', projectLogo(project?.name) + '<span>' + esc(project?.name || item.projectId) + ' · ' + esc(item.taskType || '需求测试') + ' · ' + esc(item.priority || 'P1') + '</span>');
+          html('detail-context', projectLogo(project) + '<span>' + esc(project?.name || item.projectId) + ' · ' + esc(item.taskType || '需求测试') + ' · ' + esc(item.priority || 'P1') + '</span>');
           text('evidence-title',item.title);
           node('evidence-title').title = item.title;
           html('detail-dates', [['预计提测',item.plannedSubmitDate],['预计完成',item.plannedCompletionDate],['实际完成',item.actualCompletionDate]].filter(value => value[1]).map(([label,date]) => '<span>' + label + ' ' + esc(date) + '</span>').join('') || '<span>尚未设置计划日期</span>');
           html('detail-people', [['任务主责',item.owner || '未分配'],['任务支撑',item.testSupports?.join('、') || '未分配'],['研发人员',item.developers?.join('、') || '未分配']].map(([label,value]) => '<div><dt>' + label + '</dt><dd title="' + esc(value) + '">' + esc(value) + '</dd></div>').join(''));
           html('detail-route', board.stages.map((stage,index) => {
-            const passed = item.checkpoints[stage.id]?.status === 'passed';
-            const active = stage.id === item.currentProgress;
+            const disabled = stage.selectable === false;
+            const passed = !disabled && item.checkpoints[stage.id]?.status === 'passed';
+            const active = !disabled && stage.id === item.currentProgress;
             const blocked = active && item.progressStatus === 'blocked';
-            return '<li class="detail-stop' + (passed ? ' is-passed' : '') + (active ? ' is-current' : '') + (blocked ? ' is-blocked' : '') + '"' + (active ? ' aria-current="step"' : '') + ' title="' + esc(stage.label + (active ? ' · 当前阶段' : passed ? ' · 已完成' : ' · 未完成')) + '"><span class="detail-stop-line"><span class="detail-tick">' + (passed ? '✓' : index + 1) + '</span></span><span class="detail-stop-label">' + esc(stage.shortLabel) + '</span></li>';
+            const title = disabled ? '' : stage.label + (active ? ' · 当前阶段' : passed ? ' · 已完成' : ' · 未完成');
+            return '<li class="detail-stop' + (disabled ? ' is-disabled' : '') + (passed ? ' is-passed' : '') + (active ? ' is-current' : '') + (blocked ? ' is-blocked' : '') + '"' + (active ? ' aria-current="step"' : '') + (title ? ' title="' + esc(title) + '"' : '') + '><span class="detail-stop-line"><span class="detail-tick">' + (disabled ? '' : passed ? '✓' : index + 1) + '</span></span><span class="detail-stop-label">' + esc(stage.shortLabel) + '</span></li>';
           }).join(''));
           renderPlatforms(item);
           const records = recordsFor(item);
@@ -188,7 +190,7 @@ export const TASK_DETAIL_SCRIPT = String.raw`
             const board = getBoard();
             board.candidates = board.candidates.map(item => item.id === id ? updated : item);
             if (action === 'save' || action === 'advance') hydrate(updated);
-            if (action === 'upload') { node('task-attachment').value = ''; text('detail-file-name','选择提测单'); }
+            if (action === 'upload') { node('task-attachment').value = ''; text('detail-file-name','选择附件'); }
             render();
             try { await refresh(); feedback(success + (state.dirty ? ' · 任务修改尚未保存' : '')); }
             catch { feedback(success + '，列表刷新失败，请稍后刷新','error'); }
@@ -211,7 +213,7 @@ export const TASK_DETAIL_SCRIPT = String.raw`
         });
         node('upload-attachment').addEventListener('click', () => {
           const file = node('task-attachment').files?.[0];
-          if (!file) { feedback('请先选择提测单','error'); return; }
+          if (!file) { feedback('请先选择附件','error'); return; }
           const data = new FormData(); data.append('attachment',file);
           void run('upload',node('upload-attachment'),{method:'POST',body:data},'提测单已上传');
         });
@@ -222,7 +224,7 @@ export const TASK_DETAIL_SCRIPT = String.raw`
           if (input.checked) selected.add(input.value); else selected.delete(input.value);
           state.draft.linkedTargets = [...selected]; changed();
         });
-        node('task-attachment').addEventListener('change', () => { text('detail-file-name',node('task-attachment').files?.[0]?.name || '选择提测单'); updateButtons(); });
+        node('task-attachment').addEventListener('change', () => { text('detail-file-name',node('task-attachment').files?.[0]?.name || '选择附件'); updateButtons(); });
         root.addEventListener('click', event => {
           const tab = event.target.closest('[data-detail-tab]'); if (tab) setView(tab.dataset.detailTab);
           const page = event.target.closest('[data-detail-page]'); if (page && !page.disabled) { state.pages[page.dataset.detailList] += Number(page.dataset.detailPage); render(); }
@@ -258,7 +260,7 @@ export const TASK_DETAIL_SCRIPT = String.raw`
             const item = getBoard().candidates.find(value => value.id === id); if (!item) return;
             state.id = id; state.view = 'execute'; state.library = 'records'; state.pages = {records:0,files:0}; state.focusedTarget = focusedTarget;
             hydrate(item);
-            node('task-attachment').value = ''; text('detail-file-name','选择提测单');
+            node('task-attachment').value = ''; text('detail-file-name','选择附件');
             feedback('修改后保存任务状态');
             render();
             root.hidden = false;

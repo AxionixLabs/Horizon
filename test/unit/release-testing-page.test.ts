@@ -122,6 +122,16 @@ describe("release testing page boundaries", () => {
     assert.match(page, /data-group-drag/);
     assert.match(page, /data-target-drag/);
     assert.match(page, /id="target-add-project"/);
+    assert.match(page, /id="target-add-logo"/);
+    assert.match(page, /id="target-logo-editor-modal"/);
+    assert.doesNotMatch(page.slice(page.indexOf('<form class="target-add-form"'), page.indexOf('</form>', page.indexOf('<form class="target-add-form"'))), /target-add-logo-editor/);
+    assert.match(page, /accept="image\/png,image\/jpeg,image\/webp"/);
+    assert.match(page, /logoDataUrl/);
+    assert.match(page, /id="target-add-logo-crop"/);
+    assert.match(page, /data-corner="nw"/);
+    assert.match(page, /data-corner="se"/);
+    assert.match(page, /data-group-logo/);
+    assert.match(page, /恢复默认图标/);
     assert.match(page, /target-add-form/);
     assert.match(page, /id="target-add-placeholder"/);
     assert.match(page, /新增项目平台/);

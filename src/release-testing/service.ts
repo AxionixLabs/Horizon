@@ -72,6 +72,18 @@ function validTaskType(value: TaskType | undefined): TaskType { return value && 
 function targetNames(ids: string[], catalog: SoftwareTarget[]): string[] { return [...new Set(ids.map(id => catalog.find(target => target.id === id)?.name).filter((value): value is string => Boolean(value)))]; }
 function validTargets(ids: string[] | undefined, catalog: SoftwareTarget[]): string[] { const values = ids ?? []; const allowed = new Set(catalog.filter(target => target.enabled).map(target => target.id)); if (values.some(value => !allowed.has(value))) throw new ReleaseTestingValidationError("适配端必须来自当前设置列表"); return [...new Set(values)]; }
 function sameValues(left: string[], right: string[]): boolean { return left.length === right.length && left.every((value, index) => value === right[index]); }
+const MAX_PROJECT_LOGO_BYTES = 512 * 1024;
+const PROJECT_LOGO_DATA_URL = /^data:image\/(?:png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/;
+function normalizeProjectLogo(value: string | null | undefined): string | undefined {
+  if (value === undefined || value === null || value.trim() === "") return undefined;
+  const match = PROJECT_LOGO_DATA_URL.exec(value);
+  if (!match) throw new ReleaseTestingValidationError("项目 LOGO 仅支持 PNG、JPG 或 WebP 图片");
+  const payload = match[1] ?? "";
+  const padding = payload.endsWith("==") ? 2 : payload.endsWith("=") ? 1 : 0;
+  const bytes = Math.floor(payload.length * 3 / 4) - padding;
+  if (bytes > MAX_PROJECT_LOGO_BYTES) throw new ReleaseTestingValidationError("项目 LOGO 不能超过 512KB");
+  return value;
+}
 
 export class ReleaseTestingNotFoundError extends Error { constructor(id: string) { super("release candidate '" + id + "' was not found"); this.name = "ReleaseTestingNotFoundError"; } }
 export class ReleaseTestingValidationError extends Error { constructor(message: string) { super(message); this.name = "ReleaseTestingValidationError"; } }
@@ -175,7 +187,7 @@ export class ReleaseTestingService {
     return this.repository.listProjects();
   }
 
-  async createProject(input: { name: string; owner: string; apps?: string[]; targets?: string[] }): Promise<DeliveryProject> {
+  async createProject(input: { name: string; owner: string; apps?: string[]; targets?: string[]; logoDataUrl?: string | null }): Promise<DeliveryProject> {
     if (!input.name?.trim() || !input.owner?.trim()) throw new ReleaseTestingValidationError("项目名称和负责人不能为空");
     const catalog = await this.repository.listTargets();
     const targetIds = input.targets ?? catalog.filter(target => input.apps?.includes(target.name)).map(target => target.id);
@@ -184,7 +196,8 @@ export class ReleaseTestingService {
     const name = canonicalProjectGroup(input.name);
     if (existingProjects.some(project => project.name === name)) throw new ReleaseTestingValidationError("项目集已存在，请直接创建测试任务");
     const slug = name.trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "-") || randomUUID();
-    const project: DeliveryProject = { id: "project-" + slug, name, owner: input.owner.trim(), apps: targetNames(validTargets(targetIds, catalog), catalog), targets: validTargets(targetIds, catalog), status: "active", sortOrder: existingProjects.length, createdAt: timestamp, updatedAt: timestamp };
+    const logoDataUrl = normalizeProjectLogo(input.logoDataUrl);
+    const project: DeliveryProject = { id: "project-" + slug, name, owner: input.owner.trim(), apps: targetNames(validTargets(targetIds, catalog), catalog), targets: validTargets(targetIds, catalog), ...(logoDataUrl ? { logoDataUrl } : {}), status: "active", sortOrder: existingProjects.length, createdAt: timestamp, updatedAt: timestamp };
     await this.repository.saveProject(project); return project;
   }
 
@@ -199,7 +212,7 @@ export class ReleaseTestingService {
   }
 
   async updateCandidate(id: string, input: { title?: string; owner?: string; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; linkedApps?: string[]; linkedTargets?: string[]; progress?: WorkflowProgress; progressStatus?: WorkflowProgressStatus; blockers?: string[] }): Promise<ReleaseCandidate> {
-    const candidate = await this.repository.findCandidate(id); if (!candidate) throw new ReleaseTestingNotFoundError(id); if (input.title !== undefined && !input.title.trim()) throw new ReleaseTestingValidationError("测试任务标题不能为空"); if (input.owner !== undefined && !input.owner.trim()) throw new ReleaseTestingValidationError("测试主责不能为空"); if (input.priority !== undefined && !["P0", "P1", "P2", "P3"].includes(input.priority)) throw new ReleaseTestingValidationError("优先级无效"); if (input.progress !== undefined && !PROGRESS_IDS.includes(input.progress)) throw new ReleaseTestingValidationError("测试进度无效"); if (input.progress === "test-ready" && !candidate.submissionAttachmentId) throw new ReleaseTestingValidationError("请先上传提测单，再推进到待测试"); if (input.progressStatus !== undefined && !["in-progress", "blocked", "completed"].includes(input.progressStatus)) throw new ReleaseTestingValidationError("进度状态无效"); const timestamp = now();
+    const candidate = await this.repository.findCandidate(id); if (!candidate) throw new ReleaseTestingNotFoundError(id); if (input.title !== undefined && !input.title.trim()) throw new ReleaseTestingValidationError("测试任务标题不能为空"); if (input.owner !== undefined && !input.owner.trim()) throw new ReleaseTestingValidationError("测试主责不能为空"); if (input.priority !== undefined && !["P0", "P1", "P2", "P3"].includes(input.priority)) throw new ReleaseTestingValidationError("优先级无效"); if (input.progress !== undefined && (!PROGRESS_IDS.includes(input.progress) || !WORKFLOW_STAGES.find(stage => stage.id === input.progress)?.selectable)) throw new ReleaseTestingValidationError("测试进度无效"); if (input.progress === "test-ready" && !candidate.submissionAttachmentId) throw new ReleaseTestingValidationError("请先上传提测单，再推进到待测试"); if (input.progressStatus !== undefined && !["in-progress", "blocked", "completed"].includes(input.progressStatus)) throw new ReleaseTestingValidationError("进度状态无效"); const timestamp = now();
     if (input.taskType !== undefined && !TASK_TYPES.includes(input.taskType)) throw new ReleaseTestingValidationError("任务类型无效"); if (input.title !== undefined) candidate.title = input.title.trim(); if (input.owner !== undefined) candidate.owner = input.owner.trim(); if (input.taskType !== undefined) candidate.taskType = input.taskType; if (input.testSupports !== undefined) candidate.testSupports = cleanPeople(input.testSupports); if (input.developers !== undefined) candidate.developers = cleanPeople(input.developers); if (input.priority !== undefined) candidate.priority = validPriority(input.priority); if (input.plannedSubmitDate !== undefined) candidate.plannedSubmitDate = validDate(input.plannedSubmitDate, "预计提测日期"); if (input.plannedCompletionDate !== undefined) candidate.plannedCompletionDate = validDate(input.plannedCompletionDate, "预计完成日期"); if (input.actualCompletionDate !== undefined) candidate.actualCompletionDate = validDate(input.actualCompletionDate, "实际完成日期");
     if (input.linkedApps !== undefined || input.linkedTargets !== undefined) { const catalog = await this.repository.listTargets(); const targetIds = input.linkedTargets ?? catalog.filter(target => input.linkedApps?.includes(target.name)).map(target => target.id); candidate.linkedTargets = validTargets(targetIds, catalog); candidate.linkedApps = targetNames(candidate.linkedTargets, catalog); candidate.targetProgress = Object.fromEntries(progressEntries(candidate).filter(([targetId]) => candidate.linkedTargets.includes(targetId))); }
     if (!candidate.targetProgress || Object.keys(candidate.targetProgress).length !== candidate.linkedTargets.length) candidate.targetProgress = Object.fromEntries(progressEntries(candidate)); if (input.blockers !== undefined) candidate.blockers = [...new Set(input.blockers.map(value => value.trim()).filter(Boolean))];
@@ -238,18 +251,26 @@ export class ReleaseTestingService {
     if (!sameValues(orderedTargets.map(target => target.id), targets.map(target => target.id))) await this.repository.saveTargets(orderedTargets);
     return this.repository.listProjects();
   }
-  async renameProject(id: string, name: string): Promise<DeliveryProject> {
+  async updateProject(id: string, input: { name?: string; logoDataUrl?: string | null }): Promise<DeliveryProject> {
     const projects = await this.repository.listProjects();
     const project = projects.find(item => item.id === id);
     if (!project) throw new ReleaseTestingNotFoundError(id);
-    const normalizedName = canonicalProjectGroup(name);
-    if (!normalizedName) throw new ReleaseTestingValidationError("项目名称不能为空");
-    if (projects.some(item => item.id !== id && canonicalProjectGroup(item.name) === normalizedName)) throw new ReleaseTestingValidationError("项目集已存在，请使用其他名称");
-    project.name = normalizedName;
+    if (input.name !== undefined) {
+      const normalizedName = canonicalProjectGroup(input.name);
+      if (!normalizedName) throw new ReleaseTestingValidationError("项目名称不能为空");
+      if (projects.some(item => item.id !== id && canonicalProjectGroup(item.name) === normalizedName)) throw new ReleaseTestingValidationError("项目集已存在，请使用其他名称");
+      project.name = normalizedName;
+    }
+    if (Object.hasOwn(input, "logoDataUrl")) {
+      const logoDataUrl = normalizeProjectLogo(input.logoDataUrl);
+      if (logoDataUrl) project.logoDataUrl = logoDataUrl;
+      else delete project.logoDataUrl;
+    }
     project.updatedAt = now();
     await this.repository.saveProject(project);
     return project;
   }
+  async renameProject(id: string, name: string): Promise<DeliveryProject> { return this.updateProject(id, { name }); }
 
   async deleteProject(id: string): Promise<DeliveryProject[]> {
     const projects = await this.repository.listProjects();

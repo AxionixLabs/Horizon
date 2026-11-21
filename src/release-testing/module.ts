@@ -48,6 +48,13 @@ function priority(value: unknown): TestPriority | undefined {
   return value;
 }
 
+function optionalLogo(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== "string") throw new ReleaseTestingValidationError("logoDataUrl must be a string or null");
+  return value.trim();
+}
+
 function taskType(value: unknown): TaskType | undefined {
   if (value === undefined || value === "") return undefined;
   if (typeof value !== "string" || !TASK_TYPES.includes(value as TaskType)) throw new ReleaseTestingValidationError("taskType is invalid");
@@ -105,8 +112,8 @@ function targetList(value: unknown): SoftwareTarget[] | undefined {
 
 function workflowProgress(value: unknown): WorkflowProgress | undefined {
   if (value === undefined) return undefined;
-  const progress = WORKFLOW_STAGES.map(stage => stage.id);
-  if (typeof value !== "string" || !progress.includes(value as WorkflowProgress)) throw new ReleaseTestingValidationError("progress is invalid");
+  const stage = typeof value === "string" ? WORKFLOW_STAGES.find(item => item.id === value) : undefined;
+  if (!stage || !stage.selectable) throw new ReleaseTestingValidationError("progress is invalid");
   return value as WorkflowProgress;
 }
 
@@ -136,7 +143,7 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
     register({ http, capabilities }) {
       const cleanups: Array<() => void> = [];
       cleanups.push(capabilities.register({ name: "test-management.board", description: "Read the test management platform board.", access: "read", inputSchema: { type: "object", additionalProperties: false }, execute: () => service.board() }));
-      cleanups.push(capabilities.register({ name: "test-management.project.create", description: "Create a project set for test tasks.", access: "action", inputSchema: { type: "object", required: ["name", "owner"], additionalProperties: false }, execute: input => { const value = object(input, "project"); return service.createProject({ name: string(value.name, "name"), owner: string(value.owner, "owner"), apps: list(value.apps, "apps"), targets: list(value.targets, "targets") }); } }));
+      cleanups.push(capabilities.register({ name: "test-management.project.create", description: "Create a project set for test tasks.", access: "action", inputSchema: { type: "object", required: ["name", "owner"], additionalProperties: false, properties: { name: { type: "string" }, owner: { type: "string" }, logoDataUrl: { type: ["string", "null"] } } }, execute: input => { const value = object(input, "project"); return service.createProject({ name: string(value.name, "name"), owner: string(value.owner, "owner"), apps: list(value.apps, "apps"), targets: list(value.targets, "targets"), logoDataUrl: optionalLogo(value.logoDataUrl) }); } }));
       cleanups.push(capabilities.register({ name: "test-management.project.rename", description: "Rename a project set and keep existing task references attached.", access: "action", inputSchema: { type: "object", required: ["id", "name"], additionalProperties: false, properties: { id: { type: "string" }, name: { type: "string" } } }, execute: input => { const value = object(input, "project"); return service.renameProject(string(value.id, "id"), string(value.name, "name")); } }));
       cleanups.push(capabilities.register({ name: "test-management.project.delete", description: "Delete an empty project set.", access: "action", inputSchema: { type: "object", required: ["id"], additionalProperties: false, properties: { id: { type: "string" } } }, execute: input => { const value = object(input, "project"); return service.deleteProject(string(value.id, "id")); } }));
       cleanups.push(capabilities.register({ name: "test-management.task.create", description: "Create a test task under a project set.", access: "action", inputSchema: { type: "object", required: ["projectId", "title", "owner"], additionalProperties: false, properties: { projectId: { type: "string" }, title: { type: "string" }, owner: { type: "string" }, taskType: { type: "string", enum: [...TASK_TYPES] } } }, execute: input => { const value = taskInput(input); return service.createCandidate(value); } }));
@@ -172,8 +179,8 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
       const boardMatch = (pathname: string) => pathname === "/api/v1/management/board" ? {} : undefined;
       cleanups.push(http.register({ id: "test-management.page", method: "GET", match: pageMatch, handle: async _request => { const board = await service.board(); const nonce = randomBytes(18).toString("base64url"); return { status: 200, contentType: "text/html" as const, contentSecurityPolicy: `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; img-src data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`, body: renderReleaseTestingPage(board, nonce) }; } }));
       cleanups.push(http.register({ id: "test-management.board", method: "GET", match: boardMatch, handle: () => api(() => service.board()) }));
-      cleanups.push(http.register({ id: "test-management.project.create", method: "POST", match: pathname => pathname === "/api/v1/management/projects" ? {} : undefined, handle: request => api(() => { const value = object(request.body, "project"); return service.createProject({ name: string(value.name, "name"), owner: string(value.owner, "owner"), apps: list(value.apps, "apps"), targets: list(value.targets, "targets") }); }, 201) }));
-      cleanups.push(http.register({ id: "test-management.project.rename", method: "PATCH", match: pathname => { const match = /^\/api\/v1\/management\/projects\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (request, params) => api(() => { const value = object(request.body, "project"); return service.renameProject(params.id!, string(value.name, "name")); }) }));
+      cleanups.push(http.register({ id: "test-management.project.create", method: "POST", match: pathname => pathname === "/api/v1/management/projects" ? {} : undefined, handle: request => api(() => { const value = object(request.body, "project"); return service.createProject({ name: string(value.name, "name"), owner: string(value.owner, "owner"), apps: list(value.apps, "apps"), targets: list(value.targets, "targets"), logoDataUrl: optionalLogo(value.logoDataUrl) }); }, 201) }));
+      cleanups.push(http.register({ id: "test-management.project.rename", method: "PATCH", match: pathname => { const match = /^\/api\/v1\/management\/projects\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (request, params) => api(() => { const value = object(request.body, "project"); const hasName = Object.hasOwn(value, "name"); const hasLogo = Object.hasOwn(value, "logoDataUrl"); if (!hasName && !hasLogo) throw new ReleaseTestingValidationError("项目更新内容不能为空"); return service.updateProject(params.id!, { ...(hasName ? { name: string(value.name, "name") } : {}), ...(hasLogo ? { logoDataUrl: optionalLogo(value.logoDataUrl) } : {}) }); }) }));
       cleanups.push(http.register({ id: "test-management.project.delete", method: "DELETE", match: pathname => { const match = /^\/api\/v1\/management\/projects\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(() => service.deleteProject(params.id!)) }));
       cleanups.push(http.register({ id: "test-management.task.create", method: "POST", match: pathname => pathname === "/api/v1/management/tasks" ? {} : undefined, bodyParser: taskBodyParser, handle: request => api(() => service.createCandidate(taskInput(request.body)), 201) }));
       cleanups.push(http.register({ id: "test-management.task.attachment.upload", method: "POST", match: pathname => { const match = /^\/api\/v1\/management\/tasks\/([^/]+)\/attachment$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, bodyParser: taskBodyParser, handle: (request, params) => api(async () => { const value = object(request.body, "attachment") as Json & { attachment?: ParsedTaskCreate["attachment"] }; const attachment = value.attachment; if (!attachment || !attachment.fileName || !Buffer.isBuffer(attachment.data) || !Number.isInteger(attachment.size)) throw new ReleaseTestingValidationError("提测单附件无效"); if (Object.keys(value).some(key => key !== "attachment")) throw new ReleaseTestingValidationError("上传提测单时不能填写其他字段"); return service.addAttachment(params.id!, attachment); }, 201) }));

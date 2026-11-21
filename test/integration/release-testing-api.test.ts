@@ -36,10 +36,22 @@ describe("test management task API", () => {
     await withServer(async base => {
       const projectResponse = await fetch(`${base}/api/v1/management/projects`, {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: "Neewer Home", owner: "owner" }),
+        body: JSON.stringify({ name: "Neewer Home", owner: "owner", logoDataUrl: "data:image/png;base64,AA==" }),
       });
       assert.equal(projectResponse.status, 201);
-      const project = await projectResponse.json() as { id: string };
+      const project = await projectResponse.json() as { id: string; logoDataUrl?: string };
+      assert.equal(project.logoDataUrl, "data:image/png;base64,AA==");
+      const replacementLogo = "data:image/webp;base64,AA==";
+      const replacedProjectResponse = await fetch(`${base}/api/v1/management/projects/${encodeURIComponent(project.id)}`, {
+        method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ logoDataUrl: replacementLogo }),
+      });
+      assert.equal(replacedProjectResponse.status, 200);
+      assert.equal((await replacedProjectResponse.json()).logoDataUrl, replacementLogo);
+      const clearedProjectResponse = await fetch(`${base}/api/v1/management/projects/${encodeURIComponent(project.id)}`, {
+        method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ logoDataUrl: null }),
+      });
+      assert.equal(clearedProjectResponse.status, 200);
+      assert.equal("logoDataUrl" in await clearedProjectResponse.json(), false);
       const form = new FormData();
       form.set("projectId", project.id);
       form.set("title", "NF07 提测");

@@ -25,6 +25,8 @@ export const TASK_DETAIL_STYLES = `
     #evidence-modal .detail-tick { display:grid; place-items:center; width:20px; height:20px; flex:none; border:1px solid #c6cdd0; border-radius:4px; background:#fff; font:12px/1 ui-monospace,Consolas,monospace; font-variant-numeric:tabular-nums; }
     #evidence-modal .detail-stop-label { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     #evidence-modal .detail-stop.is-passed .detail-tick { color:#336348; background:#edf4ef; border-color:#bdd0c2; }
+    #evidence-modal .detail-stop.is-disabled { color:#9aa5a8; opacity:.58; pointer-events:none; }
+    #evidence-modal .detail-stop.is-disabled .detail-tick { color:transparent; background:#f3f5f5; border-color:#e2e6e7; }
     #evidence-modal .detail-stop.is-current { color:var(--detail-ink); font-weight:600; }
     #evidence-modal .detail-stop.is-current .detail-tick { color:#fff; background:var(--detail-ink); border-color:var(--detail-ink); box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 24%,#fff); }
     #evidence-modal .detail-stop.is-blocked .detail-tick { color:#963a32; background:#fbefed; border-color:#dcb8b2; }

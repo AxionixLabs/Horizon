@@ -28,10 +28,13 @@ export function renderManagementSharedScript(config: ManagementUiConfig): string
       const platformIcons = ${JSON.stringify(PLATFORM_ICON_DATA)};
       const platformIcon = value => '<img class="platform-icon" src="' + (Object.hasOwn(platformIcons, value) ? platformIcons[value] : platformIcons.custom) + '" alt="" aria-hidden="true" width="18" height="18" draggable="false">';
       const projectLogos = ${JSON.stringify(PROJECT_LOGO_CONFIG)};
-      const projectLogo = name => {
+      const projectLogo = value => {
+        const project = value && typeof value === 'object' ? value : null;
+        const name = project?.name ?? value;
+        const custom = typeof project?.logoDataUrl === 'string' && /^data:image\\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(project.logoDataUrl) ? project.logoDataUrl : '';
         const key = String(name ?? '').trim().toLowerCase().replace(/\\s+/g, ' ');
         const id = Object.hasOwn(projectLogos.aliases, key) ? projectLogos.aliases[key] : null;
-        return '<img class="project-logo' + (id ? '' : ' is-generic') + '" src="' + (id ? projectLogos.images[id] : platformIcons.custom) + '" alt="" aria-hidden="true" width="28" height="28" draggable="false">';
+        return '<img class="project-logo' + (custom || id ? '' : ' is-generic') + '" src="' + (custom || (id ? projectLogos.images[id] : projectLogos.generic)) + '" alt="" aria-hidden="true" width="28" height="28" draggable="false">';
       };
       const projectGroup = name => uiConfig.projectAliases[name] || name;
       const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));

@@ -123,6 +123,8 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await page.locator("#task-blockers").evaluate(element => { element.dataset.mountMarker = "original"; });
       await page.locator('#detail-apps input[value="studio-ios"]').uncheck();
       await page.locator('[data-detail-tab="files"]').click();
+      assert.equal(await page.locator("#detail-file-name").textContent(), "选择附件");
+      assert.equal(await page.locator("#task-attachment").getAttribute("aria-label"), "选择附件");
       await page.locator("#task-attachment").setInputFiles({ name: "draft.pdf", mimeType: "application/pdf", buffer: Buffer.from("draft") });
       await page.locator("#task-blockers").focus();
       await refresh(page);
@@ -157,7 +159,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
   it("shows seven records or six files with pagination pinned to the bottom across full, short and empty pages", async () => {
     const { page, context, board, errors } = await fixture();
     try {
-      assert.equal(await page.locator("#detail-record-count").textContent(), "23");
+      assert.equal(await page.locator("#detail-record-count").textContent(), "21");
       for (const viewport of [{ width: 1366, height: 768 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {
         await page.setViewportSize(viewport);
         if (viewport.width < 900) await page.locator('[data-detail-tab="execute"]').click();
@@ -187,7 +189,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
             if (await next.isDisabled()) break;
             await next.click();
           }
-          assert.equal(new Set(titles).size, kind === "records" ? 23 : 17);
+          assert.equal(titles.length, kind === "records" ? 21 : 17);
           assert.ok(titles.includes(kind === "records" ? "设备回归记录 20" : "提测单-17.pdf"));
         }
       }
