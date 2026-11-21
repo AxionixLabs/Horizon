@@ -8,6 +8,7 @@ import { PROJECT_LOGO_STYLES } from "./project-logos.js";
 import { TASK_DETAIL_MARKUP, TASK_DETAIL_SCRIPT } from "./task-detail.js";
 import { TASK_DETAIL_STYLES } from "./task-detail-styles.js";
 import { renderTaskPersonnelField, TASK_PERSONNEL_SCRIPT, TASK_PERSONNEL_STYLES } from "./task-personnel-picker.js";
+import { SETTINGS_SECTION_STYLES } from "./settings-sections.js";
 
 const BEIJING_DATE_OPTIONS = { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" } as const;
 
@@ -15,13 +16,12 @@ const SETTINGS_WORKBENCH_STYLES = `
     .app-shell.settings-open main > .hero-grid, .app-shell.settings-open main > .board-grid { display:none; }
     .settings-workspace[hidden] { display:none; }
     .settings-workspace { min-width:0; }
-    .settings-workspace .layout { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:24px; align-items:start; }
+    .settings-workspace .layout { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:16px; align-items:start; }
     .settings-workspace .panel { min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:16px; background:var(--panel); box-shadow:0 8px 24px rgba(30,48,52,.05); }
     .settings-workspace .targets-panel { grid-column:1 / -1; }
     .settings-workspace .platform-panel { display:none; }
-    .settings-workspace .personnel-panel { grid-column:1 / -1; display:grid; grid-template-columns:minmax(280px,.8fr) minmax(0,1.2fr); align-items:stretch; overflow:visible; }
+    .settings-workspace .personnel-panel { grid-column:1 / -1; overflow:visible; }
     .settings-workspace .panel-head { grid-column:1 / -1; border-bottom:1px solid var(--line-soft); border-radius:0; background:var(--panel); padding:20px 24px 16px; }
-    .settings-workspace .personnel-panel > .panel-head { border-radius:15px 15px 0 0; }
     .settings-workspace .panel-head h2 { margin:0 0 5px; font-size:17px; line-height:1.25; letter-spacing:-.02em; }
     .settings-workspace .panel-head p { max-width:760px; margin:0; color:var(--muted); font-size:12px; line-height:1.6; }
     .settings-workspace .targets-panel .panel-head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
@@ -63,7 +63,6 @@ const SETTINGS_WORKBENCH_STYLES = `
     .settings-workspace .form-foot, .target-add-form .form-foot { display:flex; justify-content:flex-end; gap:9px; padding-top:4px; }
     .settings-workspace .info { display:grid; gap:3px; margin:0 24px 22px; border-left:3px solid var(--accent); border-radius:0 8px 8px 0; background:color-mix(in srgb,var(--mist) 46%,var(--panel)); color:var(--muted); padding:10px 12px; font-size:11px; }
     .settings-workspace .info strong { color:var(--ink); font-size:12px; }
-    .settings-workspace .personnel-panel > .form { border-right:1px solid var(--line-soft); }
     .settings-workspace .personnel-list-column { min-width:0; display:grid; align-content:start; gap:12px; padding:22px 24px 24px; }
     .settings-workspace .personnel-list-heading { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
     .settings-workspace .personnel-list-heading strong { font-size:13px; }
@@ -83,7 +82,8 @@ const SETTINGS_WORKBENCH_STYLES = `
     .target-add-form { display:grid; gap:16px; padding:22px 24px 24px; }
     ${TARGET_ADD_CONTROL_STYLES}
     @media (max-width:1120px) and (min-width:721px) { .settings-workspace .targets-panel, .settings-workspace .platform-panel { grid-column:1 / -1; } }
-    @media (max-width:720px) { .settings-workspace .layout { grid-template-columns:minmax(0,1fr); gap:16px; } .settings-workspace .targets-panel, .settings-workspace .platform-panel, .settings-workspace .personnel-panel { grid-column:1; } .settings-workspace .personnel-panel { display:block; } .settings-workspace .personnel-panel > .form { border-right:0; border-bottom:1px solid var(--line-soft); } .settings-workspace .targets-panel .panel-head { gap:10px; } .settings-workspace .targets { padding-left:16px; padding-right:16px; } .settings-workspace .form, .settings-workspace .platform-panel .form { grid-template-columns:minmax(0,1fr); padding:20px 16px; } .settings-workspace .platform-panel .form-foot { grid-column:auto; } .settings-workspace .info { margin-left:16px; margin-right:16px; } .settings-workspace .personnel-list-column { padding:20px 16px 22px; } .target-add-backdrop { padding:12px; } .target-add-head { padding:20px 18px 16px; } .target-add-form { padding:20px 18px 22px; } }
+    @media (max-width:720px) { .settings-workspace .layout { grid-template-columns:minmax(0,1fr); gap:16px; } .settings-workspace .targets-panel, .settings-workspace .platform-panel, .settings-workspace .personnel-panel { grid-column:1; } .settings-workspace .targets-panel .panel-head { gap:10px; } .settings-workspace .targets { padding-left:16px; padding-right:16px; } .settings-workspace .form, .settings-workspace .platform-panel .form { grid-template-columns:minmax(0,1fr); padding:20px 16px; } .settings-workspace .platform-panel .form-foot { grid-column:auto; } .settings-workspace .info { margin-left:16px; margin-right:16px; } .settings-workspace .personnel-list-column { padding:20px 16px 22px; } .target-add-backdrop { padding:12px; } .target-add-head { padding:20px 18px 16px; } .target-add-form { padding:20px 18px 22px; } }
+    ${SETTINGS_SECTION_STYLES}
 `;
 
 export function renderReleaseTestingPage(initial?: WorkflowBoard, nonce?: string): string {

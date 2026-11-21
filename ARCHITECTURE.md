@@ -478,6 +478,8 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 管理前端当前采用服务端生成页面、内联样式和内联客户端脚本，优点是部署简单、首屏数据直接可用，适合当前内网工具规模。总览页的“项目集 / 测试执行 / 证据与日志”导航使用同一页面内的稳定锚点，不再伪装成没有独立内容的查询视图；设置页仍通过 `/management?view=settings` 独立渲染。页面边界必须保持：项目集、平台目录和工作流状态只在领域配置中定义一次；服务端只输出经过校验的看板 DTO，页面不重新推断业务状态；客户端请求、状态、筛选、弹层、提示和主题逻辑分别隔离；设置页与总览页共享通知、确认、主题和 API 客户端；页面模块不直接访问仓储。
 
+设置中的平台配置与人员配置使用 `settings-sections.ts` 提供的独立折叠分区，独立设置页与总览内的设置工作区共用结构、样式和状态逻辑。默认展开，浏览器本地保存各分区的展开状态；切换导航、刷新看板不重建分区，折叠不清空表单草稿。标题栏支持键盘操作，内容自然展开且不使用高度动画，人员下拉菜单保留可溢出的空间。
+
 任务卡片、适配端选择和设置页共用 `platform-icons.ts` 中的平台图标，覆盖 iOS、iPadOS、Android、Android Tablet、macOS、Windows、HarmonyOS；自定义及未知平台显示通用图标。平台名称保留为可访问文本，SVG 以内嵌 data URL 随页面交付，兼容 `img-src data:`，无需访问外部图片服务。图标来源、版本及平台映射见 [平台图标说明](src/release-testing/brand-assets/platform-icons.md)。
 
 项目目录、当前项目标题、新建任务的项目选择器及设置页项目分组共用 `project-logos.ts` 的产品图标映射。Home、Studio、Flash、Mic、Teleprompter、Control Center（NCC）、Studio Tablet 使用 NEEWER 官方 App Store 图标，PNG 资源及来源清单保存在 [项目图标目录](src/release-testing/brand-assets/projects/README.md)，通过生成的 `project-logo-data.ts` 内嵌交付。名称匹配只影响图标展示，不重命名或合并项目；不识别的自定义名称显示通用图标。

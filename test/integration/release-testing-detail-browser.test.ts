@@ -330,6 +330,76 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     } finally { await context.close(); }
   });
 
+  it("folds settings independently without losing drafts or clipping personnel options", async () => {
+    const { page, context, errors } = await fixture();
+    try {
+      await page.locator("#close-evidence").click();
+      await page.locator(".sidebar-settings").click();
+      const platform = page.locator("#settings-platform");
+      const personnel = page.locator("#settings-personnel");
+      for (const viewport of [{ width: 1366, height: 768 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(viewport);
+        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        await page.locator("#personnel-name").fill("待添加人员");
+        const platformHead = await platform.locator("summary").boundingBox();
+        const personnelHead = await personnel.locator("summary").boundingBox();
+        await platform.locator("summary").click();
+        assert.equal(await page.locator("#targets").isVisible(), false);
+        assert.equal(await page.locator("#reset").isVisible(), false);
+        assert.equal(await page.locator("#personnel-form").isVisible(), true);
+        assert.equal((await platform.locator("summary").boundingBox())!.width, platformHead!.width, JSON.stringify({ viewport, platformHead }));
+        assert.equal((await personnel.locator("summary").boundingBox())!.height, personnelHead!.height);
+        await page.locator("#personnel-role-select .custom-select-trigger").click();
+        const developer = page.locator('#personnel-role-select [data-value="developer"]');
+        await developer.click({ trial: true });
+        assert.equal(await developer.evaluate(element => {
+          const rect = element.getBoundingClientRect();
+          return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.bottom - 2));
+        }), true);
+        await developer.click();
+        await page.locator("#personnel-role-select .custom-select-trigger").click();
+        await personnel.locator("summary").focus();
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(() => document.querySelector("#personnel-role-select .custom-select-trigger")?.getAttribute("aria-expanded") === "false");
+        assert.equal(await page.locator("#personnel-form").isVisible(), false);
+        assert.equal((await personnel.locator("summary").boundingBox())!.width, personnelHead!.width);
+        assert.equal((await personnel.locator("summary").boundingBox())!.height, personnelHead!.height);
+        await page.keyboard.press("Space");
+        assert.equal(await page.locator("#personnel-name").inputValue(), "待添加人员");
+        assert.equal(await page.locator("#personnel-role").inputValue(), "developer");
+        assert.equal(await page.locator("#personnel-role-select").evaluate(element => element.classList.contains("open")), false);
+        await platform.locator("summary").click();
+        assert.equal(await page.locator("#targets").isVisible(), true);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+      }
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
+  it("remembers each settings section through board refresh, navigation and page reload", async () => {
+    const { page, context, errors } = await fixture();
+    try {
+      await page.locator("#close-evidence").click();
+      await page.locator(".sidebar-settings").click();
+      await page.locator("#settings-platform > summary").click();
+      await page.waitForFunction(() => localStorage.getItem("relayhub.settings.section.platform") === "collapsed");
+      await refresh(page);
+      assert.equal(await page.locator("#targets").isVisible(), false);
+      await page.evaluate(() => { location.hash = "overview"; });
+      await page.locator(".sidebar-settings").click();
+      assert.equal(await page.locator("#targets").isVisible(), false);
+      await page.reload({ waitUntil: "networkidle" });
+      assert.equal(await page.locator("#targets").isVisible(), false);
+      assert.equal(await page.locator("#personnel-form").isVisible(), true);
+      await page.locator("#settings-personnel > summary").click();
+      await page.waitForFunction(() => localStorage.getItem("relayhub.settings.section.personnel") === "collapsed");
+      await page.reload({ waitUntil: "networkidle" });
+      assert.equal(await page.locator("#targets").isVisible(), false);
+      assert.equal(await page.locator("#personnel-form").isVisible(), false);
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
   it("keeps long personnel lists visible above the scrolling form on desktop and mobile", async () => {
     const { page, context, board, errors } = await fixture();
     try {
