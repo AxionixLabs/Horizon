@@ -1,5 +1,5 @@
 export const TARGET_PLATFORM_IDS = [
-  "android", "ios", "android-tablet", "ipados", "windows", "macos", "harmonyos", "custom",
+  "android", "ios", "android-tablet", "ipados", "windows", "macos", "harmonyos", "server", "ai", "custom",
 ] as const;
 
 export type TargetPlatformId = typeof TARGET_PLATFORM_IDS[number];
@@ -12,6 +12,8 @@ export const PLATFORM_DEFINITIONS = [
   { id: "macos", label: "macOS", kind: "pc" },
   { id: "windows", label: "Windows", kind: "pc" },
   { id: "harmonyos", label: "HarmonyOS", kind: "app" },
+  { id: "server", label: "Server", kind: "server" },
+  { id: "ai", label: "AI", kind: "ai" },
   { id: "custom", label: "自定义", kind: "app" },
 ] as const;
 

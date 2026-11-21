@@ -12,4 +12,6 @@ SVG 路径取自 [Simple Icons 11.15.0](https://github.com/simple-icons/simple-i
 | macOS | [macos.svg](https://github.com/simple-icons/simple-icons/blob/11.15.0/icons/macos.svg) | macOS 字标 |
 | Windows | [windows11.svg](https://github.com/simple-icons/simple-icons/blob/11.15.0/icons/windows11.svg) | 四格窗口标识 |
 | HarmonyOS | [harmonyos.svg](https://github.com/simple-icons/simple-icons/blob/11.15.0/icons/harmonyos.svg) | HarmonyOS 的 HMOS 标识 |
+| Server | 本项目绘制的机架图标 | 服务端适配平台 |
+| AI | 本项目绘制的智能节点图标 | AI 适配平台 |
 | 自定义 / 未知平台 | 本项目绘制的四格线框 | 通用占位图标，不冒用品牌 |

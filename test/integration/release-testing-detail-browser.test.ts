@@ -114,7 +114,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
   it("preserves scoped platform choices, drafts, focus and pending files through refresh and failed saves", async () => {
     const { page, context, flags, writes, errors } = await fixture();
     try {
-      assert.equal(await page.locator("#detail-apps input:checked").count(), 7);
+      assert.equal(await page.locator("#detail-apps input:checked").count(), 9);
       assert.equal(await page.locator('#detail-apps input[value="other-project"]').count(), 0);
       const frame = await stableFrame(page);
       await page.locator("#task-progress-status-select .custom-select-trigger").click();
@@ -131,7 +131,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#task-blockers").inputValue(), "网络中断；等待设备");
       assert.equal(await page.locator("#task-blockers").getAttribute("data-mount-marker"), "original");
       assert.equal(await page.evaluate(() => document.activeElement?.id), "task-blockers");
-      assert.equal(await page.locator("#detail-apps input:checked").count(), 6);
+      assert.equal(await page.locator("#detail-apps input:checked").count(), 8);
       assert.equal(await page.locator("#task-attachment").evaluate((input: HTMLInputElement) => input.files?.[0]?.name), "draft.pdf");
       assert.equal(await page.locator("#advance-stage").isDisabled(), true);
       flags.failWrite = true;
@@ -145,7 +145,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(writes.length, 2);
       assert.deepEqual(writes[1]?.blockers, ["网络中断", "等待设备"]);
       assert.equal(writes[1]?.progressStatus, "blocked");
-      assert.equal((writes[1]?.linkedTargets as string[]).length, 6);
+      assert.equal((writes[1]?.linkedTargets as string[]).length, 8);
       assert.equal(await page.locator("#save-state").isDisabled(), true);
       assert.equal(await page.locator("#task-attachment").evaluate((input: HTMLInputElement) => input.files?.[0]?.name), "draft.pdf");
       assert.deepEqual(await stableFrame(page), frame);
@@ -434,3 +434,5 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     } finally { await context.close(); }
   });
 });
+
+\r\n

@@ -1,6 +1,6 @@
 import type { TargetPlatformId } from "./catalog.js";
 
-export type TargetKind = "app" | "pc";
+export type TargetKind = "app" | "pc" | "server" | "ai";
 export type TargetPlatform = TargetPlatformId;
 
 export interface SoftwareTarget {

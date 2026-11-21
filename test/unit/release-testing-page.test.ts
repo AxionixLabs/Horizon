@@ -145,6 +145,8 @@ describe("release testing page boundaries", () => {
     assert.match(page, /target-add-form/);
     assert.match(page, /id="target-add-placeholder"/);
     assert.match(page, /新增项目平台/);
+    assert.match(page, /Server/);
+    assert.match(page, /AI/);
     assert.doesNotMatch(page, /<section class="panel platform-panel"/);
     assert.match(page, /data-group-add/);
     assert.match(page, /测试人员与开发人员/);
@@ -185,3 +187,5 @@ describe("release testing page boundaries", () => {
     for (const script of scripts) assert.doesNotThrow(() => new Script(script[1] ?? ""));
   });
 });
+
+\r\n
