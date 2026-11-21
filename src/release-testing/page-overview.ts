@@ -104,6 +104,8 @@ const SETTINGS_WORKBENCH_STYLES = `
     .target-add-logo-tool { display:grid; place-items:center; width:34px; height:34px; padding:0; border:1px solid var(--line); border-radius:50%; background:var(--panel); color:var(--ink); font-size:18px; line-height:1; cursor:pointer; }
     .target-add-logo-tool:hover { border-color:var(--blue); color:var(--blue); background:var(--mist); }
     .target-add-logo-tool.danger { color:var(--red); }
+    .target-add-logo-tool.restore { color:var(--blue); }
+    .target-add-logo-tool:disabled { border-color:var(--line-soft); background:var(--mist); color:var(--muted); cursor:not-allowed; opacity:.58; }
     .target-logo-editor-backdrop { z-index:110; }
     .target-logo-editor-dialog { display:flex; flex-direction:column; width:min(360px,calc(100vw - 24px)); aspect-ratio:1; overflow:hidden; border:1px solid var(--line-soft); border-radius:18px; background:var(--panel); box-shadow:0 24px 70px rgba(16,29,34,.22); }
     .target-logo-editor-head { display:flex; align-items:flex-start; justify-content:space-between; gap:18px; border-bottom:1px solid var(--line-soft); padding:20px 22px 16px; }
