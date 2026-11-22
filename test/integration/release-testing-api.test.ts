@@ -18,6 +18,21 @@ async function withServer(run: (base: string) => Promise<void>, options: Release
 }
 
 describe("test management task API", () => {
+  it("serves the official terminal compatibility matrix and persists enablement", async () => {
+    await withServer(async base => {
+      const initial = await fetch(`${base}/api/v1/management/compatibility-matrix`).then(response => response.json()) as Array<{ id: string; category: string; versions: Array<{ label: string }> }>;
+      assert.deepEqual(initial.map(system => system.id), ["ios", "ipados", "android", "android-tablet", "harmonyos", "macos", "windows"]);
+      assert.deepEqual(initial.find(system => system.id === "ios")?.versions.map(version => version.label), ["15", "16", "17", "18", "26", "27"]);
+      assert.equal(initial.some(system => system.category === "tablet"), true);
+      const response = await fetch(`${base}/api/v1/management/compatibility-matrix`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ systemId: "ios", versionId: "ios-17", enabled: false }) });
+      assert.equal(response.status, 200);
+      const saved = await response.json() as Array<{ id: string; versions: Array<{ id: string; enabled: boolean }> }>;
+      assert.equal(saved.find(system => system.id === "ios")?.versions.find(version => version.id === "ios-17")?.enabled, false);
+      const board = await fetch(`${base}/api/v1/management/board`).then(result => result.json()) as { compatibilityMatrix: Array<{ id: string }> };
+      assert.deepEqual(board.compatibilityMatrix.map(system => system.id), ["ios", "ipados", "android", "android-tablet", "harmonyos", "macos", "windows"]);
+    });
+  });
+
   it("looks up normalized contacts without creating personnel", async () => {
     await withServer(async base => {
       for (const name of ["周宁", "林泽", "不存在"]) {

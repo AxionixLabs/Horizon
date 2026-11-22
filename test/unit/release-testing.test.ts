@@ -6,6 +6,16 @@ import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { seedReleaseTargets } from "../helpers/release-testing-fixture.js";
 
 describe("test management platform", () => {
+  it("provides a read-only terminal compatibility catalog", async () => {
+    const repository = new InMemoryReleaseTestingRepository();
+    const service = new ReleaseTestingService(repository);
+    const initial = await service.listCompatibilityMatrix();
+    assert.deepEqual(initial.map(system => system.id), ["ios", "ipados", "android", "android-tablet", "harmonyos", "macos", "windows"]);
+    assert.deepEqual(initial.find(system => system.id === "ios")?.versions.map(version => version.label), ["15", "16", "17", "18", "26", "27"]);
+    assert.equal(initial.some(system => ["server", "ai", "python", "node"].includes(system.id)), false);
+    assert.equal((await service.board()).compatibilityMatrix?.find(system => system.id === "ios")?.versions.find(version => version.label === "17")?.enabled, true);
+  });
+
   it("uses project platforms only when omitted and preserves an explicitly empty selection", async () => {
     const repository = new InMemoryReleaseTestingRepository();
     const service = new ReleaseTestingService(repository);
@@ -166,9 +176,9 @@ describe("test management platform", () => {
     const task = await service.createCandidate({ projectId: project.id, title: "完整发布流程", owner: "tester" });
     await service.addAttachment(task.id, { fileName: "提测单.docx", mediaType: "application/octet-stream", size: 4, data: Buffer.from("form") });
     const progresses: string[] = [task.currentProgress];
-    for (let index = 0; index < 5; index += 1) progresses.push((await service.advanceCandidate(task.id, {})).currentProgress);
+    for (let index = 0; index < 6; index += 1) progresses.push((await service.advanceCandidate(task.id, {})).currentProgress);
     assert.deepEqual(progresses, [
-      "to-submit", "test-ready", "test-running", "pre-release-running", "install-running", "launched",
+      "to-submit", "test-ready", "test-running", "pre-release-running", "install-running", "test-passed", "launched",
     ]);
     assert.equal((await service.advanceCandidate(task.id, {})).currentProgress, "launched");
   });
@@ -180,7 +190,7 @@ describe("test management platform", () => {
     const project = await service.createProject({ name: "Neewer Studio", owner: "owner", apps: ["Neewer Studio"] });
     const task = await service.createCandidate({ projectId: project.id, title: "平台整体上线", owner: "tester" });
     await service.addAttachment(task.id, { fileName: "提测单.docx", mediaType: "application/octet-stream", size: 4, data: Buffer.from("form") });
-    for (let index = 0; index < 5; index += 1) await service.advanceCandidate(task.id, {});
+    for (let index = 0; index < 6; index += 1) await service.advanceCandidate(task.id, {});
 
     const launched = await repository.findCandidate(task.id);
     assert.ok(launched);
@@ -192,6 +202,29 @@ describe("test management platform", () => {
       assert.equal(launched.targetProgress?.[targetId]?.progressStatus, "completed");
       assert.equal(launched.targetProgress?.[targetId]?.checkpoints.launched.status, "passed");
     }
+  });
+
+  it("requires all platforms to pass internal testing before reporting the task as passed", async () => {
+    const repository = new InMemoryReleaseTestingRepository();
+    await seedReleaseTargets(repository);
+    const service = new ReleaseTestingService(repository);
+    const project = await service.createProject({ name: "Neewer Home", owner: "owner", apps: ["Neewer Home"] });
+    const task = await service.createCandidate({ projectId: project.id, title: "多端内测", owner: "tester" });
+    await assert.rejects(service.updateCandidate(task.id, { progress: "test-passed" }), /内测完成/);
+    await service.updateCandidate(task.id, { progress: "install-running", progressStatus: "blocked" });
+    await assert.rejects(service.advanceCandidate(task.id, {}), /待修复/);
+    await service.updateCandidate(task.id, { progressStatus: "in-progress" });
+    const first = await service.advanceCandidate(task.id, { targetId: task.linkedTargets[0]! });
+    assert.equal(first.currentProgress, "install-running");
+    assert.equal(first.targetProgress?.[task.linkedTargets[0]!]?.currentProgress, "test-passed");
+    assert.equal((await service.board()).metrics.readyToLaunch, 0);
+    const passed = await service.advanceCandidate(task.id, { targetId: task.linkedTargets[1]! });
+    assert.equal(passed.currentProgress, "test-passed");
+    assert.equal(passed.progressStatus, "completed");
+    assert.equal(passed.checkpoints["test-passed"].status, "passed");
+    assert.ok(passed.checkpoints["test-passed"].decidedAt);
+    assert.equal((await service.board()).metrics.readyToLaunch, 1);
+    assert.equal((await service.advanceCandidate(task.id, {})).currentProgress, "launched");
   });
 
   it("keeps a blocked state attached to the current progress until it is resolved", async () => {
@@ -285,7 +318,7 @@ describe("test management platform", () => {
     const advanced = await service.advanceCandidate(task.id, { targetId: firstTarget });
     assert.equal(advanced.targetProgress?.[firstTarget]?.currentProgress, "test-ready");
     assert.equal(advanced.targetProgress?.[secondTarget]?.currentProgress, "to-submit");
-    assert.equal(advanced.currentProgress, "test-ready");
+    assert.equal(advanced.currentProgress, "to-submit");
     await assert.rejects(() => service.advanceCandidate(task.id, { targetId: "unknown-target" }), /不属于当前测试任务/);
   });
 

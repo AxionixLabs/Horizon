@@ -1,0 +1,176 @@
+import { mountReportReading } from "./report-reading.js";
+import { mountReportDefects } from "./report-defects.js";
+
+const themeKey = "relayhub.report.theme";
+type Theme = "light" | "dark";
+
+export function recommendedReportFormat(platform: string, userAgent: string, touchPoints: number): "pdf" | "docx" | "pages" {
+  if (/Android|iPhone|iPad|iPod/i.test(userAgent) || (/Mac/i.test(platform) && touchPoints > 1)) return "pdf";
+  if (/Mac/i.test(platform)) return "pages";
+  if (/Win/i.test(platform)) return "docx";
+  return "pdf";
+}
+
+function savedTheme(): Theme | undefined {
+  try { const value = localStorage.getItem(themeKey); return value === "light" || value === "dark" ? value : undefined; }
+  catch { return undefined; }
+}
+
+/** The same reader controls enhance the static document and the React view. */
+export function mountReportInteractions(root: HTMLElement): () => void {
+  const controller = new AbortController();
+  const { signal } = controller;
+  root.dataset.enhanced = "true";
+  const media = matchMedia("(prefers-color-scheme: dark)");
+  let choice = savedTheme();
+  let messageTimer: ReturnType<typeof setTimeout> | undefined;
+  const applyTheme = () => {
+    const theme = choice ?? (media.matches ? "dark" : "light");
+    root.dataset.theme = theme;
+    root.querySelectorAll<HTMLButtonElement>("[data-report-theme]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.reportTheme === theme)));
+  };
+  applyTheme();
+  media.addEventListener("change", applyTheme, { signal });
+  const syncTheme = () => { choice = savedTheme(); applyTheme(); };
+  window.addEventListener("storage", event => { if (event.key === themeKey) syncTheme(); }, { signal });
+  window.addEventListener("report-theme-change", event => {
+    const value = (event as CustomEvent<unknown>).detail;
+    if (value === "light" || value === "dark") { choice = value; applyTheme(); }
+  }, { signal });
+
+  const live = root.querySelector<HTMLElement>(".rd-live");
+  const announce = (message: string) => {
+    if (!live || signal.aborted) return;
+    clearTimeout(messageTimer);
+    live.textContent = message;
+    messageTimer = setTimeout(() => { live.textContent = ""; }, 4000);
+  };
+  const sidebar = root.querySelector<HTMLElement>(".rd-sidebar");
+  const menu = root.querySelector<HTMLButtonElement>("[data-report-menu]");
+  const download = root.querySelector<HTMLElement>(".rd-download");
+  const downloadToggle = root.querySelector<HTMLButtonElement>("[data-report-download-toggle]");
+  const downloadMenu = root.querySelector<HTMLElement>(".rd-download-menu");
+  const downloadLinks = [...root.querySelectorAll<HTMLAnchorElement>("[data-report-download]")];
+  const recommendation = recommendedReportFormat(navigator.platform, navigator.userAgent, navigator.maxTouchPoints);
+  for (const link of downloadLinks) {
+    const badge = link.querySelector<HTMLElement>("[data-report-recommended]");
+    if (badge) badge.hidden = link.dataset.reportDownload !== recommendation;
+  }
+  const setDownloadMenu = (open: boolean) => {
+    if (downloadMenu) downloadMenu.hidden = !open;
+    downloadToggle?.setAttribute("aria-expanded", String(open));
+  };
+  let downloading = false;
+  const startDownload = async (link: HTMLAnchorElement) => {
+    if (downloading) return;
+    downloading = true;
+    setDownloadMenu(false);
+    downloadToggle?.setAttribute("aria-busy", "true");
+    announce(`正在准备 ${link.dataset.reportExtension?.toUpperCase()} 下载…`);
+    try {
+      const response = await fetch(link.href, { signal });
+      if (!response.ok) {
+        const result: unknown = await response.json().catch(() => undefined);
+        const message = result && typeof result === "object" && "error" in result && typeof result.error === "string" ? result.error : "下载失败，请稍后重试";
+        throw new Error(message);
+      }
+      const blob = await response.blob();
+      if (signal.aborted) return;
+      const disposition = response.headers.get("content-disposition") ?? "";
+      const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+      const filename = encoded ? decodeURIComponent(encoded) : `test-report.${link.dataset.reportExtension}`;
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl; anchor.download = filename; anchor.hidden = true;
+      document.body.append(anchor); anchor.click(); anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+      announce("报告文件已准备好，请查看浏览器下载列表");
+    } catch (error) {
+      if (!signal.aborted) announce(error instanceof Error ? error.message : "下载失败，请稍后重试");
+    } finally {
+      downloading = false;
+      downloadToggle?.removeAttribute("aria-busy");
+    }
+  };
+  const setMenu = (open: boolean) => {
+    if (sidebar) sidebar.dataset.open = String(open);
+    menu?.setAttribute("aria-expanded", String(open));
+  };
+  const reading = mountReportReading(root, signal, () => setMenu(false));
+  mountReportDefects(root, signal, reading.navigate, reading.refresh);
+
+  root.addEventListener("click", event => {
+    if (!(event.target instanceof Element)) return;
+    if (event.target.closest("[data-report-download-toggle]")) {
+      const open = downloadToggle?.getAttribute("aria-expanded") !== "true";
+      setDownloadMenu(open);
+      if (open) downloadLinks.find(link => link.dataset.reportDownload === recommendation)?.focus();
+      return;
+    }
+    const downloadLink = event.target.closest<HTMLAnchorElement>("[data-report-download]");
+    if (downloadLink) {
+      if (/^https?:$/.test(location.protocol)) { event.preventDefault(); void startDownload(downloadLink); }
+      else setDownloadMenu(false);
+      return;
+    }
+    if (event.target.closest("[data-report-menu]")) {
+      setMenu(menu?.getAttribute("aria-expanded") !== "true");
+      return;
+    }
+    const themeButton = event.target.closest<HTMLElement>("[data-report-theme]");
+    if (themeButton) {
+      choice = themeButton.dataset.reportTheme === "dark" ? "dark" : "light";
+      try { localStorage.setItem(themeKey, choice); } catch { /* Theme still works when storage is disabled. */ }
+      applyTheme();
+      window.dispatchEvent(new CustomEvent("report-theme-change", { detail: choice }));
+      return;
+    }
+    const nav = event.target.closest<HTMLElement>("[data-report-nav]");
+    if (nav) {
+      event.preventDefault();
+      reading.navigate(nav.dataset.reportNav!);
+      return;
+    }
+    const action = event.target.closest<HTMLElement>("[data-report-action]")?.dataset.reportAction;
+    if (action === "print") window.print();
+    if (action === "top") { event.preventDefault(); reading.top(); root.querySelector<HTMLButtonElement>("[data-report-theme]")?.focus({ preventScroll: true }); }
+    if (action === "copy") {
+      const code = root.querySelector<HTMLElement>("[data-report-fingerprint]");
+      if (!code) return;
+      const fallback = () => {
+        if (signal.aborted) return;
+        const range = document.createRange(); range.selectNodeContents(code);
+        const selection = window.getSelection(); selection?.removeAllRanges(); selection?.addRange(range);
+        announce("自动复制不可用，已选中指纹，请手动复制");
+      };
+      if (!navigator.clipboard?.writeText) fallback();
+      else void navigator.clipboard.writeText(code.textContent ?? "").then(() => announce("内容指纹已复制"), fallback);
+    }
+  }, { signal });
+  document.addEventListener("click", event => {
+    if (event.target instanceof Node && !sidebar?.contains(event.target)) setMenu(false);
+    if (event.target instanceof Node && !download?.contains(event.target)) setDownloadMenu(false);
+  }, { signal });
+  root.addEventListener("keydown", event => {
+    if (downloadToggle?.getAttribute("aria-expanded") === "true") {
+      if (event.key === "Escape") { event.preventDefault(); setDownloadMenu(false); downloadToggle.focus(); return; }
+      if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+        event.preventDefault();
+        const current = downloadLinks.indexOf(document.activeElement as HTMLAnchorElement);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? downloadLinks.length - 1 : (current + (event.key === "ArrowDown" ? 1 : -1) + downloadLinks.length) % downloadLinks.length;
+        downloadLinks[next]?.focus();
+      }
+    }
+    if (event.key === "Escape" && menu?.getAttribute("aria-expanded") === "true") {
+      event.preventDefault(); setMenu(false); menu.focus();
+    }
+  }, { signal });
+  download?.addEventListener("focusout", event => {
+    if (event.relatedTarget instanceof Node && !download.contains(event.relatedTarget)) setDownloadMenu(false);
+  }, { signal });
+
+  let closedDetails: HTMLDetailsElement[] = [];
+  window.addEventListener("beforeprint", () => { closedDetails = [...root.querySelectorAll<HTMLDetailsElement>("details:not([open])")]; closedDetails.forEach(details => { details.open = true; }); }, { signal });
+  window.addEventListener("afterprint", () => { closedDetails.forEach(details => { details.open = false; }); closedDetails = []; }, { signal });
+  return () => { controller.abort(); clearTimeout(messageTimer); delete root.dataset.enhanced; };
+}

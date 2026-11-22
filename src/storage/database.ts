@@ -210,7 +210,11 @@ ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_failure_final
 ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_check_period_end text;
 ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_check_stage text;
 ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_check_status text;
-ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_checked_at timestamptz;` }];
+ALTER TABLE weekly_report_connections ADD COLUMN IF NOT EXISTS mcp_checked_at timestamptz;` }, { version: 14, sql: `
+ALTER TABLE release_testing_attachments ADD COLUMN IF NOT EXISTS category text NOT NULL DEFAULT 'submission';
+ALTER TABLE release_testing_attachments ADD COLUMN IF NOT EXISTS target_id text;
+CREATE INDEX IF NOT EXISTS release_testing_attachments_scope_idx ON release_testing_attachments (candidate_id, category, target_id, created_at DESC);
+` }];
 
 async function migrate(client: PoolClient): Promise<void> {
   await client.query("SELECT pg_advisory_lock(hashtext('relayhub-schema-v1'))");

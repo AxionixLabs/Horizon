@@ -5,9 +5,10 @@ import { ZentaoClient } from "../reporting/zentao.js";
 import type { ReleaseTestingRepository } from "../release-testing/types.js";
 import { defaultRuleSets } from "./rules.js";
 import { InMemoryTestReportRepository } from "./repository.js";
-import { renderTestReportMarkdown, renderTestReportPage } from "./page.js";
+import { renderTestReportPage, TEST_REPORT_CSP } from "./page.js";
 import { TestReportNotFoundError, TestReportService, TestReportSourceError, TestReportValidationError, type TestReportZentaoSource } from "./service.js";
 import type { ReportRuleSet, TestReportRepository } from "./types.js";
+import { createTestReportExporter, ReportExportError, reportExportFormat, type TestReportExporter } from "./export.js";
 
 type Json = Record<string, unknown>;
 
@@ -40,14 +41,15 @@ function matchDownload(pathname: string): Record<string, string> | undefined {
   return match?.[1] ? { id: match[1] } : undefined;
 }
 
-function bytes(value: string): AsyncIterable<Uint8Array> {
-  return (async function* () { yield Buffer.from(value, "utf8"); })();
+function bytes(value: Buffer): AsyncIterable<Uint8Array> {
+  return (async function* () { yield value; })();
 }
 
 function errorResponse(error: unknown): ApiResponse {
   if (error instanceof TestReportNotFoundError) return { status: 404, body: { error: error.message } };
   if (error instanceof TestReportValidationError) return { status: 400, body: { error: error.message } };
   if (error instanceof TestReportSourceError) return { status: 503, body: { error: error.message } };
+  if (error instanceof ReportExportError) return { status: 503, body: { error: error.message } };
   return { status: 500, body: { error: "测试报告生成失败" } };
 }
 
@@ -55,11 +57,13 @@ export interface TestReportsModuleOptions {
   repository?: TestReportRepository;
   releaseRepository: ReleaseTestingRepository;
   zentao?: TestReportZentaoSource;
+  exporter?: TestReportExporter;
 }
 
 export function createTestReportsModule(options: TestReportsModuleOptions): RelayModule {
   const repository: TestReportRepository = options.repository ?? new InMemoryTestReportRepository();
   const service = new TestReportService(repository, options.releaseRepository, options.zentao);
+  const exporter = options.exporter ?? createTestReportExporter();
   return {
     name: "test-reports",
     async initialize() {
@@ -75,14 +79,29 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
           inputSchema: { type: "object", properties: { candidateId: { type: "string" }, ruleSetId: { type: "string" } }, required: ["candidateId"], additionalProperties: false },
           execute: async input => { const value = object(input); return service.generate(text(value.candidateId, "candidateId"), typeof value.ruleSetId === "string" ? value.ruleSetId : undefined); } }),
         http.register({ id: "reports.test.rules", method: "GET", match: exactPath("/api/v1/test-reports/rules"), handle: async () => ({ status: 200, body: await service.listRuleSets() }) }),
+        http.register({ id: "reports.test.latest", method: "GET", match: exactPath("/api/v1/test-reports"),
+          handle: async request => { try { return { status: 200, body: await service.getLatestReport(text(request.url.searchParams.get("candidateId"), "candidateId")) ?? null }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.generate", method: "POST", access: "admin", bodyParser: jsonParser(), match: exactPath("/api/v1/test-reports"),
           handle: async request => { try { const value = object(request.body); const report = await service.generate(text(value.candidateId, "candidateId"), typeof value.ruleSetId === "string" ? value.ruleSetId : undefined); return { status: 201, body: report }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.get", method: "GET", match: (pathname) => matchId("/api/v1/test-reports/", pathname),
           handle: async (_request, params) => { try { return { status: 200, body: await service.getReport(params.id!) }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.page", method: "GET", match: pathname => { const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/page$/.exec(pathname); return match?.[1] ? { id: match[1] } : undefined; },
-          handle: async (_request, params) => { try { return { status: 200, contentType: "text/html" as const, body: renderTestReportPage(await service.getReport(params.id!)) }; } catch (error) { return errorResponse(error); } } }),
+          handle: async (_request, params) => { try { return { status: 200, contentType: "text/html" as const, contentSecurityPolicy: TEST_REPORT_CSP, body: renderTestReportPage(await service.getReport(params.id!)) }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.download", method: "GET", match: matchDownload,
-          handle: async (request, params) => { try { const report = await service.getReport(params.id!); const format = request.url.searchParams.get("format") ?? "md"; if (format !== "md") return { status: 501, body: { error: `${format.toUpperCase()} 导出将在阶段 5 接入` } }; return { status: 200, contentType: "application/octet-stream" as const, headers: { "content-disposition": `attachment; filename="test-report-${report.id}.md"` }, body: bytes(renderTestReportMarkdown(report)) }; } catch (error) { return errorResponse(error); } } }),
+          handle: async (request, params) => {
+            try {
+              const format = reportExportFormat(request.url.searchParams.get("format"));
+              if (!format) throw new TestReportValidationError("支持下载 PDF、DOCX 和 Markdown；Pages 请使用 DOCX");
+              const report = await service.getReport(params.id!);
+              const result = await exporter.export(report, format, request.signal);
+              const types = { pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", md: "text/markdown; charset=utf-8" };
+              const filename = `${report.model.document.reportTitle.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 100)}-${report.id.slice(0, 8)}.${format}`;
+              return { status: 200, contentType: "application/octet-stream", headers: {
+                "content-type": types[format], "content-disposition": `attachment; filename="test-report-${report.id}.${format}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+                "content-length": String(result.length), "cache-control": "no-store", "x-content-type-options": "nosniff",
+              }, body: bytes(result) };
+            } catch (error) { return errorResponse(error); }
+          } }),
         http.register({ id: "reports.test.update-rules", method: "PUT", access: "admin", bodyParser: jsonParser(), match: pathname => matchId("/api/v1/test-reports/rules/", pathname),
           handle: async request => { try { const value = object(request.body) as unknown as ReportRuleSet; return { status: 200, body: await service.saveRuleSet(value) }; } catch (error) { return errorResponse(error); } } }),
       ];

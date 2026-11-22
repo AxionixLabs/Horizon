@@ -11,20 +11,29 @@ interface Props {
   task: ReleaseCandidate;
   selected: boolean;
   order: BoardOrder;
+  focusPlatform?: string;
   openTask: (id: string, targetId?: string) => void;
 }
 
-export function TaskCard({ board, task, selected, order, openTask }: Props) {
-  const status = progressClass(board, task.currentProgress, task.progressStatus);
-  const targets = targetsForTask(board, task);
+export function TaskCard({ board, task, selected, order, focusPlatform, openTask }: Props) {
+  const allTargets = targetsForTask(board, task);
+  const targets = focusPlatform ? allTargets.filter(target => target.platform === focusPlatform) : allTargets;
+  const focusTarget = focusPlatform ? targets[0] : undefined;
+  const focusProgress = focusTarget ? task.targetProgress?.[focusTarget.id] ?? task : task;
+  const status = progressClass(board, focusProgress.currentProgress, focusProgress.progressStatus);
   const scope = { kind: "tasks" as const, projectId: task.projectId };
-  return <article className={`task-card ${status}${selected ? " selected" : ""}${order.className(task.id)}`} data-task-id={task.id} data-project-id={task.projectId} {...order.bind(scope, task.id)}>
+  const { onDragOver, onDrop, onClickCapture } = order.bind(scope, task.id);
+  return <article className={`task-card ${status}${selected ? " selected" : ""}${order.className(task.id)}`} data-task-id={task.id} data-project-id={task.projectId} onDragOver={onDragOver} onDrop={onDrop} onClickCapture={onClickCapture}>
     <div className="task-card-head"><div className="task-card-kind">
       <TaskSortControl task={task} board={board} order={order} />
       <span className="thread-kind">{task.taskType}</span>
-    </div><span className={`thread-status ${status}`}>{progressLabel(board, task.currentProgress)}</span></div>
-    <button type="button" className="task-card-open" data-task-open={task.id} onClick={() => openTask(task.id)}><h3>{task.title}</h3><span className={`task-card-version${task.priority === "P0" ? " priority-P0" : ""}`} aria-label={`优先级 ${task.priority}`}>{task.priority}</span></button>
-    <div className="task-card-facts"><span><small>任务进度</small><strong>{progressLabel(board, task.currentProgress)}</strong></span><span><small>任务主责</small><strong>{task.owner || "未分配"}</strong></span><span><small>证据</small><strong>{task.evidenceCount} 份</strong></span></div>
+    </div><span className={`thread-status ${status}`}>{progressLabel(board, focusProgress.currentProgress)}</span></div>
+    <button type="button" className="task-card-open" data-task-open={task.id} onClick={() => openTask(task.id, focusTarget?.id)}><h3>{task.title}</h3></button>
+    <div className="task-card-meta">
+      <span className={`task-card-version${task.priority === "P0" ? " priority-P0" : ""}`} aria-label={`优先级 ${task.priority}`}>{task.priority}</span>
+      <span className="task-card-owner"><span className="task-card-separator" aria-hidden="true">·</span><strong aria-label={`任务主责：${task.owner || "未分配"}`} title={task.owner || "未分配"}>{task.owner || "未分配"}</strong></span>
+      <span className="task-card-evidence"><span className="task-card-separator" aria-hidden="true">·</span><small>证据</small><strong>{task.evidenceCount} 份</strong></span>
+    </div>
     <div className={`task-platforms${targets.length ? "" : " empty"}`}><div className="task-platforms-head"><span>适配平台</span><small>{targets.length ? "查看适配详情" : "详情中可设置"}</small></div>
       <div className="task-platform-chips">{targets.length ? targets.map(target => {
         const progress = task.targetProgress?.[target.id] ?? task;
@@ -34,6 +43,6 @@ export function TaskCard({ board, task, selected, order, openTask }: Props) {
         </button>;
       }) : <span className="task-platform-empty">未选择适配端</span>}</div>
     </div>
-    <div className="task-card-foot"><div className="task-card-progress" aria-label="整体流程进度">{progressClasses(board, task).map((value, index) => <i key={board.stages[index]!.id} className={value} />)}</div><span>{progressLabel(board, task.currentProgress)}</span></div>
+    <div className="task-card-foot"><div className="task-card-progress" aria-label={focusPlatform ? `${platformLabel(focusPlatform)}流程进度` : "整体流程进度"}>{progressClasses(board, focusProgress).map((value, index) => <i key={board.stages[index]!.id} className={value} />)}</div><span>{progressLabel(board, focusProgress.currentProgress)}</span></div>
   </article>;
 }

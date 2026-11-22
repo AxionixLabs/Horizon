@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { DeliveryProject } from "../../../src/release-testing/types.js";
 import { PROJECT_LOGO_CONFIG } from "../../../src/release-testing/project-logos.js";
 import { Dialog } from "../../shared/Dialog.js";
+import { FileInput } from "../../shared/FileInput.js";
 import { CloseButton } from "./PlatformDialog.js";
 import { initialCrop, moveCrop, type Crop } from "./platform-model.js";
 
@@ -58,7 +59,7 @@ export function ProjectLogoDialog({ project, busy, onClose, onSave, notify }: { 
   return createPortal(<Dialog id="target-logo-editor-modal" titleId="target-logo-title" className="target-logo-editor-dialog" backdropClassName="target-add-backdrop target-logo-editor-backdrop" onClose={close}>
     <header className="target-logo-editor-head"><div><p className="eyebrow">{project.name}</p><h2 id="target-logo-title">项目图标</h2></div><CloseButton onClick={close} disabled={blocked} /></header>
     <div className="target-logo-editor-body">
-      <input ref={file} className="target-add-logo-input" id="target-add-logo" type="file" accept="image/png,image/jpeg,image/webp" tabIndex={-1} disabled={blocked} onChange={event => { read(event.target.files?.[0]); event.target.value = ""; }} />
+      <FileInput inputRef={file} className="target-add-logo-input" id="target-add-logo" accept="image/png,image/jpeg,image/webp" ariaLabel="选择图片" tabIndex={-1} disabled={blocked} resetAfterChange onFiles={files => read(files[0])} />
       <div className="target-add-logo-canvas"><div ref={area} className="logo-image-area" style={{ width: `${Math.min(1, ratio) * 100}%`, height: `${Math.min(1, 1 / ratio) * 100}%` }}>
         <img ref={image} id="target-add-logo-crop-image" src={source} alt="项目图标预览" draggable={false} onLoad={event => { setLoaded(true); setRatio(event.currentTarget.naturalWidth / event.currentTarget.naturalHeight); }} onError={() => { setLoaded(false); notify("图片内容无法识别，请重新选择", true); }} />
         {loaded && source !== PROJECT_LOGO_CONFIG.generic && <div id="target-add-logo-crop" className="target-add-logo-crop" role="slider" tabIndex={blocked ? -1 : 0} aria-label="裁剪范围，方向键移动，按 Shift 调整大小" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(crop.width * 100)} style={{ left: `${crop.x * 100}%`, top: `${crop.y * 100}%`, width: `${crop.width * 100}%`, height: `${crop.height * 100}%` }} onPointerDown={start} onPointerMove={event => {

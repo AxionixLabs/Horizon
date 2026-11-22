@@ -53,7 +53,7 @@ flowchart LR
 | [src/storage](src/storage)                       | PostgreSQL 连接、迁移、就绪检查                                |
 | [src/testing](src/testing)                       | 测试运行标准化、统计、仓储与底层质量门禁                       |
 | [src/release-testing](src/release-testing)       | 测试管理平台、项目集与平台范围、阶段流程和执行证据             |
-| [src/test-reports](src/test-reports)             | 发布前测试报告规则集、禅道未解决 BUG 快照、HTML/Markdown 渲染和指纹 |
+| [src/test-reports](src/test-reports)             | 发布前测试报告规则集、禅道未解决 BUG 快照、HTML/PDF/DOCX/Markdown 渲染和指纹 |
 | [src/publication-review](src/publication-review) | 文档待审核批次校验、定向提醒及审核卡片                         |
 | [src/reporting](src/reporting)                   | 禅道查询、QA 日报、日历与定时采集                              |
 | [src/zentao-statistics](src/zentao-statistics)     | 每天 17:00 的 App/Web BUG 统计、持久快照和连接器提交            |
@@ -468,13 +468,13 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 #### 测试管理平台
 
-测试管理平台以“项目集 → 测试任务 → 阶段 → 证据”为核心链路。当前用户界面按 Neewer Home、Neewer Studio、Neewer Flash、Neewer Mic、Neewer Teleprompter、Neewer Control Center (NCC)、Neewer Studio Tablet 七个项目集组织任务，再按 iOS、Android、macOS、Windows、HarmonyOS 展示平台范围；项目集和任务不再区分硬件或软件，历史记录读取时会丢弃旧的类型字段。任务只保留一份，关联的平台、设备和执行证据在任务详情中维护，避免跨端测试重复建账。项目集和平台目录由测试管理模块统一提供，历史别名在读取时归一化为规范名称。当前阶段模板覆盖测试环境、预发布环境、上架前覆盖安装验证、复核与上线。
+测试管理平台以“项目集 → 测试任务 → 阶段 → 证据”为核心链路。当前用户界面按 Neewer Home、Neewer Studio、Neewer Flash、Neewer Mic、Neewer Teleprompter、Neewer Control Center (NCC)、Neewer Studio Tablet 七个项目集组织任务，再按 iOS、Android、macOS、Windows、HarmonyOS 展示平台范围；项目集和任务不再区分硬件或软件，历史记录读取时会丢弃旧的类型字段。任务只保留一份，关联的平台、设备和执行证据在任务详情中维护，避免跨端测试重复建账。项目集和平台目录由测试管理模块统一提供，历史别名在读取时归一化为规范名称。当前流程统一为“待提测 → 待测试 → 测试环境 → 预发环境 → 内测 → 测试通过 → 已上线”。
 
 `src/testing` 继续保存 CI 测试运行和底层质量门禁；测试平台只保存交付归属、阶段状态、负责人、阻塞项和证据索引。阶段推进和阻塞状态持久化，历史证据仅供查看，不再提供登记入口，也不把缺失证据自动当作通过。AI 后续通过统一 `ai.text.generate` 为需求评审、测试设计、日志聚类和报告摘要提供建议，不能直接修改测试结果或代替人工门禁。
 
 平台总览入口为 `/management`，任务管理为 `/management#tasks`，数据设置为 `/management#settings`（兼容 `/management?view=settings`）；只读看板为 `GET /api/v1/management/board`。项目集、测试任务、任务状态/阶段编辑和阶段推进分别使用 `/api/v1/management/projects`、`POST /api/v1/management/tasks`、`PATCH /api/v1/management/tasks/{id}` 和 `/api/v1/management/tasks/{id}/advance`。任务详情保留历史证据的只读展示，不提供登记证据接口。新建任务支持测试主责、多人测试支撑、多人研发人员、P0–P3 优先级、预计提测/预计完成/实际完成日期及适配平台；提测单在任务详情通过 Multipart 单独上传，附件通过 `GET /api/v1/management/task-attachments/{id}` 下载。适配端设置使用 `GET/PATCH /api/v1/management/targets`，平台目录包含 iOS、Android、macOS、Windows、HarmonyOS，并保留历史自定义端的读取兼容。任务记录不再区分硬件/软件，创建表单不含版本、固件或关联设备；任务进度与阶段内状态分别保存，可标记阻塞与完成，可选测试阶段允许定位或回退。当前提供内存和 PostgreSQL 仓储；发布前报告通过 `src/test-reports` 的规则集和生成接口读取测试任务，后续再接入提测单结构化解析、设备矩阵和报告快照扩展。
 
-发布前报告页面入口为 `GET /api/v1/test-reports/{id}/page`，生成接口为管理员 `POST /api/v1/test-reports`，规则集可通过 `GET /api/v1/test-reports/rules` 查询并通过管理员 `PUT /api/v1/test-reports/rules/{id}` 更新。当前阶段冻结项目规则、任务平台结果、设置中的兼容性基线和禅道未解决 BUG，渲染 HTML 与 Markdown 并计算 SHA-256 指纹；相同任务、规则版本和输入快照通过源指纹复用既有报告，避免重复生成。报告表由部署运维在服务器数据库一次性创建，不在应用启动时执行 DDL，也不写入模拟任务。提测单解析、AI 风险评估、PDF/DOCX 导出、公共指纹验证和 DeskFlow 证据仍按 REQUIREMENTS.md 的后续阶段实现。报告只读取生成时的快照，页面刷新不会重新查询禅道。
+发布前报告页面入口为 `GET /api/v1/test-reports/{id}/page`，生成接口为管理员 `POST /api/v1/test-reports`，规则集可通过 `GET /api/v1/test-reports/rules` 查询并通过管理员 `PUT /api/v1/test-reports/rules/{id}` 更新。任务详情在内测阶段提供“变更为测试通过”，通过后可一键生成并查看报告；生成失败保留测试通过阶段，生成成功也不会自动上线。生成沿用管理员令牌鉴权，浏览器只在本次请求中使用令牌。`GET /api/v1/test-reports?candidateId={id}` 查询任务最近的报告快照，重新打开任务时无需再次生成。当前阶段冻结项目规则、任务平台结果、报告规则中的兼容机型和禅道产品范围的未解决 BUG，渲染 HTML、PDF、DOCX 与 Markdown 并计算 SHA-256 指纹；相同任务、规则版本和输入快照通过源指纹复用既有报告，避免重复生成。报告表由部署运维在服务器数据库一次性创建，不在应用启动时执行 DDL，也不写入模拟任务。需求文档与提测单解析、测试计划、设置页兼容矩阵、AI 风险评估、公共指纹验证和 DeskFlow 证据仍按 REQUIREMENTS.md 的后续阶段实现。报告结论在任务及适配平台测试通过后采用规则配置，不代表 AI 风险评估或上线门禁已通过；SHA-256 指纹仅为内容摘要，尚无签名和验真接口。报告只读取生成时的快照，页面刷新不会重新查询禅道。 平台内与独立报告共用转义后的文档模板，采用正文外侧贯穿封面与章节的左侧吸顶目录（窄屏折叠）、从“一、测试结论”开始的连续章节和按冻结缺陷计算的优先级分布；兼容机型按冻结的平台标识归类，保留任务适配平台的顺序，仅包含所选平台的启用机型；亮暗模式跟随系统并记忆手动选择，提供阅读位置、上一节/下一节、目录定位、内容指纹复制与打印。缺陷图表支持优先级悬浮联动，点击后定位并筛选冻结列表；单行缺陷标题可打开详情弹层，支持 Escape 和遮罩关闭。筛选只影响当前阅读视图，打印及文件下载始终包含完整快照。独立页面通过限定路径的阅读脚本和样式加载交互，打印固定使用亮色，数据范围说明会完整展开。
 
 管理平台采用 React + Vite + TypeScript，定位为集成数据和配置平台。`frontend/index.html` 是页面入口，`frontend/app` 管理固定外壳、导航、主题与页面选择；`frontend/features` 按业务组织视图；共享控件和请求入口放在 `frontend/shared`，平台样式独立维护在 `frontend/styles/platform.css`。`frontend/app/modules.ts` 统一登记已实现的业务入口；提交设置、通知设置和设备管理属于后续扩展，当前没有这些页面或保存接口。
 
@@ -500,7 +500,7 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 日报由 `frontend/features/reports/QaPage.tsx` 读取历史快照，取消旧请求，迟到的结果不能覆盖新的范围/日期。过滤条件和浏览器历史同步，保留范围版本、对比日及包含已关闭项的分享参数。`src/reporting/bug-status.ts` 是浏览器与快照服务共享的纯分类函数；缺少对比快照不计算假趋势，缺失 BUG 仍标待核实，入队不表述为送达。页面不调用实时采集、AI 预览或通知 API。
 
-发布报告页面只通过编号或本站报告链接读取已有快照，不生成报告、修改数据或调用模型；内容、缺陷和指纹来自同一保存记录，目录跳转不改变平台路由。当前没有报告列表接口，因此入口提供按链接/编号打开；下载仍仅支持 Markdown，独立页面可使用浏览器打印，专用 PDF/DOCX 导出和指纹真伪校验接口仍属于后续需求。
+发布报告页面只通过编号或本站报告链接读取已有快照，不生成报告、修改数据或调用模型；内容、缺陷和指纹来自同一保存记录，目录跳转不改变平台路由。当前没有报告列表接口，因此入口提供按链接/编号打开；下载支持 PDF、DOCX、Markdown，均读取同一冻结快照，不重新查询禅道。下载菜单在 Windows 推荐 DOCX、macOS 推荐 Pages 可编辑的 DOCX、手机和平板推荐 PDF，所有格式始终可手动选择；原生 .pages 需在 Pages 中另存。独立页面继续支持浏览器打印，指纹真伪校验接口仍属于后续需求。PDF 复用报告模板的亮色打印版，由服务器 Chromium 渲染；Docker 运行镜像安装 Chromium 与 Noto CJK 字体，普通本地运行需安装 Chromium、Chrome 或 Edge。渲染禁用脚本与外部请求，最多同时处理两份 PDF，30 秒超时关闭浏览器；渲染失败返回可重试错误。DOCX 使用原生 OOXML 段落与表格，保持可编辑；生成物存储、签名和文件哈希尚未实现。
 
 `frontend/public/report-document.css` 供 React 报告视图和服务端独立报告页共用：管理平台使用当前主题变量，独立页采用固定浅色打印版；后者不依赖浏览器业务脚本。样式由受限固定路径 `/management/report-document.css` 提供，采用 `no-cache`，不开放任意目录。日报/发布报告模板移除内联 CSS；打印隐藏交互入口、展开初始清单、设置页边距和页码，表格在窄屏容器内横向滚动。配置的兼容机型不表述为已验证机型。
 
@@ -519,7 +519,7 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 详情视图维护独立编辑草稿和分页状态，看板刷新不重建表单，不丢弃未保存输入或待上传文件。保存、推进及上传复用原管理 API；有未保存修改时先保存再推进，失败保留草稿，写入成功但列表刷新失败分别提示。关闭有未保存内容的详情时确认放弃，键盘焦点限制在弹窗内，关闭后恢复到对应任务。浏览器回归测试使用拦截的 HTTP 和本地 Chromium/Edge；未安装受支持浏览器的环境跳过浏览器用例，仍运行前端数据模型与 HTTP 边界测试。
 
-前端迁移顺序与验收记录见 [FRONTEND_REFACTOR_CHECKLIST.md](FRONTEND_REFACTOR_CHECKLIST.md)。当前已完成 3.1 智能周报、3.2 日报与发布报告，以及最后的项目/平台设置迁移和旧代码清理。保留独立只读报告 HTML，用于分享与打印。项目与平台拖动分开校验作用域，排序读取最新完整集合，不用可见 DOM 充当数据；支持 Alt + 上/下方向键排序并保留焦点。平台写操作共用同步锁，确认保存后更新共享看板；刷新失败独立提示，下一次写入前先重新读取，不自动重放写入。项目改名后新增平台继续使用原平台存储组，防止误建重复项目。图标支持格式/大小校验、拖动和键盘裁剪、还原、删除与取消，保存期间禁止重复操作。真实浏览器回归直接加载 Vite 产物，覆盖任务、人员、平台、周报、报告、主题、窄屏、失败恢复和确认框嵌套；测试不发送真实通知、不请求模型。
+当前已完成 3.1 智能周报、3.2 日报与发布报告，以及项目/平台设置迁移和旧代码清理。保留独立只读报告 HTML，用于分享与打印。项目与平台拖动分开校验作用域，排序读取最新完整集合，不用可见 DOM 充当数据；支持 Alt + 上/下方向键排序并保留焦点。平台写操作共用同步锁，确认保存后更新共享看板；刷新失败独立提示，下一次写入前先重新读取，不自动重放写入。项目改名后新增平台继续使用原平台存储组，防止误建重复项目。图标支持格式/大小校验、拖动和键盘裁剪、还原、删除与取消，保存期间禁止重复操作。文件选择共用 `FileInput`，任务附件和测试计划使用统一的 `FilePicker`，清空、重复选择和禁用状态保持一致。真实浏览器回归直接加载 Vite 产物，覆盖任务、人员、平台、周报、报告、主题、窄屏、失败恢复和确认框嵌套；测试不发送真实通知、不请求模型。
 
 前端隔离开发使用 `npm run dev:management`：一个 Node 进程在 `127.0.0.1:8787` 提供 Vite 热更新与内存管理 API，不读取 `.env`、不连接生产数据库、不启动模型或通知。可用 `--snapshot=<本地看板 JSON>` 装载只读快照的内存副本；此入口只供开发，所有更改在内存中，重启即丢失；周报/日报服务不在该隔离入口装配。正常完整服务仍使用 `npm run dev`，其页面来自 `npm run build:frontend` 的构建结果。
 
@@ -585,7 +585,7 @@ Webhook 根据来源选择认证：GitLab 使用 `WEBHOOK_GITLAB_TOKEN` 匹配 `
 | `PATCH /api/v1/management/tasks/{id}`、`POST /api/v1/management/tasks/{id}/advance` | 编辑状态/阶段、推进阶段 |
 | `GET /api/v1/test-reports/rules`、`PUT /api/v1/test-reports/rules/{id}` | 查询、更新发布前报告规则集 |
 | `POST /api/v1/test-reports`、`GET /api/v1/test-reports/{id}` | 生成、查询冻结测试报告 |
-| `GET /api/v1/test-reports/{id}/page`、`GET /api/v1/test-reports/{id}/download?format=md` | HTML 报告和 Markdown 下载 |
+| `GET /api/v1/test-reports/{id}/page`、`GET /api/v1/test-reports/{id}/download?format=pdf` | HTML 报告和 PDF/DOCX/Markdown 下载（format=pdf/docx/md，默认 PDF） |
 | `GET /api/v1/reports/qa/status`、`GET /api/v1/reports/qa/preview`                             | 日报调度状态、只读预览                               |
 | `GET /api/v1/reports/qa/history`、`GET /reports/qa`                                        | 冻结日报与日期对比 API、只读 HTML 回顾页             |
 | `GET /api/v1/sync/web-tasks/status`、`GET /api/v1/sync/web-tasks/preview`                     | Web任务同步状态、只读预览                            |

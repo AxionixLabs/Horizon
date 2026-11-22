@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { after, before, describe, it } from "node:test";
+import { chromium, type Browser } from "playwright-core";
+import { createRelayApplication } from "../../src/application.js";
+import { createRelayServer } from "../../src/server.js";
+import { createManagementUiModule } from "../../src/management-ui/module.js";
+import { createReleaseTestingModule } from "../../src/release-testing/module.js";
+import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
+import { ReleaseTestingService } from "../../src/release-testing/service.js";
+import { qaAppConfig } from "../helpers/qa-snapshot-fixture.js";
+import { listenForBrowser } from "../helpers/browser-server.js";
+
+const executablePath = [chromium.executablePath(), "C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "/usr/bin/chromium", "/usr/bin/google-chrome"].find(existsSync);
+
+describe("React compatibility matrix settings", { skip: !executablePath }, () => {
+  let browser: Browser;
+  before(async () => { browser = await chromium.launch({ headless: true, executablePath }); });
+  after(async () => { await browser?.close(); });
+
+  it("shows official version resources and supports enablement toggles without edit controls", async () => {
+    const repository = new InMemoryReleaseTestingRepository();
+    const service = new ReleaseTestingService(repository);
+    const app = createRelayApplication([createManagementUiModule(), createReleaseTestingModule(repository)]);
+    const server = createRelayServer(qaAppConfig, app);
+    const base = await listenForBrowser(server);
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    try {
+      await page.goto(base + "/management#settings", { waitUntil: "networkidle" });
+      await page.locator("#settings-compatibility > summary").click();
+      const ios = page.locator('[data-compatibility-system="ios"]');
+      await ios.waitFor();
+      assert.equal(await ios.locator(".compatibility-version").count(), 6);
+      assert.ok(await ios.locator(".compatibility-version-logo img").count() >= 4);
+      await page.screenshot({ path: ".artifacts/compatibility-settings-desktop.png", fullPage: true });
+
+      assert.equal(await page.locator(".compatibility-add, .compatibility-version-edit, .compatibility-version-remove, input[type=file]").count(), 0);
+      assert.equal(await page.locator('[aria-labelledby="compatibility-tablet"]').count(), 1);
+      await page.setViewportSize({ width: 390, height: 1000 });
+      await page.screenshot({ path: ".artifacts/compatibility-settings-mobile.png", fullPage: true });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), false);
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      const version17 = ios.locator('[data-compatibility-version="17"] .compatibility-version-main');
+      await version17.click();
+      await page.waitForTimeout(80);
+      assert.equal((await service.listCompatibilityMatrix()).find(system => system.id === "ios")?.versions.find(version => version.label === "17")?.enabled, false);
+      await version17.click();
+      await page.waitForTimeout(80);
+      assert.equal((await service.listCompatibilityMatrix()).find(system => system.id === "ios")?.versions.find(version => version.label === "17")?.enabled, true);
+      const systemToggle = ios.locator(".compatibility-toggle");
+      await systemToggle.click();
+      await page.waitForTimeout(80);
+      assert.equal((await service.listCompatibilityMatrix()).find(system => system.id === "ios")?.enabled, false);
+      assert.equal(await ios.evaluate(element => element.classList.contains("is-disabled")), true);
+      await systemToggle.click();
+      await page.waitForTimeout(80);
+      assert.equal((await service.listCompatibilityMatrix()).find(system => system.id === "ios")?.enabled, true);
+
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose();
+    }
+  });
+});

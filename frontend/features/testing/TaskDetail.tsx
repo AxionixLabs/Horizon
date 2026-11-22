@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { EvidenceRecord, ReleaseCandidate, TaskAttachmentSummary, WorkflowBoard, WorkflowProgress, WorkflowProgressStatus } from "../../../src/release-testing/types.js";
+import type { EvidenceRecord, PlatformSubmission, PlatformTesting, ReleaseCandidate, RequirementContent, RequirementSourceKind, TaskAttachmentSummary, WorkflowBoard, WorkflowProgress, WorkflowProgressStatus } from "../../../src/release-testing/types.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { Dialog } from "../../shared/Dialog.js";
 import { PlatformIcon, ProjectLogo } from "../../shared/BrandIcon.js";
 import { requestJson } from "../../shared/api.js";
+import { FilePicker } from "../../shared/FilePicker.js";
 import { Select, type SelectOption } from "../../shared/Select.js";
 import { useFeedback } from "../../shared/FeedbackProvider.js";
 import type { BoardStore } from "./board-store.js";
+import { TaskReportPanel } from "./TaskReportPanel.js";
 import "./task-detail.css";
 
 interface Props {
@@ -25,8 +27,15 @@ interface Draft {
 }
 
 type Library = "records" | "files" | "plan";
-type View = "execute" | Library;
+type View = "execute" | "requirement" | Library;
 type DetailRecord = { kind: EvidenceRecord["kind"] | "stage" | "current-stage"; title: string; meta: string; date?: string };
+const requirementSources: Array<[RequirementSourceKind, string, string]> = [["zentao", "禅道需求", "已关联外部需求单"], ["text", "文字描述", "补充一段需求说明"], ["attachment", "附件材料", "文档、设计稿或录屏"], ["chat", "聊天截图", "保留上下文和结论"], ["oral", "口述记录", "记录口头确认内容"], ["none", "暂无材料", "稍后再补充"]];
+
+function contentFingerprint(value: { requirement: RequirementContent; submissions: Record<string, PlatformSubmission>; testing: Record<string, PlatformTesting> }) {
+  return JSON.stringify(value);
+}
+
+function sourceLabel(source: RequirementSourceKind) { return requirementSources.find(([value]) => value === source)?.[1] ?? "暂无材料"; }
 
 const pageSizes: Record<Library, number> = { records: 7, files: 6, plan: 6 };
 
@@ -83,16 +92,22 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
   const returnFocus = useRef<HTMLElement | null>(document.activeElement instanceof HTMLElement ? document.activeElement : null);
   const [draft, setDraft] = useState<Draft | undefined>(() => task ? draftFor(task) : undefined);
   const [baseline, setBaseline] = useState(() => task ? fingerprint(draftFor(task)) : "");
+  const [requirement, setRequirement] = useState<RequirementContent>(() => task?.requirement ?? { source: "none" });
+  const [submissions, setSubmissions] = useState<Record<string, PlatformSubmission>>(() => task?.submissions ?? {});
+  const [testing, setTesting] = useState<Record<string, PlatformTesting>>(() => task?.testing ?? {});
+  const [contentBaseline, setContentBaseline] = useState(() => contentFingerprint({ requirement: task?.requirement ?? { source: "none" }, submissions: task?.submissions ?? {}, testing: task?.testing ?? {} }));
   const [view, setView] = useState<View>(() => task?.currentProgress === "to-submit" ? "files" : task?.currentProgress === "test-ready" ? "plan" : "execute");
+  const [pageTargetId, setPageTargetId] = useState(focusedTarget || task?.linkedTargets[0] || "");
   const viewExplicit = useRef(false);
   const [pages, setPages] = useState<Record<Library, number>>({ records: 0, files: 0, plan: 0 });
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [planFiles, setPlanFiles] = useState<File[]>([]);
+  const [requirementFiles, setRequirementFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [message, setMessage] = useState("修改后保存任务状态");
   const [messageKind, setMessageKind] = useState<"" | "error">("");
-  const dirty = Boolean(draft && fingerprint(draft) !== baseline);
+  const dirty = Boolean(draft && (fingerprint(draft) !== baseline || contentFingerprint({ requirement, submissions, testing }) !== contentBaseline));
 
   useLayoutEffect(() => {
     document.body.classList.add("task-detail-open");
@@ -104,19 +119,32 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
     const next = draftFor(task);
     setDraft(next);
     setBaseline(fingerprint(next));
+    const nextRequirement = task.requirement ?? { source: "none" as const };
+    const nextSubmissions = task.submissions ?? {};
+    const nextTesting = task.testing ?? {};
+    setRequirement(nextRequirement);
+    setSubmissions(nextSubmissions);
+    setTesting(nextTesting);
+    setContentBaseline(contentFingerprint({ requirement: nextRequirement, submissions: nextSubmissions, testing: nextTesting }));
   }, [task, dirty, busy]);
   useEffect(() => {
     if (viewExplicit.current) return;
     setView(task?.currentProgress === "to-submit" ? "files" : task?.currentProgress === "test-ready" ? "plan" : "execute");
   }, [task?.currentProgress]);
+  useEffect(() => {
+    setPageTargetId(focusedTarget || task?.linkedTargets[0] || "");
+  }, [focusedTarget, task?.id, task?.linkedTargets]);
 
   const project = task ? board.projects.find(value => value.id === task.projectId) : undefined;
   const selectedTargetSet = new Set(draft?.linkedTargets ?? []);
   const allowedTargetIds = new Set(project?.targets ?? []);
-  const targets = board.targets.filter(target => (target.enabled && allowedTargetIds.has(target.id)) || Boolean(task?.linkedTargets.includes(target.id)));
+  const targetScope = focusedTarget && task?.linkedTargets.includes(focusedTarget) ? focusedTarget : "";
+  const targets = board.targets.filter(target => ((target.enabled && allowedTargetIds.has(target.id)) || Boolean(task?.linkedTargets.includes(target.id))) && (!targetScope || target.id === targetScope));
+  const visibleSelectedTargetCount = targetScope ? targets.filter(target => selectedTargetSet.has(target.id)).length : draft?.linkedTargets.length ?? 0;
   const records = task ? recordsFor(board, task) : [];
   const files = board.attachments.filter(value => value.candidateId === taskId);
-  const progressOptions: SelectOption[] = board.stages.map(stage => ({ value: stage.id, label: stage.label, disabled: stage.selectable === false || stage.id === "launched" }));
+  const requirementAttachments = files.filter(value => value.category === "requirement");
+  const progressOptions: SelectOption[] = board.stages.map(stage => ({ value: stage.id, label: stage.label, disabled: stage.selectable === false || stage.id === "launched" || stage.id === "test-passed" }));
   const statusOptions: SelectOption[] = [
     { value: "in-progress", label: "进行中" },
     { value: "blocked", label: "待修复" },
@@ -125,6 +153,21 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
   const statusEnabled = draft ? ["test-running", "pre-release-running", "install-running"].includes(draft.progress) : false;
 
   const updateDraft = (change: Partial<Draft>) => setDraft(value => value ? { ...value, ...change } : value);
+  const activeTarget = targets.find(target => target.id === pageTargetId) ?? targets.find(target => target.id === targetScope) ?? targets.find(target => selectedTargetSet.has(target.id)) ?? targets[0];
+  const activeTargetId = activeTarget?.id ?? "";
+  const targetAttachment = (value: TaskAttachmentSummary) => !value.targetId || value.targetId === activeTargetId;
+  const submissionAttachments = files.filter(value => (value.category ?? "submission") === "submission" && targetAttachment(value));
+  const testingAttachments = files.filter(value => value.category === "testing" && targetAttachment(value));
+  const activeSubmission = activeTargetId ? submissions[activeTargetId] ?? {} : {};
+  const activeTesting = activeTargetId ? testing[activeTargetId] ?? {} : {};
+  const updateSubmission = (change: Partial<PlatformSubmission>) => {
+    if (!activeTargetId) return;
+    setSubmissions(value => ({ ...value, [activeTargetId]: { ...value[activeTargetId], ...change, updatedAt: new Date().toISOString() } }));
+  };
+  const updateTesting = (change: Partial<PlatformTesting>) => {
+    if (!activeTargetId) return;
+    setTesting(value => ({ ...value, [activeTargetId]: { ...value[activeTargetId], ...change, updatedAt: new Date().toISOString() } }));
+  };
   const setFeedback = (value: string, error = false) => { setMessage(value); setMessageKind(error ? "error" : ""); };
   const refreshAfter = async (success: string) => {
     try { await store.refresh(); setFeedback(success); }
@@ -135,9 +178,15 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
     if (!task || !draft || busy || busyRef.current || !dirty) return;
     busyRef.current = true; setBusy(true); setFeedback("保存中…");
     try {
-      const updated = await requestJson<ReleaseCandidate>(`/api/v1/management/tasks/${encodeURIComponent(task.id)}`, { method: "PATCH", body: JSON.stringify({ ...draft, blockers: draft.blockers.split(/[；;\n]/).map(value => value.trim()).filter(Boolean) }) });
+      const updated = await requestJson<ReleaseCandidate>(`/api/v1/management/tasks/${encodeURIComponent(task.id)}`, { method: "PATCH", body: JSON.stringify({ ...draft, requirement, submissions, testing, blockers: draft.blockers.split(/[；;\n]/).map(value => value.trim()).filter(Boolean) }) });
       const next = draftFor(updated);
       setDraft(next); setBaseline(fingerprint(next));
+      const nextRequirement = updated.requirement ?? { source: "none" as const };
+      const nextSubmissions = updated.submissions ?? {};
+      const nextTesting = updated.testing ?? {};
+      setRequirement(nextRequirement); setSubmissions(nextSubmissions); setTesting(nextTesting);
+      setContentBaseline(contentFingerprint({ requirement: nextRequirement, submissions: nextSubmissions, testing: nextTesting }));
+      store.updateBoard(value => ({ ...value, candidates: value.candidates.map(candidate => candidate.id === updated.id ? updated : candidate) }));
       await refreshAfter("任务状态已保存");
     } catch (error) { setFeedback(error instanceof Error ? error.message : "保存失败，请重试", true); }
     finally { busyRef.current = false; setBusy(false); }
@@ -150,13 +199,14 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
       const updated = await requestJson<ReleaseCandidate>(`/api/v1/management/tasks/${encodeURIComponent(task.id)}/advance`, { method: "POST", body: JSON.stringify({}) });
       const next = draftFor(updated);
       setDraft(next); setBaseline(fingerprint(next));
-      await refreshAfter("任务已推进至下一阶段");
+      store.updateBoard(value => ({ ...value, candidates: value.candidates.map(candidate => candidate.id === updated.id ? updated : candidate) }));
+      await refreshAfter(updated.currentProgress === "test-passed" ? "任务已测试通过，可以生成测试报告" : "任务已推进至下一阶段");
     } catch (error) { setFeedback(error instanceof Error ? error.message : "推进失败，请重试", true); }
     finally { busyRef.current = false; setBusy(false); }
   };
 
-  const upload = async (kind: "submission" | "plan") => {
-    const queue = kind === "plan" ? planFiles : selectedFiles;
+  const upload = async (kind: "submission" | "plan" | "requirement") => {
+    const queue = kind === "plan" ? planFiles : kind === "requirement" ? requirementFiles : selectedFiles;
     if (!task || busy || busyRef.current) return;
     if (!queue.length) { setFeedback("请先选择附件", true); return; }
     busyRef.current = true; setBusy(true); setFeedback("上传中…");
@@ -164,26 +214,29 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
     try {
       for (const file of queue) {
         const data = new FormData(); data.append("attachment", file);
+        data.append("category", kind === "plan" ? "testing" : kind);
+        if (kind !== "requirement" && activeTargetId) data.append("targetId", activeTargetId);
         await requestJson<ReleaseCandidate>(`/api/v1/management/tasks/${encodeURIComponent(task.id)}/attachment`, { method: "POST", body: data });
         completed++;
         if (kind === "plan") setPlanFiles(value => value.filter(item => item !== file));
+        else if (kind === "requirement") setRequirementFiles(value => value.filter(item => item !== file));
         else setSelectedFiles(value => value.filter(item => item !== file));
       }
-      await refreshAfter(`${kind === "plan" ? "测试计划附件" : "提测内容"}已上传${completed > 1 ? `（${completed} 个）` : ""}`);
+      await refreshAfter(`${kind === "plan" ? "测试附件" : kind === "requirement" ? "需求材料" : "提测内容"}已上传${completed > 1 ? `（${completed} 个）` : ""}`);
     } catch (error) { setFeedback(completed ? `已上传 ${completed}/${queue.length} 个，${error instanceof Error ? error.message : "后续上传失败"}` : (error instanceof Error ? error.message : "上传失败，请稍后重试"), true); }
     finally { busyRef.current = false; setBusy(false); }
   };
 
   const close = async () => {
     if (busy) { setFeedback("操作进行中，请稍候"); return; }
-    if ((dirty || selectedFiles.length || planFiles.length) && !(await feedback.confirm("关闭任务详情？", "未保存的修改和未上传的文件将被丢弃", "放弃并关闭"))) return;
+    if ((dirty || selectedFiles.length || planFiles.length || requirementFiles.length) && !(await feedback.confirm("关闭任务详情？", "未保存的修改和未上传的文件将被丢弃", "放弃并关闭"))) return;
     onClose();
   };
 
   if (!task || !draft) return null;
   const guidedView: View = task.currentProgress === "to-submit" ? "files" : task.currentProgress === "test-ready" ? "plan" : "execute";
   const visibleView = viewExplicit.current ? view : guidedView;
-  const activeLibrary = visibleView === "execute" ? "records" : visibleView;
+  const activeLibrary = visibleView === "execute" || visibleView === "requirement" ? "records" : visibleView;
   const tab = (value: View, label: string, count?: number, className = "") => <button className={className} id={`detail-${value}-tab`} data-detail-tab={value} role="tab" aria-selected={visibleView === value} type="button" onClick={() => { viewExplicit.current = true; setView(value); }} onKeyDown={event => {
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
     event.preventDefault();
@@ -196,21 +249,31 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
   }}>{label} {count !== undefined && <small id={`detail-${value === "records" ? "record" : value === "files" ? "file" : "plan"}-count`}>{count}</small>}</button>;
   const updatePage = (kind: Library, page: number) => setPages(value => ({ ...value, [kind]: page }));
   return <Dialog id="evidence-modal" titleId="evidence-title" className="evidence-dialog" backdropClassName="evidence-modal" initialFocus={closeRef} returnFocus={returnFocus.current} onClose={() => void close()}>
-    <header className="detail-header"><div><div className="detail-context">{project && <ProjectLogo project={project} />}<span>{project?.name ?? task.projectId} · {task.taskType} · {task.priority}</span></div><h2 id="evidence-title" title={task.title}>{task.title}</h2><div className="detail-dates">{[["预计提测", task.plannedSubmitDate], ["预计完成", task.plannedCompletionDate], ["实际完成", task.actualCompletionDate]].filter(([, date]) => date).map(([label, date]) => <span key={label}>{label} {date}</span>)}{!task.plannedSubmitDate && !task.plannedCompletionDate && !task.actualCompletionDate && <span>尚未设置计划日期</span>}</div></div><button className="detail-close" id="close-evidence" ref={closeRef} type="button" aria-label="关闭任务详情" onClick={() => void close()}><DetailIcon kind="file" /></button></header>
+    <header className="detail-header"><div><div className="detail-context">{project && <ProjectLogo project={project} />}<span>{project?.name ?? task.projectId} · {task.taskType} · {task.priority}</span></div><h2 id="evidence-title" title={task.title}>{task.title}</h2><div className="detail-dates"><span>创建于 {dateLabel(task.createdAt)}</span><span>更新于 {dateLabel(task.updatedAt)}</span></div></div><button className="detail-close" id="close-evidence" ref={closeRef} type="button" aria-label="关闭任务详情" onClick={() => void close()}><DetailIcon kind="file" /></button></header>
     <ol className="detail-route" id="detail-route" aria-label="任务验收路径">{board.stages.map((stage, index) => { const disabled = stage.selectable === false; const passed = !disabled && task.checkpoints[stage.id]?.status === "passed"; const active = !disabled && stage.id === task.currentProgress; const blocked = active && task.progressStatus === "blocked"; return <li key={stage.id} className={`detail-stop${disabled ? " is-disabled" : ""}${passed ? " is-passed" : ""}${active ? " is-current" : ""}${blocked ? " is-blocked" : ""}`} aria-current={active ? "step" : undefined} title={disabled ? undefined : `${stage.label} · ${active ? "当前阶段" : passed ? "已完成" : "未完成"}`}><span className="detail-stop-line"><span className="detail-tick">{disabled ? "" : passed ? "✓" : index + 1}</span></span><span className="detail-stop-label">{stage.shortLabel}</span></li>; })}</ol>
-    <div className="detail-tabs" role="tablist" aria-label="任务详情分区"><span className="detail-tabs-caption">任务详情与证据</span>{tab("execute", "执行", undefined, "detail-execute-tab")}{tab("records", "阶段证据", records.length)}{tab("files", "提测内容", files.length)}{tab("plan", "测试计划", files.length)}</div>
+    <div className="detail-tabs" role="tablist" aria-label="任务工作页面"><span className="detail-tabs-caption">任务工作页面</span>{tab("execute", "任务摘要", undefined, "detail-execute-tab")}{tab("requirement", "需求内容")}{tab("records", "阶段证据", records.length)}{tab("files", "提测内容", submissionAttachments.length)}{tab("plan", "测试方案", testingAttachments.length)}</div>
     <div className="detail-content" id="stream-body" data-view={visibleView}>
-      <section className="detail-execution" id="detail-execution" aria-label="任务执行"><dl className="detail-people" id="detail-people"><div><dt>任务主责</dt><dd title={task.owner || "未分配"}>{task.owner || "未分配"}</dd></div><div><dt>任务支撑</dt><dd title={task.testSupports.join("、") || "未分配"}>{task.testSupports.join("、") || "未分配"}</dd></div><div><dt>研发人员</dt><dd title={task.developers.join("、") || "未分配"}>{task.developers.join("、") || "未分配"}</dd></div></dl>
+      <section className={`detail-execution detail-page detail-summary-page${visibleView === "execute" ? "" : " is-page-hidden"}`} id="detail-execution" aria-label="任务摘要">
+        <div className="detail-page-heading"><div><span className="detail-page-kicker">任务摘要</span><h3>任务摘要</h3><p>集中查看任务主责、支撑人员、当前进度和适配端。</p></div><span className="detail-page-state">{task.currentProgress === "launched" ? "已上线" : board.stages.find(stage => stage.id === task.currentProgress)?.label ?? "进行中"}</span></div>
+        <dl className="detail-people" id="detail-people"><div><dt>任务主责</dt><dd title={task.owner || "未分配"}>{task.owner || "未分配"}</dd></div><div><dt>任务支撑</dt><dd title={task.testSupports.join("、") || "未分配"}>{task.testSupports.join("、") || "未分配"}</dd></div><div><dt>研发人员</dt><dd title={task.developers.join("、") || "未分配"}>{task.developers.join("、") || "未分配"}</dd></div></dl>
         <div className="detail-fields"><Select id="task-progress" label="任务进度" options={progressOptions} value={draft.progress} onChange={value => updateDraft({ progress: value as WorkflowProgress, progressStatus: ["test-running", "pre-release-running", "install-running"].includes(value) ? draft.progressStatus : "in-progress" })} disabled={busy || draft.progress === "to-submit"} /><Select id="task-progress-status" label="进度状态" options={statusOptions} value={statusEnabled ? draft.progressStatus : ""} onChange={value => updateDraft({ progressStatus: value as WorkflowProgressStatus })} disabled={busy || !statusEnabled} placeholder="该阶段不适用" /></div>
         <label className="detail-blockers">阻塞说明<input id="task-blockers" value={draft.blockers} placeholder="有阻塞时填写，多个原因用分号隔开" autoComplete="off" disabled={busy} onChange={event => updateDraft({ blockers: event.target.value })} /></label>
-        <fieldset className="detail-platform-field"><legend>适配端 <small id="detail-platform-count">{draft.linkedTargets.length} 个已选</small></legend><div className="detail-platforms" id="detail-apps">{targets.length ? targets.map(target => <label className={`detail-platform${target.id === focusedTarget ? " is-focused" : ""}`} key={target.id} title={`${target.name} · ${platformLabel(target.platform)}`}><input type="checkbox" data-detail-target={target.id} value={target.id} checked={selectedTargetSet.has(target.id)} disabled={busy} onChange={event => updateDraft({ linkedTargets: event.target.checked ? [...draft.linkedTargets, target.id] : draft.linkedTargets.filter(id => id !== target.id) })} /><span><PlatformIcon platform={target.platform} /><span className="detail-platform-name">{platformLabel(target.platform)}</span></span></label>) : <p className="detail-feedback">当前项目尚未配置适配端</p>}</div></fieldset>
+        <fieldset className="detail-platform-field"><legend>适配端 <small id="detail-platform-count">{visibleSelectedTargetCount} 个已选{targetScope ? " · 当前平台" : ""}</small></legend><div className="detail-platforms" id="detail-apps">{targets.length ? targets.map(target => <label className={`detail-platform${target.id === focusedTarget ? " is-focused" : ""}`} key={target.id} title={`${target.name} · ${platformLabel(target.platform)}`}><input type="checkbox" data-detail-target={target.id} value={target.id} checked={selectedTargetSet.has(target.id)} disabled={busy} onChange={event => updateDraft({ linkedTargets: event.target.checked ? [...draft.linkedTargets, target.id] : draft.linkedTargets.filter(id => id !== target.id) })} /><span><PlatformIcon platform={target.platform} /><span className="detail-platform-name">{platformLabel(target.platform)}</span></span></label>) : <p className="detail-feedback">当前项目尚未配置适配端</p>}</div></fieldset>
+        {["test-passed", "launched"].includes(task.currentProgress) && <TaskReportPanel task={task} disabled={busy || dirty} onBusyChange={value => { busyRef.current = value; setBusy(value); }} onOpen={reportId => { onClose(); window.location.hash = `reports?id=${encodeURIComponent(reportId)}`; }} />}
+      </section>
+      <section className={`detail-execution detail-page detail-requirement-content-page${visibleView === "requirement" ? "" : " is-page-hidden"}`} id="detail-requirement" aria-label="需求内容">
+        <div className="detail-page-heading"><div><span className="detail-page-kicker">需求页面</span><h3>需求内容</h3><p>支持禅道、文字、附件、聊天截图和口述记录，也允许暂时没有材料。</p></div><span className={`detail-page-state${requirement.source === "none" ? " is-muted" : ""}`}>{sourceLabel(requirement.source)}</span></div>
+        <div className="requirement-source-grid" role="group" aria-label="需求依据类型">{requirementSources.map(([value, label, description]) => <button type="button" key={value} className={`requirement-source${requirement.source === value ? " is-selected" : ""}`} aria-pressed={requirement.source === value} disabled={busy} onClick={() => setRequirement(current => ({ ...current, source: value, updatedAt: new Date().toISOString() }))}><strong>{label}</strong><small>{description}</small></button>)}</div>
+        <label className="detail-textarea-label" htmlFor="requirement-summary">需求说明<textarea id="requirement-summary" value={requirement.summary ?? ""} placeholder={requirement.source === "none" ? "当前没有需求材料，可以稍后补充" : "记录需求范围、验收口径或口头确认内容"} disabled={busy} onChange={event => setRequirement(current => ({ ...current, summary: event.target.value, updatedAt: new Date().toISOString() }))} /></label>
+        {requirement.source === "zentao" && <label className="detail-blockers" htmlFor="requirement-source-url">禅道需求链接<input id="requirement-source-url" value={requirement.sourceUrl ?? ""} placeholder="粘贴禅道需求地址" disabled={busy} onChange={event => setRequirement(current => ({ ...current, sourceUrl: event.target.value, updatedAt: new Date().toISOString() }))} /></label>}
+        <div className="detail-library-head detail-attachment-head requirement-material-head"><h3>附件上传</h3><small>支持文档、截图和录屏</small></div><div className="detail-upload"><FilePicker id="requirement-attachment" summaryId="requirement-file-name" ariaLabel="选择需求材料（可多选）" files={requirementFiles} accept=".doc,.docx,.pdf,.xlsx,.xls,.zip,.png,.jpg,.jpeg,.webp,.mp4" disabled={busy} onChange={setRequirementFiles} /><button className="detail-button" id="upload-requirement" type="button" disabled={busy || !requirementFiles.length} onClick={() => void upload("requirement")}>上传</button></div><FileList kind="files" listId="requirement" ariaLabel="需求材料" items={requirementAttachments} page={pages.files} onPage={page => updatePage("files", page)} emptyTitle="还没有需求材料" />
       </section>
       <aside className="detail-library" aria-label="任务记录与提测内容">
         <section id="detail-record-panel" role="tabpanel" aria-labelledby="detail-records-tab" hidden={activeLibrary !== "records"}><div className="detail-library-head"><h3>阶段证据</h3><small>历史记录 · 只读</small></div><FileList kind="records" listId="records" items={records} page={pages.records} onPage={page => updatePage("records", page)} emptyTitle="还没有阶段证据记录" /></section>
-        <section className="detail-attachments" id="detail-file-panel" role="tabpanel" aria-labelledby="detail-files-tab" hidden={activeLibrary !== "files"}><div className="detail-library-head"><h3>提测内容</h3><small>原始文件可下载</small></div><div className="detail-upload"><label className="detail-file"><span id="detail-file-name">{selectedFiles.length ? selectedFiles.length === 1 ? selectedFiles[0]!.name : `已选择 ${selectedFiles.length} 个附件` : "选择附件"}</span><input id="task-attachment" type="file" aria-label="选择附件（可多选）" multiple accept=".doc,.docx,.pdf,.xlsx,.xls,.zip" disabled={busy} onChange={event => setSelectedFiles([...(event.target.files ?? [])])} /></label><button className="detail-button" id="upload-attachment" type="button" disabled={busy || !selectedFiles.length} onClick={() => void upload("submission")}>上传</button></div><FileList kind="files" listId="files" items={files} page={pages.files} onPage={page => updatePage("files", page)} emptyTitle="还没有提测内容" /></section>
-        <section className="detail-attachments" id="detail-plan-panel" role="tabpanel" aria-labelledby="detail-plan-tab" hidden={activeLibrary !== "plan"}><div className="detail-library-head"><h3>测试计划</h3><small>原始文件可下载</small></div><div className="detail-upload"><label className="detail-file"><span id="detail-plan-file-name">{planFiles.length ? planFiles.length === 1 ? planFiles[0]!.name : `已选择 ${planFiles.length} 个附件` : "选择附件"}</span><input id="test-plan-attachment" type="file" aria-label="选择附件（可多选）" multiple accept=".doc,.docx,.pdf,.xlsx,.xls,.csv,.xmind" disabled={busy} onChange={event => setPlanFiles([...(event.target.files ?? [])])} /></label><button className="detail-button" id="upload-test-plan" type="button" disabled={busy || !planFiles.length} onClick={() => void upload("plan")}>上传</button></div><FileList kind="files" listId="plan" ariaLabel="测试计划附件" items={files} page={pages.plan} onPage={page => updatePage("plan", page)} emptyTitle="还没有测试计划附件" /></section>
+        <section className="detail-attachments detail-page detail-submission-page" id="detail-file-panel" role="tabpanel" aria-labelledby="detail-files-tab" hidden={activeLibrary !== "files"}><div className="detail-page-heading"><div><span className="detail-page-kicker">研发页面</span><h3>提测内容</h3><p>按平台填写本次构建信息，下载链接与附件会保留在任务内。</p></div><span className={`detail-page-state${activeTargetId && activeSubmission.downloadUrl ? " is-ready" : " is-muted"}`}>{activeTargetId && activeSubmission.downloadUrl ? "已具备下载入口" : "待补充"}</span></div>{targets.length > 1 && <div className="detail-target-switcher" role="tablist" aria-label="提测平台">{targets.map(target => <button type="button" key={target.id} className={activeTargetId === target.id ? "is-active" : ""} role="tab" aria-selected={activeTargetId === target.id} title={target.name} onClick={() => setPageTargetId(target.id)}><PlatformIcon platform={target.platform} /><span>{platformLabel(target.platform)}</span></button>)}</div>}<div className="detail-build-grid"><label>版本号<input id="submission-version" value={activeSubmission.version ?? ""} placeholder="例如 2.6.0" disabled={busy || !activeTargetId} onChange={event => updateSubmission({ version: event.target.value })} /></label><label>Build 号<input id="submission-build" value={activeSubmission.build ?? ""} placeholder="例如 260102" disabled={busy || !activeTargetId} onChange={event => updateSubmission({ build: event.target.value })} /></label></div><label className="detail-blockers" htmlFor="submission-download-url">蒲公英下载链接<input id="submission-download-url" type="url" value={activeSubmission.downloadUrl ?? ""} placeholder="https://www.pgyer.com/..." disabled={busy || !activeTargetId} onChange={event => updateSubmission({ downloadUrl: event.target.value })} /></label>{activeSubmission.downloadUrl && <div className="detail-link-card"><span className="detail-link-mark">P</span><div><strong>蒲公英下载入口</strong><small>{activeSubmission.version || "未填写版本"}{activeSubmission.build ? ` · Build ${activeSubmission.build}` : ""}</small></div><a href={activeSubmission.downloadUrl} target="_blank" rel="noreferrer">打开</a></div>}<div className="detail-copy-grid submission-focus-only"><label className="detail-textarea-label" htmlFor="submission-focus">测试重点<textarea id="submission-focus" value={activeSubmission.testFocus ?? ""} placeholder="希望重点验证什么" disabled={busy || !activeTargetId} onChange={event => updateSubmission({ testFocus: event.target.value })} /></label></div><div className="detail-library-head detail-attachment-head"><h3>附件上传</h3><small>可一次选择多个文件</small></div><div className="detail-upload"><FilePicker id="task-attachment" summaryId="detail-file-name" ariaLabel="选择附件（可多选）" files={selectedFiles} accept=".doc,.docx,.pdf,.xlsx,.xls,.zip,.png,.jpg,.jpeg" disabled={busy} onChange={setSelectedFiles} /><button className="detail-button" id="upload-attachment" type="button" disabled={busy || !selectedFiles.length} onClick={() => void upload("submission")}>上传</button></div><FileList kind="files" listId="files" items={submissionAttachments} page={pages.files} onPage={page => updatePage("files", page)} emptyTitle="还没有提测附件" /></section>
+        <section className="detail-attachments detail-page detail-testing-page" id="detail-plan-panel" role="tabpanel" aria-labelledby="detail-plan-tab" hidden={activeLibrary !== "plan"}><div className="detail-page-heading"><div><span className="detail-page-kicker">测试方案</span><h3>测试内容</h3><p>测试人员在当前平台记录本轮测试内容。</p></div><span className={`detail-page-state${activeTargetId && (activeTesting.content || activeTesting.scope || activeTesting.result) ? " is-ready" : " is-muted"}`}>{activeTargetId && (activeTesting.content || activeTesting.scope || activeTesting.result) ? "已有测试内容" : "待开始"}</span></div>{targets.length > 1 && <div className="detail-target-switcher" role="tablist" aria-label="测试平台">{targets.map(target => <button type="button" key={target.id} className={activeTargetId === target.id ? "is-active" : ""} role="tab" aria-selected={activeTargetId === target.id} title={target.name} onClick={() => setPageTargetId(target.id)}><PlatformIcon platform={target.platform} /><span>{platformLabel(target.platform)}</span></button>)}</div>}<div className="detail-copy-grid"><label className="detail-textarea-label" htmlFor="testing-content">测试内容<textarea id="testing-content" value={activeTesting.content ?? activeTesting.scope ?? ""} placeholder="记录本轮覆盖的功能、环境、结论和问题" disabled={busy || !activeTargetId} onChange={event => updateTesting({ content: event.target.value })} /></label></div><div className="detail-library-head detail-attachment-head"><h3>附件上传</h3><small>计划、用例或 XMind 可统一上传</small></div><div className="detail-upload"><FilePicker id="test-plan-attachment" summaryId="detail-plan-file-name" ariaLabel="选择附件（可多选）" files={planFiles} accept=".doc,.docx,.pdf,.xlsx,.xls,.csv,.xmind,.png,.jpg,.jpeg" disabled={busy} onChange={setPlanFiles} /><button className="detail-button" id="upload-test-plan" type="button" disabled={busy || !planFiles.length} onClick={() => void upload("plan")}>上传</button></div><FileList kind="files" listId="plan" ariaLabel="测试附件" items={testingAttachments} page={pages.plan} onPage={page => updatePage("plan", page)} emptyTitle="还没有测试附件" /></section>
       </aside>
     </div>
-    <footer className="detail-footer"><p className="detail-feedback" id="detail-feedback" data-kind={messageKind} role="status" aria-live="polite" title={message}>{message}</p><div className="detail-footer-actions"><button className="detail-button" id="advance-stage" type="button" disabled={busy || dirty || task.currentProgress === "launched"} onClick={() => void advance()}>推进下一阶段</button><button className="detail-button primary" id="save-state" type="button" disabled={busy || !dirty} onClick={() => void save()}>保存任务状态</button></div></footer>
+    <footer className="detail-footer"><p className="detail-feedback" id="detail-feedback" data-kind={messageKind} role="status" aria-live="polite" title={message}>{message}</p><div className="detail-footer-actions"><button className="detail-button" id="advance-stage" type="button" disabled={busy || dirty || task.currentProgress === "launched" || task.progressStatus === "blocked"} onClick={() => void advance()}>{task.currentProgress === "install-running" ? "变更为测试通过" : task.currentProgress === "test-passed" ? "标记已上线" : "推进下一阶段"}</button><button className="detail-button primary" id="save-state" type="button" disabled={busy || !dirty} onClick={() => void save()}>{visibleView === "execute" ? "保存摘要" : visibleView === "requirement" ? "保存需求内容" : visibleView === "files" ? "保存提测" : visibleView === "plan" ? "保存测试" : "保存任务状态"}</button></div></footer>
   </Dialog>;
 }

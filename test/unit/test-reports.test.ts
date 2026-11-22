@@ -56,6 +56,56 @@ test("report generation stops when ZenTao cannot provide unresolved BUGs", async
   await assert.rejects(service.generate(candidate.id), /禅道未解决 BUG 查询失败/);
 });
 
+test("test-passed reports complete before launch and a source failure preserves the task and last report", async () => {
+  const repository = new InMemoryReleaseTestingRepository();
+  await seedReleaseTargets(repository);
+  const tasks = new ReleaseTestingService(repository);
+  const project = await tasks.createProject({ name: "Neewer Home", owner: "主责", targets: ["app-neewer-home-android", "app-neewer-home-ios"] });
+  const candidate = await tasks.createCandidate({ projectId: project.id, title: "上线前报告", owner: "主责" });
+  await tasks.updateCandidate(candidate.id, { progress: "install-running" });
+  const passed = await tasks.advanceCandidate(candidate.id, {});
+  let fail = false, reads = 0;
+  const reports = new TestReportService(new InMemoryTestReportRepository(), repository, {
+    baseUrl: "https://zentao.test/", async bugs() { reads++; if (fail) throw new Error("private source error"); return []; },
+  });
+  assert.equal(await reports.getLatestReport(candidate.id), undefined);
+  const report = await reports.generate(candidate.id);
+  assert.equal(report.model.conclusion.status, "allowed-with-changes");
+  assert.deepEqual(report.model.conclusion.gateReasons, []);
+  assert.deepEqual(report.model.platformResults.map(item => item.progress), ["test-passed", "test-passed"]);
+  assert.match(report.model.dataQualityWarnings.join("\n"), /尚未纳入/);
+  assert.deepEqual(await repository.findCandidate(candidate.id), passed);
+  assert.equal((await reports.getLatestReport(candidate.id))?.id, report.id);
+  assert.equal(reads, 1);
+  assert.equal((await reports.generate(candidate.id)).id, report.id);
+  fail = true;
+  await assert.rejects(reports.generate(candidate.id), /禅道未解决 BUG 查询失败/);
+  assert.equal((await reports.getLatestReport(candidate.id))?.id, report.id);
+  assert.deepEqual(await repository.findCandidate(candidate.id), passed);
+  await assert.rejects(reports.getLatestReport("missing-task"), /was not found/);
+});
+
+test("report compatibility freezes only selected platform devices and rejects unassigned devices", async () => {
+  const repository = new InMemoryReleaseTestingRepository();
+  await seedReleaseTargets(repository);
+  const tasks = new ReleaseTestingService(repository);
+  const project = await tasks.createProject({ name: "Neewer Home", owner: "主责", targets: ["app-neewer-home-android"] });
+  const candidate = await tasks.createCandidate({ projectId: project.id, title: "Android 回归", owner: "主责" });
+  const rule = createNeewerHomeRuleSet();
+  const reports = new TestReportService(new InMemoryTestReportRepository([rule]), repository, { baseUrl: "https://zentao.test/", async bugs() { return []; } });
+  const report = await reports.generate(candidate.id);
+  assert.deepEqual(report.model.platformResults.map(target => target.platform), ["android"]);
+  assert.equal(report.model.compatibilityTargets.length, 3);
+  assert.ok(report.model.compatibilityTargets.every(device => device.platform === "android"));
+  const frozen = structuredClone(report);
+  rule.compatibilityTargets = [];
+  await reports.saveRuleSet(rule);
+  assert.deepEqual(await reports.getReport(report.id), frozen);
+  const invalid = createNeewerHomeRuleSet();
+  Reflect.deleteProperty(invalid.compatibilityTargets[0]!, "platform");
+  await assert.rejects(reports.saveRuleSet(invalid), /兼容机型必须配置有效的所属平台/);
+});
+
 test("report renderers and HTTP routes expose one frozen report", async () => {
   const releaseRepository = new InMemoryReleaseTestingRepository();
   await seedReleaseTargets(releaseRepository);
@@ -71,9 +121,12 @@ test("report renderers and HTTP routes expose one frozen report", async () => {
 
   const rules = await app.http.resolve("GET", "/api/v1/test-reports/rules")!.handle({ method: "GET", url: new URL("http://localhost/api/v1/test-reports/rules"), headers: {}, body: undefined });
   assert.equal(rules.status, 200);
+  const latest = () => app.http.resolve("GET", "/api/v1/test-reports")!.handle({ method: "GET", url: new URL(`http://localhost/api/v1/test-reports?candidateId=${candidate.id}`), headers: {}, body: undefined });
+  assert.equal((await latest()).body, null);
   const generated = await app.http.resolve("POST", "/api/v1/test-reports")!.handle({ method: "POST", url: new URL("http://localhost/api/v1/test-reports"), headers: {}, body: { candidateId: candidate.id } });
   assert.equal(generated.status, 201);
   const report = generated.body as Awaited<ReturnType<TestReportService["generate"]>>;
+  assert.equal(((await latest()).body as typeof report).id, report.id);
   assert.match(renderTestReportPage(report), /NEEWER Home|Neewer Home/);
   assert.match(renderTestReportMarkdown(report), /报告指纹/);
 

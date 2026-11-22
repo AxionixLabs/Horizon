@@ -8,9 +8,6 @@ export interface NewTaskDraft {
   supportIds: string[];
   developerIds: string[];
   priority: TestPriority;
-  plannedSubmitDate: string;
-  plannedCompletionDate: string;
-  actualCompletionDate: string;
   targetIds: string[];
 }
 export function projectTargets(board: WorkflowBoard, id: string) {
@@ -22,7 +19,7 @@ export function eligiblePeople(board: WorkflowBoard, role: "tester" | "developer
 }
 export function initialTaskDraft(board: WorkflowBoard): NewTaskDraft {
   const projectId = board.projects[0]?.id ?? "";
-  return { projectId, title: "", taskType: "需求测试", ownerId: "", supportIds: [], developerIds: [], priority: "P1", plannedSubmitDate: "", plannedCompletionDate: "", actualCompletionDate: "", targetIds: projectTargets(board, projectId).map(target => target.id) };
+  return { projectId, title: "", taskType: "需求测试", ownerId: "", supportIds: [], developerIds: [], priority: "P1", targetIds: projectTargets(board, projectId).map(target => target.id) };
 }
 export function reconcileTaskDraft(board: WorkflowBoard, draft: NewTaskDraft) {
   const testers = new Set(eligiblePeople(board, "tester").map(person => person.id));
@@ -36,7 +33,7 @@ export function reconcileTaskDraft(board: WorkflowBoard, draft: NewTaskDraft) {
 export function taskFormData(board: WorkflowBoard, draft: NewTaskDraft) {
   const names = (ids: string[]) => ids.map(id => board.personnel!.find(person => person.id === id)!.name);
   const body = new FormData();
-  for (const field of ["projectId", "taskType", "title", "priority", "plannedSubmitDate", "plannedCompletionDate", "actualCompletionDate"] as const) body.set(field, draft[field].trim());
+  for (const field of ["projectId", "taskType", "title", "priority"] as const) body.set(field, draft[field].trim());
   body.set("owner", names([draft.ownerId])[0]!);
   body.set("testSupports", JSON.stringify(names(draft.supportIds)));
   body.set("developers", JSON.stringify(names(draft.developerIds)));

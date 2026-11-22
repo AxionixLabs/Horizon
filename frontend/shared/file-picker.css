@@ -1,0 +1,102 @@
+#evidence-modal .file-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 40px;
+  gap: 8px;
+  padding: 0 8px 0 12px;
+  border: 1px dashed #aeb8bc;
+  border-radius: 8px;
+  color: var(--detail-secondary);
+  background: var(--detail-surface, #fff);
+}
+
+#evidence-modal .file-picker:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+#evidence-modal .file-picker-main {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  gap: 8px;
+  min-height: 40px;
+  cursor: pointer;
+}
+
+#evidence-modal .file-picker-glyph {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 0;
+}
+
+#evidence-modal .file-picker-glyph::before,
+#evidence-modal .file-picker-glyph::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  content: "";
+  display: block;
+  border-radius: 1px;
+  background: currentColor;
+  transform: translate(-50%, -50%);
+}
+
+#evidence-modal .file-picker-glyph::before {
+  width: 8px;
+  height: 1px;
+}
+
+#evidence-modal .file-picker-glyph::after {
+  width: 1px;
+  height: 8px;
+}
+
+#evidence-modal .file-picker-main > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+#evidence-modal .file-picker-clear {
+  flex: none;
+  min-height: 28px;
+  padding: 3px 7px;
+  border: 1px solid var(--detail-line);
+  border-radius: 6px;
+  color: var(--detail-secondary);
+  background: transparent;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#evidence-modal .file-picker-clear:hover:not(:disabled) { background: var(--detail-surface); }
+#evidence-modal .file-picker-clear:disabled { cursor: not-allowed; opacity: .55; }
+
+#evidence-modal .file-picker-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+#evidence-modal .file-picker[data-file-picker-state="selected"] {
+  border-style: solid;
+  border-color: var(--detail-muted);
+  color: var(--detail-ink);
+}

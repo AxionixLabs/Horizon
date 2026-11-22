@@ -1,26 +1,13 @@
-import { useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { TestReport } from "../../../src/test-reports/types.js";
-import { reportStatusLabel as statusLabel } from "../../../src/test-reports/presentation.js";
-import { ReportTable } from "./QaReportView.js";
-import { reportTime, safeReportLink } from "./report-model.js";
+import { renderTestReportDocument } from "../../../src/test-reports/document.js";
+import { mountReportInteractions } from "./report-interactions.js";
+import "../../public/release-report.css";
 
 export function ReleaseReportView({ report }: { report: TestReport }) {
   const root = useRef<HTMLDivElement>(null);
-  const model = report.model, doc = model.document;
-  const sections = [["conclusion", "测试结论"], ["risk", "风险及预警"], ["version", "版本内容"], ["scope", "测试范围"], ["bugs", "遗留缺陷"], ["compatibility", "兼容机型"]];
-  const jump = (id: string) => { const target = root.current?.querySelector<HTMLElement>(`[data-report-section="${id}"]`); target?.scrollIntoView({ block: "start" }); target?.focus({ preventScroll: true }); };
-  return <div className="report-document release-report" ref={root}>
-    <header className="toolbar"><strong>{doc.projectName} · 测试报告</strong><div className="actions"><a className="button primary" href={`/api/v1/test-reports/${report.id}/download?format=md`}>下载 MD</a><a className="button" href={`/api/v1/test-reports/${report.id}/page`} target="_blank" rel="noreferrer">独立页面 / 打印</a><button className="button" onClick={() => jump("fingerprint")}>查看指纹</button></div></header>
-    <header className="report-hero"><div><p className="kicker">{doc.testType}</p><h1>{doc.reportTitle}</h1><p>{doc.taskTitle} · {doc.clientVersions.join(" / ") || "版本未提供"}</p></div><div className="meta"><div><small>测试主责</small><b>{doc.owner || "未提供"}</b></div><div><small>生成时间</small><b>{reportTime(doc.generatedAt)}</b></div><div><small>规则集</small><b>v{doc.ruleSetVersion}</b></div><div><small>模板</small><b>{doc.templateId}</b></div></div></header>
-    <section className="summary"><div className={`summary-card main ${model.conclusion.status === "blocked" ? "danger" : model.conclusion.status === "pending" ? "warn" : "good"}`}><small>测试结论</small><strong>{statusLabel(model.conclusion.status)}</strong><span>{model.conclusion.reviewText}</span></div><div className="summary-card"><small>未解决 BUG</small><strong>{model.conclusion.unresolvedBugCount}</strong></div><div className="summary-card"><small>配置的兼容机型</small><strong>{model.compatibilityTargets.filter(item => item.enabled).length}</strong></div><div className="summary-card"><small>适配平台</small><strong>{model.platformResults.length}</strong></div></section>
-    <div className="layout"><nav className="toc" aria-label="报告目录"><h2>报告目录</h2>{sections.map(([id, title]) => <a key={id} href={`#report-${id}`} onClick={event => { event.preventDefault(); jump(id!); }}>{title}</a>)}</nav><main>
-      <section className="section" data-report-section="conclusion" tabIndex={-1}><h2>1. 测试结论</h2><div className="note">{model.conclusion.reviewText}</div>{!!model.conclusion.gateReasons.length && <p>{model.conclusion.gateReasons.join("；")}</p>}</section>
-      <section className="section" data-report-section="risk" tabIndex={-1}><h2>2. 风险及预警</h2><ul>{(model.risks.length ? model.risks : ["未提供"]).map((text, index) => <li key={index}>{text}</li>)}</ul>{!!model.dataQualityWarnings.length && <><h3 className="quality">数据质量提示</h3><ul>{model.dataQualityWarnings.map((text, index) => <li key={index}>{text}</li>)}</ul></>}</section>
-      <section className="section" data-report-section="version" tabIndex={-1}><h2>3. 版本内容</h2><ReportTable label="版本内容" headings={["测试内容", "测试结论", "来源"]}>{model.versionContents.length ? model.versionContents.map((item, index) => <tr key={index}><td>{item.title}</td><td>{item.conclusion || "待补充"}</td><td>{item.source === "requirements" ? "需求单" : "人工补充"}</td></tr>) : <tr><td colSpan={3}>未提供</td></tr>}</ReportTable></section>
-      <section className="section" data-report-section="scope" tabIndex={-1}><h2>4. 通用回归测试范围</h2><ReportTable label="测试范围" headings={["范围模块", "回归点"]}>{model.regressionScope.length ? model.regressionScope.map((item, index) => <tr key={index}><td>{item.module}</td><td>{item.points}</td></tr>) : <tr><td colSpan={2}>未提供</td></tr>}</ReportTable></section>
-      <section className="section" data-report-section="bugs" tabIndex={-1}><h2>5. 遗留缺陷</h2><p>以下清单来自报告生成时冻结的禅道未解决 BUG，共 {model.bugs.length} 条。</p><ReportTable label="遗留缺陷" headings={["BUG", "问题描述", "优先级", "负责人", "状态"]}>{model.bugs.length ? model.bugs.map(bug => <tr key={bug.id}><td><a href={safeReportLink(bug.url)} target="_blank" rel="noreferrer">#{bug.id}</a></td><td>{bug.title}</td><td>P{bug.priority || "—"}</td><td>{bug.owner || "未提供"}</td><td>{statusLabel(bug.status)}</td></tr>) : <tr><td colSpan={5}>无遗留缺陷。</td></tr>}</ReportTable></section>
-      <section className="section" data-report-section="compatibility" tabIndex={-1}><h2>6. 兼容性测试</h2><ReportTable label="兼容机型" headings={["设备类型", "型号", "系统版本"]}>{model.compatibilityTargets.some(item => item.enabled) ? model.compatibilityTargets.filter(item => item.enabled).map((item, index) => <tr key={index}><td>{item.deviceType}</td><td>{item.model}</td><td>{item.systemVersion}</td></tr>) : <tr><td colSpan={3}>未提供</td></tr>}</ReportTable>{!!model.platformResults.length && <><h3>任务适配平台</h3><ReportTable label="适配平台" headings={["平台", "当前阶段", "状态"]}>{model.platformResults.map((item, index) => <tr key={index}><td>{item.name}</td><td>{item.progress}</td><td>{statusLabel(item.status)}</td></tr>)}</ReportTable></>}</section>
-      <footer className="fingerprint" data-report-section="fingerprint" tabIndex={-1}>报告指纹：{report.fingerprint}<br />报告 ID：{report.id} · 数据冻结时间：{reportTime(report.generatedAt)} · 模板：{report.templateId}</footer>
-    </main></div>
-  </div>;
+  // All report values and links are escaped by the shared document renderer.
+  const markup = useMemo(() => ({ __html: renderTestReportDocument(report) }), [report]);
+  useEffect(() => root.current ? mountReportInteractions(root.current) : undefined, [markup]);
+  return <div className="rd-document release-report" ref={root} dangerouslySetInnerHTML={markup} />;
 }

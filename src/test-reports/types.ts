@@ -1,4 +1,5 @@
 import type { ZentaoBug } from "../reporting/zentao.js";
+import type { TargetPlatformId } from "../release-testing/catalog.js";
 
 export type TestReportStatus = "ready" | "blocked";
 export type TestReportConclusion = "pending" | "allowed-with-changes" | "blocked";
@@ -15,6 +16,7 @@ export interface RegressionScopeRule {
 }
 
 export interface CompatibilityRule {
+  platform: TargetPlatformId;
   deviceType: string;
   model: string;
   systemVersion: string;
@@ -58,6 +60,8 @@ export interface ReportBug {
 }
 
 export interface ReportPlatformResult {
+  targetId: string;
+  platform: TargetPlatformId;
   name: string;
   progress: string;
   status: string;
@@ -112,6 +116,7 @@ export interface TestReportRepository {
   findRuleSet(id: string): Promise<ReportRuleSet | undefined>;
   saveRuleSet(ruleSet: ReportRuleSet): Promise<void>;
   findReport(id: string): Promise<TestReport | undefined>;
+  findLatestReport(candidateId: string): Promise<TestReport | undefined>;
   findReportBySource(candidateId: string, ruleSetId: string, sourceFingerprint: string): Promise<TestReport | undefined>;
   saveReport(report: TestReport): Promise<void>;
 }

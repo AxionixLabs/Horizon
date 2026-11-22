@@ -1,0 +1,99 @@
+import type { TestReport } from "./types.js";
+import { reportStatusLabel } from "./presentation.js";
+import { groupReportCompatibility } from "./compatibility.js";
+
+/** Shared, escaped report markup for the React reader and standalone document. */
+export function reportHtml(value: unknown): string {
+  return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+}
+
+function date(value: string): string {
+  return Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", dateStyle: "medium", timeStyle: "short", hour12: false }).format(new Date(value)) : "时间未提供";
+}
+
+function externalLink(value: string): string | undefined {
+  try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? reportHtml(url.href) : undefined; }
+  catch { return undefined; }
+}
+
+const iconPaths = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',
+  moon: '<path d="M20.9 13.1A9 9 0 0 1 10.9 3.1a9 9 0 1 0 10 10Z"/>',
+  download: '<path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/>',
+  print: '<path d="M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6Z"/>',
+  arrow: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
+  external: '<path d="M14 3h7v7m0-7L10 14M10 3H3v18h18v-7"/>',
+  phone: '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 5h4m-3 14h2"/>',
+  copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>',
+  document: '<path d="M8 3H5v18h14V7l-4-4H8Zm6 0v5h5M8 12h8M8 16h6"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  desktop: '<path d="M3 3h18v14H3Zm9 14v4m-5 0h10"/>',
+  up: '<path d="M12 20V4m-6 6 6-6 6 6"/>',
+  previous: '<path d="M19 12H5m5-5-5 5 5 5"/>',
+  close: '<path d="m6 6 12 12M6 18 18 6"/>',
+};
+const icon = (name: keyof typeof iconPaths) => `<svg class="rd-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[name]}</svg>`;
+
+export interface ReportDocumentOptions {
+  standalone?: boolean;
+  downloadHref?: string;
+  downloadHrefs?: Partial<Record<"pdf" | "docx" | "md", string>>;
+  preview?: boolean;
+}
+
+export function renderTestReportDocument(report: TestReport, options: ReportDocumentOptions = {}): string {
+  const model = report.model, doc = model.document, h = reportHtml;
+  const id = encodeURIComponent(report.id);
+  const formats = [
+    { key: "pdf", format: "pdf", label: "PDF", detail: "保留排版 · 适合阅读与分享" },
+    { key: "docx", format: "docx", label: "Word 文档", detail: "DOCX · 可继续编辑" },
+    { key: "pages", format: "docx", label: "Pages 可编辑文档", detail: "DOCX · 用 Pages 打开后可另存为 .pages" },
+    { key: "md", format: "md", label: "Markdown", detail: "MD · 纯文本与归档" },
+  ] as const;
+  const downloads = `<div class="rd-download"><button type="button" class="rd-control rd-primary" data-report-download-toggle aria-label="下载报告" aria-haspopup="menu" aria-expanded="false" aria-controls="report-download-menu">${icon("download")}<span>下载报告</span>${icon("chevron")}</button><div id="report-download-menu" class="rd-download-menu" role="menu" aria-label="下载格式" hidden><p>选择下载格式</p>${formats.map(item => `<a role="menuitem" href="${h(options.downloadHrefs?.[item.format] ?? (item.format === "md" ? options.downloadHref : undefined) ?? `/api/v1/test-reports/${id}/download?format=${item.format}`)}" download data-report-download="${item.key}" data-report-extension="${item.format}"><span class="rd-format-icon">${item.format === "md" ? "MD" : item.key === "pages" ? "P" : item.format.toUpperCase()}</span><span class="rd-format-text"><strong>${item.label}<small data-report-recommended hidden>推荐</small></strong><span>${item.detail}</span></span></a>`).join("")}</div></div>`;
+  const groups = groupReportCompatibility(model);
+  const deviceCount = groups.reduce((sum, group) => sum + group.devices.length, 0);
+  const priorityKey = (value: number) => [1, 2, 3, 4].includes(value) ? String(value) : "unclassified";
+  const priorities = [1, 2, 3, 4].map((priority, index) => ({ key: String(priority), label: `P${priority}`, count: model.bugs.filter(bug => bug.priority === priority).length, color: ["#e7af86", "#b6c6af", "#879e8c", "#708a80"][index]! }));
+  const unknown = model.bugs.filter(bug => ![1, 2, 3, 4].includes(bug.priority)).length;
+  if (unknown) priorities.push({ key: "unclassified", label: "未分级", count: unknown, color: "#a7aaa4" });
+  const total = model.bugs.length;
+  const circumference = 2 * Math.PI * 64;
+  let offset = 0;
+  const arcs = priorities.filter(item => item.count).map(item => {
+    const size = item.count / Math.max(total, 1) * circumference;
+    const arc = `<circle data-report-arc="${item.key}" cx="84" cy="84" r="64" fill="none" stroke="${item.color}" stroke-width="10" stroke-dasharray="${Math.max(0, size - 5)} ${circumference}" stroke-dashoffset="${-offset}"/>`;
+    offset += size;
+    return arc;
+  }).join("");
+  const ticks = Array.from({ length: 60 }, (_, index) => `<path d="M84 ${index % 5 === 0 ? 3 : 5}v${index % 5 === 0 ? 5 : 3}" transform="rotate(${index * 6} 84 84)"/>`).join("");
+  const bugFilters = `<div class="rd-bug-tools" data-report-enhancement><div class="rd-filters" role="group" aria-label="按缺陷优先级筛选"><button type="button" data-report-priority="all" aria-pressed="true">全部 <span>${total}</span></button>${priorities.filter(item => item.count).map(item => `<button type="button" data-report-priority="${item.key}" aria-pressed="false">${item.label} <span>${item.count}</span></button>`).join("")}</div><span class="rd-filter-count" data-report-filter-count role="status">显示全部 ${total} 项</span></div>`;
+  const readingTools = `<div class="rd-reading-tools" data-report-enhancement><div class="rd-reading-status"><span>阅读位置</span><span data-report-read-label>0%</span></div><div class="rd-reading-meter" role="progressbar" aria-label="报告阅读位置" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-report-read-meter><span data-report-read-bar></span></div><div class="rd-chapter-controls"><button type="button" class="rd-control rd-icon-only" data-report-step="-1" aria-label="上一节" disabled>${icon("previous")}</button><span data-report-chapter-count>1 / 7</span><button type="button" class="rd-control rd-icon-only" data-report-step="1" aria-label="下一节">${icon("arrow")}</button></div></div>`;
+  const bugDialog = `<dialog class="rd-bug-dialog" aria-labelledby="report-bug-dialog-title"><header><div><p>遗留缺陷 · 冻结快照</p><h2 id="report-bug-dialog-title" data-report-bug-id></h2></div><button type="button" class="rd-control rd-icon-only" data-report-action="close-bug" aria-label="关闭缺陷详情" autofocus>${icon("close")}</button></header><p class="rd-bug-full-title" data-report-bug-title></p><dl><div><dt>优先级</dt><dd data-report-bug-priority></dd></div><div><dt>负责人</dt><dd data-report-bug-owner></dd></div><div><dt>状态</dt><dd data-report-bug-status></dd></div></dl><footer><span>内容来自报告生成时的快照</span><a class="rd-control rd-primary" data-report-bug-source target="_blank" rel="noreferrer">在禅道查看 ${icon("external")}</a></footer></dialog>`;
+  const generatedAt = date(report.generatedAt);
+  const chapters = [["conclusion", "一、", "测试结论"], ["risk", "二、", "风险及预警"], ["version", "三、", "版本内容"], ["scope", "四、", "回归范围"], ["bugs", "五、", "遗留缺陷"], ["compatibility", "六、", "兼容性测试"]] as const;
+  const nav = chapters.map(([key, number, label], index) => `<a href="#report-${key}" data-report-nav="${key}" aria-label="${label}"${index ? "" : ' aria-current="location"'}><span>${number}</span>${label}</a>`).join("");
+  const title = (number: string, text: string, detail: string) => `<header class="rd-chapter-heading"><h2><span>${number}、</span>${text}</h2><p>${detail}</p></header>`;
+  return `<header class="rd-toolbar"><div class="rd-shell rd-toolbar-inner"><div class="rd-brand">${icon("document")}Quality lab<span class="rd-brand-sub">发布评审报告</span></div><div class="rd-actions"><div class="rd-themes" role="group" aria-label="报告外观"><button type="button" data-report-theme="light" aria-label="亮色模式" title="亮色模式" aria-pressed="false">${icon("sun")}</button><button type="button" data-report-theme="dark" aria-label="暗色模式" title="暗色模式" aria-pressed="false">${icon("moon")}</button></div>${options.standalone ? `<button type="button" class="rd-control rd-icon-only rd-print" data-report-action="print" aria-label="打印报告" title="打印报告">${icon("print")}</button>` : `<a class="rd-control rd-icon-only rd-print" href="/api/v1/test-reports/${id}/page" target="_blank" rel="noreferrer" aria-label="独立阅读与打印" title="独立阅读与打印">${icon("external")}</a>`}${downloads}</div></div></header>
+<main class="rd-paper">
+<div class="rd-reading-layout"><aside class="rd-sidebar"><div class="rd-sidebar-inner"><button class="rd-menu-toggle" type="button" data-report-menu aria-controls="report-navigation" aria-expanded="false">${icon("menu")}<span>目录</span><span data-report-current>测试结论</span>${icon("chevron")}</button><div class="rd-nav-panel" id="report-navigation"><div class="rd-nav-label">阅读目录</div><nav class="rd-toc" aria-label="报告目录">${nav}<a href="#report-fingerprint" data-report-nav="fingerprint" aria-label="报告归档">${icon("document")}报告归档</a></nav>${readingTools}<p class="rd-sidebar-note">生成时冻结<br>内容不会随任务改变</p></div></div></aside><div class="rd-reading-content">
+<div class="rd-shell"><div class="rd-context">${options.preview ? `<div class="rd-demo"><b>演示报告</b><span>示例数据 · 未执行真实测试 · 不作为上线依据</span></div>` : `<span>${h(doc.testType)} / 冻结报告</span>`}<span class="rd-archive-id">报告档案 <b>${h(report.id.slice(0, 8))}</b></span></div>
+<div class="rd-cover rd-hero"><div class="rd-cover-copy"><div class="rd-eyebrow">${h(doc.testType)} / 版本评审</div><h1>${h(doc.projectName)}</h1><h2 class="rd-cover-subtitle">${h(doc.reportTitle)}</h2><p class="rd-task">${h(doc.taskTitle)}</p>
+<div class="rd-versions">${doc.clientVersions.map(version => { const [name, ...number] = version.split(" "); return `<div class="rd-version">${icon("phone")}<span>${h(name)}</span><strong>${h(number.join(" "))}</strong></div>`; }).join("") || '<span class="rd-empty">版本未提供</span>'}</div>
+<a class="rd-start-reading" href="#report-conclusion" data-report-nav="conclusion">阅读测试结论 ${icon("arrow")}</a><div class="rd-scope-stats"><div class="rd-scope-stat"><strong>${model.regressionScope.length}</strong><span>回归模块</span></div><div class="rd-scope-stat"><strong>${deviceCount}</strong><span>配置机型</span></div><div class="rd-scope-stat"><strong>${groups.length}</strong><span>适配平台</span></div></div></div>
+<section class="rd-verdict" aria-label="发布建议" data-verdict="${h(model.conclusion.status)}"><div class="rd-verdict-top"><h2>发布建议</h2><span class="rd-snapshot-mark">冻结快照</span></div><h3>${model.conclusion.status === "allowed-with-changes" ? "有条件发布" : h(reportStatusLabel(model.conclusion.status))}</h3><p class="rd-verdict-sub">${model.conclusion.status === "pending" ? "尚未全部测试通过，请核对任务及平台阶段" : model.conclusion.status === "blocked" ? "存在发布阻塞，请核对评审意见" : total ? `仍有 ${total} 项遗留缺陷，需结合风险复核` : "本次快照无遗留缺陷，需结合风险复核"}</p>
+<figure class="rd-distribution" aria-label="遗留缺陷优先级分布"><div class="rd-ring"><svg viewBox="0 0 168 168" aria-hidden="true"><g class="rd-ring-ticks" fill="none" stroke="currentColor" stroke-width=".7">${ticks}</g><circle cx="84" cy="84" r="64" fill="none" stroke="#3a443b" stroke-width="10"/><circle class="rd-ring-guide" cx="84" cy="84" r="53" fill="none" stroke="currentColor" stroke-width=".5"/>${arcs}</svg><div class="rd-ring-center"><strong data-report-ring-count>${total}</strong><span data-report-ring-label>遗留缺陷</span></div></div><figcaption class="rd-legend">${priorities.map(item => `<button type="button" data-report-priority="${item.key}" data-report-priority-jump data-report-priority-label="${item.label}" data-report-priority-count="${item.count}" aria-label="查看${item.label}遗留缺陷，${item.count}项" aria-pressed="false"${item.count ? "" : " disabled"}><span><i style="--swatch:${item.color}"></i>${item.label}</span><strong>${item.count}</strong>${icon("arrow")}</button>`).join("")}</figcaption></figure><p class="rd-chart-hint" data-report-enhancement>选择优先级，查看对应缺陷</p><div class="rd-verdict-foot"><span>${options.preview ? "示例结论，未实际评审" : "结论来自报告规则"}</span><a href="#report-bugs" data-report-nav="bugs">查看缺陷 ${icon("arrow")}</a></div></section></div></div>
+
+<div class="rd-shell"><dl class="rd-people"><div><dt>测试主责</dt><dd>${h(doc.owner)}</dd></div><div><dt>测试支撑</dt><dd>${h(doc.testSupports.join("、") || "未配置")}</dd></div><div><dt>研发人员</dt><dd>${h(doc.developers.join("、") || "未配置")}</dd></div><div><dt>报告冻结时间 · 北京时间</dt><dd>${h(generatedAt)}</dd></div></dl>
+<section id="report-conclusion" data-report-section="conclusion" tabindex="-1" class="rd-chapter">${title("一", "测试结论", h(reportStatusLabel(model.conclusion.status)))}<div class="rd-conclusion-body"><p>${h(model.conclusion.reviewText || "尚未提供评审意见")}</p>${model.conclusion.gateReasons.length ? `<ul class="rd-gates">${model.conclusion.gateReasons.map(reason => `<li>${h(reason)}</li>`).join("")}</ul>` : ""}</div></section>
+<section id="report-risk" data-report-section="risk" tabindex="-1" class="rd-chapter">${title("二", "风险及预警", "发布前需重点核对")}
+<div class="rd-risk-list">${model.risks.length ? model.risks.map((risk, index) => `<article class="rd-risk-lead"><span class="rd-risk-index">${index + 1}</span><p>${h(risk)}</p></article>`).join("") : '<p class="rd-empty">未提供风险评估</p>'}</div></section>
+<section id="report-version" data-report-section="version" tabindex="-1" class="rd-chapter">${title("三", "本次版本内容", `${model.versionContents.length} 项版本内容`)}<ol class="rd-changes">${model.versionContents.map((item, index) => `<li><span class="rd-change-index">${index + 1}</span><div><h3>${h(item.title)}</h3><small>内容来源 / ${item.source === "requirements" ? "需求规则" : "人工补充"}</small></div><span class="rd-change-result"><i></i>${h(item.conclusion || "待补充")}</span></li>`).join("")}</ol></section>
+<section id="report-scope" data-report-section="scope" tabindex="-1" class="rd-chapter">${title("四", "通用回归范围", `${model.regressionScope.length} 个模块 · 规则配置范围`)}<div class="rd-scope-grid">${model.regressionScope.map((item, index) => `<article class="rd-scope-item"><h3><span>${index + 1}</span>${h(item.module)}</h3><p>${h(item.points)}</p></article>`).join("")}</div></section>
+<section id="report-bugs" data-report-section="bugs" tabindex="-1" class="rd-chapter">${title("五", "遗留缺陷", `${total} 项未解决`)}${bugFilters}<div class="rd-table-wrap rd-defects" role="region" aria-label="遗留缺陷列表" tabindex="0"><table><thead><tr><th>编号 / 问题描述</th><th>优先级</th><th>负责人</th><th>状态</th></tr></thead><tbody>${model.bugs.map(bug => `<tr data-report-bug-row="${priorityKey(bug.priority)}"><td><div class="rd-bug-line">${externalLink(bug.url) ? `<a href="${externalLink(bug.url)}" target="_blank" rel="noreferrer">#${h(bug.id)}${icon("external")}</a>` : `<span class="rd-bug-id">#${h(bug.id)}</span>`}<button type="button" class="rd-bug-text" data-report-bug="${h(bug.id)}" data-bug-priority="${h([1, 2, 3, 4].includes(bug.priority) ? `P${bug.priority}` : "未分级")}" data-bug-owner="${h(bug.owner || "未分配")}" data-bug-status="${h(reportStatusLabel(bug.status))}" data-bug-url="${externalLink(bug.url) ?? ""}" aria-haspopup="dialog" title="${h(bug.title)}">${h(bug.title)}</button></div></td><td><span class="rd-priority" data-priority="${h(bug.priority)}">${[1, 2, 3, 4].includes(bug.priority) ? `P${h(bug.priority)}` : "未分级"}</span></td><td title="${h(bug.owner || "未分配")}">${h(bug.owner || "未分配")}</td><td><span class="rd-state">${h(reportStatusLabel(bug.status))}</span></td></tr>`).join("") || '<tr><td colspan="4" class="rd-empty">无遗留缺陷</td></tr>'}</tbody></table></div><p class="rd-footnote">缺陷数据在生成时冻结<span data-report-enhancement>；点击标题查看完整详情</span></p></section>
+<section id="report-compatibility" data-report-section="compatibility" tabindex="-1" class="rd-chapter">${title("六", "兼容性与适配", `${groups.length} 个平台 · ${deviceCount} 款配置机型`)}<div class="rd-compatibility-groups">${groups.map(group => `<article class="rd-compatibility-group" data-report-platform="${h(group.platform)}"><header class="rd-compatibility-heading"><div class="rd-platform-name">${icon(["windows", "macos", "server"].includes(group.platform) ? "desktop" : "phone")}<h3>${h(group.label)}</h3><span>${group.devices.length} 款机型</span></div><div class="rd-platform-results">${group.targets.map(target => `<span title="${h(target.name)}">${group.targets.length > 1 ? `${h(target.name)} · ` : ""}${h(reportStatusLabel(target.progress))}${target.status === "blocked" ? " · 阻塞" : ""}</span>`).join("")}</div></header><div class="rd-table-wrap rd-devices" role="region" aria-label="${h(group.label)} 兼容机型" tabindex="0"><table><thead><tr><th>品牌 / 类型</th><th>设备型号</th><th>系统版本</th></tr></thead><tbody>${group.devices.map(device => `<tr><td>${h(device.deviceType)}</td><td title="${h(device.model)}">${h(device.model)}</td><td title="${h(device.systemVersion)}">${h(device.systemVersion)}</td></tr>`).join("") || '<tr><td colspan="3" class="rd-empty">该平台尚未配置兼容机型</td></tr>'}</tbody></table></div></article>`).join("") || '<p class="rd-empty">任务尚未配置适配平台</p>'}</div><p class="rd-footnote">按任务配置的平台归类；机型清单表示配置范围，实际验证结果以执行证据为准</p>
+${model.dataQualityWarnings.length ? `<details class="rd-disclosure"><summary>数据范围与限制 <span>${model.dataQualityWarnings.length} 项说明 ${icon("chevron")}</span></summary><ul>${model.dataQualityWarnings.map(item => `<li>${h(item)}</li>`).join("")}</ul></details>` : ""}</section>
+<section id="report-fingerprint" data-report-section="fingerprint" tabindex="-1" class="rd-archive"><div><h2>报告归档</h2><p>标识这一刻的报告内容<br>内容摘要，尚未提供签名验真</p></div><div><div class="rd-fingerprint"><div class="rd-hash"><span>SHA-256 / 内容指纹</span><code data-report-fingerprint>${h(report.fingerprint)}</code></div><button type="button" class="rd-control rd-icon-only" data-report-action="copy" aria-label="复制指纹" title="复制指纹">${icon("copy")}</button></div><div class="rd-archive-meta"><span>报告编号 / ${h(report.id)}</span><span>规则集 / ${h(report.ruleSetId)} · v${h(doc.ruleSetVersion)}</span><span>模板 / ${h(report.templateId)}</span></div></div></section>
+<footer class="rd-footer"><span>Quality lab / ${h(doc.projectName)} · 测试报告</span><a href="#" data-report-action="top">回到顶部 ${icon("up")}</a></footer></div></div></div></main>${bugDialog}<div class="rd-live" role="status" aria-live="polite"></div>`;
+}

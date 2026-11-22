@@ -7,7 +7,7 @@ const MAX_FIELD_BYTES = 64 * 1024;
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 const ALLOWED_FIELDS = new Set([
   "projectId", "title", "owner", "taskType", "testSupports", "developers", "priority",
-  "plannedSubmitDate", "plannedCompletionDate", "actualCompletionDate", "linkedTargets",
+  "plannedSubmitDate", "plannedCompletionDate", "actualCompletionDate", "linkedTargets", "category", "targetId",
 ]);
 
 export interface ParsedTaskAttachment { fileName: string; mediaType: string; size: number; data: Buffer }

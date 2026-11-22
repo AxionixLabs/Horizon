@@ -88,23 +88,63 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       const { page, base, service } = f;
       await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
       const original = (await service.board()).candidates.map(task => task.id);
-      await page.locator(`[data-task-id="${original[2]}"]`).dragTo(page.locator(`[data-task-id="${original[0]}"]`));
+      const source = page.locator(`[data-task-id="${original[2]}"]`);
+      const destination = page.locator(`[data-task-id="${original[0]}"]`);
+      assert.equal(await source.evaluate((node: HTMLElement) => node.draggable), false);
+      assert.equal(await source.locator('[draggable="true"]').count(), 1);
+      assert.equal(await source.evaluate(node => getComputedStyle(node).cursor), "default");
+      assert.equal(await source.locator(".task-sort-handle").evaluate(node => getComputedStyle(node).cursor), "grab");
+      assert.equal(await source.locator(".task-sort-handle .project-logo").getAttribute("src"), await page.locator('.project-switcher-trigger .project-logo').getAttribute("src"));
+      assert.equal(await source.locator(".task-sort-handle .project-logo").getAttribute("draggable"), "false");
+      await source.locator(".task-card-meta").dragTo(destination.locator(".task-card-meta"));
+      assert.deepEqual((await service.board()).candidates.map(task => task.id), original, "dragging card content must not reorder tasks");
+      await source.locator(".task-sort-handle").dragTo(destination);
       await page.waitForFunction(id => document.querySelector("[data-task-id]")?.getAttribute("data-task-id") === id, original[2]);
       const sorted = (await service.board()).candidates.map(task => task.id);
       assert.deepEqual(sorted, [original[2], original[0], original[1]]);
+      assert.equal(await page.locator(".task-sort-menu:popover-open").count(), 0);
+      assert.equal(await page.locator("#evidence-modal").count(), 0);
       const progress = (await service.board()).candidates.map(task => [task.id, task.currentProgress]);
       await page.locator("[data-platform-focus]").first().click();
       await page.locator("#evidence-modal").waitFor({ state: "visible" });
       assert.deepEqual((await service.board()).candidates.map(task => [task.id, task.currentProgress]), progress);
       await page.locator("#close-evidence").click();
       assert.deepEqual(await page.locator("[data-task-id]").evaluateAll(nodes => nodes.map(node => node.getAttribute("data-task-id"))), sorted);
+      await page.locator(".project-switcher-trigger").click();
       await page.locator('[data-project-drag="Neewer Studio"]').dragTo(page.locator('[data-project-drag="Neewer Home"]'));
       await page.waitForFunction(() => document.querySelector("[data-project-drag]")?.getAttribute("data-project-drag") === "Neewer Studio");
       assert.equal((await service.board()).projects[0]?.name, "Neewer Studio");
       await page.reload({ waitUntil: "networkidle" });
       assert.equal(await page.locator("[data-project-drag]").first().getAttribute("data-project-drag"), "Neewer Studio");
-      await page.locator('[data-project-filter="Neewer Home"]').click();
+      await page.locator(".project-switcher-trigger").click();
+      await page.locator('[data-project-drag="Neewer Home"]').click();
       assert.deepEqual(await page.locator("[data-task-id]").evaluateAll(nodes => nodes.map(node => node.getAttribute("data-task-id"))), sorted);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("filters task cards by platform and keeps the selected platform progress isolated", async () => {
+    const f = await fixture();
+    try {
+      const { page, base, service } = f;
+      const home = (await service.board()).projects.find(project => project.name === "Neewer Home")!;
+      await service.createCandidate({ projectId: home.id, title: "iOS 专属窗口", owner: "主责", linkedTargets: ["home-ios"] });
+      await service.createCandidate({ projectId: home.id, title: "Android 专属窗口", owner: "主责", linkedTargets: ["home-android"] });
+      await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
+      await page.locator('[data-platform-filter="ios"]').click();
+      await page.screenshot({ path: ".artifacts/task-board-ios-filter.png", fullPage: true });
+      assert.equal(await page.locator(".task-card").count(), 4);
+      assert.equal(await page.locator('.task-card [data-platform-focus="home-ios"]').count(), 4);
+      assert.equal(await page.locator('.task-card [data-platform-focus="home-android"]').count(), 0);
+      assert.equal(await page.locator('[data-platform-filter="ios"]').getAttribute("aria-pressed"), "true");
+      await page.locator("[data-task-open]").first().click();
+      await page.locator("#evidence-modal").waitFor({ state: "visible" });
+      assert.equal(await page.locator('[data-detail-target="home-ios"]').count(), 1);
+      assert.equal(await page.locator('[data-detail-target="home-android"]').count(), 0);
+      await page.screenshot({ path: ".artifacts/task-detail-ios-scope.png", fullPage: true });
+      await page.locator("#close-evidence").click();
+      await page.locator('[data-platform-filter="all"]').click();
+      assert.equal(await page.locator(".task-card").count(), 5);
       assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
   });
@@ -175,7 +215,8 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.waitForFunction(id => document.querySelectorAll("[data-task-id]")[1]?.getAttribute("data-task-id") === id, original[2]);
       assert.equal(await last.getAttribute("data-identity"), "preserved");
       assert.equal(await handle.evaluate(node => node === document.activeElement), true);
-      await page.locator('[data-project-filter="Neewer Studio"]').click();
+      await page.locator(".project-switcher-trigger").click();
+      await page.locator('[data-project-drag="Neewer Studio"]').click();
       await page.locator(`[data-task-id="${task.id}"]`).evaluate(node => { (node as HTMLElement).dataset.identity = "rename-survives"; });
       await page.locator('.platform-sidebar a[href="#settings"]').click();
       await page.locator("#settings-platform > summary").click();
@@ -186,16 +227,18 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.locator('.platform-sidebar a[href="#tasks"]').click();
       assert.equal(await page.locator("#project-workspace-title").innerText(), "Studio 新名称");
       assert.equal(await page.locator(`[data-task-id="${task.id}"]`).getAttribute("data-identity"), "rename-survives");
-      const project = page.locator(`[data-project-filter][data-project-id="${studio.id}"]`);
+      await page.locator(".project-switcher-trigger").click();
+      const project = page.locator(`.project-switcher-item[data-project-id="${studio.id}"]`);
       await project.waitFor({ state: "visible" });
       await project.focus();
       await project.press("Alt+ArrowUp");
-      await page.waitForFunction(id => document.querySelector("[data-project-filter]")?.getAttribute("data-project-id") === id, studio.id);
+      await page.waitForFunction(id => document.querySelector(".project-switcher-item")?.getAttribute("data-project-id") === id, studio.id);
       assert.equal(await page.locator("#project-workspace-title").innerText(), "Studio 新名称");
       assert.equal(await project.evaluate(node => node === document.activeElement), true);
       assert.equal(orderWrites, 2);
       await project.press("Alt+ArrowUp"); // First item cannot move further up.
       assert.equal(orderWrites, 2);
+      await page.keyboard.press("Escape");
       await page.locator('.platform-sidebar a[href="#settings"]').click();
       await page.locator("#settings-platform").waitFor({ state: "visible" });
       assert.equal(await page.locator("[data-group-drag]").first().getAttribute("data-group-drag"), "Studio 新名称");
@@ -211,7 +254,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       const before = await service.board(), home = before.projects.find(project => project.name === "Neewer Home")!;
       const ids = before.candidates.map(task => task.id);
       const added = await service.createCandidate({ projectId: home.id, title: "其他窗口新建", owner: "主责", linkedTargets: home.targets });
-      await page.locator(`[data-task-id="${ids[2]}"]`).dragTo(page.locator(`[data-task-id="${ids[0]}"]`));
+      await page.locator(`[data-task-id="${ids[2]}"] .task-sort-handle`).dragTo(page.locator(`[data-task-id="${ids[0]}"]`));
       await page.waitForFunction(() => document.querySelector("#notice")?.textContent?.includes("任务排序必须"));
       assert.deepEqual((await service.board()).candidates.map(task => task.id), [...ids, added.id]);
       assert.equal(await page.locator("[data-task-id]").count(), 4);
@@ -220,8 +263,9 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       const writes: { projectId: string; ids: string[] }[] = [];
       await page.route("**/api/v1/management/tasks/order", async route => { writes.push(route.request().postDataJSON()); await gate; await route.continue(); });
       const last = page.locator(`[data-task-id="${added.id}"]`);
-      await last.dragTo(page.locator(`[data-task-id="${ids[0]}"]`));
+      await last.locator(".task-sort-handle").dragTo(page.locator(`[data-task-id="${ids[0]}"]`));
       await page.waitForFunction(() => document.querySelector("#execution")?.getAttribute("aria-busy") === "true");
+      assert.equal(await last.locator(".task-sort-handle").getAttribute("draggable"), "false");
       await last.locator(".task-sort-handle").press("Alt+ArrowUp");
       assert.equal(writes.length, 1);
       assert.deepEqual(writes[0], { projectId: home.id, ids: [added.id, ...ids] });
@@ -262,6 +306,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       const { page, base } = f;
       await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
       await page.locator("[data-task-open]").first().click();
+      await page.locator('[data-detail-tab="execute"]').click();
       await page.locator("#task-blockers").fill("取消确认后保留的草稿");
       const frame = await page.locator("#app-shell").boundingBox();
       await page.locator("#close-evidence").click();
@@ -379,9 +424,6 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.locator("#candidate-developers-select [data-personnel-done]").click();
       await page.locator("#candidate-priority-select .custom-select-trigger").click();
       await page.locator('#candidate-priority-select [data-value="P3"]').click();
-      await page.locator("#candidate-planned-submit").fill("2026-11-22");
-      await page.locator("#candidate-planned-completion").fill("2026-11-26");
-      await page.locator("#candidate-actual-completion").fill("2026-11-25");
       await page.locator("#candidate-apps input").uncheck();
       await page.locator('#candidate-form button[type="submit"]').click();
       await page.locator("#modal").waitFor({ state: "hidden" });
@@ -393,7 +435,9 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       assert.equal(created.owner, "林悦");
       assert.deepEqual(created.testSupports, ["陈晨"]);
       assert.deepEqual(created.developers, ["王浩"]);
-      assert.deepEqual([created.plannedSubmitDate, created.plannedCompletionDate, created.actualCompletionDate], ["2026-11-22", "2026-11-26", "2026-11-25"]);
+      assert.equal(created.plannedSubmitDate, undefined);
+      assert.equal(created.plannedCompletionDate, undefined);
+      assert.equal(created.actualCompletionDate, undefined);
       assert.deepEqual(created.linkedTargets, []);
       assert.equal(created.currentProgress, "to-submit");
       assert.deepEqual(after.candidates.filter(task => task.id !== created.id).map(task => task.id), before.candidates.map(task => task.id));

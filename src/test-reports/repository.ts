@@ -37,6 +37,12 @@ export class InMemoryTestReportRepository implements TestReportRepository {
     return value ? structuredClone(value) : undefined;
   }
 
+  async findLatestReport(candidateId: string): Promise<TestReport | undefined> {
+    const value = [...this.reports.values()].filter(report => report.candidateId === candidateId)
+      .sort((left, right) => right.generatedAt.localeCompare(left.generatedAt) || right.id.localeCompare(left.id))[0];
+    return value ? structuredClone(value) : undefined;
+  }
+
   async saveReport(report: TestReport): Promise<void> {
     this.reports.set(report.id, structuredClone(report));
   }
@@ -81,5 +87,11 @@ export class PostgresTestReportRepository implements TestReportRepository {
       ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, data = EXCLUDED.data,
       generated_at = EXCLUDED.generated_at`,
     [report.id, report.candidateId, report.projectId, report.status, JSON.stringify(report), report.generatedAt]);
+  }
+
+  async findLatestReport(candidateId: string): Promise<TestReport | undefined> {
+    const result = await this.database.query<JsonRow<TestReport>>(`SELECT data FROM test_report_runs
+      WHERE candidate_id = $1 ORDER BY generated_at DESC, id DESC LIMIT 1`, [candidateId]);
+    return result.rows[0]?.data;
   }
 }

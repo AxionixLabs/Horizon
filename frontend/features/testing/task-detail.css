@@ -6,3 +6,63 @@
 #evidence-modal .react-select .select-popover { z-index: 80; }
 #evidence-modal .react-select [role="option"]:disabled { cursor: not-allowed; opacity: .5; }
 #evidence-modal .detail-platform input:disabled + span { cursor: not-allowed; opacity: .65; }
+#evidence-modal .detail-report { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--detail-line); }
+#evidence-modal .detail-report-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+#evidence-modal .detail-report h3 { margin: 0; font-size: 14px; }
+#evidence-modal .detail-report p, #evidence-modal .detail-report-heading > span { margin: 8px 0; color: var(--detail-secondary); font-size: 12px; line-height: 1.6; }
+#evidence-modal .detail-report-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+#evidence-modal .detail-report-auth label { display: grid; gap: 8px; font-size: 12px; color: var(--detail-secondary); }
+#evidence-modal .detail-report-auth input { box-sizing: border-box; width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid #cbd2d5; border-radius: 8px; background: #fff; color: var(--detail-ink); }
+#evidence-modal .detail-report .detail-report-error { color: var(--danger, #a33f38); overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  #evidence-modal .detail-footer-actions { flex-wrap: wrap; }
+  #evidence-modal .detail-stop-label { font-size: 10px; }
+}
+
+/* Three work pages share one quiet writing surface. The evidence list remains a secondary utility page. */
+#evidence-modal .detail-page-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:16px; }
+#evidence-modal .detail-tabs [data-detail-tab="records"] { order:4; }
+#evidence-modal .detail-page-kicker { display:block; margin-bottom:4px; color:var(--accent); font-size:11px; font-weight:600; letter-spacing:.04em; }
+#evidence-modal .detail-page-heading h3 { font-size:18px; line-height:24px; }
+#evidence-modal .detail-page-heading p { max-width:560px; margin:5px 0 0; color:var(--detail-muted); font-size:12px; line-height:18px; }
+#evidence-modal .detail-page-state { flex:none; padding:5px 9px; border:1px solid #b9d0c4; border-radius:6px; background:#edf5ef; color:#356149; font-size:11px; white-space:nowrap; }
+#evidence-modal .detail-page-state.is-muted { border-color:var(--detail-line); background:var(--detail-surface); color:var(--detail-muted); }
+#evidence-modal .requirement-source-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-bottom:16px; }
+#evidence-modal .requirement-source { display:grid; gap:3px; min-height:64px; padding:10px; border:1px solid var(--detail-line); border-radius:9px; background:#fff; color:var(--detail-secondary); text-align:left; cursor:pointer; }
+#evidence-modal .requirement-source:hover { border-color:#a9b9bd; background:var(--detail-surface); }
+#evidence-modal .requirement-source.is-selected { border-color:var(--accent); background:#faf7ef; box-shadow:inset 3px 0 0 var(--accent); color:var(--detail-ink); }
+#evidence-modal .requirement-source strong { font-size:12px; font-weight:600; }
+#evidence-modal .requirement-source small { color:var(--detail-muted); font-size:10px; line-height:14px; }
+#evidence-modal .detail-textarea-label { display:grid; gap:5px; color:var(--detail-secondary); font-size:12px; }
+#evidence-modal .detail-textarea-label textarea { width:100%; min-height:82px; resize:vertical; border:1px solid #cbd2d5; border-radius:8px; padding:9px 11px; color:var(--detail-ink); background:#fff; font-size:13px; line-height:18px; }
+#evidence-modal .detail-textarea-label textarea::placeholder { color:#9aa5a8; }
+#evidence-modal .detail-build-grid, #evidence-modal .detail-copy-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+#evidence-modal .detail-build-grid { margin-bottom:12px; }
+#evidence-modal .detail-build-grid label { display:grid; gap:5px; color:var(--detail-secondary); font-size:12px; }
+#evidence-modal .detail-build-grid input, #evidence-modal #requirement-source-url, #evidence-modal #submission-download-url { box-sizing:border-box; width:100%; height:40px; border:1px solid #cbd2d5; border-radius:8px; padding:8px 11px; color:var(--detail-ink); background:#fff; font-size:13px; }
+#evidence-modal .detail-link-card { display:flex; align-items:center; gap:10px; min-height:48px; margin-top:10px; padding:8px 10px; border:1px solid #d7e1dc; border-radius:9px; background:#f5f9f6; }
+#evidence-modal .detail-link-mark { display:grid; place-items:center; width:26px; height:26px; border-radius:7px; background:#3c9a6b; color:#fff; font:700 12px/1 ui-monospace,Consolas,monospace; }
+#evidence-modal .detail-link-card div { display:grid; min-width:0; gap:2px; flex:1; }
+#evidence-modal .detail-link-card strong { color:var(--detail-ink); font-size:12px; font-weight:600; }
+#evidence-modal .detail-link-card small { color:var(--detail-muted); font-size:11px; }
+#evidence-modal .detail-link-card a { color:#326d54; font-size:12px; text-decoration:underline; text-underline-offset:3px; }
+#evidence-modal .detail-copy-grid { margin:12px 0; }
+#evidence-modal .submission-focus-only { grid-template-columns:1fr; }
+#evidence-modal .detail-testing-page .detail-copy-grid { grid-template-columns:1fr; }
+#evidence-modal .detail-target-switcher { display:flex; gap:7px; overflow:auto; margin:-2px 0 16px; padding:2px 0 4px; scrollbar-width:thin; }
+#evidence-modal .detail-target-switcher button { display:inline-flex; align-items:center; flex:none; gap:7px; min-height:34px; padding:6px 10px; border:1px solid var(--detail-line); border-radius:8px; background:#fff; color:var(--detail-secondary); font-size:12px; }
+#evidence-modal .detail-target-switcher button:hover { background:var(--detail-surface); }
+#evidence-modal .detail-target-switcher button.is-active { border-color:var(--accent); background:#faf7ef; color:var(--detail-ink); }
+#evidence-modal .detail-target-switcher .platform-icon { width:17px; height:17px; }
+#evidence-modal .detail-submission-page, #evidence-modal .detail-testing-page { padding-top:4px; }
+#evidence-modal .detail-attachment-head { margin-top:16px; }
+#evidence-modal .detail-submission-page .detail-records, #evidence-modal .detail-testing-page .detail-records { min-height:150px; }
+#evidence-modal #detail-record-panel { min-height:0; }
+#evidence-modal #detail-record-panel .detail-records { min-height:0; overflow:hidden; flex:1 1 auto; }
+#evidence-modal .detail-page .detail-people { margin-top:18px; padding-top:16px; border-top:1px solid var(--detail-line); }
+@media (max-width:700px) {
+  #evidence-modal .requirement-source-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #evidence-modal .detail-build-grid, #evidence-modal .detail-copy-grid { grid-template-columns:1fr; gap:8px; }
+  #evidence-modal .detail-page-heading { gap:10px; }
+  #evidence-modal .detail-page-heading p { max-width:none; }
+}

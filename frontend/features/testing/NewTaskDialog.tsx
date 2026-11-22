@@ -18,12 +18,6 @@ interface Props {
   onClose: () => void;
 }
 const priorities = [["P0", "最高"], ["P1", "高"], ["P2", "中"], ["P3", "低"]] as const;
-const dateFields = [
-  ["plannedSubmitDate", "candidate-planned-submit", "预计提测日期"],
-  ["plannedCompletionDate", "candidate-planned-completion", "预计完成日期"],
-  ["actualCompletionDate", "candidate-actual-completion", "实际完成日期"],
-] as const;
-
 export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
   const [draft, setDraft] = useState(() => initialTaskDraft(board));
   const [busy, setBusy] = useState(false), [invalid, setInvalid] = useState("");
@@ -76,7 +70,7 @@ export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
     titleId="modal-title" descriptionId="new-task-description" initialFocus={title} onClose={close}
   >
     <div className="modal-head">
-      <div><h2 id="modal-title">新建任务</h2><p className="modal-subtitle" id="new-task-description">先补齐提测信息；创建后请在任务详情上传提测内容，再推进到待测试。</p></div>
+      <div><h2 id="modal-title">新建任务</h2><p className="modal-subtitle" id="new-task-description">先建立任务骨架，需求、研发提测和测试分别在任务页面完成。</p></div>
       <button type="button" className="close" id="close-modal" aria-label="关闭" disabled={busy} onClick={close}>×</button>
     </div>
     <form id="candidate-form" noValidate onSubmit={event => void submit(event)} aria-busy={busy}>
@@ -101,9 +95,6 @@ export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
         <Select id="candidate-priority" label="优先级" value={draft.priority} options={priorities.map(([value, label]) => ({ value, label: `${value} · ${label}` }))}
           disabled={busy} onChange={value => update("priority", value as TestPriority)} />
       </div>
-      <div className="form-grid date-grid">{dateFields.map(([field, id, label]) => <label key={field}>
-        {label}<input id={id} type="date" value={draft[field]} disabled={busy} onChange={event => update(field, event.target.value)} />
-      </label>)}</div>
       <fieldset disabled={busy}>
         <legend>适配端</legend><div className="app-picker" id="candidate-apps">{targets.map(target => <label className="app-choice" key={target.id}>
           <input type="checkbox" value={target.id} checked={draft.targetIds.includes(target.id)}

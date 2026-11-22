@@ -11,6 +11,26 @@ export interface SoftwareTarget {
   enabled: boolean;
 }
 
+export type CompatibilityCategory = "mobile" | "tablet" | "desktop";
+
+export interface CompatibilityVersion {
+  id: string;
+  label: string;
+  enabled: boolean;
+  sortOrder: number;
+}
+
+export interface CompatibilitySystem {
+  id: string;
+  label: string;
+  category: CompatibilityCategory;
+  /** Existing target platform IDs that can consume this system matrix. */
+  targetPlatforms: string[];
+  enabled: boolean;
+  sortOrder: number;
+  versions: CompatibilityVersion[];
+}
+
 export type PersonnelRole = "tester" | "developer";
 
 export interface TestPersonnel {
@@ -37,6 +57,7 @@ export type WorkflowProgress =
   | "test-running"
   | "pre-release-running"
   | "install-running"
+  | "test-passed"
   | "launched";
 
 export type WorkflowProgressStatus = "in-progress" | "blocked" | "completed";
@@ -54,6 +75,7 @@ export const WORKFLOW_STAGES: WorkflowStage[] = [
   { id: "test-running", label: "测试环境", shortLabel: "测试环境", selectable: true },
   { id: "pre-release-running", label: "预发环境", shortLabel: "预发环境", selectable: true },
   { id: "install-running", label: "内测", shortLabel: "内测", selectable: true },
+  { id: "test-passed", label: "测试通过", shortLabel: "测试通过", selectable: true },
   { id: "launched", label: "已上线", shortLabel: "已上线", selectable: false },
 ];
 
@@ -113,6 +135,34 @@ export interface PlatformProgress {
   updatedAt: string;
 }
 
+export type RequirementSourceKind = "zentao" | "text" | "attachment" | "chat" | "oral" | "none";
+
+export interface RequirementContent {
+  source: RequirementSourceKind;
+  summary?: string;
+  sourceUrl?: string;
+  updatedAt?: string;
+}
+
+export interface PlatformSubmission {
+  version?: string;
+  build?: string;
+  downloadUrl?: string;
+  summary?: string;
+  testFocus?: string;
+  compatibilityVersionIds?: string[];
+  updatedAt?: string;
+}
+
+export interface PlatformTesting {
+  content?: string;
+  scope?: string;
+  environment?: string;
+  result?: string;
+  issues?: string;
+  updatedAt?: string;
+}
+
 export interface ReleaseCandidate {
   id: string;
   projectId: string;
@@ -125,6 +175,9 @@ export interface ReleaseCandidate {
   plannedSubmitDate?: string;
   plannedCompletionDate?: string;
   actualCompletionDate?: string;
+  requirement?: RequirementContent;
+  submissions?: Record<string, PlatformSubmission>;
+  testing?: Record<string, PlatformTesting>;
   submissionAttachmentId?: string;
   linkedApps: string[];
   linkedTargets: string[];
@@ -140,6 +193,8 @@ export interface ReleaseCandidate {
   createdAt: string;
 }
 
+export type TaskAttachmentCategory = "requirement" | "submission" | "testing";
+
 export interface TaskAttachmentSummary {
   id: string;
   candidateId: string;
@@ -147,6 +202,8 @@ export interface TaskAttachmentSummary {
   mediaType: string;
   size: number;
   createdAt: string;
+  category?: TaskAttachmentCategory;
+  targetId?: string;
 }
 
 export interface TaskAttachment extends TaskAttachmentSummary {
@@ -170,6 +227,7 @@ export interface WorkflowBoard {
   evidence: EvidenceRecord[];
   attachments: TaskAttachmentSummary[];
   targets: SoftwareTarget[];
+  compatibilityMatrix?: CompatibilitySystem[];
   personnel?: TestPersonnel[];
   metrics: {
     activeCandidates: number;
@@ -192,6 +250,8 @@ export interface ReleaseTestingRepository {
   readAttachment(id: string): Promise<TaskAttachment | undefined>;
   listTargets(): Promise<SoftwareTarget[]>;
   saveTargets(targets: SoftwareTarget[]): Promise<void>;
+  listCompatibilityMatrix(): Promise<CompatibilitySystem[]>;
+  saveCompatibilityMatrix(matrix: CompatibilitySystem[]): Promise<void>;
   listPersonnel(): Promise<TestPersonnel[]>;
   savePersonnel(personnel: TestPersonnel[]): Promise<void>;
 }

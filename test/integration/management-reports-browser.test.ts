@@ -174,7 +174,9 @@ describe("integrated weekly and frozen reports", { skip: !executablePath }, () =
       await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "QA 日报", exact: true }).click();
       await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "发布报告", exact: true }).click();
       await page.getByRole("heading", { name: "NEEWER Home 测试报告", exact: true }).waitFor();
-      assert.equal(await page.getByRole("link", { name: "下载 MD", exact: true }).getAttribute("href"), `/api/v1/test-reports/${releaseReport.id}/download?format=md`);
+      await page.getByRole("button", { name: "下载报告", exact: true }).click();
+      assert.equal(await page.getByRole("menuitem", { name: /Word 文档/ }).getAttribute("href"), `/api/v1/test-reports/${releaseReport.id}/download?format=docx`);
+      await page.keyboard.press("Escape");
       await page.evaluate(() => scrollTo(0, 0));
       await page.screenshot({ path: `${output}/release-1440.png`, fullPage: true });
       for (const width of [1024, 390]) {
@@ -182,10 +184,10 @@ describe("integrated weekly and frozen reports", { skip: !executablePath }, () =
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       }
       await page.goto(`http://127.0.0.1/api/v1/test-reports/${releaseReport.id}/page`);
-      assert.equal(await page.locator("h1").innerText(), "NEEWER Home 测试报告");
+      assert.equal(await page.locator("h1").innerText(), "Neewer Home");
       await page.emulateMedia({ media: "print" });
-      assert.equal(await page.locator(".toolbar").isVisible(), false);
-      assert.equal(await page.locator(".toc").isVisible(), false);
+      assert.equal(await page.locator(".rd-toolbar").isVisible(), false);
+      assert.equal(await page.locator(".rd-toc").isVisible(), false);
       await page.pdf({ path: `${output}/release-print.pdf`, format: "A4", printBackground: true });
       await page.goto("http://127.0.0.1/reports/qa");
       assert.equal(await page.locator("h1").innerText(), "App QA 日报");

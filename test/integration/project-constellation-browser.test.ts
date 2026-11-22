@@ -1,0 +1,286 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { after, before, describe, it } from "node:test";
+import { chromium, type Browser } from "playwright-core";
+import { createRelayApplication } from "../../src/application.js";
+import { createRelayHttpServer } from "../../src/server.js";
+import { createManagementUiModule } from "../../src/management-ui/module.js";
+import { createReleaseTestingModule } from "../../src/release-testing/module.js";
+import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
+import { ReleaseTestingService } from "../../src/release-testing/service.js";
+import { listenForBrowser } from "../helpers/browser-server.js";
+
+const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/chromium"].find(existsSync);
+
+describe("project constellation", { skip: !executablePath }, () => {
+  let browser: Browser;
+  before(async () => { browser = await chromium.launch({ executablePath, headless: true }); });
+  after(async () => { await browser?.close(); });
+
+  async function fixture(empty = false, reducedMotion: "reduce" | "no-preference" = "reduce") {
+    const repository = new InMemoryReleaseTestingRepository();
+    const service = new ReleaseTestingService(repository);
+    if (!empty) {
+      await service.saveTargets(["镜头控制", "灯光工作台", "远程协作", "素材中心", "设备管理", "直播助手", "项目名称很长时仍然完整保留"].map((name, index) => ({ id: `target-${index}`, name, platform: "ios", kind: "app" as const, enabled: true })));
+      const projects = (await service.board()).projects;
+      for (const project of projects.slice(0, 2)) {
+        await service.createCandidate({ projectId: project.id, title: `${project.name}连接回归`, owner: "负责人", linkedTargets: project.targets });
+      }
+    }
+    const app = createRelayApplication([createManagementUiModule(), createReleaseTestingModule(repository)]);
+    await app.initialize();
+    const server = createRelayHttpServer({ releaseId: "constellation-test", access: { trustedWebhookIps: [] }, notificationQueue: { driver: "inline" } }, app);
+    const base = await listenForBrowser(server);
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+    page.setDefaultTimeout(6000);
+    await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
+    return { page, service, errors, async close() { await context.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };
+  }
+
+  it("uses configured projects and live task counts; exploring a node selects its existing workspace", async () => {
+    const f = await fixture();
+    try {
+      const { page, service } = f;
+      const board = await service.board();
+      assert.equal(await page.locator(".signal-map").count(), 0);
+      assert.equal(await page.locator(".constellation-node").count(), board.projects.length);
+      assert.equal(await page.locator(".constellation-satellite").count(), board.candidates.length);
+      const destination = board.projects[1]!;
+      const node = page.locator(`[data-constellation-project="${destination.id}"]`);
+      await node.hover();
+      assert.equal(await page.locator(".constellation-name").innerText(), destination.name);
+      assert.equal(await page.locator(".constellation-task-count strong").innerText(), "1");
+      await node.click();
+      assert.equal(await page.locator("#project-workspace-title span").innerText(), destination.name);
+      assert.equal(await node.getAttribute("aria-pressed"), "true");
+      await service.createCandidate({ projectId: destination.id, title: "新加入的任务", owner: "负责人", linkedTargets: destination.targets });
+      await page.getByRole("button", { name: "刷新", exact: true }).click();
+      await page.waitForFunction(() => document.querySelector(".constellation-task-count strong")?.textContent === "2");
+      assert.equal(await page.locator(".constellation-satellite").count(), 3);
+      await page.locator(".constellation-open").click();
+      assert.equal(await page.locator("#project-workspace-title span").innerText(), destination.name);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("separates dragging from selection, supports keyboard rotation, and pauses when hidden", async () => {
+    const f = await fixture();
+    try {
+      const { page } = f;
+      const scene = page.locator(".constellation-scene");
+      const path = page.locator(".constellation-meridian").first();
+      const initial = await path.getAttribute("d");
+      const selected = await page.locator(".constellation-node[aria-pressed=true]").getAttribute("data-constellation-project");
+      assert.equal(await page.getByRole("button", { name: "开启星图旋转" }).count(), 1, "reduced motion must disable automatic rotation");
+      const box = (await scene.boundingBox())!;
+      await page.mouse.move(box.x + 15, box.y + 15);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 75, box.y + 40, { steps: 8 });
+      await page.mouse.up();
+      assert.notEqual(await path.getAttribute("d"), initial);
+      assert.equal(await page.locator(".constellation-node[aria-pressed=true]").getAttribute("data-constellation-project"), selected);
+      await page.getByRole("button", { name: "重置星图视角" }).click();
+      assert.equal(await path.getAttribute("d"), initial);
+      await scene.focus();
+      await scene.press("ArrowRight");
+      assert.notEqual(await path.getAttribute("d"), initial);
+      await scene.press("Home");
+      assert.equal(await path.getAttribute("d"), initial);
+      await page.getByRole("button", { name: "开启星图旋转" }).click();
+      await page.waitForFunction(start => document.querySelector(".constellation-meridian")?.getAttribute("d") !== start, initial);
+      assert.equal(await page.getByRole("button", { name: "暂停星图旋转" }).evaluate(button => button === document.activeElement), true, "play works while the pointer and keyboard focus remain on its button");
+      await page.evaluate(() => { location.hash = "settings"; });
+      await page.locator(".project-constellation").waitFor({ state: "hidden" });
+      await page.waitForTimeout(150);
+      const hidden = await path.getAttribute("d");
+      await page.waitForTimeout(150);
+      assert.equal(await path.getAttribute("d"), hidden, "hidden workspaces should not animate");
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("autoplays and resumes after inspection, dragging, reset and returning to the workspace", async () => {
+    const f = await fixture(false, "no-preference");
+    try {
+      const { page } = f;
+      const path = page.locator(".constellation-meridian").first();
+      const moving = async () => {
+        const start = await path.getAttribute("d");
+        await page.waitForFunction(value => document.querySelector(".constellation-meridian")?.getAttribute("d") !== value, start);
+      };
+      const stopped = async () => {
+        await page.waitForTimeout(100);
+        const start = await path.getAttribute("d");
+        await page.waitForTimeout(150);
+        assert.equal(await path.getAttribute("d"), start);
+      };
+      await moving();
+      await page.locator(".constellation-heading").hover();
+      await moving();
+      const node = page.locator(".constellation-node").first();
+      await node.click();
+      await stopped();
+      await page.mouse.move(10, 10);
+      assert.equal(await node.evaluate(element => element === document.activeElement), true);
+      await moving();
+      const scene = page.locator(".constellation-scene");
+      const box = (await scene.boundingBox())!;
+      await page.mouse.move(box.x + 15, box.y + 15);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 75, box.y + 40, { steps: 8 });
+      await page.mouse.up();
+      await stopped();
+      await page.mouse.move(10, 10);
+      await moving();
+      await page.getByRole("button", { name: "重置星图视角" }).click();
+      await moving();
+      await page.keyboard.press("Tab");
+      assert.equal(await scene.evaluate(element => element === document.activeElement), true);
+      await stopped();
+      await scene.press("ArrowRight");
+      await stopped();
+      await page.getByRole("button", { name: "刷新", exact: true }).focus();
+      await moving();
+      await page.evaluate(() => { location.hash = "settings"; });
+      await page.locator(".project-constellation").waitFor({ state: "hidden" });
+      await stopped();
+      await page.evaluate(() => { location.hash = "tasks"; });
+      await page.locator(".project-constellation").waitFor({ state: "visible" });
+      await moving();
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("follows motion preferences until explicitly controlled and preserves a manual pause", async () => {
+    const f = await fixture(false, "no-preference");
+    try {
+      const { page } = f;
+      const path = page.locator(".constellation-meridian").first();
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const play = page.getByRole("button", { name: "开启星图旋转" });
+      await play.waitFor();
+      assert.match(await play.getAttribute("title") ?? "", /减少动态效果/);
+      const reduced = await path.getAttribute("d");
+      await page.waitForTimeout(150);
+      assert.equal(await path.getAttribute("d"), reduced);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.waitForFunction(value => document.querySelector(".constellation-meridian")?.getAttribute("d") !== value, reduced);
+      await page.getByRole("button", { name: "暂停星图旋转" }).click();
+      const paused = await path.getAttribute("d");
+      await page.waitForTimeout(150);
+      assert.equal(await path.getAttribute("d"), paused);
+      await page.getByRole("button", { name: "重置星图视角" }).click();
+      const reset = await path.getAttribute("d");
+      await page.mouse.move(10, 10);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.waitForTimeout(150);
+      assert.equal(await path.getAttribute("d"), reset, "reset and preference changes must not override an explicit pause");
+      await play.click();
+      await page.waitForFunction(value => document.querySelector(".constellation-meridian")?.getAttribute("d") !== value, reset);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("replaces the directory with a dismissible project picker and preserves saved sorting", async () => {
+    const f = await fixture();
+    try {
+      const { page, service } = f;
+      const before = (await service.board()).projects;
+      assert.equal(await page.locator(".project-directory").count(), 0);
+      assert.equal(await page.locator(".threads-head").count(), 0, "workspace starts with the useful project controls");
+      assert.equal(await page.locator("#project-workspace-meta, .platform-filter-label").count(), 0);
+      const workspace = (await page.locator(".project-workspace").boundingBox())!;
+      const board = (await page.locator(".project-board").boundingBox())!;
+      assert.equal(workspace.width, board.width, "tasks use the space released by the directory");
+      assert.equal(workspace.height, board.height, "the removed directory must not leave a fixed-height white strip below the cards");
+      const trigger = page.locator(".project-switcher-trigger");
+      await trigger.click();
+      const picker = page.getByRole("dialog", { name: "切换项目", exact: true });
+      assert.equal(await picker.isVisible(), true);
+      const first = picker.locator(`[data-project-id="${before[0]!.id}"]`);
+      await first.focus();
+      const saved = page.waitForResponse(response => response.url().endsWith("/projects/order") && response.request().method() === "PATCH");
+      await first.press("Alt+ArrowDown");
+      assert.equal((await saved).status(), 200);
+      await page.waitForFunction(id => document.querySelector(".project-switcher-item")?.getAttribute("data-project-id") === id, before[1]!.id);
+      assert.equal((await service.board()).projects[0]!.id, before[1]!.id);
+      await page.waitForFunction(() => document.querySelector(".project-switcher-list")?.getAttribute("aria-busy") === "false");
+      const dragged = page.waitForResponse(response => response.url().endsWith("/projects/order") && response.request().method() === "PATCH");
+      await picker.locator(`[data-project-id="${before[1]!.id}"]`).dragTo(first);
+      assert.equal((await dragged).status(), 200);
+      await page.waitForFunction(id => document.querySelector(".project-switcher-item")?.getAttribute("data-project-id") === id, before[0]!.id);
+      await page.keyboard.press("Escape");
+      assert.equal(await picker.isVisible(), false);
+      await trigger.click();
+      const destination = before.at(-1)!;
+      await picker.locator(`[data-project-id="${destination.id}"]`).click();
+      assert.equal(await picker.isVisible(), false);
+      assert.equal(await page.locator("#project-workspace-title span").innerText(), destination.name);
+      assert.equal(await page.locator(`[data-constellation-project="${destination.id}"]`).getAttribute("aria-pressed"), "true");
+      await page.reload({ waitUntil: "networkidle" });
+      await trigger.click();
+      assert.equal(await picker.locator(".project-switcher-item").first().getAttribute("data-project-id"), before[0]!.id);
+      await page.locator(".hero-copy h1").click();
+      assert.equal(await picker.isVisible(), false);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("keeps empty installations empty and fits narrow screens", async () => {
+    const f = await fixture(true);
+    try {
+      const { page } = f;
+      assert.equal(await page.locator(".constellation-node").count(), 0);
+      assert.equal(await page.locator(".constellation-empty").innerText(), "等待第一个项目");
+      assert.equal(await page.getByRole("button", { name: "开启星图旋转" }).isDisabled(), true);
+      for (const width of [1024, 768, 390, 320]) {
+        await page.setViewportSize({ width, height: 900 });
+        const panel = (await page.locator(".project-constellation").boundingBox())!;
+        const inspector = (await page.locator(".constellation-inspector").boundingBox())!;
+        assert.ok(inspector.x >= panel.x && inspector.x + inspector.width <= panel.x + panel.width + 1, `inspector stays inside panel at ${width}px`);
+        assert.ok(panel.x >= 0 && panel.x + panel.width <= width, `panel fits at ${width}px`);
+      }
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("uses the hero for attention only when tasks are blocked and restores the evidence message after resolution", async () => {
+    const f = await fixture();
+    try {
+      const { page, service } = f;
+      assert.match(await page.locator(".hero-copy h1").innerText(), /每个版本/);
+      assert.equal(await page.locator(".queue").count(), 0);
+      const project = (await service.board()).projects[0]!;
+      const ids: string[] = [];
+      for (let index = 0; index < 5; index++) {
+        const task = await service.createCandidate({ projectId: project.id, title: `待处理任务 ${index + 1}`, owner: "负责人", linkedTargets: project.targets, priority: index === 4 ? "P0" : "P1" });
+        await service.updateCandidate(task.id, { progressStatus: "blocked", blockers: ["连接异常需要复核"] });
+        ids.push(task.id);
+      }
+      await page.getByRole("button", { name: "刷新", exact: true }).click();
+      await page.locator(".hero-attention").waitFor();
+      assert.equal(await page.locator(".hero-copy h1").innerText(), "注意事项");
+      assert.equal(await page.locator(".attention-task").count(), 3);
+      assert.equal(await page.locator(".attention-task").first().getAttribute("data-attention-task"), ids[4]);
+      await page.getByRole("button", { name: "下一页注意事项" }).click();
+      assert.equal(await page.locator(".attention-task").count(), 2);
+      await page.locator(".attention-task").first().click();
+      await page.locator("#evidence-modal").waitFor({ state: "visible" });
+      await page.locator("#close-evidence").click();
+      for (const id of ids.slice(0, 4)) await service.updateCandidate(id, { progressStatus: "in-progress", blockers: [] });
+      await page.getByRole("button", { name: "刷新", exact: true }).click();
+      await page.waitForFunction(() => document.querySelectorAll(".attention-task").length === 1);
+      assert.equal(await page.locator(".attention-pager").count(), 0, "shrinking queues clamp the page without hiding remaining tasks");
+      await service.updateCandidate(ids[4]!, { progressStatus: "in-progress", blockers: [] });
+      await page.getByRole("button", { name: "刷新", exact: true }).click();
+      await page.locator(".hero-attention").waitFor({ state: "detached" });
+      assert.match(await page.locator(".hero-copy h1").innerText(), /每个版本/);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+});

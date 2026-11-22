@@ -33,6 +33,14 @@ it("serves only built public assets, fails clearly when missing and cleans up ro
     assert.equal(reportStyle?.status, 200);
     assert.equal(reportStyle?.headers?.["content-type"], "text/css; charset=utf-8");
     assert.equal(reportStyle?.headers?.["cache-control"], "no-cache");
+    for (const [file, type] of [["release-report.css", "text/css"], ["release-report.js", "text/javascript"]]) {
+      assert.equal((await request(`/management/${file}`))?.status, 404);
+      await writeFile(join(directory, file!), "/* report resource */");
+      const resource = await request(`/management/${file}`);
+      assert.equal(resource?.status, 200);
+      assert.equal(resource?.headers?.["content-type"], `${type}; charset=utf-8`);
+      assert.equal(resource?.headers?.["cache-control"], "no-cache");
+    }
     for (const path of ["/management/assets/../index.html", "/management/assets/%2e%2e%2f.env", "/management/assets/.env", "/management/assets/index.js.map", "/management/.vite/manifest.json"]) assert.equal(app.http.resolve("GET", path), undefined);
     await app.dispose();
     assert.equal(app.http.resolve("GET", "/management"), undefined);

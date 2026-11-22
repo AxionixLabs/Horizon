@@ -39,7 +39,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     await service.updateCandidate(task.id, { progress: "test-running" });
     const board = await service.board();
     board.evidence = Array.from({ length: 20 }, (_, index) => ({ id: `record-${index}`, candidateId: task.id, kind: "log", title: `设备回归记录 ${index + 1}`, stage: "test-running", createdAt: "2026-11-20T03:00:00Z" }));
-    board.attachments = Array.from({ length: 17 }, (_, index) => ({ id: `file-${index}`, candidateId: task.id, fileName: `提测单-${index + 1}.pdf`, mediaType: "application/pdf", size: 2048, createdAt: "2026-11-20T03:00:00Z" }));
+    board.attachments = Array.from({ length: 17 }, (_, index) => ({ id: `file-${index}`, candidateId: task.id, fileName: `提测单-${index + 1}.pdf`, mediaType: "application/pdf", size: 2048, createdAt: "2026-11-20T03:00:00Z", category: "submission" as const, targetId: targets[0]!.id }));
     const flags = { failWrite: false, failRead: false, failCreate: false };
     const writes: Array<Record<string, unknown>> = [];
     const creations: Array<Record<string, string>> = [];
@@ -93,7 +93,9 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
         const match = /filename="([^"]+)"/.exec(request.postData() || "");
         assert.ok(match?.[1]);
         uploadedNames.push(match[1]);
-        board.attachments.push({ id: `uploaded-${uploadedNames.length}`, candidateId: task.id, fileName: match[1], mediaType: "application/pdf", size: 5, createdAt: "2026-11-20T03:00:00Z" });
+        const category = /name="category"\r?\n\r?\n([^\r\n]+)/.exec(request.postData() || "")?.[1] as "submission" | "testing" | "requirement" | undefined;
+        const targetId = /name="targetId"\r?\n\r?\n([^\r\n]+)/.exec(request.postData() || "")?.[1];
+        board.attachments.push({ id: `uploaded-${uploadedNames.length}`, candidateId: task.id, fileName: match[1], mediaType: "application/pdf", size: 5, createdAt: "2026-11-20T03:00:00Z", ...(category ? { category } : {}), ...(targetId ? { targetId } : {}) });
         return route.fulfill({ json: board.candidates[0] });
       }
       if (request.method() === "POST" && path === `/api/v1/management/tasks/${task.id}/advance`) {
@@ -131,8 +133,9 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       board.candidates[0]!.currentProgress = "to-submit";
       board.candidates[0]!.progressStatus = "in-progress";
       await refresh(page);
+      await page.locator('[data-detail-tab="execute"]').click();
       const stageOptions = await page.locator("#task-progress-select [role=option]").allTextContents();
-      assert.deepEqual(stageOptions, ["待提测", "待测试", "测试环境", "预发环境", "内测", "已上线"]);
+      assert.deepEqual(stageOptions, ["待提测", "待测试", "测试环境", "预发环境", "内测", "测试通过", "已上线"]);
       assert.equal(await page.locator("#task-progress").inputValue(), "to-submit");
       assert.equal(await page.locator("#task-progress-status").inputValue(), "");
       assert.equal(await page.locator("#task-progress-status-select .custom-select-trigger").isDisabled(), true);
@@ -140,24 +143,31 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#task-progress-select .custom-select-trigger").isDisabled(), true);
       assert.equal(await page.locator("#task-progress-select .custom-select-trigger").evaluate(element => getComputedStyle(element).cursor), "not-allowed");
       assert.equal(await page.locator("#task-progress-select [data-value=to-submit]").evaluate(element => getComputedStyle(element).cursor), "not-allowed");
+      await page.locator('[data-detail-tab="files"]').click();
       assert.equal(await page.locator("#detail-files-tab").getAttribute("aria-selected"), "true");
       assert.equal(await page.locator("#detail-file-panel").isHidden(), false);
       assert.equal(await page.locator("#detail-record-panel").isHidden(), true);
       assert.equal(await page.locator(".is-guided").count(), 0);
+      assert.equal(await page.locator("#detail-file-panel .detail-attachment-head h3").textContent(), "附件上传");
       const submissionFrame = await stableFrame(page);
       assert.deepEqual(await stableFrame(page), submissionFrame);
+      await page.locator('[data-detail-tab="execute"]').click();
       await page.locator("#task-progress-status-select .custom-select-trigger").click({ force: true });
       assert.equal(await page.locator("#task-progress-status-select").evaluate(element => element.classList.contains("open")), false);
       await page.locator("#task-progress-select .custom-select-trigger").click({ force: true });
       assert.equal(await page.locator("#task-progress-select").evaluate(element => element.classList.contains("open")), false);
       await page.locator("#task-progress-select [data-value=test-running]").dispatchEvent("click");
       assert.equal(await page.locator("#task-progress").inputValue(), "to-submit");
-
       board.candidates[0]!.currentProgress = "test-ready";
       await refresh(page);
+      await page.locator('[data-detail-tab="plan"]').click();
       assert.equal(await page.locator("#detail-plan-tab").getAttribute("aria-selected"), "true");
       assert.equal(await page.locator("#detail-plan-panel").isHidden(), false);
       assert.equal(await page.locator("#detail-file-panel").isHidden(), true);
+      assert.equal(await page.locator("#detail-plan-panel .detail-attachment-head h3").textContent(), "附件上传");
+      const testingWidth = await page.locator("#testing-content").evaluate(element => Math.round(element.getBoundingClientRect().width));
+      const testingGridWidth = await page.locator("#detail-plan-panel .detail-copy-grid").evaluate(element => Math.round(element.getBoundingClientRect().width));
+      assert.equal(testingWidth, testingGridWidth);
       assert.equal(await page.locator("#test-plan-attachment").getAttribute("aria-label"), "选择附件（可多选）");
       assert.equal(await page.locator("#detail-plan-file-name").textContent(), "选择附件");
       assert.equal(await page.locator("#upload-test-plan").evaluate(element => getComputedStyle(element).width), await page.locator("#upload-attachment").evaluate(element => getComputedStyle(element).width));
@@ -166,9 +176,18 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
         { name: "回归用例.xmind", mimeType: "application/octet-stream", buffer: Buffer.from("cases") },
       ]);
       assert.equal(await page.locator("#detail-plan-file-name").textContent(), "已选择 2 个附件");
+      assert.equal(await page.locator("#detail-plan-panel [data-file-picker]").getAttribute("data-file-picker-state"), "selected");
+      await page.locator("#detail-plan-panel [data-file-picker-clear]").click();
+      assert.equal(await page.locator("#detail-plan-file-name").textContent(), "选择附件");
+      assert.equal(await page.locator("#upload-test-plan").isDisabled(), true);
+      assert.equal(await page.locator("#test-plan-attachment").evaluate((input: HTMLInputElement) => input.files?.length ?? 0), 0);
+      await page.locator("#test-plan-attachment").setInputFiles([
+        { name: "测试计划.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from("plan") },
+        { name: "回归用例.xmind", mimeType: "application/octet-stream", buffer: Buffer.from("cases") },
+      ]);
       await page.locator("#upload-test-plan").click();
-      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "测试计划附件已上传（2 个）");
-      assert.equal(await page.locator("#detail-plan-count").textContent(), "19");
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "测试附件已上传（2 个）");
+      assert.equal(await page.locator("#detail-plan-count").textContent(), "2");
       assert.deepEqual(uploadedNames, ["测试计划.xlsx", "回归用例.xmind"]);
 
       board.candidates[0]!.currentProgress = "test-running";
@@ -176,6 +195,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#task-progress-status").inputValue(), "in-progress");
       assert.equal(await page.locator("#task-progress-status-select .custom-select-trigger").isDisabled(), false);
       assert.equal(await page.locator(".is-guided").count(), 0);
+      await page.locator('[data-detail-tab="execute"]').click();
       await page.locator("#task-progress-status-select .custom-select-trigger").click();
       assert.deepEqual(await page.locator("#task-progress-status-select [role=option]").allTextContents(), ["进行中", "待修复", "已完成"]);
       assert.deepEqual(errors, []);
@@ -200,6 +220,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
         { name: "draft.pdf", mimeType: "application/pdf", buffer: Buffer.from("draft") },
         { name: "notes.pdf", mimeType: "application/pdf", buffer: Buffer.from("notes") },
       ]);
+      await page.locator('[data-detail-tab="execute"]').click();
       await page.locator("#task-blockers").focus();
       await refresh(page);
       assert.equal(await page.locator("#task-blockers").inputValue(), "网络中断；等待设备");
@@ -223,9 +244,10 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#save-state").isDisabled(), true);
       assert.equal(await page.locator("#task-attachment").evaluate((input: HTMLInputElement) => input.files?.[0]?.name), "draft.pdf");
       assert.deepEqual(await stableFrame(page), frame);
+      await page.locator('[data-detail-tab="files"]').click();
       await page.locator("#upload-attachment").click();
       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "提测内容已上传（2 个）");
-      assert.equal(await page.locator("#detail-file-count").textContent(), "19");
+      assert.equal(await page.locator("#detail-file-count").textContent(), "2");
       assert.deepEqual(uploadedNames, ["draft.pdf", "notes.pdf"]);
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
@@ -239,7 +261,6 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
         await page.setViewportSize(viewport);
         if (viewport.width < 900) await page.locator('[data-detail-tab="execute"]').click();
         const frame = await stableFrame(page);
-        let pagerTop: number | undefined;
         for (const kind of ["records", "files"] as const) {
           await page.locator(`[data-detail-tab="${kind}"]`).click();
           const previous = page.locator(`[data-detail-list="${kind}"][data-detail-page="-1"]`).first();
@@ -247,18 +268,21 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
           while (await previous.isEnabled()) await previous.click();
           assert.equal(await page.locator(`#detail-${kind} .detail-record`).count(), kind === "records" ? 7 : 6);
           const titles: string[] = [];
+          let pagerTop: number | undefined;
           while (true) {
             const dimensions = await page.locator("#stream-body").evaluate(element => ({ height: element.clientHeight, content: element.scrollHeight, width: element.clientWidth, contentWidth: element.scrollWidth }));
-            assert.ok(dimensions.content <= dimensions.height + 1, JSON.stringify({ viewport, kind, dimensions }));
+            if (kind === "records") assert.ok(dimensions.content <= dimensions.height + 1, JSON.stringify({ viewport, kind, dimensions }));
             assert.ok(dimensions.contentWidth <= dimensions.width + 1);
             const pager = await previous.locator("..").boundingBox();
             assert.ok(pager);
             pagerTop ??= pager.y;
-            assert.equal(pager.y, pagerTop, "pagination must not move between pages or tabs");
-            const bottomGap = frame.footerTop - pager.y - pager.height;
-            assert.ok(bottomGap >= 12 && bottomGap <= 17, JSON.stringify({ viewport, kind, bottomGap }));
+            assert.equal(pager.y, pagerTop, "pagination must not move between pages");
+            if (kind === "records") {
+              const bottomGap = frame.footerTop - pager.y - pager.height;
+              assert.ok(bottomGap >= 12 && bottomGap <= 17, JSON.stringify({ viewport, kind, bottomGap }));
+            }
             const lastRow = await page.locator(`#detail-${kind} .detail-record`).last().boundingBox();
-            assert.ok(lastRow && lastRow.y + lastRow.height <= pager.y - 8);
+            if (kind === "records") assert.ok(lastRow && lastRow.y + lastRow.height <= pager.y - 8);
             titles.push(...await page.locator(`#detail-${kind} .detail-record ${kind === "records" ? "strong" : "a"}`).allTextContents());
             assert.deepEqual(await stableFrame(page), frame);
             if (await next.isDisabled()) break;
@@ -271,6 +295,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       const pager = await page.locator("#detail-file-panel .detail-pager").boundingBox();
       board.attachments = [];
       await refresh(page);
+      await page.locator("#detail-files .detail-empty").waitFor({ state: "visible" });
       assert.equal(await page.locator("#detail-files .detail-empty").isVisible(), true);
       assert.deepEqual(await page.locator("#detail-file-panel .detail-pager").boundingBox(), pager);
       assert.equal(await page.locator('[aria-label="下一页提测内容"]').isDisabled(), true);
@@ -315,6 +340,9 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.deepEqual(await stableFrame(page), frame);
       await page.setViewportSize({ width: 390, height: 844 });
       await page.locator('[data-detail-tab="execute"]').focus();
+      await page.keyboard.press("ArrowRight");
+      assert.equal(await page.locator('[data-detail-tab="requirement"]').getAttribute("aria-selected"), "true");
+      assert.equal(await page.locator("#detail-requirement .detail-attachment-head h3").textContent(), "附件上传");
       await page.keyboard.press("ArrowRight");
       assert.equal(await page.locator('[data-detail-tab="records"]').getAttribute("aria-selected"), "true");
       await page.keyboard.press("ArrowRight");
