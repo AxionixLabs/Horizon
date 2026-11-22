@@ -7,6 +7,7 @@ import { useFeedback } from "../../shared/FeedbackProvider.js";
 import type { BoardStore } from "../testing/board-store.js";
 import { movedIds } from "../testing/board-model.js";
 import { SettingsSection } from "./SettingsSection.js";
+import { SettingsAddButton, SettingsDeleteButton } from "./SettingsActionButton.js";
 import { PlatformDialog } from "./PlatformDialog.js";
 import { ProjectLogoDialog } from "./ProjectLogoDialog.js";
 import { appendTarget, projectTargets, reorderTargets } from "./platform-model.js";
@@ -95,18 +96,18 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
   };
   const classes = (id: string) => `${dragging === id ? " dragging" : ""}${over === id ? " drop-target" : ""}`;
   const logoProject = board.projects.find(project => project.id === logoId);
-  return <SettingsSection id="platform" title="平台配置" description="管理项目与适配平台">{open => <>
-    <div className="settings-platform-help"><p>拖动项目调整顺序；在项目内拖动平台调整适配端顺序。也可聚焦拖动柄后按 Alt + ↑ / ↓。</p><button className="btn" id="reset" disabled={busy} onClick={() => void run(() => saveTargets([]), "适配范围已重置。", ["恢复默认适配范围？", "将清空已配置的平台，保留项目和历史任务。", "确认恢复"])}>恢复默认</button></div>
+  return <SettingsSection id="platform" title="平台配置" description="管理项目与适配平台" actions={expand => <SettingsAddButton id="platform-add" disabled={busy || !active} onClick={event => { event.preventDefault(); expand(); setAdding({}); }}>新增平台</SettingsAddButton>}>{open => <>
+    <div className="settings-platform-help"><p>拖动项目调整顺序；在项目内拖动平台调整适配端顺序。也可聚焦拖动柄后按 Alt + ↑ / ↓。</p></div>
     <div id="targets" className="targets">
       {board.projects.map(project => <section key={project.id} className={`target-group${classes(project.id)}`} data-group-drag={project.name} {...bind({ kind: "projects" }, project.id)}>
         <header className="target-group-head"><button className="target-group-grip" type="button" aria-label={`调整 ${project.name} 顺序`} title="拖动排序，或按 Alt + ↑ / ↓" aria-disabled={busy} onKeyDown={event => keyboard({ kind: "projects" }, project.id, event)}>⠿</button>
           <button className="target-group-logo" data-group-logo={project.name} aria-label={`编辑 ${project.name} 图标`} disabled={busy} onClick={() => setLogoId(project.id)}><ProjectLogo project={project} /></button>
           {rename?.id === project.id ? <input ref={renameInput} autoFocus className="target-group-project-input" data-project-rename-input={project.id} aria-label="输入项目名称" value={rename.name} maxLength={120} disabled={busy} onChange={event => setRename({ id: project.id, name: event.target.value })} onBlur={() => void commitRename()} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void commitRename(); } if (event.key === "Escape") { cancelRename.current = true; setRename(undefined); } }} /> : <button className="target-group-project-name" data-project-rename={project.id} title="点击修改项目名称" disabled={busy} onClick={() => { cancelRename.current = false; setRename({ id: project.id, name: project.name }); }}>{project.name}</button>}
           <span className="target-group-count">{projectTargets(board, project.id).length} 个平台</span>
-          <button className="target-group-delete" data-project-delete={project.id} aria-label={`删除 ${project.name}`} disabled={busy} onClick={() => void run(async () => {
+          <SettingsDeleteButton className="target-group-delete" data-project-delete={project.id} aria-label={`删除 ${project.name}`} disabled={busy} onClick={() => void run(async () => {
             await requestJson(`/api/v1/management/projects/${encodeURIComponent(project.id)}`, { method: "DELETE" });
             store.updateBoard(current => ({ ...current, projects: current.projects.filter(item => item.id !== project.id), targets: current.targets.filter(item => !project.targets.includes(item.id)) }));
-          }, "项目已删除。", ["删除项目？", `确定删除项目“${project.name}”？项目下存在任务时无法删除。`, "确认删除"])}>删除</button>
+          }, "项目已删除。", ["删除项目？", `确定删除项目“${project.name}”？项目下存在任务时无法删除。`, "确认删除"])} />
           <button className="target-group-add" data-group-add={project.name} aria-label={`为 ${project.name} 新增平台`} disabled={busy} onClick={() => setAdding({ projectId: project.id })}>＋</button>
         </header><div className="target-group-platforms">
           {projectTargets(board, project.id).map(target => <div key={target.id} className={`target-chip${classes(target.id)}`} data-target-drag={target.id} {...bind({ kind: "platforms", projectId: project.id }, target.id)}>
@@ -119,7 +120,7 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
           {!project.targets.length && <p className="target-empty">暂无适配平台，点击右上角添加。</p>}
         </div>
       </section>)}
-      <button type="button" id="target-add-placeholder" className="target-add-placeholder" disabled={busy} onClick={() => setAdding({})}>＋ 新增项目平台</button>
+      {!board.projects.length && <div className="settings-empty"><strong>尚未配置项目平台</strong><span>点击右上角「新增平台」，添加项目与适配平台</span></div>}
     </div>
     {active && open && adding && <PlatformDialog project={board.projects.find(project => project.id === adding.projectId)} busy={busy} onClose={() => setAdding(undefined)} onSave={(name, platform) => run(current => saveTargets(appendTarget(current, name, platform, adding.projectId)), "项目平台已新增。") } />}
     {active && open && logoProject && <ProjectLogoDialog project={logoProject} busy={busy} notify={notify} onClose={() => setLogoId("")} onSave={logoDataUrl => run(() => patchProject(logoProject.id, { logoDataUrl }), "项目图标已更新。")} />}

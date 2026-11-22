@@ -61,6 +61,24 @@ function now(): string {
 
 function cleanPeople(values: string[] | undefined): string[] { return [...new Set((values ?? []).map(value => value.trim()).filter(Boolean))]; }
 
+function contactField(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const normalized = value.trim();
+  return normalized && normalized.length <= 160 && !/[\r\n\u0000]/.test(normalized) ? normalized : undefined;
+}
+
+function normalizeContacts(candidates: DingTalkContactCandidate[]): DingTalkContactCandidate[] {
+  return candidates.map(candidate => {
+    if (!candidate || typeof candidate !== "object") return undefined;
+    const userId = contactField(candidate.userId);
+    if (!userId) return undefined;
+    const name = contactField(candidate.name), department = contactField(candidate.department);
+    const position = contactField(candidate.position), jobNumber = contactField(candidate.jobNumber);
+    return { userId, ...(name ? { name } : {}), ...(department ? { department } : {}), ...(position ? { position } : {}), ...(jobNumber ? { jobNumber } : {}) };
+  }).filter((candidate): candidate is DingTalkContactCandidate => Boolean(candidate))
+    .filter((candidate, index, values) => values.findIndex(value => value.userId === candidate.userId) === index);
+}
+
 function validDate(value: string | undefined, label: string): string | undefined {
   if (value === undefined || value.trim() === "") return undefined;
   const parsed = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(value + "T00:00:00Z") : undefined;
@@ -126,7 +144,20 @@ export class ReleaseTestingService {
 
   async listPersonnel(): Promise<TestPersonnel[]> { return this.repository.listPersonnel(); }
 
-  async createPersonnel(input: { name: string; role: PersonnelRole; userId?: string }): Promise<TestPersonnel> {
+  async lookupPersonnel(input: string): Promise<DingTalkContactCandidate[]> {
+    const name = input.trim();
+    if (!name || name.length > 100) throw new ReleaseTestingValidationError("请输入有效的人员姓名");
+    if (!this.options.resolveDingTalkUsers && !this.options.resolveDingTalkUserIds) throw new ReleaseTestingValidationError("未配置钉钉联系人查询服务");
+    let candidates: DingTalkContactCandidate[];
+    try {
+      candidates = this.options.resolveDingTalkUsers
+        ? await this.options.resolveDingTalkUsers(name)
+        : (await this.options.resolveDingTalkUserIds!(name)).map(userId => ({ userId }));
+    } catch { throw new ReleaseTestingValidationError("钉钉联系人查询失败，暂时无法新增人员"); }
+    return normalizeContacts(candidates);
+  }
+
+  async createPersonnel(input: { name: string; role: PersonnelRole; userId?: string; department?: string; position?: string; jobNumber?: string }): Promise<TestPersonnel> {
     const name = input.name?.trim();
     if (!name) throw new ReleaseTestingValidationError("人员姓名不能为空");
     if (input.role !== "tester" && input.role !== "developer") throw new ReleaseTestingValidationError("人员类型无效");
@@ -136,29 +167,21 @@ export class ReleaseTestingService {
     }
     let candidates: DingTalkContactCandidate[];
     if (selectedUserId) {
-      candidates = [{ userId: selectedUserId, name }];
+      candidates = [{ userId: selectedUserId, name, department: input.department, position: input.position, jobNumber: input.jobNumber }];
     } else {
-      if (!this.options.resolveDingTalkUsers && !this.options.resolveDingTalkUserIds) throw new ReleaseTestingValidationError("未配置钉钉联系人查询服务");
-      try {
-        candidates = this.options.resolveDingTalkUsers
-          ? await this.options.resolveDingTalkUsers(name)
-          : (await this.options.resolveDingTalkUserIds!(name)).map(userId => ({ userId }));
-      } catch { throw new ReleaseTestingValidationError("钉钉联系人查询失败，暂时无法新增人员"); }
+      candidates = await this.lookupPersonnel(name);
     }
-    const uniqueCandidates = candidates
-      .filter(candidate => candidate && typeof candidate.userId === "string")
-      .map(candidate => ({ ...candidate, userId: candidate.userId.trim() }))
-      .filter(candidate => candidate.userId && candidate.userId.length <= 160 && !/[\r\n\u0000]/.test(candidate.userId))
-      .filter((candidate, index, values) => values.findIndex(value => value.userId === candidate.userId) === index);
+    const uniqueCandidates = normalizeContacts(candidates);
     if (uniqueCandidates.length === 0) throw new ReleaseTestingValidationError("未查询到该姓名对应的钉钉联系人");
     if (uniqueCandidates.length > 1) throw new ReleaseTestingAmbiguousPersonnelError(uniqueCandidates);
-    const uniqueIds = [uniqueCandidates[0]!.userId];
+    const contact = uniqueCandidates[0]!;
+    const uniqueIds = [contact.userId];
     const personnel = await this.repository.listPersonnel();
     if (personnel.some(value => value.role === input.role && value.userId === uniqueIds[0])) {
       throw new ReleaseTestingValidationError("该人员已存在");
     }
     const timestamp = now();
-    const person: TestPersonnel = { id: randomUUID(), name, role: input.role, userId: uniqueIds[0]!, enabled: true, sortOrder: personnel.length, createdAt: timestamp, updatedAt: timestamp };
+    const person: TestPersonnel = { id: randomUUID(), name, role: input.role, userId: uniqueIds[0]!, ...(contact.department ? { department: contact.department } : {}), ...(contact.position ? { position: contact.position } : {}), ...(contact.jobNumber ? { jobNumber: contact.jobNumber } : {}), enabled: true, sortOrder: personnel.length, createdAt: timestamp, updatedAt: timestamp };
     await this.repository.savePersonnel([...personnel, person]);
     return person;
   }

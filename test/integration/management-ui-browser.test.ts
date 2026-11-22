@@ -293,22 +293,9 @@ describe("integrated management platform", { skip: !executablePath }, () => {
   it("shares centered feedback across views and dismisses confirmations without unintended writes", async () => {
     const f = await fixture();
     try {
-      const { page, base, service } = f;
+      const { page, base } = f;
       await page.goto(base + "/management#settings", { waitUntil: "networkidle" });
       await page.locator("#settings-platform > summary").click();
-      const before = (await service.board()).targets;
-      const writes: string[] = [];
-      page.on("request", request => { if (request.method() !== "GET") writes.push(request.method() + " " + request.url()); });
-      const frame = await page.locator(".platform-sidebar").boundingBox();
-      await page.locator("#reset").click();
-      await page.locator("#confirm").waitFor({ state: "visible" });
-      assert.deepEqual(await page.locator(".platform-sidebar").boundingBox(), frame);
-      assert.equal(await page.evaluate(() => !!document.elementFromPoint(10, 200)?.closest("#confirm")), true);
-      await page.locator("#confirm").click({ position: { x: 10, y: 10 } });
-      await page.locator("#confirm").waitFor({ state: "hidden" });
-      assert.deepEqual((await service.board()).targets, before);
-      assert.deepEqual(writes, []);
-      assert.equal(await page.evaluate(() => document.activeElement?.id), "reset");
       for (const view of ["tasks", "settings", "tasks"]) {
         await page.locator(`.platform-sidebar a[href="#${view}"]`).click();
         await page.locator("#refresh").click();

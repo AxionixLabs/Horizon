@@ -1,83 +1,79 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import type { PersonnelRole, TestPersonnel, WorkflowBoard } from "../../../src/release-testing/types.js";
+import { useEffect, useRef, useState } from "react";
+import type { TestPersonnel, WorkflowBoard } from "../../../src/release-testing/types.js";
 import type { BoardStore } from "../testing/board-store.js";
 import { requestJson } from "../../shared/api.js";
-import { Select } from "../../shared/Select.js";
 import { useFeedback } from "../../shared/FeedbackProvider.js";
 import { SettingsSection } from "./SettingsSection.js";
-import { contactCandidates, contactDescription, type ContactCandidate } from "./personnel-model.js";
+import { SettingsAddButton, SettingsDeleteButton } from "./SettingsActionButton.js";
+import { AddPersonnelDialog } from "./AddPersonnelDialog.js";
 import "./personnel-settings.css";
 
 const roles = [{ value: "tester", label: "测试人员" }, { value: "developer", label: "开发人员" }];
-interface MatchRequest { name: string; role: PersonnelRole; candidates: ContactCandidate[] }
 
 export function PersonnelSettings({ board, store, active }: { board: WorkflowBoard; store: BoardStore; active: boolean }) {
   const { notify, confirm } = useFeedback();
-  const [name, setName] = useState(""), [role, setRole] = useState<PersonnelRole>("tester");
-  const [matches, setMatches] = useState<MatchRequest>(), [selected, setSelected] = useState("");
-  const [busy, setBusy] = useState<"" | "query" | "save" | "delete" | "confirm">("");
-  const locked = useRef(false), nameInput = useRef<HTMLInputElement>(null), picker = useRef<HTMLDivElement>(null);
-  const candidate = matches?.candidates.find(item => item.userId === selected);
-  const clearMatches = () => { setMatches(undefined); setSelected(""); };
-  useLayoutEffect(() => {
-    if (matches && active) picker.current?.querySelector<HTMLButtonElement>(".custom-select-trigger")?.focus({ preventScroll: true });
-  }, [matches, active]);
+  const [adding, setAdding] = useState(false), [busy, setBusy] = useState(false), [search, setSearch] = useState("");
+  const [expanded, setExpanded] = useState<string[]>([]), [highlight, setHighlight] = useState("");
+  const locked = useRef(false), list = useRef<HTMLDivElement>(null);
+  const personnel = board.personnel ?? [];
+  useEffect(() => { if (!active) setAdding(false); }, [active]);
+  useEffect(() => {
+    if (!highlight) return;
+    list.current?.querySelector<HTMLElement>(".personnel-card[data-highlighted=true]")?.scrollIntoView({ block: "nearest" });
+    const timer = setTimeout(() => setHighlight(""), 2500);
+    return () => clearTimeout(timer);
+  }, [highlight]);
 
   const refreshAfterSave = async (message: string) => {
     try { await store.refresh(); notify(message); }
-    catch { notify(`${message}，但列表刷新失败，请点击刷新确认最新数据。`, true); }
+    catch { notify(message + "，但列表刷新失败，请点击刷新确认最新数据。", true); }
   };
-  const save = async (chosen?: string) => {
-    if (locked.current) return;
-    const input = chosen && matches ? { name: matches.name, role: matches.role, userId: chosen } : { name: name.trim(), role };
-    if (!input.name) { notify("请输入姓名", true); nameInput.current?.focus(); return; }
-    if (chosen && !matches?.candidates.some(item => item.userId === chosen)) return;
-    locked.current = true; setBusy(chosen ? "save" : "query");
-    try {
-      let person: TestPersonnel;
-      try { person = await requestJson<TestPersonnel>("/api/v1/management/personnel", { method: "POST", body: JSON.stringify(input) }); }
-      catch (error) {
-        const candidates = contactCandidates(error);
-        if (candidates.length > 1) { setMatches({ name: input.name, role: input.role, candidates }); setSelected(""); }
-        else notify(error instanceof Error ? error.message : "人员保存失败，请重试", true);
-        return;
-      }
-      // Apply the confirmed write before refreshing, so a failed or late read
-      // cannot offer a deleted person or encourage resubmitting a saved person.
-      store.updateBoard(current => ({ ...current, personnel: [...(current.personnel ?? []).filter(item => item.id !== person.id), person] }));
-      clearMatches(); setName(""); setRole("tester");
-      await refreshAfterSave(chosen ? "已选定并新增人员" : "已匹配钉钉联系人并新增人员");
-    } finally { locked.current = false; setBusy(""); }
+  const added = (person: TestPersonnel) => {
+    store.updateBoard(current => ({ ...current, personnel: [...(current.personnel ?? []).filter(item => item.id !== person.id), person] }));
+    setAdding(false); setSearch(""); setExpanded(current => [...new Set([...current, person.role])]); setHighlight(person.id);
+    void refreshAfterSave("人员已新增");
   };
   const remove = async (person: TestPersonnel) => {
     if (locked.current) return;
-    locked.current = true; setBusy("confirm");
+    locked.current = true; setBusy(true);
     try {
-      if (!await confirm("删除人员？", `确定删除“${person.name}”的人员配置？`, "确认删除")) return;
-      setBusy("delete");
-      try { await requestJson(`/api/v1/management/personnel/${encodeURIComponent(person.id)}`, { method: "DELETE" }); }
+      if (!await confirm("删除人员？", "确定删除“" + person.name + "”的人员配置？", "确认删除")) return;
+      try { await requestJson("/api/v1/management/personnel/" + encodeURIComponent(person.id), { method: "DELETE" }); }
       catch (error) { notify(error instanceof Error ? error.message : "删除失败，请重试", true); return; }
       store.updateBoard(current => ({ ...current, personnel: (current.personnel ?? []).filter(item => item.id !== person.id) }));
       await refreshAfterSave("人员配置已删除");
-    } finally { locked.current = false; setBusy(""); }
+    } finally { locked.current = false; setBusy(false); }
   };
+  const query = search.trim().toLocaleLowerCase();
+  const groups = roles.map(role => ({ ...role, people: personnel.filter(person => person.role === role.value && (!query || person.name.toLocaleLowerCase().includes(query))) }));
+  const renderPersonCard = (person: TestPersonnel) => <article className="personnel-row personnel-card" key={person.id} data-highlighted={highlight === person.id}>
+    <div className="personnel-card-head">
+      <div className="personnel-identity"><span className="personnel-avatar" aria-hidden="true">{[...person.name.trim()][0] || "人"}</span><div className="personnel-main"><strong title={person.name}>{person.name}</strong><small>{person.enabled ? "已启用" : "已停用"}</small></div></div>
+      <SettingsDeleteButton data-personnel-delete={person.id} disabled={busy} aria-label={`删除人员 ${person.name}`} onClick={() => void remove(person)} />
+    </div>
+    <dl className="personnel-card-details">
+      <div><dt>userid</dt><dd title={person.userId}>{person.userId || "未匹配"}</dd></div>
+      <div><dt>职位</dt><dd title={person.position}>{person.position || "未填写"}</dd></div>
+      <div><dt>所属部门</dt><dd title={person.department}>{person.department || "未填写"}</dd></div>
+      {person.jobNumber && <div><dt>工号</dt><dd title={person.jobNumber}>{person.jobNumber}</dd></div>}
+    </dl>
+  </article>;
 
-  return <SettingsSection id="personnel" className="personnel-panel personnel-settings" title="人员配置" description="维护测试人员与开发人员">{open => <>
-    <form className="form" id="personnel-form" aria-busy={Boolean(busy)} onSubmit={event => { event.preventDefault(); if (matches) { if (candidate) void save(candidate.userId); } else void save(); }}>
-      <p className="settings-personnel-help">输入姓名查询钉钉联系人；重名时会列出部门、职位等信息供确认。</p>
-      <label>姓名<input id="personnel-name" ref={nameInput} placeholder="例如：张三" autoComplete="off" required maxLength={100} disabled={Boolean(busy)} value={name} onChange={event => { setName(event.target.value); clearMatches(); }} /></label>
-      <Select id="personnel-role" label="人员类型" options={roles} value={role} disabled={Boolean(busy) || !open || !active} onChange={value => { setRole(value as PersonnelRole); clearMatches(); }} />
-      <div className="form-foot"><button className="btn primary" type="submit" disabled={Boolean(busy) || Boolean(matches)}>{busy === "query" ? "查询中…" : "查询并新增"}</button></div>
-      {matches && <div ref={picker} className="personnel-match-picker" id="personnel-match-picker">
-        <div className="personnel-match-heading"><strong>找到多个联系人</strong><span>选择正确的身份后再保存</span></div>
-        <Select id="personnel-match" label="联系人" options={matches.candidates.map(item => ({ value: item.userId, label: item.name || matches.name, description: contactDescription(item) }))} placeholder="请选择联系人" value={selected} disabled={Boolean(busy) || !open || !active} onChange={setSelected} />
-        <div className="personnel-match-preview" id="personnel-match-preview" aria-live="polite">{candidate && contactDescription(candidate).split(" · ").map(text => <span key={text} className="personnel-match-tag">{text}</span>)}</div>
-        <div className="personnel-match-actions"><button className="btn" type="button" id="personnel-match-cancel" disabled={Boolean(busy)} onClick={() => { clearMatches(); nameInput.current?.focus({ preventScroll: true }); }}>取消</button><button className="btn primary" type="button" id="personnel-match-confirm" disabled={Boolean(busy) || !candidate} onClick={() => { if (candidate) void save(candidate.userId); }}>{busy === "save" ? "保存中…" : "使用此联系人"}</button></div>
-      </div>}
-    </form>
-    <div className="personnel-list-column"><div className="personnel-list-heading"><strong>已配置人员</strong><span>仅展示已匹配联系人</span></div><div className="personnel-list" id="personnel-list">
-      {(board.personnel ?? []).map(person => <div className="personnel-row" key={person.id}><div className="personnel-main"><strong>{person.name}</strong><small>{roles.find(item => item.value === person.role)?.label ?? person.role} · {person.enabled ? "DingTalk userid 已匹配" : "已停用"}</small></div><button className="target-group-project-action danger" type="button" data-personnel-delete={person.id} disabled={Boolean(busy)} aria-label={`删除人员 ${person.name}`} onClick={() => void remove(person)}>删除</button></div>)}
-      {!board.personnel?.length && <div className="personnel-empty">尚未配置人员</div>}
-    </div></div>
-  </>}</SettingsSection>;
+  return <>
+    <SettingsSection id="personnel" className="personnel-panel personnel-settings" title="人员配置" description={`测试人员与开发人员 · 共 ${personnel.length} 人`} actions={expand => <SettingsAddButton id="personnel-add" disabled={busy || !active} onClick={event => { event.preventDefault(); expand(); setAdding(true); }}>新增人员</SettingsAddButton>}>{() => <div className="personnel-list-column" aria-busy={busy}>
+      {personnel.length > 0 && <div className="personnel-list-toolbar"><span>按人员类型查看和管理</span><input type="search" id="personnel-search" aria-label="搜索已配置人员" placeholder="搜索姓名" value={search} onChange={event => setSearch(event.target.value)} /></div>}
+      <div className="personnel-list" id="personnel-list" ref={list}>
+        {groups.filter(group => group.people.length > 0).map(group => <details className="personnel-group" key={group.value} open={Boolean(query) || expanded.includes(group.value)} onToggle={event => {
+          const open = event.currentTarget.open;
+          if (!query) setExpanded(current => open ? [...new Set([...current, group.value])] : current.filter(value => value !== group.value));
+        }}>
+          <summary className="personnel-group-summary"><strong>{group.label}</strong><span className="personnel-group-meta">{group.people.length} 人<span className="personnel-group-chevron" aria-hidden="true" /></span></summary>
+          <div className="personnel-group-content">{group.people.map(renderPersonCard)}</div>
+        </details>)}
+        {!personnel.length && <div className="personnel-empty"><strong>尚未配置人员</strong><span>点击右上角「新增人员」，查询并添加钉钉联系人</span></div>}
+        {personnel.length > 0 && groups.every(group => !group.people.length) && <div className="personnel-empty">没有找到匹配的人员</div>}
+      </div>
+    </div>}</SettingsSection>
+    {adding && active && <AddPersonnelDialog personnel={personnel} onClose={() => setAdding(false)} onSaved={added} />}
+  </>;
 }

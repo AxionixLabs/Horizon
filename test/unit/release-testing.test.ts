@@ -77,8 +77,9 @@ describe("test management platform", () => {
       return true;
     });
 
-    const selected = await service.createPersonnel({ name: "林泽", role: "tester", userId: "lin-z-b" });
+    const selected = await service.createPersonnel({ name: "林泽", role: "tester", userId: "lin-z-b", department: "研发中心", position: "后端工程师", jobNumber: "B002" });
     assert.equal(selected.userId, "lin-z-b");
+    assert.deepEqual({ department: selected.department, position: selected.position, jobNumber: selected.jobNumber }, { department: "研发中心", position: "后端工程师", jobNumber: "B002" });
   });
 
   it("updates synchronized projects when settings change", async () => {

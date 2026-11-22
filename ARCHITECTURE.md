@@ -505,9 +505,9 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 `frontend/public/report-document.css` 供 React 报告视图和服务端独立报告页共用：管理平台使用当前主题变量，独立页采用固定浅色打印版；后者不依赖浏览器业务脚本。样式由受限固定路径 `/management/report-document.css` 提供，采用 `no-cache`，不开放任意目录。日报/发布报告模板移除内联 CSS；打印隐藏交互入口、展开初始清单、设置页边距和页码，表格在窄屏容器内横向滚动。配置的兼容机型不表述为已验证机型。
 
 
-设置中的平台配置与人员配置共用 `frontend/features/settings/SettingsSection.tsx` 与 `settings-section.css`，默认收起，使用 `relayhub.settings.section.v2.<分区>` 独立保存展开状态。切换导航、刷新看板不重建分区，折叠不清空表单草稿；标题栏支持键盘操作，内容自然展开，不使用高度动画。折叠或切换页面会关闭人员下拉浮层。
+设置中的平台配置与人员配置共用 `frontend/features/settings/SettingsSection.tsx` 与 `settings-section.css`，默认收起，使用 `relayhub.settings.section.v2.<分区>` 独立保存展开状态。切换导航、刷新看板不重建分区；标题栏支持键盘操作，内容自然展开，不使用高度动画。两项配置的标题右侧均提供新增入口，通过 `SettingsActionButton.tsx` 统一新增与删除按钮。人员列表占据完整宽度，支持按姓名搜索和按角色展开；平台配置不提供搜索框。
 
-`PersonnelSettings.tsx` 负责姓名、角色、联系人确认、增删和请求状态，`personnel-model.ts` 校验重名候选的字段和用户 ID，`personnel-settings.css` 维护人员布局。唯一匹配可直接新增；重名候选使用共享 `Select` 展示部门、职位、工号和 userId，必须明确选择后保存。修改姓名或人员类型会清除旧候选；取消确认、折叠、导航或刷新保留其他草稿。查询、确认保存和删除使用同步锁防止重复提交，失败保留输入，成功后同步新建任务候选。已停用记录显示状态并从任务候选中排除，当前未提供人员启停操作接口。
+`PersonnelSettings.tsx` 管理人员列表与删除，`AddPersonnelDialog.tsx` 提供独立新增弹窗，`personnel-model.ts` 校验联系人字段和用户 ID，`personnel-settings.css` 维护布局。弹窗通过 `GET /api/v1/management/personnel/lookup?name=姓名` 只查询联系人，不写入人员配置；结果展示部门、职位、工号和 userId，选择身份并确认后通过 `POST /api/v1/management/personnel` 新增。同一角色下已配置的联系人不可重复选择，无匹配结果时禁止提交。修改姓名或人员类型清除旧候选，失败保留输入和选择，关闭弹窗清空草稿；查询和保存期间禁止关闭及重复提交。成功后关闭弹窗、展开对应分组并短暂高亮新人员，同时同步新建任务候选。已停用记录显示状态并从任务候选中排除，当前未提供人员启停操作接口。
 
 任务卡片、适配端选择和设置页共用 `platform-icons.ts` 中的平台图标，覆盖 iOS、iPadOS、Android、Android Tablet、macOS、Windows、HarmonyOS；自定义及未知平台显示通用图标。平台名称保留为可访问文本，SVG 以内嵌 data URL 随页面交付，兼容 `img-src data:`，无需访问外部图片服务。图标来源、版本及平台映射见 [平台图标说明](src/release-testing/brand-assets/platform-icons.md)。
 

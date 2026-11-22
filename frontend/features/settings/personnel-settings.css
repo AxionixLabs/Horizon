@@ -1,23 +1,76 @@
-.personnel-settings .form { display: grid; align-content: start; gap: 14px; padding: 22px 24px 24px; }
-.personnel-settings .personnel-list-column { min-width: 0; display: grid; align-content: start; gap: 12px; padding: 22px 24px 24px; }
-.personnel-settings .personnel-list-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
-.personnel-settings .personnel-list-heading strong { font-size: 13px; }
-.personnel-settings .personnel-list-heading span { color: var(--muted); font-size: 11px; }
-.personnel-settings .personnel-list { display: grid; gap: 8px; padding: 0; }
-.personnel-settings .personnel-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--mist) 30%, var(--panel)); padding: 10px 12px; }
-.personnel-settings .personnel-main { min-width: 0; display: grid; gap: 2px; }
-.personnel-settings .personnel-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.personnel-settings .personnel-main small { color: var(--muted); font-size: 11px; }
-.personnel-settings .personnel-row button { flex: 0 0 auto; }
-.personnel-settings .personnel-empty { min-height: 112px; display: grid; place-items: center; border: 1px dashed var(--line); border-radius: 10px; padding: 16px; color: var(--muted); font-size: 12px; }
-.personnel-settings .personnel-match-picker { display: grid; gap: 11px; border: 1px solid color-mix(in srgb, var(--blue) 32%, var(--line)); border-radius: 12px; background: color-mix(in srgb, var(--blue) 5%, var(--panel)); padding: 13px; }
-.personnel-settings .personnel-match-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; }
-.personnel-settings .personnel-match-heading strong { color: var(--ink); font-size: 12px; }
-.personnel-settings .personnel-match-heading span { color: var(--muted); font-size: 11px; }
-.personnel-settings .personnel-match-preview { display: flex; flex-wrap: wrap; gap: 6px; min-height: 18px; color: var(--muted); font-size: 11px; }
-.personnel-settings .personnel-match-tag { display: inline-flex; align-items: center; max-width: 100%; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 3px 7px; }
-.personnel-settings .personnel-match-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.personnel-settings .personnel-list-column { min-width: 0; display: grid; gap: 16px; padding: 20px 24px 24px; }
+.personnel-list-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.personnel-list-toolbar > span { color: var(--muted); font-size: 12px; }
+.personnel-list-toolbar input { width: 240px; min-width: 0; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--panel); color: var(--ink); font: inherit; font-size: 12px; }
+.personnel-settings .personnel-list { display: grid; gap: 16px; padding: 0; }
+.personnel-settings .personnel-group { min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: clip; }
+.personnel-settings .personnel-group-summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 16px; cursor: pointer; list-style: none; background: color-mix(in srgb, var(--mist) 36%, var(--panel)); transition: background-color .16s ease; }
+.personnel-group-summary::-webkit-details-marker { display: none; }
+.personnel-group-summary::marker { content: ""; }
+.personnel-settings .personnel-group-summary:hover { background: var(--mist); }
+.personnel-settings .personnel-group-summary:focus-visible { outline: 2px solid var(--blue); outline-offset: -4px; }
+.personnel-group-summary strong { color: var(--ink); font-size: 13px; font-weight: 600; }
+.personnel-group-meta { display: inline-flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.personnel-group-chevron { width: 8px; height: 8px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+.personnel-group[open] .personnel-group-chevron { transform: translateY(2px) rotate(225deg); }
+.personnel-settings .personnel-group-content { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; padding: 16px; }
+.personnel-settings .personnel-card { display: grid; align-content: start; gap: 16px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 16px; transition: background-color .18s ease, border-color .18s ease; }
+.personnel-settings .personnel-card[data-highlighted=true] { border-color: var(--blue); background: var(--blue-pale); }
+.personnel-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.personnel-identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.personnel-avatar { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 36px; border-radius: 8px; color: var(--blue); background: var(--blue-pale); font-size: 16px; font-weight: 600; }
+.personnel-main { min-width: 0; display: grid; gap: 4px; }
+.personnel-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+.personnel-main small { color: var(--muted); font-size: 12px; }
+.personnel-card-head button { flex: 0 0 auto; }
+.personnel-card-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.personnel-card-details > div { min-width: 0; display: grid; gap: 4px; border-top: 1px solid var(--line-soft); padding-top: 8px; }
+.personnel-card-details dt { color: var(--muted); font-size: 11px; line-height: 16px; }
+.personnel-card-details dd { min-width: 0; margin: 0; overflow: hidden; color: var(--ink); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.personnel-settings .personnel-empty { min-height: 128px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; border: 1px dashed var(--line); border-radius: 8px; padding: 24px; color: var(--muted); text-align: center; font-size: 12px; line-height: 20px; }
+.personnel-empty strong { color: var(--ink); font-size: 14px; font-weight: 500; }
 .personnel-settings button:disabled { cursor: default; opacity: .6; }
+.personnel-add-dialog { display: flex; flex-direction: column; overflow: hidden; }
+.personnel-add-dialog .target-add-head { flex: 0 0 auto; align-items: flex-start; }
+.personnel-add-dialog .target-add-head h2 { margin: 0 0 4px; }
+.personnel-add-form { min-height: 0; display: flex; flex-direction: column; gap: 0; padding: 0; overflow: hidden; }
+.personnel-add-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.personnel-add-fields { display: grid; gap: 20px; padding: 24px; }
+.personnel-name-field { display: grid; gap: 8px; }
+.personnel-name-field > label { color: var(--muted); font-size: 13px; }
+.personnel-query-row { display: flex; align-items: stretch; gap: 8px; }
+.personnel-query-row input { flex: 1; width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 10px 12px; font: inherit; }
+.personnel-query-row .btn { flex: 0 0 auto; min-width: 72px; }
+.personnel-add-form .personnel-match-picker { border: 0; margin: 0; min-width: 0; padding: 0 24px 24px; }
+.personnel-match-picker legend { display: flex; align-items: center; gap: 12px; float: left; width: 100%; padding: 0 0 12px; color: var(--ink); font-size: 13px; font-weight: 500; }
+.personnel-match-picker legend span { color: var(--muted); font-size: 12px; font-weight: 400; }
+.personnel-match-list { display: grid; clear: both; gap: 8px; }
+.personnel-match-option { display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; font-weight: 400; cursor: pointer; }
+.personnel-match-option[data-selected=true] { border-color: var(--blue); background: var(--blue-pale); }
+.personnel-match-option[data-added=true] { background: var(--mist); color: var(--muted); cursor: default; }
+.personnel-match-option input { flex: 0 0 16px; width: 16px; height: 16px; min-height: 0; margin: 2px 0 0; padding: 0; border-radius: 50%; accent-color: var(--blue); }
+.personnel-match-option input:focus { box-shadow: none; outline: none; }
+.personnel-match-option input:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.personnel-match-copy { display: grid; gap: 4px; min-width: 0; color: var(--muted); font-size: 12px; line-height: 20px; overflow-wrap: anywhere; }
+.personnel-match-name { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.personnel-match-name strong { color: var(--ink); font-size: 14px; font-weight: 600; }
+.personnel-match-copy small { font-size: 11px; }
+.personnel-query-empty { clear: both; margin: 0; padding: 16px; border-radius: 8px; background: var(--mist); color: var(--muted); font-size: 13px; line-height: 20px; }
+.personnel-form-error { margin: 0; padding: 0 24px 20px; color: var(--danger, #b44343); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+.personnel-add-actions { display: flex; flex: 0 0 auto; justify-content: flex-end; gap: 8px; padding: 16px 24px; border-top: 1px solid var(--line-soft); background: var(--panel); }
 @media (max-width: 720px) {
-  .personnel-settings .form, .personnel-settings .personnel-list-column { padding: 20px 16px 22px; }
+  .personnel-settings .personnel-list-column { padding: 16px; }
+  .personnel-list-toolbar { flex-wrap: wrap; gap: 12px; }
+  .personnel-list-toolbar input { flex: 1 1 200px; }
+  .personnel-settings .personnel-group-content { padding: 12px; }
+}
+@media (max-width: 480px) {
+  .personnel-settings .personnel-group-content { grid-template-columns: minmax(0, 1fr); }
+  .personnel-add-fields { padding: 20px; }
+  .personnel-add-form .personnel-match-picker { padding: 0 20px 20px; }
+  .personnel-form-error { padding: 0 20px 20px; }
+  .personnel-add-actions { padding: 16px 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .personnel-settings .personnel-card, .personnel-settings .personnel-group-summary { transition: none; }
 }

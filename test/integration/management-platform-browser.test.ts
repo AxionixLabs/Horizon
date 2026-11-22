@@ -74,7 +74,8 @@ describe("React platform settings", { skip: !executablePath }, () => {
       await page.locator("#target-add-submit").click(); await page.locator("#target-add-modal").waitFor({ state: "hidden" });
       assert.equal((await service.board()).projects.length, 2);
       assert.equal((await service.board()).targets.find(item => item.platform === "harmonyos")?.name, "Neewer Home");
-      await page.locator("#target-add-placeholder").click(); await page.locator("#target-add-project").fill("自定义项目");
+      await page.locator("#settings-platform > summary").click();
+      await page.locator("#platform-add").click(); await page.locator("#target-add-project").fill("自定义项目");
       await page.locator("#target-add-submit").click(); await page.locator('[data-group-add="自定义项目"]').waitFor();
       const custom = (await service.board()).projects.find(item => item.name === "自定义项目")!;
       await page.locator(`[data-project-delete="${custom.id}"]`).click(); await page.locator("#confirm-cancel").click();
@@ -101,7 +102,7 @@ describe("React platform settings", { skip: !executablePath }, () => {
         const response = await route.fetch(); failRead = true; await route.fulfill({ response });
       });
       await page.route("**/api/v1/management/board", route => failRead ? route.fulfill({ status: 503, json: { error: "暂时无法刷新" } }) : route.continue());
-      await page.locator("#target-add-placeholder").click(); await page.locator("#target-add-project").fill("待保存的项目");
+      await page.locator("#platform-add").click(); await page.locator("#target-add-project").fill("待保存的项目");
       await page.locator("#target-add-submit").click(); await page.getByText("暂时无法保存", { exact: true }).waitFor();
       assert.equal(await page.locator("#target-add-project").inputValue(), "待保存的项目");
       failWrite = false;

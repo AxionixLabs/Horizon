@@ -18,6 +18,26 @@ async function withServer(run: (base: string) => Promise<void>, options: Release
 }
 
 describe("test management task API", () => {
+  it("looks up normalized contacts without creating personnel", async () => {
+    await withServer(async base => {
+      for (const name of ["周宁", "林泽", "不存在"]) {
+        const response = await fetch(`${base}/api/v1/management/personnel/lookup?name=${encodeURIComponent(name)}`);
+        assert.equal(response.status, 200);
+        const contacts = await response.json() as Array<{ userId: string }>;
+        assert.deepEqual(contacts.map(contact => contact.userId), name === "周宁" ? ["zhou-ning"] : name === "林泽" ? ["lin-a", "lin-b"] : []);
+        assert.deepEqual(await fetch(`${base}/api/v1/management/personnel`).then(result => result.json()), []);
+      }
+      assert.equal((await fetch(`${base}/api/v1/management/personnel/lookup?name=`)).status, 400);
+      const unavailable = await fetch(`${base}/api/v1/management/personnel/lookup?name=${encodeURIComponent("异常")}`);
+      assert.equal(unavailable.status, 400);
+      assert.deepEqual(await unavailable.json(), { error: "钉钉联系人查询失败，暂时无法新增人员" });
+    }, { resolveDingTalkUsers: async name => {
+      if (name === "异常") throw new Error("private upstream failure");
+      return name === "周宁" ? [{ userId: " zhou-ning ", name }, { userId: "zhou-ning" }, { userId: "bad\nid" }]
+        : name === "林泽" ? [{ userId: "lin-a", name }, { userId: "lin-b", name }] : [];
+    } });
+  });
+
   it("requires a unique DingTalk user ID before adding personnel", async () => {
     await withServer(async base => {
       const missing = await fetch(`${base}/api/v1/management/personnel`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "不存在", role: "tester" }) });
@@ -31,6 +51,31 @@ describe("test management task API", () => {
       const board = await fetch(`${base}/api/v1/management/board`).then(response => response.json()) as { personnel?: Array<{ userId: string }> };
       assert.deepEqual(board.personnel?.map(person => person.userId), ["ding-zhang-san"]);
     }, { resolveDingTalkUserIds: async name => name === "张三" ? ["ding-zhang-san"] : [] });
+  });
+
+  it("returns JSON after deleting personnel and removes them from refreshed lists", async () => {
+    await withServer(async base => {
+      const personnel: Array<{ id: string; userId: string }> = [];
+      for (const [name, role] of [["张三", "tester"], ["李四", "developer"]]) {
+        const response = await fetch(`${base}/api/v1/management/personnel`, {
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, role }),
+        });
+        assert.equal(response.status, 201);
+        personnel.push(await response.json() as { id: string; userId: string });
+      }
+      for (const person of [...personnel]) {
+        const path = `${base}/api/v1/management/personnel/${encodeURIComponent(person.id)}`;
+        const deleted = await fetch(path, { method: "DELETE" });
+        assert.equal(deleted.status, 200);
+        assert.deepEqual(await deleted.json(), { ok: true });
+        personnel.shift();
+        const board = await fetch(`${base}/api/v1/management/board`).then(response => response.json()) as { personnel: Array<{ id: string }> };
+        assert.deepEqual(board.personnel.map(value => value.id), personnel.map(value => value.id));
+        const repeated = await fetch(path, { method: "DELETE" });
+        assert.equal(repeated.status, 400);
+        assert.equal((await repeated.json()).error, "人员不存在");
+      }
+    }, { resolveDingTalkUserIds: async name => [`ding-${name}`] });
   });
 
   it("returns labeled candidates when a DingTalk name is ambiguous", async () => {

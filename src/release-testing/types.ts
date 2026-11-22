@@ -18,6 +18,10 @@ export interface TestPersonnel {
   name: string;
   role: PersonnelRole;
   userId: string;
+  /** Directory metadata captured when the DingTalk identity is confirmed. */
+  department?: string;
+  position?: string;
+  jobNumber?: string;
   enabled: boolean;
   sortOrder?: number;
   createdAt: string;

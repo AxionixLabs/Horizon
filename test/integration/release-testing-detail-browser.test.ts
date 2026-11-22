@@ -63,6 +63,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
         board.candidates.push(created);
         return route.fulfill({ json: created });
       }
+      if (path === "/api/v1/management/personnel/lookup") return route.fulfill({ json: await service.lookupPersonnel(new URL(request.url()).searchParams.get("name")!) });
       if (path === "/api/v1/management/personnel" && request.method() === "POST") {
         let person;
         try {
@@ -374,7 +375,9 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await page.locator("#close-evidence").click();
       await page.locator('.platform-sidebar a[href="#settings"]').click();
       await page.locator("#settings-personnel > summary").click();
+      await page.locator("#personnel-add").click();
       await page.locator("#personnel-name").fill("周宁");
+      await page.locator("#personnel-query").click();
       await Promise.all([
         page.waitForResponse(response => response.url().endsWith("/api/v1/management/board")),
         page.locator('#personnel-form button[type="submit"]').click(),
@@ -391,6 +394,8 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#candidate-title").inputValue(), "保留草稿");
       await page.locator("#cancel-modal").click();
       assert.equal(await page.locator(`[data-personnel-delete="${added.id}"]`).count(), 0, "settings must also remove a person deleted elsewhere");
+      const testers = page.locator("#personnel-list .personnel-group").filter({ hasText: "测试人员" });
+      if (!await testers.evaluate(node => (node as HTMLDetailsElement).open)) await testers.locator(".personnel-group-summary").click();
       await page.locator('[data-personnel-delete="tester-2"]').click();
       await Promise.all([
         page.waitForResponse(response => response.url().endsWith("/api/v1/management/board")),
@@ -416,69 +421,56 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await page.locator("#close-evidence").click();
       await page.locator('.platform-sidebar a[href="#settings"]').click();
       await page.locator("#settings-personnel > summary").click();
+      await page.locator("#personnel-add").click();
       await page.locator("#personnel-name").fill("林泽");
-      await page.locator('#personnel-form button[type="submit"]').click();
+      await page.locator("#personnel-query").click();
       await page.locator("#personnel-match-picker").waitFor({ state: "visible" });
-      assert.match((await page.locator("#personnel-match-options").textContent())!, /质量中心/);
-      assert.match((await page.locator("#personnel-match-options").textContent())!, /后端工程师/);
+      assert.match((await page.locator("#personnel-match-picker").textContent())!, /质量中心/);
+      assert.match((await page.locator("#personnel-match-picker").textContent())!, /后端工程师/);
       assert.equal(await page.locator("#personnel-match-confirm").isDisabled(), true, "ambiguous identities require an explicit selection");
-      await page.locator("#personnel-match-select .custom-select-trigger").click();
-      assert.equal(await page.locator("#personnel-match-options [role=option]").count(), 2);
-      await page.locator("#personnel-match-options [role=option]").nth(1).click();
-      assert.match((await page.locator("#personnel-match-preview").textContent())!, /研发中心/);
+      assert.equal(await page.locator('input[name="contact"]').count(), 2);
+      await page.locator('input[name="contact"]').nth(1).check();
+      assert.match((await page.locator('.personnel-match-option[data-selected="true"]').textContent())!, /研发中心/);
       await page.locator("#personnel-match-confirm").click();
+      await page.locator("#personnel-add-modal").waitFor({ state: "detached" });
       assert.equal(board.personnel!.find(person => person.userId === "lin-z-b")?.name, "林泽");
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });
 
-  it("folds settings independently without losing drafts or clipping personnel options", async () => {
+  it("folds settings independently and keeps the personnel dialog within desktop and mobile bounds", async () => {
     const { page, context, errors } = await fixture();
     try {
       await page.locator("#close-evidence").click();
       await page.locator('.platform-sidebar a[href="#settings"]').click();
-      const platform = page.locator("#settings-platform");
-      const personnel = page.locator("#settings-personnel");
       for (const viewport of [{ width: 1366, height: 768 }, { width: 390, height: 844 }]) {
         await page.setViewportSize(viewport);
-        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-        if (viewport.width === 1366) {
-          assert.equal(await page.locator("#targets").isVisible(), false);
-          assert.equal(await page.locator("#personnel-form").isVisible(), false);
-          await platform.locator("summary").click();
-          await personnel.locator("summary").click();
-        }
+        await page.locator("#settings-platform > summary").click();
+        assert.equal(await page.locator("#targets").isVisible(), true);
+        await page.locator("#personnel-add").click();
+        assert.equal(await page.locator("#settings-personnel").evaluate(node => (node as HTMLDetailsElement).open), true);
         await page.locator("#personnel-name").fill("待添加人员");
-        const platformHead = await platform.locator("summary").boundingBox();
-        const personnelHead = await personnel.locator("summary").boundingBox();
-        await platform.locator("summary").click();
-        assert.equal(await page.locator("#targets").isVisible(), false);
-        assert.equal(await page.locator("#reset").isVisible(), false);
-        assert.equal(await page.locator("#personnel-form").isVisible(), true);
-        assert.equal((await platform.locator("summary").boundingBox())!.width, platformHead!.width, JSON.stringify({ viewport, platformHead }));
-        assert.equal((await personnel.locator("summary").boundingBox())!.height, personnelHead!.height);
         await page.locator("#personnel-role-select .custom-select-trigger").click();
         const developer = page.locator('#personnel-role-select [data-value="developer"]');
         await developer.click({ trial: true });
         assert.equal(await developer.evaluate(element => {
           const rect = element.getBoundingClientRect();
-          return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.bottom - 2));
+          return rect.left >= 0 && rect.right <= innerWidth && element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.bottom - 2));
         }), true);
         await developer.click();
         await page.locator("#personnel-role-select .custom-select-trigger").click();
-        await personnel.locator("summary").focus();
-        await page.keyboard.press("Enter");
-        await page.waitForFunction(() => document.querySelector("#personnel-role-select .custom-select-trigger")?.getAttribute("aria-expanded") === "false");
-        assert.equal(await page.locator("#personnel-form").isVisible(), false);
-        assert.equal((await personnel.locator("summary").boundingBox())!.width, personnelHead!.width);
-        assert.equal((await personnel.locator("summary").boundingBox())!.height, personnelHead!.height);
-        await page.keyboard.press("Space");
-        assert.equal(await page.locator("#personnel-name").inputValue(), "待添加人员");
-        assert.equal(await page.locator("#personnel-role").inputValue(), "developer");
-        assert.equal(await page.locator("#personnel-role-select").evaluate(element => element.classList.contains("open")), false);
-        await platform.locator("summary").click();
-        assert.equal(await page.locator("#targets").isVisible(), true);
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+        await page.keyboard.press("Escape");
+        assert.equal(await page.locator("#personnel-add-modal").isVisible(), true, "first Escape closes only the role menu");
+        await page.keyboard.press("Escape");
+        assert.equal(await page.locator("#personnel-add-modal").count(), 0);
+        assert.equal(await page.locator(".select-popover:popover-open").count(), 0);
+        assert.equal(await page.locator("#personnel-add").evaluate(node => node === document.activeElement), true);
+        await page.locator("#settings-platform > summary").click();
+        assert.equal(await page.locator("#targets").isVisible(), false);
+        assert.equal(await page.locator("#personnel-list").isVisible(), true);
+        await page.locator("#settings-personnel > summary").click();
+        assert.equal(await page.locator("#personnel-list").isVisible(), false);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       }
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
@@ -516,9 +508,9 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#targets").isVisible(), false);
       assert.equal(await page.locator("#personnel-form").isVisible(), false);
       await page.locator("#settings-personnel > summary").click();
-      assert.equal(await page.locator("#personnel-form").isVisible(), true);
+      assert.equal(await page.locator("#personnel-list").isVisible(), true);
       await page.locator("#settings-personnel > summary").click();
-      assert.equal(await page.locator("#personnel-form").isVisible(), false);
+      assert.equal(await page.locator("#personnel-list").isVisible(), false);
       await page.waitForFunction(() => localStorage.getItem("relayhub.settings.section.v2.personnel") === "collapsed");
       await page.reload({ waitUntil: "networkidle" });
       assert.equal(await page.locator("#targets").isVisible(), false);

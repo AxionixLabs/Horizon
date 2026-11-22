@@ -37,4 +37,5 @@
 .report-filters { display: grid; grid-template-columns: repeat(3,minmax(140px,1fr)) auto; align-items: end; gap: 16px; }
 .report-opening { display: flex; align-items: end; gap: 12px; }
 .report-opening .report-field { flex: 1; }
+.report-opening > .platform-primary { min-height: 44px; }
 @media(max-width:760px) { .weekly-fields, .report-filters { grid-template-columns: 1fr; } .report-page-heading { align-items: flex-start; flex-direction: column; gap: 12px; } .report-panel { padding: 18px; } .report-opening { align-items: stretch; flex-direction: column; } .report-section-heading { flex-wrap: wrap; } }

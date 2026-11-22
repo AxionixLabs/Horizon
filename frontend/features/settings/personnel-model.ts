@@ -11,17 +11,23 @@ export interface ContactCandidate {
 /** Error details are external input, not an executable extension of Error. */
 export function contactCandidates(error: unknown): ContactCandidate[] {
   if (!(error instanceof ApiError) || error.status !== 409 || !Array.isArray(error.details?.candidates)) return [];
+  return parseContactCandidates(error.details.candidates);
+}
+
+export function parseContactCandidates(value: unknown): ContactCandidate[] {
+  if (!Array.isArray(value)) return [];
   const clean = (value: unknown): string | undefined => {
     if (typeof value !== "string") return undefined;
     const text = value.trim();
     return text && text.length <= 160 && !/[\r\n\u0000]/.test(text) ? text : undefined;
   };
   const result: ContactCandidate[] = [];
-  for (const value of error.details.candidates) {
-    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
-    const userId = clean(value.userId);
+  for (const item of value) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const candidate = item as Record<string, unknown>;
+    const userId = clean(candidate.userId);
     if (!userId || result.some(item => item.userId === userId)) continue;
-    result.push({ userId, name: clean(value.name), department: clean(value.department), position: clean(value.position), jobNumber: clean(value.jobNumber) });
+    result.push({ userId, name: clean(candidate.name), department: clean(candidate.department), position: clean(candidate.position), jobNumber: clean(candidate.jobNumber) });
   }
   return result;
 }
