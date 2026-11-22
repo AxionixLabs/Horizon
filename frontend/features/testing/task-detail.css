@@ -1,5 +1,4 @@
-/* React task detail owns the dialog shell; the shared workbench detail tokens
- * continue to provide the visual system. These rules cover React-only controls. */
+/* Task detail controls, layered over task-detail-base.css. */
 #evidence-modal .select-field > span { color: var(--detail-secondary, var(--muted)); }
 #evidence-modal .detail-library { padding-bottom: 13px; }
 #evidence-modal .react-select .custom-select-trigger { min-height: 40px; height: 40px; border-color: #cbd2d5; border-radius: 8px; background: #fff; color: var(--detail-ink, var(--ink)); font-size: 13px; }

@@ -21,7 +21,6 @@
   },
   "include": [
     "frontend",
-    "build",
     "vite.config.ts",
     "scripts/dev-management.ts"
   ]

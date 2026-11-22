@@ -16,6 +16,12 @@ const config = { enabled: true, encryptionKey: key };
 const table = (name: string): WeeklyReportTable => ({ name, baseId: "base", tableId: name, fields: new Map() });
 
 describe("weekly report configuration and periods", () => {
+  it("never generates a replacement preview when an explicit frozen run is missing", async () => {
+    let modelCalls = 0;
+    const service = new WeeklyReportService(config, new InMemoryWeeklyReportRepository(), async () => { modelCalls++; throw new Error("must not call AI"); }, async () => undefined);
+    await assert.rejects(service.apply("11111111-1111-4111-8111-111111111111", "missing-run"), /run was not found/);
+    assert.equal(modelCalls, 0);
+  });
   it("checks at 14:00 and writes back at 16:30 Shanghai time on the last workday", () => {
     assert.equal(WEEKLY_REPORT_MCP_CHECK_HOUR, 14);
     assert.equal(WEEKLY_REPORT_AUTO_APPLY_HOUR, 16);

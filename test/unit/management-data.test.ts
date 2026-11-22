@@ -59,6 +59,30 @@ it("moves complete unique ID sets without mutating the source or accepting forei
   assert.equal(movedIds(["a", "b", "b"], "a", "b"), undefined);
 });
 
+it("protects confirmed writes from an older board response and keeps them when refresh fails", async () => {
+  const initial = deferred<WorkflowBoard>(), stale = deferred<WorkflowBoard>(), failed = deferred<WorkflowBoard>();
+  const reads = [initial, stale, failed];
+  let index = 0;
+  const store = createBoardStore(() => reads[index++]!.promise);
+  const loading = store.refresh(); initial.resolve(board(1)); await loading;
+  const oldRead = store.refresh();
+  store.updateBoard(current => ({ ...current, metrics: { ...current.metrics, activeCandidates: 2 } }));
+  stale.resolve(board(1));
+  assert.equal((await oldRead).metrics.activeCandidates, 2);
+  const refresh = store.refresh(); failed.reject(new Error("暂时离线"));
+  await assert.rejects(refresh, /暂时离线/);
+  assert.equal(store.getSnapshot().board?.metrics.activeCandidates, 2);
+  store.dispose();
+});
+
+it("retains structured API details without letting the response overwrite error identity or status", () => {
+  const error = new ApiError("请选择联系人", 409, { candidates: [{ userId: "fixture" }], message: "untrusted", status: 200, name: "untrusted" });
+  assert.equal(error.status, 409);
+  assert.equal(error.message, "请选择联系人");
+  assert.equal(error.name, "ApiError");
+  assert.deepEqual(error.details?.candidates, [{ userId: "fixture" }]);
+});
+
 it("uses a single JSON transport for JSON, multipart, empty responses and board validation", async t => {
   const calls: RequestInit[] = [];
   t.mock.method(globalThis, "fetch", async (_: unknown, init: RequestInit) => { calls.push(init); return Response.json(board()); });

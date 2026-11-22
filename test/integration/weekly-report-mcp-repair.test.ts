@@ -80,11 +80,14 @@ it("supports QR MCP repair before and after a weekly connection is saved", async
     assert.equal(decryptConnectionUrl(saved!.encryptedUrl, weeklyConfig), "https://mcp-gw.dingtalk.com/server/refreshed?key=fresh-private");
     const page = await app.http.resolve("GET", "/weekly-reports")!.handle({ method: "GET", url: new URL("http://localhost/weekly-reports"),
       headers: {}, body: {} });
-    assert.equal(page.status, 200);
-    assert.match(String(page.body), /扫码更新 MCP/);
-    assert.match(String(page.body), /mcp-repair\/start/);
-    assert.match(String(page.body), /weekly-reports\/config\?connectionId=/);
-    assert.match(String(page.body), /value\.url/);
+    assert.equal(page.status, 302);
+    assert.equal(page.headers?.location, "/management#weekly");
+    const linked = await app.http.resolve("GET", "/weekly-reports")!.handle({ method: "GET", url: new URL(`http://localhost/weekly-reports?connectionId=${connectionId}&key=never-forward`), headers: {}, body: {} });
+    assert.equal(linked.headers?.location, `/management?connectionId=${connectionId}#weekly`);
+    const invalidLink = await app.http.resolve("GET", "/weekly-reports")!.handle({ method: "GET", url: new URL("http://localhost/weekly-reports?connectionId=invalid"), headers: {}, body: {} });
+    assert.equal(invalidLink.headers?.location, "/management#weekly");
+    const status = await app.http.resolve("GET", "/api/v1/weekly-reports/status")!.handle({ method: "GET", url: new URL("http://localhost/api/v1/weekly-reports/status"), headers: {}, body: {} });
+    assert.equal((status.body as { repairAvailable: boolean }).repairAvailable, true);
   } finally {
     globalThis.fetch = previousFetch;
     await app.dispose();

@@ -4,9 +4,3 @@ const GENERIC_PROJECT_LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAA
 // Project logos are user data. The application only owns this replaceable fallback;
 // uploaded images are stored on the project record as `logoDataUrl`.
 export const PROJECT_LOGO_CONFIG = { generic: GENERIC_PROJECT_LOGO } as const;
-
-export const PROJECT_LOGO_STYLES = `
-    .project-logo { display:block; width:28px; height:28px; flex:0 0 28px; object-fit:contain; border-radius:7px; background:#fff; user-select:none; }
-    .project-logo.is-generic { padding:5px; background:var(--mist); }
-    .custom-select .project-logo { width:22px; height:22px; flex-basis:22px; border-radius:5px; }
-`;

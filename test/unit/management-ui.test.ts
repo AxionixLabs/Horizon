@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { createRelayApplication } from "../../src/application.js";
 import { createManagementUiModule, MANAGEMENT_CSP } from "../../src/management-ui/module.js";
-import { legacyWorkbench } from "../../build/legacy-workbench.js";
 import { modules, resolvePage } from "../../frontend/app/modules.js";
 
 it("serves only built public assets, fails clearly when missing and cleans up routes", async () => {
@@ -28,6 +27,12 @@ it("serves only built public assets, fails clearly when missing and cleans up ro
     for await (const chunk of script?.body as AsyncIterable<Uint8Array>) chunks.push(chunk);
     assert.equal(Buffer.concat(chunks).toString(), "export const version=1");
     assert.equal((await request("/management/assets/missing.css"))?.status, 404);
+    assert.equal((await request("/management/report-document.css"))?.status, 404);
+    await writeFile(join(directory, "report-document.css"), ".report-document { color: black; }");
+    const reportStyle = await request("/management/report-document.css");
+    assert.equal(reportStyle?.status, 200);
+    assert.equal(reportStyle?.headers?.["content-type"], "text/css; charset=utf-8");
+    assert.equal(reportStyle?.headers?.["cache-control"], "no-cache");
     for (const path of ["/management/assets/../index.html", "/management/assets/%2e%2e%2f.env", "/management/assets/.env", "/management/assets/index.js.map", "/management/.vite/manifest.json"]) assert.equal(app.http.resolve("GET", path), undefined);
     await app.dispose();
     assert.equal(app.http.resolve("GET", "/management"), undefined);
@@ -40,27 +45,7 @@ it("maps old management links and exposes only implemented modules", () => {
   assert.equal(resolvePage({ hash: "#home", search: "?view=settings" }), "home");
   for (const hash of ["#tasks", "#overview", "#execution", "#evidence", "#projects"]) assert.equal(resolvePage({ hash, search: "" }), "tasks");
   assert.equal(resolvePage({ hash: "#settings", search: "" }), "settings");
+  for (const page of ["weekly", "qa", "reports"] as const) assert.equal(resolvePage({ hash: `#${page}?id=example`, search: "" }), page);
   assert.equal(new Set(modules.map(module => module.id)).size, modules.length);
   assert.ok(modules.every(module => module.href && module.description));
-});
-
-it("compiles the legacy business view without shell ownership, runtime data or eval", () => {
-  const assets = legacyWorkbench();
-  assert.equal(assets.overlays, "");
-  assert.match(assets.markup, /id="settings-workspace"/);
-  assert.match(assets.styles, /scrollbar-gutter/);
-  assert.match(assets.script, /const initial = initialBoard/);
-  assert.match(assets.script, /const initial=initialBoard/);
-  assert.match(assets.script, /const request = services.request/);
-  assert.match(assets.script, /services.loadBoard/);
-  assert.match(assets.script, /const showNotice = services.notify; const askConfirm = services.confirm/);
-  assert.doesNotMatch(assets.overlays, /id="notice"|id="confirm"/);
-  assert.doesNotMatch(assets.overlays, /id="candidate-form"|id="modal"/);
-  assert.doesNotMatch(assets.script, /createTaskPersonnelPicker|candidate-form|new-candidate|fillProjects/);
-  assert.doesNotMatch(assets.styles, /#modal\b|\.personnel-menu\b/);
-  assert.doesNotMatch(assets.script, /__noticeTimer|confirmReturnFocus|closeNotice/);
-  assert.doesNotMatch(assets.styles, /\.notice\b|\.confirm-dialog\b/);
-  assert.doesNotMatch(assets.markup, /<script|<aside class="sidebar"|id="theme-panel"/);
-  assert.doesNotMatch(assets.markup, /id="thread-grid"|id="project-filter"/);
-  assert.doesNotMatch(assets.script, /const appShell =|const renderThemes =|const beijingDateFormatter|const renderThreads =|const wireTaskDrag =|\beval\(|new Function|await fetch\(/);
 });

@@ -356,6 +356,7 @@ export class WeeklyReportService {
 
   async apply(connectionId: string, runId?: string): Promise<{ runId: string; status: "applied"; preview: WeeklyReportPreview }> {
     let run = runId ? await this.repository.getRun(runId) : undefined;
+    if (runId && !run) throw new Error("weekly report run was not found; regenerate the preview");
     if (run && run.connectionId !== connectionId) throw new Error("run does not belong to connection");
     if (!run) {
       const preview = await this.preview(connectionId);

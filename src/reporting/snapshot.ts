@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { category } from "./bug-status.js";
+export { category } from "./bug-status.js";
 import type { DomainEvent } from "../events/types.js";
 import type { QaReportConfig } from "./config.js";
 import { buildDigest, type QaDigest } from "./digest.js";
@@ -58,13 +60,6 @@ export function reportScope(config: QaReportConfig): string {
 
 export function previousDate(date: string, days = 1): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
-}
-
-export function category(bug: ZentaoBug): keyof QaTotals | "closed" {
-  if (bug.status === "closed") return "closed";
-  if (bug.status === "active") return "active";
-  if (bug.resolution === "fixed") return "regression";
-  return bug.resolution === "postponed" ? "postponed" : "other";
 }
 
 export function totals(data: QaData): QaTotals {

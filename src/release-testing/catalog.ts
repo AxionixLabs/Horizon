@@ -32,10 +32,3 @@ export function canonicalProjectGroup(value: string): string {
 export function platformLabel(value: string): string {
   return PLATFORM_DEFINITIONS.find(platform => platform.id === value)?.label ?? value;
 }
-
-export const MANAGEMENT_UI_CONFIG = {
-  platforms: PLATFORM_DEFINITIONS.map(({ id, label, kind }) => ({ id, label, kind })),
-  platformOrder: PLATFORM_ORDER,
-  platformLabels: Object.fromEntries(PLATFORM_DEFINITIONS.map(platform => [platform.id, platform.label])),
-  projectAliases: PROJECT_GROUP_ALIASES,
-} as const;

@@ -8,6 +8,10 @@ export async function fulfillFrontend(route: Route): Promise<boolean> {
     await route.fulfill({ contentType: "text/html; charset=utf-8", body: await readFile("dist/frontend/index.html", "utf8"), headers: { "content-security-policy": MANAGEMENT_CSP } });
     return true;
   }
+  if (path === "/management/report-document.css") {
+    await route.fulfill({ contentType: "text/css", body: await readFile("dist/frontend/report-document.css") });
+    return true;
+  }
   const asset = /^\/management\/assets\/([a-zA-Z0-9_-]+\.(js|css|png))$/.exec(path);
   if (asset) {
     await route.fulfill({ contentType: asset[2] === "js" ? "text/javascript" : asset[2] === "css" ? "text/css" : "image/png", body: await readFile(`dist/frontend/assets/${asset[1]}`) });

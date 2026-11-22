@@ -112,7 +112,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
   async function refresh(page: Page) {
     await Promise.all([
       page.waitForResponse(response => response.url().endsWith("/api/v1/management/board")),
-      page.evaluate(() => window.dispatchEvent(new Event("relayhub:settings-saved"))),
+      page.evaluate(() => document.querySelector<HTMLButtonElement>("#refresh")?.click()),
     ]);
   }
 
@@ -149,7 +149,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#task-progress-status-select").evaluate(element => element.classList.contains("open")), false);
       await page.locator("#task-progress-select .custom-select-trigger").click({ force: true });
       assert.equal(await page.locator("#task-progress-select").evaluate(element => element.classList.contains("open")), false);
-      await page.locator("#task-progress-select [data-value=test-running]").click({ force: true });
+      await page.locator("#task-progress-select [data-value=test-running]").dispatchEvent("click");
       assert.equal(await page.locator("#task-progress").inputValue(), "to-submit");
 
       board.candidates[0]!.currentProgress = "test-ready";
@@ -421,9 +421,10 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await page.locator("#personnel-match-picker").waitFor({ state: "visible" });
       assert.match((await page.locator("#personnel-match-options").textContent())!, /质量中心/);
       assert.match((await page.locator("#personnel-match-options").textContent())!, /后端工程师/);
-      await page.locator("#personnel-match-trigger").click();
-      assert.equal(await page.locator("#personnel-match-options .personnel-match-option").count(), 2);
-      await page.locator("#personnel-match-options .personnel-match-option").nth(1).click();
+      assert.equal(await page.locator("#personnel-match-confirm").isDisabled(), true, "ambiguous identities require an explicit selection");
+      await page.locator("#personnel-match-select .custom-select-trigger").click();
+      assert.equal(await page.locator("#personnel-match-options [role=option]").count(), 2);
+      await page.locator("#personnel-match-options [role=option]").nth(1).click();
       assert.match((await page.locator("#personnel-match-preview").textContent())!, /研发中心/);
       await page.locator("#personnel-match-confirm").click();
       assert.equal(board.personnel!.find(person => person.userId === "lin-z-b")?.name, "林泽");

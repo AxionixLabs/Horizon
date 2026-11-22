@@ -1,0 +1,23 @@
+.personnel-settings .form { display: grid; align-content: start; gap: 14px; padding: 22px 24px 24px; }
+.personnel-settings .personnel-list-column { min-width: 0; display: grid; align-content: start; gap: 12px; padding: 22px 24px 24px; }
+.personnel-settings .personnel-list-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+.personnel-settings .personnel-list-heading strong { font-size: 13px; }
+.personnel-settings .personnel-list-heading span { color: var(--muted); font-size: 11px; }
+.personnel-settings .personnel-list { display: grid; gap: 8px; padding: 0; }
+.personnel-settings .personnel-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--mist) 30%, var(--panel)); padding: 10px 12px; }
+.personnel-settings .personnel-main { min-width: 0; display: grid; gap: 2px; }
+.personnel-settings .personnel-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.personnel-settings .personnel-main small { color: var(--muted); font-size: 11px; }
+.personnel-settings .personnel-row button { flex: 0 0 auto; }
+.personnel-settings .personnel-empty { min-height: 112px; display: grid; place-items: center; border: 1px dashed var(--line); border-radius: 10px; padding: 16px; color: var(--muted); font-size: 12px; }
+.personnel-settings .personnel-match-picker { display: grid; gap: 11px; border: 1px solid color-mix(in srgb, var(--blue) 32%, var(--line)); border-radius: 12px; background: color-mix(in srgb, var(--blue) 5%, var(--panel)); padding: 13px; }
+.personnel-settings .personnel-match-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; }
+.personnel-settings .personnel-match-heading strong { color: var(--ink); font-size: 12px; }
+.personnel-settings .personnel-match-heading span { color: var(--muted); font-size: 11px; }
+.personnel-settings .personnel-match-preview { display: flex; flex-wrap: wrap; gap: 6px; min-height: 18px; color: var(--muted); font-size: 11px; }
+.personnel-settings .personnel-match-tag { display: inline-flex; align-items: center; max-width: 100%; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 3px 7px; }
+.personnel-settings .personnel-match-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.personnel-settings button:disabled { cursor: default; opacity: .6; }
+@media (max-width: 720px) {
+  .personnel-settings .form, .personnel-settings .personnel-list-column { padding: 20px 16px 22px; }
+}

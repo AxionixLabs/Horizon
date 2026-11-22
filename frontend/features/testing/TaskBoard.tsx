@@ -5,6 +5,7 @@ import type { BoardStore } from "./board-store.js";
 import { progressClass, progressClasses, progressLabel, projectStats, targetsForTask } from "./board-model.js";
 import { TaskCard } from "./TaskCard.js";
 import { useBoardOrder } from "./useBoardOrder.js";
+import "./task-board-base.css";
 import "./task-board.css";
 
 interface Props {

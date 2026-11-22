@@ -1,0 +1,127 @@
+import { useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import type { DeliveryProject, SoftwareTarget, WorkflowBoard } from "../../../src/release-testing/types.js";
+import { platformLabel } from "../../../src/release-testing/catalog.js";
+import { requestJson } from "../../shared/api.js";
+import { PlatformIcon, ProjectLogo } from "../../shared/BrandIcon.js";
+import { useFeedback } from "../../shared/FeedbackProvider.js";
+import type { BoardStore } from "../testing/board-store.js";
+import { movedIds } from "../testing/board-model.js";
+import { SettingsSection } from "./SettingsSection.js";
+import { PlatformDialog } from "./PlatformDialog.js";
+import { ProjectLogoDialog } from "./ProjectLogoDialog.js";
+import { appendTarget, projectTargets, reorderTargets } from "./platform-model.js";
+import "./platform-settings.css";
+
+type Scope = { kind: "projects" } | { kind: "platforms"; projectId: string };
+type Action = (board: WorkflowBoard) => Promise<void>;
+
+export function PlatformSettings({ board, store, active }: { board: WorkflowBoard; store: BoardStore; active: boolean }) {
+  const { notify, confirm } = useFeedback();
+  const [busy, setBusy] = useState(false), locked = useRef(false), needsRefresh = useRef(false);
+  const [adding, setAdding] = useState<{ projectId?: string }>(), [logoId, setLogoId] = useState("");
+  const [rename, setRename] = useState<{ id: string; name: string }>();
+  const renameInput = useRef<HTMLInputElement>(null), cancelRename = useRef(false);
+  const drag = useRef<{ scope: Scope; id: string } | null>(null), [dragging, setDragging] = useState(""), [over, setOver] = useState("");
+  const run = async (action: Action, message: string, confirmation?: [string, string, string]): Promise<boolean> => {
+    if (locked.current) return false;
+    locked.current = true;
+    try {
+      if (confirmation && !await confirm(...confirmation)) return false;
+      setBusy(true);
+      if (needsRefresh.current) { await store.refresh(); needsRefresh.current = false; }
+      const latest = store.getSnapshot().board;
+      if (!latest) throw new Error("数据尚未加载，请刷新后重试");
+      await action(latest);
+      try { await store.refresh(); notify(message); }
+      catch { needsRefresh.current = true; notify(`${message}，但列表刷新失败，请点击刷新确认。`, true); }
+      return true;
+    } catch (error) { notify(error instanceof Error ? error.message : "操作未完成，请重试", true); return false; }
+    finally { locked.current = false; setBusy(false); }
+  };
+  const saveTargets = async (targets: SoftwareTarget[]) => {
+    const saved = await requestJson<SoftwareTarget[]>("/api/v1/management/targets", { method: "PATCH", body: JSON.stringify({ targets }) });
+    store.updateBoard(current => ({ ...current, targets: saved }));
+  };
+  const patchProject = async (id: string, patch: { name?: string; logoDataUrl?: string | null }) => {
+    const saved = await requestJson<DeliveryProject>(`/api/v1/management/projects/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) });
+    store.updateBoard(current => ({ ...current, projects: current.projects.map(project => project.id === id ? saved : project) }));
+  };
+  const commitRename = async () => {
+    if (cancelRename.current || !rename || locked.current) return;
+    const name = rename.name.trim();
+    if (!name) { notify("项目名称不能为空", true); renameInput.current?.focus(); return; }
+    if (name === board.projects.find(project => project.id === rename.id)?.name) { setRename(undefined); return; }
+    if (await run(() => patchProject(rename.id, { name }), "项目已改名，已有任务已同步。")) setRename(undefined);
+    else requestAnimationFrame(() => renameInput.current?.focus({ preventScroll: true }));
+  };
+  const idsFor = (scope: Scope, latest: WorkflowBoard) => scope.kind === "projects" ? latest.projects.map(project => project.id) : projectTargets(latest, scope.projectId).map(target => target.id);
+  const move = (scope: Scope, source: string, target: string) => {
+    const latest = store.getSnapshot().board;
+    if (!latest || !movedIds(idsFor(scope, latest), source, target)) return;
+    void run(async current => {
+      if (scope.kind === "platforms") {
+        const targets = reorderTargets(current, scope.projectId, source, target);
+        if (!targets) throw new Error("平台列表已变化，请重试");
+        await saveTargets(targets);
+      } else {
+        const ids = movedIds(idsFor(scope, current), source, target);
+        if (!ids) throw new Error("项目列表已变化，请重试");
+        const projects = await requestJson<DeliveryProject[]>("/api/v1/management/projects/order", { method: "PATCH", body: JSON.stringify({ ids }) });
+        store.updateBoard(value => ({ ...value, projects }));
+      }
+    }, `${scope.kind === "projects" ? "项目" : "平台"}顺序已保存。`);
+  };
+  const compatible = (scope: Scope) => drag.current?.scope.kind === scope.kind && (scope.kind === "projects" || drag.current.scope.kind === "platforms" && drag.current.scope.projectId === scope.projectId);
+  const stopDrag = () => { drag.current = null; setDragging(""); setOver(""); };
+  const bind = (scope: Scope, id: string) => ({
+    draggable: !busy && !rename,
+    "aria-grabbed": dragging === id,
+    onDragStart(event: DragEvent<HTMLElement>) {
+      event.stopPropagation();
+      if (locked.current || rename || (event.target as HTMLElement).closest("input, .target-group-project-name, .target-group-logo, .target-group-add, .target-group-delete, .target-remove")) { event.preventDefault(); return; }
+      drag.current = { scope, id }; setDragging(id); event.dataTransfer.setData("text/plain", id); event.dataTransfer.effectAllowed = "move";
+    },
+    onDragOver(event: DragEvent<HTMLElement>) { event.stopPropagation(); if (!busy && compatible(scope)) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setOver(id); } },
+    onDrop(event: DragEvent<HTMLElement>) { event.stopPropagation(); if (!busy && compatible(scope)) { event.preventDefault(); const source = drag.current!.id; stopDrag(); move(scope, source, id); } },
+    onDragEnd(event: DragEvent<HTMLElement>) { event.stopPropagation(); stopDrag(); },
+  });
+  const keyboard = (scope: Scope, id: string, event: KeyboardEvent) => {
+    if (busy || !event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+    event.preventDefault(); event.stopPropagation();
+    const latest = store.getSnapshot().board;
+    if (!latest) return;
+    const ids = idsFor(scope, latest), index = ids.indexOf(id), target = ids[index + (event.key === "ArrowUp" ? -1 : 1)];
+    if (index >= 0 && target) move(scope, id, target);
+  };
+  const classes = (id: string) => `${dragging === id ? " dragging" : ""}${over === id ? " drop-target" : ""}`;
+  const logoProject = board.projects.find(project => project.id === logoId);
+  return <SettingsSection id="platform" title="平台配置" description="管理项目与适配平台">{open => <>
+    <div className="settings-platform-help"><p>拖动项目调整顺序；在项目内拖动平台调整适配端顺序。也可聚焦拖动柄后按 Alt + ↑ / ↓。</p><button className="btn" id="reset" disabled={busy} onClick={() => void run(() => saveTargets([]), "适配范围已重置。", ["恢复默认适配范围？", "将清空已配置的平台，保留项目和历史任务。", "确认恢复"])}>恢复默认</button></div>
+    <div id="targets" className="targets">
+      {board.projects.map(project => <section key={project.id} className={`target-group${classes(project.id)}`} data-group-drag={project.name} {...bind({ kind: "projects" }, project.id)}>
+        <header className="target-group-head"><button className="target-group-grip" type="button" aria-label={`调整 ${project.name} 顺序`} title="拖动排序，或按 Alt + ↑ / ↓" aria-disabled={busy} onKeyDown={event => keyboard({ kind: "projects" }, project.id, event)}>⠿</button>
+          <button className="target-group-logo" data-group-logo={project.name} aria-label={`编辑 ${project.name} 图标`} disabled={busy} onClick={() => setLogoId(project.id)}><ProjectLogo project={project} /></button>
+          {rename?.id === project.id ? <input ref={renameInput} autoFocus className="target-group-project-input" data-project-rename-input={project.id} aria-label="输入项目名称" value={rename.name} maxLength={120} disabled={busy} onChange={event => setRename({ id: project.id, name: event.target.value })} onBlur={() => void commitRename()} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void commitRename(); } if (event.key === "Escape") { cancelRename.current = true; setRename(undefined); } }} /> : <button className="target-group-project-name" data-project-rename={project.id} title="点击修改项目名称" disabled={busy} onClick={() => { cancelRename.current = false; setRename({ id: project.id, name: project.name }); }}>{project.name}</button>}
+          <span className="target-group-count">{projectTargets(board, project.id).length} 个平台</span>
+          <button className="target-group-delete" data-project-delete={project.id} aria-label={`删除 ${project.name}`} disabled={busy} onClick={() => void run(async () => {
+            await requestJson(`/api/v1/management/projects/${encodeURIComponent(project.id)}`, { method: "DELETE" });
+            store.updateBoard(current => ({ ...current, projects: current.projects.filter(item => item.id !== project.id), targets: current.targets.filter(item => !project.targets.includes(item.id)) }));
+          }, "项目已删除。", ["删除项目？", `确定删除项目“${project.name}”？项目下存在任务时无法删除。`, "确认删除"])}>删除</button>
+          <button className="target-group-add" data-group-add={project.name} aria-label={`为 ${project.name} 新增平台`} disabled={busy} onClick={() => setAdding({ projectId: project.id })}>＋</button>
+        </header><div className="target-group-platforms">
+          {projectTargets(board, project.id).map(target => <div key={target.id} className={`target-chip${classes(target.id)}`} data-target-drag={target.id} {...bind({ kind: "platforms", projectId: project.id }, target.id)}>
+            <button type="button" className="target-chip-grip" aria-label={`调整 ${project.name} ${platformLabel(target.platform)} 顺序`} aria-disabled={busy} onKeyDown={event => keyboard({ kind: "platforms", projectId: project.id }, target.id, event)}><PlatformIcon platform={target.platform} /><span>{target.kind.toUpperCase()} · {platformLabel(target.platform)}</span></button>
+            <button type="button" className="target-remove" data-id={target.id} aria-label={`删除 ${project.name} ${platformLabel(target.platform)}`} disabled={busy} onClick={() => void run(async () => {
+              await requestJson(`/api/v1/management/targets/${encodeURIComponent(target.id)}`, { method: "DELETE" });
+              store.updateBoard(current => ({ ...current, targets: current.targets.filter(item => item.id !== target.id) }));
+            }, "平台已删除。", ["删除适配平台？", `删除 ${project.name} 的 ${platformLabel(target.platform)} 配置？历史任务仍然保留。`, "确认删除"])}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="m4 4 8 8M12 4l-8 8" /></svg></button>
+          </div>)}
+          {!project.targets.length && <p className="target-empty">暂无适配平台，点击右上角添加。</p>}
+        </div>
+      </section>)}
+      <button type="button" id="target-add-placeholder" className="target-add-placeholder" disabled={busy} onClick={() => setAdding({})}>＋ 新增项目平台</button>
+    </div>
+    {active && open && adding && <PlatformDialog project={board.projects.find(project => project.id === adding.projectId)} busy={busy} onClose={() => setAdding(undefined)} onSave={(name, platform) => run(current => saveTargets(appendTarget(current, name, platform, adding.projectId)), "项目平台已新增。") } />}
+    {active && open && logoProject && <ProjectLogoDialog project={logoProject} busy={busy} notify={notify} onClose={() => setLogoId("")} onSave={logoDataUrl => run(() => patchProject(logoProject.id, { logoDataUrl }), "项目图标已更新。")} />}
+  </>}</SettingsSection>;
+}

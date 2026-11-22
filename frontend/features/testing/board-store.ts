@@ -22,6 +22,16 @@ export function createBoardStore(read: typeof loadBoard = loadBoard) {
   return {
     getSnapshot: () => snapshot,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    /** Commit a confirmed write locally before the next read. In-flight reads
+     * must not replace it with a snapshot captured before the write. */
+    updateBoard(update: (board: WorkflowBoard) => WorkflowBoard) {
+      if (!snapshot.board) return;
+      const board = update(snapshot.board);
+      ++generation;
+      controller?.abort();
+      pending = Promise.resolve(board);
+      publish({ board, loading: false, error: "" });
+    },
     refresh(): Promise<WorkflowBoard> {
       const current = ++generation;
       controller?.abort();

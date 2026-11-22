@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
-import type { AddressInfo } from "node:net";
+import { listenForBrowser } from "../helpers/browser-server.js";
 import { after, before, describe, it } from "node:test";
 import { chromium, type Browser } from "playwright-core";
 import { createRelayApplication } from "../../src/application.js";
@@ -38,8 +38,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
     }
     const app = createRelayApplication([createManagementUiModule(), createReleaseTestingModule(repository)]);
     const server = createRelayServer(qaAppConfig, app);
-    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const base = await listenForBrowser(server);
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "zh-CN", reducedMotion: "reduce" });
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
@@ -179,6 +178,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.locator('[data-project-filter="Neewer Studio"]').click();
       await page.locator(`[data-task-id="${task.id}"]`).evaluate(node => { (node as HTMLElement).dataset.identity = "rename-survives"; });
       await page.locator('.platform-sidebar a[href="#settings"]').click();
+      await page.locator("#settings-platform > summary").click();
       await page.locator(`[data-project-rename="${studio.id}"]`).click();
       await page.getByRole("textbox", { name: "输入项目名称" }).fill("Studio 新名称");
       await page.getByRole("textbox", { name: "输入项目名称" }).press("Enter");
@@ -295,6 +295,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
     try {
       const { page, base, service } = f;
       await page.goto(base + "/management#settings", { waitUntil: "networkidle" });
+      await page.locator("#settings-platform > summary").click();
       const before = (await service.board()).targets;
       const writes: string[] = [];
       page.on("request", request => { if (request.method() !== "GET") writes.push(request.method() + " " + request.url()); });
@@ -461,7 +462,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.locator('#candidate-owner-options [data-person-id="tester-1"]').click();
       await page.locator('#candidate-apps input[value="home-ios"]').uncheck();
       const refresh = async () => {
-        await Promise.all([page.waitForResponse("**/api/v1/management/board"), page.evaluate(() => window.dispatchEvent(new Event("relayhub:settings-saved")))]);
+        await Promise.all([page.waitForResponse("**/api/v1/management/board"), page.evaluate(() => document.querySelector<HTMLButtonElement>("#refresh")?.click())]);
       };
       await refresh();
       assert.equal(await page.locator('#candidate-apps input[value="home-ios"]').isChecked(), false);

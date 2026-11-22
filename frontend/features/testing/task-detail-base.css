@@ -1,6 +1,5 @@
-// Design approach: unslop by Damir Sokolovsky (@heydamir), CC BY 4.0.
-export const TASK_DETAIL_STYLES = `
-    body.task-detail-open { overflow:hidden; }
+/* Task detail layout. Design approach: unslop by Damir Sokolovsky (@heydamir), CC BY 4.0. */
+body.task-detail-open { overflow:hidden; }
     #evidence-modal { z-index:6; padding:24px; }
     #evidence-modal .evidence-dialog { --detail-ink:#20282b; --detail-secondary:#535f64; --detail-muted:#69767b; --detail-line:#e2e6e7; --detail-surface:#f6f7f7; width:min(1184px,100%); height:min(800px,calc(100dvh - 48px)); max-height:none; display:grid; grid-template-rows:auto 64px 44px minmax(0,1fr) 72px; border:1px solid var(--detail-line); border-radius:16px; background:#fff; color:var(--detail-ink); box-shadow:0 8px 32px rgba(20,28,32,.16); font-size:14px; line-height:1.5; }
     #evidence-modal .evidence-dialog { overflow:hidden; }
@@ -130,4 +129,3 @@ export const TASK_DETAIL_STYLES = `
       #evidence-modal .detail-stop.is-current:last-child .detail-stop-label { transform:translateX(-24px); }
     }
     @media (prefers-reduced-motion:reduce) { #evidence-modal * { transition:none !important; animation:none !important; } }
-`;

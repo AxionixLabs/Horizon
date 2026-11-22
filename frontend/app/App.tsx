@@ -3,6 +3,9 @@ import securityIcon from "../assets/security.png";
 import neewerLogo from "../assets/neewer.png";
 import { HomePage } from "../features/home/HomePage.js";
 const TestingWorkspace = lazy(() => import("../features/testing/TestingWorkspace.js").then(module => ({ default: module.TestingWorkspace })));
+const WeeklyPage = lazy(() => import("../features/weekly/WeeklyPage.js").then(module => ({ default: module.WeeklyPage })));
+const QaPage = lazy(() => import("../features/reports/QaPage.js").then(module => ({ default: module.QaPage })));
+const ReleaseReportPage = lazy(() => import("../features/reports/ReleaseReportPage.js").then(module => ({ default: module.ReleaseReportPage })));
 import { createBoardStore } from "../features/testing/board-store.js";
 import { Icon } from "../shared/Icon.js";
 import { modules, resolvePage } from "./modules.js";
@@ -22,8 +25,9 @@ export function App() {
 function PlatformApp() {
   const { notify } = useFeedback();
   const [page, setPage] = useState(() => resolvePage(location));
+  const [modulePaths, setModulePaths] = useState<Record<string, string>>(() => ({ [resolvePage(location)]: location.hash }));
   const [collapsed, setCollapsed] = useState(true);
-  const [workbenchStarted, setWorkbenchStarted] = useState(() => resolvePage(location) !== "home");
+  const [visited, setVisited] = useState(() => new Set([resolvePage(location)]));
   const [store] = useState(createBoardStore);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
   const { board, error, loading } = useSyncExternalStore(store.subscribe, store.getSnapshot);
@@ -33,7 +37,7 @@ function PlatformApp() {
     catch (error) { notify(error instanceof Error ? error.message : "刷新失败，请重试。", true); }
   };
   useEffect(() => {
-    const change = () => { const next = resolvePage(location); setPage(next); if (next !== "home") setWorkbenchStarted(true); };
+    const change = () => { const next = resolvePage(location); setPage(next); setModulePaths(current => current[next] === location.hash ? current : { ...current, [next]: location.hash }); setVisited(current => current.has(next) ? current : new Set([...current, next])); };
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
@@ -51,14 +55,16 @@ function PlatformApp() {
       <a className="platform-brand" href="#home" aria-label="RelayHub 平台总览"><img src={securityIcon} alt="" /><div><strong>RelayHub</strong><span>数据与设置中心</span></div></a>
       <div className="platform-sidebar-context"><img src={neewerLogo} alt="NEEWER" /><span>工程协作空间</span></div>
       <button className="platform-sidebar-toggle" type="button" aria-label={collapsed ? "展开侧边栏" : "折叠侧边栏"} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}><Icon name="chevron" /></button>
-      <nav aria-label="主导航">{(["工作台", "数据与配置"] as const).map(group => <div className="platform-nav-group" key={group}><p>{group}</p>{modules.filter(module => module.group === group).map(module => <a key={module.id} href={module.href} aria-label={module.title} title={collapsed ? module.title : undefined} aria-current={module.page === page ? "page" : undefined}><Icon name={module.icon} /><span>{module.title}</span></a>)}</div>)}</nav>
+      <nav aria-label="主导航">{(["工作台", "数据与配置"] as const).map(group => <div className="platform-nav-group" key={group}><p>{group}</p>{modules.filter(module => module.group === group).map(module => <a key={module.id} href={modulePaths[module.id] || module.href} aria-label={module.title} title={collapsed ? module.title : undefined} aria-current={module.page === page ? "page" : undefined}><Icon name={module.icon} /><span>{module.title}</span></a>)}</div>)}</nav>
       <div className="platform-sidebar-foot"><span className="platform-connection-dot" /><span>统一工作空间</span></div>
     </aside>
     <main className="platform-main" id="platform-content" tabIndex={-1}>
-      <header className="platform-topbar"><div className="platform-breadcrumb"><span>RelayHub</span><span aria-hidden="true">/</span><strong>{current.title}</strong></div><div className="platform-toolbar"><ThemePicker /><div className="platform-task-actions" hidden={page === "home" || !board}><button className="btn" id="refresh" disabled={loading} onClick={() => void refresh()}>{loading ? "刷新中…" : "刷新"}</button><button className="btn primary" id="new-candidate" onClick={() => { if (!board?.projects.length) notify("需要新建项目。", true); else setNewTaskOpen(true); }}>新建任务</button></div></div></header>
-      {error && !board && <div className="platform-error" role="alert"><h1>暂时无法读取工作空间</h1><p>{error}</p><button className="platform-button" onClick={() => void store.refresh().catch(() => {})}>重试</button></div>}
-      {!board && !error && <div className="platform-loading" role="status">正在读取业务数据…</div>}
-      {board && <><div hidden={page !== "home"}><HomePage board={board} /></div>{workbenchStarted && <Suspense fallback={<div className="platform-loading" role="status">正在载入业务视图…</div>}><TestingWorkspace board={board} view={page} store={store} newTaskOpen={newTaskOpen} closeNewTask={() => setNewTaskOpen(false)} /></Suspense>}</>}
+      <header className="platform-topbar"><div className="platform-breadcrumb"><span>RelayHub</span><span aria-hidden="true">/</span><strong>{current.title}</strong></div><div className="platform-toolbar"><ThemePicker /><div className="platform-task-actions" hidden={!["tasks", "settings"].includes(page) || !board}><button className="btn" id="refresh" disabled={loading} onClick={() => void refresh()}>{loading ? "刷新中…" : "刷新"}</button><button className="btn primary" id="new-candidate" onClick={() => { if (!board?.projects.length) notify("需要新建项目。", true); else setNewTaskOpen(true); }}>新建任务</button></div></div></header>
+      {["home", "tasks", "settings"].includes(page) && <>{error && !board && <div className="platform-error" role="alert"><h1>暂时无法读取工作空间</h1><p>{error}</p><button className="platform-button" onClick={() => void store.refresh().catch(() => {})}>重试</button></div>}{!board && !error && <div className="platform-loading" role="status">正在读取业务数据…</div>}</>}
+      {board && <><div hidden={page !== "home"}><HomePage board={board} modulePaths={modulePaths} /></div>{(visited.has("tasks") || visited.has("settings")) && <Suspense fallback={<div className="platform-loading" role="status">正在载入业务视图…</div>}><TestingWorkspace board={board} view={page} store={store} newTaskOpen={newTaskOpen} closeNewTask={() => setNewTaskOpen(false)} /></Suspense>}</>}
+      {visited.has("weekly") && <div hidden={page !== "weekly"}><Suspense fallback={<p role="status">正在载入周报…</p>}><WeeklyPage active={page === "weekly"} /></Suspense></div>}
+      {visited.has("qa") && <div hidden={page !== "qa"}><Suspense fallback={<p role="status">正在载入日报…</p>}><QaPage active={page === "qa"} /></Suspense></div>}
+      {visited.has("reports") && <div hidden={page !== "reports"}><Suspense fallback={<p role="status">正在载入报告…</p>}><ReleaseReportPage /></Suspense></div>}
     </main>
   </div></PageBoundary>;
 }

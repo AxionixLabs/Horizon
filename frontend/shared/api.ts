@@ -8,7 +8,6 @@ export class ApiError extends Error {
     this.name = "ApiError";
     if (details && typeof details === "object" && !Array.isArray(details)) {
       this.details = details as Record<string, unknown>;
-      Object.assign(this, this.details);
     }
   }
 }
