@@ -11,7 +11,7 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-context .project-logo { width: 24px; height: 24px; flex-basis: 24px; border-radius: 6px; }
 #evidence-modal .detail-context span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #evidence-modal h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-height: 48px; margin: 8px 0 0; font-size: 22px; line-height: 24px; letter-spacing: 0; font-weight: 600; }
-#evidence-modal .detail-close { width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--detail-line); border-radius: 8px; background: var(--panel); color: var(--detail-secondary); }
+#evidence-modal .detail-close { width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--detail-line); border-radius: 8px; background: var(--panel); color: var(--detail-secondary); font-size: 24px; font-weight: 300; line-height: 1; }
 #evidence-modal .detail-close:hover { background: var(--detail-surface); }
 #evidence-modal #task-progress-select [data-value="to-submit"] { cursor: not-allowed; }
 #evidence-modal #task-progress-select [data-value="to-submit"]:hover, #evidence-modal #task-progress-select [data-value="to-submit"]:focus-visible { background: transparent; color: inherit; }
@@ -25,21 +25,22 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-stop-label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #evidence-modal .detail-stop.is-passed .detail-tick { color: var(--green); background: var(--green-pale); border-color: var(--line); }
 #evidence-modal .detail-stop.is-disabled { color: var(--muted); opacity: .58; pointer-events: none; }
-#evidence-modal .detail-stop.is-disabled .detail-tick { color: transparent; background: var(--surface-alt); border-color: var(--line); }
+#evidence-modal .detail-stop.is-disabled.is-current { opacity: 1; }
+#evidence-modal .detail-stop.is-disabled .detail-tick { color: var(--detail-muted); background: var(--surface-alt); border-color: var(--line); }
 #evidence-modal .detail-stop.is-current { color: var(--detail-ink); font-weight: 600; }
 #evidence-modal .detail-stop.is-current .detail-tick { color: var(--action-ink); background: var(--action); border-color: var(--action); box-shadow: 0 0 0 3px color-mix(in srgb,var(--accent) 24%,var(--panel)); }
 #evidence-modal .detail-stop.is-blocked .detail-tick { color: var(--red); background: var(--red-pale); border-color: var(--line); }
 #evidence-modal .detail-tabs { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; align-items: stretch; gap: 24px; padding: 0 24px; border-bottom: 1px solid var(--detail-line); }
-#evidence-modal .detail-tabs button { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--detail-muted); background: transparent; font-size: 13px; font-weight: 500; white-space: nowrap; }
+#evidence-modal .detail-tabs button { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--detail-muted); background: transparent; font-size: 13px; font-weight: 500; white-space: nowrap; }
 #evidence-modal .detail-tabs button[aria-selected=true] { color: var(--detail-ink); border-bottom-color: var(--accent); }
-#evidence-modal .detail-tabs small { min-width: 3ch; text-align: right; font: 12px ui-monospace,Consolas,monospace; font-variant-numeric: tabular-nums; }
+#evidence-modal .detail-tabs small { min-width: 2ch; text-align: right; color: var(--detail-muted); font: 11px/1 ui-monospace,Consolas,monospace; font-variant-numeric: tabular-nums; }
 #evidence-modal .detail-tabs-caption { flex: 1; display: flex; align-items: center; color: var(--detail-secondary); font-size: 12px; }
-#evidence-modal .detail-content { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 0; display: block; }
+#evidence-modal .detail-content { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 0; display: block; background: var(--panel); }
 #evidence-modal .detail-content[data-view=execute] .detail-library, #evidence-modal .detail-content[data-view=requirement] .detail-library { display: none; }
 #evidence-modal .detail-content[data-view=files] .detail-execution, #evidence-modal .detail-content[data-view=plan] .detail-execution, #evidence-modal .detail-content[data-view=records] .detail-execution { display: none; }
 #evidence-modal .detail-content[data-view=files] .detail-library, #evidence-modal .detail-content[data-view=plan] .detail-library, #evidence-modal .detail-content[data-view=records] .detail-library { min-height: 100%; }
 #evidence-modal .detail-page.is-page-hidden { display: none !important; }
-#evidence-modal .detail-execution { min-width: 0; padding: 20px 24px; border-right: 1px solid var(--detail-line); }
+#evidence-modal .detail-execution { min-width: 0; padding: 20px 24px; background: var(--panel); }
 #evidence-modal .detail-people { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px 16px; margin: 0 0 12px; }
 #evidence-modal .detail-people div { min-width: 0; }
 #evidence-modal dt { margin: 0 0 2px; color: var(--detail-muted); font-size: 12px; }
@@ -54,7 +55,7 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-platform-field { margin-top: 12px; }
 #evidence-modal .detail-platform-field legend { display: flex; justify-content: space-between; width: 100%; margin: 0 0 8px; color: var(--detail-secondary); font-size: 12px; }
 #evidence-modal .detail-platform-field legend small { font-size: 12px; color: var(--detail-muted); }
-#evidence-modal .detail-platforms { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+#evidence-modal .detail-platforms { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; }
 #evidence-modal .detail-platform { position: relative; min-width: 0; }
 #evidence-modal .detail-platform input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 #evidence-modal .detail-platform > span { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px; border: 1px solid var(--detail-line); border-radius: 8px; color: var(--detail-secondary); background: var(--panel); cursor: pointer; font-size: 12px; }
@@ -65,7 +66,7 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-platform input:checked + span::after { background: var(--detail-ink); border-color: var(--detail-ink); box-shadow: inset 0 0 0 2px var(--panel); }
 #evidence-modal .detail-platform input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
 #evidence-modal .detail-platform.is-focused > span { border-color: var(--accent); }
-#evidence-modal .detail-library { display: flex; flex-direction: column; min-width: 0; min-height: 100%; padding: 16px 24px 13px; }
+#evidence-modal .detail-library { display: flex; flex-direction: column; min-width: 0; min-height: 100%; padding: 16px 24px 13px; background: var(--panel); }
 #evidence-modal .detail-library > [role=tabpanel] { display: flex; flex-direction: column; flex: 1; }
 #evidence-modal .detail-library-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; min-height: 24px; margin-bottom: 8px; }
 #evidence-modal h3 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: 0; }
@@ -111,26 +112,16 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .react-select.open .custom-select-trigger { border-color: var(--accent); }
 #evidence-modal .react-select .custom-select-trigger[aria-invalid=true] { border-color: var(--red); }
 /* Three work pages share one quiet writing surface. The evidence list remains a secondary utility page. */
-#evidence-modal .detail-page-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+#evidence-modal .detail-page-heading { display: flex; align-items: center; margin-bottom: 16px; }
 #evidence-modal .detail-tabs [data-detail-tab="records"] { order: 4; }
-#evidence-modal .detail-page-kicker { display: block; margin-bottom: 4px; color: var(--accent); font-size: 11px; font-weight: 600; letter-spacing: .04em; }
 #evidence-modal .detail-page-heading h3 { font-size: 18px; line-height: 24px; }
-#evidence-modal .detail-page-heading p { max-width: 560px; margin: 5px 0 0; color: var(--detail-muted); font-size: 12px; line-height: 18px; }
-#evidence-modal .detail-page-state { flex: none; padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--green-pale); color: var(--green); font-size: 11px; white-space: nowrap; }
-#evidence-modal .detail-page-state.is-muted { border-color: var(--detail-line); background: var(--detail-surface); color: var(--detail-muted); }
-#evidence-modal .requirement-source-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-bottom: 16px; }
-#evidence-modal .requirement-source { display: grid; gap: 3px; min-height: 64px; padding: 10px; border: 1px solid var(--detail-line); border-radius: 9px; background: var(--panel); color: var(--detail-secondary); text-align: left; cursor: pointer; }
-#evidence-modal .requirement-source:hover { border-color: var(--control-line); background: var(--detail-surface); }
-#evidence-modal .requirement-source.is-selected { border-color: var(--accent); background: var(--accent-pale); box-shadow: inset 3px 0 0 var(--accent); color: var(--detail-ink); }
-#evidence-modal .requirement-source strong { font-size: 12px; font-weight: 600; }
-#evidence-modal .requirement-source small { color: var(--detail-muted); font-size: 10px; line-height: 14px; }
 #evidence-modal .detail-textarea-label { display: grid; gap: 5px; color: var(--detail-secondary); font-size: 12px; }
 #evidence-modal .detail-textarea-label textarea { width: 100%; min-height: 82px; resize: vertical; border: 1px solid var(--detail-line); border-radius: 8px; padding: 9px 11px; color: var(--detail-ink); background: var(--panel); font-size: 13px; line-height: 18px; }
 #evidence-modal .detail-textarea-label textarea::placeholder { color: var(--muted); }
 #evidence-modal .detail-build-grid, #evidence-modal .detail-copy-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
 #evidence-modal .detail-build-grid { margin-bottom: 12px; }
 #evidence-modal .detail-build-grid label { display: grid; gap: 5px; color: var(--detail-secondary); font-size: 12px; }
-#evidence-modal .detail-build-grid input, #evidence-modal #requirement-source-url, #evidence-modal #submission-download-url { box-sizing: border-box; width: 100%; height: 40px; border: 1px solid var(--detail-line); border-radius: 8px; padding: 8px 11px; color: var(--detail-ink); background: var(--panel); font-size: 13px; }
+#evidence-modal .detail-build-grid input, #evidence-modal #submission-download-url { box-sizing: border-box; width: 100%; height: 40px; border: 1px solid var(--detail-line); border-radius: 8px; padding: 8px 11px; color: var(--detail-ink); background: var(--panel); font-size: 13px; }
 #evidence-modal .detail-link-card { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-top: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
 #evidence-modal .detail-link-mark { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--green); color: var(--on-green); font: 700 12px/1 ui-monospace,Consolas,monospace; }
 #evidence-modal .detail-link-card div { display: grid; min-width: 0; gap: 2px; flex: 1; }
@@ -209,8 +200,5 @@ body.task-detail-open { overflow: hidden; }
   #evidence-modal .detail-stop-label { font-size: 10px; }
 }
 @media (max-width:700px) {
-  #evidence-modal .requirement-source-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   #evidence-modal .detail-build-grid, #evidence-modal .detail-copy-grid { grid-template-columns: 1fr; gap: 8px; }
-  #evidence-modal .detail-page-heading { gap: 10px; }
-  #evidence-modal .detail-page-heading p { max-width: none; }
 }

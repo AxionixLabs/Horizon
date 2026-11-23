@@ -445,6 +445,47 @@ describe("integrated management platform", { skip: !executablePath }, () => {
     } finally { await f.close(); }
   });
 
+  it("keeps the task toolbar geometry stable while the board refreshes", async () => {
+    const f = await fixture();
+    let release: (() => void) | undefined;
+    try {
+      const { page, base } = f;
+      await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
+      const box = async (selector: string) => {
+        const value = await page.locator(selector).boundingBox();
+        assert.ok(value, `${selector} should be visible`);
+        return value;
+      };
+      const before = await Promise.all([
+        box(".platform-topbar"),
+        box(".platform-toolbar"),
+        box("#refresh"),
+        box("#new-candidate"),
+      ]);
+      const gate = new Promise<void>(resolve => { release = resolve; });
+      await page.route("**/api/v1/management/board", async route => {
+        await gate;
+        await route.continue();
+      }, { times: 1 });
+      await page.evaluate(() => document.querySelector<HTMLButtonElement>("#refresh")?.click());
+      await page.waitForFunction(() => document.querySelector("#refresh")?.getAttribute("data-loading") === "true");
+      const during = await Promise.all([
+        box(".platform-topbar"),
+        box(".platform-toolbar"),
+        box("#refresh"),
+        box("#new-candidate"),
+      ]);
+      assert.deepEqual(during, before, "refreshing must not move or resize the task toolbar");
+      release?.();
+      await page.waitForFunction(() => !document.querySelector("#refresh")?.hasAttribute("data-loading"));
+      assert.deepEqual(await box(".platform-toolbar"), before[1]);
+      assert.deepEqual(f.errors, []);
+    } finally {
+      release?.();
+      await f.close();
+    }
+  });
+
   it("creates a task with exact selected fields, changes projects without layout shifts and preserves an empty platform selection", async () => {
     const f = await fixture();
     try {

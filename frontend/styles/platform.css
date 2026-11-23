@@ -47,6 +47,9 @@
 .platform-primary:hover { background: var(--action-hover); }
 .platform-button:focus-visible, .platform-primary:focus-visible, .platform-module-card:focus-visible, .platform-home a:focus-visible, .platform-theme button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .platform-task-actions .btn { min-height: 40px; font-size: 13px; border-radius: 8px; }
+.platform-task-actions #refresh { position: relative; min-width: 76px; white-space: nowrap; }
+.platform-task-actions #refresh[data-loading="true"] { color: transparent; }
+.platform-task-actions #refresh[data-loading="true"]::after { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink); content: "刷新中…"; }
 .platform-skip { position: fixed; top: -80px; left: 16px; padding: 12px 16px; background: var(--panel); color: var(--ink); z-index: 200; }
 .platform-skip:focus { top: 16px; }
 .platform-home { max-width: 1440px; margin: 0 auto; }

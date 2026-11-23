@@ -3,6 +3,7 @@ import type { ReleaseCandidate, WorkflowBoard } from "../../../src/release-testi
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
 import { progressClass, progressClasses, progressLabel, projectStats, targetsForTask } from "./board-model.js";
+import { TASK_PERSON_LABELS } from "./task-labels.js";
 import type { BoardOrder } from "./useBoardOrder.js";
 import { TaskSortControl } from "./TaskSortControl.js";
 import "./task-card.css";
@@ -32,7 +33,7 @@ export function TaskCard({ board, task, selected, order, focusPlatform, openTask
     <button type="button" className="task-card-open" data-task-open={task.id} onClick={() => openTask(task.id, focusTarget?.id)}><h3>{task.title}</h3></button>
     <div className="task-card-meta">
       <span className={`task-card-version${task.priority === "P0" ? " priority-P0" : ""}`} aria-label={`优先级 ${task.priority}`}>{task.priority}</span>
-      <span className="task-card-owner"><span className="task-card-separator" aria-hidden="true">·</span><strong aria-label={`任务主责：${task.owner || "未分配"}`} title={task.owner || "未分配"}>{task.owner || "未分配"}</strong></span>
+      <span className="task-card-owner"><span className="task-card-separator" aria-hidden="true">·</span><strong aria-label={`${TASK_PERSON_LABELS.owner}：${task.owner || "未分配"}`} title={task.owner || "未分配"}>{task.owner || "未分配"}</strong></span>
       <span className="task-card-evidence"><span className="task-card-separator" aria-hidden="true">·</span><small>证据</small><strong>{task.evidenceCount} 份</strong></span>
     </div>
     <div className={`task-platforms${targets.length ? "" : " empty"}`}><div className="task-platforms-head"><span>适配平台</span><small>{targets.length ? "查看适配详情" : "详情中可设置"}</small></div>

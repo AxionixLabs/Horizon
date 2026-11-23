@@ -19,7 +19,7 @@ export const modules: readonly PlatformModule[] = [
   { id: "weekly", title: "智能周报", description: "个人连接、周报预览与写回", group: "工作台", icon: "calendar", href: "#weekly", page: "weekly" },
   { id: "qa", title: "QA 日报", description: "App 与 Web 未闭环缺陷回顾", group: "工作台", icon: "report", href: "#qa", page: "qa" },
   { id: "reports", title: "发布报告", description: "冻结报告、缺陷清单与下载", group: "工作台", icon: "report", href: "#reports", page: "reports" },
-  { id: "settings", title: "数据设置", description: "项目平台与测试、研发人员", group: "数据与配置", icon: "settings", href: "#settings", page: "settings" },
+  { id: "settings", title: "数据设置", description: "项目平台与人员配置", group: "数据与配置", icon: "settings", href: "#settings", page: "settings" },
 ];
 
 export function resolvePage(location: Pick<Location, "hash" | "search">): PageId {
