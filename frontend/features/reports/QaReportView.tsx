@@ -4,7 +4,7 @@ import type { ZentaoBug } from "../../../src/reporting/zentao.js";
 import { category } from "../../../src/reporting/bug-status.js";
 import { Icon } from "../../shared/Icon.js";
 import { reportTime } from "./report-model.js";
-import { qaBugUrl, qaDate, qaOpenStates, qaProjectBugs, qaStatusLabels, qaUnresolved } from "./qa-model.js";
+import { qaBugUrl, qaDate, qaOpenStates, qaProjectBugs, qaProjectDisplayName, qaProjectRank, qaStatusLabels, qaUnresolved } from "./qa-model.js";
 
 function ProjectReview({ project, bugs, baseUrl, comparisonDate, open, onToggle }: {
   project: QaProjectReview; bugs: ZentaoBug[]; baseUrl: string; comparisonDate?: string; open: boolean; onToggle: (open: boolean) => void;
@@ -42,8 +42,13 @@ export function QaReportView({ view, showAll, onShowAll, search, onSearch, expan
 }) {
   const { snapshot } = view;
   if (!snapshot) return <div className="qa-empty" role="status"><Icon name="report" /><h2>{view.selectedDate ? `${qaDate(view.selectedDate)} 尚无日报` : "最近一周暂无日报"}</h2><p>每日 17:30 完成采集后显示，未采集不代表没有 BUG</p></div>;
-  const projects = snapshot.projects.map(project => ({ project, bugs: qaProjectBugs(project, showAll, search) }))
-    .filter(({ project, bugs }) => !search.trim() || bugs.length || project.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+  const projects = snapshot.projects.map((source, index) => {
+    const project = { ...source, name: qaProjectDisplayName(view.profile, source.name) };
+    return { project, sourceName: source.name, bugs: qaProjectBugs(project, showAll, search), index };
+  }).filter(({ project, sourceName, bugs }) => !search.trim() || bugs.length
+    || project.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
+    || sourceName.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
+    .sort((a, b) => qaProjectRank(view.profile, a.sourceName) - qaProjectRank(view.profile, b.sourceName) || a.index - b.index);
   const allExpanded = projects.length > 0 && projects.every(({ project }) => expanded.has(project.id));
   return <div className="qa-report">
     <section className="qa-overview" aria-label="日报概览"><div className="qa-overview-title"><div><span>{qaDate(snapshot.date)} · {snapshot.projects.length} 个项目</span><h2>项目质量概览</h2></div><p>采集于 {reportTime(snapshot.collectedAt)}（北京时间）<br />{snapshot.queuedAt ? "日报已入队，最终投递以通知中心为准" : "快照已保存"}</p></div>
@@ -57,7 +62,7 @@ export function QaReportView({ view, showAll, onShowAll, search, onSearch, expan
       <div className="qa-filters"><input type="search" aria-label="搜索项目或 BUG" placeholder="搜索项目、BUG 编号、标题或负责人" value={search} onChange={event => onSearch(event.target.value)} />
         <div className="qa-segment" aria-label="BUG 范围"><button type="button" aria-pressed={!showAll} onClick={() => onShowAll(false)}>未关闭</button><button type="button" aria-pressed={showAll} onClick={() => onShowAll(true)}>全部 BUG</button></div>
       </div>
-      <div className="qa-project-list">{projects.map(({ project, bugs }) => <ProjectReview key={`${snapshot.date}:${project.id}:${showAll}:${search}`} project={project} bugs={bugs} baseUrl={view.baseUrl} comparisonDate={snapshot.comparison?.date} open={expanded.has(project.id)} onToggle={open => onExpand([project.id], open)} />)}
+      <div className="qa-project-list">{projects.map(({ project, bugs }) => <ProjectReview key={`${snapshot.date}:${project.id}`} project={project} bugs={bugs} baseUrl={view.baseUrl} comparisonDate={snapshot.comparison?.date} open={expanded.has(project.id)} onToggle={open => onExpand([project.id], open)} />)}
         {!projects.length && <p className="qa-empty">{search.trim() ? "没有匹配的项目或 BUG，试试其他关键词" : "本次快照没有项目数据"}</p>}
       </div>
     </section>

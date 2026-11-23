@@ -470,7 +470,7 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 测试管理平台以“项目集 → 测试任务 → 阶段 → 证据”为核心链路。当前用户界面按 Neewer Home、Neewer Studio、Neewer Flash、Neewer Mic、Neewer Teleprompter、Neewer Control Center (NCC)、Neewer Studio Tablet 七个项目集组织任务，再按 iOS、Android、macOS、Windows、HarmonyOS 展示平台范围；项目集和任务不再区分硬件或软件，历史记录读取时会丢弃旧的类型字段。任务只保留一份，关联的平台、设备和执行证据在任务详情中维护，避免跨端测试重复建账。项目集和平台目录由测试管理模块统一提供，历史别名在读取时归一化为规范名称。当前流程统一为“待提测 → 待测试 → 测试环境 → 预发环境 → 内测 → 测试通过 → 已上线”。
 
-`src/testing` 继续保存 CI 测试运行和底层质量门禁；测试平台只保存交付归属、阶段状态、负责人、阻塞项和证据索引。阶段推进和阻塞状态持久化，历史证据仅供查看，不再提供登记入口，也不把缺失证据自动当作通过。AI 后续通过统一 `ai.text.generate` 为需求评审、测试设计、日志聚类和报告摘要提供建议，不能直接修改测试结果或代替人工门禁。
+`src/testing` 继续保存 CI 测试运行和底层质量门禁；测试平台只保存交付归属、阶段状态、负责人、阻塞项和证据索引。阶段推进和阻塞状态持久化，历史证据仅供查看，不再提供登记入口，也不把缺失证据自动当作通过。提测单、测试计划和用例附件是可选资料，允许先手动推进流程，不作为阶段推进门槛。AI 后续通过统一 `ai.text.generate` 为需求评审、测试设计、日志聚类和报告摘要提供建议，不能直接修改测试结果或代替人工门禁。
 
 平台总览入口为 `/management`，任务管理为 `/management#tasks`，数据设置为 `/management#settings`（兼容 `/management?view=settings`）；只读看板为 `GET /api/v1/management/board`。项目集、测试任务、任务状态/阶段编辑和阶段推进分别使用 `/api/v1/management/projects`、`POST /api/v1/management/tasks`、`PATCH /api/v1/management/tasks/{id}` 和 `/api/v1/management/tasks/{id}/advance`。任务详情保留历史证据的只读展示，不提供登记证据接口。新建任务支持测试主责、多人测试支撑、多人研发人员、P0–P3 优先级、预计提测/预计完成/实际完成日期及适配平台；提测单在任务详情通过 Multipart 单独上传，附件通过 `GET /api/v1/management/task-attachments/{id}` 下载。适配端设置使用 `GET/PATCH /api/v1/management/targets`，平台目录包含 iOS、Android、macOS、Windows、HarmonyOS，并保留历史自定义端的读取兼容。任务记录不再区分硬件/软件，创建表单不含版本、固件或关联设备；任务进度与阶段内状态分别保存，可标记阻塞与完成，可选测试阶段允许定位或回退。当前提供内存和 PostgreSQL 仓储；发布前报告通过 `src/test-reports` 的规则集和生成接口读取测试任务，后续再接入提测单结构化解析、设备矩阵和报告快照扩展。
 

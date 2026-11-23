@@ -1,5 +1,5 @@
 /* Project quality brief. Design approach: unslop by Damir Sokolovsky (@heydamir), CC BY 4.0. */
-.qa-workspace { --qa-panel: var(--panel, #fff); --qa-surface: var(--surface-alt, #eef2f6); --qa-line: var(--line, #d3dde6); --qa-ink: var(--ink, #243346); --qa-secondary: var(--secondary, #46586d); --qa-muted: var(--muted, #586b7f); --qa-accent: var(--accent, #2d5f9e); --qa-red: var(--red, #a13c45); --qa-green: var(--green, #2d6d51); container: qa-report / inline-size; display: grid; gap: 24px; min-width: 0; padding: 12px 0 32px; color: var(--qa-ink); font: 14px/1.6 "Segoe UI", "Microsoft YaHei", sans-serif; }
+.qa-workspace { --qa-panel: var(--panel, #fff); --qa-surface: var(--surface-alt, #eef2f6); --qa-line: var(--line, #d3dde6); --qa-ink: var(--ink, #243346); --qa-secondary: var(--secondary, #46586d); --qa-muted: var(--muted, #586b7f); --qa-accent: var(--accent, #2d5f9e); --qa-red: var(--red, #a13c45); --qa-green: var(--green, #2d6d51); container: qa-report / inline-size; display: grid; gap: 24px; min-width: 0; padding: 12px 0 32px; color: var(--qa-ink); font: 14px/1.6 "Segoe UI", "Microsoft YaHei", sans-serif; overflow-anchor: none; }
 .qa-workspace *, .qa-workspace *::before, .qa-workspace *::after { box-sizing: border-box; }
 .qa-workspace h1, .qa-workspace h2, .qa-workspace h3, .qa-workspace p, .qa-workspace ul { margin: 0; }
 .qa-workspace h2 { font-size: 20px; line-height: 1.4; font-weight: 600; }
@@ -18,7 +18,8 @@
 .qa-page-heading p { color: var(--qa-muted); }
 .qa-page-heading .qa-eyebrow { font-size: 12px; }
 .qa-heading-actions { display: flex; align-items: center; gap: 20px; flex-shrink: 0; flex-wrap: wrap; }
-.qa-heading-actions > a { display: inline-flex; align-items: center; min-height: 40px; font-size: 13px; line-height: 20px; }
+.qa-heading-actions > a { display: inline-flex; align-items: center; min-width: 104px; min-height: 40px; font-size: 13px; line-height: 20px; }
+.qa-heading-actions > a.is-placeholder { visibility: hidden; pointer-events: none; }
 .qa-heading-actions > button { min-height: 40px; padding: 8px 16px; border: 1px solid var(--qa-line); border-radius: 8px; background: var(--qa-panel); color: var(--qa-ink); font-size: 13px; line-height: 20px; }
 .qa-heading-actions > button:hover:not(:disabled) { background: var(--qa-surface); }
 .qa-week-panel { border: 1px solid var(--qa-line); border-radius: 16px; padding: 16px; background: var(--qa-panel); min-width: 0; }
@@ -36,6 +37,11 @@
 .qa-week-days .qa-day[aria-pressed=true], .qa-week-days .qa-day[aria-current=date] { border-color: var(--qa-accent); background: var(--qa-surface); box-shadow: inset 0 -2px var(--qa-accent); }
 .qa-week-days .qa-day:hover:not(:disabled):not([aria-disabled=true]) { background: var(--qa-surface); }
 .qa-day[aria-disabled=true] { opacity: .55; }
+.qa-week-panel.is-loading { cursor: progress; }
+.qa-week-placeholder > span { min-height: 84px; border: 1px solid transparent; border-radius: 8px; background: var(--qa-surface); opacity: .55; }
+.qa-status-slot { display: flex; align-items: center; min-height: 24px; margin-top: -12px; color: var(--qa-muted); font-size: 12px; }
+.qa-status-slot:empty { visibility: hidden; }
+.qa-content-frame { min-width: 0; overflow-anchor: none; }
 .qa-report { display: grid; gap: 24px; min-width: 0; }
 .qa-overview { padding: 24px; border: 1px solid var(--qa-line); border-radius: 16px; background: var(--qa-panel); }
 .qa-overview-title { display: flex; align-items: start; justify-content: space-between; gap: 24px; margin-bottom: 24px; }

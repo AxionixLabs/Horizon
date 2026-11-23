@@ -1,6 +1,7 @@
 import type { RenderedMessage } from "../notifications/types.js";
 import type { QaDigest } from "./digest.js";
 import { shanghaiDateTime } from "../integrations/work-calendar.js";
+import { qaProjectDisplayName, qaProjectRank } from "./qa-project-order.js";
 
 function escape(value: string, length: number): string {
   const clean = value.replace(/\s+/g, " ").trim();
@@ -16,8 +17,7 @@ export function formatQaDigest(digest: QaDigest): RenderedMessage {
     ? `较 ${digest.comparison.date.slice(5)} ${shanghaiDateTime(new Date(digest.comparison.collectedAt)).slice(11, 16)}`
     : digest.baselineStatus === "first" ? "首次完整采集" : "暂无可比上一份完整快照";
   const blocks = [`### ${title}`, `截至 ${at}${digest.failed ? "" : ` · ${comparisonLabel}`}`];
-  const productName = (name: string) => escape(digest.profile === "web" ? name
-    : name.replace(/^NEEWER\s+/i, "").replace(/^Control Center$/i, "NCC"), 30);
+  const productName = (name: string) => escape(qaProjectDisplayName(digest.profile === "web" ? "web" : "app", name), 30);
   if (digest.failed) {
     blocks.push("今日汇总生成失败，禅道数据暂不可用。");
   } else {
@@ -33,7 +33,10 @@ export function formatQaDigest(digest: QaDigest): RenderedMessage {
     if (otherCounts.length) blocks.push(otherCounts.join(" · "));
     const products: string[] = [];
     const empty: string[] = [];
-    for (const product of digest.products) {
+    const productsByOrder = digest.products.map((product, index) => ({ product, index }))
+      .sort((a, b) => qaProjectRank(digest.profile === "web" ? "web" : "app", a.product.name)
+        - qaProjectRank(digest.profile === "web" ? "web" : "app", b.product.name) || a.index - b.index);
+    for (const { product } of productsByOrder) {
       const values = [product.active ? `待修复 ${product.active}` : "", product.regression ? `待回归 ${product.regression}` : "",
         product.postponed ? `延期 ${product.postponed}` : "", product.other ? `其他 ${product.other}` : ""].filter(Boolean);
       if (!values.length) { empty.push(productName(product.name)); continue; }

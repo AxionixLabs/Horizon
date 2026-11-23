@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { canonicalProjectGroup } from "./catalog.js";
 import { PROJECT_LOGO_CONFIG } from "./project-logos.js";
 import { TASK_TYPES, WORKFLOW_STAGES, type CompatibilitySystem, type DeliveryProject, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type TaskAttachment, type TaskAttachmentCategory, type TaskType, type WorkflowBoard, type WorkflowProgress, type WorkflowProgressStatus, type TestPriority, type PersonnelRole, type TestPersonnel, type PlatformSubmission, type PlatformTesting, type RequirementContent, type RequirementSourceKind } from "./types.js";
-import type { DingTalkContactCandidate } from "../integrations/dingtalk-contact-mcp.js";
+import type { DingTalkContactCandidate, DingTalkDirectorySnapshot, DingTalkDirectorySyncProgress } from "../integrations/dingtalk-contact-mcp.js";
 
 const PROGRESS_IDS = WORKFLOW_STAGES.map(stage => stage.id);
 const PROGRESS_ORDER: WorkflowProgress[] = [...PROGRESS_IDS];
@@ -160,6 +160,7 @@ export class ReleaseTestingAmbiguousPersonnelError extends ReleaseTestingValidat
 export interface ReleaseTestingServiceOptions {
   resolveDingTalkUserIds?: (name: string) => Promise<string[]>;
   resolveDingTalkUsers?: (name: string) => Promise<DingTalkContactCandidate[]>;
+  syncDingTalkDirectory?: (rootDepartmentName: string, onProgress?: (progress: DingTalkDirectorySyncProgress) => void) => Promise<DingTalkDirectorySnapshot>;
 }
 
 export class ReleaseTestingService {
@@ -184,6 +185,70 @@ export class ReleaseTestingService {
   }
 
   async listPersonnel(): Promise<TestPersonnel[]> { return this.repository.listPersonnel(); }
+
+  async syncPersonnel(rootDepartmentName = "智能信息化部", onProgress?: (progress: DingTalkDirectorySyncProgress) => void): Promise<import("./types.js").PersonnelSyncResult> {
+    if (!this.options.syncDingTalkDirectory) throw new ReleaseTestingValidationError("未配置钉钉组织架构同步服务");
+    let snapshot: DingTalkDirectorySnapshot;
+    try { snapshot = await this.options.syncDingTalkDirectory(rootDepartmentName, onProgress); }
+    catch { throw new ReleaseTestingValidationError("钉钉组织架构同步失败，请稍后重试"); }
+    if (!snapshot.members.length) throw new ReleaseTestingValidationError("钉钉组织架构没有可同步的成员");
+    const current = await this.repository.listPersonnel();
+    const byUserId = new Map(current.map(person => [person.userId, person]));
+    const timestamp = now();
+    const syncedIds = new Set(snapshot.members.map(member => member.userId));
+    let added = 0, updated = 0;
+    const synced = snapshot.members.map((member, index) => {
+      const previous = byUserId.get(member.userId);
+      if (previous) updated += 1;
+      else added += 1;
+      return {
+        ...(previous ?? { id: randomUUID(), enabled: true, sortOrder: current.length + index, createdAt: timestamp }),
+        name: member.name.trim(),
+        userId: member.userId,
+        ...(member.department ? { department: member.department } : {}),
+        ...(member.departmentPath?.length ? { departmentPath: [...member.departmentPath] } : {}),
+        ...(member.departmentId ? { departmentId: member.departmentId } : {}),
+        ...(member.position ? { position: member.position } : {}),
+        ...(member.jobNumber ? { jobNumber: member.jobNumber } : {}),
+        enabled: true,
+        updatedAt: timestamp,
+      };
+    });
+    let disabled = 0;
+    const stale = current.filter(person => !syncedIds.has(person.userId)).map(person => {
+      if (person.enabled) disabled += 1;
+      return { ...person, enabled: false, updatedAt: timestamp };
+    });
+    const personnel = [...synced, ...stale];
+    await this.repository.savePersonnel(personnel);
+    return { personnel, rootDepartment: snapshot.rootDepartment, total: snapshot.members.length, added, updated, disabled };
+  }
+
+  async refreshPersonnel(id: string, rootDepartmentName = "智能信息化部"): Promise<TestPersonnel> {
+    if (!this.options.syncDingTalkDirectory) throw new ReleaseTestingValidationError("未配置钉钉组织架构同步服务");
+    const current = await this.repository.listPersonnel();
+    const person = current.find(item => item.id === id);
+    if (!person) throw new ReleaseTestingNotFoundError(id);
+    let snapshot: DingTalkDirectorySnapshot;
+    try { snapshot = await this.options.syncDingTalkDirectory(rootDepartmentName); }
+    catch { throw new ReleaseTestingValidationError("钉钉联系人刷新失败，请稍后重试"); }
+    const member = snapshot.members.find(item => item.userId === person.userId);
+    if (!member) throw new ReleaseTestingValidationError("该人员已不在当前钉钉部门范围内");
+    const updated: TestPersonnel = {
+      ...person,
+      name: member.name.trim(),
+      userId: member.userId,
+      ...(member.department ? { department: member.department } : {}),
+      ...(member.departmentPath?.length ? { departmentPath: [...member.departmentPath] } : {}),
+      ...(member.departmentId ? { departmentId: member.departmentId } : {}),
+      ...(member.position ? { position: member.position } : {}),
+      ...(member.jobNumber ? { jobNumber: member.jobNumber } : {}),
+      enabled: true,
+      updatedAt: now(),
+    };
+    await this.repository.savePersonnel(current.map(item => item.id === id ? updated : item));
+    return updated;
+  }
 
   async listCompatibilityMatrix(): Promise<CompatibilitySystem[]> { return this.repository.listCompatibilityMatrix(); }
 
@@ -213,10 +278,10 @@ export class ReleaseTestingService {
     return normalizeContacts(candidates);
   }
 
-  async createPersonnel(input: { name: string; role: PersonnelRole; userId?: string; department?: string; position?: string; jobNumber?: string }): Promise<TestPersonnel> {
+  async createPersonnel(input: { name: string; role?: PersonnelRole; userId?: string; department?: string; position?: string; jobNumber?: string }): Promise<TestPersonnel> {
     const name = input.name?.trim();
     if (!name) throw new ReleaseTestingValidationError("人员姓名不能为空");
-    if (input.role !== "tester" && input.role !== "developer") throw new ReleaseTestingValidationError("人员类型无效");
+    if (input.role !== undefined && input.role !== "tester" && input.role !== "developer") throw new ReleaseTestingValidationError("人员类型无效");
     const selectedUserId = input.userId?.trim();
     if (selectedUserId && (selectedUserId.length > 160 || /[\r\n\u0000]/.test(selectedUserId))) {
       throw new ReleaseTestingValidationError("钉钉 userId 格式无效");
@@ -233,11 +298,11 @@ export class ReleaseTestingService {
     const contact = uniqueCandidates[0]!;
     const uniqueIds = [contact.userId];
     const personnel = await this.repository.listPersonnel();
-    if (personnel.some(value => value.role === input.role && value.userId === uniqueIds[0])) {
+    if (personnel.some(value => value.userId === uniqueIds[0])) {
       throw new ReleaseTestingValidationError("该人员已存在");
     }
     const timestamp = now();
-    const person: TestPersonnel = { id: randomUUID(), name, role: input.role, userId: uniqueIds[0]!, ...(contact.department ? { department: contact.department } : {}), ...(contact.position ? { position: contact.position } : {}), ...(contact.jobNumber ? { jobNumber: contact.jobNumber } : {}), enabled: true, sortOrder: personnel.length, createdAt: timestamp, updatedAt: timestamp };
+    const person: TestPersonnel = { id: randomUUID(), name, ...(input.role ? { role: input.role } : {}), userId: uniqueIds[0]!, ...(contact.department ? { department: contact.department } : {}), ...(contact.position ? { position: contact.position } : {}), ...(contact.jobNumber ? { jobNumber: contact.jobNumber } : {}), enabled: true, sortOrder: personnel.length, createdAt: timestamp, updatedAt: timestamp };
     await this.repository.savePersonnel([...personnel, person]);
     return person;
   }
@@ -324,7 +389,7 @@ export class ReleaseTestingService {
   }
 
   async updateCandidate(id: string, input: { title?: string; owner?: string; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; requirement?: RequirementContent; submissions?: Record<string, PlatformSubmission>; testing?: Record<string, PlatformTesting>; linkedApps?: string[]; linkedTargets?: string[]; progress?: WorkflowProgress; progressStatus?: WorkflowProgressStatus; blockers?: string[] }): Promise<ReleaseCandidate> {
-    const candidate = await this.repository.findCandidate(id); if (!candidate) throw new ReleaseTestingNotFoundError(id); if (input.title !== undefined && !input.title.trim()) throw new ReleaseTestingValidationError("测试任务标题不能为空"); if (input.owner !== undefined && !input.owner.trim()) throw new ReleaseTestingValidationError("测试主责不能为空"); if (input.priority !== undefined && !["P0", "P1", "P2", "P3"].includes(input.priority)) throw new ReleaseTestingValidationError("优先级无效"); const requestedStage = input.progress === undefined ? undefined : WORKFLOW_STAGES.find(stage => stage.id === input.progress); if (input.progress !== undefined && (!PROGRESS_IDS.includes(input.progress) || !requestedStage || (!requestedStage.selectable && input.progress !== candidate.currentProgress))) throw new ReleaseTestingValidationError("测试进度无效"); if (input.progress === "test-ready" && input.progress !== candidate.currentProgress && !candidate.submissionAttachmentId) throw new ReleaseTestingValidationError("请先上传提测单，再推进到待测试"); if (input.progressStatus !== undefined && !["in-progress", "blocked", "completed"].includes(input.progressStatus)) throw new ReleaseTestingValidationError("进度状态无效"); const timestamp = now();
+    const candidate = await this.repository.findCandidate(id); if (!candidate) throw new ReleaseTestingNotFoundError(id); if (input.title !== undefined && !input.title.trim()) throw new ReleaseTestingValidationError("测试任务标题不能为空"); if (input.owner !== undefined && !input.owner.trim()) throw new ReleaseTestingValidationError("测试主责不能为空"); if (input.priority !== undefined && !["P0", "P1", "P2", "P3"].includes(input.priority)) throw new ReleaseTestingValidationError("优先级无效"); const requestedStage = input.progress === undefined ? undefined : WORKFLOW_STAGES.find(stage => stage.id === input.progress); if (input.progress !== undefined && (!PROGRESS_IDS.includes(input.progress) || !requestedStage || (!requestedStage.selectable && input.progress !== candidate.currentProgress))) throw new ReleaseTestingValidationError("测试进度无效"); if (input.progressStatus !== undefined && !["in-progress", "blocked", "completed"].includes(input.progressStatus)) throw new ReleaseTestingValidationError("进度状态无效"); const timestamp = now();
     if (input.taskType !== undefined && !TASK_TYPES.includes(input.taskType)) throw new ReleaseTestingValidationError("任务类型无效"); if (input.title !== undefined) candidate.title = input.title.trim(); if (input.owner !== undefined) candidate.owner = input.owner.trim(); if (input.taskType !== undefined) candidate.taskType = input.taskType; if (input.testSupports !== undefined) candidate.testSupports = cleanPeople(input.testSupports); if (input.developers !== undefined) candidate.developers = cleanPeople(input.developers); if (input.priority !== undefined) candidate.priority = validPriority(input.priority); if (input.plannedSubmitDate !== undefined) candidate.plannedSubmitDate = validDate(input.plannedSubmitDate, "预计提测日期"); if (input.plannedCompletionDate !== undefined) candidate.plannedCompletionDate = validDate(input.plannedCompletionDate, "预计完成日期"); if (input.actualCompletionDate !== undefined) candidate.actualCompletionDate = validDate(input.actualCompletionDate, "实际完成日期");
     if (input.requirement !== undefined) candidate.requirement = normalizeRequirement(input.requirement);
     if (input.submissions !== undefined) candidate.submissions = normalizeSubmissions(input.submissions);
@@ -340,7 +405,7 @@ export class ReleaseTestingService {
   }
 
   async advanceCandidate(id: string, input: { note?: string; targetId?: string }): Promise<ReleaseCandidate> {
-    const candidate = await this.repository.findCandidate(id); if (!candidate) throw new ReleaseTestingNotFoundError(id); const timestamp = now(); if (candidate.currentProgress === "to-submit" && !candidate.submissionAttachmentId) throw new ReleaseTestingValidationError("请先上传提测单，再推进到待测试");
+    const candidate = await this.repository.findCandidate(id); if (!candidate) throw new ReleaseTestingNotFoundError(id); const timestamp = now();
     candidate.updatedAt = timestamp;
     if (input.targetId !== undefined) { if (!candidate.linkedTargets.includes(input.targetId)) throw new ReleaseTestingValidationError("该平台不属于当前测试任务"); candidate.targetProgress = Object.fromEntries(progressEntries(candidate)); const progress = candidate.targetProgress[input.targetId]; if (!progress) throw new ReleaseTestingValidationError("该平台没有可推进的状态"); advanceProgress(progress, input); progress.updatedAt = timestamp; aggregatePlatformProgress(candidate); } else { advanceProgress(candidate, input); if (candidate.targetProgress) candidate.targetProgress = Object.fromEntries(candidate.linkedTargets.map(targetId => [targetId, platformProgressFrom(candidate)])); }
     await this.repository.saveCandidate(candidate); return candidate;

@@ -1,23 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { PersonnelRole, TestPersonnel } from "../../../src/release-testing/types.js";
+import type { TestPersonnel } from "../../../src/release-testing/types.js";
 import { requestJson } from "../../shared/api.js";
 import { Dialog } from "../../shared/Dialog.js";
-import { Select } from "../../shared/Select.js";
 import { CloseButton } from "./PlatformDialog.js";
 import { parseContactCandidates, type ContactCandidate } from "./personnel-model.js";
-
-const roles = [{ value: "tester", label: "测试人员" }, { value: "developer", label: "开发人员" }];
 
 export function AddPersonnelDialog({ personnel, onClose, onSaved }: {
   personnel: TestPersonnel[]; onClose: () => void; onSaved: (person: TestPersonnel) => void;
 }) {
-  const [name, setName] = useState(""), [role, setRole] = useState<PersonnelRole>("tester");
+  const [name, setName] = useState("");
   const [matches, setMatches] = useState<ContactCandidate[]>(), [selected, setSelected] = useState("");
   const [busy, setBusy] = useState<"" | "query" | "save">(""), [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null), locked = useRef(false), request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
-  const existing = (userId: string) => personnel.some(person => person.role === role && person.userId === userId);
+  const existing = (userId: string) => personnel.some(person => person.userId === userId);
   const candidate = matches?.find(person => person.userId === selected && !existing(person.userId));
   const resetMatches = () => { setMatches(undefined); setSelected(""); setError(""); };
   const close = () => { if (!locked.current) onClose(); };
@@ -45,7 +42,7 @@ export function AddPersonnelDialog({ personnel, onClose, onSaved }: {
     try {
       const person = await requestJson<TestPersonnel>("/api/v1/management/personnel", {
         method: "POST", signal: controller.signal,
-        body: JSON.stringify({ ...candidate, name: candidate.name || name.trim(), role }),
+        body: JSON.stringify({ ...candidate, name: candidate.name || name.trim() }),
       });
       onSaved(person);
     } catch (cause) {
@@ -58,7 +55,6 @@ export function AddPersonnelDialog({ personnel, onClose, onSaved }: {
     <form id="personnel-form" className="personnel-add-form" aria-busy={Boolean(busy)} onSubmit={event => { event.preventDefault(); if (matches) void save(); else void query(); }}>
       <div className="personnel-add-content">
       <div className="personnel-add-fields">
-        <Select id="personnel-role" label="人员类型" options={roles} value={role} disabled={Boolean(busy)} onChange={value => { setRole(value as PersonnelRole); resetMatches(); }} />
         <div className="personnel-name-field"><label htmlFor="personnel-name">姓名</label><div className="personnel-query-row"><input id="personnel-name" ref={input} placeholder="输入姓名查询" autoComplete="off" maxLength={100} disabled={Boolean(busy)} value={name} onChange={event => { setName(event.target.value); resetMatches(); }} /><button id="personnel-query" className="btn" type="button" disabled={Boolean(busy) || !name.trim()} onClick={() => void query()}>{busy === "query" ? "查询中…" : "查询"}</button></div></div>
       </div>
       {matches !== undefined && <fieldset className="personnel-match-picker" id="personnel-match-picker">

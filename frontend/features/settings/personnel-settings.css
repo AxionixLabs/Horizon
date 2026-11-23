@@ -1,3 +1,22 @@
+.personnel-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.personnel-sync-root { width: 150px; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--panel); color: var(--ink); font: inherit; font-size: 12px; }
+.personnel-sync-button { min-height: 36px; border-color: var(--line); background: var(--panel); color: var(--ink); }
+.personnel-sync-button:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); background: var(--blue-pale); }
+.personnel-sync-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 24px; background: rgb(20 36 43 / 30%); backdrop-filter: blur(3px); }
+.personnel-sync-dialog { width: min(440px, calc(100vw - 32px)); display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 16px; align-items: center; border: 1px solid var(--line); border-radius: 16px; padding: 24px; background: var(--panel); box-shadow: 0 24px 60px rgb(23 36 43 / 18%); }
+.personnel-sync-mark { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--blue-pale); color: var(--blue); font-size: 24px; }
+.personnel-sync-mark-running { animation: personnel-sync-spin 1.25s linear infinite; }
+.personnel-sync-mark-completed { background: color-mix(in srgb, #2f8d68 14%, var(--panel)); color: #2f8d68; }
+.personnel-sync-mark-failed { background: color-mix(in srgb, var(--danger, #b44343) 12%, var(--panel)); color: var(--danger, #b44343); }
+.personnel-sync-copy { min-width: 0; }
+.personnel-sync-kicker { color: var(--muted); font-size: 11px; }
+.personnel-sync-copy h2 { margin: 3px 0 4px; color: var(--ink); font-size: 16px; font-weight: 650; }
+.personnel-sync-copy p { margin: 0; color: var(--muted); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
+.personnel-sync-progress { grid-column: 1 / -1; position: relative; display: grid; align-items: center; height: 28px; overflow: hidden; border: 1px solid var(--line-soft); border-radius: 999px; background: var(--mist); }
+.personnel-sync-progress-bar { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--blue); opacity: .18; transition: width .24s ease; }
+.personnel-sync-progress span { position: relative; z-index: 1; color: var(--ink); font-size: 11px; text-align: center; font-variant-numeric: tabular-nums; }
+.personnel-sync-close { grid-column: 1 / -1; justify-self: end; min-width: 72px; }
+@keyframes personnel-sync-spin { to { transform: rotate(360deg); } }
 .personnel-settings .personnel-list-column { min-width: 0; display: grid; gap: 16px; padding: 20px 24px 24px; }
 .personnel-list-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .personnel-list-toolbar > span { color: var(--muted); font-size: 12px; }
@@ -22,7 +41,11 @@
 .personnel-main { min-width: 0; display: grid; gap: 4px; }
 .personnel-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
 .personnel-main small { color: var(--muted); font-size: 12px; }
+.personnel-card-actions { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
 .personnel-card-head button { flex: 0 0 auto; }
+.personnel-refresh-button { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--muted); cursor: pointer; font-size: 17px; line-height: 1; }
+.personnel-refresh-button:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); background: var(--blue-pale); }
+.personnel-refresh-button:disabled { cursor: default; opacity: .5; }
 .personnel-card-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
 .personnel-card-details > div { min-width: 0; display: grid; gap: 4px; border-top: 1px solid var(--line-soft); padding-top: 8px; }
 .personnel-card-details dt { color: var(--muted); font-size: 11px; line-height: 16px; }
@@ -62,6 +85,7 @@
   .personnel-settings .personnel-list-column { padding: 16px; }
   .personnel-list-toolbar { flex-wrap: wrap; gap: 12px; }
   .personnel-list-toolbar input { flex: 1 1 200px; }
+  .personnel-sync-root { width: 130px; }
   .personnel-settings .personnel-group-content { padding: 12px; }
 }
 @media (max-width: 480px) {
@@ -73,4 +97,5 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .personnel-settings .personnel-card, .personnel-settings .personnel-group-summary { transition: none; }
+  .personnel-sync-mark-running { animation: none; }
 }

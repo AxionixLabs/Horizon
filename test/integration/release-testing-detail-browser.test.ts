@@ -109,7 +109,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     await page.goto("http://127.0.0.1/management#tasks", { waitUntil: "networkidle" });
     await page.locator("[data-task-open]").first().click();
     await page.locator("#evidence-modal").waitFor({ state: "visible" });
-    return { page, context, board, service, flags, writes, creations, advances, uploadedNames, errors };
+    return { page, context, board, repository, service, flags, writes, creations, advances, uploadedNames, errors };
   }
 
   async function refresh(page: Page) {
@@ -128,12 +128,30 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
   }
 
   it("keeps system stages visible while disabling status selection outside test environments", async () => {
-    const { page, context, board, uploadedNames, writes, errors } = await fixture();
+    const { page, context, board, repository, uploadedNames, writes, errors } = await fixture();
     try {
+      const resetToSubmit = async () => {
+        const candidate = await repository.findCandidate(board.candidates[0]!.id);
+        assert.ok(candidate);
+        candidate.currentProgress = "to-submit";
+        candidate.progressStatus = "in-progress";
+        candidate.checkpoints["to-submit"].status = "in-progress";
+        candidate.checkpoints["test-ready"].status = "pending";
+        await repository.saveCandidate(candidate);
+      };
+      await resetToSubmit();
       board.candidates[0]!.currentProgress = "to-submit";
       board.candidates[0]!.progressStatus = "in-progress";
       await refresh(page);
       await page.locator('[data-detail-tab="execute"]').click();
+      assert.equal(await page.locator("#advance-stage").isDisabled(), false);
+      await page.locator("#advance-stage").click();
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务已推进至下一阶段");
+      assert.equal(board.candidates[0]?.currentProgress, "test-ready");
+      await resetToSubmit();
+      board.candidates[0]!.currentProgress = "to-submit";
+      board.candidates[0]!.progressStatus = "in-progress";
+      await refresh(page);
       const stageOptions = await page.locator("#task-progress-select [role=option]").allTextContents();
       assert.deepEqual(stageOptions, ["待提测", "待测试", "测试环境", "预发环境", "内测", "测试通过", "已上线"]);
       assert.equal(await page.locator("#task-progress").inputValue(), "to-submit");
@@ -168,10 +186,12 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       const testingWidth = await page.locator("#testing-content").evaluate(element => Math.round(element.getBoundingClientRect().width));
       const testingGridWidth = await page.locator("#detail-plan-panel .detail-copy-grid").evaluate(element => Math.round(element.getBoundingClientRect().width));
       assert.equal(testingWidth, testingGridWidth);
+      assert.match(await page.locator("#detail-plan-panel [data-compatibility-platform]").textContent() ?? "", /iOS/);
       assert.equal(await page.locator("#detail-plan-panel .detail-compatibility-option").count(), 6);
       await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="ios-17"]').check();
       assert.equal(await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="ios-17"]').isChecked(), true);
       await page.locator('#detail-plan-panel .detail-target-switcher [role="tab"]').filter({ hasText: "Android" }).first().click();
+      assert.match(await page.locator("#detail-plan-panel [data-compatibility-platform]").textContent() ?? "", /Android/);
       assert.equal(await page.locator('#detail-plan-panel [data-compatibility-target="studio-android"] .detail-compatibility-option').count(), 8);
       await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="android-16"]').check();
       await page.locator('#detail-plan-panel .detail-target-switcher [role="tab"]').filter({ hasText: "iOS" }).click();
@@ -364,7 +384,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     } finally { await context.close(); }
   });
 
-  it("creates tasks from classified personnel selections and preserves multiple choices after a failed submission", async () => {
+  it("uses the same configured people for every task assignment and preserves multiple choices after a failed submission", async () => {
     const { page, context, flags, creations, errors } = await fixture();
     try {
       await page.locator("#close-evidence").click();
@@ -374,7 +394,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(creations.length, 0);
       assert.equal(await page.locator("#candidate-owner-select .custom-select-trigger").getAttribute("aria-invalid"), "true");
       await page.locator("#candidate-owner-select .custom-select-trigger").click();
-      assert.deepEqual(await page.locator("#candidate-owner-options [role=option]").allTextContents(), ["林悦", "陈晨"]);
+      assert.deepEqual(await page.locator("#candidate-owner-options [role=option]").allTextContents(), ["李璇", "林悦", "王浩", "陈晨"]);
       await page.locator('#candidate-owner-select input[type="search"]').fill("林");
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Enter");
@@ -385,7 +405,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator('#candidate-supports-options [aria-selected="true"]').count(), 2);
       await page.locator("#candidate-supports-select [data-personnel-done]").click();
       await page.locator("#candidate-developers-select .custom-select-trigger").click();
-      assert.deepEqual(await page.locator("#candidate-developers-options [role=option]").allTextContents(), ["王浩", "李璇"]);
+      assert.deepEqual(await page.locator("#candidate-developers-options [role=option]").allTextContents(), ["李璇", "林悦", "王浩", "陈晨"]);
       await page.locator('#candidate-developers-options [data-person-id="developer-1"]').click();
       await page.locator('#candidate-developers-options [data-person-id="developer-2"]').click();
       await page.keyboard.press("Escape");
@@ -486,30 +506,20 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await page.locator('.platform-sidebar a[href="#settings"]').click();
       for (const viewport of [{ width: 1366, height: 768 }, { width: 390, height: 844 }]) {
         await page.setViewportSize(viewport);
-        await page.locator("#settings-platform > summary").click();
+        await page.locator("#settings-platform > summary").click({ position: { x: 40, y: 20 } });
         assert.equal(await page.locator("#targets").isVisible(), true);
         await page.locator("#personnel-add").click();
         assert.equal(await page.locator("#settings-personnel").evaluate(node => (node as HTMLDetailsElement).open), true);
         await page.locator("#personnel-name").fill("待添加人员");
-        await page.locator("#personnel-role-select .custom-select-trigger").click();
-        const developer = page.locator('#personnel-role-select [data-value="developer"]');
-        await developer.click({ trial: true });
-        assert.equal(await developer.evaluate(element => {
-          const rect = element.getBoundingClientRect();
-          return rect.left >= 0 && rect.right <= innerWidth && element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.bottom - 2));
-        }), true);
-        await developer.click();
-        await page.locator("#personnel-role-select .custom-select-trigger").click();
-        await page.keyboard.press("Escape");
-        assert.equal(await page.locator("#personnel-add-modal").isVisible(), true, "first Escape closes only the role menu");
+        assert.equal(await page.locator("#personnel-role-select").count(), 0);
         await page.keyboard.press("Escape");
         assert.equal(await page.locator("#personnel-add-modal").count(), 0);
         assert.equal(await page.locator(".select-popover:popover-open").count(), 0);
         assert.equal(await page.locator("#personnel-add").evaluate(node => node === document.activeElement), true);
-        await page.locator("#settings-platform > summary").click();
+        await page.locator("#settings-platform > summary").click({ position: { x: 40, y: 20 } });
         assert.equal(await page.locator("#targets").isVisible(), false);
         assert.equal(await page.locator("#personnel-list").isVisible(), true);
-        await page.locator("#settings-personnel > summary").click();
+        await page.locator("#settings-personnel > summary").click({ position: { x: 40, y: 20 } });
         assert.equal(await page.locator("#personnel-list").isVisible(), false);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       }
@@ -577,8 +587,9 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
         assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= viewport.height);
         await page.keyboard.press("ArrowDown");
         await page.keyboard.press("End");
+        const lastPersonId = await menu.locator("[role=option]").last().getAttribute("data-person-id");
         await page.keyboard.press("Enter");
-        assert.equal(await page.locator("#candidate-supports").inputValue(), '["person-29"]');
+        assert.equal(await page.locator("#candidate-supports").inputValue(), JSON.stringify([lastPersonId]));
         await menu.locator("[data-personnel-done]").click({ trial: true });
         const footerHit = await menu.locator("[data-personnel-done]").evaluate(button => { const rect = button.getBoundingClientRect(); const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2); return { visible: button.contains(hit), bounds: rect.toJSON() }; });
         assert.equal(footerHit.visible, true, JSON.stringify({ viewport, footerHit }));

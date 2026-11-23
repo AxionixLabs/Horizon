@@ -175,11 +175,10 @@ describe("test management platform", () => {
     assert.equal((await service.board()).candidates.length, 2);
   });
 
-  it("advances the single lifecycle progress while keeping evidence read-only", async () => {
+  it("advances the single lifecycle progress without requiring submission evidence", async () => {
     const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
     const project = await service.createProject({ name: "CT90C-2", owner: "owner" });
     const task = await service.createCandidate({ projectId: project.id, title: "多客户端验证", owner: "tester" });
-    await service.addAttachment(task.id, { fileName: "提测单.docx", mediaType: "application/octet-stream", size: 4, data: Buffer.from("form") });
     const advanced = await service.advanceCandidate(task.id, {});
     assert.equal(advanced.currentProgress, "test-ready");
     assert.equal(advanced.checkpoints["to-submit"].status, "passed");
@@ -190,7 +189,6 @@ describe("test management platform", () => {
     const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
     const project = await service.createProject({ name: "Studio", owner: "owner" });
     const task = await service.createCandidate({ projectId: project.id, title: "完整发布流程", owner: "tester" });
-    await service.addAttachment(task.id, { fileName: "提测单.docx", mediaType: "application/octet-stream", size: 4, data: Buffer.from("form") });
     const progresses: string[] = [task.currentProgress];
     for (let index = 0; index < 6; index += 1) progresses.push((await service.advanceCandidate(task.id, {})).currentProgress);
     assert.deepEqual(progresses, [
@@ -205,7 +203,6 @@ describe("test management platform", () => {
     const service = new ReleaseTestingService(repository);
     const project = await service.createProject({ name: "Neewer Studio", owner: "owner", apps: ["Neewer Studio"] });
     const task = await service.createCandidate({ projectId: project.id, title: "平台整体上线", owner: "tester" });
-    await service.addAttachment(task.id, { fileName: "提测单.docx", mediaType: "application/octet-stream", size: 4, data: Buffer.from("form") });
     for (let index = 0; index < 6; index += 1) await service.advanceCandidate(task.id, {});
 
     const launched = await repository.findCandidate(task.id);
@@ -327,7 +324,6 @@ describe("test management platform", () => {
     const service = new ReleaseTestingService(repository);
     const project = await service.createProject({ name: "Neewer Studio", owner: "owner", apps: ["Neewer Studio"] });
     const task = await service.createCandidate({ projectId: project.id, title: "平台分开推进", owner: "tester" });
-    await service.addAttachment(task.id, { fileName: "提测单.docx", mediaType: "application/octet-stream", size: 4, data: Buffer.from("form") });
     assert.ok(task.linkedTargets.length > 1);
     const [firstTarget, secondTarget] = task.linkedTargets;
     if (!firstTarget || !secondTarget) throw new Error("expected two linked targets");
@@ -347,7 +343,6 @@ describe("test management platform", () => {
     await repository.saveCandidate({ ...first, sortOrder: undefined, createdAt: "2026-01-01T00:00:00.000Z" });
     await repository.saveCandidate({ ...second, sortOrder: undefined, createdAt: "2026-01-01T00:00:01.000Z" });
     assert.deepEqual((await service.board()).candidates.map(candidate => candidate.id), [first.id, second.id]);
-    await service.addAttachment(first.id, { fileName: "提测单.docx", mediaType: "application/octet-stream", size: 4, data: Buffer.from("form") });
     await service.advanceCandidate(first.id, { targetId: first.linkedTargets[0] });
     assert.deepEqual((await service.board()).candidates.map(candidate => candidate.id), [first.id, second.id]);
   });

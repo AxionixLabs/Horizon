@@ -139,6 +139,7 @@ describe("integrated weekly and frozen reports", { skip: !executablePath }, () =
       assert.equal(await page.locator(".qa-day").count(), 7);
       assert.equal(await page.locator(".qa-day:enabled").count(), 2);
       assert.equal(await page.locator(".qa-project").count(), 4);
+      assert.deepEqual(await page.locator(".qa-project-name").allTextContents(), ["Neewer Home", "Neewer Studio", "Neewer Mic", "Neewer Studio Tablet"]);
       assert.equal(await page.locator(".qa-project[open]").count(), 0);
       assert.doesNotMatch(await page.locator(".qa-report").innerText(), /首日未闭环清单|近期回顾|90 天|30 个采集日/);
       assert.match(await page.locator(".qa-overview-title").innerText(), /已入队.*最终投递/);
@@ -178,7 +179,8 @@ describe("integrated weekly and frozen reports", { skip: !executablePath }, () =
       flags.missingComparison = true; await page.getByRole("button", { name: "重新读取", exact: true }).click();
       await page.getByText("暂无前日对比", { exact: true }).first().waitFor();
       flags.failQa = true; await page.getByRole("button", { name: "重新读取", exact: true }).click();
-      await page.getByRole("alert").waitFor(); assert.equal(await page.locator(".qa-metrics").count(), 0);
+      await page.getByRole("alert").waitFor(); assert.equal(await page.locator(".qa-metrics").count(), 1);
+      assert.match(await page.getByRole("alert").innerText(), /仍保留上次已读取的内容/);
       flags.failQa = false; await page.getByRole("button", { name: "重新读取", exact: true }).click();
       await page.getByRole("heading", { name: "按项目查看" }).waitFor();
       assert.equal(calls.filter(call => call.method !== "GET").length, 0, "review never invokes generation or notification APIs");
@@ -198,6 +200,64 @@ describe("integrated weekly and frozen reports", { skip: !executablePath }, () =
       assert.equal(await page.getByRole("button", { name: /^2026-11-23 / }).isDisabled(), true);
       await page.goBack();
       await page.getByText("仅展示最近 7 天，已切换至最近可用日报", { exact: true }).waitFor();
+      assert.deepEqual(f.errors, []);
+    } finally { await f.context.close(); }
+  });
+  it("orders and labels the App QA project list by the configured product sequence", async () => {
+    const f = await fixture("qa");
+    try {
+      const { page, context } = f, view = await qaRecentView();
+      const template = view.snapshot!.projects[0]!;
+      view.snapshot!.projects = [
+        { ...template, id: 20, name: "Studio Tablet" },
+        { ...template, id: 21, name: "NCC" },
+        { ...template, id: 22, name: "Mic" },
+        { ...template, id: 23, name: "NEEWER Flash" },
+        { ...template, id: 24, name: "Home" },
+        { ...template, id: 25, name: "Teleprompter" },
+        { ...template, id: 26, name: "Studio" },
+      ];
+      await context.route("**/api/v1/reports/qa/recent?**", route => route.fulfill({ json: view }));
+      await page.getByRole("button", { name: "重新读取", exact: true }).click();
+      await page.waitForFunction(() => document.querySelectorAll(".qa-project-name").length === 7);
+      assert.deepEqual(await page.locator(".qa-project-name").allTextContents(), [
+        "Neewer Home", "Neewer Studio", "Neewer Flash", "Neewer Teleprompter", "Neewer Mic", "Neewer Control Center", "Neewer Studio Tablet",
+      ]);
+      assert.equal(await page.locator(".qa-project-name", { hasText: "(NCC)" }).count(), 0);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.context.close(); }
+  });
+  it("keeps the QA frame and reading position stable while dates and snapshots refresh", async () => {
+    const f = await fixture("qa");
+    try {
+      const { page, flags } = f;
+      await page.getByRole("heading", { name: "按项目查看" }).waitFor();
+      const geometry = () => page.locator(".qa-week-panel, .qa-overview, .qa-project").evaluateAll(nodes => nodes.map(node => {
+        const rect = node.getBoundingClientRect(); return [rect.x, rect.y + scrollY, rect.width, rect.height];
+      }));
+      await page.getByRole("button", { name: "展开全部", exact: true }).click();
+      await page.evaluate(() => scrollTo(0, 260));
+      const beforeDate = await geometry(), scrollBeforeDate = await page.evaluate(() => scrollY);
+      let releaseDate!: () => void;
+      flags.slowQa = new Promise<void>(resolve => { releaseDate = resolve; });
+      await page.getByRole("button", { name: /^2026-11-19 / }).click();
+      await page.getByText("正在更新日报…", { exact: true }).waitFor();
+      assert.deepEqual(await geometry(), beforeDate);
+      assert.equal(await page.evaluate(() => scrollY), scrollBeforeDate);
+      releaseDate(); flags.slowQa = undefined;
+      await page.waitForFunction(() => document.querySelector(".qa-overview-title")?.textContent?.includes("11月19日"));
+      assert.equal(await page.evaluate(() => scrollY), scrollBeforeDate);
+
+      const beforeReload = await geometry(), scrollBeforeReload = await page.evaluate(() => scrollY);
+      let releaseReload!: () => void;
+      flags.slowQa = new Promise<void>(resolve => { releaseReload = resolve; });
+      await page.getByRole("button", { name: "重新读取", exact: true }).evaluate(button => (button as HTMLElement).click());
+      await page.getByText("正在更新日报…", { exact: true }).waitFor();
+      assert.deepEqual(await geometry(), beforeReload);
+      assert.equal(await page.evaluate(() => scrollY), scrollBeforeReload);
+      releaseReload(); flags.slowQa = undefined;
+      await page.getByRole("button", { name: "重新读取", exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => scrollY), scrollBeforeReload);
       assert.deepEqual(f.errors, []);
     } finally { await f.context.close(); }
   });

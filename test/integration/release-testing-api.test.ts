@@ -112,7 +112,44 @@ describe("test management task API", () => {
     ] : [] });
   });
 
-  it("creates a task with multi-person fields and uploads the submission sheet from task detail", async () => {
+  it("runs a complete directory sync as a trackable job and reports failures", async () => {
+    const snapshot = { rootDepartment: "智能信息化部", members: [
+      { userId: "u-1", name: "林泽", department: "智能信息化部-测试组", departmentPath: ["智能信息化部", "测试组"], departmentId: "2", position: "测试工程师", jobNumber: "N1701" },
+      { userId: "u-2", name: "王浩", department: "智能信息化部-App组", departmentPath: ["智能信息化部", "App组"], departmentId: "3", position: "开发工程师", jobNumber: "N001" },
+    ] };
+    await withServer(async base => {
+      const started = await fetch(`${base}/api/v1/management/personnel/sync`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rootDepartment: "智能信息化部" }) });
+      assert.equal(started.status, 202);
+      const { jobId } = await started.json() as { jobId: string };
+      let status: { status: string; result?: { total: number; added: number; updated: number; disabled: number }; error?: string } | undefined;
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        status = await fetch(`${base}/api/v1/management/personnel/sync/${encodeURIComponent(jobId)}`).then(response => response.json()) as typeof status;
+        if (status.status !== "running") break;
+        await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      assert.equal(status?.status, "completed");
+      assert.deepEqual(status?.result, { total: 2, added: 2, updated: 0, disabled: 0, rootDepartment: "智能信息化部" });
+      const personnel = await fetch(`${base}/api/v1/management/personnel`).then(response => response.json()) as Array<{ userId: string; role?: string; departmentPath?: string[] }>;
+      assert.deepEqual(personnel.map(person => person.userId), ["u-1", "u-2"]);
+      assert.equal(personnel.every(person => !person.role), true);
+      assert.deepEqual(personnel[0]?.departmentPath, ["智能信息化部", "测试组"]);
+    }, { syncDingTalkDirectory: async (_root, onProgress) => { onProgress?.({ phase: "members", total: snapshot.members.length, processed: 0, departmentCount: 3 }); onProgress?.({ phase: "profiles", total: snapshot.members.length, processed: snapshot.members.length, departmentCount: 3 }); return snapshot; } });
+
+    await withServer(async base => {
+      const started = await fetch(`${base}/api/v1/management/personnel/sync`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rootDepartment: "已移除部门" }) });
+      const { jobId } = await started.json() as { jobId: string };
+      let status: { status: string; error?: string } | undefined;
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        status = await fetch(`${base}/api/v1/management/personnel/sync/${encodeURIComponent(jobId)}`).then(response => response.json()) as typeof status;
+        if (status.status !== "running") break;
+        await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      assert.equal(status?.status, "failed");
+      assert.equal(status?.error, "钉钉组织架构同步失败，请稍后重试");
+    }, { syncDingTalkDirectory: async () => { throw new Error("upstream timeout"); } });
+  });
+
+  it("creates a task, advances without attachments, and uploads optional task detail files", async () => {
     await withServer(async base => {
       const projectResponse = await fetch(`${base}/api/v1/management/projects`, {
         method: "POST", headers: { "content-type": "application/json" },
@@ -166,6 +203,10 @@ describe("test management task API", () => {
       const updatedTask = await testingUpdate.json() as { testing?: Record<string, { compatibilityVersionIds?: string[] }> };
       assert.deepEqual(updatedTask.testing?.ios?.compatibilityVersionIds, ["ios-17"]);
       assert.deepEqual(updatedTask.testing?.android?.compatibilityVersionIds, ["android-16"]);
+
+      const advancedResponse = await fetch(`${base}/api/v1/management/tasks/${created.id}/advance`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      assert.equal(advancedResponse.status, 200);
+      assert.equal((await advancedResponse.json()).currentProgress, "test-ready");
 
       const boardResponse = await fetch(`${base}/api/v1/management/board`);
       const board = await boardResponse.json() as { attachments: Array<{ id: string; fileName: string; size: number }> };

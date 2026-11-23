@@ -31,21 +31,36 @@ export interface CompatibilitySystem {
   versions: CompatibilityVersion[];
 }
 
+/** Legacy task assignment categories. Directory sync does not assign a role. */
 export type PersonnelRole = "tester" | "developer";
 
 export interface TestPersonnel {
   id: string;
   name: string;
-  role: PersonnelRole;
+  /** Kept only for records created by the old manual assignment flow. */
+  role?: PersonnelRole;
   userId: string;
   /** Directory metadata captured when the DingTalk identity is confirmed. */
   department?: string;
+  /** Ordered DingTalk department names from the synchronized root to the leaf. */
+  departmentPath?: string[];
+  /** DingTalk leaf department ID when the record came from a directory sync. */
+  departmentId?: string;
   position?: string;
   jobNumber?: string;
   enabled: boolean;
   sortOrder?: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PersonnelSyncResult {
+  personnel: TestPersonnel[];
+  rootDepartment: string;
+  total: number;
+  added: number;
+  updated: number;
+  disabled: number;
 }
 
 /** Projects and platforms are user settings; an empty installation stays empty until configured. */

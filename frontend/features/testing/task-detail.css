@@ -145,6 +145,10 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-compatibility-head h3 { font-size: 13px; }
 #evidence-modal .detail-compatibility-head small, #evidence-modal .detail-compatibility-head > span, #evidence-modal .detail-compatibility-system small { color: var(--detail-muted); font-size: 11px; }
 #evidence-modal .detail-compatibility-head > span { flex: none; white-space: nowrap; }
+#evidence-modal .detail-compatibility-platform { display: flex; align-items: baseline; gap: 8px; margin: -2px 0 10px; padding: 8px 10px; border: 1px solid var(--detail-line); border-radius: 8px; background: var(--detail-surface); }
+#evidence-modal .detail-compatibility-platform > span { color: var(--detail-muted); font-size: 11px; }
+#evidence-modal .detail-compatibility-platform strong { color: var(--detail-ink); font-size: 12px; font-weight: 600; }
+#evidence-modal .detail-compatibility-platform small { margin-left: auto; color: var(--detail-muted); font-size: 11px; }
 #evidence-modal .detail-compatibility-groups { display: grid; gap: 10px; }
 #evidence-modal .detail-compatibility-group { display: grid; gap: 7px; }
 #evidence-modal .detail-compatibility-system { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }

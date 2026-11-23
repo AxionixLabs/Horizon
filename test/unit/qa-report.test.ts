@@ -78,8 +78,8 @@ describe("App QA workday digest", () => {
     assert.equal(message.atAll, true);
     assert.equal(message.expiresAt, "2026-09-18T11:30:00.000Z");
     assert.equal(message.markdown.match(/^\*\*\[#/gm)?.length, 3);
-    assert.match(message.markdown, /NCC/);
-    assert.match(message.markdown, /Home：无未关闭 BUG/);
+    assert.match(message.markdown, /Neewer Control Center/);
+    assert.match(message.markdown, /Neewer Home：无未关闭 BUG/);
     assert.match(message.markdown, /未指派/);
     assert.match(message.markdown, /\[#1\]\(http:\/\/zentao.test\/zentao\/bug-view-1.html\)/);
     assert(message.links?.some(link => link.url.endsWith("bug-view-1.html") && link.openIn === "browser"));

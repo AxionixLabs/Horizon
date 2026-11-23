@@ -15,7 +15,8 @@ export function projectTargets(board: WorkflowBoard, id: string) {
   return board.targets.filter(target => target.enabled && project?.targets.includes(target.id));
 }
 export function eligiblePeople(board: WorkflowBoard, role: "tester" | "developer") {
-  return (board.personnel ?? []).filter(person => person.enabled && person.role === role).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+  void role;
+  return (board.personnel ?? []).filter(person => person.enabled).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name));
 }
 export function initialTaskDraft(board: WorkflowBoard): NewTaskDraft {
   const projectId = board.projects[0]?.id ?? "";

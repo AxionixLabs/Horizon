@@ -11,5 +11,6 @@ export function useReportResource<T>(path: string | undefined, reload = 0) {
       .catch(error => { if (!controller.signal.aborted) setState({ path, reload, error: error instanceof Error ? error.message : "报告读取失败" }); });
     return () => controller.abort();
   }, [path, reload]);
-  return state.path === path && state.reload === reload ? state : { value: undefined, error: undefined };
+  const current = state.path === path && state.reload === reload ? state : undefined;
+  return { value: current?.value, error: current?.error, loading: Boolean(path) && !current };
 }

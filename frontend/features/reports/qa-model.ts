@@ -1,6 +1,7 @@
 import type { QaProjectReview, QaRecentReport } from "../../../src/reporting/recent.js";
 import { category } from "../../../src/reporting/bug-status.js";
 import { reportParams, safeReportLink } from "./report-model.js";
+export { qaProjectDisplayName, qaProjectRank } from "../../../src/reporting/qa-project-order.js";
 
 export const qaStatusLabels = { active: "待修复", regression: "待回归", postponed: "延期", other: "其他未关闭", closed: "已关闭" };
 export const qaOpenStates = ["active", "regression", "postponed", "other"] as const;

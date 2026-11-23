@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { ApiRequestBodyError, type ApiResponse } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
 import { ReleaseTestingAmbiguousPersonnelError, ReleaseTestingNotFoundError, ReleaseTestingService, ReleaseTestingValidationError } from "./service.js";
@@ -5,7 +6,7 @@ import { InMemoryReleaseTestingRepository } from "./repository.js";
 import { TARGET_PLATFORM_IDS } from "./catalog.js";
 import { TASK_TYPES, WORKFLOW_STAGES, type ReleaseTestingRepository, type SoftwareTarget, type TargetKind, type TargetPlatform, type TaskType, type TestPriority, type WorkflowProgress, type WorkflowProgressStatus, type RequirementContent, type RequirementSourceKind, type PlatformSubmission, type PlatformTesting } from "./types.js";
 import { MAX_TASK_BODY_BYTES, parseTaskCreate, TaskUploadInputError, type ParsedTaskCreate } from "./task-payload.js";
-import { createDingTalkContactCandidateResolver, createDingTalkContactResolver } from "../integrations/dingtalk-contact-mcp.js";
+import { createDingTalkContactCandidateResolver, createDingTalkContactResolver, createDingTalkDirectoryResolver, type DingTalkDirectorySyncProgress } from "../integrations/dingtalk-contact-mcp.js";
 import type { ReleaseTestingConfig } from "./config.js";
 import type { ReleaseTestingServiceOptions } from "./service.js";
 
@@ -158,7 +159,7 @@ function api(operation: () => Promise<unknown>, successStatus = 200): Promise<Ap
   });
 }
 
-export interface ReleaseTestingModuleOptions extends ReleaseTestingConfig, Pick<ReleaseTestingServiceOptions, "resolveDingTalkUserIds" | "resolveDingTalkUsers"> {}
+export interface ReleaseTestingModuleOptions extends ReleaseTestingConfig, Pick<ReleaseTestingServiceOptions, "resolveDingTalkUserIds" | "resolveDingTalkUsers" | "syncDingTalkDirectory"> {}
 
 export function createReleaseTestingModule(repository: ReleaseTestingRepository = new InMemoryReleaseTestingRepository(), options: ReleaseTestingModuleOptions = {}): RelayModule {
   const service = new ReleaseTestingService(repository, {
@@ -166,11 +167,55 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
       ?? (options.contactMcpUrl ? createDingTalkContactResolver(options.contactMcpUrl) : undefined),
     resolveDingTalkUsers: options.resolveDingTalkUsers
       ?? (options.contactMcpUrl && !options.resolveDingTalkUserIds ? createDingTalkContactCandidateResolver(options.contactMcpUrl) : undefined),
+    syncDingTalkDirectory: options.syncDingTalkDirectory
+      ?? (options.contactMcpUrl ? createDingTalkDirectoryResolver(options.contactMcpUrl) : undefined),
   });
   return {
     name: "test-platform",
     register({ http, capabilities }) {
       const cleanups: Array<() => void> = [];
+      type PersonnelSyncJob = {
+        id: string;
+        status: "running" | "completed" | "failed";
+        rootDepartment: string;
+        phase: DingTalkDirectorySyncProgress["phase"];
+        processed: number;
+        total?: number;
+        departmentCount?: number;
+        result?: { total: number; added: number; updated: number; disabled: number; rootDepartment: string };
+        error?: string;
+      };
+      const syncJobs = new Map<string, PersonnelSyncJob>();
+      let activeSyncJobId: string | undefined;
+      const startPersonnelSync = (rootDepartment: string): { jobId: string } => {
+        if (activeSyncJobId) {
+          const active = syncJobs.get(activeSyncJobId);
+          if (active?.status === "running") return { jobId: active.id };
+        }
+        const job: PersonnelSyncJob = { id: randomUUID(), status: "running", rootDepartment, phase: "departments", processed: 0 };
+        syncJobs.set(job.id, job);
+        activeSyncJobId = job.id;
+        void service.syncPersonnel(rootDepartment, progress => {
+          const current = syncJobs.get(job.id);
+          if (!current) return;
+          current.phase = progress.phase;
+          if (progress.processed !== undefined) current.processed = progress.processed;
+          if (progress.total !== undefined) current.total = progress.total;
+          if (progress.departmentCount !== undefined) current.departmentCount = progress.departmentCount;
+        }).then(result => {
+          job.status = "completed";
+          job.processed = result.total;
+          job.total = result.total;
+          job.result = { total: result.total, added: result.added, updated: result.updated, disabled: result.disabled, rootDepartment: result.rootDepartment };
+        }).catch(error => {
+          job.status = "failed";
+          job.error = error instanceof Error ? error.message : "钉钉组织架构同步失败，请稍后重试";
+        }).finally(() => {
+          if (activeSyncJobId === job.id) activeSyncJobId = undefined;
+          setTimeout(() => syncJobs.delete(job.id), 10 * 60 * 1000).unref();
+        });
+        return { jobId: job.id };
+      };
       cleanups.push(capabilities.register({ name: "test-management.board", description: "Read the test management platform board.", access: "read", inputSchema: { type: "object", additionalProperties: false }, execute: () => service.board() }));
       cleanups.push(capabilities.register({ name: "test-management.project.create", description: "Create a project set for test tasks.", access: "action", inputSchema: { type: "object", required: ["name", "owner"], additionalProperties: false, properties: { name: { type: "string" }, owner: { type: "string" }, logoDataUrl: { type: ["string", "null"] } } }, execute: input => { const value = object(input, "project"); return service.createProject({ name: string(value.name, "name"), owner: string(value.owner, "owner"), apps: list(value.apps, "apps"), targets: list(value.targets, "targets"), logoDataUrl: optionalLogo(value.logoDataUrl) }); } }));
       cleanups.push(capabilities.register({ name: "test-management.project.rename", description: "Rename a project set and keep existing task references attached.", access: "action", inputSchema: { type: "object", required: ["id", "name"], additionalProperties: false, properties: { id: { type: "string" }, name: { type: "string" } } }, execute: input => { const value = object(input, "project"); return service.renameProject(string(value.id, "id"), string(value.name, "name")); } }));
@@ -180,7 +225,9 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
       cleanups.push(capabilities.register({ name: "test-management.targets.update", description: "Update the configurable APP and PC target catalog.", access: "action", inputSchema: { type: "object", required: ["targets"], additionalProperties: false }, execute: async input => { const value = object(input, "targets"); const targets = targetList(value.targets); if (!targets) throw new ReleaseTestingValidationError("targets is required"); return service.saveTargets(targets); } }));
       cleanups.push(capabilities.register({ name: "test-management.compatibility.get", description: "Read the compatibility matrix used by platform test plans.", access: "read", inputSchema: { type: "object", additionalProperties: false }, execute: () => service.listCompatibilityMatrix() }));
       cleanups.push(capabilities.register({ name: "test-management.personnel.get", description: "Read configured test personnel.", access: "read", inputSchema: { type: "object", additionalProperties: false }, execute: () => service.listPersonnel() }));
-      cleanups.push(capabilities.register({ name: "test-management.personnel.create", description: "Add a tester or developer after resolving a unique DingTalk user ID.", access: "action", inputSchema: { type: "object", required: ["name", "role"], additionalProperties: false, properties: { name: { type: "string" }, role: { type: "string", enum: ["tester", "developer"] }, userId: { type: "string" }, department: { type: "string" }, position: { type: "string" }, jobNumber: { type: "string" } } }, execute: input => { const value = object(input, "personnel"); return service.createPersonnel({ name: string(value.name, "name"), role: value.role === "tester" || value.role === "developer" ? value.role : (() => { throw new ReleaseTestingValidationError("人员类型无效"); })(), ...(value.userId === undefined ? {} : { userId: string(value.userId, "userId") }), ...(value.department === undefined ? {} : { department: optionalText(value.department, "department") }), ...(value.position === undefined ? {} : { position: optionalText(value.position, "position") }), ...(value.jobNumber === undefined ? {} : { jobNumber: optionalText(value.jobNumber, "jobNumber") }) }); } }));
+      cleanups.push(capabilities.register({ name: "test-management.personnel.sync", description: "Synchronize the complete DingTalk department tree into personnel settings.", access: "action", inputSchema: { type: "object", additionalProperties: false, properties: { rootDepartment: { type: "string" } } }, execute: input => { const value = object(input, "personnel sync"); return service.syncPersonnel(typeof value.rootDepartment === "string" ? value.rootDepartment : undefined); } }));
+      cleanups.push(capabilities.register({ name: "test-management.personnel.refresh", description: "Refresh one configured person's DingTalk profile.", access: "action", inputSchema: { type: "object", required: ["id"], additionalProperties: false, properties: { id: { type: "string" }, rootDepartment: { type: "string" } } }, execute: input => { const value = object(input, "personnel refresh"); return service.refreshPersonnel(string(value.id, "id"), typeof value.rootDepartment === "string" ? value.rootDepartment : undefined); } }));
+      cleanups.push(capabilities.register({ name: "test-management.personnel.create", description: "Add a personnel record after resolving a unique DingTalk user ID.", access: "action", inputSchema: { type: "object", required: ["name"], additionalProperties: false, properties: { name: { type: "string" }, role: { type: "string", enum: ["tester", "developer"] }, userId: { type: "string" }, department: { type: "string" }, position: { type: "string" }, jobNumber: { type: "string" } } }, execute: input => { const value = object(input, "personnel"); const role = value.role === undefined ? undefined : value.role === "tester" || value.role === "developer" ? value.role : (() => { throw new ReleaseTestingValidationError("人员类型无效"); })(); return service.createPersonnel({ name: string(value.name, "name"), ...(role ? { role } : {}), ...(value.userId === undefined ? {} : { userId: string(value.userId, "userId") }), ...(value.department === undefined ? {} : { department: optionalText(value.department, "department") }), ...(value.position === undefined ? {} : { position: optionalText(value.position, "position") }), ...(value.jobNumber === undefined ? {} : { jobNumber: optionalText(value.jobNumber, "jobNumber") }) }); } }));
       cleanups.push(capabilities.register({ name: "test-management.personnel.delete", description: "Delete configured test personnel.", access: "action", inputSchema: { type: "object", required: ["id"], additionalProperties: false }, execute: input => { const value = object(input, "personnel"); return service.deletePersonnel(string(value.id, "id")); } }));
       cleanups.push(capabilities.register({ name: "test-management.task.advance", description: "Advance the current test progress.", access: "action", inputSchema: { type: "object", required: ["id"], additionalProperties: false, properties: { id: { type: "string" }, targetId: { type: "string" }, note: { type: "string" } } }, execute: input => { const value = object(input, "advance"); return service.advanceCandidate(string(value.id, "id"), { targetId: typeof value.targetId === "string" ? value.targetId : undefined, note: typeof value.note === "string" ? value.note : undefined }); } }));
       cleanups.push(capabilities.register({ name: "test-management.project.reorder", description: "Persist the display order of project sets.", access: "action", inputSchema: { type: "object", required: ["ids"], additionalProperties: false }, execute: input => { const value = object(input, "project order"); const ids = list(value.ids, "ids"); if (!ids) throw new ReleaseTestingValidationError("ids is required"); return service.reorderProjects(ids); } }));
@@ -220,8 +267,11 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
       cleanups.push(http.register({ id: "test-management.compatibility.toggle", method: "PATCH", match: pathname => pathname === "/api/v1/management/compatibility-matrix" ? {} : undefined, handle: request => api(() => { const value = object(request.body, "compatibility"); if (typeof value.enabled !== "boolean") throw new ReleaseTestingValidationError("enabled is required"); return service.setCompatibilityEnabled(string(value.systemId, "systemId"), value.versionId === undefined ? undefined : string(value.versionId, "versionId"), value.enabled); }) }));
       cleanups.push(http.register({ id: "test-management.targets.delete", method: "DELETE", match: pathname => { const match = /^\/api\/v1\/management\/targets\/([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(() => service.deleteTarget(params.id!)) }));
       cleanups.push(http.register({ id: "test-management.personnel.get", method: "GET", match: pathname => pathname === "/api/v1/management/personnel" ? {} : undefined, handle: () => api(() => service.listPersonnel()) }));
+      cleanups.push(http.register({ id: "test-management.personnel.sync.status", method: "GET", match: pathname => { const match = /^\/api\/v1\/management\/personnel\/sync\/([^/]+)$/.exec(pathname); return match?.[1] ? { jobId: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(async () => { const job = syncJobs.get(params.jobId!); if (!job) throw new ReleaseTestingNotFoundError(params.jobId!); return job; }) }));
+      cleanups.push(http.register({ id: "test-management.personnel.sync", method: "POST", match: pathname => pathname === "/api/v1/management/personnel/sync" ? {} : undefined, handle: request => api(() => { const value = request.body === undefined ? {} : object(request.body, "personnel sync"); const rootDepartment = value.rootDepartment === undefined ? "智能信息化部" : string(value.rootDepartment, "rootDepartment"); return Promise.resolve(startPersonnelSync(rootDepartment)); }, 202) }));
       cleanups.push(http.register({ id: "test-management.personnel.lookup", method: "GET", match: pathname => pathname === "/api/v1/management/personnel/lookup" ? {} : undefined, handle: request => api(async () => service.lookupPersonnel(string(request.url.searchParams.get("name"), "name"))) }));
-      cleanups.push(http.register({ id: "test-management.personnel.create", method: "POST", match: pathname => pathname === "/api/v1/management/personnel" ? {} : undefined, handle: request => api(async () => { const value = object(request.body, "personnel"); const role = value.role === "tester" || value.role === "developer" ? value.role : undefined; if (!role) throw new ReleaseTestingValidationError("人员类型无效"); return service.createPersonnel({ name: string(value.name, "name"), role, ...(value.userId === undefined ? {} : { userId: string(value.userId, "userId") }), ...(value.department === undefined ? {} : { department: optionalText(value.department, "department") }), ...(value.position === undefined ? {} : { position: optionalText(value.position, "position") }), ...(value.jobNumber === undefined ? {} : { jobNumber: optionalText(value.jobNumber, "jobNumber") }) }); }, 201) }));
+      cleanups.push(http.register({ id: "test-management.personnel.create", method: "POST", match: pathname => pathname === "/api/v1/management/personnel" ? {} : undefined, handle: request => api(async () => { const value = object(request.body, "personnel"); const role = value.role === undefined ? undefined : value.role === "tester" || value.role === "developer" ? value.role : (() => { throw new ReleaseTestingValidationError("人员类型无效"); })(); return service.createPersonnel({ name: string(value.name, "name"), ...(role ? { role } : {}), ...(value.userId === undefined ? {} : { userId: string(value.userId, "userId") }), ...(value.department === undefined ? {} : { department: optionalText(value.department, "department") }), ...(value.position === undefined ? {} : { position: optionalText(value.position, "position") }), ...(value.jobNumber === undefined ? {} : { jobNumber: optionalText(value.jobNumber, "jobNumber") }) }); }, 201) }));
+      cleanups.push(http.register({ id: "test-management.personnel.refresh", method: "POST", match: pathname => { const match = /^\/api\/v1\/management\/personnel\/([^/]+)\/refresh$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(() => service.refreshPersonnel(params.id!)) }));
       cleanups.push(http.register({ id: "test-management.personnel.delete", method: "DELETE", match: pathname => { const match = /^\/api\/v1\/management\/personnel\/([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(async () => { await service.deletePersonnel(params.id!); return { ok: true }; }) }));
       cleanups.push(http.register({
         id: "test-management.task.update", method: "PATCH",

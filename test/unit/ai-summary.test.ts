@@ -159,16 +159,16 @@ describe("AI notification summaries", () => {
       const paragraphs = card.markdown.split("\n\n");
       assert(paragraphs.includes("**待修复 59（+2） · 待回归 33（-1）**"));
       assert(paragraphs.includes("其他处置未关闭 8"));
-      assert(paragraphs.includes("- Studio：待修复 13 · 待回归 8\n- NCC：待修复 15\n"
-        + "- Home：待修复 27 · 待回归 25 · 其他 8\n- Teleprompter：待修复 4"));
+      assert(paragraphs.includes("- Neewer Home：待修复 27 · 待回归 25 · 其他 8\n"
+        + "- Neewer Studio：待修复 13 · 待回归 8\n- Neewer Teleprompter：待修复 4\n- Neewer Control Center：待修复 15"));
       assert(paragraphs.includes("自 09-21 快照：新建 1"));
       assert.doesNotMatch(card.markdown, /首日清单/);
-      const heading = paragraphs.indexOf("**[#5](http://zentao.test/bug/5) · NCC · P1**");
+      const heading = paragraphs.indexOf("**[#5](http://zentao.test/bug/5) · Neewer Control Center · P1**");
       assert(heading > 0);
       assert.equal(Array.from(paragraphs[heading + 1]!).length, 30);
       assert.equal(paragraphs[heading + 1]!.endsWith("…"), length > 30);
       assert.equal(paragraphs[heading + 2], "private-owner · 今日新建 · 改派");
-      assert.doesNotMatch(card.markdown, /NEEWER|Control Center|延期 0|待回归 0|待核实 0|重新激活 0|今日新建 · 新建|断连后无法恢复|\n---/);
+      assert.doesNotMatch(card.markdown, /NEEWER|延期 0|待回归 0|待核实 0|重新激活 0|今日新建 · 新建|断连后无法恢复|\n---/);
       assert.equal(card.atAll, true);
       assert.deepEqual(card.actions, [{ title: "查看日报明细", url: source.detailUrl, openIn: "window" }]);
       assert.deepEqual(card.links, [{ url: source.highlights[0]!.url, openIn: "browser" }]);
