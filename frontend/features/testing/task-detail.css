@@ -46,8 +46,11 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-tabs button { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--detail-muted); background: transparent; font-size: 13px; font-weight: 500; white-space: nowrap; }
 #evidence-modal .detail-tabs button[aria-selected=true] { color: var(--detail-ink); border-bottom-color: var(--accent); }
 #evidence-modal .detail-tabs small { min-width: 2ch; text-align: right; color: var(--detail-muted); font: 11px/1 ui-monospace,Consolas,monospace; font-variant-numeric: tabular-nums; }
-#evidence-modal .detail-tabs-caption { flex: 1; display: flex; align-items: center; color: var(--detail-secondary); font-size: 12px; }
-#evidence-modal .detail-content { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 0; display: block; background: var(--panel); }
+#evidence-modal .detail-content { min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: auto; scrollbar-width: thin; padding: 0; display: block; background: var(--panel); }
+#evidence-modal .detail-content::-webkit-scrollbar { width: 10px; }
+#evidence-modal .detail-content::-webkit-scrollbar-track { background: transparent; }
+#evidence-modal .detail-content::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background: color-mix(in srgb, var(--detail-muted) 34%, transparent); background-clip: padding-box; }
+#evidence-modal .detail-content::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--detail-muted) 54%, transparent); background-clip: padding-box; }
 #evidence-modal .detail-content[data-view=execute] .detail-library, #evidence-modal .detail-content[data-view=requirement] .detail-library { display: none; }
 #evidence-modal .detail-content[data-view=files] .detail-execution, #evidence-modal .detail-content[data-view=plan] .detail-execution, #evidence-modal .detail-content[data-view=records] .detail-execution { display: none; }
 #evidence-modal .detail-content[data-view=files] .detail-library, #evidence-modal .detail-content[data-view=plan] .detail-library, #evidence-modal .detail-content[data-view=records] .detail-library { min-height: 100%; }
@@ -185,7 +188,6 @@ body.task-detail-open { overflow: hidden; }
   #evidence-modal .detail-route { padding: 4px 16px; gap: 4px; }
   #evidence-modal .detail-stop-label { font-size: 11px; }
   #evidence-modal .detail-tabs { padding: 0 16px; justify-content: space-between; gap: 16px; }
-  #evidence-modal .detail-tabs-caption { display: none; }
   #evidence-modal .detail-execution, #evidence-modal .detail-library { padding: 16px; border: 0; }
   #evidence-modal .detail-library { padding-bottom: 13px; }
   #evidence-modal .detail-platforms { grid-template-columns: repeat(2,minmax(0,1fr)); }

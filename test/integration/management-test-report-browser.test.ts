@@ -22,7 +22,7 @@ test("internal testing → test passed → authorized frozen report; failures pr
   const tasks = new ReleaseTestingService(repository);
   const project = await tasks.createProject({ name: "Neewer Home", owner: "测试人员", apps: ["Neewer Home"] });
   const task = await tasks.createCandidate({ projectId: project.id, title: "上线前测试报告流程验收", owner: "测试人员" });
-  await tasks.updateCandidate(task.id, { progress: "install-running" });
+  await tasks.updateCandidate(task.id, { progress: "install-running", progressStatus: "completed" });
   let failSource = true, sourceReads = 0;
   const reports = new InMemoryTestReportRepository();
   const application = createRelayApplication([

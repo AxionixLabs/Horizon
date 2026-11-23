@@ -62,7 +62,7 @@ test("test-passed reports complete before launch and a source failure preserves 
   const tasks = new ReleaseTestingService(repository);
   const project = await tasks.createProject({ name: "Neewer Home", owner: "主责", targets: ["app-neewer-home-android", "app-neewer-home-ios"] });
   const candidate = await tasks.createCandidate({ projectId: project.id, title: "上线前报告", owner: "主责" });
-  await tasks.updateCandidate(candidate.id, { progress: "install-running" });
+  await tasks.updateCandidate(candidate.id, { progress: "install-running", progressStatus: "completed" });
   const passed = await tasks.advanceCandidate(candidate.id, {});
   let fail = false, reads = 0;
   const reports = new TestReportService(new InMemoryTestReportRepository(), repository, {

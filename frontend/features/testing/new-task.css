@@ -6,7 +6,7 @@
 .new-task-backdrop .modal-subtitle { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
 .new-task-backdrop .close { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 22px; line-height: 1; }
 #modal.new-task-backdrop .modal > form { min-height: 0; flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 0; gap: 0; }
-.new-task-backdrop .new-task-form-body { min-height: 0; flex: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 28px 32px 22px; display: grid; align-content: start; gap: 18px; }
+.new-task-backdrop .new-task-form-body { min-height: 0; flex: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: auto; padding: 28px 32px 22px; display: grid; align-content: start; gap: 18px; }
 .new-task-backdrop .new-task-form-body::-webkit-scrollbar { width: 10px; }
 .new-task-backdrop .new-task-form-body::-webkit-scrollbar-track { background: transparent; }
 .new-task-backdrop .new-task-form-body::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background: color-mix(in srgb, var(--muted) 32%, transparent); background-clip: padding-box; }

@@ -146,7 +146,7 @@ function workflowProgress(value: unknown): WorkflowProgress | undefined {
 
 function workflowProgressStatus(value: unknown): WorkflowProgressStatus | undefined {
   if (value === undefined) return undefined;
-  if (value !== "in-progress" && value !== "blocked" && value !== "completed") throw new ReleaseTestingValidationError("progressStatus is invalid");
+  if (value !== "in-progress" && value !== "blocked" && value !== "paused" && value !== "completed") throw new ReleaseTestingValidationError("progressStatus is invalid");
   return value;
 }
 

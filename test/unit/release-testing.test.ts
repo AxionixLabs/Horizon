@@ -6,6 +6,10 @@ import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { seedReleaseTargets } from "../helpers/release-testing-fixture.js";
 
 describe("test management platform", () => {
+  async function markCurrentStageComplete(service: ReleaseTestingService, taskId: string) {
+    await service.updateCandidate(taskId, { progressStatus: "completed" });
+  }
+
   it("provides a read-only terminal compatibility catalog", async () => {
     const repository = new InMemoryReleaseTestingRepository();
     const service = new ReleaseTestingService(repository);
@@ -179,6 +183,8 @@ describe("test management platform", () => {
     const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
     const project = await service.createProject({ name: "CT90C-2", owner: "owner" });
     const task = await service.createCandidate({ projectId: project.id, title: "多客户端验证", owner: "tester" });
+    await assert.rejects(() => service.advanceCandidate(task.id, {}), /尚未完成/);
+    await markCurrentStageComplete(service, task.id);
     const advanced = await service.advanceCandidate(task.id, {});
     assert.equal(advanced.currentProgress, "test-ready");
     assert.equal(advanced.checkpoints["to-submit"].status, "passed");
@@ -190,7 +196,7 @@ describe("test management platform", () => {
     const project = await service.createProject({ name: "Studio", owner: "owner" });
     const task = await service.createCandidate({ projectId: project.id, title: "完整发布流程", owner: "tester" });
     const progresses: string[] = [task.currentProgress];
-    for (let index = 0; index < 6; index += 1) progresses.push((await service.advanceCandidate(task.id, {})).currentProgress);
+    for (let index = 0; index < 6; index += 1) { await markCurrentStageComplete(service, task.id); progresses.push((await service.advanceCandidate(task.id, {})).currentProgress); }
     assert.deepEqual(progresses, [
       "to-submit", "test-ready", "test-running", "pre-release-running", "install-running", "test-passed", "launched",
     ]);
@@ -203,7 +209,7 @@ describe("test management platform", () => {
     const service = new ReleaseTestingService(repository);
     const project = await service.createProject({ name: "Neewer Studio", owner: "owner", apps: ["Neewer Studio"] });
     const task = await service.createCandidate({ projectId: project.id, title: "平台整体上线", owner: "tester" });
-    for (let index = 0; index < 6; index += 1) await service.advanceCandidate(task.id, {});
+    for (let index = 0; index < 6; index += 1) { await markCurrentStageComplete(service, task.id); await service.advanceCandidate(task.id, {}); }
 
     const launched = await repository.findCandidate(task.id);
     assert.ok(launched);
@@ -227,10 +233,12 @@ describe("test management platform", () => {
     await service.updateCandidate(task.id, { progress: "install-running", progressStatus: "blocked" });
     await assert.rejects(service.advanceCandidate(task.id, {}), /待修复/);
     await service.updateCandidate(task.id, { progressStatus: "in-progress" });
+    await markCurrentStageComplete(service, task.id);
     const first = await service.advanceCandidate(task.id, { targetId: task.linkedTargets[0]! });
     assert.equal(first.currentProgress, "install-running");
     assert.equal(first.targetProgress?.[task.linkedTargets[0]!]?.currentProgress, "test-passed");
     assert.equal((await service.board()).metrics.readyToLaunch, 0);
+    await markCurrentStageComplete(service, task.id);
     const passed = await service.advanceCandidate(task.id, { targetId: task.linkedTargets[1]! });
     assert.equal(passed.currentProgress, "test-passed");
     assert.equal(passed.progressStatus, "completed");
@@ -251,6 +259,19 @@ describe("test management platform", () => {
     assert.equal(resumed.currentProgress, "test-running");
     assert.equal(resumed.progressStatus, "completed");
     assert.equal((await service.advanceCandidate(task.id, {})).currentProgress, "pre-release-running");
+  });
+
+  it("requires a blocker description for paused tasks and prevents advancement", async () => {
+    const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
+    const project = await service.createProject({ name: "Neewer Home", owner: "owner" });
+    const task = await service.createCandidate({ projectId: project.id, title: "插入需求", owner: "tester" });
+    await assert.rejects(() => service.updateCandidate(task.id, { progressStatus: "paused" }), /阻塞说明/);
+    const paused = await service.updateCandidate(task.id, { progressStatus: "paused", blockers: ["插入需求待确认"] });
+    assert.equal(paused.progressStatus, "paused");
+    await assert.rejects(() => service.advanceCandidate(task.id, {}), /已暂停/);
+    const resumed = await service.updateCandidate(task.id, { progressStatus: "completed", blockers: [] });
+    assert.equal(resumed.progressStatus, "completed");
+    assert.equal((await service.advanceCandidate(task.id, {})).currentProgress, "test-ready");
   });
 
   it("stores ownership, priority, dates and a downloadable submission sheet", async () => {
@@ -327,6 +348,7 @@ describe("test management platform", () => {
     assert.ok(task.linkedTargets.length > 1);
     const [firstTarget, secondTarget] = task.linkedTargets;
     if (!firstTarget || !secondTarget) throw new Error("expected two linked targets");
+    await markCurrentStageComplete(service, task.id);
     const advanced = await service.advanceCandidate(task.id, { targetId: firstTarget });
     assert.equal(advanced.targetProgress?.[firstTarget]?.currentProgress, "test-ready");
     assert.equal(advanced.targetProgress?.[secondTarget]?.currentProgress, "to-submit");
@@ -343,6 +365,7 @@ describe("test management platform", () => {
     await repository.saveCandidate({ ...first, sortOrder: undefined, createdAt: "2026-01-01T00:00:00.000Z" });
     await repository.saveCandidate({ ...second, sortOrder: undefined, createdAt: "2026-01-01T00:00:01.000Z" });
     assert.deepEqual((await service.board()).candidates.map(candidate => candidate.id), [first.id, second.id]);
+    await markCurrentStageComplete(service, first.id);
     await service.advanceCandidate(first.id, { targetId: first.linkedTargets[0] });
     assert.deepEqual((await service.board()).candidates.map(candidate => candidate.id), [first.id, second.id]);
   });

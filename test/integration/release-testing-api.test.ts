@@ -197,7 +197,7 @@ describe("test management task API", () => {
 
       const testingUpdate = await fetch(`${base}/api/v1/management/tasks/${created.id}`, {
         method: "PATCH", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ progress: "to-submit", testing: { ios: { compatibilityVersionIds: ["ios-17", "ios-17"] }, android: { compatibilityVersionIds: ["android-16"] } } }),
+        body: JSON.stringify({ progress: "to-submit", progressStatus: "completed", testing: { ios: { compatibilityVersionIds: ["ios-17", "ios-17"] }, android: { compatibilityVersionIds: ["android-16"] } } }),
       });
       assert.equal(testingUpdate.status, 200);
       const updatedTask = await testingUpdate.json() as { testing?: Record<string, { compatibilityVersionIds?: string[] }> };

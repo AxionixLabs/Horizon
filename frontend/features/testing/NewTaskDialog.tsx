@@ -98,7 +98,7 @@ export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
             disabled={busy} onChange={value => update("priority", value as TestPriority)} />
         </div>
         <fieldset disabled={busy}>
-          <legend>适配端</legend><div className="app-picker" id="candidate-apps">{targets.map(target => <label className="app-choice" key={target.id}>
+          <legend>适配平台</legend><div className="app-picker" id="candidate-apps">{targets.map(target => <label className="app-choice" key={target.id}>
             <input type="checkbox" value={target.id} checked={draft.targetIds.includes(target.id)}
               onChange={event => update("targetIds", event.target.checked ? [...draft.targetIds, target.id] : draft.targetIds.filter(id => id !== target.id))} />
             <span><PlatformIcon platform={target.platform} />{target.name} · {platformLabel(target.platform)}</span>

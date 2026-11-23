@@ -210,6 +210,8 @@ describe("integrated management platform", { skip: !executablePath }, () => {
               const current = await geometry(".evidence-dialog, .detail-header, .detail-content, .detail-footer");
               detail ??= current;
               assert.deepEqual(current, detail, `task detail moved in ${theme.id}`);
+              assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollbarGutter), "auto");
+              assert.equal(await page.locator("#evidence-modal").evaluate(node => Math.round(node.getBoundingClientRect().width)), await page.evaluate(() => innerWidth));
               assert.equal(await page.locator(".evidence-dialog").evaluate(node => getComputedStyle(node).backgroundColor), await page.evaluate(() => getComputedStyle(document.querySelector(".task-card")!).backgroundColor));
               await page.locator(".detail-close").click();
               await page.locator("#new-candidate").click();

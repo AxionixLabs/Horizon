@@ -12,7 +12,7 @@ export function movedIds(ids: readonly string[], source: string, target: string)
 
 export const progressLabel = (board: WorkflowBoard, value: WorkflowProgress) => board.stages.find(stage => stage.id === value)?.label ?? value;
 export function progressClass(board: WorkflowBoard, value: WorkflowProgress, status: WorkflowProgressStatus) {
-  return board.stages.find(stage => stage.id === value)?.selectable === false ? "disabled" : status === "blocked" ? "blocked" : value === "launched" || status === "completed" ? "completed" : "on-track";
+  return status === "blocked" ? "blocked" : status === "paused" ? "paused" : board.stages.find(stage => stage.id === value)?.selectable === false ? "disabled" : value === "launched" || status === "completed" ? "completed" : "on-track";
 }
 export function progressClasses(board: WorkflowBoard, item: Pick<ReleaseCandidate, "checkpoints">) {
   return board.stages.map(stage => stage.selectable === false ? "disabled" : ({ passed: "passed", blocked: "blocked", "in-progress": "active", skipped: "", pending: "" }[item.checkpoints[stage.id]?.status ?? "pending"]));

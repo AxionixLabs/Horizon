@@ -43,7 +43,7 @@ export function TaskCard({ board, task, selected, order, focusPlatform, openTask
         return <button type="button" key={target.id} className={`task-platform-chip ${progressClass(board, progress.currentProgress, progress.progressStatus)}`} data-platform-focus={target.id} aria-label={`查看 ${platformLabel(target.platform)}`} title={`查看 ${target.name} · ${platformLabel(target.platform)}`} onClick={() => openTask(task.id, target.id)}>
           <span className="platform-chip-mark" aria-hidden="true"><PlatformIcon platform={target.platform} /></span><span className="platform-chip-copy"><strong>{platformLabel(target.platform)}</strong><small>{progressLabel(board, progress.currentProgress)}</small></span><span className="platform-chip-bar"><i style={{ "--platform-progress": `${percent}%` } as CSSProperties} /></span>
         </button>;
-      }) : <span className="task-platform-empty">未选择适配端</span>}</div>
+      }) : <span className="task-platform-empty">未选择适配平台</span>}</div>
     </div>
     <div className="task-card-foot"><div className="task-card-progress" aria-label={focusPlatform ? `${platformLabel(focusPlatform)}流程进度` : "整体流程进度"}>{progressClasses(board, focusProgress).map((value, index) => <i key={board.stages[index]!.id} className={value} />)}</div><span>{progressLabel(board, focusProgress.currentProgress)}</span></div>
   </article>;

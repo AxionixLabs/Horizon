@@ -97,7 +97,7 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
   const classes = (id: string) => `${dragging === id ? " dragging" : ""}${over === id ? " drop-target" : ""}`;
   const logoProject = board.projects.find(project => project.id === logoId);
   return <SettingsSection id="platform" title="平台配置" description="管理项目与适配平台" actions={expand => <SettingsAddButton id="platform-add" disabled={busy || !active} onClick={event => { event.preventDefault(); expand(); setAdding({}); }}>新增平台</SettingsAddButton>}>{open => <>
-    <div className="settings-platform-help"><p>拖动项目调整顺序；在项目内拖动平台调整适配端顺序。也可聚焦拖动柄后按 Alt + ↑ / ↓。</p></div>
+    <div className="settings-platform-help"><p>拖动项目调整顺序；在项目内拖动平台调整适配平台顺序。也可聚焦拖动柄后按 Alt + ↑ / ↓。</p></div>
     <div id="targets" className="targets">
       {board.projects.map(project => <section key={project.id} className={`target-group${classes(project.id)}`} data-group-drag={project.name} {...bind({ kind: "projects" }, project.id)}>
         <header className="target-group-head"><button className="target-group-grip" type="button" aria-label={`调整 ${project.name} 顺序`} title="拖动排序，或按 Alt + ↑ / ↓" aria-disabled={busy} onKeyDown={event => keyboard({ kind: "projects" }, project.id, event)}>⠿</button>

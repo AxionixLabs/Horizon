@@ -12,6 +12,7 @@
 .task-card::before { content: ""; position: absolute; inset: 0 auto 0 0; background: var(--card-accent); width: 4px; }
 .task-card.completed { --card-accent: var(--green); }
 .task-card.blocked { --card-accent: var(--red); }
+.task-card.paused { --card-accent: #c89235; }
 .task-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--card-accent) 45%, var(--line)); box-shadow: 0 14px 28px rgba(30,48,52,.11); }
 .task-card.dragging { opacity: .48; transform: scale(.985); }
 .task-card.drop-target { border-color: var(--theme-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-primary) 18%, transparent), 0 12px 24px rgba(28, 42, 48, .1); }
@@ -26,6 +27,7 @@
 .task-card .thread-status { flex: 0 0 auto; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 6px; padding: 4px 8px; font-size: 10px; line-height: 1.2; display: inline-flex; align-items: center; justify-self: start; gap: 5px; color: var(--green); background: transparent; white-space: nowrap; }
 .task-card .thread-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .task-card .thread-status.blocked { color: var(--red); }
+.task-card .thread-status.paused { color: #c89235; }
 .task-card .thread-status.disabled { color: var(--quiet); }
 .task-card .thread-status.disabled::before { background: var(--line); }
 .task-card-open { position: relative; display: block; width: 100%; border: 0; background: transparent; color: var(--ink); text-align: left; padding: 14px 20px 16px 22px; }

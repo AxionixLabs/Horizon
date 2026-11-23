@@ -75,7 +75,7 @@ export type WorkflowProgress =
   | "test-passed"
   | "launched";
 
-export type WorkflowProgressStatus = "in-progress" | "blocked" | "completed";
+export type WorkflowProgressStatus = "in-progress" | "blocked" | "paused" | "completed";
 
 export interface WorkflowStage {
   id: WorkflowProgress;

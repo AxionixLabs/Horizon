@@ -33,7 +33,12 @@ export function Dialog({ id, titleId, descriptionId, className, backdropClassNam
     const previousInert = inertTargets.map(node => [node, node.inert] as const);
     previousInert.forEach(([node]) => { node.inert = true; });
     const overflow = document.documentElement.style.overflow;
+    const scrollbarGutter = document.documentElement.style.scrollbarGutter;
     document.documentElement.style.overflow = "hidden";
+    // The page keeps a stable gutter to avoid layout shifts during normal scrolling.
+    // Once a dialog owns the viewport, that reserved strip becomes visible beside
+    // the backdrop, so remove it for the lifetime of the dialog and restore it on close.
+    document.documentElement.style.scrollbarGutter = "auto";
     const focusable = () => [...root.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex]')]
       .filter(node => node.tabIndex >= 0 && !node.matches(":disabled") && !node.closest("[hidden], [inert]") && node.getClientRects().length > 0);
     const focusInside = () => (initialFocus?.current ?? focusable()[0] ?? root).focus({ preventScroll: true });
@@ -61,6 +66,7 @@ export function Dialog({ id, titleId, descriptionId, className, backdropClassNam
       document.removeEventListener("focusin", onFocus);
       previousInert.forEach(([node, value]) => { node.inert = value; });
       document.documentElement.style.overflow = overflow;
+      document.documentElement.style.scrollbarGutter = scrollbarGutter;
       if (previousFocus?.isConnected && !previousFocus.closest("[inert], [hidden]")) previousFocus.focus({ preventScroll: true });
     };
   }, [initialFocus, returnFocus]);

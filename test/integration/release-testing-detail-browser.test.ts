@@ -127,7 +127,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     });
   }
 
-  it("keeps system stages visible while disabling status selection outside test environments", async () => {
+  it("requires the current stage to be completed before advancing", async () => {
     const { page, context, board, repository, uploadedNames, writes, errors } = await fixture();
     try {
       const resetToSubmit = async () => {
@@ -144,6 +144,14 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       board.candidates[0]!.progressStatus = "in-progress";
       await refresh(page);
       await page.locator('[data-detail-tab="execute"]').click();
+      assert.equal(await page.locator("#advance-stage").isDisabled(), true);
+      assert.equal(await page.locator("#task-progress-status-select .custom-select-trigger").isDisabled(), false);
+      const completed = await repository.findCandidate(board.candidates[0]!.id);
+      assert.ok(completed);
+      completed.progressStatus = "completed";
+      await repository.saveCandidate(completed);
+      board.candidates[0]!.progressStatus = "completed";
+      await refresh(page);
       assert.equal(await page.locator("#advance-stage").isDisabled(), false);
       await page.locator("#advance-stage").click();
       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务已推进至下一阶段");
@@ -155,9 +163,8 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       const stageOptions = await page.locator("#task-progress-select [role=option]").allTextContents();
       assert.deepEqual(stageOptions, ["待提测", "待测试", "测试环境", "预发环境", "内测", "测试通过", "已上线"]);
       assert.equal(await page.locator("#task-progress").inputValue(), "to-submit");
-      assert.equal(await page.locator("#task-progress-status").inputValue(), "");
-      assert.equal(await page.locator("#task-progress-status-select .custom-select-trigger").isDisabled(), true);
-      assert.equal(await page.locator("#task-progress-status-select .custom-select-trigger").evaluate(element => getComputedStyle(element).cursor), "not-allowed");
+      assert.equal(await page.locator("#task-progress-status").inputValue(), "in-progress");
+      assert.equal(await page.locator("#task-progress-status-select .custom-select-trigger").isDisabled(), false);
       assert.equal(await page.locator("#task-progress-select .custom-select-trigger").isDisabled(), true);
       assert.equal(await page.locator("#task-progress-select .custom-select-trigger").evaluate(element => getComputedStyle(element).cursor), "not-allowed");
       assert.equal(await page.locator("#task-progress-select [data-value=to-submit]").evaluate(element => getComputedStyle(element).cursor), "not-allowed");
@@ -171,7 +178,8 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.deepEqual(await stableFrame(page), submissionFrame);
       await page.locator('[data-detail-tab="execute"]').click();
       await page.locator("#task-progress-status-select .custom-select-trigger").click({ force: true });
-      assert.equal(await page.locator("#task-progress-status-select").evaluate(element => element.classList.contains("open")), false);
+      assert.equal(await page.locator("#task-progress-status-select").evaluate(element => element.classList.contains("open")), true);
+      await page.keyboard.press("Escape");
       await page.locator("#task-progress-select .custom-select-trigger").click({ force: true });
       assert.equal(await page.locator("#task-progress-select").evaluate(element => element.classList.contains("open")), false);
       await page.locator("#task-progress-select [data-value=test-running]").dispatchEvent("click");
@@ -194,10 +202,12 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.match(await page.locator("#detail-plan-panel [data-compatibility-platform]").textContent() ?? "", /Android/);
       assert.equal(await page.locator('#detail-plan-panel [data-compatibility-target="studio-android"] .detail-compatibility-option').count(), 8);
       await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="android-16"]').check();
-      await page.locator('#detail-plan-panel .detail-target-switcher [role="tab"]').filter({ hasText: "iOS" }).click();
-      assert.equal(await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="ios-17"]').isChecked(), true);
       await page.locator("#save-state").click();
       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
+      assert.equal(await page.locator('#detail-plan-panel .detail-target-switcher [role="tab"].is-active').textContent(), "Android");
+      assert.match(await page.locator("#detail-plan-panel [data-compatibility-platform]").textContent() ?? "", /Android/);
+      await page.locator('#detail-plan-panel .detail-target-switcher [role="tab"]').filter({ hasText: "iOS" }).click();
+      assert.equal(await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="ios-17"]').isChecked(), true);
       const savedTesting = writes.at(-1)?.testing as Record<string, { compatibilityVersionIds?: string[] }>;
       assert.deepEqual(savedTesting["studio-ios"]?.compatibilityVersionIds, ["ios-17"]);
       assert.deepEqual(savedTesting["studio-android"]?.compatibilityVersionIds, ["android-16"]);
@@ -230,7 +240,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator(".is-guided").count(), 0);
       await page.locator('[data-detail-tab="execute"]').click();
       await page.locator("#task-progress-status-select .custom-select-trigger").click();
-      assert.deepEqual(await page.locator("#task-progress-status-select [role=option]").allTextContents(), ["进行中", "待修复", "已完成"]);
+      assert.deepEqual(await page.locator("#task-progress-status-select [role=option]").allTextContents(), ["进行中", "待修复", "已暂停", "已完成"]);
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });
