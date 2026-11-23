@@ -15,6 +15,11 @@ it("resolves the exact DingTalk user and sends a weekreport connector payload", 
       if (body.method === "notifications/initialized") return new Response(null, { status: 202 });
       if (body.params?.name === "search_user_by_key_word") return Response.json({ jsonrpc: "2.0", id: body.id,
         result: { structuredContent: { userId: ["ding-user-1"] } } });
+      if (body.params?.name === "get_user_info_by_user_ids") return Response.json({ jsonrpc: "2.0", id: body.id,
+        result: { structuredContent: { result: [{ orgEmployeeModel: {
+          orgUserId: "ding-user-1", orgUserName: "张三", orgTitle: "测试工程师",
+          depts: [{ deptPathName: "质量中心" }],
+        } }] } } });
     }
     assert.equal(url, "https://connector.dingtalk.com/webhook/flow/weekreport");
     sent.push(body);

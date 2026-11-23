@@ -50,7 +50,7 @@ flowchart LR
 | [src/server.ts](src/server.ts)                   | HTTP 解析、Webhook 分流、调用路由、映射响应                    |
 | [src/events](src/events)                         | `DomainEvent`、标准化、进程内事件总线、事件审计                |
 | [src/notifications](src/notifications)           | 规则、模板调用、队列、渠道、任务与失败管理                     |
-| [src/storage](src/storage)                       | PostgreSQL 连接、迁移、就绪检查                                |
+| [src/storage](src/storage)                       | PostgreSQL 连接、就绪检查                                      |
 | [src/testing](src/testing)                       | 测试运行标准化、统计、仓储与底层质量门禁                       |
 | [src/release-testing](src/release-testing)       | 测试管理平台、项目集与平台范围、阶段流程和执行证据             |
 | [src/test-reports](src/test-reports)             | 发布前测试报告规则集、禅道未解决 BUG 快照、HTML/PDF/DOCX/Markdown 渲染和指纹 |
@@ -65,7 +65,7 @@ flowchart LR
 
 `RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → ai → pipeline-evidence → management-ui → test-management → release-testing → test-reports → release-artifacts → publication-review → qa-reports → web-task-sync → weekly-reports → zentao-statistics → zentao-webhook`；内存模式省略 `storage` 模块。
 
-运行时按注册顺序初始化，按逆序清理，保证采集停止后再关闭通知和数据库。初始化失败会回滚已经注册的模块；重复初始化共享同一启动 Promise。数据库迁移是启动依赖；日报的 Redis 连接、注册重试、日历预热，以及 Web任务查询都在后台运行，不阻塞 HTTP 监听。HTTP 请求生成并返回受校验的 `x-request-id`，错误日志携带该关联标识。
+运行时按注册顺序初始化，按逆序清理，保证采集停止后再关闭通知和数据库。初始化失败会回滚已经注册的模块；重复初始化共享同一启动 Promise。数据库结构由部署环境预置，应用启动只建立连接并执行就绪检查；日报的 Redis 连接、注册重试、日历预热，以及 Web任务查询都在后台运行，不阻塞 HTTP 监听。HTTP 请求生成并返回受校验的 `x-request-id`，错误日志携带该关联标识。
 
 能力注册表保存名称、描述、`read/action` 属性、JSON Schema 和执行函数，供进程内代码发现与调用。参数校验由具体能力处理函数执行；注册表本身不提供通用 Schema 校验或权限控制。
 
@@ -79,7 +79,7 @@ flowchart LR
 
 每次生成先通过 `search_bases → get_base → get_tables → query_records` 发现周报与任务 Base。周报候选只保留包含“组别、职位、本周工作内容”字段的根层级格式，从而排除历史文件夹中的旧表；再按最新一期和上一期表名的实际起止日期及内置 2026 工作日历过滤工作日，读取任务管理对应月份分表的数据，避免按系统当前周猜测。任务表的人员引用只通过 `search_entities(PERSON)` 按企业 ID 与用户 ID 精确解析，进度按新接口的 `0~1` 数值处理。当前任务和上一期未完成任务分别调用 `ai.text.generate`，长期事项原样保留；生成条目会按规范化后的本周工作内容去重，重复条目的任一进度未完成时合并结果为“进行中”。再由 AI 根据去重后的工作内容生成不超过 120 字的精简下周计划；没有输入时不生成泛化计划。AI 摘要完成后才保存预览运行记录；写回按“每条工作内容一条记录”处理，第一条为本人根记录，其余记录使用新接口的 `parentRecordId` 创建子记录，重复内容更新已有记录，避免重复追加。
 
-`POST /api/v1/weekly-reports/preview` 只生成并保存预览，`POST /api/v1/weekly-reports/apply` 将冻结预览写回「智能信息化部 周报汇总」。后台 14:00 检查阶段只验证 MCP，16:30 写回阶段再次验证 MCP 后复用同一份本期预览，按连接和起止日期查询运行记录，已写回或无内容的本期不会重复调用 AI；写回只保存数据库运行记录，不发布领域事件，也不调用机器人通知。周报配置、运行记录和两个阶段状态由数据库迁移 6 及后续迁移持久保存。状态可通过 `GET /api/v1/weekly-reports/status` 查询，`repairAvailable` 仅表示扫码功能是否已配置，不调用上游；服务启动会补查当天任务。显式指定的预览运行不存在时拒绝写回，不自动生成另一份预览。
+`POST /api/v1/weekly-reports/preview` 只生成并保存预览，`POST /api/v1/weekly-reports/apply` 将冻结预览写回「智能信息化部 周报汇总」。后台 14:00 检查阶段只验证 MCP，16:30 写回阶段再次验证 MCP 后复用同一份本期预览，按连接和起止日期查询运行记录，已写回或无内容的本期不会重复调用 AI；写回只保存数据库运行记录，不发布领域事件，也不调用机器人通知。周报配置、运行记录和两个阶段状态由部署环境预置的 PostgreSQL 表持久保存。状态可通过 `GET /api/v1/weekly-reports/status` 查询，`repairAvailable` 仅表示扫码功能是否已配置，不调用上游；服务启动会补查当天任务。显式指定的预览运行不存在时拒绝写回，不自动生成另一份预览。
 
 配置 `WEEKLY_REPORT_NOTIFY_WEBHOOK_URL` 和 `DINGTALK_CONTACT_MCP_URL` 后，MCP 连接检测到传输层失效时会通过通讯录 MCP 按周报姓名精确查询唯一 `userId`，再经统一通知规则、持久任务和队列 Worker 向连接器发送 `eventType=weekreport` 的结构化提醒。14:00 失效提醒引导用户在 16:30 前修复，16:30 仍失效时提醒本期需手动填写；同一失效周期两个阶段分别去重，连接恢复后重新开启周期。用户查询不到、重名或通讯录不可用时不发送，通讯录或连接器失败会由通知队列重试。通知只包含姓名、用户 ID、连接 ID 和修复入口所需的状态，不包含 MCP URL 或访问密钥。
 `POST /api/v1/weekly-reports/mcp-repair/start` 通过普通 HTTP 生成 5 分钟有效的钉钉登录二维码，未填写个人资料时也可以调用；`POST /api/v1/weekly-reports/mcp-repair/poll` 轮询扫码结果。扫码成功后服务端读取固定实例详情中的 `mcpURL` 并先初始化 MCP 验证；如果已有连接则加密更新该连接，否则只将已验证的 MCP URL 回填到当前页面，用户补充个人资料后保存即可。登录响应带有 `nick` 时同时回填姓名；当前纯网页 OAuth 会话不提供可验证的部门、组别和职位，后两项仍由用户选择，不能从组织 ID 猜测。不发送钉钉单聊通知。
@@ -138,13 +138,13 @@ flowchart LR
 
 | PostgreSQL 表             | 数据与约束                                                        |
 |---------------------------|-------------------------------------------------------------------|
-| `schema_migrations`       | 已应用的迁移版本                                                  |
+| 数据库结构                | 由部署环境一次性预置；应用启动不创建表、不运行迁移                         |
 | `domain_events`           | 领域事件，`dedup_key` 唯一；重复事件不会重复存档                  |
 | `notification_tasks`      | 消息、渠道、队列作业 ID、任务状态与尝试次数                       |
 | `notification_deliveries` | 每次投递的结果、错误与时间                                        |
 | `test_runs`               | 测试运行，以 `source + project + external_id` 唯一                |
 | `web_task_sync_state`     | 每个源表的字段指纹、初始化时间、扫描时间、待发布事件              |
-| `pipeline_evidence_state` | 每条流水线的 Job 证据、待处理事件、冻结摘要与完成标记；迁移版本 3 |
+| `pipeline_evidence_state` | 每条流水线的 Job 证据、待处理事件、冻结摘要与完成标记 |
 | `relay_leases`             | Web任务、QA、流水线和其他后台操作的短期租约，避免长时间占用数据库连接 |
 | `release_testing_projects` | 测试项目集及负责人、关联平台范围                         |
 | `release_testing_candidates` | 测试任务、主责/支撑/研发人员、优先级、计划日期、阶段状态、阻塞项和覆盖摘要 |
@@ -153,7 +153,7 @@ flowchart LR
 | `test_report_rule_sets` | 版本化的项目报告规则、版本内容、回归范围和兼容性基线；由部署运维一次性创建 |
 | `test_report_runs` | 冻结后的测试报告模型、禅道 BUG 快照、指纹和生成状态；由部署运维一次性创建 |
 
-迁移 5 为通知任务增加 `skip_reason` 和业务身份索引，回填旧跳过原因；迁移 6 增加周报连接和运行记录；迁移 7 增加后台短期租约及通知完成时间索引；迁移 12 增加周报 MCP 失效周期和通知状态。任务状态与投递记录通过同一 SQL 语句原子写入。通用业务表迁移在 [src/storage/database.ts](src/storage/database.ts) 管理，使用 PostgreSQL advisory lock 串行执行，API 与 Worker 可以同时启动。测试报告表由部署运维在服务器数据库一次性创建，不纳入应用启动和编号迁移。
+通知任务、周报连接、租约、MCP 状态和测试报告表均由部署运维在服务器数据库一次性预置。任务状态与投递记录通过同一 SQL 语句原子写入；应用源码不再包含建表语句、迁移编号或启动时的结构变更。
 
 Web任务、QA 和流水线后台任务使用 `relay_leases` 短期租约协调多实例；租约只保护状态领取和提交，MCP、禅道、AI 及通知等外部 I/O 不再持有固定数据库连接。租约过期后可由下一轮恢复。
 
@@ -227,9 +227,9 @@ const result = await application.capabilities.invoke("ai.text.generate", {
 
 默认上限为 6 轮、从提交起 120 秒、每进程 2 个并发运行、全局 20 个排队或执行中运行、每轮 1024 输出 Token；分别由 `AGENT_MAX_ROUNDS`、`AGENT_MAX_DURATION_MS`、`AGENT_MAX_CONCURRENT_RUNS`、`AGENT_MAX_PENDING_RUNS`、`AGENT_MAX_OUTPUT_TOKENS` 配置。每轮仍受统一 AI 的输入长度、超时和并发限制，输出上限不得超过 `AI_MAX_OUTPUT_TOKENS`。供应商未返回用量或模型调用结果未知时标记 `usage.incomplete=true`；不会推算精确费用。
 
-迁移 11 新增 `agent_runs`。提交去重与容量检查使用短事务；后台通过有期限的独占领取和续约协调多实例，外部调用不持有数据库连接。每次模型调用前保存 `model_pending`，返回后先保存决策再执行工具。恢复复用已完成步骤，可重放未完成的只读工具；结果未知的模型调用以 `model_interrupted` 失败，不自动再次计费。取消、失去租约或终态后，旧执行者不能写回覆盖记录。停机中断进行中的请求；终态运行与幂等记录保留 180 天，超过保留期同一键视为新请求。
+`agent_runs` 由部署环境预置。提交去重与容量检查使用短事务；后台通过有期限的独占领取和续约协调多实例，外部调用不持有数据库连接。每次模型调用前保存 `model_pending`，返回后先保存决策再执行工具。恢复复用已完成步骤，可重放未完成的只读工具；结果未知的模型调用以 `model_interrupted` 失败，不自动再次计费。取消、失去租约或终态后，旧执行者不能写回覆盖记录。停机中断进行中的请求；终态运行与幂等记录保留 180 天，超过保留期同一键视为新请求。
 
-专用数据库集成测试使用 `RELAYHUB_TEST_AGENT_DATABASE_URL`，运行 `npx tsx --test test/integration/agent-storage.test.ts`。测试在独立临时 schema 内验证迁移、并发去重、领取、租约过期恢复和取消，结束后仅清理该 schema；无需真实模型或通知渠道。
+专用数据库集成测试使用 `RELAYHUB_TEST_AGENT_DATABASE_URL`，运行 `npx tsx --test test/integration/agent-storage.test.ts`。测试在独立临时 schema 内验证并发去重、领取、租约过期恢复和取消，结束后仅清理该 schema；无需真实模型或通知渠道。
 
 ### QA/Web 通知的 AI 摘要
 
@@ -313,13 +313,13 @@ API 进程分别运行 `${NOTIFICATION_QUEUE_NAME}-qa-reports` 和 `...-qa-repor
 
 账号密码配置完整时，每次采集登录获取新 Token；也可使用单独 Token。产品、BUG 和必要的人员查询全部成功后才保存快照。人员按账号精确解析，不可见姓名保留账号。缺失页、错误记录或人员查询失败不推进基线。
 
-数据库迁移 4 增加 `qa_daily_snapshots` 和 `qa_report_baselines`。前者按范围版本、自然日冻结完整 BUG 事实、摘要、通知事件和入队时间；后者冻结首次成功采集的未关闭 BUG 集合，不加入后续新建。范围版本包含报告类型、禅道安装地址、产品配置和分类版本。快照与首日清单原子写入，同范围 advisory lock 避免并发采集；日报入队失败不丢弃快照。每次完整写入清理超过 90 天的日快照，首日清单长期保留；未提供修改或重置基线接口。
+`qa_daily_snapshots` 和 `qa_report_baselines` 由部署环境预置。前者按范围版本、自然日冻结完整 BUG 事实、摘要、通知事件和入队时间；后者冻结首次成功采集的未关闭 BUG 集合，不加入后续新建。范围版本包含报告类型、禅道安装地址、产品配置和分类版本。快照与首日清单原子写入，同范围 advisory lock 避免并发采集；日报入队失败不丢弃快照。每次完整写入清理超过 90 天的日快照，首日清单长期保留；未提供修改或重置基线接口。
 
 昨日比较只使用同范围前一自然日的完整快照，展示两端实际采集时间；没有昨日、范围改变时不伪造趋势。按 BUG ID 计算新建、进入/移出范围、转待回归、关闭、重新激活、改派和优先级等净状态差异；移出范围只标待核实。双快照不能重建期间反复流转次数。初始集合仅明确 `closed` 才计闭环，重新激活恢复未闭环计数。节假日后的重点变化覆盖上次已入队日报以来的区间，昨日存量仍独立对比。
 
 启动时可在当天 17:30–19:30 补采；窗口外和过期通知跳过，不在次日发送旧日报。原 App 日报去重前缀保持兼容；App/Web 事件类型与渠道独立，通知任务 ID 稳定，重试复用原任务并保留最终送达状态。日报快照里的 `queuedAt` 只表示入队，不表示已经送达。
 
-「查看日报明细」通过 `QA_REPORT_PUBLIC_URL` 指向 `GET /reports/qa`。页面按日期选择报告与对比日，展示完整清单、逐项变化、初始遗留进度和最近 30 个采集日统计；`all=1` 包含已关闭项。HTML 在服务端渲染并转义外部文本，无浏览器脚本或禅道凭据，沿用现有内网访问边界。API `GET /api/v1/reports/qa/history` 返回同一冻结数据。参数 `profile=app|web`、`date=YYYY-MM-DD`、可选 `compare` 和范围版本 `scope`；默认 App、最新快照、前一自然日。页面、历史查询和预览均不改变基线，不触发通知。
+「查看日报明细」通过 `QA_REPORT_PUBLIC_URL` 指向 `GET /reports/qa`。管理平台及独立 HTML 页面只展示北京时间今天及此前六个自然日的快照，日期带标明未采集日；过期或未来的日期链接转为窗口内最新可用日报，窗口内缺失日期显示空状态。按禅道产品分为可折叠项目，默认查看未关闭 BUG，`all=1` 包含已关闭项；未解决的老 BUG 不受七天创建日期限制。对比仅使用窗口内前一自然日，缺失时不跨日补比。独立页面在服务端渲染并转义外部文本，无浏览器业务脚本或禅道凭据，沿用现有内网访问边界。新 API `GET /api/v1/reports/qa/recent` 返回七日索引、所选日期的项目清单及前日净变化，参数为 `profile=app|web`、`date=YYYY-MM-DD` 和可选范围版本 `scope`。页面移除首日追踪、长期统计和任意对比日期；原 `GET /api/v1/reports/qa/history` 归档查询及通知所需的 90 天快照、固定初始基线仍保留。页面、归档查询和预览均不改变基线，不触发通知。
 
 日历通过 `CalendarProvider` 获取当年和次年的 holiday-cn 年度数据，校验政府来源和完整性，再合并跨年安排。有效缓存 24 小时检查更新，故障时可使用已验证缓存或内置 2026 年数据；缺少有效日历的年份暂停发送。次年尚未公布的日历错误不等于当年日报故障。
 
@@ -449,7 +449,7 @@ BUG 已创建后若截图上传或富文本回写失败，提交仍返回创建�
 
 来源鉴权使用独立的 `ZENTAO_WEBHOOK_TOKEN`（至少 32 字符，调用方发送 `Authorization: Bearer <token>`）；未配置密钥时必须显式配置 `ZENTAO_WEBHOOK_TRUSTED_IPS` 的精确 socket IP。配置密钥后不能通过 IP 绕过，不信任 `X-Forwarded-For`。反向代理部署应保留可验证的来源或使用密钥，不能为方便而放行整个网段。`/webhook` 优先按 Git/发布来源头分流，没有这些来源头且包含禅道动作属性时交给禅道模块校验，不降低原调用方的鉴权要求。80 端口由 Nginx 转发至后台服务；代理只为实际来源为禅道服务器的回调注入独立 Bearer 密钥，不依据客户端提供的转发头放行。Nginx 密钥配置属于部署凭据，限制为管理员可读，与服务器 `.env` 中的密钥保持一致。
 
-BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edited`/`updated`（编辑）；任务分支见下节，其他动作返回忽略结果，字段缺失返回 400，未授权 401，保存失败 503。返回 202 表示持久接收，**不是已发送**。新增事件以禅道安装地址和 BUG ID 生成稳定 ID；编辑事件还纳入动作时间、操作者和操作内容，避免不同编辑被误判为重复。迁移 9 的 `zentao_webhook_events` 保存接收、冻结事件、重试状态和去重记录，长期保留避免重启或迟到重试再次通知。
+BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edited`/`updated`（编辑）；任务分支见下节，其他动作返回忽略结果，字段缺失返回 400，未授权 401，保存失败 503。返回 202 表示持久接收，**不是已发送**。新增事件以禅道安装地址和 BUG ID 生成稳定 ID；编辑事件还纳入动作时间、操作者和操作内容，避免不同编辑被误判为重复。`zentao_webhook_events` 保存接收、冻结事件、重试状态和去重记录，长期保留避免重启或迟到重试再次通知。
 
 后台按实际 BUG 详情校验产品范围，不信任回调中的产品、标题和链接，不按项目 ID 排除。通知顶部以加粗产品名和少量 emoji 展示：App 为 📱，Web 为 💻，不再带“[测试]”或“BUG”前缀；产品名下方使用可见分隔线，再将“#编号 · 优先级 · 严重程度”放在同一行，随后保留问题标题。摘要区用 📝，人员区分别用 👤 和 🛠️ 标识创建人和指派给；独立“查看 BUG”按钮不变，不显示创建时间；编辑事件在编号与级别行末标注“更新”，不展示会重复引用标题的“变更”操作记录；完整操作内容仍保留在冻结事件和连接器 JSON 中。测试机器人和钉钉 AI 表格连接器使用同一过滤规则：创建事件接收所有优先级，编辑事件只有 `priorityChanged=true` 才生成通知任务。优先对比已持久保存的 BUG 优先级；没有历史记录时仅接受明确的优先级前后值变更记录，并核对新值与当前详情一致，不从标题、链接或其他数字推断。无法确认的首次编辑只保存快照作为后续比较基线；普通编辑仍保存事实与审计，但不生成 AI 摘要或通知。连接器下游自行决定是否写表或更新。问题标题下面使用可见的横线字符分隔摘要区，不依赖客户端对 Markdown 水平线的支持；摘要末尾再用横线分隔人员区，分别显示“创建人”和“指派给”。详情接口的 `steps` 富文本随事件冻结，保留步骤、实际结果、期望结果和列表分段；图片提示通过详情按钮查看，不请求图片或附件。创建人取 `openedBy`，指派给取 `assignedTo`，分别按账号精确匹配禅道用户的 `realname` 并随事件冻结，不用操作人或产品负责人代替。当前指派给谁就展示谁，不猜测开发身份。人员查询失败时保留待处理事件重试；查无姓名时显示“姓名未获取”，不回退成英文登录账号，未指派则明确显示“未指派”。有有效 AI 摘要时，中间只展示一段「AI 摘要」，不重复步骤正文；代码限制最多 80 个可见 Unicode 字符（含省略号）。AI 未启用、失败或旧冻结事件没有摘要时展示「问题原文」，去除 HTML 和脚本样式后合并空白、转义 Markdown，最多 120 个 Unicode 字符（含省略号），超长时提示查看完整详情；失败另作简短说明，空步骤提示查看详情。新增事件发布 `zentao_bug_created`，编辑事件发布 `zentao_bug_updated`，均复用现有通知任务、队列和 Worker；入队重试复用冻结数据，API 暂时失败按 5 秒至 5 分钟退避继续处理。外部发送成功但回执保存失败仍可能重试，不能承诺钉钉严格幂等。
 
@@ -503,11 +503,11 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 智能周报由 `frontend/features/weekly/WeeklyPage.tsx` 驱动，组别/职位使用共享选择器，写回复用统一确认。配置、预览、写回使用同步忙碌锁，失败保留草稿，不自动重试写操作；配置修改或扫码更新使旧预览失效，写回仅使用确认过的 `runId`，核对响应中的 `status=applied` 和运行 ID 后才显示成功。HTTP 202 本身不代表完成。MCP URL 在输入框中遮蔽、保存后清空，不存入浏览器存储；本地只记住连接 ID。扫码轮询仅在周报页可见时进行，取消、过期和卸载清理计时与读取；失效连接可以重新填写，不要求用户手动清理浏览器数据。
 
-日报由 `frontend/features/reports/QaPage.tsx` 读取历史快照，取消旧请求，迟到的结果不能覆盖新的范围/日期。过滤条件和浏览器历史同步，保留范围版本、对比日及包含已关闭项的分享参数。`src/reporting/bug-status.ts` 是浏览器与快照服务共享的纯分类函数；缺少对比快照不计算假趋势，缺失 BUG 仍标待核实，入队不表述为送达。页面不调用实时采集、AI 预览或通知 API。
+日报由 `frontend/features/reports/QaPage.tsx` 读取最近七天的冻结快照，取消旧请求，迟到的结果不能覆盖新的范围/日期；同一范围重新读取时保留已有内容。日期与 BUG 筛选同步浏览器历史，分享链接带实际快照日期、范围版本和包含已关闭项的参数。按项目展开/折叠，展开状态在页内导航和日期切换间保留；搜索项目、BUG 编号、标题或负责人，每个项目首次显示 20 条，可继续展开清单。`src/reporting/recent.ts` 负责七日窗口与项目投影；`src/reporting/bug-status.ts` 是浏览器与快照服务共享的纯分类函数。缺少对比快照不计算假趋势，缺失 BUG 仍标待核实，入队不表述为送达。页面不调用实时采集、AI 预览或通知 API。
 
 发布报告页面只通过编号或本站报告链接读取已有快照，不生成报告、修改数据或调用模型；内容、缺陷和指纹来自同一保存记录，目录跳转不改变平台路由。当前没有报告列表接口，因此入口提供按链接/编号打开；下载支持 PDF、DOCX、Markdown，均读取同一冻结快照，不重新查询禅道。下载菜单在 Windows 推荐 DOCX、macOS 推荐 Pages 可编辑的 DOCX、手机和平板推荐 PDF，所有格式始终可手动选择；原生 .pages 需在 Pages 中另存。独立页面继续支持浏览器打印，指纹真伪校验接口仍属于后续需求。PDF 复用报告模板的亮色打印版，由服务器 Chromium 渲染；Docker 运行镜像安装 Chromium 与 Noto CJK 字体，普通本地运行需安装 Chromium、Chrome 或 Edge。渲染禁用脚本与外部请求，最多同时处理两份 PDF，30 秒超时关闭浏览器；渲染失败返回可重试错误。DOCX 使用原生 OOXML 段落与表格，保持可编辑；生成物存储、签名和文件哈希尚未实现。
 
-`frontend/public/report-document.css` 供 React 报告视图和服务端独立报告页共用：管理平台使用当前主题变量，独立页采用固定浅色打印版；后者不依赖浏览器业务脚本。样式由受限固定路径 `/management/report-document.css` 提供，采用 `no-cache`，不开放任意目录。日报/发布报告模板移除内联 CSS；打印隐藏交互入口、展开初始清单、设置页边距和页码，表格在窄屏容器内横向滚动。配置的兼容机型不表述为已验证机型。
+`frontend/public/report-document.css` 供发布报告视图和独立报告页共用；QA 日报单独使用 `frontend/public/qa-report.css`，避免报告样式相互覆盖。管理平台使用当前主题变量，独立页采用浅色打印版，不依赖浏览器业务脚本。两份样式分别由受限固定路径 `/management/report-document.css`、`/management/qa-report.css` 提供，采用 `no-cache`，不开放任意目录。打印隐藏交互入口，独立日报项目默认展开以供完整打印；窄屏下 BUG 清单改为紧凑行。发布报告保留页边距和页码，表格在窄屏容器内横向滚动。配置的兼容机型不表述为已验证机型。
 
 
 设置中的平台配置与人员配置共用 `frontend/features/settings/SettingsSection.tsx` 与 `settings-section.css`，默认收起，使用 `relayhub.settings.section.v2.<分区>` 独立保存展开状态。切换导航、刷新看板不重建分区；标题栏支持键盘操作，内容自然展开，不使用高度动画。两项配置的标题右侧均提供新增入口，通过 `SettingsActionButton.tsx` 统一新增与删除按钮。人员列表占据完整宽度，支持按姓名搜索和按角色展开；平台配置不提供搜索框。
@@ -592,7 +592,8 @@ Webhook 根据来源选择认证：GitLab 使用 `WEBHOOK_GITLAB_TOKEN` 匹配 `
 | `POST /api/v1/test-reports`、`GET /api/v1/test-reports/{id}` | 生成、查询冻结测试报告 |
 | `GET /api/v1/test-reports/{id}/page`、`GET /api/v1/test-reports/{id}/download?format=pdf` | HTML 报告和 PDF/DOCX/Markdown 下载（format=pdf/docx/md，默认 PDF） |
 | `GET /api/v1/reports/qa/status`、`GET /api/v1/reports/qa/preview`                             | 日报调度状态、只读预览                               |
-| `GET /api/v1/reports/qa/history`、`GET /reports/qa`                                        | 冻结日报与日期对比 API、只读 HTML 回顾页             |
+| `GET /api/v1/reports/qa/recent`、`GET /reports/qa`                                         | 最近七天项目日报 API、只读 HTML / 打印页             |
+| `GET /api/v1/reports/qa/history`                                                          | 冻结日报归档与日期对比 API                           |
 | `GET /api/v1/sync/web-tasks/status`、`GET /api/v1/sync/web-tasks/preview`                     | Web任务同步状态、只读预览                            |
 | `POST /api/v1/reports/qa/preview-ai`、`POST /api/v1/sync/web-tasks/preview-ai`                | 显式生成 AI 预览，可能产生模型费用；不发送、不写基线 |
 
@@ -645,7 +646,7 @@ Windows 入口为 [deploy.bat](deploy.bat)，目标为 `root@192.168.2.82:2033:/
 
 部署始终使用本地 `.env` 并覆盖服务器现有配置；先暂存、构建带版本的镜像并验证候选配置，通过后才替换线上文件。发布 ID 包含提交号、未提交状态标记和本次部署标识，写入镜像环境与标签。
 
-远端以 `flock` 防止同时部署，使用受限权限的 `.deployments/<releaseId>/` 保存上一版运行文件与配置、发布清单；清单只记录版本、镜像、配置 SHA-256 和时间。只重建 API/Worker，按需启动数据服务。验收校验预期版本、数据库、队列、通知 Worker、恢复器和启用的 QA/Web任务/流水线模块。失败时一起恢复上一镜像、`.env` 和 Compose 配置，并再次检查基础健康；首次部署无旧镜像时明确报告失败。数据库迁移不自动反向执行，本轮迁移为兼容旧镜像的追加字段与索引。
+远端以 `flock` 防止同时部署，使用受限权限的 `.deployments/<releaseId>/` 保存上一版运行文件与配置、发布清单；清单只记录版本、镜像、配置 SHA-256 和时间。只重建 API/Worker，按需启动数据服务。验收校验预期版本、数据库、队列、通知 Worker、恢复器和启用的 QA/Web任务/流水线模块。失败时一起恢复上一镜像、`.env` 和 Compose 配置，并再次检查基础健康；数据库结构不由部署自动创建或变更，结构调整需由运维在服务器数据库执行并完成数据校验。
 
 ```bash
 cd /service/relayhub

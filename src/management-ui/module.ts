@@ -19,11 +19,13 @@ export function createManagementUiModule(directory = resolve("dist/frontend")): 
           try { return { status: 200, contentType: "application/octet-stream", body: Readable.from([await readFile(resolve(directory, params.file!))]), headers: { "content-type": params.file!.endsWith(".css") ? types.css! : types.js!, "cache-control": "no-cache", "x-content-type-options": "nosniff" } }; }
           catch { return { status: 404, body: { error: "报告阅读资源未就绪" } }; }
         } }),
-        http.register({ id: "management-ui.report-style", method: "GET", match: path => path === "/management/report-document.css" ? {} : undefined,
-          async handle() {
-            try { return { status: 200, contentType: "application/octet-stream", body: Readable.from([await readFile(resolve(directory, "report-document.css"))]), headers: { "content-type": "text/css; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff" } }; }
-            catch { return { status: 404, body: { error: "报告样式资源未就绪" } }; }
-          } }),
+        http.register({ id: "management-ui.report-style", method: "GET", match: path => {
+          const file = ["report-document.css", "qa-report.css"].find(file => path === `/management/${file}`);
+          return file ? { file } : undefined;
+        }, async handle(_request, params) {
+          try { return { status: 200, contentType: "application/octet-stream", body: Readable.from([await readFile(resolve(directory, params.file!))]), headers: { "content-type": "text/css; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff" } }; }
+          catch { return { status: 404, body: { error: "报告样式资源未就绪" } }; }
+        } }),
         http.register({ id: "management-ui.page", method: "GET", match: path => path === "/management" || path === "/management/" ? {} : undefined,
           async handle() {
             try { return { status: 200, contentType: "text/html", contentSecurityPolicy: MANAGEMENT_CSP, body: await readFile(resolve(directory, "index.html"), "utf8") }; }

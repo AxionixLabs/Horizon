@@ -27,12 +27,14 @@ it("serves only built public assets, fails clearly when missing and cleans up ro
     for await (const chunk of script?.body as AsyncIterable<Uint8Array>) chunks.push(chunk);
     assert.equal(Buffer.concat(chunks).toString(), "export const version=1");
     assert.equal((await request("/management/assets/missing.css"))?.status, 404);
-    assert.equal((await request("/management/report-document.css"))?.status, 404);
-    await writeFile(join(directory, "report-document.css"), ".report-document { color: black; }");
-    const reportStyle = await request("/management/report-document.css");
-    assert.equal(reportStyle?.status, 200);
-    assert.equal(reportStyle?.headers?.["content-type"], "text/css; charset=utf-8");
-    assert.equal(reportStyle?.headers?.["cache-control"], "no-cache");
+    for (const file of ["report-document.css", "qa-report.css"]) {
+      assert.equal((await request(`/management/${file}`))?.status, 404);
+      await writeFile(join(directory, file), "/* report stylesheet */");
+      const reportStyle = await request(`/management/${file}`);
+      assert.equal(reportStyle?.status, 200);
+      assert.equal(reportStyle?.headers?.["content-type"], "text/css; charset=utf-8");
+      assert.equal(reportStyle?.headers?.["cache-control"], "no-cache");
+    }
     for (const [file, type] of [["release-report.css", "text/css"], ["release-report.js", "text/javascript"]]) {
       assert.equal((await request(`/management/${file}`))?.status, 404);
       await writeFile(join(directory, file!), "/* report resource */");

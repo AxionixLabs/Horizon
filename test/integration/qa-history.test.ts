@@ -89,7 +89,7 @@ describe("App/Web QA cards and read-only history", () => {
     await repository.insert(first);
     await repository.insert(next);
     await repository.markQueued(next.scope, next.date, next.collectedAt);
-    const app = createRelayApplication([createQaReportModule(qaAppConfig, undefined, repository)]);
+    const app = createRelayApplication([createQaReportModule(qaAppConfig, undefined, repository, () => qaAt("2026-09-23"))]);
     const server = createRelayServer(qaAppConfig, app);
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -101,7 +101,7 @@ describe("App/Web QA cards and read-only history", () => {
       const text = await response.text();
       assert.match(text, /&lt;script&gt;/);
       assert.doesNotMatch(text, /<script>|private-token/);
-      assert.match(text, /首日未闭环清单|尚无可比基线/);
+      assert.match(text, /按项目查看/);
       const current = await (await fetch(`${base}/reports/qa?profile=web&all=1`)).text();
       assert.match(current, /&lt;b&gt;摘要&lt;\/b&gt;/);
       assert.match(current, /转待回归|已入队/);
@@ -110,6 +110,19 @@ describe("App/Web QA cards and read-only history", () => {
       assert.equal(result.comparison.delta.active, -1);
       assert.equal(result.snapshot.data[0].bugs[0].owner, "乙");
       assert.equal(result.baseline.bugs.length, 3);
+      const recentResponse = await fetch(`${base}/api/v1/reports/qa/recent?profile=web&date=2020-01-01`);
+      assert.equal(recentResponse.status, 200);
+      const recent = await recentResponse.json() as any;
+      assert.deepEqual(recent.window, { from: "2026-09-17", to: "2026-09-23" });
+      assert.equal(recent.selectionReset, true);
+      assert.equal(recent.snapshot.date, "2026-09-23");
+      assert.equal(recent.snapshot.projects[0].bugs[0].owner, "乙");
+      assert.equal(recent.baseline, undefined);
+      assert.equal(recent.history, undefined);
+      for (const query of ["profile=bad", "profile=web&scope=invalid", "profile=web&date=2026-02-30"]) {
+        assert.equal((await fetch(`${base}/api/v1/reports/qa/recent?${query}`)).status, 400);
+      }
+      assert.equal((await fetch(`${base}/api/v1/reports/qa/recent?profile=app&scope=${first.scope}`)).status, 404);
       const original = await repository.get(first.scope, first.date);
       assert.equal(original?.data[0]?.bugs[0]?.owner, "甲<&>");
       for (const query of ["profile=bad", "profile=web&date=2026-02-30", "profile=web&date=x",
@@ -119,7 +132,7 @@ describe("App/Web QA cards and read-only history", () => {
       assert.equal((await fetch(`${base}/api/v1/reports/qa/history?profile=web&date=2026-09-20`)).status, 404);
       assert.equal((await fetch(`${base}/api/v1/reports/qa/history?profile=app&scope=${first.scope}`)).status, 404);
       const appPage = await (await fetch(`${base}/reports/qa?profile=app`)).text();
-      assert.match(appPage, /尚无正式日报快照/);
+      assert.match(appPage, /最近一周暂无日报/);
       assert.equal((await fetch(`${base}/api/v1/reports/qa/preview?profile=invalid`)).status, 400);
       assert.equal((await repository.list(first.scope)).length, 2);
     } finally {
@@ -136,17 +149,21 @@ describe("App/Web QA cards and read-only history", () => {
     const next = createSnapshot(qaData([]), qaSettings, qaAt("2026-09-23"), initialBaseline(first), first);
     await repo.insert(first);
     await repo.insert(next);
-    const app = createRelayApplication([createQaReportModule({ ...qaAppConfig, qaReport: undefined }, undefined, repo)]);
+    const app = createRelayApplication([createQaReportModule({ ...qaAppConfig, qaReport: undefined }, undefined, repo, () => qaAt("2026-09-23"))]);
     const request = async (path: string) => app.http.resolve("GET", path.split("?")[0]!)!.handle({ method: "GET", url: new URL(path, "http://localhost"), headers: {}, body: {} });
     try {
       const page = await request("/reports/qa?profile=web");
-      assert.match(String(page.body), /待核实：#1/);
-      assert.match(String(page.body), /已闭环 0 \/ 1/);
+      assert.match(String(page.body), /移出范围 \/ 待核实/);
+      assert.doesNotMatch(String(page.body), /已闭环|首日未闭环清单/);
       assert.equal((await request("/reports/qa?profile=app")).status, 404);
+      assert.equal((await request("/api/v1/reports/qa/recent?profile=app")).status, 404);
       repo.list = async () => { throw new Error("private database details"); };
       const failed = await request("/api/v1/reports/qa/history?profile=web");
       assert.equal(failed.status, 503);
       assert.doesNotMatch(JSON.stringify(failed.body), /private/);
+      const recentFailed = await request("/api/v1/reports/qa/recent?profile=web");
+      assert.equal(recentFailed.status, 503);
+      assert.doesNotMatch(JSON.stringify(recentFailed.body), /private/);
     } finally { await app.dispose(); }
   });
 

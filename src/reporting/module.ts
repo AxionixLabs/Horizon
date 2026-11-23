@@ -11,7 +11,9 @@ import type { AiTextResult } from "../ai/types.js";
 import { summarizeQaDigest } from "./insights.js";
 import { InMemoryQaReportRepository, type QaReportRepository } from "./repository.js";
 import { compareSnapshots, previousDate, type QaProfile } from "./snapshot.js";
-import { renderQaPage, type QaHistory } from "./page.js";
+import { renderQaPage } from "./page.js";
+import type { QaHistory } from "./history.js";
+import { readRecentQaReport } from "./recent.js";
 
 function profile(value: unknown): QaProfile {
   if (value === undefined || value === null || value === "app") return "app";
@@ -26,7 +28,7 @@ function date(value: string | null): string | undefined {
 }
 
 export function createQaReportModule(config: Config, startScheduler = startQaReportScheduler,
-  repository: QaReportRepository = new InMemoryQaReportRepository()): RelayModule {
+  repository: QaReportRepository = new InMemoryQaReportRepository(), now: () => Date = () => new Date()): RelayModule {
   const abort = new AbortController();
   let summaries: AiSummaryGenerator;
   const previews = new Set<Promise<unknown>>();
@@ -76,6 +78,13 @@ export function createQaReportModule(config: Config, startScheduler = startQaRep
       comparison: snapshot && before ? compareSnapshots(snapshot, before, service.config.baseUrl) : undefined,
       baseUrl: service.config.baseUrl };
   };
+  const recent = async (url: URL) => {
+    const id = profile(url.searchParams.get("profile")), service = services.get(id);
+    if (!service) return undefined;
+    const scope = url.searchParams.get("scope") ?? service.scope;
+    if (!/^[a-f0-9]{24}$/.test(scope)) throw new Error("Invalid report scope");
+    return readRecentQaReport(repository, { profile: id, scope, baseUrl: service.config.baseUrl, date: date(url.searchParams.get("date")) }, now());
+  };
   return {
     name: "qa-reports",
     initialize({ events }) {
@@ -112,13 +121,17 @@ export function createQaReportModule(config: Config, startScheduler = startQaRep
             try { return { status: 200, body: await preview(id, includeAi) }; }
             catch { return { status: services.has(id) ? 502 : 503, body: { error: "QA report preview unavailable" } }; }
           } })),
-        ...([false, true] as const).map(page => http.register({ id: page ? "reports.qa.page" : "reports.qa.history", method: "GET",
-          match: exactPath(page ? "/reports/qa" : "/api/v1/reports/qa/history"),
+        ...(["history", "recent", "page"] as const).map(kind => http.register({ id: `reports.qa.${kind}`, method: "GET",
+          match: exactPath(kind === "page" ? "/reports/qa" : `/api/v1/reports/qa/${kind}`),
           async handle(request) {
             try {
-              const view = await history(request.url);
+              if (kind === "history") {
+                const view = await history(request.url);
+                return view ? { status: 200, body: view } : { status: 404, body: { error: "QA report not found" } };
+              }
+              const view = await recent(request.url);
               if (!view) return { status: 404, body: { error: "QA report not found" } };
-              return page ? { status: 200, contentType: "text/html" as const, body: renderQaPage(view, request.url.searchParams.get("all") === "1") }
+              return kind === "page" ? { status: 200, contentType: "text/html" as const, body: renderQaPage(view, request.url.searchParams.get("all") === "1") }
                 : { status: 200, body: view };
             } catch (error) {
               const validation = error instanceof Error && /^(Invalid report|profile must|Comparison date)/.test(error.message);
