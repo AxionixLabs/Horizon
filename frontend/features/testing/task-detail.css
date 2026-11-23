@@ -1,6 +1,6 @@
 /* Task detail: shell, workflow, controls and work pages. Design approach: unslop by Damir Sokolovsky (@heydamir), CC BY 4.0. */
 body.task-detail-open { overflow: hidden; }
-#evidence-modal { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 24px; background: rgba(16,29,34,.54); backdrop-filter: blur(5px); }
+#evidence-modal { position: fixed; inset: 0 auto auto 0; width: 100dvw; height: 100dvh; z-index: 100; display: grid; place-items: center; padding: 24px; background: rgba(16,29,34,.54); backdrop-filter: blur(5px); }
 #evidence-modal .evidence-dialog { --detail-ink: var(--ink); --detail-secondary: var(--secondary); --detail-muted: var(--muted); --detail-line: var(--line); --detail-surface: var(--surface-alt); width: min(1184px,100%); height: min(800px,calc(100dvh - 48px)); max-height: none; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 64px 44px minmax(0,1fr) 72px; border: 1px solid var(--detail-line); border-radius: 16px; background: var(--panel); color: var(--detail-ink); box-shadow: 0 8px 32px rgba(20,28,32,.16); font-size: 14px; line-height: 1.5; overflow: hidden; }
 #evidence-modal button, #evidence-modal input { font: inherit; }
 #evidence-modal button { transition: background .16s ease,color .16s ease,border-color .16s ease; transform: none; }
