@@ -201,7 +201,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       const savedTesting = writes.at(-1)?.testing as Record<string, { compatibilityVersionIds?: string[] }>;
       assert.deepEqual(savedTesting["studio-ios"]?.compatibilityVersionIds, ["ios-17"]);
       assert.deepEqual(savedTesting["studio-android"]?.compatibilityVersionIds, ["android-16"]);
-      assert.equal(await page.locator("#test-plan-attachment").getAttribute("aria-label"), "选择附件（可多选）");
+      assert.equal(await page.locator("#test-plan-attachment").getAttribute("aria-label"), "选择附件，可一次选择多个文件");
       assert.equal(await page.locator("#detail-plan-file-name").textContent(), "选择附件");
       assert.equal(await page.locator("#upload-test-plan").evaluate(element => getComputedStyle(element).width), await page.locator("#upload-attachment").evaluate(element => getComputedStyle(element).width));
       await page.locator("#test-plan-attachment").setInputFiles([
@@ -248,7 +248,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await page.locator('#detail-apps input[value="studio-ios"]').uncheck();
       await page.locator('[data-detail-tab="files"]').click();
       assert.equal(await page.locator("#detail-file-name").textContent(), "选择附件");
-      assert.equal(await page.locator("#task-attachment").getAttribute("aria-label"), "选择附件（可多选）");
+      assert.equal(await page.locator("#task-attachment").getAttribute("aria-label"), "选择附件，可一次选择多个文件");
       await page.locator("#task-attachment").setInputFiles([
         { name: "draft.pdf", mimeType: "application/pdf", buffer: Buffer.from("draft") },
         { name: "notes.pdf", mimeType: "application/pdf", buffer: Buffer.from("notes") },
