@@ -51,7 +51,16 @@ describe("React compatibility matrix settings", { skip: !executablePath }, () =>
       await page.waitForTimeout(80);
       assert.equal((await service.listCompatibilityMatrix()).find(system => system.id === "ios")?.versions.find(version => version.label === "17")?.enabled, true);
       const systemToggle = ios.locator(".compatibility-toggle");
-      await systemToggle.click();
+      let releasePatch!: () => void;
+      const patchPending = new Promise<void>(resolve => { releasePatch = resolve; });
+      await page.route("**/api/v1/management/compatibility-matrix", async route => { await patchPending; await route.continue(); });
+      const otherSystemToggle = page.locator('[data-compatibility-system="android"] .compatibility-toggle');
+      const pendingClick = systemToggle.click();
+      await page.waitForTimeout(30);
+      assert.equal(await otherSystemToggle.isDisabled(), false, "a pending toggle must not disable every compatibility button");
+      releasePatch();
+      await pendingClick;
+      await page.unroute("**/api/v1/management/compatibility-matrix");
       await page.waitForTimeout(80);
       assert.equal((await service.listCompatibilityMatrix()).find(system => system.id === "ios")?.enabled, false);
       assert.equal(await ios.evaluate(element => element.classList.contains("is-disabled")), true);

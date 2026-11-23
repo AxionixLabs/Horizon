@@ -91,10 +91,10 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
           handle: async (request, params) => {
             try {
               const format = reportExportFormat(request.url.searchParams.get("format"));
-              if (!format) throw new TestReportValidationError("支持下载 PDF、DOCX 和 Markdown；Pages 请使用 DOCX");
+              if (!format) throw new TestReportValidationError("支持下载 DOCX 和 Markdown；Pages 请使用 DOCX");
               const report = await service.getReport(params.id!);
               const result = await exporter.export(report, format, request.signal);
-              const types = { pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", md: "text/markdown; charset=utf-8" };
+              const types = { docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", md: "text/markdown; charset=utf-8" };
               const filename = `${report.model.document.reportTitle.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 100)}-${report.id.slice(0, 8)}.${format}`;
               return { status: 200, contentType: "application/octet-stream", headers: {
                 "content-type": types[format], "content-disposition": `attachment; filename="test-report-${report.id}.${format}"; filename*=UTF-8''${encodeURIComponent(filename)}`,

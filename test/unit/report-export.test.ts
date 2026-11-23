@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { recommendedReportFormat } from "../../frontend/features/reports/report-interactions.js";
-import { createTestReportExporter, reportExportFormat, ReportExportError } from "../../src/test-reports/export.js";
+import { createTestReportExporter, reportExportFormat } from "../../src/test-reports/export.js";
 import { createTestReportsModule } from "../../src/test-reports/module.js";
 import { InMemoryTestReportRepository } from "../../src/test-reports/repository.js";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
@@ -11,10 +11,12 @@ import { releaseReport } from "../helpers/report-ui-fixture.js";
 test("download recommendations distinguish desktop Pages from iPad desktop browsing", () => {
   assert.equal(recommendedReportFormat("Win32", "Windows NT", 0), "docx");
   assert.equal(recommendedReportFormat("MacIntel", "Macintosh", 0), "pages");
-  assert.equal(recommendedReportFormat("MacIntel", "Macintosh", 5), "pdf");
-  assert.equal(recommendedReportFormat("iPhone", "iPhone", 5), "pdf");
-  assert.equal(recommendedReportFormat("Linux arm", "Android", 5), "pdf");
-  assert.equal(recommendedReportFormat("unknown", "", 0), "pdf");
+  assert.equal(recommendedReportFormat("MacIntel", "Macintosh", 5), "docx");
+  assert.equal(recommendedReportFormat("iPhone", "iPhone", 5), "docx");
+  assert.equal(recommendedReportFormat("Linux arm", "Android", 5), "docx");
+  assert.equal(recommendedReportFormat("unknown", "", 0), "docx");
+  assert.equal(reportExportFormat("pdf"), undefined);
+  assert.equal(reportExportFormat(null), undefined);
   assert.equal(reportExportFormat("pages"), undefined);
 });
 
@@ -25,7 +27,6 @@ test("download responses keep frozen content, correct MIME and safe filenames; e
   const app = createRelayApplication([createTestReportsModule({ repository, releaseRepository: new InMemoryReleaseTestingRepository(), exporter: {
     async export(report, format) {
       assert.deepEqual(report, releaseReport);
-      if (format === "pdf") throw new ReportExportError("PDF 导出繁忙，请稍后重试");
       return exporter.export(report, format);
     },
   } })]);
@@ -50,8 +51,9 @@ test("download responses keep frozen content, correct MIME and safe filenames; e
     assert.equal((await request("pages")).status, 400);
     assert.equal((await request("md", "missing-report")).status, 404);
     const failure = await request("");
-    assert.equal(failure.status, 503);
-    assert.deepEqual(failure.body, { error: "PDF 导出繁忙，请稍后重试" });
+    assert.equal(failure.status, 400);
+    assert.deepEqual(failure.body, { error: "支持下载 DOCX 和 Markdown；Pages 请使用 DOCX" });
+    assert.equal((await request("pdf")).status, 400);
     assert.deepEqual(await repository.findReport(releaseReport.id), releaseReport);
   } finally { await app.dispose(); }
 });

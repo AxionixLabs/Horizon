@@ -89,7 +89,7 @@ test("report reader themes, navigation, copy, printing and responsive layout wor
     await page.getByRole("link", { name: "回到顶部", exact: true }).click();
     assert.equal(await page.getByRole("button", { name: "查看P4遗留缺陷，0项", exact: true }).isDisabled(), true);
     await mkdir(".artifacts/report-redesign", { recursive: true });
-    for (const [name, extension, signature] of [[/^PDF/, "pdf", "%PDF-"], [/Word 文档/, "docx", "PK"]] as const) {
+    for (const [name, extension, signature] of [[/Word 文档/, "docx", "PK"]] as const) {
       await page.getByRole("button", { name: "下载报告", exact: true }).click();
       const downloaded = page.waitForEvent("download");
       await page.getByRole("menuitem", { name }).click();
@@ -167,11 +167,6 @@ test("report reader themes, navigation, copy, printing and responsive layout wor
     await fallback.getByRole("button", { name: "复制指纹", exact: true }).click();
     await fallback.getByRole("status").filter({ hasText: "自动复制不可用" }).waitFor();
     assert.equal(await fallback.evaluate(() => getSelection()?.toString()), releaseReport.fingerprint);
-    await fallback.route("**/download?format=pdf", route => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "PDF 导出繁忙，请稍后重试" }) }));
-    await fallback.getByRole("button", { name: "下载报告", exact: true }).click();
-    await fallback.getByRole("menuitem", { name: /^PDF/ }).click();
-    await fallback.getByRole("status").filter({ hasText: "PDF 导出繁忙" }).waitFor();
-    assert.equal(await fallback.getByRole("button", { name: "下载报告", exact: true }).getAttribute("aria-busy"), null);
     await noStorage.close();
     await context.close();
   } finally {

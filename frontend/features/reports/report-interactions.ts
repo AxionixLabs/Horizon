@@ -4,11 +4,11 @@ import { mountReportDefects } from "./report-defects.js";
 const themeKey = "relayhub.report.theme";
 type Theme = "light" | "dark";
 
-export function recommendedReportFormat(platform: string, userAgent: string, touchPoints: number): "pdf" | "docx" | "pages" {
-  if (/Android|iPhone|iPad|iPod/i.test(userAgent) || (/Mac/i.test(platform) && touchPoints > 1)) return "pdf";
+export function recommendedReportFormat(platform: string, userAgent: string, touchPoints: number): "docx" | "pages" {
+  if (/Android|iPhone|iPad|iPod/i.test(userAgent) || (/Mac/i.test(platform) && touchPoints > 1)) return "docx";
   if (/Mac/i.test(platform)) return "pages";
   if (/Win/i.test(platform)) return "docx";
-  return "pdf";
+  return "docx";
 }
 
 function savedTheme(): Theme | undefined {

@@ -38,7 +38,7 @@ const icon = (name: keyof typeof iconPaths) => `<svg class="rd-icon" viewBox="0 
 export interface ReportDocumentOptions {
   standalone?: boolean;
   downloadHref?: string;
-  downloadHrefs?: Partial<Record<"pdf" | "docx" | "md", string>>;
+  downloadHrefs?: Partial<Record<"docx" | "md", string>>;
   preview?: boolean;
 }
 
@@ -46,7 +46,6 @@ export function renderTestReportDocument(report: TestReport, options: ReportDocu
   const model = report.model, doc = model.document, h = reportHtml;
   const id = encodeURIComponent(report.id);
   const formats = [
-    { key: "pdf", format: "pdf", label: "PDF", detail: "保留排版 · 适合阅读与分享" },
     { key: "docx", format: "docx", label: "Word 文档", detail: "DOCX · 可继续编辑" },
     { key: "pages", format: "docx", label: "Pages 可编辑文档", detail: "DOCX · 用 Pages 打开后可另存为 .pages" },
     { key: "md", format: "md", label: "Markdown", detail: "MD · 纯文本与归档" },
