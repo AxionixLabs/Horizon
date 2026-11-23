@@ -22,22 +22,25 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal #task-progress-select [data-value="to-submit"] { cursor: not-allowed; }
 #evidence-modal #task-progress-select [data-value="to-submit"]:hover, #evidence-modal #task-progress-select [data-value="to-submit"]:focus-visible { background: transparent; color: inherit; }
 #evidence-modal .detail-icon { width: 18px; height: 18px; flex: none; stroke: currentColor; stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-#evidence-modal .detail-route { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); align-items: center; gap: 8px; padding: 8px 24px; margin: 0; list-style: none; border-bottom: 1px solid var(--detail-line); }
-#evidence-modal .detail-stop { min-width: 0; color: var(--detail-muted); font-size: 12px; }
-#evidence-modal .detail-stop-line { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
-#evidence-modal .detail-stop-line::after { content: ''; height: 8px; flex: 1; background: linear-gradient(var(--detail-line),var(--detail-line)) left center / calc(100% - 7px) 1px no-repeat, linear-gradient(45deg,transparent 44%,var(--detail-line) 45%,var(--detail-line) 56%,transparent 57%) right center / 7px 7px no-repeat; }
-#evidence-modal .detail-stop:last-child .detail-stop-line::after { visibility: hidden; }
+#evidence-modal .detail-route { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); align-items: start; gap: 0; padding: 8px 24px; margin: 0; list-style: none; border-bottom: 1px solid var(--detail-line); }
+#evidence-modal .detail-stop { position: relative; display: grid; grid-template-rows: 28px auto; min-width: 0; color: var(--detail-muted); font-size: 12px; text-align: center; }
+#evidence-modal .detail-stop-line { position: relative; z-index: 1; display: grid; place-items: center; height: 28px; margin: 0; }
+#evidence-modal .detail-stop-connector { position: absolute; z-index: 0; top: 14px; left: calc(50% + 14px); right: calc(-50% + 14px); height: 1px; background: var(--route-color,var(--detail-line)); }
+#evidence-modal .detail-stop-connector::after { content: ''; position: absolute; top: -3px; right: 0; width: 6px; height: 6px; border-top: 1.5px solid var(--route-color,var(--detail-line)); border-right: 1.5px solid var(--route-color,var(--detail-line)); transform: rotate(45deg); }
 #evidence-modal .detail-tick { display: grid; place-items: center; width: 20px; height: 20px; flex: none; border: 1px solid var(--control-line); border-radius: 4px; background: var(--panel); font: 12px/1 ui-monospace,Consolas,monospace; font-variant-numeric: tabular-nums; }
-#evidence-modal .detail-stop-label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#evidence-modal .detail-stop-label { display: block; overflow: hidden; padding: 2px 4px 0; text-overflow: ellipsis; white-space: nowrap; }
 #evidence-modal .detail-stop.is-passed .detail-tick { color: var(--green); background: var(--green-pale); border-color: var(--line); }
-#evidence-modal .detail-stop.is-passed .detail-stop-line::after { background: linear-gradient(var(--green),var(--green)) left center / calc(100% - 7px) 1px no-repeat, linear-gradient(45deg,transparent 44%,var(--green) 45%,var(--green) 56%,transparent 57%) right center / 7px 7px no-repeat; }
 #evidence-modal .detail-stop.is-current { color: var(--detail-ink); font-weight: 600; }
 #evidence-modal .detail-stop.is-current .detail-tick { color: var(--action-ink); background: var(--action); border-color: var(--action); box-shadow: 0 0 0 3px color-mix(in srgb,var(--accent) 24%,var(--panel)); }
-#evidence-modal .detail-stop.is-current:not(:last-child):not(.is-blocked) .detail-stop-line::after { --beam: color-mix(in srgb,var(--accent) 86%,#fff); background: linear-gradient(90deg,transparent 0 18%,var(--beam) 30%,transparent 42%) left center / 190% 1px no-repeat, linear-gradient(45deg,transparent 44%,var(--beam) 45%,var(--beam) 56%,transparent 57%) right center / 7px 7px no-repeat; animation: detail-route-beam 2.2s ease-in-out infinite; }
-#evidence-modal .detail-stop.is-next .detail-tick { color: var(--accent); border-color: var(--accent); background: var(--accent-pale); animation: detail-next-pulse 2.2s ease-in-out infinite; }
+#evidence-modal .detail-stop.is-connector-passed { --route-color: var(--green); }
+#evidence-modal .detail-stop.is-connector-current:not(.is-blocked) { --beam: color-mix(in srgb,var(--accent) 86%,#fff); --route-color: var(--beam); }
+#evidence-modal .detail-stop.is-connector-current:not(.is-blocked) .detail-stop-connector { background: linear-gradient(90deg,transparent 0 18%,var(--beam) 30%,transparent 42%) left center / 190% 1px no-repeat; animation: detail-route-beam 2.2s ease-in-out infinite; }
+#evidence-modal .detail-stop.is-connector-blocked { --route-color: var(--red); }
+#evidence-modal .detail-stop.is-next .detail-tick { color: var(--accent); border-color: var(--accent); background: var(--accent-pale); }
+#evidence-modal .detail-stop.is-next:not(.is-terminal) .detail-tick { animation: detail-next-pulse 2.2s ease-in-out infinite; }
 #evidence-modal .detail-stop.is-blocked .detail-tick { color: var(--red); background: var(--red-pale); border-color: var(--line); }
-#evidence-modal .detail-stop.is-blocked .detail-stop-line::after { animation: none; }
-@keyframes detail-route-beam { 0%,100% { background-position: 100% center,right center; opacity: .42; } 50% { background-position: 0 center,right center; opacity: 1; } }
+#evidence-modal .detail-stop.is-blocked .detail-stop-connector { animation: none; }
+@keyframes detail-route-beam { 0%,100% { background-position: 100% center; opacity: .42; } 50% { background-position: 0 center; opacity: 1; } }
 @keyframes detail-next-pulse { 0%,100% { box-shadow: 0 0 0 0 color-mix(in srgb,var(--accent) 0%,transparent); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb,var(--accent) 18%,transparent); } }
 #evidence-modal .detail-tabs { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; align-items: stretch; gap: 24px; padding: 0 24px; border-bottom: 1px solid var(--detail-line); }
 #evidence-modal .detail-tabs button { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--detail-muted); background: transparent; font-size: 13px; font-weight: 500; white-space: nowrap; }
@@ -75,7 +78,7 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-platform input:checked + span::after { background: var(--detail-ink); border-color: var(--detail-ink); box-shadow: inset 0 0 0 2px var(--panel); }
 #evidence-modal .detail-platform input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
 #evidence-modal .detail-platform.is-focused > span { border-color: var(--accent); }
-#evidence-modal .detail-library { display: flex; flex-direction: column; min-width: 0; min-height: 100%; padding: 16px 24px 13px; background: var(--panel); }
+#evidence-modal .detail-library { display: flex; flex-direction: column; min-width: 0; min-height: 100%; padding: 20px 24px 13px; background: var(--panel); }
 #evidence-modal .detail-library > [role=tabpanel] { display: flex; flex-direction: column; flex: 1; }
 #evidence-modal .detail-library-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; min-height: 24px; margin-bottom: 8px; }
 #evidence-modal h3 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: 0; }
