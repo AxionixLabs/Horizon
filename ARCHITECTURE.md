@@ -482,7 +482,7 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 `src/management-ui` 作为独立 `RelayModule` 在应用中装配，提供 `/management` 及 `/management/assets/<内容哈希文件>`。后端业务模块继续提供原 JSON API；平台外壳不访问仓储，访问控制继续由各业务路由执行，隐藏前端入口不能替代鉴权。生产构建先运行 Vite，将 HTML、JS、CSS、图片与 manifest 写入 `dist/frontend`，再编译 Node 源码；Docker 和部署归档均包含前端构建输入。HTML 不缓存，带哈希资源长期缓存，静态路由只允许固定目录和文件名/扩展名，不公开 `.env`、源码或 source map。管理页面的脚本 CSP 使用 `script-src 'self'`，不依赖内联脚本或动态求值；旧业务视图的动态样式仍需要 `style-src 'unsafe-inline'`。
 
-平台总览、任务管理、数据设置在同一 React 外壳内切换；侧栏首次加载/刷新默认收起，页内切换不会重建侧栏。旧 `#overview`、`#execution`、`#evidence`、`#projects` 地址进入任务管理，`?view=settings` 进入数据设置。智能周报（`#weekly`）、App/Web QA 日报（`#qa?profile=app|web`）和发布报告（`#reports?id=<报告编号>`）也在同一外壳内切换；已访问页面保留组件状态，导航记住各页面的筛选和报告参数。报告模块的数据读取独立于任务看板，任务 API 不可用不会阻止报告页面打开。日报与发布报告继续保留独立 HTML/下载地址。十二套主题继续使用 `relayhub.theme` 偏好，由平台主题控件和 `src/management-ui/themes.ts` 的纯数据统一维护。
+平台总览、任务管理、数据设置在同一 React 外壳内切换；侧栏首次加载/刷新默认收起，页内切换不会重建侧栏。旧 `#overview`、`#execution`、`#evidence`、`#projects` 地址进入任务管理，`?view=settings` 进入数据设置。智能周报（`#weekly`）、App/Web QA 日报（`#qa?profile=app|web`）和发布报告（`#reports?id=<报告编号>`）也在同一外壳内切换；已访问页面保留组件状态，导航记住各页面的筛选和报告参数。报告模块的数据读取独立于任务看板，任务 API 不可用不会阻止报告页面打开。日报与发布报告继续保留独立 HTML/下载地址。四套主题为白昼蓝图、暖纸青松（亮色）及深海微光、墨夜琥珀（暗色），继续使用 `relayhub.theme` 保存稳定主题 ID；旧数字偏好迁入亮色主题。`src/management-ui/themes.ts` 维护名称和模式，`frontend/styles/theme-colors.css` 只定义颜色，首屏渲染前应用偏好。主题不改变尺寸、间距、字体、组件位置或动画；任务详情、下拉框、上传区与公共控件使用同一组语义颜色。
 
 任务总览、项目目录和任务卡片已迁为 React：`TaskBoard` 按项目 ID 保留选择，`TaskCard` 按任务 ID 保留 DOM 与焦点；卡片样式维护在 `frontend/features/testing/task-board.css`，平台图标使用本地 SVG。排序从最新看板取得完整项目/同项目任务 ID 集合，支持拖动、Alt + 上下方向键，以及任务拖动手柄内的上移/下移按钮。保存期间禁止重复排序；不提前改写本地顺序，接口成功后以最新看板为准。请求拒绝后重读数据，保存成功但重读失败时明确提示“已保存、待刷新”，不自动重放写请求。
 

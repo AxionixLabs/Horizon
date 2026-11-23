@@ -11,6 +11,7 @@ import { createReleaseTestingModule } from "../../src/release-testing/module.js"
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { qaAppConfig } from "../helpers/qa-snapshot-fixture.js";
+import { THEMES } from "../../src/management-ui/themes.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "/usr/bin/chromium", "/usr/bin/google-chrome"].find(existsSync);
 
@@ -156,9 +157,9 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await mkdir(".artifacts/frontend-phase2-2026-11-21", { recursive: true });
       await page.goto(base + "/management", { waitUntil: "networkidle" });
       await page.locator(".platform-theme > button").click();
-      await page.getByRole("button", { name: "港湾蓝图", exact: true }).click();
+      await page.locator(".platform-theme-grid").getByRole("button", { name: "暖纸青松", exact: true }).click();
       const paper = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--paper"));
-      assert.equal(paper, "#edf3f6");
+      assert.equal(paper.trim(), "#f3f1eb");
       for (const width of [1440, 1024, 390]) {
         await page.setViewportSize({ width, height: 1000 });
         for (const view of ["home", "tasks", "settings"]) {
@@ -172,7 +173,56 @@ describe("integrated management platform", { skip: !executablePath }, () => {
         }
       }
       await page.reload({ waitUntil: "networkidle" });
-      assert.equal(await page.locator(".platform-theme > button").textContent(), "港湾蓝图");
+      assert.equal(await page.locator(".platform-theme > button").textContent(), "暖纸青松");
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("switches four palettes without moving the shell, cards, settings or dialogs", async () => {
+    const f = await fixture();
+    try {
+      const { page, base } = f;
+      const geometry = (selector: string) => page.locator(selector).evaluateAll(nodes => nodes.filter(node => node.getBoundingClientRect().width > 0).map(node => {
+        const r = node.getBoundingClientRect(), s = getComputedStyle(node);
+        return { rect: [r.x, r.y, r.width, r.height], font: [s.fontFamily, s.fontSize, s.lineHeight, s.fontWeight] };
+      }));
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 1000 });
+        for (const view of ["home", "tasks", "settings"]) {
+          await page.goto(base + `/management#${view}`, { waitUntil: "networkidle" });
+          if (view === "tasks") await page.locator("[data-task-open]").first().waitFor();
+          if (view === "home") await page.locator(".platform-module-card").first().waitFor();
+          if (view === "settings") await page.locator("#settings-platform > summary").click();
+          const selectors = ".platform-sidebar, .platform-main, .platform-topbar, .platform-toolbar, .platform-theme > button, .platform-module-card, .hero, .workspace-head, .task-card, .settings-section, .target-group";
+          const baseline = await geometry(selectors);
+          let detail: unknown, creation: unknown;
+          for (const theme of THEMES) {
+            await page.evaluate(() => window.scrollTo(0, 0));
+            await page.locator(".platform-theme > button").click();
+            assert.equal(await page.locator(".platform-theme-grid button").count(), 4);
+            await page.locator(".platform-theme-grid").getByRole("button", { name: theme.name, exact: true }).click();
+            await page.waitForFunction(id => document.documentElement.dataset.theme === id, theme.id);
+            assert.deepEqual(await geometry(selectors), baseline, `${view}/${width}/${theme.id} moved`);
+            assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), theme.mode);
+            assert.equal(await page.locator(".platform-theme > button").textContent(), theme.name);
+            if (view === "tasks") {
+              await page.locator("[data-task-open]").first().click();
+              const current = await geometry(".evidence-dialog, .detail-header, .detail-content, .detail-footer");
+              detail ??= current;
+              assert.deepEqual(current, detail, `task detail moved in ${theme.id}`);
+              assert.equal(await page.locator(".evidence-dialog").evaluate(node => getComputedStyle(node).backgroundColor), await page.evaluate(() => getComputedStyle(document.querySelector(".task-card")!).backgroundColor));
+              await page.locator(".detail-close").click();
+              await page.locator("#new-candidate").click();
+              const form = await geometry("#modal .modal, #modal .modal-head, #modal form, #modal .custom-select-trigger");
+              creation ??= form;
+              assert.deepEqual(form, creation, `new task moved in ${theme.id}`);
+              await page.locator("#modal .close").click();
+            }
+          }
+          await page.reload({ waitUntil: "networkidle" });
+          assert.equal(await page.locator(".platform-theme > button").textContent(), THEMES.at(-1)!.name);
+        }
+      }
       assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
   });

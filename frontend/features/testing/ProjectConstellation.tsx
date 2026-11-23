@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkflowBoard } from "../../../src/release-testing/types.js";
 import { ProjectLogo } from "../../shared/BrandIcon.js";
 import { useProjectOrbit, type OrbitAngle } from "./useProjectOrbit.js";
@@ -6,16 +6,30 @@ import "./project-constellation.css";
 
 interface Props { board: WorkflowBoard; selectedId: string; selectProject: (id: string) => void }
 interface Point { x: number; y: number; z: number }
+interface OrbitFrame {
+  width: number;
+  height: number;
+  rings: SVGPathElement[];
+  nodes: { point: Point; element: HTMLButtonElement; link: SVGLineElement; satellites: SVGCircleElement[] }[];
+}
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 const RADIUS = 78;
 
-function projectPoint(point: Point, angle: OrbitAngle) {
-  const x = point.x * Math.cos(angle.yaw) + point.z * Math.sin(angle.yaw);
-  const z = point.z * Math.cos(angle.yaw) - point.x * Math.sin(angle.yaw);
-  const y = point.y * Math.cos(angle.pitch) - z * Math.sin(angle.pitch);
-  const depth = point.y * Math.sin(angle.pitch) + z * Math.cos(angle.pitch);
-  const scale = 350 / (350 - depth);
-  return { x: 160 + x * scale, y: 108 + y * scale, depth, scale };
+function projector(angle: OrbitAngle) {
+  const cy = Math.cos(angle.yaw), sy = Math.sin(angle.yaw), cp = Math.cos(angle.pitch), sp = Math.sin(angle.pitch);
+  return (point: Point) => {
+    const x = point.x * cy + point.z * sy, z = point.z * cy - point.x * sy;
+    const y = point.y * cp - z * sp, depth = point.y * sp + z * cp;
+    const scale = 350 / (350 - depth);
+    return { x: 160 + x * scale, y: 108 + y * scale, depth, scale };
+  };
+}
+
+function pathFor(points: Point[], project: ReturnType<typeof projector>) {
+  return points.map((point, index) => { const p = project(point); return `${index ? "L" : "M"}${p.x.toFixed(2)},${p.y.toFixed(2)}`; }).join(" ");
+}
+function nodeTransform(position: ReturnType<ReturnType<typeof projector>>, width: number, height: number) {
+  return `translate3d(${position.x / 320 * width - 16}px, ${position.y / 216 * height - 16}px, 0) scale(${position.scale})`;
 }
 
 const RINGS: Point[][] = [0, 1, 2].map(axis => Array.from({ length: 65 }, (_, index) => {
@@ -25,8 +39,28 @@ const RINGS: Point[][] = [0, 1, 2].map(axis => Array.from({ length: 65 }, (_, in
 
 export function ProjectConstellation({ board, selectedId, selectProject }: Props) {
   const root = useRef<HTMLElement>(null);
+  const frame = useRef<OrbitFrame | null>(null);
   const [hoveredId, setHoveredId] = useState("");
-  const orbit = useProjectOrbit(root, board.projects.length > 0);
+  const draw = useCallback((angle: OrbitAngle) => {
+    const view = frame.current;
+    if (!view) return;
+    const project = projector(angle);
+    view.rings.forEach((ring, index) => ring.setAttribute("d", pathFor(RINGS[index]!, project)));
+    for (const node of view.nodes) {
+      const position = project(node.point);
+      node.element.style.transform = nodeTransform(position, view.width, view.height);
+      node.element.style.zIndex = String(Math.round(position.depth + 100));
+      node.link.setAttribute("x2", String(position.x));
+      node.link.setAttribute("y2", String(position.y));
+      node.satellites.forEach((satellite, index, satellites) => {
+        const theta = index / Math.min(satellites.length, 12) * Math.PI * 2 + angle.yaw;
+        const radius = (20 + Math.floor(index / 12) * 6) * position.scale;
+        satellite.setAttribute("cx", String(position.x + Math.cos(theta) * radius));
+        satellite.setAttribute("cy", String(position.y + Math.sin(theta) * radius * .6));
+      });
+    }
+  }, []);
+  const orbit = useProjectOrbit(root, board.projects.length > 0, draw);
   const nodes = useMemo(() => {
     const grouped = new Map<string, typeof board.candidates>();
     for (const task of board.candidates) {
@@ -45,19 +79,32 @@ export function ProjectConstellation({ board, selectedId, selectProject }: Props
       };
     });
   }, [board.projects, board.candidates]);
+  useLayoutEffect(() => {
+    const scene = root.current?.querySelector<HTMLDivElement>(".constellation-scene");
+    if (!scene) return;
+    const elements = [...scene.querySelectorAll<HTMLButtonElement>(".constellation-node")];
+    const groups = [...scene.querySelectorAll<SVGGElement>(".constellation-project-orbit")];
+    const view: OrbitFrame = { width: scene.clientWidth, height: scene.clientHeight,
+      rings: [...scene.querySelectorAll<SVGPathElement>(".constellation-meridian")],
+      nodes: nodes.map((node, index) => ({ point: node.point, element: elements[index]!, link: groups[index]!.querySelector<SVGLineElement>("line")!, satellites: [...groups[index]!.querySelectorAll<SVGCircleElement>("circle")] })),
+    };
+    frame.current = view;
+    const resize = () => { view.width = scene.clientWidth; view.height = scene.clientHeight; draw(orbit.getAngle()); };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(scene);
+    return () => { observer.disconnect(); frame.current = null; };
+  }, [nodes, draw]);
   const focused = nodes.find(node => node.project.id === hoveredId) ?? nodes.find(node => node.project.id === selectedId) ?? nodes[0];
   const active = focused?.tasks.filter(task => task.currentProgress !== "launched").length ?? 0;
-  const plot = nodes.map(node => ({ ...node, position: projectPoint(node.point, orbit.angle) }));
-  const ringPath = (points: Point[]) => points.map((point, index) => {
-    const p = projectPoint(point, orbit.angle);
-    return `${index ? "L" : "M"}${p.x.toFixed(2)},${p.y.toFixed(2)}`;
-  }).join(" ");
+  const project = projector(orbit.angle);
+  const plot = nodes.map(node => ({ ...node, position: project(node.point) }));
 
   return <section className="project-constellation" ref={root} aria-label="项目星图" onPointerLeave={() => setHoveredId("")}>
     <div className="constellation-heading">
       <span>项目星图 <small>{nodes.length} 个项目</small></span>
       <div className="constellation-controls">
-        <button type="button" onClick={orbit.toggle} disabled={!nodes.length} aria-label={orbit.playing ? "暂停星图旋转" : "开启星图旋转"} title={orbit.playing ? "暂停旋转" : orbit.reducedMotion ? "系统已减少动态效果，点击仍可开启旋转" : "自动旋转"}>
+        <button type="button" onClick={orbit.toggle} disabled={!nodes.length} aria-label={orbit.playing ? "暂停星图旋转" : "开启星图旋转"} title={orbit.playing ? "暂停旋转" : "自动旋转"}>
           <svg viewBox="0 0 18 18" aria-hidden="true">{orbit.playing ? <path d="M6 4v10M12 4v10" /> : <path d="m6 4 7 5-7 5Z" />}</svg>
         </button>
         <button type="button" onClick={orbit.reset} disabled={!nodes.length} aria-label="重置星图视角" title="重置视角"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 7a6 6 0 1 1 0 5M4 3v4h4" /></svg></button>
@@ -65,14 +112,14 @@ export function ProjectConstellation({ board, selectedId, selectProject }: Props
     </div>
     <div className="constellation-body">
       <div className={`constellation-scene${orbit.dragging ? " is-dragging" : ""}`} tabIndex={nodes.length ? 0 : undefined} role="group" aria-label="旋转项目星图，拖动或使用方向键调整视角，Home 键复位"
-        onPointerEnter={event => { if (event.pointerType !== "touch") orbit.setHovering(true); }} onPointerLeave={() => orbit.setHovering(false)}
+        onPointerLeave={() => orbit.setHovering(false)}
         onFocusCapture={event => orbit.setFocused(event.target.matches(":focus-visible"))}
         onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) orbit.setFocused(false); }} {...orbit.events}>
         <svg className="constellation-orbits" viewBox="0 0 320 216" aria-hidden="true">
           <ellipse className="constellation-equator" cx="160" cy="108" rx="118" ry="44" />
-          {RINGS.map((points, index) => <path key={index} className="constellation-meridian" d={ringPath(points)} />)}
+          {RINGS.map((points, index) => <path key={index} className="constellation-meridian" d={pathFor(points, project)} />)}
           <path className="constellation-crosshair" d="M155 108h10M160 103v10" />
-          {plot.map(node => <g key={node.project.id} className={node.project.id === focused?.project.id ? "is-focused" : ""}>
+          {plot.map(node => <g key={node.project.id} className={`constellation-project-orbit${node.project.id === focused?.project.id ? " is-focused" : ""}`}>
             <line className="constellation-link" x1="160" y1="108" x2={node.position.x} y2={node.position.y} />
             {node.tasks.slice(0, 24).map((task, index, tasks) => {
               const theta = index / Math.min(tasks.length, 12) * Math.PI * 2 + orbit.angle.yaw;
@@ -82,9 +129,9 @@ export function ProjectConstellation({ board, selectedId, selectProject }: Props
           </g>)}
         </svg>
         {plot.map(({ project, tasks, blocked, position }) => <button type="button" key={project.id} className={`constellation-node${focused?.project.id === project.id ? " is-focused" : ""}${tasks.length ? " has-tasks" : ""}${blocked ? " is-blocked" : ""}`}
-          style={{ left: `${position.x / 320 * 100}%`, top: `${position.y / 216 * 100}%`, "--node-scale": position.scale, zIndex: Math.round(position.depth + 100) } as CSSProperties}
+          style={{ transform: nodeTransform(position, frame.current?.width ?? 320, frame.current?.height ?? 216), zIndex: Math.round(position.depth + 100) }}
           aria-label={`${project.name}，${tasks.length} 项任务${blocked ? `，${blocked} 项阻塞` : ""}，查看项目`} aria-pressed={selectedId === project.id} data-constellation-project={project.id}
-          onPointerEnter={() => setHoveredId(project.id)} onPointerLeave={() => setHoveredId("")} onFocus={() => setHoveredId(project.id)} onBlur={() => setHoveredId("")} onClick={() => { selectProject(project.id); setHoveredId(""); }}>
+          onPointerEnter={event => { setHoveredId(project.id); if (event.pointerType !== "touch") orbit.setHovering(true); }} onPointerLeave={() => { setHoveredId(""); orbit.setHovering(false); }} onFocus={() => setHoveredId(project.id)} onBlur={() => setHoveredId("")} onClick={() => { selectProject(project.id); setHoveredId(""); }}>
           <ProjectLogo project={project} />
           {tasks.length > 24 && <span className="constellation-overflow">+{tasks.length - 24}</span>}
         </button>)}
@@ -103,6 +150,5 @@ export function ProjectConstellation({ board, selectedId, selectProject }: Props
         </> : <p className="constellation-no-projects">配置项目后<br />在这里建立任务连接</p>}
       </div>
     </div>
-    <div className="constellation-footer"><span><i />项目节点 · 任务卫星</span><span>{nodes.length ? "拖动旋转 · 点击探索" : "随项目与任务更新"}</span></div>
   </section>;
 }

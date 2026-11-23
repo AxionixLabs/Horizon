@@ -206,10 +206,10 @@ describe("integrated weekly and frozen reports", { skip: !executablePath }, () =
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       const before = await page.locator(".qa-report section").first().evaluate(node => getComputedStyle(node).backgroundColor);
       await page.locator(".platform-theme > button").click();
-      await page.getByRole("button", { name: "紫藤夜航", exact: true }).click();
+      await page.locator(".platform-theme-grid").getByRole("button", { name: "深海微光", exact: true }).click();
       const after = await page.locator(".qa-report section").first().evaluate(node => getComputedStyle(node).backgroundColor);
       assert.notEqual(after, before);
-      await page.screenshot({ path: `${output}/qa-390-violet.png`, fullPage: true });
+      await page.screenshot({ path: `${output}/qa-390-ocean.png`, fullPage: true });
       assert.deepEqual(f.errors, []);
     } finally { await f.context.close(); }
   });

@@ -6,10 +6,10 @@
   min-height: 40px;
   gap: 8px;
   padding: 0 8px 0 12px;
-  border: 1px dashed #aeb8bc;
+  border: 1px dashed var(--control-line);
   border-radius: 8px;
   color: var(--detail-secondary);
-  background: var(--detail-surface, #fff);
+  background: var(--detail-surface, var(--panel));
 }
 
 #evidence-modal .file-picker:focus-within {

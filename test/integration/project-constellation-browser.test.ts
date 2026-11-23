@@ -51,7 +51,8 @@ describe("project constellation", { skip: !executablePath }, () => {
       assert.equal(await page.locator(".constellation-satellite").count(), board.candidates.length);
       const destination = board.projects[1]!;
       const node = page.locator(`[data-constellation-project="${destination.id}"]`);
-      await node.hover();
+      const center = (await node.boundingBox())!;
+      await page.mouse.move(center.x + center.width / 2, center.y + center.height / 2);
       assert.equal(await page.locator(".constellation-name").innerText(), destination.name);
       assert.equal(await page.locator(".constellation-task-count strong").innerText(), "1");
       await node.click();
@@ -73,9 +74,11 @@ describe("project constellation", { skip: !executablePath }, () => {
       const { page } = f;
       const scene = page.locator(".constellation-scene");
       const path = page.locator(".constellation-meridian").first();
+      await page.getByRole("button", { name: "暂停星图旋转" }).click();
+      await page.getByRole("button", { name: "重置星图视角" }).click();
       const initial = await path.getAttribute("d");
       const selected = await page.locator(".constellation-node[aria-pressed=true]").getAttribute("data-constellation-project");
-      assert.equal(await page.getByRole("button", { name: "开启星图旋转" }).count(), 1, "reduced motion must disable automatic rotation");
+      assert.equal(await page.getByRole("button", { name: "开启星图旋转" }).count(), 1, "manual pause keeps the view still for inspection");
       const box = (await scene.boundingBox())!;
       await page.mouse.move(box.x + 15, box.y + 15);
       await page.mouse.down();
@@ -122,6 +125,8 @@ describe("project constellation", { skip: !executablePath }, () => {
       await page.locator(".constellation-heading").hover();
       await moving();
       const node = page.locator(".constellation-node").first();
+      const center = (await node.boundingBox())!;
+      await page.mouse.move(center.x + center.width / 2, center.y + center.height / 2);
       await node.click();
       await stopped();
       await page.mouse.move(10, 10);
@@ -130,10 +135,11 @@ describe("project constellation", { skip: !executablePath }, () => {
       const scene = page.locator(".constellation-scene");
       const box = (await scene.boundingBox())!;
       await page.mouse.move(box.x + 15, box.y + 15);
+      await moving();
       await page.mouse.down();
       await page.mouse.move(box.x + 75, box.y + 40, { steps: 8 });
       await page.mouse.up();
-      await stopped();
+      await moving();
       await page.mouse.move(10, 10);
       await moving();
       await page.getByRole("button", { name: "重置星图视角" }).click();
@@ -155,20 +161,18 @@ describe("project constellation", { skip: !executablePath }, () => {
     } finally { await f.close(); }
   });
 
-  it("follows motion preferences until explicitly controlled and preserves a manual pause", async () => {
+  it("autoplays on every page reload, including reduced-motion environments, and keeps manual pause until reload", async () => {
     const f = await fixture(false, "no-preference");
     try {
       const { page } = f;
       const path = page.locator(".constellation-meridian").first();
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      const play = page.getByRole("button", { name: "开启星图旋转" });
-      await play.waitFor();
-      assert.match(await play.getAttribute("title") ?? "", /减少动态效果/);
-      const reduced = await path.getAttribute("d");
-      await page.waitForTimeout(150);
-      assert.equal(await path.getAttribute("d"), reduced);
-      await page.emulateMedia({ reducedMotion: "no-preference" });
-      await page.waitForFunction(value => document.querySelector(".constellation-meridian")?.getAttribute("d") !== value, reduced);
+      for (const reducedMotion of ["reduce", "no-preference"] as const) {
+        await page.emulateMedia({ reducedMotion });
+        await page.reload({ waitUntil: "networkidle" });
+        assert.equal(await page.getByRole("button", { name: "暂停星图旋转" }).count(), 1);
+        const start = await path.getAttribute("d");
+        await page.waitForFunction(value => document.querySelector(".constellation-meridian")?.getAttribute("d") !== value, start);
+      }
       await page.getByRole("button", { name: "暂停星图旋转" }).click();
       const paused = await path.getAttribute("d");
       await page.waitForTimeout(150);
@@ -179,9 +183,43 @@ describe("project constellation", { skip: !executablePath }, () => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.waitForTimeout(150);
-      assert.equal(await path.getAttribute("d"), reset, "reset and preference changes must not override an explicit pause");
-      await play.click();
-      await page.waitForFunction(value => document.querySelector(".constellation-meridian")?.getAttribute("d") !== value, reset);
+      assert.equal(await path.getAttribute("d"), reset, "reset and preference changes must not override an explicit pause within the session");
+      await page.reload({ waitUntil: "networkidle" });
+      assert.equal(await page.getByRole("button", { name: "暂停星图旋转" }).count(), 1, "reloading starts automatic playback again");
+      const reloaded = await path.getAttribute("d");
+      await page.waitForFunction(value => document.querySelector(".constellation-meridian")?.getAttribute("d") !== value, reloaded);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("updates on consecutive animation frames and keeps projected nodes aligned after resize", async () => {
+    const f = await fixture(false, "no-preference");
+    try {
+      const { page } = f;
+      await page.mouse.move(10, 10);
+      const updates = await page.evaluate(async () => {
+        const path = document.querySelector(".constellation-meridian")!;
+        let previous = path.getAttribute("d"), changed = 0;
+        const count = 45;
+        for (let index = 0; index < count; index++) {
+          await new Promise<number>(resolve => requestAnimationFrame(resolve));
+          const next = path.getAttribute("d");
+          if (previous !== next) changed++;
+          previous = next;
+        }
+        return { changed, count };
+      });
+      assert.ok(updates.changed >= updates.count * .9, "rotation must not skip alternate display frames");
+      await page.getByRole("button", { name: "暂停星图旋转" }).click();
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 1000 });
+        await page.waitForFunction(() => {
+          const scene = document.querySelector(".constellation-scene")!.getBoundingClientRect();
+          const node = document.querySelector(".constellation-node")!.getBoundingClientRect();
+          const line = document.querySelector(".constellation-link")!;
+          return Math.abs(node.x + node.width / 2 - scene.x - Number(line.getAttribute("x2")) / 320 * scene.width) < 1;
+        });
+      }
       assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
   });
