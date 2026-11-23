@@ -95,7 +95,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       assert.equal(await source.locator('[draggable="true"]').count(), 1);
       assert.equal(await source.evaluate(node => getComputedStyle(node).cursor), "default");
       assert.equal(await source.locator(".task-sort-handle").evaluate(node => getComputedStyle(node).cursor), "grab");
-      assert.equal(await source.locator(".task-sort-handle .project-logo").getAttribute("src"), await page.locator('.project-switcher-trigger .project-logo').getAttribute("src"));
+      assert.equal(await page.locator('.project-switcher-trigger .project-switcher-all-mark').count(), 1);
       assert.equal(await source.locator(".task-sort-handle .project-logo").getAttribute("draggable"), "false");
       await source.locator(".task-card-meta").dragTo(destination.locator(".task-card-meta"));
       assert.deepEqual((await service.board()).candidates.map(task => task.id), original, "dragging card content must not reorder tasks");

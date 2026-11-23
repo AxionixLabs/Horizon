@@ -47,6 +47,13 @@ describe("project constellation", { skip: !executablePath }, () => {
       const { page, service } = f;
       const board = await service.board();
       assert.equal(await page.locator(".signal-map").count(), 0);
+      assert.equal(await page.locator("#project-workspace-title span").innerText(), "全部任务");
+      assert.equal(await page.locator('.project-switcher-item[aria-pressed="true"]').getAttribute("data-project-id"), "__all_projects__");
+      assert.equal(await page.locator(".constellation-task-count strong").innerText(), String(board.candidates.length));
+      assert.equal(await page.locator(".task-card").count(), board.candidates.length);
+      assert.equal(await page.locator(".constellation-all-node").count(), 1);
+      assert.equal(await page.locator(".constellation-sun").count(), 1);
+      assert.equal(await page.locator(".constellation-galaxy-arm").count(), 2);
       assert.equal(await page.locator(".constellation-node").count(), board.projects.length);
       assert.equal(await page.locator(".constellation-satellite").count(), board.candidates.length);
       const destination = board.projects[1]!;
@@ -77,7 +84,7 @@ describe("project constellation", { skip: !executablePath }, () => {
       await page.getByRole("button", { name: "暂停星图旋转" }).click();
       await page.getByRole("button", { name: "重置星图视角" }).click();
       const initial = await path.getAttribute("d");
-      const selected = await page.locator(".constellation-node[aria-pressed=true]").getAttribute("data-constellation-project");
+      const selected = await page.locator(".constellation-all-node[aria-pressed=true]").count();
       assert.equal(await page.getByRole("button", { name: "开启星图旋转" }).count(), 1, "manual pause keeps the view still for inspection");
       const box = (await scene.boundingBox())!;
       await page.mouse.move(box.x + 15, box.y + 15);
@@ -85,7 +92,7 @@ describe("project constellation", { skip: !executablePath }, () => {
       await page.mouse.move(box.x + 75, box.y + 40, { steps: 8 });
       await page.mouse.up();
       assert.notEqual(await path.getAttribute("d"), initial);
-      assert.equal(await page.locator(".constellation-node[aria-pressed=true]").getAttribute("data-constellation-project"), selected);
+      assert.equal(await page.locator(".constellation-all-node[aria-pressed=true]").count(), selected);
       await page.getByRole("button", { name: "重置星图视角" }).click();
       assert.equal(await path.getAttribute("d"), initial);
       await scene.focus();
@@ -260,9 +267,13 @@ describe("project constellation", { skip: !executablePath }, () => {
       assert.equal(await picker.isVisible(), false);
       assert.equal(await page.locator("#project-workspace-title span").innerText(), destination.name);
       assert.equal(await page.locator(`[data-constellation-project="${destination.id}"]`).getAttribute("aria-pressed"), "true");
+      await trigger.click();
+      await picker.locator('[data-project-id="__all_projects__"]').click();
+      assert.equal(await page.locator("#project-workspace-title span").innerText(), "全部任务");
+      assert.equal(await page.locator('.project-switcher-item[aria-pressed="true"]').getAttribute("data-project-id"), "__all_projects__");
       await page.reload({ waitUntil: "networkidle" });
       await trigger.click();
-      assert.equal(await picker.locator(".project-switcher-item").first().getAttribute("data-project-id"), before[0]!.id);
+      assert.equal(await picker.locator(`[data-project-id="${before[0]!.id}"]`).getAttribute("data-project-id"), before[0]!.id);
       await page.locator(".hero-copy h1").click();
       assert.equal(await picker.isVisible(), false);
       assert.deepEqual(f.errors, []);

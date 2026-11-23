@@ -2,12 +2,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { DeliveryProject, WorkflowBoard } from "../../../src/release-testing/types.js";
 import { ProjectLogo } from "../../shared/BrandIcon.js";
 import type { BoardOrder } from "./useBoardOrder.js";
+import { ALL_PROJECTS_ID } from "./project-scope.js";
 import "./project-switcher.css";
 
-interface Props { board: WorkflowBoard; project?: DeliveryProject; order: BoardOrder; selectProject: (id: string) => void }
+interface Props { board: WorkflowBoard; project?: DeliveryProject; selectedId: string; order: BoardOrder; selectProject: (id: string) => void }
 
 /** The workspace keeps a compact, named alternative to exploring the constellation. */
-export function ProjectSwitcher({ board, project, order, selectProject }: Props) {
+export function ProjectSwitcher({ board, project, selectedId, order, selectProject }: Props) {
   const id = useId();
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -33,14 +34,17 @@ export function ProjectSwitcher({ board, project, order, selectProject }: Props)
     setPosition({ left: Math.max(16, Math.min(bounds.left, window.innerWidth - 336)), top: useBelow ? bounds.bottom + 8 : Math.max(16, bounds.top - maxHeight - 8), maxHeight });
   };
   return <>
-    <h2 id="project-workspace-title">{project ? <button ref={trigger} type="button" className="project-switcher-trigger" popoverTarget={id} aria-expanded={open} aria-controls={id} aria-haspopup="dialog" aria-label={`切换项目，当前 ${project.name}`} title="切换项目或调整顺序" onClick={show}>
-      <ProjectLogo project={project} /><span>{project.name}</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="m5 7 4 4 4-4" /></svg>
+    <h2 id="project-workspace-title">{board.projects.length ? <button ref={trigger} type="button" className="project-switcher-trigger" popoverTarget={id} aria-expanded={open} aria-controls={id} aria-haspopup="dialog" aria-label={`切换项目，当前 ${project?.name ?? "全部任务"}`} title="切换项目或查看全部任务" onClick={show}>
+      {project ? <ProjectLogo project={project} /> : <span className="project-switcher-all-mark" aria-hidden="true">◎</span>}<span>{project?.name ?? "全部任务"}</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="m5 7 4 4 4-4" /></svg>
     </button> : "尚未配置项目"}</h2>
     <div ref={menu} id={id} popover="auto" role="dialog" className="project-switcher-menu" aria-label="切换项目" style={position} onToggle={event => setOpen(event.currentTarget.matches(":popover-open"))}>
       <div className="project-switcher-heading"><strong>切换项目</strong><span>{board.projects.length} 个项目</span></div>
       <p className="project-switcher-help" id={`${id}-help`}>拖动调整顺序，或按 Alt + ↑ / ↓</p>
       <div className="project-switcher-list" aria-busy={order.saving}>
-        {board.projects.map(value => <button key={value.id} type="button" className={`project-switcher-item${order.className(value.id)}`} data-project-id={value.id} data-project-drag={value.name} aria-pressed={value.id === project?.id} aria-describedby={`${id}-help`} {...order.bind({ kind: "projects" }, value.id)} onKeyDown={event => order.keyboard({ kind: "projects" }, value.id, event)} onClick={() => { selectProject(value.id); menu.current?.hidePopover(); trigger.current?.focus(); }}>
+        <button type="button" className={`project-switcher-item project-switcher-all-item${selectedId === ALL_PROJECTS_ID ? " is-selected" : ""}`} data-project-id={ALL_PROJECTS_ID} aria-pressed={selectedId === ALL_PROJECTS_ID} aria-describedby={`${id}-help`} onClick={() => { selectProject(ALL_PROJECTS_ID); menu.current?.hidePopover(); trigger.current?.focus(); }}>
+          <span className="project-switcher-all-mark" aria-hidden="true">◎</span><span>全部任务</span><small>{board.candidates.length} 项</small><span aria-hidden="true" />
+        </button>
+        {board.projects.map(value => <button key={value.id} type="button" className={`project-switcher-item${order.className(value.id)}`} data-project-id={value.id} data-project-drag={value.name} aria-pressed={value.id === selectedId} aria-describedby={`${id}-help`} {...order.bind({ kind: "projects" }, value.id)} onKeyDown={event => order.keyboard({ kind: "projects" }, value.id, event)} onClick={() => { selectProject(value.id); menu.current?.hidePopover(); trigger.current?.focus(); }}>
           <ProjectLogo project={value} /><span>{value.name}</span><small>{board.candidates.filter(task => task.projectId === value.id).length} 项</small><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M6 4h.01M12 4h.01M6 9h.01M12 9h.01M6 14h.01M12 14h.01" /></svg>
         </button>)}
       </div>

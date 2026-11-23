@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkflowBoard } from "../../../src/release-testing/types.js";
 import { ProjectLogo } from "../../shared/BrandIcon.js";
 import { useProjectOrbit, type OrbitAngle } from "./useProjectOrbit.js";
+import { ALL_PROJECTS_ID } from "./project-scope.js";
 import "./project-constellation.css";
 
 interface Props { board: WorkflowBoard; selectedId: string; selectProject: (id: string) => void }
@@ -14,6 +15,25 @@ interface OrbitFrame {
 }
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 const RADIUS = 78;
+const STARS = [
+  [26, 42, 1.1, .52], [48, 116, .8, .38], [74, 28, .7, .56], [88, 166, 1, .34],
+  [112, 62, .7, .44], [126, 190, .8, .36], [146, 30, .9, .46], [178, 182, .7, .38],
+  [196, 44, .8, .5], [214, 152, 1, .34], [238, 76, .7, .48], [258, 176, .9, .4],
+  [278, 46, .8, .42], [294, 132, .7, .36], [304, 92, 1, .48], [42, 178, .6, .32],
+] as const;
+
+function spiralPath(phase: number) {
+  return Array.from({ length: 32 }, (_, index) => {
+    const progress = index / 31;
+    const angle = progress * Math.PI * 2.4 + phase;
+    const radius = 12 + progress * 126;
+    const x = 160 + Math.cos(angle) * radius;
+    const y = 108 + Math.sin(angle) * radius * .42;
+    return `${index ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+}
+
+const GALAXY_ARMS = [spiralPath(0), spiralPath(Math.PI)];
 
 function projector(angle: OrbitAngle) {
   const cy = Math.cos(angle.yaw), sy = Math.sin(angle.yaw), cp = Math.cos(angle.pitch), sp = Math.sin(angle.pitch);
@@ -95,10 +115,14 @@ export function ProjectConstellation({ board, selectedId, selectProject }: Props
     observer.observe(scene);
     return () => { observer.disconnect(); frame.current = null; };
   }, [nodes, draw]);
-  const focused = nodes.find(node => node.project.id === hoveredId) ?? nodes.find(node => node.project.id === selectedId) ?? nodes[0];
-  const active = focused?.tasks.filter(task => task.currentProgress !== "launched").length ?? 0;
+  const selectedAll = selectedId === ALL_PROJECTS_ID && board.projects.length > 0;
+  const focused = nodes.find(node => node.project.id === hoveredId) ?? (selectedAll ? undefined : nodes.find(node => node.project.id === selectedId));
+  const inspectorTasks = focused?.tasks ?? (selectedAll ? board.candidates : []);
+  const inspectorBlocked = inspectorTasks.filter(task => task.progressStatus === "blocked").length;
+  const inspectorActive = inspectorTasks.filter(task => task.currentProgress !== "launched").length;
   const project = projector(orbit.angle);
   const plot = nodes.map(node => ({ ...node, position: project(node.point) }));
+  const center = project({ x: 0, y: 0, z: 0 });
 
   return <section className="project-constellation" ref={root} aria-label="项目星图" onPointerLeave={() => setHoveredId("")}>
     <div className="constellation-heading">
@@ -116,6 +140,10 @@ export function ProjectConstellation({ board, selectedId, selectProject }: Props
         onFocusCapture={event => orbit.setFocused(event.target.matches(":focus-visible"))}
         onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) orbit.setFocused(false); }} {...orbit.events}>
         <svg className="constellation-orbits" viewBox="0 0 320 216" aria-hidden="true">
+          <g className="constellation-galaxy">
+            {STARS.map(([x, y, radius, opacity], index) => <circle key={index} className="constellation-star" cx={x} cy={y} r={radius} style={{ opacity }} />)}
+            {GALAXY_ARMS.map((path, index) => <path key={index} className="constellation-galaxy-arm" d={path} />)}
+          </g>
           <ellipse className="constellation-equator" cx="160" cy="108" rx="118" ry="44" />
           {RINGS.map((points, index) => <path key={index} className="constellation-meridian" d={pathFor(points, project)} />)}
           <path className="constellation-crosshair" d="M155 108h10M160 103v10" />
@@ -128,6 +156,9 @@ export function ProjectConstellation({ board, selectedId, selectProject }: Props
             })}
           </g>)}
         </svg>
+        {board.projects.length > 0 && <button type="button" className={`constellation-all-node${selectedAll ? " is-selected" : ""}`} style={{ transform: nodeTransform(center, frame.current?.width ?? 320, frame.current?.height ?? 216), zIndex: 110 }} aria-label={`全部任务，${board.candidates.length} 项任务`} aria-pressed={selectedAll} onClick={() => { selectProject(ALL_PROJECTS_ID); setHoveredId(""); }}>
+          <span className="constellation-sun" aria-hidden="true"><span /></span>
+        </button>}
         {plot.map(({ project, tasks, blocked, position }) => <button type="button" key={project.id} className={`constellation-node${focused?.project.id === project.id ? " is-focused" : ""}${tasks.length ? " has-tasks" : ""}${blocked ? " is-blocked" : ""}`}
           style={{ transform: nodeTransform(position, frame.current?.width ?? 320, frame.current?.height ?? 216), zIndex: Math.round(position.depth + 100) }}
           aria-label={`${project.name}，${tasks.length} 项任务${blocked ? `，${blocked} 项阻塞` : ""}，查看项目`} aria-pressed={selectedId === project.id} data-constellation-project={project.id}
@@ -138,15 +169,15 @@ export function ProjectConstellation({ board, selectedId, selectProject }: Props
         {!nodes.length && <span className="constellation-empty">等待第一个项目</span>}
       </div>
       <div className="constellation-inspector">
-        <span className="constellation-caption">{hoveredId ? "正在探索" : focused ? "当前项目" : "尚未配置"}</span>
-        <strong className="constellation-name" title={focused?.project.name}>{focused?.project.name ?? "你的工作星图"}</strong>
-        {focused ? <>
-          <div className="constellation-task-count"><strong>{focused.tasks.length}</strong><span>项任务</span></div>
-          <span className={`constellation-status${focused.blocked ? " is-blocked" : ""}`}>{focused.blocked ? `${focused.blocked} 项阻塞 · 需要关注` : active ? `${active} 项进行中` : focused.tasks.length ? "任务均已上线" : "等待新任务加入"}</span>
+        <span className="constellation-caption">{hoveredId ? "正在探索" : selectedAll ? "全部项目" : focused ? "当前项目" : "尚未配置"}</span>
+        <strong className="constellation-name" title={focused?.project.name ?? (selectedAll ? "全部任务" : undefined)}>{focused?.project.name ?? (selectedAll ? "全部任务" : "你的工作星图")}</strong>
+        {focused || selectedAll ? <>
+          <div className="constellation-task-count"><strong>{inspectorTasks.length}</strong><span>项任务</span></div>
+          <span className={`constellation-status${inspectorBlocked ? " is-blocked" : ""}`}>{inspectorBlocked ? `${inspectorBlocked} 项阻塞 · 需要关注` : inspectorActive ? `${inspectorActive} 项进行中` : inspectorTasks.length ? "任务均已上线" : "等待新任务加入"}</span>
           <button type="button" className="constellation-open" onClick={() => {
-            selectProject(focused.project.id);
+            selectProject(focused?.project.id ?? ALL_PROJECTS_ID);
             document.getElementById("project-workspace-title")?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-          }}>查看项目 <span aria-hidden="true">↗</span></button>
+          }}>{focused ? "查看项目" : "查看全部任务"} <span aria-hidden="true">↗</span></button>
         </> : <p className="constellation-no-projects">配置项目后<br />在这里建立任务连接</p>}
       </div>
     </div>
