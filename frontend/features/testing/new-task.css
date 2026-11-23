@@ -5,13 +5,14 @@
 .new-task-backdrop .modal-head h2 { margin: 0; font-size: 17px; }
 .new-task-backdrop .modal-subtitle { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
 .new-task-backdrop .close { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 22px; line-height: 1; }
-#modal.new-task-backdrop .modal > form { min-height: 0; flex: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 28px 32px 34px; align-content: start; gap: 18px; }
-.new-task-backdrop form::-webkit-scrollbar { width: 10px; }
-.new-task-backdrop form::-webkit-scrollbar-track { background: transparent; }
-.new-task-backdrop form::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background: color-mix(in srgb, var(--muted) 32%, transparent); background-clip: padding-box; }
-.new-task-backdrop form::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 52%, transparent); background-clip: padding-box; }
+#modal.new-task-backdrop .modal > form { min-height: 0; flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 0; gap: 0; }
+.new-task-backdrop .new-task-form-body { min-height: 0; flex: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 28px 32px 22px; display: grid; align-content: start; gap: 18px; }
+.new-task-backdrop .new-task-form-body::-webkit-scrollbar { width: 10px; }
+.new-task-backdrop .new-task-form-body::-webkit-scrollbar-track { background: transparent; }
+.new-task-backdrop .new-task-form-body::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background: color-mix(in srgb, var(--muted) 32%, transparent); background-clip: padding-box; }
+.new-task-backdrop .new-task-form-body::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 52%, transparent); background-clip: padding-box; }
 .new-task-backdrop .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.new-task-backdrop .form-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 5px; padding-top: 8px; }
+.new-task-backdrop .form-foot { flex: none; display: flex; justify-content: flex-end; gap: 8px; margin: 0; padding: 14px 32px 24px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 96%, var(--mist)); box-shadow: 0 -8px 18px color-mix(in srgb, var(--ink) 6%, transparent); }
 .new-task-backdrop input[aria-invalid=true] { border-color: var(--red); }
 .new-task-backdrop input:disabled { opacity: .65; }
 .new-task-backdrop .app-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 6px; }
@@ -24,6 +25,7 @@
 @media (max-width: 680px) {
   .new-task-backdrop { padding: 12px; }
   #modal.new-task-backdrop .modal { width: 100%; height: calc(100dvh - 24px); max-height: none; border-radius: 14px; }
-  #modal.new-task-backdrop .modal > form { padding: 22px 18px 28px; }
+  .new-task-backdrop .new-task-form-body { padding: 22px 18px 18px; }
+  .new-task-backdrop .form-foot { padding: 12px 18px 20px; }
   .new-task-backdrop .form-grid { grid-template-columns: minmax(0, 1fr); }
 }

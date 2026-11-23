@@ -172,7 +172,7 @@ describe("integrated weekly and frozen reports", { skip: !executablePath }, () =
       let release!: () => void; flags.slowQa = new Promise<void>(resolve => { release = resolve; });
       await page.getByRole("button", { name: "重新读取", exact: true }).click();
       await page.getByRole("button", { name: "Web 日报", exact: true }).click();
-      await page.getByRole("heading", { name: "Web QA 日报", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "QA 日报", exact: true }).waitFor();
       await page.locator(".qa-project-name").filter({ hasText: "项目管理系统" }).waitFor();
       release(); await page.waitForTimeout(100);
       assert.equal(await page.locator(".qa-project-name").filter({ hasText: "Neewer Home" }).count(), 0);
@@ -335,7 +335,7 @@ describe("integrated weekly and frozen reports", { skip: !executablePath }, () =
       assert.equal(await page.locator(".rd-toc").isVisible(), false);
       await page.pdf({ path: `${output}/release-print.pdf`, format: "A4", printBackground: true });
       await page.goto("http://127.0.0.1/reports/qa");
-      assert.equal(await page.locator("h1").innerText(), "App QA 日报");
+      assert.equal(await page.locator("h1").innerText(), "QA 日报");
       assert.equal(await page.locator("nav").isVisible(), false);
       await page.pdf({ path: `${output}/qa-print.pdf`, format: "A4", printBackground: true });
       assert.equal(calls.filter(call => call.method !== "GET").length, 0);

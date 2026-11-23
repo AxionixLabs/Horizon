@@ -74,34 +74,36 @@ export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
       <button type="button" className="close" id="close-modal" aria-label="关闭" disabled={busy} onClick={close}>×</button>
     </div>
     <form id="candidate-form" noValidate onSubmit={event => void submit(event)} aria-busy={busy}>
-      <div className="form-grid">
-        <Select id="project-id" label="项目" value={draft.projectId}
-          options={board.projects.map(project => ({ value: project.id, label: project.name, icon: <ProjectLogo project={project} /> }))}
-          placeholder="选择项目" invalid={invalid === "project-id"} disabled={busy}
-          onChange={id => { setDraft(current => ({ ...current, projectId: id, targetIds: projectTargets(board, id).map(target => target.id) })); setInvalid(""); }} />
-        <Select id="candidate-task-type" label="任务类型" value={draft.taskType}
-          options={TASK_TYPES.map(value => ({ value, label: value }))} disabled={busy} onChange={value => update("taskType", value as TaskType)} />
+      <div className="new-task-form-body">
+        <div className="form-grid">
+          <Select id="project-id" label="项目" value={draft.projectId}
+            options={board.projects.map(project => ({ value: project.id, label: project.name, icon: <ProjectLogo project={project} /> }))}
+            placeholder="选择项目" invalid={invalid === "project-id"} disabled={busy}
+            onChange={id => { setDraft(current => ({ ...current, projectId: id, targetIds: projectTargets(board, id).map(target => target.id) })); setInvalid(""); }} />
+          <Select id="candidate-task-type" label="任务类型" value={draft.taskType}
+            options={TASK_TYPES.map(value => ({ value, label: value }))} disabled={busy} onChange={value => update("taskType", value as TaskType)} />
+        </div>
+        <label>任务标题<input ref={title} id="candidate-title" placeholder="例如：CT90C-2 多客户端适配" required value={draft.title} disabled={busy} aria-invalid={invalid === "candidate-title" || undefined} onChange={event => update("title", event.target.value)} /></label>
+        <div className="form-grid">
+          <Select id="candidate-owner" label="任务主责" value={draft.ownerId} options={testers} searchable required selectionUnit="人"
+            emptyMessage="请先在设置中添加测试人员" disabled={busy} invalid={invalid === "candidate-owner"} onChange={value => update("ownerId", value)} />
+          <Select id="candidate-supports" label="任务支撑" value={draft.supportIds} options={testers} multiple searchable selectionUnit="人"
+            emptyMessage="请先在设置中添加测试人员" disabled={busy} onChange={value => update("supportIds", value)} />
+        </div>
+        <div className="form-grid">
+          <Select id="candidate-developers" label="相关人员" value={draft.developerIds} options={developers} multiple searchable selectionUnit="人"
+            emptyMessage="请先在设置中添加相关人员" disabled={busy} onChange={value => update("developerIds", value)} />
+          <Select id="candidate-priority" label="优先级" value={draft.priority} options={priorities.map(([value, label]) => ({ value, label: `${value} · ${label}` }))}
+            disabled={busy} onChange={value => update("priority", value as TestPriority)} />
+        </div>
+        <fieldset disabled={busy}>
+          <legend>适配端</legend><div className="app-picker" id="candidate-apps">{targets.map(target => <label className="app-choice" key={target.id}>
+            <input type="checkbox" value={target.id} checked={draft.targetIds.includes(target.id)}
+              onChange={event => update("targetIds", event.target.checked ? [...draft.targetIds, target.id] : draft.targetIds.filter(id => id !== target.id))} />
+            <span><PlatformIcon platform={target.platform} />{target.name} · {platformLabel(target.platform)}</span>
+          </label>)}{!targets.length && <p className="task-platform-empty">此项目暂无适配平台，可稍后在设置中配置。</p>}</div>
+        </fieldset>
       </div>
-      <label>任务标题<input ref={title} id="candidate-title" placeholder="例如：CT90C-2 多客户端适配" required value={draft.title} disabled={busy} aria-invalid={invalid === "candidate-title" || undefined} onChange={event => update("title", event.target.value)} /></label>
-      <div className="form-grid">
-        <Select id="candidate-owner" label="任务主责" value={draft.ownerId} options={testers} searchable required selectionUnit="人"
-          emptyMessage="请先在设置中添加测试人员" disabled={busy} invalid={invalid === "candidate-owner"} onChange={value => update("ownerId", value)} />
-        <Select id="candidate-supports" label="任务支撑" value={draft.supportIds} options={testers} multiple searchable selectionUnit="人"
-          emptyMessage="请先在设置中添加测试人员" disabled={busy} onChange={value => update("supportIds", value)} />
-      </div>
-      <div className="form-grid">
-        <Select id="candidate-developers" label="研发人员" value={draft.developerIds} options={developers} multiple searchable selectionUnit="人"
-          emptyMessage="请先在设置中添加开发人员" disabled={busy} onChange={value => update("developerIds", value)} />
-        <Select id="candidate-priority" label="优先级" value={draft.priority} options={priorities.map(([value, label]) => ({ value, label: `${value} · ${label}` }))}
-          disabled={busy} onChange={value => update("priority", value as TestPriority)} />
-      </div>
-      <fieldset disabled={busy}>
-        <legend>适配端</legend><div className="app-picker" id="candidate-apps">{targets.map(target => <label className="app-choice" key={target.id}>
-          <input type="checkbox" value={target.id} checked={draft.targetIds.includes(target.id)}
-            onChange={event => update("targetIds", event.target.checked ? [...draft.targetIds, target.id] : draft.targetIds.filter(id => id !== target.id))} />
-          <span><PlatformIcon platform={target.platform} />{target.name} · {platformLabel(target.platform)}</span>
-        </label>)}{!targets.length && <p className="task-platform-empty">此项目暂无适配平台，可稍后在设置中配置。</p>}</div>
-      </fieldset>
       <div className="form-foot">
         <button className="btn" type="button" id="cancel-modal" disabled={busy} onClick={close}>取消</button>
         <button className="btn primary" type="submit" disabled={busy}>{busy ? "创建中…" : "创建任务"}</button>

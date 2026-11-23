@@ -11,7 +11,7 @@ function escape(value: string, length: number): string {
 }
 
 export function formatQaDigest(digest: QaDigest): RenderedMessage {
-  const title = `${digest.profile === "web" ? "Web" : "App"} QA 日报 · ${digest.date.slice(5)}`;
+  const title = `QA 日报 · ${digest.date.slice(5)}`;
   const at = shanghaiDateTime(new Date(digest.collectedAt)).slice(11, 16);
   const comparisonLabel = digest.comparison
     ? `较 ${digest.comparison.date.slice(5)} ${shanghaiDateTime(new Date(digest.comparison.collectedAt)).slice(11, 16)}`

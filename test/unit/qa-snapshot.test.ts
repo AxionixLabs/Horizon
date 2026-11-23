@@ -105,7 +105,7 @@ describe("QA daily evidence and fixed backlog", () => {
     snapshot.digest.aiSummary = { status: "generated", items: [{ ref: "bug:1", text: "简洁问题摘要" }],
       model: "test", apiStyle: "responses", generatedAt: qaAt().toISOString(), promptVersion: "qaDigest-v3" };
     const card = formatQaDigest(snapshot.digest);
-    assert.equal(card.title, "Web QA 日报 · 09-22");
+    assert.equal(card.title, "QA 日报 · 09-22");
     assert.equal(card.atAll, false);
     assert.match(card.actions![0]!.url, /profile=web.*date=2026-09-22/);
     assert.match(card.markdown, /简洁问题摘要/);

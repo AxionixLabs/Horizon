@@ -58,7 +58,7 @@ export function QaPage({ active }: { active: boolean }) {
   const reloadReport = () => { pendingScroll.current = window.scrollY; setReload(value => value + 1); };
   const hasSnapshot = Boolean(view?.snapshot);
   return <section className="qa-workspace" aria-labelledby="qa-title" aria-busy={loading || undefined}>
-    <header className="qa-page-heading"><div><p className="qa-eyebrow">最近一周 · 每日质量回顾</p><h1 id="qa-title">{displayProfile === "web" ? "Web" : "App"} QA 日报</h1><p>按项目查看缺陷与进展</p></div>
+    <header className="qa-page-heading"><div><p className="qa-eyebrow">最近一周 · 每日质量回顾</p><h1 id="qa-title">QA 日报</h1><p>按项目查看缺陷与进展</p></div>
       <div className="qa-heading-actions"><a className={hasSnapshot ? undefined : "is-placeholder"} aria-hidden={!hasSnapshot} tabIndex={hasSnapshot ? undefined : -1} href={hasSnapshot ? "/reports/qa?" + share : undefined} target="_blank" rel="noreferrer">独立页面 / 打印</a><button type="button" disabled={loading} onClick={reloadReport}>{loading ? "读取中…" : "重新读取"}</button></div>
     </header>
     <section className={`qa-week-panel${loading ? " is-loading" : ""}`} aria-label="最近七天日报" aria-busy={loading || undefined}><div className="qa-week-heading"><div className="qa-segment" aria-label="报告范围">
