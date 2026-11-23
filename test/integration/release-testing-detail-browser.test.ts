@@ -186,6 +186,8 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#task-progress").inputValue(), "to-submit");
       board.candidates[0]!.currentProgress = "test-running";
       await refresh(page);
+      assert.equal(await page.locator(".detail-stop.is-connector-current .detail-stop-connector").evaluate(element => getComputedStyle(element).animationName), "detail-route-beam");
+      assert.equal(await page.locator(".detail-stop.is-next:not(.is-terminal) .detail-tick").evaluate(element => getComputedStyle(element).animationName), "detail-next-pulse");
       await page.locator('[data-detail-tab="plan"]').click();
       assert.equal(await page.locator("#detail-plan-tab").getAttribute("aria-selected"), "true");
       assert.equal(await page.locator("#detail-plan-panel").isHidden(), false);

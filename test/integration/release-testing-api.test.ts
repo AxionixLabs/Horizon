@@ -124,7 +124,7 @@ describe("test management task API", () => {
       let status: { status: string; result?: { total: number; added: number; updated: number; disabled: number }; error?: string } | undefined;
       for (let attempt = 0; attempt < 20; attempt += 1) {
         status = await fetch(`${base}/api/v1/management/personnel/sync/${encodeURIComponent(jobId)}`).then(response => response.json()) as typeof status;
-        if (status.status !== "running") break;
+        if (status?.status !== "running") break;
         await new Promise(resolve => setTimeout(resolve, 5));
       }
       assert.equal(status?.status, "completed");
@@ -141,7 +141,7 @@ describe("test management task API", () => {
       let status: { status: string; error?: string } | undefined;
       for (let attempt = 0; attempt < 20; attempt += 1) {
         status = await fetch(`${base}/api/v1/management/personnel/sync/${encodeURIComponent(jobId)}`).then(response => response.json()) as typeof status;
-        if (status.status !== "running") break;
+        if (status?.status !== "running") break;
         await new Promise(resolve => setTimeout(resolve, 5));
       }
       assert.equal(status?.status, "failed");

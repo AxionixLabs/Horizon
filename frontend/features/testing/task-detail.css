@@ -34,7 +34,7 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-stop.is-current .detail-tick { color: var(--action-ink); background: var(--action); border-color: var(--action); box-shadow: 0 0 0 3px color-mix(in srgb,var(--accent) 24%,var(--panel)); }
 #evidence-modal .detail-stop.is-connector-passed { --route-color: var(--green); }
 #evidence-modal .detail-stop.is-connector-current:not(.is-blocked) { --beam: color-mix(in srgb,var(--accent) 86%,#fff); --route-color: var(--beam); }
-#evidence-modal .detail-stop.is-connector-current:not(.is-blocked) .detail-stop-connector { background: linear-gradient(90deg,transparent 0 18%,var(--beam) 30%,transparent 42%) left center / 190% 1px no-repeat; animation: detail-route-beam 2.2s ease-in-out infinite; }
+#evidence-modal .detail-stop.is-connector-current:not(.is-blocked) .detail-stop-connector { background: linear-gradient(90deg,transparent 0 18%,var(--beam) 30%,transparent 42%) left center / 220% 2px no-repeat; animation: detail-route-beam 2.2s linear infinite; will-change: background-position,opacity; }
 #evidence-modal .detail-stop.is-connector-blocked { --route-color: var(--red); }
 #evidence-modal .detail-stop.is-next .detail-tick { color: var(--accent); border-color: var(--accent); background: var(--accent-pale); }
 #evidence-modal .detail-stop.is-next:not(.is-terminal) .detail-tick { animation: detail-next-pulse 2.2s ease-in-out infinite; }
@@ -42,7 +42,8 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-stop.is-blocked .detail-stop-connector { animation: none; }
 @keyframes detail-route-beam { 0%,100% { background-position: 100% center; opacity: .42; } 50% { background-position: 0 center; opacity: 1; } }
 @keyframes detail-next-pulse { 0%,100% { box-shadow: 0 0 0 0 color-mix(in srgb,var(--accent) 0%,transparent); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb,var(--accent) 18%,transparent); } }
-#evidence-modal .detail-tabs { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; align-items: stretch; gap: 24px; padding: 0 24px; border-bottom: 1px solid var(--detail-line); }
+#evidence-modal .detail-tabs { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; align-items: stretch; justify-content: flex-end; gap: 24px; padding: 0 24px; border-bottom: 1px solid var(--detail-line); }
+#evidence-modal .detail-tabs > button:first-of-type { margin-left: auto; }
 #evidence-modal .detail-tabs button { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--detail-muted); background: transparent; font-size: 13px; font-weight: 500; white-space: nowrap; }
 #evidence-modal .detail-tabs button[aria-selected=true] { color: var(--detail-ink); border-bottom-color: var(--accent); }
 #evidence-modal .detail-tabs small { min-width: 2ch; text-align: right; color: var(--detail-muted); font: 11px/1 ui-monospace,Consolas,monospace; font-variant-numeric: tabular-nums; }
@@ -187,7 +188,8 @@ body.task-detail-open { overflow: hidden; }
   #evidence-modal h2 { min-height: 56px; font-size: 20px; line-height: 28px; }
   #evidence-modal .detail-route { padding: 4px 16px; gap: 4px; }
   #evidence-modal .detail-stop-label { font-size: 11px; }
-  #evidence-modal .detail-tabs { padding: 0 16px; justify-content: space-between; gap: 16px; }
+  #evidence-modal .detail-tabs { padding: 0 16px; justify-content: flex-start; gap: 16px; }
+  #evidence-modal .detail-tabs > button:first-of-type { margin-left: 0; }
   #evidence-modal .detail-execution, #evidence-modal .detail-library { padding: 16px; border: 0; }
   #evidence-modal .detail-library { padding-bottom: 13px; }
   #evidence-modal .detail-platforms { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -207,7 +209,10 @@ body.task-detail-open { overflow: hidden; }
   #evidence-modal .detail-stop.is-current:last-child .detail-stop-label { transform: translateX(-24px); }
 }
 @media (prefers-reduced-motion:reduce) {
-  #evidence-modal * { transition: none !important; animation: none !important; }
+  #evidence-modal * { transition: none !important; }
+  /* 当前流程和下一阶段提示是状态反馈，需要在减少动态效果模式下仍保持可见。 */
+  #evidence-modal .detail-stop.is-connector-current:not(.is-blocked) .detail-stop-connector { animation: detail-route-beam 2.2s linear infinite !important; }
+  #evidence-modal .detail-stop.is-next:not(.is-terminal) .detail-tick { animation: detail-next-pulse 2.2s ease-in-out infinite !important; }
 }
 @media (max-width: 600px) {
   #evidence-modal .detail-footer-actions { flex-wrap: wrap; }
