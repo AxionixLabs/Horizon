@@ -1,5 +1,6 @@
 import type { DeliveryProject } from "../../src/release-testing/types.js";
 import { PROJECT_LOGO_CONFIG } from "../../src/release-testing/project-logos.js";
+import "./brand-icon.css";
 
 const platformAssets = import.meta.glob<string>("../assets/platforms/*.svg", { eager: true, query: "?url", import: "default" });
 

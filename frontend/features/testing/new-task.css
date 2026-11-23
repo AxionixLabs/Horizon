@@ -1,19 +1,25 @@
 .platform-new-task { position: relative; z-index: 100; }
-.new-task-backdrop { padding: 24px; }
-#modal.new-task-backdrop .modal { display: flex; flex-direction: column; width: min(900px, calc(100vw - 48px)); height: min(760px, calc(100dvh - 48px)); max-height: calc(100dvh - 48px); overflow: hidden; border-radius: 20px; background: var(--panel); }
-.new-task-backdrop .modal-head { flex: none; padding: 22px 28px; }
-.new-task-backdrop .close { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; }
+.new-task-backdrop { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; overflow: hidden; background: rgba(16, 29, 34, .54); backdrop-filter: blur(5px); padding: 24px; }
+#modal.new-task-backdrop .modal { display: flex; flex-direction: column; width: min(900px, calc(100vw - 48px)); height: min(760px, calc(100dvh - 48px)); max-height: calc(100dvh - 48px); overflow: hidden; border-radius: 20px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 28px 90px rgba(16, 29, 34, .26); }
+.new-task-backdrop .modal-head { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 22px 28px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 92%, var(--mist)); }
+.new-task-backdrop .modal-head h2 { margin: 0; font-size: 17px; }
+.new-task-backdrop .modal-subtitle { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
+.new-task-backdrop .close { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 22px; line-height: 1; }
 #modal.new-task-backdrop .modal > form { min-height: 0; flex: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 28px 32px 34px; align-content: start; gap: 18px; }
 .new-task-backdrop form::-webkit-scrollbar { width: 10px; }
 .new-task-backdrop form::-webkit-scrollbar-track { background: transparent; }
 .new-task-backdrop form::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background: color-mix(in srgb, var(--muted) 32%, transparent); background-clip: padding-box; }
 .new-task-backdrop form::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 52%, transparent); background-clip: padding-box; }
-.new-task-backdrop .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.new-task-backdrop .date-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.new-task-backdrop .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.new-task-backdrop .form-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 5px; padding-top: 8px; }
 .new-task-backdrop input[aria-invalid=true] { border-color: var(--red); }
 .new-task-backdrop input:disabled { opacity: .65; }
+.new-task-backdrop .app-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 6px; }
 .new-task-backdrop .app-choice { position: relative; }
-.new-task-backdrop .app-choice input { inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; z-index: 1; pointer-events: auto; cursor: pointer; }
+.new-task-backdrop .app-choice input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; z-index: 1; cursor: pointer; }
+.new-task-backdrop .app-choice span { display: flex; align-items: center; width: 100%; gap: 7px; border: 1px solid var(--line); border-radius: 7px; padding: 7px 8px; color: var(--muted); font-size: 11px; background: var(--panel); cursor: pointer; }
+.new-task-backdrop .app-choice input:checked + span { color: var(--blue); border-color: var(--blue); background: var(--blue-pale); font-weight: 650; }
+.new-task-backdrop .app-choice input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
 .new-task-backdrop .app-choice input:disabled { opacity: 0; cursor: wait; }
 @media (max-width: 680px) {
   .new-task-backdrop { padding: 12px; }

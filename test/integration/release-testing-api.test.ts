@@ -158,6 +158,15 @@ describe("test management task API", () => {
       const attached = await attachmentResponse.json() as { submissionAttachmentId: string };
       assert.ok(attached.submissionAttachmentId);
 
+      const testingUpdate = await fetch(`${base}/api/v1/management/tasks/${created.id}`, {
+        method: "PATCH", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ progress: "to-submit", testing: { ios: { compatibilityVersionIds: ["ios-17", "ios-17"] }, android: { compatibilityVersionIds: ["android-16"] } } }),
+      });
+      assert.equal(testingUpdate.status, 200);
+      const updatedTask = await testingUpdate.json() as { testing?: Record<string, { compatibilityVersionIds?: string[] }> };
+      assert.deepEqual(updatedTask.testing?.ios?.compatibilityVersionIds, ["ios-17"]);
+      assert.deepEqual(updatedTask.testing?.android?.compatibilityVersionIds, ["android-16"]);
+
       const boardResponse = await fetch(`${base}/api/v1/management/board`);
       const board = await boardResponse.json() as { attachments: Array<{ id: string; fileName: string; size: number }> };
       assert.deepEqual(board.attachments.map(value => ({ fileName: value.fileName, size: value.size })), [{ fileName: "NF07-提测单.docx", size: 16 }]);

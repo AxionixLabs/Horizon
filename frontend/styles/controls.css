@@ -1,0 +1,18 @@
+/* Shared form primitives. Select, file picker and business dialogs have their own stylesheets. */
+.btn { min-height: 40px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--panel); padding: 8px 12px; font-weight: 650; box-shadow: none; transition: background .16s, border-color .16s; }
+.btn:hover { border-color: color-mix(in srgb, var(--theme-primary) 55%, var(--line)); background: color-mix(in srgb, var(--theme-primary) 7%, var(--panel)); }
+.btn.primary { color: var(--action-ink); border-color: var(--theme-secondary); background: var(--theme-secondary); }
+.btn.primary:hover { background: color-mix(in srgb, var(--theme-secondary) 86%, #fff); }
+.btn.danger { color: var(--on-red); border-color: var(--red); background: var(--red); }
+.btn.danger:hover { background: color-mix(in srgb, var(--red) 88%, var(--ink)); border-color: var(--red); }
+.btn:disabled { opacity: .55; cursor: wait; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset legend { color: var(--muted); font-size: 12px; padding: 0; margin-bottom: 4px; }
+form { padding: 20px; display: grid; gap: 13px; }
+label { display: grid; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 560; }
+input, select { border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--ink); padding: 9px 10px; }
+input { min-height: 44px; border-radius: 10px; padding: 0 12px; }
+input:hover { border-color: var(--control-line); }
+input:focus { border-color: var(--theme-primary); box-shadow: none; }
+/* One focus indicator, with no additional outer shadow. */
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

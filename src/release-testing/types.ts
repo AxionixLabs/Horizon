@@ -156,6 +156,7 @@ export interface PlatformSubmission {
 
 export interface PlatformTesting {
   content?: string;
+  compatibilityVersionIds?: string[];
   scope?: string;
   environment?: string;
   result?: string;

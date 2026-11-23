@@ -133,13 +133,13 @@ function platformSubmissions(value: unknown): Record<string, PlatformSubmission>
 }
 
 function platformTesting(value: unknown): Record<string, PlatformTesting> | undefined {
-  return workRecord(value, "testing", entry => ({ ...(optionalText(entry.content, "testing.content") ? { content: optionalText(entry.content, "testing.content") } : {}), ...(optionalText(entry.scope, "testing.scope") ? { scope: optionalText(entry.scope, "testing.scope") } : {}), ...(optionalText(entry.environment, "testing.environment") ? { environment: optionalText(entry.environment, "testing.environment") } : {}), ...(optionalText(entry.result, "testing.result") ? { result: optionalText(entry.result, "testing.result") } : {}), ...(optionalText(entry.issues, "testing.issues") ? { issues: optionalText(entry.issues, "testing.issues") } : {}), ...(optionalText(entry.updatedAt, "testing.updatedAt") ? { updatedAt: optionalText(entry.updatedAt, "testing.updatedAt") } : {}) }));
+  return workRecord(value, "testing", entry => ({ ...(optionalText(entry.content, "testing.content") ? { content: optionalText(entry.content, "testing.content") } : {}), ...(list(entry.compatibilityVersionIds, "testing.compatibilityVersionIds") ? { compatibilityVersionIds: list(entry.compatibilityVersionIds, "testing.compatibilityVersionIds") } : {}), ...(optionalText(entry.scope, "testing.scope") ? { scope: optionalText(entry.scope, "testing.scope") } : {}), ...(optionalText(entry.environment, "testing.environment") ? { environment: optionalText(entry.environment, "testing.environment") } : {}), ...(optionalText(entry.result, "testing.result") ? { result: optionalText(entry.result, "testing.result") } : {}), ...(optionalText(entry.issues, "testing.issues") ? { issues: optionalText(entry.issues, "testing.issues") } : {}), ...(optionalText(entry.updatedAt, "testing.updatedAt") ? { updatedAt: optionalText(entry.updatedAt, "testing.updatedAt") } : {}) }));
 }
 
 function workflowProgress(value: unknown): WorkflowProgress | undefined {
   if (value === undefined) return undefined;
   const stage = typeof value === "string" ? WORKFLOW_STAGES.find(item => item.id === value) : undefined;
-  if (!stage || !stage.selectable) throw new ReleaseTestingValidationError("progress is invalid");
+  if (!stage) throw new ReleaseTestingValidationError("progress is invalid");
   return value as WorkflowProgress;
 }
 

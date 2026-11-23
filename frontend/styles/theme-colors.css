@@ -18,9 +18,9 @@
 }
 :root[data-theme="paper"], [data-theme-preview="paper"] {
   color-scheme: light;
-  --paper: #f3f1eb; --panel: #fffdf8; --surface-alt: #ecece4;
+  --paper: #f3f1eb; --panel: #fffdf8; --surface-alt: #f1efe9;
   --ink: #2d362e; --secondary: #4f5b50; --muted: #626c5f; --quiet: #616b5b;
-  --line: #d8dbce; --line-soft: #e7e9df; --control-line: #929c89;
+  --line: #dcd8cf; --line-soft: #e9e6df; --control-line: #97948c;
   --accent: #496a48; --accent-pale: #e8efdf;
   --action: #3e5940; --action-ink: #fffdf5; --action-hover: #304833;
   --green: #42643c; --green-pale: #e7efdf; --on-green: #fffdf5;

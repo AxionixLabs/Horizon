@@ -5,6 +5,7 @@ import { PlatformIcon } from "../../shared/BrandIcon.js";
 import { progressClass, progressClasses, progressLabel, projectStats, targetsForTask } from "./board-model.js";
 import type { BoardOrder } from "./useBoardOrder.js";
 import { TaskSortControl } from "./TaskSortControl.js";
+import "./task-card.css";
 
 interface Props {
   board: WorkflowBoard;

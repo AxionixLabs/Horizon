@@ -9,7 +9,6 @@ import { TaskAttention } from "./TaskAttention.js";
 import { ProjectConstellation } from "./ProjectConstellation.js";
 import { ProjectSwitcher } from "./ProjectSwitcher.js";
 import { useBoardOrder } from "./useBoardOrder.js";
-import "./task-board-base.css";
 import "./task-board.css";
 
 interface Props {

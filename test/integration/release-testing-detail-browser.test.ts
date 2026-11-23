@@ -128,7 +128,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
   }
 
   it("keeps system stages visible while disabling status selection outside test environments", async () => {
-    const { page, context, board, uploadedNames, errors } = await fixture();
+    const { page, context, board, uploadedNames, writes, errors } = await fixture();
     try {
       board.candidates[0]!.currentProgress = "to-submit";
       board.candidates[0]!.progressStatus = "in-progress";
@@ -158,7 +158,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#task-progress-select").evaluate(element => element.classList.contains("open")), false);
       await page.locator("#task-progress-select [data-value=test-running]").dispatchEvent("click");
       assert.equal(await page.locator("#task-progress").inputValue(), "to-submit");
-      board.candidates[0]!.currentProgress = "test-ready";
+      board.candidates[0]!.currentProgress = "test-running";
       await refresh(page);
       await page.locator('[data-detail-tab="plan"]').click();
       assert.equal(await page.locator("#detail-plan-tab").getAttribute("aria-selected"), "true");
@@ -168,6 +168,19 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       const testingWidth = await page.locator("#testing-content").evaluate(element => Math.round(element.getBoundingClientRect().width));
       const testingGridWidth = await page.locator("#detail-plan-panel .detail-copy-grid").evaluate(element => Math.round(element.getBoundingClientRect().width));
       assert.equal(testingWidth, testingGridWidth);
+      assert.equal(await page.locator("#detail-plan-panel .detail-compatibility-option").count(), 6);
+      await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="ios-17"]').check();
+      assert.equal(await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="ios-17"]').isChecked(), true);
+      await page.locator('#detail-plan-panel .detail-target-switcher [role="tab"]').filter({ hasText: "Android" }).first().click();
+      assert.equal(await page.locator('#detail-plan-panel [data-compatibility-target="studio-android"] .detail-compatibility-option').count(), 8);
+      await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="android-16"]').check();
+      await page.locator('#detail-plan-panel .detail-target-switcher [role="tab"]').filter({ hasText: "iOS" }).click();
+      assert.equal(await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="ios-17"]').isChecked(), true);
+      await page.locator("#save-state").click();
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
+      const savedTesting = writes.at(-1)?.testing as Record<string, { compatibilityVersionIds?: string[] }>;
+      assert.deepEqual(savedTesting["studio-ios"]?.compatibilityVersionIds, ["ios-17"]);
+      assert.deepEqual(savedTesting["studio-android"]?.compatibilityVersionIds, ["android-16"]);
       assert.equal(await page.locator("#test-plan-attachment").getAttribute("aria-label"), "选择附件（可多选）");
       assert.equal(await page.locator("#detail-plan-file-name").textContent(), "选择附件");
       assert.equal(await page.locator("#upload-test-plan").evaluate(element => getComputedStyle(element).width), await page.locator("#upload-attachment").evaluate(element => getComputedStyle(element).width));

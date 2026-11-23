@@ -1,87 +1,45 @@
-/* Task cards use a quiet shell and reserve colour for the state and platform progress. */
-.board-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
-.react-task-board .task-sort-handle:focus-visible, .react-task-board .task-card-open:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
-.react-task-board .task-sort-handle { padding: 0; }
-.task-sort-menu { position: fixed; inset: auto; margin: 0; width: 128px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); box-shadow: 0 8px 24px #17242b20; }
-.task-sort-menu button { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 8px 10px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
-.task-sort-menu button:hover:not(:disabled) { background: var(--mist); }
-.task-sort-menu button:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
-.task-sort-menu button:disabled { opacity: .4; cursor: default; }
-.react-task-board [aria-busy="true"] [draggable="false"] { cursor: progress; }
-.task-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(344px, 1fr)); align-items: start; gap: 20px; padding: 20px 18px 28px; background: var(--surface-alt); }
-.task-card { --card-accent: var(--theme-primary); position: relative; display: flex; min-width: 0; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: 0 7px 18px rgba(28, 42, 48, .06); cursor: default; transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease, opacity .16s ease; }
-.task-card::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--card-accent); }
-.task-card.completed { --card-accent: var(--green); }
-.task-card.blocked { --card-accent: var(--red); }
-.task-card.awaiting-review { --card-accent: var(--accent); }
-.task-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--card-accent) 45%, var(--line)); box-shadow: 0 12px 24px rgba(28, 42, 48, .1); }
-.task-card.dragging { opacity: .48; transform: scale(.985); }
-.task-card.drop-target { border-color: var(--theme-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-primary) 18%, transparent), 0 12px 24px rgba(28, 42, 48, .1); }
-.task-card.selected { border-color: var(--theme-primary); }
-.task-card-glow { display: none; }
-.task-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px 0 20px; }
-.task-card-kind { display: flex; align-items: center; justify-content: flex-start; gap: 9px; min-width: 0; text-align: left; }
-.task-sort-handle { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-alt); }
-.task-sort-handle[draggable="true"] { cursor: grab; }
-.task-sort-handle[draggable="true"]:active { cursor: grabbing; }
-.task-sort-handle .project-logo { width: 22px; height: 22px; border-radius: 4px; object-fit: contain; pointer-events: none; }
-.task-card .thread-kind { display: inline-flex; align-items: center; min-height: 20px; margin: 0; color: var(--blue); font-size: 11px; font-weight: 650; line-height: 1; letter-spacing: .04em; }
-.task-card .thread-status { flex: 0 0 auto; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 6px; padding: 4px 8px; font-size: 10px; line-height: 1.2; }
-.task-card-open { position: relative; display: block; width: 100%; border: 0; background: transparent; color: var(--ink); padding: 13px 18px 14px 20px; text-align: left; }
-.task-card-open:hover { color: var(--theme-secondary); }
-.task-card-open h3 { display: -webkit-box; min-height: 46px; margin: 0; overflow: hidden; font-size: 18px; line-height: 1.28; letter-spacing: -.025em; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.task-card-version { display: inline-flex; align-items: center; width: max-content; min-width: 40px; min-height: 24px; box-sizing: border-box; overflow: hidden; border: 1px solid color-mix(in srgb, var(--muted) 45%, #fff); border-radius: 6px; background: color-mix(in srgb, var(--muted) 10%, var(--panel)); color: var(--muted); padding: 4px 8px; box-shadow: 0 3px 8px color-mix(in srgb, var(--muted) 14%, transparent); font: 800 11px/1 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .08em; white-space: nowrap; }
-.task-card-version::before { content: ""; width: 5px; height: 5px; margin-right: 5px; flex: 0 0 5px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 24%, transparent); }
-.task-card-version.priority-P0 { border-color: color-mix(in srgb, var(--red) 72%, #fff); background: var(--red); color: var(--on-red); box-shadow: 0 3px 8px color-mix(in srgb, var(--red) 24%, transparent); }
-.task-card-meta { display: flex; align-items: center; gap: 12px; margin: 0 20px 0 22px; padding-bottom: 16px; border-bottom: 1px solid var(--line-soft); }
-.task-card-meta .task-card-version, .task-card-meta .task-card-evidence { flex: none; }
-.task-card-owner, .task-card-evidence { display: flex; align-items: baseline; min-width: 0; gap: 6px; }
-.task-card-separator { flex: none; color: var(--muted); }
-.task-card-meta small { flex: none; color: var(--muted); font-size: 11px; line-height: 1.4; white-space: nowrap; }
-.task-card-meta strong { min-width: 0; overflow: hidden; color: var(--ink); font-size: 12px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
-.task-card-evidence strong { font-variant-numeric: tabular-nums; }
-.task-platforms { padding: 14px 18px 12px 20px; }
-.task-platforms.empty { padding-bottom: 16px; }
-.task-platforms-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; color: var(--ink); font-size: 11px; font-weight: 650; }
-.task-platforms-head small { color: var(--quiet); font-size: 10px; font-weight: 400; }
-.task-platform-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(142px, 1fr)); gap: 8px; }
-.task-platform-chip { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr); grid-template-rows: 26px 11px; min-width: 0; column-gap: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 9px 10px; text-align: left; transition: border-color .16s ease, background-color .16s ease, opacity .16s ease; }
-.task-platform-chip:hover { border-color: color-mix(in srgb, var(--theme-primary) 55%, var(--line)); background: color-mix(in srgb, var(--theme-primary) 5%, var(--panel)); }
-.task-platform-chip:focus-visible { position: relative; z-index: 1; }
-.task-platform-chip.is-loading { opacity: .6; pointer-events: none; }
-.platform-chip-mark { display: grid; grid-row: 1; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--panel); }
-.platform-chip-mark .platform-icon { width: 22px; height: 22px; }
-.platform-chip-copy { display: flex; align-items: center; align-self: center; width: 100%; height: 23px; min-width: 0; gap: 6px; }
-.platform-chip-copy strong { min-width: 0; flex: 1 1 auto; overflow: hidden; font-size: 11px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
-.platform-chip-copy small { min-width: 0; flex: 0 1 auto; overflow: hidden; color: var(--muted); font-size: 10px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
-.platform-chip-bar { grid-column: 1 / -1; grid-row: 2; height: 3px; margin-top: 8px; overflow: hidden; border-radius: 3px; background: var(--line-soft); }
-.platform-chip-bar i { display: block; width: var(--platform-progress, 0%); height: 100%; background: var(--card-accent); }
-.task-platform-empty { display: flex; align-items: center; min-height: 34px; gap: 8px; color: var(--quiet); font-size: 11px; }
-.task-platform-empty::before { content: ""; width: 7px; height: 7px; flex: 0 0 7px; border: 1px solid var(--line); border-radius: 50%; }
-.task-card-foot { display: flex; align-items: center; gap: 11px; margin-top: 2px; padding: 12px 18px 15px 20px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: 10px; }
-.task-card-foot > span { max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.task-card-progress { display: flex; flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; gap: 4px; }
-.task-card-progress i { flex: 1 1 0; min-width: 0; height: 4px; border-radius: 4px; background: var(--line); }
-.task-card-progress i.passed { background: var(--green); }
-.task-card-progress i.active { background: var(--card-accent); }
-.task-card-progress i.blocked { background: var(--red); }
-.task-card-progress i.disabled { background: var(--line); opacity: .55; }
-@media (max-width: 680px) {
-  .task-card-grid { grid-template-columns: 1fr; gap: 14px; padding: 14px 12px 22px; }
-  .task-card-head { padding-left: 16px; padding-right: 16px; }
-  .task-card-open, .task-platforms, .task-card-foot { padding-left: 16px; padding-right: 16px; }
-  .task-card-meta { gap: 10px; }
+/* Project workspace layout. TaskCard, TaskAttention and NewTaskDialog own their controls. */
+@keyframes board-reveal { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+.react-task-board .thread-grid > .empty { padding: 44px 22px; color: var(--muted); text-align: center; grid-column: 1 / -1; }
+.react-task-board .thread-grid > .empty strong { display: block; color: var(--ink); margin-bottom: 4px; }
+.hero-grid { display: grid; gap: 16px; margin: 0 0 16px; }
+.hero { border: 1px solid var(--nav); border-radius: 18px; background: var(--nav); color: #f3f6f3; min-height: 186px; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, .75fr); overflow: hidden; box-shadow: 0 16px 35px rgba(30,48,52,.12); }
+.hero-copy { padding: 21px 25px; display: flex; flex-direction: column; justify-content: space-between; }
+.hero-copy p { margin: 0; color: #bbc8c7; max-width: 620px; }
+.hero-footer { display: flex; gap: 24px; align-items: center; color: #b0c0c1; font-size: 11px; }
+.hero-footer strong { color: #f1f4f1; font: 16px ui-monospace, SFMono-Regular, Consolas, monospace; margin-right: 4px; }
+.board-grid { display: block; }
+.threads { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); overflow: visible; box-shadow: 0 10px 26px rgba(30,48,52,.055); }
+.thread-grid { padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; background: var(--panel); }
+.task-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(344px, 1fr)); align-items: start; gap: 18px; padding: 22px 20px 32px; background: var(--surface-alt); }
+.project-board { display: block; border-radius: inherit; overflow: hidden; }
+.project-workspace { min-width: 0; background: var(--panel); border-radius: 16px 16px 0 0; }
+.workspace-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 18px; padding: 17px 24px; border-bottom: 1px solid var(--line); }
+.workspace-head h2 { margin: 0; font-size: 18px; letter-spacing: -.03em; }
+.workspace-head p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+.workspace-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; min-width: 0; }
+.workspace-controls .platform-filter { margin-top: 0; }
+#project-workspace-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.platform-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.platform-filter-button { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: var(--panel); font: inherit; font-size: 11px; cursor: pointer; transition: border-color .16s ease, color .16s ease, background-color .16s ease; }
+.platform-filter-button small { color: var(--quiet); font-size: 10px; }
+.platform-filter-button .platform-icon { width: 15px; height: 15px; }
+.platform-filter-button:hover { border-color: color-mix(in srgb, var(--theme-primary) 42%, var(--line)); color: var(--ink); }
+.platform-filter-button.active { border-color: color-mix(in srgb, var(--theme-primary) 58%, var(--line)); color: var(--ink); background: color-mix(in srgb, var(--theme-primary) 9%, var(--panel)); box-shadow: inset 0 -2px 0 var(--theme-primary); }
+.workspace-summary { display: flex; align-items: stretch; gap: 8px; padding: 0; animation: board-reveal .22s ease-out both; }
+.workspace-summary[hidden] { display: none; }
+.workspace-stat { min-width: 74px; min-height: 48px; display: flex; flex-direction: column; justify-content: center; border: 1px solid var(--line); border-radius: 10px; padding: 6px 9px; background: var(--panel); }
+.workspace-stat strong { display: block; font: 15px ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: -.04em; }
+.workspace-stat span { color: var(--muted); font-size: 9px; white-space: nowrap; }
+@media (max-width: 960px) {
+  .workspace-head { grid-template-columns: 1fr; align-items: start; gap: 10px; }
+  .workspace-summary { width: 100%; }
+  .workspace-stat { flex: 1; }
 }
-
-/* Preserve the accepted spacing and surface treatment from the visual baseline. */
-.task-card-grid { gap:18px; padding:22px 20px 32px; background:var(--surface-alt); }
-.task-card { border-radius:16px; box-shadow:0 8px 22px rgba(30,48,52,.07); }
-.task-card:hover { box-shadow:0 14px 28px rgba(30,48,52,.11); }
-.task-card::before { width:4px; }
-.task-card-head { padding:18px 20px 0 22px; }
-.task-card-open { padding:14px 20px 16px 22px; }
-.task-card-open h3 { font-size:19px; letter-spacing:-.03em; }
-.task-platforms { padding:16px 20px 14px 22px; }
-.task-platform-chip { border-radius:11px; background:color-mix(in srgb, var(--surface-alt) 52%, var(--panel)); }
-.task-card-foot { padding:14px 20px 17px 22px; }
-@media (max-width:680px) { .task-card-grid { padding:16px 14px 24px; } }
+@media (max-width: 680px) {
+  .hero { grid-template-columns: 1fr; }
+  .workspace-head { padding: 16px; }
+  .workspace-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; min-width: 0; }
+  .workspace-stat { min-width: 0; min-height: 44px; padding: 5px 8px; }
+  .task-card-grid { grid-template-columns: 1fr; padding: 16px 14px 24px; }
+}

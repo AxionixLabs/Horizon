@@ -16,6 +16,22 @@ describe("test management platform", () => {
     assert.equal((await service.board()).compatibilityMatrix?.find(system => system.id === "ios")?.versions.find(version => version.label === "17")?.enabled, true);
   });
 
+  it("persists selected compatibility versions per testing platform", async () => {
+    const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
+    const project = await service.createProject({ name: "兼容矩阵任务", owner: "owner" });
+    const task = await service.createCandidate({ projectId: project.id, title: "按平台配置版本", owner: "tester" });
+    const updated = await service.updateCandidate(task.id, {
+      progress: "to-submit",
+      testing: {
+        "ios-target": { compatibilityVersionIds: ["ios-17", "ios-17"] },
+        "android-target": { compatibilityVersionIds: ["android-16"] },
+      },
+    });
+    assert.deepEqual(updated.testing?.["ios-target"]?.compatibilityVersionIds, ["ios-17"]);
+    assert.deepEqual(updated.testing?.["android-target"]?.compatibilityVersionIds, ["android-16"]);
+    assert.equal(updated.currentProgress, "to-submit");
+  });
+
   it("uses project platforms only when omitted and preserves an explicitly empty selection", async () => {
     const repository = new InMemoryReleaseTestingRepository();
     const service = new ReleaseTestingService(repository);
