@@ -4,6 +4,7 @@ import { Dialog } from "../../shared/Dialog.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
 import { PersonSelect } from "../../shared/PersonSelect.js";
 import { ApiError, requestJson } from "../../shared/api.js";
+import { createClientUuid } from "../../shared/client-id.js";
 import { useAuth } from "../../app/auth.js";
 import { taskNotificationText, taskNotificationTextIssue, type TaskNotificationContent, type TaskNotificationDraft, type TaskNotificationPreview, type TaskNotificationReceipt } from "../../../src/release-testing/notification-model.js";
 import { TaskNotificationMessage } from "./TaskNotificationMessage.js";
@@ -22,7 +23,7 @@ export function TaskNotificationDialog({ taskId, targetId, onClose }: { taskId: 
   const [history, setHistory] = useState<TaskNotificationReceipt[]>([]);
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [submitted, setSubmitted] = useState(false);
   const [receipt, setReceipt] = useState<TaskNotificationReceipt>();
-  const locked = useRef(false), requestId = useRef(crypto.randomUUID()), mounted = useRef(true);
+  const locked = useRef(false), requestId = useRef(""), mounted = useRef(true);
   const previewTime = useRef(new Date());
   const endpoint = `/api/v1/management/tasks/${encodeURIComponent(taskId)}/notifications`;
   const refresh = async (mode: "initial" | "facts" | "history") => {
@@ -41,7 +42,7 @@ export function TaskNotificationDialog({ taskId, targetId, onClose }: { taskId: 
       setPeople(current => mode === "initial" ? value.selectedPersonIds : current.filter(id => value.people.some(person => person.id === id)));
       setPlatforms(current => mode === "initial" ? [value.platforms.find(platform => platform.id === targetId)?.id ?? value.platforms[0]?.id ?? ""] : current.filter(id => value.platforms.some(platform => platform.id === id)));
       if (mode === "initial") { setDraft(undefined); setAtAll(false); }
-      setSubmitted(false); setReceipt(undefined); requestId.current = crypto.randomUUID();
+      setSubmitted(false); setReceipt(undefined); requestId.current = createClientUuid();
     } catch (cause) { if (mounted.current) setError(cause instanceof Error ? cause.message : "读取通知预览失败"); }
     finally { locked.current = false; if (mounted.current) setBusy(false); }
   };

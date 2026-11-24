@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import { createRelayApplication } from "../../src/application.js";
 import { createRelayHttpServer } from "../../src/server.js";
 import { createReleaseArtifactModule } from "../../src/release-artifacts/module.js";
+import { listenForBrowser } from "../helpers/browser-server.js";
 
 const token = "r".repeat(32);
 
@@ -15,10 +16,8 @@ async function withServer(run: (base: string) => Promise<void>): Promise<void> {
   const application = createRelayApplication([createReleaseArtifactModule({ access }, undefined, directory)]);
   await application.initialize();
   const server = createRelayHttpServer({ releaseId: "test", access, notificationQueue: { driver: "inline" } }, application);
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  assert(address && typeof address === "object");
-  try { await run(`http://127.0.0.1:${address.port}`); }
+  const base = await listenForBrowser(server);
+  try { await run(base); }
   finally {
     await application.dispose();
     await new Promise<void>(resolve => server.close(() => resolve()));
@@ -45,11 +44,9 @@ describe("release artifact API", () => {
     const application = createRelayApplication([createReleaseArtifactModule({ access }, undefined, directory)]);
     await application.initialize();
     const server = createRelayHttpServer({ releaseId: "test", access, notificationQueue: { driver: "inline" } }, application);
-    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-    const address = server.address();
-    assert(address && typeof address === "object");
+    const base = await listenForBrowser(server);
     try {
-      const response = await fetch(`http://127.0.0.1:${address.port}/api/v1/releases`, { headers: { authorization: `Bearer ${admin}` } });
+      const response = await fetch(`${base}/api/v1/releases`, { headers: { authorization: `Bearer ${admin}` } });
       assert.equal(response.status, 503);
     } finally {
       await application.dispose();

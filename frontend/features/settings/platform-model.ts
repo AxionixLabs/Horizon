@@ -1,6 +1,7 @@
 import { PLATFORM_DEFINITIONS, type TargetPlatformId } from "../../../src/release-testing/catalog.js";
 import type { SoftwareTarget, WorkflowBoard } from "../../../src/release-testing/types.js";
 import { movedIds } from "../testing/board-model.js";
+import { createClientUuid } from "../../shared/client-id.js";
 
 export function projectTargets(board: WorkflowBoard, projectId: string) {
   const project = board.projects.find(project => project.id === projectId);
@@ -29,7 +30,7 @@ export function appendTarget(board: WorkflowBoard, name: string, platform: Targe
   const storageName = (project && projectTargets(board, project.id)[0]?.name) || project?.name || name.trim();
   if (!storageName || !definition) throw new Error("请输入项目名称并选择平台");
   if (board.targets.some(target => target.name === storageName && target.platform === platform)) throw new Error("该项目已包含此平台");
-  return [...board.targets, { id: `${definition.kind}-${platform}-${crypto.randomUUID()}`, name: storageName, kind: definition.kind, platform, enabled: true }];
+  return [...board.targets, { id: `${definition.kind}-${platform}-${createClientUuid()}`, name: storageName, kind: definition.kind, platform, enabled: true }];
 }
 
 export interface Crop { x: number; y: number; width: number; height: number }
