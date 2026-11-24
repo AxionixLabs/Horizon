@@ -5,7 +5,8 @@
 .btn.primary:hover { background: color-mix(in srgb, var(--theme-secondary) 86%, #fff); }
 .btn.danger { color: var(--on-red); border-color: var(--red); background: var(--red); }
 .btn.danger:hover { background: color-mix(in srgb, var(--red) 88%, var(--ink)); border-color: var(--red); }
-.btn:disabled { opacity: .55; cursor: wait; }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+.btn[aria-busy="true"] { cursor: wait; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 fieldset legend { color: var(--muted); font-size: 12px; padding: 0; margin-bottom: 4px; }
 form { padding: 20px; display: grid; gap: 13px; }

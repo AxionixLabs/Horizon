@@ -4,7 +4,7 @@ import { matchesPersonQuery } from "./person-search.js";
 import "./select.css";
 
 export interface SelectOption { value: string; label: string; description?: string; icon?: ReactNode; disabled?: boolean }
-type Props = {
+export type SelectProps = {
   id: string;
   label: string;
   options: readonly SelectOption[];
@@ -17,7 +17,7 @@ type Props = {
   selectionUnit?: string;
 } & ({ multiple: true; value: readonly string[]; onChange: (value: string[]) => void } | { multiple?: false; value: string; onChange: (value: string) => void });
 
-export function Select(props: Props) {
+export function Select(props: SelectProps) {
   const { id, label, options, searchable, disabled } = props;
   const [open, setOpen] = useState(false), [query, setQuery] = useState("");
   const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null);

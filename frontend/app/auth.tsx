@@ -62,6 +62,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
 export function LoginPage() {
   const { login } = useAuth();
   const [username, setUsername] = useState(""), [password, setPassword] = useState(""), [showPassword, setShowPassword] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const returnTo = (() => {
+    const value = new URLSearchParams(location.search).get("returnTo");
+    return value && value.startsWith("/reports/qa") && !value.startsWith("//") ? value : undefined;
+  })();
   return <main className="auth-page">
     <div className="auth-background" aria-hidden="true"><span className="auth-grid" /><span className="auth-orbit auth-orbit-one" /><span className="auth-orbit auth-orbit-two" /><span className="auth-signal auth-signal-one" /><span className="auth-signal auth-signal-two" /><span className="auth-signal auth-signal-three" /><span className="auth-signal-dot" /></div>
     <div className="auth-layout">
@@ -77,7 +81,7 @@ export function LoginPage() {
       <section className="auth-card" aria-labelledby="auth-title">
         <div className="auth-card-top"><span className="auth-card-kicker">RelayHub / 访问入口</span><span className="auth-card-index">01</span></div>
         <div className="auth-card-heading"><h2 id="auth-title">登录</h2><p>使用平台账号</p></div>
-        <form onSubmit={event => { event.preventDefault(); if (busy) return; setBusy(true); setError(""); void login(username, password).catch(error => setError(error instanceof Error ? error.message : "登录失败，请重试")).finally(() => setBusy(false)); }}>
+        <form onSubmit={event => { event.preventDefault(); if (busy) return; setBusy(true); setError(""); void login(username, password).then(() => { if (returnTo) window.location.replace(returnTo); }).catch(error => setError(error instanceof Error ? error.message : "登录失败，请重试")).finally(() => setBusy(false)); }}>
           <label className="auth-field"><span>账号</span><div className="auth-input-wrap"><span className="auth-input-index" aria-hidden="true">01</span><input aria-label="账号" required autoFocus autoComplete="username" value={username} onChange={event => setUsername(event.target.value)} /></div></label>
           <label className="auth-field"><span>密码</span><div className="auth-input-wrap"><span className="auth-input-index" aria-hidden="true">02</span><input aria-label="密码" required type={showPassword ? "text" : "password"} autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} /><button className="auth-password-toggle" type="button" aria-label={showPassword ? "隐藏密码" : "显示密码"} onClick={() => setShowPassword(current => !current)}>{showPassword ? "隐藏" : "显示"}</button></div></label>
           {error && <p className="auth-error" role="alert"><span aria-hidden="true">!</span>{error}</p>}

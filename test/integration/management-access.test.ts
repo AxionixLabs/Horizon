@@ -26,7 +26,9 @@ it("authenticates management operations before parsing bodies or accessing queue
     const rejected = await fetch(base + "/webhook", { method: "POST", headers: { "x-gitlab-event": "Push Hook" }, body: "{}" });
     assert.equal(rejected.status, 401);
     assert.deepEqual(await app.capabilities.invoke("audit.events.query", {}), []);
-    assert.equal((await fetch(base + "/reports/qa?profile=web")).status, 401);
+    const reportRedirect = await fetch(base + "/reports/qa?profile=web&date=2026-09-22", { redirect: "manual" });
+    assert.equal(reportRedirect.status, 302);
+    assert.equal(reportRedirect.headers.get("location"), "/management?returnTo=%2Freports%2Fqa%3Fprofile%3Dweb%26date%3D2026-09-22");
     assert.equal((await fetch(base + "/reports/qa?profile=web", { headers: { cookie } })).status, 200);
     assert.equal((await fetch(base + "/api/v1/runtime")).status, 200);
     const management = await fetch(base + "/management");

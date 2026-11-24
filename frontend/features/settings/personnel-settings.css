@@ -42,7 +42,6 @@
 .personnel-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
 .personnel-main small { color: var(--muted); font-size: 12px; }
 .personnel-card-actions { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
-.personnel-account-action { display: flex; justify-content: flex-end; align-items: center; min-height: 36px; padding-top: 12px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .personnel-card-head button { flex: 0 0 auto; }
 .personnel-refresh-button { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--muted); cursor: pointer; font-size: 17px; line-height: 1; }
 .personnel-refresh-button:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); background: var(--blue-pale); }

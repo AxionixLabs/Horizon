@@ -29,6 +29,13 @@ function json(response: ServerResponse, status: number, value: unknown,
   response.end(JSON.stringify(value));
 }
 
+function redirectToLogin(response: ServerResponse, target: URL): void {
+  const returnTo = `${target.pathname}${target.search}`;
+  const location = `/management?returnTo=${encodeURIComponent(returnTo)}`;
+  response.writeHead(302, { location, "cache-control": "no-store" });
+  response.end();
+}
+
 function byteStream(value: unknown): value is AsyncIterable<Uint8Array> {
   return Boolean(value && typeof value === "object" && Symbol.asyncIterator in value
     && typeof (value as Record<PropertyKey, unknown>)[Symbol.asyncIterator] === "function");
@@ -104,7 +111,16 @@ export function createRelayHttpServer(config: Pick<Config, "releaseId" | "access
             json(response, 503, { error: "认证服务不可用", code: "AUTH_UNAVAILABLE" }); return;
           }
           const denied = authenticator.authorize(principal, route);
-          if (denied) { json(response, denied.status, denied.body, denied.headers); return; }
+          if (denied) {
+            // Human-facing report links are commonly opened from DingTalk's
+            // external browser, where the RelayHub session cookie is absent.
+            // Keep the report protected, but send the browser to the login
+            // screen instead of exposing an API-shaped AUTH_REQUIRED payload.
+            if (denied.status === 401 && request.method === "GET" && url.pathname === "/reports/qa") {
+              redirectToLogin(response, url); return;
+            }
+            json(response, denied.status, denied.body, denied.headers); return;
+          }
         }
         const rejected = route.authorize?.(request.headers);
         if (rejected) { json(response, rejected.status, rejected.body, rejected.headers); return; }

@@ -181,17 +181,6 @@ html:has(.auth-page), body:has(.auth-page) { background: #0e1a27; scrollbar-colo
 .permission-locked h1 { margin: 0 0 8px; color: var(--ink); font-size: 22px; }
 .permission-locked p { max-width: 420px; margin: 0; line-height: 1.7; }
 .platform-nav-group a.is-locked { color: var(--nav-muted); opacity: .65; }
-.access-settings { display: grid; gap: 28px; padding: 20px; }
-.access-settings h3 { margin: 0 0 16px; color: var(--ink); }
-.auth-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 16px; align-items: end; }
-.auth-fields label { display: grid; gap: 8px; color: var(--muted); font-size: 13px; }
-.auth-fields input { min-width: 0; width: 100%; min-height: 42px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--panel); font: inherit; }
-.auth-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
-.account-list, .group-list { display: grid; gap: 12px; margin-top: 16px; }
-.account-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; border-bottom: 1px solid var(--line); }
-.account-row small { display: block; margin-top: 4px; color: var(--muted); }
-.account-row .custom-select { min-width: 180px; }
-.group-card { display: grid; gap: 16px; min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
 .permission-locked > svg { width: 36px; height: 36px; }
 .task-sort-handle[draggable="false"] { cursor: default; }
 .platform-shell[data-view="home"] .platform-workbench { display: none; }
