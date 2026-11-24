@@ -7,7 +7,7 @@ import { qaAppConfig } from "../helpers/qa-snapshot-fixture.js";
 
 it("authenticates management operations before parsing bodies or accessing queues and requires a session for report data", async () => {
   const token = "test-admin-secret".repeat(3);
-  const config = { ...qaAppConfig, access: { trustedWebhookIps: [] }, auth: { sessionTtlMs: 3600000, cookieName: "relayhub_session", secureCookie: false, bootstrapUsername: "admin", bootstrapPassword: "test-admin-password" } };
+  const config = { ...qaAppConfig, weeklyReport: { enabled: true, encryptionKey: Buffer.alloc(32) }, access: { trustedWebhookIps: [] }, auth: { sessionTtlMs: 3600000, cookieName: "relayhub_session", secureCookie: false, bootstrapUsername: "admin", bootstrapPassword: "test-admin-password" } };
   const app = createDefaultRelayApplication(config), server = createRelayServer(config, app);
   await app.initialize();
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -29,6 +29,9 @@ it("authenticates management operations before parsing bodies or accessing queue
     const reportRedirect = await fetch(base + "/reports/qa?profile=web&date=2026-09-22", { redirect: "manual" });
     assert.equal(reportRedirect.status, 302);
     assert.equal(reportRedirect.headers.get("location"), "/management?returnTo=%2Freports%2Fqa%3Fprofile%3Dweb%26date%3D2026-09-22");
+    const weeklyRedirect = await fetch(base + "/weekly-reports?connectionId=00000000-0000-0000-0000-000000000000", { redirect: "manual" });
+    assert.equal(weeklyRedirect.status, 302);
+    assert.equal(weeklyRedirect.headers.get("location"), "/management?returnTo=%2Fweekly-reports%3FconnectionId%3D00000000-0000-0000-0000-000000000000");
     assert.equal((await fetch(base + "/reports/qa?profile=web", { headers: { cookie } })).status, 200);
     assert.equal((await fetch(base + "/api/v1/runtime")).status, 200);
     const management = await fetch(base + "/management");

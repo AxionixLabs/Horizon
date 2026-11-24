@@ -1,4 +1,4 @@
-import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { requestJson } from "../shared/api.js";
 import { Icon } from "../shared/Icon.js";
 import securityIcon from "../assets/security.png";
@@ -34,6 +34,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthContextValue>(() => ({ ...snapshot, refresh,
     async login(username, password) {
       const result = await requestJson<{ user: AuthUser; permissions: string[]; groups: string[] }>("/api/v1/auth/login", { method: "POST", body: JSON.stringify({ username, password }) });
+      const returnTo = new URLSearchParams(location.search).get("returnTo");
+      if (returnTo && (returnTo.startsWith("/reports/qa") || returnTo.startsWith("/weekly-reports")) && !returnTo.startsWith("//")) {
+        // Navigate before publishing the session so the workspace never flashes
+        // between the login form and the report the user originally requested.
+        window.location.replace(returnTo);
+        return;
+      }
       setSnapshot({ loading: false, ...result });
     },
     async logout() {
@@ -62,10 +69,23 @@ export function AuthGate({ children }: { children: ReactNode }) {
 export function LoginPage() {
   const { login } = useAuth();
   const [username, setUsername] = useState(""), [password, setPassword] = useState(""), [showPassword, setShowPassword] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState("");
-  const returnTo = (() => {
-    const value = new URLSearchParams(location.search).get("returnTo");
-    return value && value.startsWith("/reports/qa") && !value.startsWith("//") ? value : undefined;
-  })();
+  const locked = useRef(false), usernameInput = useRef<HTMLInputElement>(null), passwordInput = useRef<HTMLInputElement>(null);
+  const submit = async () => {
+    if (locked.current) return;
+    if (!username.trim() || !password) {
+      setError(!username.trim() ? "请输入账号" : "请输入密码");
+      (!username.trim() ? usernameInput : passwordInput).current?.focus({ preventScroll: true });
+      return;
+    }
+    locked.current = true; setBusy(true); setError("");
+    try { await login(username, password); }
+    catch (error) {
+      setError(error instanceof Error ? error.message : "登录失败，请重试");
+      locked.current = false; setBusy(false);
+    }
+    // Successful login either unmounts this page or navigates to a report.
+    // Keep it busy until then rather than briefly reverting to the idle form.
+  };
   return <main className="auth-page">
     <div className="auth-background" aria-hidden="true"><span className="auth-grid" /><span className="auth-orbit auth-orbit-one" /><span className="auth-orbit auth-orbit-two" /><span className="auth-signal auth-signal-one" /><span className="auth-signal auth-signal-two" /><span className="auth-signal auth-signal-three" /><span className="auth-signal-dot" /></div>
     <div className="auth-layout">
@@ -81,11 +101,11 @@ export function LoginPage() {
       <section className="auth-card" aria-labelledby="auth-title">
         <div className="auth-card-top"><span className="auth-card-kicker">RelayHub / 访问入口</span><span className="auth-card-index">01</span></div>
         <div className="auth-card-heading"><h2 id="auth-title">登录</h2><p>使用平台账号</p></div>
-        <form onSubmit={event => { event.preventDefault(); if (busy) return; setBusy(true); setError(""); void login(username, password).then(() => { if (returnTo) window.location.replace(returnTo); }).catch(error => setError(error instanceof Error ? error.message : "登录失败，请重试")).finally(() => setBusy(false)); }}>
-          <label className="auth-field"><span>账号</span><div className="auth-input-wrap"><span className="auth-input-index" aria-hidden="true">01</span><input aria-label="账号" required autoFocus autoComplete="username" value={username} onChange={event => setUsername(event.target.value)} /></div></label>
-          <label className="auth-field"><span>密码</span><div className="auth-input-wrap"><span className="auth-input-index" aria-hidden="true">02</span><input aria-label="密码" required type={showPassword ? "text" : "password"} autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} /><button className="auth-password-toggle" type="button" aria-label={showPassword ? "隐藏密码" : "显示密码"} onClick={() => setShowPassword(current => !current)}>{showPassword ? "隐藏" : "显示"}</button></div></label>
-          {error && <p className="auth-error" role="alert"><span aria-hidden="true">!</span>{error}</p>}
-          <button className="auth-submit" type="submit" disabled={busy}><span>{busy ? "正在验证" : "登录"}</span><Icon name="arrow" /></button>
+        <form noValidate aria-busy={busy} onSubmit={event => { event.preventDefault(); void submit(); }}>
+          <label className="auth-field"><span>账号</span><div className="auth-input-wrap"><span className="auth-input-index" aria-hidden="true">01</span><input ref={usernameInput} aria-label="账号" required autoComplete="username" readOnly={busy} value={username} onChange={event => setUsername(event.target.value)} /></div></label>
+          <label className="auth-field"><span>密码</span><div className="auth-input-wrap"><span className="auth-input-index" aria-hidden="true">02</span><input ref={passwordInput} aria-label="密码" required type={showPassword ? "text" : "password"} autoComplete="current-password" readOnly={busy} value={password} onChange={event => setPassword(event.target.value)} /><button className="auth-password-toggle" type="button" aria-label={showPassword ? "隐藏密码" : "显示密码"} onClick={() => setShowPassword(current => !current)}>{showPassword ? "隐藏" : "显示"}</button></div></label>
+          <div className="auth-feedback"><p className="auth-error" role="alert" aria-atomic="true">{error && <><span aria-hidden="true">!</span><span className="auth-error-message">{error}</span></>}</p></div>
+          <button className="auth-submit" type="submit" disabled={busy} aria-busy={busy}><span>{busy ? "正在验证" : "登录"}</span><Icon name="arrow" /></button>
         </form>
         <div className="auth-card-foot"><span>数据与设置中心</span><span>RelayHub · NEEWER</span></div>
       </section>
