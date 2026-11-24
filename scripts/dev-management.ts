@@ -1,3 +1,6 @@
+import { SecurityService } from "../src/security/service.js";
+import { createSecurityModule } from "../src/security/module.js";
+import { loadAuthConfig } from "../src/security/auth-config.js";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { createServer as createViteServer } from "vite";
@@ -17,7 +20,9 @@ if (snapshotPath) {
   for (const candidate of board.candidates) await repository.saveCandidate(candidate);
   await repository.savePersonnel(board.personnel || []);
 }
-const app = createRelayApplication([createReleaseTestingModule(repository)]);
+const security = new SecurityService(loadAuthConfig());
+const app = createRelayApplication([createSecurityModule(security), createReleaseTestingModule(repository)]).setAuthenticator(security);
+await app.initialize();
 const backend = createRelayServer({ host: "127.0.0.1", port: 8787, dingTalkAccessToken: "", dingTalkSecret: "", timeoutMs: 1000,
   notificationQueue: { driver: "inline", name: "ui-preview", redisUrl: "redis://127.0.0.1", attempts: 1, backoffMs: 1, workerConcurrency: 1 },
   storage: { driver: "memory", databaseUrl: "postgres://unused" },

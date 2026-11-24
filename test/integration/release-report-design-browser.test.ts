@@ -4,7 +4,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import test from "node:test";
 import { chromium } from "playwright-core";
 import { createRelayApplication } from "../../src/application.js";
-import { createRelayHttpServer } from "../../src/server.js";
+import { createRelayHttpServer } from "../helpers/authenticated-server.js";
 import { createManagementUiModule } from "../../src/management-ui/module.js";
 import { createReleaseTestingModule } from "../../src/release-testing/module.js";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";

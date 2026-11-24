@@ -7,7 +7,7 @@ import { ResponsesAdapter } from "../../src/ai/adapters/responses.js";
 import { createAiModule } from "../../src/ai/module.js";
 import type { AiTextResult } from "../../src/ai/types.js";
 import type { Config } from "../../src/config.js";
-import { createRelayServer } from "../../src/server.js";
+import { createRelayServer } from "../helpers/authenticated-server.js";
 import { aiConfig, aiResponse, stalledAiFetch } from "../helpers/ai-fixture.js";
 
 const config: Config = {

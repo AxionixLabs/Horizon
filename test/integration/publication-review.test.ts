@@ -5,7 +5,7 @@ import { request as httpRequest } from "node:http";
 import { describe, it } from "node:test";
 import { createDefaultRelayApplication } from "../../src/application.js";
 import type { Config } from "../../src/config.js";
-import { createRelayServer } from "../../src/server.js";
+import { createRelayServer } from "../helpers/authenticated-server.js";
 import { reviewPayload } from "../helpers/publication-review-fixture.js";
 
 const config: Config = {

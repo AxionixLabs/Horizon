@@ -142,24 +142,24 @@ export function createWeeklyReportModule(config: Config, repository: WeeklyRepor
           inputSchema: { type: "object", required: ["connectionId"], additionalProperties: false }, execute: input => service.preview(connectionId(object(input).connectionId)) }),
         capabilities.register({ name: "weekly-reports.apply", description: "Write a frozen AI weekly report preview back to the DingTalk table.", access: "action",
           inputSchema: { type: "object", required: ["connectionId"], additionalProperties: false }, execute: input => { const value = object(input); return service.apply(connectionId(value.connectionId), typeof value.runId === "string" ? value.runId : undefined); } }),
-        http.register({ id: "weekly-reports.page", method: "GET", match: exactPath("/weekly-reports"), handle: request => {
+        http.register({ id: "weekly-reports.page", method: "GET", access: "authenticated", requiredPermissions: ["weekly-report:read"], match: exactPath("/weekly-reports"), handle: request => {
           const id = request.url.searchParams.get("connectionId");
           const query = id && /^[0-9a-f-]{36}$/i.test(id) ? `?connectionId=${encodeURIComponent(id)}` : "";
           return { status: 302, headers: { location: `/management${query}#weekly` }, body: "" };
         } }),
-        http.register({ id: "weekly-reports.configure", method: "POST", match: exactPath("/api/v1/weekly-reports/config"), handle: request => {
+        http.register({ id: "weekly-reports.configure", method: "POST", access: "authenticated", requiredPermissions: ["weekly-report:read"], match: exactPath("/api/v1/weekly-reports/config"), handle: request => {
           const denied = guard(request, "configure", 10); return denied ?? api(() => service.configure(request.body), 201);
         } }),
-        http.register({ id: "weekly-reports.profile", method: "GET", match: exactPath("/api/v1/weekly-reports/config"), handle: request => {
+        http.register({ id: "weekly-reports.profile", method: "GET", access: "authenticated", requiredPermissions: ["weekly-report:read"], match: exactPath("/api/v1/weekly-reports/config"), handle: request => {
           const denied = guard(request, "profile", 20); return denied ?? api(() => service.profile(connectionId(request.url.searchParams.get("connectionId"))));
         } }),
-        http.register({ id: "weekly-reports.preview", method: "POST", match: exactPath("/api/v1/weekly-reports/preview"), handle: request => {
+        http.register({ id: "weekly-reports.preview", method: "POST", access: "authenticated", requiredPermissions: ["weekly-report:read"], match: exactPath("/api/v1/weekly-reports/preview"), handle: request => {
           const denied = guard(request, "preview", 5); return denied ?? api(() => service.preview(connectionId(object(request.body).connectionId)));
         } }),
-        http.register({ id: "weekly-reports.apply", method: "POST", match: exactPath("/api/v1/weekly-reports/apply"), handle: request => {
+        http.register({ id: "weekly-reports.apply", method: "POST", access: "authenticated", requiredPermissions: ["weekly-report:operate"], match: exactPath("/api/v1/weekly-reports/apply"), handle: request => {
           const denied = guard(request, "apply", 5); return denied ?? api(() => { const value = object(request.body); return service.apply(connectionId(value.connectionId), typeof value.runId === "string" ? value.runId : undefined); }, 202);
         } }),
-        http.register({ id: "weekly-reports.mcp-repair-start", method: "POST", match: exactPath("/api/v1/weekly-reports/mcp-repair/start"), handle: request => {
+        http.register({ id: "weekly-reports.mcp-repair-start", method: "POST", access: "authenticated", requiredPermissions: ["weekly-report:operate"], match: exactPath("/api/v1/weekly-reports/mcp-repair/start"), handle: request => {
           const denied = guard(request, "mcp-repair-start", 3); return denied ?? api(async () => {
             if (!qrLogin) throw new Error("MCP repair is not configured");
             const value = object(request.body);
@@ -170,7 +170,7 @@ export function createWeeklyReportModule(config: Config, repository: WeeklyRepor
             return { repairId: qr.id, qrDataUrl: qr.qrDataUrl, expiresAt: qr.expiresAt };
           });
         } }),
-        http.register({ id: "weekly-reports.mcp-repair-poll", method: "POST", match: exactPath("/api/v1/weekly-reports/mcp-repair/poll"), handle: request => {
+        http.register({ id: "weekly-reports.mcp-repair-poll", method: "POST", access: "authenticated", requiredPermissions: ["weekly-report:operate"], match: exactPath("/api/v1/weekly-reports/mcp-repair/poll"), handle: request => {
           const denied = guard(request, "mcp-repair-poll", 90); return denied ?? api(async () => {
             if (!qrLogin) throw new Error("MCP repair is not configured");
             const value = object(request.body);
@@ -194,7 +194,7 @@ export function createWeeklyReportModule(config: Config, repository: WeeklyRepor
             return { status: snapshot.status, expiresAt: snapshot.expiresAt, ...(snapshot.error ? { error: snapshot.error } : {}) };
           });
         } }),
-        http.register({ id: "weekly-reports.status", method: "GET", match: exactPath("/api/v1/weekly-reports/status"),
+        http.register({ id: "weekly-reports.status", method: "GET", access: "authenticated", requiredPermissions: ["weekly-report:read"], match: exactPath("/api/v1/weekly-reports/status"),
           handle: async () => ({ status: 200, body: { repairAvailable: Boolean(config.dingTalkMcpSession), schedule: WEEKLY_REPORT_SCHEDULE,
             scheduler: await scheduler?.status() ?? { state: "starting" }, connections: (await repository.listConnections()).length } }) }),
       ];

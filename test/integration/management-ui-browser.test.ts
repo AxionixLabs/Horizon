@@ -5,7 +5,7 @@ import { listenForBrowser } from "../helpers/browser-server.js";
 import { after, before, describe, it } from "node:test";
 import { chromium, type Browser } from "playwright-core";
 import { createRelayApplication } from "../../src/application.js";
-import { createRelayServer } from "../../src/server.js";
+import { createRelayServer } from "../helpers/authenticated-server.js";
 import { createManagementUiModule } from "../../src/management-ui/module.js";
 import { createReleaseTestingModule } from "../../src/release-testing/module.js";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
@@ -140,7 +140,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       assert.equal(await page.locator('[data-platform-filter="ios"]').getAttribute("aria-pressed"), "true");
       await page.locator("[data-task-open]").first().click();
       await page.locator("#evidence-modal").waitFor({ state: "visible" });
-      assert.equal(await page.locator('[data-detail-target="home-ios"]').count(), 1);
+      assert.equal(await page.locator('[data-detail-platform-context="home-ios"]').count(), 1);
       assert.equal(await page.locator('[data-detail-target="home-android"]').count(), 0);
       await page.screenshot({ path: ".artifacts/task-detail-ios-scope.png", fullPage: true });
       await page.locator("#close-evidence").click();
@@ -210,7 +210,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
               const current = await geometry(".evidence-dialog, .detail-header, .detail-content, .detail-footer");
               detail ??= current;
               assert.deepEqual(current, detail, `task detail moved in ${theme.id}`);
-              assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollbarGutter), "auto");
+              assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollbarGutter), "stable", "the page keeps its gutter while the backdrop covers the full viewport");
               assert.equal(await page.locator("#evidence-modal").evaluate(node => Math.round(node.getBoundingClientRect().width)), await page.evaluate(() => innerWidth));
               assert.equal(await page.locator(".evidence-dialog").evaluate(node => getComputedStyle(node).backgroundColor), await page.evaluate(() => getComputedStyle(document.querySelector(".task-card")!).backgroundColor));
               await page.locator(".detail-close").click();
@@ -264,7 +264,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       const handle = last.locator(".task-sort-handle");
       await handle.focus();
       await handle.press("Alt+ArrowUp");
-      await page.waitForFunction(id => document.querySelectorAll("[data-task-id]")[1]?.getAttribute("data-task-id") === id, original[2]);
+      await page.waitForFunction(id => { const card = document.querySelector(`[data-task-id="${id}"]`); return card && document.querySelectorAll(`.task-card[data-project-id="${card.getAttribute("data-project-id")}"]`)[1] === card; }, original[2]);
       assert.equal(await last.getAttribute("data-identity"), "preserved");
       assert.equal(await handle.evaluate(node => node === document.activeElement), true);
       await page.locator(".project-switcher-trigger").click();
@@ -284,7 +284,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await project.waitFor({ state: "visible" });
       await project.focus();
       await project.press("Alt+ArrowUp");
-      await page.waitForFunction(id => document.querySelector(".project-switcher-item")?.getAttribute("data-project-id") === id, studio.id);
+      await page.waitForFunction(id => document.querySelector(".project-switcher-item[data-project-drag]")?.getAttribute("data-project-id") === id, studio.id);
       assert.equal(await page.locator("#project-workspace-title").innerText(), "Studio 新名称");
       assert.equal(await project.evaluate(node => node === document.activeElement), true);
       assert.equal(orderWrites, 2);

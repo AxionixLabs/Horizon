@@ -23,3 +23,18 @@ export async function fulfillFrontend(route: Route): Promise<boolean> {
   }
   return false;
 }
+import { rolePermissions } from "../../src/security/types.js";
+
+/** UI-only fixtures declare an administrator explicitly; production has no anonymous mode. */
+export async function fulfillAuthenticatedFrontend(route: Route): Promise<boolean> {
+  const path = new URL(route.request().url()).pathname;
+  if (path === "/api/v1/auth/me") {
+    await route.fulfill({ json: { user: { id: "ui-admin", username: "fixture", displayName: "测试管理员", roles: ["super_admin"] }, permissions: rolePermissions(["super_admin"]), groups: [] } });
+    return true;
+  }
+  if (path === "/api/v1/auth/groups") {
+    await route.fulfill({ json: { groups: [], users: [], permissions: [] } });
+    return true;
+  }
+  return fulfillFrontend(route);
+}

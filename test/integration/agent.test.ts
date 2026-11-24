@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { it } from "node:test";
 import { createRelayApplication } from "../../src/application.js";
-import { createRelayServer } from "../../src/server.js";
+import { createRelayServer } from "../helpers/authenticated-server.js";
 import { createAgentModule } from "../../src/agent/module.js";
 import { InMemoryAgentRepository } from "../../src/agent/repository.js";
 import { createAiModule } from "../../src/ai/module.js";

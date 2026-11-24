@@ -13,9 +13,9 @@ npm run build:frontend
 npm run dev
 ```
 
-按示例配置启动后访问 `http://127.0.0.1:8000/health`。本地默认使用内存存储和内联投递；真实发送前填写 `.env` 中的钉钉凭据。
+按示例配置启动后访问 `http://127.0.0.1:8000/health`。管理平台统一要求登录；首次启动前填写 `AUTH_BOOTSTRAP_USERNAME`、`AUTH_BOOTSTRAP_PASSWORD`。生产建表见 [登录与权限](ARCHITECTURE.md#http-接口与能力入口)。本地默认使用内存存储和内联投递；真实发送前填写 `.env` 中的钉钉凭据。
 
-管理前端隔离开发：`npm run dev:management`，访问 `http://127.0.0.1:8787/management`。同一进程提供热更新和内存 API，不读取 `.env`、不启动通知；数据重启后清空。完整服务的管理页面由 `npm run build` 构建后交付。
+管理前端隔离开发：`npm run dev:management`，访问 `http://127.0.0.1:8787/management`。同一进程提供热更新和内存 API，不读取 `.env`、不启动通知，登录初始账号通过进程环境变量配置；数据重启后清空。完整服务的管理页面由 `npm run build` 构建后交付。
 
 ## 检查与部署
 

@@ -5,19 +5,18 @@ import { createRelayApplication } from "../../src/application.js";
 import type { AiTextRequest, AiTextResult } from "../../src/ai/types.js";
 import type { Config } from "../../src/config.js";
 import type { RelayModule } from "../../src/core/module.js";
-import { createRelayServer } from "../../src/server.js";
+import { createRelayServer } from "../helpers/authenticated-server.js";
 import { createZentaoBugsEventsModule } from "../../src/zentao-bugs-events/module.js";
 import { InMemoryLogSubmissionRepository } from "../../src/zentao-bugs-events/submission-repository.js";
 import type { ZentaoBugsClient } from "../../src/zentao-bugs-events/types.js";
 
-const adminToken = "test-zentao-bugs-admin-token-1234567890";
 
 const config: Config = {
   host: "127.0.0.1", port: 8000, dingTalkAccessToken: "token", dingTalkSecret: "secret", timeoutMs: 1000,
   notificationQueue: { driver: "inline", name: "test", redisUrl: "redis://127.0.0.1:6379",
     attempts: 1, backoffMs: 1, workerConcurrency: 1 },
   storage: { driver: "memory", databaseUrl: "postgres://relayhub:relayhub@127.0.0.1/relayhub" },
-  access: { adminToken, trustedWebhookIps: ["127.0.0.1"] },
+  access: { trustedWebhookIps: ["127.0.0.1"] },
 };
 
 const aiResult: AiTextResult = {
@@ -149,14 +148,14 @@ describe("ZenTao BUG intake on the main API", () => {
       assert.deepEqual(confirmed.outcome?.richText, { embedded: true, screenshotFileIds: [102, 103] });
 
       const reanalyzed = await fetch(base + "/submissions/main-api-multipart/analyze",
-        { method: "POST", headers: { authorization: `Bearer ${adminToken}` } });
+        { method: "POST" });
       assert.equal(reanalyzed.status, 409);
       const status = await fetch(base + "/zentao-bugs-events/status",
-        { headers: { authorization: `Bearer ${adminToken}` } });
+        {});
       assert.equal(status.status, 200);
       assert.equal((await status.json() as { enabled?: boolean }).enabled, true);
       const created = await fetch(base + "/create-bugs", { method: "POST",
-        headers: { authorization: `Bearer ${adminToken}`, "content-type": "application/json" },
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ token: "request-zentao-token", productID: 1, title: "直接创建测试",
           openedBuild: ["trunk"] }) });
       assert.equal(created.status, 201);

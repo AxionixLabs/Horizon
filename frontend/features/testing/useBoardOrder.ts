@@ -1,3 +1,4 @@
+import { useAuth } from "../../app/auth.js";
 import { useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { requestJson } from "../../shared/api.js";
 import { movedIds } from "./board-model.js";
@@ -9,6 +10,8 @@ const sameScope = (left: Scope, right: Scope) => left.kind === right.kind && (le
 
 /** Read complete ID sets from the latest board, never from the visible DOM. */
 export function useBoardOrder(store: BoardStore, notify: (message: string, error?: boolean) => void) {
+  const { permissions } = useAuth();
+  const allowed = (scope: Scope) => permissions.includes(scope.kind === "projects" ? "project:manage" : "task:reorder");
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const drag = useRef<Drag | undefined>(undefined);
@@ -21,7 +24,7 @@ export function useBoardOrder(store: BoardStore, notify: (message: string, error
   };
   const reset = () => { drag.current = undefined; setDragging(""); setOver(""); };
   const move = async (scope: Scope, source: string, target: string) => {
-    if (busy.current) return;
+    if (!allowed(scope) || busy.current) return;
     const ids = movedIds(idsFor(scope), source, target);
     if (!ids) return;
     busy.current = true;
@@ -38,10 +41,10 @@ export function useBoardOrder(store: BoardStore, notify: (message: string, error
     } finally { busy.current = false; setSaving(false); }
   };
   const bind = (scope: Scope, id: string) => ({
-    draggable: !saving,
+    draggable: allowed(scope) && !saving,
     "aria-grabbed": dragging === id,
     onDragStart(event: DragEvent<HTMLElement>) {
-      if (busy.current) { event.preventDefault(); return; }
+      if (!allowed(scope) || busy.current) { event.preventDefault(); return; }
       drag.current = { scope, id };
       suppressClick.current = true;
       setDragging(id);

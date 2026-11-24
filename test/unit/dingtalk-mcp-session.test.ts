@@ -23,12 +23,12 @@ it("requires an explicit switch and an independent encryption key", () => {
   }
 });
 
-it("starts independently of unrelated business configuration but always requires an administrator token", () => {
-  const input = { ...env, ADMIN_API_TOKEN: "t".repeat(32), ZENTAO_BUGS_NOTIFY_WEBHOOK_URL: "unrelated" };
+it("starts independently of unrelated business configuration but uses the shared identity database", () => {
+  const input = { ...env, DATABASE_URL: "postgres://localhost/identity", ZENTAO_BUGS_NOTIFY_WEBHOOK_URL: "unrelated" };
   assert.equal(loadDingTalkMcpStandaloneConfig(input).port, 8001);
   assert.equal(loadDingTalkMcpStandaloneConfig({ ...input, DINGTALK_MCP_HOST: "0.0.0.0", DINGTALK_MCP_PORT: "8123" }).host, "0.0.0.0");
-  for (const patch of [{ DINGTALK_MCP_SESSION_ENABLED: "false" }, { ADMIN_API_TOKEN: "short" },
-    { ADMIN_API_TOKEN: "t".repeat(32) + "\nx" }, { DINGTALK_MCP_PORT: "invalid" }, { DINGTALK_MCP_PORT: "65536" }, { DINGTALK_MCP_PORT: "0" }]) {
+  for (const patch of [{ DINGTALK_MCP_SESSION_ENABLED: "false" }, { DATABASE_URL: "" },
+    { DATABASE_URL: "https://example.test" }, { DINGTALK_MCP_PORT: "invalid" }, { DINGTALK_MCP_PORT: "65536" }, { DINGTALK_MCP_PORT: "0" }]) {
     assert.throws(() => loadDingTalkMcpStandaloneConfig({ ...input, ...patch }));
   }
 });

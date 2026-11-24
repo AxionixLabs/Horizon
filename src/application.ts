@@ -39,6 +39,10 @@ import { createReleaseArtifactModule } from "./release-artifacts/module.js";
 import { InMemoryReleaseArtifactRepository, PostgresReleaseArtifactRepository } from "./release-artifacts/repository.js";
 
 import { createManagementUiModule } from "./management-ui/module.js";
+import { SecurityService } from "./security/service.js";
+import { createSecurityModule } from "./security/module.js";
+import { InMemorySecurityRepository, PostgresSecurityRepository } from "./security/repository.js";
+import { loadAuthConfig } from "./security/auth-config.js";
 
 export type RelayApplication = RelayRuntime;
 
@@ -56,9 +60,12 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
   const testRunRepository = database ? new PostgresTestRunRepository(database) : new InMemoryTestRunRepository();
   const releaseTestingRepository = database ? new PostgresReleaseTestingRepository(database) : new InMemoryReleaseTestingRepository();
   const testReportRepository = database ? new PostgresTestReportRepository(database) : new InMemoryTestReportRepository();
+  const securityService = new SecurityService(config.auth ?? loadAuthConfig({}),
+    database ? new PostgresSecurityRepository(database) : new InMemorySecurityRepository());
   const modules: RelayModule[] = [];
   if (database) modules.push(createStorageModule(database));
   modules.push(
+    createSecurityModule(securityService),
     createEventHistoryModule(eventRepository),
     createApplicationNotificationModule(config, notificationRepository),
     createAiModule(config),
@@ -89,5 +96,5 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
   );
   if (config.agent?.enabled) modules.push(createAgentModule(config,
     database ? new PostgresAgentRepository(database) : new InMemoryAgentRepository()));
-  return createRelayApplication(modules);
+  return createRelayApplication(modules).setAuthenticator(securityService);
 }

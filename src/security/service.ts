@@ -1,0 +1,178 @@
+import { createHash, randomBytes } from "node:crypto";
+import type { ApiPrincipal, ApiRequest, ApiResponse, RequestAuthenticator, ResolvedApiRoute } from "../core/http-routes.js";
+import type { AuthConfig } from "./auth-config.js";
+import { hashPassword, verifyPassword } from "./password.js";
+import { InMemorySecurityRepository, newAuthUser, type AuthGroup, type AuthUser, type SecurityRepository } from "./repository.js";
+import { GROUP_PERMISSION_KEYS, hasPermission, isPermission, isRole, rolePermissions, RESTRICTED_ROLE_PERMISSIONS, type PermissionKey, type RoleKey } from "./types.js";
+import { randomUUID } from "node:crypto";
+
+export class SecurityValidationError extends Error {}
+export class LoginRejectedError extends Error {
+  constructor(readonly limited = false) { super(limited ? "尝试次数过多，请稍后再试" : "用户名或密码不正确"); }
+}
+export function publicUser(user: AuthUser) {
+  return { id: user.id, username: user.username, displayName: user.displayName, roles: user.roles, active: user.active };
+}
+function cookieValue(header: string | string[] | undefined, name: string): string | undefined {
+  if (typeof header !== "string") return undefined;
+  const value = header.split(";").map(item => item.trim()).find(item => item.startsWith(`${name}=`))?.slice(name.length + 1);
+  return value && /^[A-Za-z0-9_-]{43}$/.test(value) ? value : undefined;
+}
+function tokenHash(token: string): string { return createHash("sha256").update(token).digest("hex"); }
+function cleanText(value: string, label: string, max = 160, allowEmpty = false): string {
+  if (typeof value !== "string" || (!allowEmpty && !value.trim()) || value.length > max) throw new SecurityValidationError(`${label}无效`);
+  return value.trim();
+}
+function roles(values: readonly unknown[]): RoleKey[] {
+  if (values.length !== 1 || !values.every(isRole)) throw new SecurityValidationError("请选择一个有效角色");
+  return [...values] as RoleKey[];
+}
+function permissions(values: readonly unknown[]): PermissionKey[] {
+  if (!values.every(value => isPermission(value) && GROUP_PERMISSION_KEYS.includes(value))) throw new SecurityValidationError("包含不可由分组授予的权限");
+  const result = new Set(values as PermissionKey[]);
+  if (result.has("weekly-report:operate")) result.add("weekly-report:read");
+  return [...result];
+}
+
+export class SecurityService implements RequestAuthenticator {
+  private readonly attempts = new Map<string, { count: number; expires: number }>();
+  private readonly dummyHash = hashPassword(randomBytes(32).toString("hex"));
+  constructor(readonly config: AuthConfig, readonly repository: SecurityRepository = new InMemorySecurityRepository()) {}
+
+  async initialize(): Promise<void> {
+    const { bootstrapUsername, bootstrapPassword } = this.config;
+    if (!bootstrapUsername || !bootstrapPassword) return;
+    await this.repository.withLock(async repository => {
+      // Bootstrap only an empty installation. Changing environment values cannot add administrators.
+      if ((await repository.listUsers()).length) return;
+      await repository.saveUser(newAuthUser({ username: this.username(bootstrapUsername), displayName: bootstrapUsername,
+        passwordHash: hashPassword(bootstrapPassword), roles: ["super_admin"], active: true }));
+    });
+  }
+
+  async authenticate(request: Pick<ApiRequest, "method" | "url" | "headers" | "remoteAddress">): Promise<ApiPrincipal | undefined> {
+    const raw = cookieValue(request.headers.cookie, this.config.cookieName);
+    if (!raw) return undefined;
+    const session = await this.repository.findSession(tokenHash(raw));
+    if (!session || session.revokedAt || Date.parse(session.expiresAt) <= Date.now()) return undefined;
+    const user = await this.repository.findUser(session.userId);
+    if (!user?.active) return undefined;
+    return this.principal(user, (await this.repository.listGroups()).filter(group => group.memberIds.includes(user.id)));
+  }
+
+  authorize(principal: ApiPrincipal | undefined, route: Pick<ResolvedApiRoute, "access" | "requiredPermissions">): ApiResponse | undefined {
+    if (!route.access && !route.requiredPermissions?.length) return undefined;
+    if (!principal) return { status: 401, body: { error: "请先登录", code: "AUTH_REQUIRED" } };
+    if ((route.access === "admin" && !principal.roles.some(role => role === "admin" || role === "super_admin"))
+      || (route.requiredPermissions ?? []).some(permission => !hasPermission(principal, permission))) {
+      return { status: 403, body: { error: "权限不足", code: "FORBIDDEN" } };
+    }
+    return undefined;
+  }
+
+  private principal(user: AuthUser, groups: AuthGroup[]): ApiPrincipal {
+    const granted = new Set<string>(rolePermissions(user.roles));
+    for (const group of groups) for (const permission of group.permissions) {
+      if (!GROUP_PERMISSION_KEYS.includes(permission)) continue;
+      if (RESTRICTED_ROLE_PERMISSIONS.has(permission) && !user.roles.some(role => role === "admin" || role === "super_admin")) continue;
+      granted.add(permission);
+    }
+    return { kind: "user", id: user.id, username: user.username, displayName: user.displayName,
+      roles: user.roles, groups: groups.map(group => group.id), permissions: [...granted] };
+  }
+
+  async login(username: string, password: string, remoteAddress = "unknown") {
+    const timestamp = Date.now();
+    for (const [key, value] of this.attempts) if (value.expires <= timestamp) this.attempts.delete(key);
+    const keys = [`ip:${remoteAddress}`, `user:${username.trim()}`];
+    for (const key of keys) {
+      const attempt = this.attempts.get(key);
+      if ((attempt?.count ?? 0) >= (key.startsWith("ip:") ? 30 : 10)) throw new LoginRejectedError(true);
+      if (!attempt && this.attempts.size >= 10_000) throw new LoginRejectedError(true);
+      this.attempts.set(key, { count: (attempt?.count ?? 0) + 1, expires: attempt?.expires ?? timestamp + 15 * 60_000 });
+    }
+    const user = await this.repository.findUserByUsername(username.trim());
+    const valid = verifyPassword(password, user?.passwordHash ?? this.dummyHash);
+    if (!valid || !user?.active) throw new LoginRejectedError();
+    keys.forEach(key => this.attempts.delete(key));
+    const raw = randomBytes(32).toString("base64url");
+    await this.repository.saveSession({ id: randomUUID(), tokenHash: tokenHash(raw), userId: user.id,
+      expiresAt: new Date(timestamp + this.config.sessionTtlMs).toISOString(), lastSeenAt: new Date(timestamp).toISOString() });
+    const groups = (await this.repository.listGroups()).filter(group => group.memberIds.includes(user.id));
+    return { user: publicUser(user), principal: this.principal(user, groups), cookie: this.cookie(raw, Math.floor(this.config.sessionTtlMs / 1000)) };
+  }
+
+  private cookie(value: string, maxAge: number): string {
+    return `${this.config.cookieName}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${this.config.secureCookie ? "; Secure" : ""}`;
+  }
+  async logout(request: Pick<ApiRequest, "headers">): Promise<string> {
+    const raw = cookieValue(request.headers.cookie, this.config.cookieName);
+    const session = raw ? await this.repository.findSession(tokenHash(raw)) : undefined;
+    if (session) await this.repository.revokeSession(session.id, new Date().toISOString());
+    return this.cookie("", 0);
+  }
+  async listGroups() { return this.repository.listGroups(); }
+  async listUsers() { return (await this.repository.listUsers()).map(publicUser); }
+  private username(value: string) {
+    const name = cleanText(value, "账号", 80);
+    if (!/^[A-Za-z0-9_.@-]+$/.test(name)) throw new SecurityValidationError("账号仅支持字母、数字和 . _ @ -");
+    return name;
+  }
+  async createUser(input: { username: string; displayName: string; password: string; roles: unknown[] }) {
+    const username = this.username(input.username);
+    const displayName = cleanText(input.displayName, "姓名", 80);
+    if (input.password.length < 12 || input.password.length > 512) throw new SecurityValidationError("密码长度须为 12 至 512 个字符");
+    const user = newAuthUser({ username, displayName, passwordHash: hashPassword(input.password), roles: roles(input.roles), active: true });
+    return this.repository.withLock(async repository => {
+      if (await repository.findUserByUsername(username)) throw new SecurityValidationError("账号已存在");
+      await repository.saveUser(user);
+      return publicUser(user);
+    });
+  }
+  async updateUserRoles(id: string, values: readonly unknown[]) {
+    const validated = roles(values);
+    return this.repository.withLock(async repository => {
+      const user = await repository.findUser(id);
+      if (!user) throw new SecurityValidationError("用户不存在");
+      if (user.active && user.roles.includes("super_admin") && !validated.includes("super_admin")
+        && !(await repository.listUsers()).some(item => item.active && item.roles.includes("super_admin") && item.id !== id)) {
+        throw new SecurityValidationError("至少保留一名超级管理员");
+      }
+      const updated = { ...user, roles: validated, updatedAt: new Date().toISOString() };
+      await repository.saveUser(updated);
+      return publicUser(updated);
+    });
+  }
+  async createGroup(name: string, description: string, values: readonly unknown[]): Promise<AuthGroup> {
+    const timestamp = new Date().toISOString();
+    const group = { id: randomUUID(), name: cleanText(name, "分组名称", 80), description: cleanText(description, "说明", 500, true),
+      permissions: permissions(values), memberIds: [], createdAt: timestamp, updatedAt: timestamp };
+    return this.repository.withLock(async repository => {
+      if ((await repository.listGroups()).some(item => item.name === group.name)) throw new SecurityValidationError("分组名称已存在");
+      await repository.saveGroup(group);
+      return group;
+    });
+  }
+  async updateGroup(id: string, input: { name?: string; description?: string; permissions?: readonly unknown[]; memberIds?: readonly string[] }): Promise<AuthGroup> {
+    return this.repository.withLock(async repository => {
+      const group = await repository.findGroup(id);
+      if (!group) throw new SecurityValidationError("分组不存在");
+      const updated: AuthGroup = { ...group,
+        ...(input.name === undefined ? {} : { name: cleanText(input.name, "分组名称", 80) }),
+        ...(input.description === undefined ? {} : { description: cleanText(input.description, "说明", 500, true) }),
+        ...(input.permissions === undefined ? {} : { permissions: permissions(input.permissions) }),
+        ...(input.memberIds === undefined ? {} : { memberIds: [...new Set(input.memberIds.map(value => cleanText(value, "成员 ID", 80)))] }),
+        updatedAt: new Date().toISOString() };
+      if ((await repository.listGroups()).some(item => item.id !== id && item.name === updated.name)) throw new SecurityValidationError("分组名称已存在");
+      for (const userId of updated.memberIds) if (!await repository.findUser(userId)) throw new SecurityValidationError("分组成员不存在");
+      await repository.saveGroup(updated);
+      return updated;
+    });
+  }
+  async deleteGroup(id: string): Promise<void> {
+    await this.repository.withLock(async repository => {
+      if (!await repository.findGroup(id)) throw new SecurityValidationError("分组不存在");
+      await repository.deleteGroup(id);
+    });
+  }
+}

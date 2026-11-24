@@ -7,8 +7,9 @@ import { createDefaultRelayApplication, type RelayApplication } from "./applicat
 import { normalizePushEvent } from "./events/normalizer.js";
 import { InvalidReleaseEventError, normalizeReleaseEvent } from "./events/release.js";
 import { InvalidPipelineEventError, normalizePipelineFailure } from "./events/pipeline.js";
-import { authorizeAdmin, authorizeWebhook } from "./security/http.js";
+import { authorizeWebhook } from "./security/http.js";
 import { ApiRequestBodyError } from "./core/http-routes.js";
+import { rejectCrossOriginWrite } from "./security/module.js";
 
 const MAX_BODY_BYTES = 1024 * 1024;
 // Push hooks include changed file paths even though notifications only use commit summaries.
@@ -83,10 +84,27 @@ export function createRelayHttpServer(config: Pick<Config, "releaseId" | "access
     if (request.method !== "POST" || url.pathname !== "/webhook") {
       try {
         const route = application.http.resolve(request.method ?? "GET", url.pathname);
-        if (!route) { json(response, 404, { error: "not found" }); return; }
-        if (route.access === "admin") {
-          const denied = authorizeAdmin(config.access, request.headers.authorization);
-          if (denied) { json(response, denied, { error: denied === 503 ? "Management API is not configured" : "Unauthorized" }); return; }
+        if (!route) {
+          json(response, 404, { error: "not found" }); return;
+        }
+        const authenticator = application.getAuthenticator();
+        if (route.access || route.requiredPermissions?.length || url.pathname.startsWith("/api/v1/auth/")) {
+          const denied = rejectCrossOriginWrite({ method: request.method ?? "GET", headers: request.headers });
+          if (denied) { json(response, denied.status, denied.body); return; }
+        }
+        let principal;
+        try {
+          principal = await authenticator?.authenticate({ method: request.method ?? "GET", url, headers: request.headers, remoteAddress: request.socket.remoteAddress });
+        } catch {
+          json(response, 503, { error: "认证服务暂不可用", code: "AUTH_UNAVAILABLE" }); return;
+        }
+        if (route.access || route.requiredPermissions?.length) response.setHeader("cache-control", "no-store");
+        if (route.access || route.requiredPermissions?.length) {
+          if (!authenticator) {
+            json(response, 503, { error: "认证服务不可用", code: "AUTH_UNAVAILABLE" }); return;
+          }
+          const denied = authenticator.authorize(principal, route);
+          if (denied) { json(response, denied.status, denied.body, denied.headers); return; }
         }
         const rejected = route.authorize?.(request.headers);
         if (rejected) { json(response, rejected.status, rejected.body, rejected.headers); return; }
@@ -107,6 +125,7 @@ export function createRelayHttpServer(config: Pick<Config, "releaseId" | "access
           remoteAddress: request.socket.remoteAddress,
           requestId: correlationId,
           signal: requestAbort.signal,
+          ...(principal ? { principal } : {}),
         });
         if (result.contentType === "text/html" && typeof result.body === "string") {
           response.writeHead(result.status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store",

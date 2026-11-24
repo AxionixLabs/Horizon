@@ -8,11 +8,6 @@ export function matchesSecret(actual: string | string[] | undefined, expected: s
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export function authorizeAdmin(settings: AccessConfig | undefined, header: IncomingHttpHeaders["authorization"]): number | undefined {
-  if (!settings?.adminToken) return 503;
-  return matchesSecret(header, `Bearer ${settings.adminToken}`) ? undefined : 401;
-}
-
 export function authorizeWebhook(settings: AccessConfig | undefined, headers: IncomingHttpHeaders, body: Buffer,
   remoteAddress?: string): boolean {
   const release = headers["x-relayhub-event"] === "release";

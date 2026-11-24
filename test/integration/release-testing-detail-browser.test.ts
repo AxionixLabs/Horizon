@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { PLATFORM_DEFINITIONS } from "../../src/release-testing/catalog.js";
-import { fulfillFrontend } from "../helpers/frontend-route.js";
+import { fulfillAuthenticatedFrontend } from "../helpers/frontend-route.js";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 
@@ -52,7 +52,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     await context.route("**/*", async route => {
       const request = route.request();
       const path = new URL(request.url()).pathname;
-      if (await fulfillFrontend(route)) return;
+      if (await fulfillAuthenticatedFrontend(route)) return;
       if (path === "/api/v1/management/board") return route.fulfill({ status: flags.failRead ? 503 : 200, json: flags.failRead ? { error: "列表暂不可用" } : board });
       if (path === "/api/v1/management/tasks" && request.method() === "POST") {
         const form = await new Response(new Uint8Array(request.postDataBuffer()!), { headers: { "content-type": request.headers()["content-type"]! } }).formData();
@@ -304,6 +304,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#detail-record-count").textContent(), "21");
       for (const viewport of [{ width: 1366, height: 768 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {
         await page.setViewportSize(viewport);
+        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
         if (viewport.width < 900) await page.locator('[data-detail-tab="execute"]').click();
         const frame = await stableFrame(page);
         for (const kind of ["records", "files"] as const) {
@@ -348,6 +349,73 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     } finally { await context.close(); }
   });
 
+  it("keeps testing completion dates independent per platform across save, reopen and clear", async () => {
+    const { page, context, board, flags, errors } = await fixture();
+    try {
+      await page.locator('[data-detail-tab="plan"]').click();
+      const plan = page.locator("#detail-plan-panel");
+      const planned = plan.getByLabel("预计完成时间", { exact: true });
+      const actual = plan.getByLabel("实际完成时间", { exact: true });
+      const initialProgress = board.candidates[0]!.currentProgress;
+      const frame = await stableFrame(page);
+      assert.equal(await planned.inputValue(), "");
+      assert.equal(await actual.inputValue(), "");
+      await planned.fill("2026-11-27");
+      await actual.fill("2026-11-25");
+      await plan.getByRole("tab", { name: "Android", exact: true }).click();
+      assert.equal(await planned.inputValue(), "");
+      assert.equal(await actual.inputValue(), "");
+      await planned.fill("2026-11-28");
+      await actual.fill("2026-11-29");
+      flags.failWrite = true;
+      await page.locator("#save-state").click();
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "保存失败，请重试");
+      assert.equal(await planned.inputValue(), "2026-11-28");
+      assert.equal(await actual.inputValue(), "2026-11-29");
+      flags.failWrite = false;
+      await page.locator("#save-state").click();
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
+      assert.equal(await plan.getByRole("tab", { name: "Android", exact: true }).getAttribute("aria-selected"), "true");
+      assert.equal(board.candidates[0]!.testing?.["studio-android"]?.plannedCompletionDate, "2026-11-28");
+      assert.equal(board.candidates[0]!.testing?.["studio-android"]?.actualCompletionDate, "2026-11-29");
+      assert.equal(board.candidates[0]!.currentProgress, initialProgress);
+      assert.deepEqual(await stableFrame(page), frame);
+
+      await page.locator("#close-evidence").click();
+      await page.locator("[data-task-open]").first().click();
+      await page.locator('[data-detail-tab="plan"]').click();
+      assert.equal(await planned.inputValue(), "2026-11-27");
+      assert.equal(await actual.inputValue(), "2026-11-25");
+      const plannedBox = await planned.boundingBox();
+      const actualBox = await actual.boundingBox();
+      assert.ok(plannedBox && actualBox);
+      assert.equal(plannedBox.y, actualBox.y);
+      assert.equal(plannedBox.width, actualBox.width);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await planned.scrollIntoViewIfNeeded();
+      const mobilePlanned = await planned.boundingBox();
+      const mobileActual = await actual.boundingBox();
+      assert.ok(mobilePlanned && mobileActual);
+      assert.equal(mobilePlanned.x, mobileActual.x);
+      assert.ok(mobileActual.y >= mobilePlanned.y + mobilePlanned.height);
+      assert.equal(await page.locator("#stream-body").evaluate(element => element.scrollWidth <= element.clientWidth), true);
+
+      await planned.fill("");
+      await actual.fill("");
+      await page.locator("#save-state").click();
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
+      assert.equal(await plan.getByRole("tab", { name: "iOS", exact: true }).getAttribute("aria-selected"), "true");
+      assert.equal(await planned.inputValue(), "");
+      assert.equal(await actual.inputValue(), "");
+      assert.equal(board.candidates[0]!.testing?.["studio-ios"]?.plannedCompletionDate, undefined);
+      assert.equal(board.candidates[0]!.testing?.["studio-ios"]?.actualCompletionDate, undefined);
+      await plan.getByRole("tab", { name: "Android", exact: true }).click();
+      assert.equal(await planned.inputValue(), "2026-11-28");
+      assert.equal(await actual.inputValue(), "2026-11-29");
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
   it("reports a successful save separately from refresh failure and protects unsaved changes on Escape", async () => {
     const { page, context, flags, writes, errors } = await fixture();
     try {
@@ -372,6 +440,10 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
   it("advances once through the existing API and safely displays long untrusted content", async () => {
     const { page, context, board, advances, errors } = await fixture();
     try {
+      await page.locator("#task-progress-status-select > button").click();
+      await page.locator('#task-progress-status-options [data-value="completed"]').click();
+      await page.locator("#save-state").click();
+      await page.locator("#advance-stage:enabled").waitFor();
       const frame = await stableFrame(page);
       await page.locator("#advance-stage").evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务已推进至下一阶段");

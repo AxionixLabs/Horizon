@@ -10,6 +10,7 @@ const paths: Record<IconName, string> = {
   arrow: "M4 12h16m-6-6 6 6-6 6",
   theme: "M12 3a9 9 0 1 0 0 18V3Z",
   close: "m6 6 12 12M6 18 18 6",
+  lock: "M6 10h12v10H6V10Zm3 0V7a3 3 0 0 1 6 0v3M12 14v2",
 };
 export function Icon({ name }: { name: IconName }) {
   return <svg className="platform-icon-line" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;

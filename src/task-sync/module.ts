@@ -46,9 +46,9 @@ export function createWebTaskSyncModule(config: Config,
           inputSchema: { type: "object", additionalProperties: false }, execute: () => preview() }),
         capabilities.register({ name: "sync.web-tasks.preview-ai", description: "Preview Web task AI summaries without sending or changing the baseline; may incur model charges.", access: "action",
           inputSchema: { type: "object", additionalProperties: false }, execute: () => preview(true) }),
-        http.register({ id: "sync.web-tasks.status", method: "GET", match: exactPath("/api/v1/sync/web-tasks/status"),
+        http.register({ id: "sync.web-tasks.status", method: "GET", access: "authenticated", requiredPermissions: ["management:read"], match: exactPath("/api/v1/sync/web-tasks/status"),
           handle: async () => ({ status: 200, body: await status() }) }),
-        http.register({ id: "sync.web-tasks.preview", method: "GET", match: exactPath("/api/v1/sync/web-tasks/preview"),
+        http.register({ id: "sync.web-tasks.preview", method: "GET", access: "authenticated", requiredPermissions: ["management:read"], match: exactPath("/api/v1/sync/web-tasks/preview"),
           async handle() {
             try { return { status: 200, body: await preview() }; }
             catch (error) { return { status: service ? 502 : 503, body: { error: error instanceof McpQueryError

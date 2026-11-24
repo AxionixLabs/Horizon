@@ -109,10 +109,10 @@ export function createQaReportModule(config: Config, startScheduler = startQaRep
           access: "read", inputSchema, execute: input => preview(selectedProfile(input)) }),
         capabilities.register({ name: "reports.qa.preview-ai", description: "Preview optional QA AI analysis; may incur model charges, never saves or sends.",
           access: "action", inputSchema, execute: input => preview(selectedProfile(input), true) }),
-        http.register({ id: "reports.qa.status", method: "GET", match: exactPath("/api/v1/reports/qa/status"),
+        http.register({ id: "reports.qa.status", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: exactPath("/api/v1/reports/qa/status"),
           handle: async () => ({ status: 200, body: await status() }) }),
         ...([false, true] as const).map(includeAi => http.register({ id: `reports.qa.preview${includeAi ? "-ai" : ""}`,
-          ...(includeAi ? { access: "admin" as const } : {}),
+          ...(includeAi ? { access: "admin" as const } : { access: "authenticated" as const, requiredPermissions: ["report:read"] }),
           method: includeAi ? "POST" : "GET", match: exactPath(`/api/v1/reports/qa/preview${includeAi ? "-ai" : ""}`),
           async handle(request) {
             let id: QaProfile;
@@ -121,7 +121,7 @@ export function createQaReportModule(config: Config, startScheduler = startQaRep
             try { return { status: 200, body: await preview(id, includeAi) }; }
             catch { return { status: services.has(id) ? 502 : 503, body: { error: "QA report preview unavailable" } }; }
           } })),
-        ...(["history", "recent", "page"] as const).map(kind => http.register({ id: `reports.qa.${kind}`, method: "GET",
+        ...(["history", "recent", "page"] as const).map(kind => http.register({ id: `reports.qa.${kind}`, method: "GET", access: "authenticated", requiredPermissions: ["report:read"],
           match: exactPath(kind === "page" ? "/reports/qa" : `/api/v1/reports/qa/${kind}`),
           async handle(request) {
             try {

@@ -29,6 +29,7 @@ export async function requestJson<T = unknown>(path: string, options: RequestIni
       throw new ApiError(response.ok ? "服务器返回的数据格式不完整，请刷新重试" : "请求失败，请稍后重试", response.status);
     }
     if (!response.ok) {
+      if (response.status === 401 && path !== "/api/v1/auth/login") window.dispatchEvent(new Event("relayhub:session-expired"));
       const message = value && typeof value === "object" && "error" in value && typeof value.error === "string" ? value.error.slice(0, 500) : "请求失败，请稍后重试";
       throw new ApiError(message, response.status, value);
     }

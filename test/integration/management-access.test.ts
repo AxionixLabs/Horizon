@@ -5,23 +5,29 @@ import { createDefaultRelayApplication } from "../../src/application.js";
 import { createRelayServer } from "../../src/server.js";
 import { qaAppConfig } from "../helpers/qa-snapshot-fixture.js";
 
-it("authenticates management operations before parsing bodies or accessing queues and leaves read-only reports available", async () => {
+it("authenticates management operations before parsing bodies or accessing queues and requires a session for report data", async () => {
   const token = "test-admin-secret".repeat(3);
-  const config = { ...qaAppConfig, access: { adminToken: token, trustedWebhookIps: [] } };
+  const config = { ...qaAppConfig, access: { trustedWebhookIps: [] }, auth: { sessionTtlMs: 3600000, cookieName: "relayhub_session", secureCookie: false, bootstrapUsername: "admin", bootstrapPassword: "test-admin-password" } };
   const app = createDefaultRelayApplication(config), server = createRelayServer(config, app);
+  await app.initialize();
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const login = await fetch(base + "/api/v1/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "admin", password: "test-admin-password" }) });
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get("set-cookie")!.split(";", 1)[0]!;
   try {
     for (const path of ["/api/v1/notifications/tasks/missing/retry", "/api/v1/notifications/tasks/missing/cancel",
       "/api/v1/notifications/failures/retry", "/api/v1/reports/qa/preview-ai", "/api/v1/sync/web-tasks/preview-ai"]) {
       assert.equal((await fetch(base + path, { method: "POST", body: "invalid-json" })).status, 401);
-      assert.equal((await fetch(base + path, { method: "POST", body: "invalid-json", headers: { authorization: `Bearer ${token}` } })).status, 400);
+      assert.equal((await fetch(base + path, { method: "POST", body: "invalid-json", headers: { authorization: `Bearer ${token}` } })).status, 401);
+      assert.equal((await fetch(base + path, { method: "POST", body: "invalid-json", headers: { cookie } })).status, 400);
     }
-    assert.equal((await fetch(base + "/api/v1/notifications/tasks/missing/retry", { method: "POST", headers: { authorization: `Bearer ${token}` } })).status, 404);
+    assert.equal((await fetch(base + "/api/v1/notifications/tasks/missing/retry", { method: "POST", headers: { cookie } })).status, 404);
     const rejected = await fetch(base + "/webhook", { method: "POST", headers: { "x-gitlab-event": "Push Hook" }, body: "{}" });
     assert.equal(rejected.status, 401);
     assert.deepEqual(await app.capabilities.invoke("audit.events.query", {}), []);
-    assert.equal((await fetch(base + "/reports/qa?profile=web")).status, 200);
+    assert.equal((await fetch(base + "/reports/qa?profile=web")).status, 401);
+    assert.equal((await fetch(base + "/reports/qa?profile=web", { headers: { cookie } })).status, 200);
     assert.equal((await fetch(base + "/api/v1/runtime")).status, 200);
     const management = await fetch(base + "/management");
     assert.equal(management.status, 200);
@@ -36,20 +42,20 @@ it("authenticates management operations before parsing bodies or accessing queue
     assert.equal(settings.status, 200);
     assert.equal(await settings.text(), managementBody);
 
-    const initialBoardResponse = await fetch(base + "/api/v1/management/board");
+    const initialBoardResponse = await fetch(base + "/api/v1/management/board", { headers: { cookie } });
     const initialBoard = await initialBoardResponse.json() as { projects: Array<{ id: string; name: string }> };
     assert.deepEqual(initialBoard.projects, []);
     const targetsResponse = await fetch(base + "/api/v1/management/targets", {
-      method: "PATCH", headers: { "content-type": "application/json" },
+      method: "PATCH", headers: { "content-type": "application/json", cookie },
       body: JSON.stringify({ targets: [{ id: "app-configurable-android", name: "可配置项目", kind: "app", platform: "android", enabled: true }] }),
     });
     assert.equal(targetsResponse.status, 200);
-    const boardResponse = await fetch(base + "/api/v1/management/board");
+    const boardResponse = await fetch(base + "/api/v1/management/board", { headers: { cookie } });
     const board = await boardResponse.json() as { projects: Array<{ id: string; name: string }> };
     const project = board.projects[0];
     assert.ok(project);
     const renamedResponse = await fetch(base + "/api/v1/management/projects/" + encodeURIComponent(project.id), {
-      method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "管理测试项目" }),
+      method: "PATCH", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ name: "管理测试项目" }),
     });
     assert.equal(renamedResponse.status, 200);
     assert.equal((await renamedResponse.json()).name, "管理测试项目");

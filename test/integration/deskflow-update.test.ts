@@ -7,7 +7,7 @@ import type { Config } from "../../src/config.js";
 import type { DeskflowReleaseSource } from "../../src/deskflow-update/gitlab-client.js";
 import { InvalidDeskflowManifest } from "../../src/deskflow-update/manifest.js";
 import { createDeskflowUpdateModule } from "../../src/deskflow-update/module.js";
-import { createRelayServer } from "../../src/server.js";
+import { createRelayServer } from "../helpers/authenticated-server.js";
 
 const config: Config = {
   host: "127.0.0.1", port: 0, dingTalkAccessToken: "token", dingTalkSecret: "secret", timeoutMs: 1_000,

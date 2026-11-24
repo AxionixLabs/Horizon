@@ -48,6 +48,12 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
     this.candidates.set(candidate.id, structuredClone(candidate));
   }
 
+  async deleteCandidate(id: string): Promise<void> {
+    this.candidates.delete(id);
+    for (const [key, value] of this.evidence) if (value.candidateId === id) this.evidence.delete(key);
+    for (const [key, value] of this.attachments) if (value.candidateId === id) this.attachments.delete(key);
+  }
+
   async listEvidence(candidateId?: string): Promise<EvidenceRecord[]> {
     return [...this.evidence.values()]
       .filter(value => !candidateId || value.candidateId === candidateId)
@@ -85,6 +91,14 @@ interface PersonnelSettingsRow { data: TestPersonnel[] }
 
 export class PostgresReleaseTestingRepository implements ReleaseTestingRepository {
   constructor(private readonly database: SqlExecutor) {}
+
+  async deleteCandidate(id: string): Promise<void> {
+    await this.database.query(`WITH removed_evidence AS (
+      DELETE FROM release_testing_evidence WHERE candidate_id = $1
+    ), removed_attachments AS (
+      DELETE FROM release_testing_attachments WHERE candidate_id = $1
+    ) DELETE FROM release_testing_candidates WHERE id = $1`, [id]);
+  }
 
   async listProjects(): Promise<DeliveryProject[]> {
     const result = await this.database.query<ProjectRow>("SELECT data FROM release_testing_projects");

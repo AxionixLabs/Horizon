@@ -48,6 +48,7 @@ flowchart LR
 | [src/ai](src/ai)                                 | AI 配置、统一文本生成服务、Responses / Chat Completions 适配器 |
 | [src/agent](src/agent)                           | 外部目标提交、受限通知诊断工具循环、运行持久化和恢复 |
 | [src/server.ts](src/server.ts)                   | HTTP 解析、Webhook 分流、调用路由、映射响应                    |
+| [src/security](src/security)                     | 登录会话、角色与权限分组、认证仓储和来源鉴权                     |
 | [src/events](src/events)                         | `DomainEvent`、标准化、进程内事件总线、事件审计                |
 | [src/notifications](src/notifications)           | 规则、模板调用、队列、渠道、任务与失败管理                     |
 | [src/storage](src/storage)                       | PostgreSQL 连接、就绪检查                                      |
@@ -63,7 +64,7 @@ flowchart LR
 | [src/integrations](src/integrations)             | 跨业务域共享的钉钉表格 MCP 客户端和工作日历基础设施            |
 | [src/dingtalk.ts](src/dingtalk.ts)               | 钉钉签名、Markdown/ActionCard 发送与结果校验                   |
 
-`RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → event-history → notifications → ai → pipeline-evidence → management-ui → test-management → release-testing → test-reports → release-artifacts → publication-review → qa-reports → web-task-sync → weekly-reports → zentao-statistics → zentao-webhook`；内存模式省略 `storage` 模块。
+`RelayModule.register(context)` 注册事件订阅、能力和 HTTP 路由，并返回清理函数；`initialize` 负责启动工作。生产装配顺序为 `storage → security → event-history → notifications → ai → pipeline-evidence → management-ui → test-management → release-testing → test-reports → release-artifacts → publication-review → qa-reports → web-task-sync → weekly-reports → zentao-statistics → zentao-webhook`；内存模式省略 `storage` 模块。
 
 运行时按注册顺序初始化，按逆序清理，保证采集停止后再关闭通知和数据库。初始化失败会回滚已经注册的模块；重复初始化共享同一启动 Promise。数据库结构由部署环境预置，应用启动只建立连接并执行就绪检查；日报的 Redis 连接、注册重试、日历预热，以及 Web任务查询都在后台运行，不阻塞 HTTP 监听。HTTP 请求生成并返回受校验的 `x-request-id`，错误日志携带该关联标识。
 
@@ -75,7 +76,7 @@ flowchart LR
 
 ### 智能信息化部周报
 
-周报网页位于 `/management#weekly`；旧 `/weekly-reports` 入口以 302 跳转，保留合法的 `connectionId`，不转发其他查询参数。用户无需登录，填写姓名、自己的 DingTalk MCP URL、组别和职位；也可以通过 `/weekly-reports?connectionId=<uuid>` 载入已有连接的姓名、组别和职位，页面只调用 `GET /api/v1/weekly-reports/config?connectionId=<uuid>` 返回安全资料，不返回 MCP URL 或其密文。配置提交后立即保存到 PostgreSQL；MCP URL 使用 AES-256-GCM 加密，数据库、日志和响应均不保存明文 URL。配置、预览、写回和 MCP 修复接口校验同源请求，并按来源地址和操作限流；连接 ID、预览运行 ID 继续绑定具体记录。启用周报要求 PostgreSQL 和 Redis，后台通过独立 BullMQ 调度器在本期最后一个工作日 **14:00（北京时间，按 2026 法定节假日和调休）**执行 MCP 检查，并在 **16:30**再次检查后自动写回。每个阶段保存独立状态；同一失效周期可分别触发 14:00 修复提醒和 16:30 手动填写提醒。每次阶段检查从数据库逐个读取每个人的加密 MCP URL，初始化 MCP 并读取周报 Base/表元数据，用于验证连接仍可用；失败不会用旧结果伪装成功。
+周报网页位于 `/management#weekly`；旧 `/weekly-reports` 入口以 302 跳转，保留合法的 `connectionId`，不转发其他查询参数。启用平台鉴权后，只有拥有 `weekly-report:read` 的用户组成员可以打开周报，写回和 MCP 修复还需要 `weekly-report:operate`；前端显示锁定态，后端接口返回 401/403。填写姓名、自己的 DingTalk MCP URL、组别和职位；也可以通过 `/weekly-reports?connectionId=<uuid>` 载入已有连接的姓名、组别和职位，页面只调用 `GET /api/v1/weekly-reports/config?connectionId=<uuid>` 返回安全资料，不返回 MCP URL 或其密文。配置提交后立即保存到 PostgreSQL；MCP URL 使用 AES-256-GCM 加密，数据库、日志和响应均不保存明文 URL。配置、预览、写回和 MCP 修复接口校验同源请求，并按来源地址和操作限流；连接 ID、预览运行 ID 继续绑定具体记录。启用周报要求 PostgreSQL 和 Redis，后台通过独立 BullMQ 调度器在本期最后一个工作日 **14:00（北京时间，按 2026 法定节假日和调休）**执行 MCP 检查，并在 **16:30**再次检查后自动写回。每个阶段保存独立状态；同一失效周期可分别触发 14:00 修复提醒和 16:30 手动填写提醒。每次阶段检查从数据库逐个读取每个人的加密 MCP URL，初始化 MCP 并读取周报 Base/表元数据，用于验证连接仍可用；失败不会用旧结果伪装成功。
 
 每次生成先通过 `search_bases → get_base → get_tables → query_records` 发现周报与任务 Base。周报候选只保留包含“组别、职位、本周工作内容”字段的根层级格式，从而排除历史文件夹中的旧表；再按最新一期和上一期表名的实际起止日期及内置 2026 工作日历过滤工作日，读取任务管理对应月份分表的数据，避免按系统当前周猜测。任务表的人员引用只通过 `search_entities(PERSON)` 按企业 ID 与用户 ID 精确解析，进度按新接口的 `0~1` 数值处理。当前任务和上一期未完成任务分别调用 `ai.text.generate`，长期事项原样保留；生成条目会按规范化后的本周工作内容去重，重复条目的任一进度未完成时合并结果为“进行中”。再由 AI 根据去重后的工作内容生成不超过 120 字的精简下周计划；没有输入时不生成泛化计划。AI 摘要完成后才保存预览运行记录；写回按“每条工作内容一条记录”处理，第一条为本人根记录，其余记录使用新接口的 `parentRecordId` 创建子记录，重复内容更新已有记录，避免重复追加。
 
@@ -86,7 +87,7 @@ flowchart LR
 
 ### 钉钉 MCP 地址获取
 
-可选模块 `dingtalk-mcp-session` 通过钉钉登录会话按需读取固定实例详情的 `mcpURL`，不调用模型，也不操作表格。`DINGTALK_MCP_SESSION_ENABLED` 默认关闭；启用要求 `ADMIN_API_TOKEN`、独立的 `DINGTALK_MCP_SESSION_KEY`（32 字节 base64）及实例 ID，默认实例为 `5217696`。周报模块启用时还可使用 `DINGTALK_MCP_OAUTH_CLIENT_ID`（默认当前客户端）通过纯 HTTP 二维码登录修复用户连接。模块不会启动独立轮询；只有调用管理接口或用户在周报页发起修复时才读取上游地址。
+可选模块 `dingtalk-mcp-session` 通过钉钉登录会话按需读取固定实例详情的 `mcpURL`，不调用模型，也不操作表格。`DINGTALK_MCP_SESSION_ENABLED` 默认关闭；启用要求独立的 `DINGTALK_MCP_SESSION_KEY`（32 字节 base64）及实例 ID，默认实例为 `5217696`。周报模块启用时还可使用 `DINGTALK_MCP_OAUTH_CLIENT_ID`（默认当前客户端）通过纯 HTTP 二维码登录修复用户连接。模块不会启动独立轮询；只有调用管理接口或用户在周报页发起修复时才读取上游地址。
 
 首次运行 `npm run dingtalk:mcp:login`，在本机 Chrome 中扫码并选择组织。命令验证真实详情接口后，仅将该域可用 Cookie 以 AES-256-GCM 加密并绑定实例 ID 保存，不输出 URL、Cookie 或密钥。可用 `DINGTALK_MCP_BROWSER_PATH` 指定浏览器；常驻 API 只使用普通 HTTP，无需安装浏览器。此详情接口来自当前页面实测，并非承诺兼容的公开 OpenAPI，返回结构变化时会停止提供地址。登录态过期需再次执行扫码命令，不能保证永久免扫码。
 
@@ -94,7 +95,7 @@ flowchart LR
 
 除随 RelayHub 主 API 装配外，也可通过 `npm run dingtalk:mcp:serve` 独立启动，只加载此模块、会话配置与管理员令牌。独立监听使用 `DINGTALK_MCP_HOST=127.0.0.1`、`DINGTALK_MCP_PORT=8001`，不启动通知、AI、数据库或其他业务模块。构建后可用 `node --env-file-if-exists=.env dist/dingtalk-mcp/standalone.js` 运行；`/health` 及 `/api/v1/runtime` 可检查进程与模块。
 
-以下接口均需 `Authorization: Bearer <ADMIN_API_TOKEN>`，响应禁止缓存：
+以下接口均需管理员登录会话，响应禁止缓存。独立运行时通过 `DATABASE_URL` 使用同一账号数据库：
 
 | 接口 | 行为 |
 |------|------|
@@ -472,7 +473,7 @@ BUG 分支接受 `objectType=bug`、`action=opened`（新增）或 `action=edite
 
 `src/testing` 继续保存 CI 测试运行和底层质量门禁；测试平台只保存交付归属、阶段状态、负责人、阻塞项和证据索引。阶段推进和阻塞状态持久化，历史证据仅供查看，不再提供登记入口，也不把缺失证据自动当作通过。提测单、测试计划和用例附件是可选资料，允许先手动推进流程，不作为阶段推进门槛。AI 后续通过统一 `ai.text.generate` 为需求评审、测试设计、日志聚类和报告摘要提供建议，不能直接修改测试结果或代替人工门禁。
 
-平台总览入口为 `/management`，任务管理为 `/management#tasks`，数据设置为 `/management#settings`（兼容 `/management?view=settings`）；只读看板为 `GET /api/v1/management/board`。项目集、测试任务、任务状态/阶段编辑和阶段推进分别使用 `/api/v1/management/projects`、`POST /api/v1/management/tasks`、`PATCH /api/v1/management/tasks/{id}` 和 `/api/v1/management/tasks/{id}/advance`。任务详情保留历史证据的只读展示，不提供登记证据接口。新建任务支持测试主责、多人测试支撑、多人研发人员、P0–P3 优先级、预计提测/预计完成/实际完成日期及适配平台；提测单在任务详情通过 Multipart 单独上传，附件通过 `GET /api/v1/management/task-attachments/{id}` 下载。适配端设置使用 `GET/PATCH /api/v1/management/targets`，平台目录包含 iOS、Android、macOS、Windows、HarmonyOS，并保留历史自定义端的读取兼容。任务记录不再区分硬件/软件，创建表单不含版本、固件或关联设备；任务进度与阶段内状态分别保存，可标记阻塞与完成，可选测试阶段允许定位或回退。当前提供内存和 PostgreSQL 仓储；发布前报告通过 `src/test-reports` 的规则集和生成接口读取测试任务，后续再接入提测单结构化解析、设备矩阵和报告快照扩展。
+平台总览入口为 `/management`，任务管理为 `/management#tasks`，数据设置为 `/management#settings`（兼容 `/management?view=settings`）；只读看板为 `GET /api/v1/management/board`。项目集、测试任务、任务状态/阶段编辑和阶段推进分别使用 `/api/v1/management/projects`、`POST /api/v1/management/tasks`、`PATCH /api/v1/management/tasks/{id}` 和 `/api/v1/management/tasks/{id}/advance`。任务详情保留历史证据的只读展示，不提供登记证据接口。新建任务支持任务主责、多人任务支撑、多人相关人员、P0–P3 优先级及适配平台；任务详情的测试方案按适配平台保存兼容矩阵、测试内容、预计完成时间和实际完成时间，两个时间字段按日期（YYYY-MM-DD）填写，可留空或清除，不自动推进阶段，保存在任务 JSON 的 testing[targetId] 中；提测附件在任务详情通过 Multipart 单独上传，附件通过 `GET /api/v1/management/task-attachments/{id}` 下载。适配端设置使用 `GET/PATCH /api/v1/management/targets`，平台目录包含 iOS、Android、macOS、Windows、HarmonyOS，并保留历史自定义端的读取兼容。任务记录不再区分硬件/软件，创建表单不含版本、固件或关联设备；任务进度与阶段内状态分别保存，可标记阻塞与完成，可选测试阶段允许定位或回退。当前提供内存和 PostgreSQL 仓储；发布前报告通过 `src/test-reports` 的规则集和生成接口读取测试任务，后续再接入提测单结构化解析、设备矩阵和报告快照扩展。
 
 发布前报告页面入口为 `GET /api/v1/test-reports/{id}/page`，生成接口为管理员 `POST /api/v1/test-reports`，规则集可通过 `GET /api/v1/test-reports/rules` 查询并通过管理员 `PUT /api/v1/test-reports/rules/{id}` 更新。任务详情在内测阶段提供“变更为测试通过”，通过后可一键生成并查看报告；生成失败保留测试通过阶段，生成成功也不会自动上线。生成沿用管理员令牌鉴权，浏览器只在本次请求中使用令牌。`GET /api/v1/test-reports?candidateId={id}` 查询任务最近的报告快照，重新打开任务时无需再次生成。当前阶段冻结项目规则、任务平台结果、报告规则中的兼容机型和禅道产品范围的未解决 BUG，渲染 HTML、PDF、DOCX 与 Markdown 并计算 SHA-256 指纹；相同任务、规则版本和输入快照通过源指纹复用既有报告，避免重复生成。报告表由部署运维在服务器数据库一次性创建，不在应用启动时执行 DDL，也不写入模拟任务。需求文档与提测单解析、测试计划、设置页兼容矩阵、AI 风险评估、公共指纹验证和 DeskFlow 证据仍按 REQUIREMENTS.md 的后续阶段实现。报告结论在任务及适配平台测试通过后采用规则配置，不代表 AI 风险评估或上线门禁已通过；SHA-256 指纹仅为内容摘要，尚无签名和验真接口。报告只读取生成时的快照，页面刷新不会重新查询禅道。 平台内与独立报告共用转义后的文档模板，采用正文外侧贯穿封面与章节的左侧吸顶目录（窄屏折叠）、从“一、测试结论”开始的连续章节和按冻结缺陷计算的优先级分布；兼容机型按冻结的平台标识归类，保留任务适配平台的顺序，仅包含所选平台的启用机型；亮暗模式跟随系统并记忆手动选择，提供阅读位置、上一节/下一节、目录定位、内容指纹复制与打印。缺陷图表支持优先级悬浮联动，点击后定位并筛选冻结列表；单行缺陷标题可打开详情弹层，支持 Escape 和遮罩关闭。筛选只影响当前阅读视图，打印及文件下载始终包含完整快照。独立页面通过限定路径的阅读脚本和样式加载交互，打印固定使用亮色，数据范围说明会完整展开。
 
@@ -556,7 +557,15 @@ Push 入库前移除提交中的 `added/modified/removed` 文件列表。Webhook
 
 ## HTTP 接口与能力入口
 
-通知重试、取消、批量重试和两个 `preview-ai` HTTP 入口声明 `access=admin`，由 HTTP 层在读取请求正文前验证 `Authorization: Bearer <ADMIN_API_TOKEN>`。令牌未配置返回 503，缺失或不匹配返回 401；只读日报、状态和查询保持可读。能力注册表是进程内调用，不因 `read/action` 标签获得 HTTP 权限。测试上报与手册通知接入仍按既有内网边界运行；流水线证据和手册 AI 审核继续使用各自独立令牌。
+通知重试、取消、批量重试和两个 `preview-ai` HTTP 入口声明 `access=admin`，由 HTTP 层在读取请求正文前验证管理员登录会话。未登录返回 401、无权限返回 403、认证服务缺失或故障返回 503。能力注册表是进程内调用，不因 `read/action` 标签获得 HTTP 权限。测试上报与手册通知接入仍按各自接口的来源边界运行；流水线证据、发布制品、手册 AI 审核继续使用各自独立令牌。
+
+平台登录由 `src/security` 提供，所有管理业务接口强制认证，不提供匿名开关、共享管理员令牌回退或认证故障放行。密码使用 scrypt 加盐；登录令牌为 256 位随机数，服务端只保存 SHA-256 摘要。Cookie 使用 HttpOnly、SameSite=Strict；HTTPS 环境配置 `AUTH_SECURE_COOKIE=true`。默认会话 12 小时，可用 `AUTH_SESSION_TTL_MS` 调整（5 分钟至 7 天）。请求每次读取用户角色和组权限，因此撤组或降权在下一次请求生效；退出撤销会话。登录按账号和 socket IP 限流，浏览器跨站写入会被拒绝，认证响应禁止缓存。
+
+固定角色为 `super_admin`、`admin`、`member`。普通人员默认查看任务和报告；管理员可新建、删除任务、修改进度、人员及设置。只有超级管理员可创建账号、分组及分配角色。分组可以累加业务权限，但不能向普通人员提升任务新建、删除、进度、人员分配、项目管理或设置访问/编辑权限，也不能授予账号与分组管理权。智能周报需要 `weekly-report:read` 白名单；写回与连接修复另外需要 `weekly-report:operate`。超管拥有全部权限，管理员默认没有周报访问权限。权限受限的导航显示锁，直达路径仍由服务端鉴权；前端不发起未授权页面的数据请求。
+
+上线前由管理员执行 [deploy/sql/auth.sql](deploy/sql/auth.sql) 一次性预置数据库表。应用不自动执行 DDL。仅在账号表为空时，`AUTH_BOOTSTRAP_USERNAME/AUTH_BOOTSTRAP_PASSWORD` 创建初始超管，已有账号不会被覆盖或额外补建。后续在设置页“账号与权限”创建账号、调整角色、编辑/删除分组和配置成员。初始密码至少 12 个字符；只存放在忽略的 `.env`。生产使用 PostgreSQL；内存模式仅用于本地开发和测试，重启不保留账号和会话。角色变更与分组保存使用事务锁，至少保留一名有效超管。
+
+认证接口为 `/api/v1/auth/login`、`logout`、`me`；超管管理接口为 `/api/v1/auth/users`、`users/{id}/roles` 与 `/api/v1/auth/groups`、`groups/{id}`。任务删除会移除任务、附件及阶段记录，已生成的报告快照保留。
 
 Webhook 根据来源选择认证：GitLab 使用 `WEBHOOK_GITLAB_TOKEN` 匹配 `X-Gitlab-Token`；GitHub 使用 `WEBHOOK_GITHUB_SECRET` 校验原始请求体的 `X-Hub-Signature-256` HMAC；发布事件使用 `WEBHOOK_RELEASE_TOKEN` Bearer。某来源未配置密钥时，仅允许 `WEBHOOK_TRUSTED_IPS` 中的精确 socket IP，默认只有回环地址；不信任 `X-Forwarded-For`。配置了来源密钥后，即使 IP 匹配也必须通过密钥验证，冲突来源头拒绝。生产旧调用方需明确列入来源 IP，切换密钥认证时先配置调用方。
 
@@ -605,7 +614,7 @@ Webhook 根据来源选择认证：GitLab 使用 `WEBHOOK_GITLAB_TOKEN` 匹配 `
 
 | 配置组             | 关键变量                                                                                                           |
 |--------------------|--------------------------------------------------------------------------------------------------------------------|
-| 管理接口 | `ADMIN_API_TOKEN`，至少 32 字符；仅写入忽略的 `.env` 或部署环境 |
+| 平台登录 | `AUTH_BOOTSTRAP_USERNAME/PASSWORD` 仅用于空库初始超管；`AUTH_SESSION_TTL_MS`、`AUTH_COOKIE_NAME`、`AUTH_SECURE_COOKIE` 配置会话 |
 | Webhook 来源 | `WEBHOOK_GITLAB_TOKEN`、`WEBHOOK_GITHUB_SECRET`、`WEBHOOK_RELEASE_TOKEN`、`WEBHOOK_TRUSTED_IPS` |
 | 发布制品 API | `RELEASE_UPLOAD_TOKEN`、`RELEASE_READ_TOKEN`，分别授权上传与读取；不会回退到管理令牌或 Webhook 令牌 |
 | 通知恢复 | `NOTIFICATION_RECOVERY_INTERVAL_MS`，默认 30000 |

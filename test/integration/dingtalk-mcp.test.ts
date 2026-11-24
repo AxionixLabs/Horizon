@@ -1,3 +1,6 @@
+import { SecurityService } from "../../src/security/service.js";
+import { createSecurityModule } from "../../src/security/module.js";
+import { loadAuthConfig } from "../../src/security/auth-config.js";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
@@ -64,16 +67,18 @@ it("protects every HTTP route, keeps status offline and returns only fresh addre
   const service = new DingTalkMcpSessionService(settings, store, async () => {
     calls++; return expire ? new Response(null, { status: 302 }) : Response.json(payload);
   });
-  const app = createRelayApplication([createDingTalkMcpSessionModule(settings, service)]);
+  const security = new SecurityService(loadAuthConfig({ AUTH_BOOTSTRAP_USERNAME: "admin", AUTH_BOOTSTRAP_PASSWORD: "test-admin-password" }));
+  const app = createRelayApplication([createSecurityModule(security), createDingTalkMcpSessionModule(settings, service)]).setAuthenticator(security);
   await app.initialize();
   await service.refresh();
   const config: Config = { host: "127.0.0.1", port: 0, dingTalkAccessToken: "", dingTalkSecret: "", timeoutMs: 1_000,
     storage: { driver: "memory", databaseUrl: "" }, notificationQueue: { driver: "inline", redisUrl: "", name: "test", attempts: 1, backoffMs: 1, workerConcurrency: 1 },
-    access: { adminToken: "t".repeat(32), trustedWebhookIps: [] } };
+    access: { trustedWebhookIps: [] } };
   const server = createRelayServer(config, app).listen(0, "127.0.0.1");
   await once(server, "listening");
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/integrations/dingtalk-mcp`;
-  const headers = { Authorization: `Bearer ${"t".repeat(32)}` };
+  const session = await security.login("admin", "test-admin-password");
+  const headers = { cookie: session.cookie.split(";", 1)[0]! };
   try {
     for (const [path, method] of [["status", "GET"], ["endpoint", "GET"], ["refresh", "POST"]]) {
       assert.equal((await fetch(`${base}/${path}`, { method })).status, 401);

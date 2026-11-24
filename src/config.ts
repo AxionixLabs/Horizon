@@ -6,6 +6,7 @@ import { loadPipelineEvidenceConfig, type PipelineEvidenceConfig } from "./pipel
 
 import { loadPublicationReviewConfig, type PublicationReviewConfig } from "./publication-review/config.js";
 import { loadAccessConfig, type AccessConfig } from "./security/config.js";
+import { loadAuthConfig, type AuthConfig } from "./security/auth-config.js";
 import { loadWeeklyReportConfig, type WeeklyReportConfig } from "./weekly-report/config.js";
 import { loadZentaoStatisticsConfig, type ZentaoStatisticsConfig } from "./zentao-statistics/config.js";
 import { loadZentaoWebhookConfig, type ZentaoWebhookConfig } from "./zentao-webhook/config.js";
@@ -61,6 +62,7 @@ export interface Config {
   notificationQueue: NotificationQueueConfig;
   storage: StorageConfig;
   access?: AccessConfig;
+  auth?: AuthConfig;
 }
 
 function storageConfig(): StorageConfig {
@@ -135,6 +137,7 @@ export function loadConfig(): Config {
   const webQaReport = loadQaReportConfig("web");
   const notificationQueue = notificationQueueConfig();
   const storage = storageConfig();
+  const auth = loadAuthConfig();
   const ai = loadAiConfig();
   const agent = loadAgentConfig();
   if (agent.enabled && (storage.driver !== "postgres" || !ai.enabled || !ai.apiKey)) {
@@ -152,9 +155,6 @@ export function loadConfig(): Config {
   const deskflowUpdate = loadDeskflowUpdateConfig();
   const dingTalkMcpSession = loadDingTalkMcpSessionConfig();
   const releaseTesting = loadReleaseTestingConfig();
-  if (dingTalkMcpSession && !process.env.ADMIN_API_TOKEN?.trim()) {
-    throw new Error("DINGTALK_MCP_SESSION_ENABLED requires ADMIN_API_TOKEN");
-  }
   const testToken = process.env.ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN?.trim();
   const testSecret = process.env.ZENTAO_WEBHOOK_TEST_SECRET?.trim();
   if (Boolean(testToken) !== Boolean(testSecret)) throw new Error("ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN and ZENTAO_WEBHOOK_TEST_SECRET must be configured together");
@@ -222,5 +222,6 @@ export function loadConfig(): Config {
     notificationQueue,
     storage,
     access: loadAccessConfig(),
+    auth,
   };
 }

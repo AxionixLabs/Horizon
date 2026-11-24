@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { chromium, type Browser } from "playwright-core";
 import { createRelayApplication } from "../../src/application.js";
-import { createRelayServer } from "../../src/server.js";
+import { createRelayServer } from "../helpers/authenticated-server.js";
 import { createManagementUiModule } from "../../src/management-ui/module.js";
 import { createReleaseTestingModule } from "../../src/release-testing/module.js";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";

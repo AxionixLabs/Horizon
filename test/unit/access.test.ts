@@ -2,16 +2,11 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { describe, it } from "node:test";
 import { loadAccessConfig } from "../../src/security/config.js";
-import { authorizeAdmin, authorizeWebhook } from "../../src/security/http.js";
+import { authorizeWebhook } from "../../src/security/http.js";
 
 describe("notification access policy", () => {
-  it("requires an independent management token and validates configuration without exposing values", () => {
-    assert.equal(authorizeAdmin(undefined, undefined), 503);
-    const token = "a".repeat(40), settings = loadAccessConfig({ ADMIN_API_TOKEN: token, WEBHOOK_TRUSTED_IPS: "" });
-    assert.equal(authorizeAdmin(settings, undefined), 401);
-    assert.equal(authorizeAdmin(settings, "Bearer wrong"), 401);
-    assert.equal(authorizeAdmin(settings, `Bearer ${token}`), undefined);
-    for (const key of ["ADMIN_API_TOKEN", "WEBHOOK_GITLAB_TOKEN", "WEBHOOK_GITHUB_SECRET", "WEBHOOK_RELEASE_TOKEN"]) {
+  it("validates source credentials without exposing values", () => {
+    for (const key of ["WEBHOOK_GITLAB_TOKEN", "WEBHOOK_GITHUB_SECRET", "WEBHOOK_RELEASE_TOKEN"]) {
       assert.throws(() => loadAccessConfig({ [key]: "private-short" }), error => error instanceof Error && !error.message.includes("private-short"));
     }
     assert.throws(() => loadAccessConfig({ WEBHOOK_TRUSTED_IPS: "192.168.2.0/24" }), /exact IPv4 or IPv6/);

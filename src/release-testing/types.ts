@@ -171,6 +171,8 @@ export interface PlatformSubmission {
 
 export interface PlatformTesting {
   content?: string;
+  plannedCompletionDate?: string;
+  actualCompletionDate?: string;
   compatibilityVersionIds?: string[];
   scope?: string;
   environment?: string;
@@ -254,6 +256,7 @@ export interface WorkflowBoard {
 }
 
 export interface ReleaseTestingRepository {
+  deleteCandidate(id: string): Promise<void>;
   listProjects(): Promise<DeliveryProject[]>;
   saveProject(project: DeliveryProject): Promise<void>;
   deleteProject(id: string): Promise<void>;

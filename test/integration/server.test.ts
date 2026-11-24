@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import { createRelayApplication, type RelayApplication } from "../../src/application.js";
 import type { Config } from "../../src/config.js";
 import { exactPath } from "../../src/core/http-routes.js";
-import { createRelayServer } from "../../src/server.js";
+import { createRelayServer } from "../helpers/authenticated-server.js";
 
 const config = { host: "127.0.0.1", port: 8000,
   dingTalkAccessToken: "token", dingTalkSecret: "SECsecret", timeoutMs: 1000,
@@ -270,7 +270,7 @@ describe("webhook relay", () => {
   it("lists failed notification tasks with delivery detail and supports cancellation", async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async () => { throw new Error("DingTalk unavailable"); };
-    const { server, url } = await listen({ ...config, access: { adminToken: "test-admin-token".repeat(3), trustedWebhookIps: ["127.0.0.1"] } });
+    const { server, url } = await listen({ ...config, access: { trustedWebhookIps: ["127.0.0.1"] } });
     try {
       const delivery = await request(`${url}/webhook`, {
         method: "POST",
@@ -289,7 +289,7 @@ describe("webhook relay", () => {
       assert.equal(detail.status, 200);
       assert.equal(detail.json<{ deliveries: unknown[] }>().deliveries.length, 1);
 
-      const cancelled = await request(`${url}/api/v1/notifications/tasks/${tasks[0]!.task.id}/cancel`, { method: "POST", headers: { authorization: `Bearer ${"test-admin-token".repeat(3)}` } });
+      const cancelled = await request(`${url}/api/v1/notifications/tasks/${tasks[0]!.task.id}/cancel`, { method: "POST" });
       assert.equal(cancelled.status, 200);
       assert.equal(cancelled.json<{ status: string }>().status, "cancelled");
     } finally {

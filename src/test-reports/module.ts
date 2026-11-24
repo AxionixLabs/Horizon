@@ -78,16 +78,16 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
         capabilities.register({ name: "reports.test.generate", description: "Generate a frozen HTML-first test report.", access: "action",
           inputSchema: { type: "object", properties: { candidateId: { type: "string" }, ruleSetId: { type: "string" } }, required: ["candidateId"], additionalProperties: false },
           execute: async input => { const value = object(input); return service.generate(text(value.candidateId, "candidateId"), typeof value.ruleSetId === "string" ? value.ruleSetId : undefined); } }),
-        http.register({ id: "reports.test.rules", method: "GET", match: exactPath("/api/v1/test-reports/rules"), handle: async () => ({ status: 200, body: await service.listRuleSets() }) }),
-        http.register({ id: "reports.test.latest", method: "GET", match: exactPath("/api/v1/test-reports"),
+        http.register({ id: "reports.test.rules", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: exactPath("/api/v1/test-reports/rules"), handle: async () => ({ status: 200, body: await service.listRuleSets() }) }),
+        http.register({ id: "reports.test.latest", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: exactPath("/api/v1/test-reports"),
           handle: async request => { try { return { status: 200, body: await service.getLatestReport(text(request.url.searchParams.get("candidateId"), "candidateId")) ?? null }; } catch (error) { return errorResponse(error); } } }),
-        http.register({ id: "reports.test.generate", method: "POST", access: "admin", bodyParser: jsonParser(), match: exactPath("/api/v1/test-reports"),
+        http.register({ id: "reports.test.generate", method: "POST", access: "authenticated", requiredPermissions: ["report:generate"], bodyParser: jsonParser(), match: exactPath("/api/v1/test-reports"),
           handle: async request => { try { const value = object(request.body); const report = await service.generate(text(value.candidateId, "candidateId"), typeof value.ruleSetId === "string" ? value.ruleSetId : undefined); return { status: 201, body: report }; } catch (error) { return errorResponse(error); } } }),
-        http.register({ id: "reports.test.get", method: "GET", match: (pathname) => matchId("/api/v1/test-reports/", pathname),
+        http.register({ id: "reports.test.get", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: (pathname) => matchId("/api/v1/test-reports/", pathname),
           handle: async (_request, params) => { try { return { status: 200, body: await service.getReport(params.id!) }; } catch (error) { return errorResponse(error); } } }),
-        http.register({ id: "reports.test.page", method: "GET", match: pathname => { const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/page$/.exec(pathname); return match?.[1] ? { id: match[1] } : undefined; },
+        http.register({ id: "reports.test.page", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: pathname => { const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/page$/.exec(pathname); return match?.[1] ? { id: match[1] } : undefined; },
           handle: async (_request, params) => { try { return { status: 200, contentType: "text/html" as const, contentSecurityPolicy: TEST_REPORT_CSP, body: renderTestReportPage(await service.getReport(params.id!)) }; } catch (error) { return errorResponse(error); } } }),
-        http.register({ id: "reports.test.download", method: "GET", match: matchDownload,
+        http.register({ id: "reports.test.download", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: matchDownload,
           handle: async (request, params) => {
             try {
               const format = reportExportFormat(request.url.searchParams.get("format"));
@@ -102,7 +102,7 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
               }, body: bytes(result) };
             } catch (error) { return errorResponse(error); }
           } }),
-        http.register({ id: "reports.test.update-rules", method: "PUT", access: "admin", bodyParser: jsonParser(), match: pathname => matchId("/api/v1/test-reports/rules/", pathname),
+        http.register({ id: "reports.test.update-rules", method: "PUT", access: "authenticated", requiredPermissions: ["report:rules:write"], bodyParser: jsonParser(), match: pathname => matchId("/api/v1/test-reports/rules/", pathname),
           handle: async request => { try { const value = object(request.body) as unknown as ReportRuleSet; return { status: 200, body: await service.saveRuleSet(value) }; } catch (error) { return errorResponse(error); } } }),
       ];
       return () => { for (const unregister of cleanup) unregister(); };

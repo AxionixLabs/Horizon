@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ApiRequestBodyError, type ApiResponse } from "../core/http-routes.js";
+import { ApiRequestBodyError, type ApiResponse, type ApiRoute } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
 import { ReleaseTestingAmbiguousPersonnelError, ReleaseTestingNotFoundError, ReleaseTestingService, ReleaseTestingValidationError } from "./service.js";
 import { InMemoryReleaseTestingRepository } from "./repository.js";
@@ -9,6 +9,7 @@ import { MAX_TASK_BODY_BYTES, parseTaskCreate, TaskUploadInputError, type Parsed
 import { createDingTalkContactCandidateResolver, createDingTalkContactResolver, createDingTalkDirectoryResolver, type DingTalkDirectorySyncProgress } from "../integrations/dingtalk-contact-mcp.js";
 import type { ReleaseTestingConfig } from "./config.js";
 import type { ReleaseTestingServiceOptions } from "./service.js";
+import { hasPermission } from "../security/types.js";
 
 type Json = Record<string, unknown>;
 
@@ -134,7 +135,21 @@ function platformSubmissions(value: unknown): Record<string, PlatformSubmission>
 }
 
 function platformTesting(value: unknown): Record<string, PlatformTesting> | undefined {
-  return workRecord(value, "testing", entry => ({ ...(optionalText(entry.content, "testing.content") ? { content: optionalText(entry.content, "testing.content") } : {}), ...(list(entry.compatibilityVersionIds, "testing.compatibilityVersionIds") ? { compatibilityVersionIds: list(entry.compatibilityVersionIds, "testing.compatibilityVersionIds") } : {}), ...(optionalText(entry.scope, "testing.scope") ? { scope: optionalText(entry.scope, "testing.scope") } : {}), ...(optionalText(entry.environment, "testing.environment") ? { environment: optionalText(entry.environment, "testing.environment") } : {}), ...(optionalText(entry.result, "testing.result") ? { result: optionalText(entry.result, "testing.result") } : {}), ...(optionalText(entry.issues, "testing.issues") ? { issues: optionalText(entry.issues, "testing.issues") } : {}), ...(optionalText(entry.updatedAt, "testing.updatedAt") ? { updatedAt: optionalText(entry.updatedAt, "testing.updatedAt") } : {}) }));
+  return workRecord(value, "testing", entry => {
+    const plannedCompletionDate = dateField(entry.plannedCompletionDate, "预计完成时间");
+    const actualCompletionDate = dateField(entry.actualCompletionDate, "实际完成时间");
+    return {
+      ...(optionalText(entry.content, "testing.content") ? { content: optionalText(entry.content, "testing.content") } : {}),
+      ...(plannedCompletionDate ? { plannedCompletionDate } : {}),
+      ...(actualCompletionDate ? { actualCompletionDate } : {}),
+      ...(list(entry.compatibilityVersionIds, "testing.compatibilityVersionIds") ? { compatibilityVersionIds: list(entry.compatibilityVersionIds, "testing.compatibilityVersionIds") } : {}),
+      ...(optionalText(entry.scope, "testing.scope") ? { scope: optionalText(entry.scope, "testing.scope") } : {}),
+      ...(optionalText(entry.environment, "testing.environment") ? { environment: optionalText(entry.environment, "testing.environment") } : {}),
+      ...(optionalText(entry.result, "testing.result") ? { result: optionalText(entry.result, "testing.result") } : {}),
+      ...(optionalText(entry.issues, "testing.issues") ? { issues: optionalText(entry.issues, "testing.issues") } : {}),
+      ...(optionalText(entry.updatedAt, "testing.updatedAt") ? { updatedAt: optionalText(entry.updatedAt, "testing.updatedAt") } : {}),
+    };
+  });
 }
 
 function workflowProgress(value: unknown): WorkflowProgress | undefined {
@@ -174,6 +189,22 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
     name: "test-platform",
     register({ http, capabilities }) {
       const cleanups: Array<() => void> = [];
+      const registerManagement = (route: ApiRoute): (() => void) => {
+        const readOnly = route.method === "GET";
+        const requiredPermissions = route.id.includes("project")
+          ? (route.id.endsWith(".board") ? ["management:read"] : ["project:manage"])
+          : route.id.includes("task.create") ? ["task:create"]
+            : route.id.includes("task.delete") ? ["task:delete"]
+              : route.id.includes("task.advance") ? ["task:progress:write"]
+                : route.id.includes("task.reorder") ? ["task:reorder"]
+                  : route.id.includes("task.update") ? ["task:content:write"]
+                    : route.id.includes("attachment.upload") ? ["task:evidence:upload"]
+                      : route.id.includes("attachment.download") ? ["management:read"]
+                        : route.id.includes("targets") || route.id.includes("compatibility") || route.id.includes("personnel")
+                          ? (readOnly ? ["settings:read"] : ["settings:write"])
+                          : readOnly ? ["management:read"] : ["settings:write"];
+        return http.register({ ...route, access: "authenticated", requiredPermissions });
+      };
       type PersonnelSyncJob = {
         id: string;
         status: "running" | "completed" | "failed";
@@ -255,30 +286,37 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
         },
       }));
       const boardMatch = (pathname: string) => pathname === "/api/v1/management/board" ? {} : undefined;
-      cleanups.push(http.register({ id: "test-management.board", method: "GET", match: boardMatch, handle: () => api(() => service.board()) }));
-      cleanups.push(http.register({ id: "test-management.project.create", method: "POST", match: pathname => pathname === "/api/v1/management/projects" ? {} : undefined, handle: request => api(() => { const value = object(request.body, "project"); return service.createProject({ name: string(value.name, "name"), owner: string(value.owner, "owner"), apps: list(value.apps, "apps"), targets: list(value.targets, "targets"), logoDataUrl: optionalLogo(value.logoDataUrl) }); }, 201) }));
-      cleanups.push(http.register({ id: "test-management.project.rename", method: "PATCH", match: pathname => { const match = /^\/api\/v1\/management\/projects\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (request, params) => api(() => { const value = object(request.body, "project"); const hasName = Object.hasOwn(value, "name"); const hasLogo = Object.hasOwn(value, "logoDataUrl"); if (!hasName && !hasLogo) throw new ReleaseTestingValidationError("项目更新内容不能为空"); return service.updateProject(params.id!, { ...(hasName ? { name: string(value.name, "name") } : {}), ...(hasLogo ? { logoDataUrl: optionalLogo(value.logoDataUrl) } : {}) }); }) }));
-      cleanups.push(http.register({ id: "test-management.project.delete", method: "DELETE", match: pathname => { const match = /^\/api\/v1\/management\/projects\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(() => service.deleteProject(params.id!)) }));
-      cleanups.push(http.register({ id: "test-management.task.create", method: "POST", match: pathname => pathname === "/api/v1/management/tasks" ? {} : undefined, bodyParser: taskBodyParser, handle: request => api(() => service.createCandidate(taskInput(request.body)), 201) }));
-      cleanups.push(http.register({ id: "test-management.task.attachment.upload", method: "POST", match: pathname => { const match = /^\/api\/v1\/management\/tasks\/([^/]+)\/attachment$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, bodyParser: taskBodyParser, handle: (request, params) => api(async () => { const value = object(request.body, "attachment") as Json & { attachment?: ParsedTaskCreate["attachment"] }; const attachment = value.attachment; if (!attachment || !attachment.fileName || !Buffer.isBuffer(attachment.data) || !Number.isInteger(attachment.size)) throw new ReleaseTestingValidationError("提测单附件无效"); const category = value.category === undefined ? "submission" : value.category; if (category !== "requirement" && category !== "submission" && category !== "testing") throw new ReleaseTestingValidationError("附件归属页面无效"); const targetId = value.targetId === undefined ? undefined : string(value.targetId, "targetId"); if (Object.keys(value).some(key => !["attachment", "category", "targetId"].includes(key))) throw new ReleaseTestingValidationError("上传附件时不能填写其他字段"); return service.addAttachment(params.id!, attachment, category, targetId); }, 201) }));
-      cleanups.push(http.register({ id: "test-management.targets.get", method: "GET", match: pathname => pathname === "/api/v1/management/targets" ? {} : undefined, handle: () => api(() => repository.listTargets()) }));
-      cleanups.push(http.register({ id: "test-management.targets.update", method: "PATCH", match: pathname => pathname === "/api/v1/management/targets" ? {} : undefined, handle: request => api(async () => { const value = object(request.body, "targets"); const targets = targetList(value.targets); if (!targets) throw new ReleaseTestingValidationError("targets is required"); return service.saveTargets(targets); }) }));
-      cleanups.push(http.register({ id: "test-management.compatibility.get", method: "GET", match: pathname => pathname === "/api/v1/management/compatibility-matrix" ? {} : undefined, handle: () => api(() => service.listCompatibilityMatrix()) }));
-      cleanups.push(http.register({ id: "test-management.compatibility.toggle", method: "PATCH", match: pathname => pathname === "/api/v1/management/compatibility-matrix" ? {} : undefined, handle: request => api(() => { const value = object(request.body, "compatibility"); if (typeof value.enabled !== "boolean") throw new ReleaseTestingValidationError("enabled is required"); return service.setCompatibilityEnabled(string(value.systemId, "systemId"), value.versionId === undefined ? undefined : string(value.versionId, "versionId"), value.enabled); }) }));
-      cleanups.push(http.register({ id: "test-management.targets.delete", method: "DELETE", match: pathname => { const match = /^\/api\/v1\/management\/targets\/([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(() => service.deleteTarget(params.id!)) }));
-      cleanups.push(http.register({ id: "test-management.personnel.get", method: "GET", match: pathname => pathname === "/api/v1/management/personnel" ? {} : undefined, handle: () => api(() => service.listPersonnel()) }));
-      cleanups.push(http.register({ id: "test-management.personnel.sync.status", method: "GET", match: pathname => { const match = /^\/api\/v1\/management\/personnel\/sync\/([^/]+)$/.exec(pathname); return match?.[1] ? { jobId: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(async () => { const job = syncJobs.get(params.jobId!); if (!job) throw new ReleaseTestingNotFoundError(params.jobId!); return job; }) }));
-      cleanups.push(http.register({ id: "test-management.personnel.sync", method: "POST", match: pathname => pathname === "/api/v1/management/personnel/sync" ? {} : undefined, handle: request => api(() => { const value = request.body === undefined ? {} : object(request.body, "personnel sync"); const rootDepartment = value.rootDepartment === undefined ? "智能信息化部" : string(value.rootDepartment, "rootDepartment"); return Promise.resolve(startPersonnelSync(rootDepartment)); }, 202) }));
-      cleanups.push(http.register({ id: "test-management.personnel.lookup", method: "GET", match: pathname => pathname === "/api/v1/management/personnel/lookup" ? {} : undefined, handle: request => api(async () => service.lookupPersonnel(string(request.url.searchParams.get("name"), "name"))) }));
-      cleanups.push(http.register({ id: "test-management.personnel.create", method: "POST", match: pathname => pathname === "/api/v1/management/personnel" ? {} : undefined, handle: request => api(async () => { const value = object(request.body, "personnel"); const role = value.role === undefined ? undefined : value.role === "tester" || value.role === "developer" ? value.role : (() => { throw new ReleaseTestingValidationError("人员类型无效"); })(); return service.createPersonnel({ name: string(value.name, "name"), ...(role ? { role } : {}), ...(value.userId === undefined ? {} : { userId: string(value.userId, "userId") }), ...(value.department === undefined ? {} : { department: optionalText(value.department, "department") }), ...(value.position === undefined ? {} : { position: optionalText(value.position, "position") }), ...(value.jobNumber === undefined ? {} : { jobNumber: optionalText(value.jobNumber, "jobNumber") }) }); }, 201) }));
-      cleanups.push(http.register({ id: "test-management.personnel.refresh", method: "POST", match: pathname => { const match = /^\/api\/v1\/management\/personnel\/([^/]+)\/refresh$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(() => service.refreshPersonnel(params.id!)) }));
-      cleanups.push(http.register({ id: "test-management.personnel.delete", method: "DELETE", match: pathname => { const match = /^\/api\/v1\/management\/personnel\/([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(async () => { await service.deletePersonnel(params.id!); return { ok: true }; }) }));
-      cleanups.push(http.register({
+      cleanups.push(registerManagement({ id: "test-management.board", method: "GET", match: boardMatch, handle: () => api(() => service.board()) }));
+      cleanups.push(registerManagement({ id: "test-management.project.create", method: "POST", match: pathname => pathname === "/api/v1/management/projects" ? {} : undefined, handle: request => api(() => { const value = object(request.body, "project"); return service.createProject({ name: string(value.name, "name"), owner: string(value.owner, "owner"), apps: list(value.apps, "apps"), targets: list(value.targets, "targets"), logoDataUrl: optionalLogo(value.logoDataUrl) }); }, 201) }));
+      cleanups.push(registerManagement({ id: "test-management.project.rename", method: "PATCH", match: pathname => { const match = /^\/api\/v1\/management\/projects\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (request, params) => api(() => { const value = object(request.body, "project"); const hasName = Object.hasOwn(value, "name"); const hasLogo = Object.hasOwn(value, "logoDataUrl"); if (!hasName && !hasLogo) throw new ReleaseTestingValidationError("项目更新内容不能为空"); return service.updateProject(params.id!, { ...(hasName ? { name: string(value.name, "name") } : {}), ...(hasLogo ? { logoDataUrl: optionalLogo(value.logoDataUrl) } : {}) }); }) }));
+      cleanups.push(registerManagement({ id: "test-management.project.delete", method: "DELETE", match: pathname => { const match = /^\/api\/v1\/management\/projects\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(() => service.deleteProject(params.id!)) }));
+      cleanups.push(registerManagement({ id: "test-management.task.create", method: "POST", match: pathname => pathname === "/api/v1/management/tasks" ? {} : undefined, bodyParser: taskBodyParser, handle: request => api(() => service.createCandidate(taskInput(request.body)), 201) }));
+      cleanups.push(registerManagement({ id: "test-management.task.attachment.upload", method: "POST", match: pathname => { const match = /^\/api\/v1\/management\/tasks\/([^/]+)\/attachment$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, bodyParser: taskBodyParser, handle: (request, params) => api(async () => { const value = object(request.body, "attachment") as Json & { attachment?: ParsedTaskCreate["attachment"] }; const attachment = value.attachment; if (!attachment || !attachment.fileName || !Buffer.isBuffer(attachment.data) || !Number.isInteger(attachment.size)) throw new ReleaseTestingValidationError("提测单附件无效"); const category = value.category === undefined ? "submission" : value.category; if (category !== "requirement" && category !== "submission" && category !== "testing") throw new ReleaseTestingValidationError("附件归属页面无效"); const targetId = value.targetId === undefined ? undefined : string(value.targetId, "targetId"); if (Object.keys(value).some(key => !["attachment", "category", "targetId"].includes(key))) throw new ReleaseTestingValidationError("上传附件时不能填写其他字段"); return service.addAttachment(params.id!, attachment, category, targetId); }, 201) }));
+      cleanups.push(registerManagement({ id: "test-management.targets.get", method: "GET", match: pathname => pathname === "/api/v1/management/targets" ? {} : undefined, handle: () => api(() => repository.listTargets()) }));
+      cleanups.push(registerManagement({ id: "test-management.targets.update", method: "PATCH", match: pathname => pathname === "/api/v1/management/targets" ? {} : undefined, handle: request => api(async () => { const value = object(request.body, "targets"); const targets = targetList(value.targets); if (!targets) throw new ReleaseTestingValidationError("targets is required"); return service.saveTargets(targets); }) }));
+      cleanups.push(registerManagement({ id: "test-management.compatibility.get", method: "GET", match: pathname => pathname === "/api/v1/management/compatibility-matrix" ? {} : undefined, handle: () => api(() => service.listCompatibilityMatrix()) }));
+      cleanups.push(registerManagement({ id: "test-management.compatibility.toggle", method: "PATCH", match: pathname => pathname === "/api/v1/management/compatibility-matrix" ? {} : undefined, handle: request => api(() => { const value = object(request.body, "compatibility"); if (typeof value.enabled !== "boolean") throw new ReleaseTestingValidationError("enabled is required"); return service.setCompatibilityEnabled(string(value.systemId, "systemId"), value.versionId === undefined ? undefined : string(value.versionId, "versionId"), value.enabled); }) }));
+      cleanups.push(registerManagement({ id: "test-management.targets.delete", method: "DELETE", match: pathname => { const match = /^\/api\/v1\/management\/targets\/([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(() => service.deleteTarget(params.id!)) }));
+      cleanups.push(registerManagement({ id: "test-management.personnel.get", method: "GET", match: pathname => pathname === "/api/v1/management/personnel" ? {} : undefined, handle: () => api(() => service.listPersonnel()) }));
+      cleanups.push(registerManagement({ id: "test-management.personnel.sync.status", method: "GET", match: pathname => { const match = /^\/api\/v1\/management\/personnel\/sync\/([^/]+)$/.exec(pathname); return match?.[1] ? { jobId: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(async () => { const job = syncJobs.get(params.jobId!); if (!job) throw new ReleaseTestingNotFoundError(params.jobId!); return job; }) }));
+      cleanups.push(registerManagement({ id: "test-management.personnel.sync", method: "POST", match: pathname => pathname === "/api/v1/management/personnel/sync" ? {} : undefined, handle: request => api(() => { const value = request.body === undefined ? {} : object(request.body, "personnel sync"); const rootDepartment = value.rootDepartment === undefined ? "智能信息化部" : string(value.rootDepartment, "rootDepartment"); return Promise.resolve(startPersonnelSync(rootDepartment)); }, 202) }));
+      cleanups.push(registerManagement({ id: "test-management.personnel.lookup", method: "GET", match: pathname => pathname === "/api/v1/management/personnel/lookup" ? {} : undefined, handle: request => api(async () => service.lookupPersonnel(string(request.url.searchParams.get("name"), "name"))) }));
+      cleanups.push(registerManagement({ id: "test-management.personnel.create", method: "POST", match: pathname => pathname === "/api/v1/management/personnel" ? {} : undefined, handle: request => api(async () => { const value = object(request.body, "personnel"); const role = value.role === undefined ? undefined : value.role === "tester" || value.role === "developer" ? value.role : (() => { throw new ReleaseTestingValidationError("人员类型无效"); })(); return service.createPersonnel({ name: string(value.name, "name"), ...(role ? { role } : {}), ...(value.userId === undefined ? {} : { userId: string(value.userId, "userId") }), ...(value.department === undefined ? {} : { department: optionalText(value.department, "department") }), ...(value.position === undefined ? {} : { position: optionalText(value.position, "position") }), ...(value.jobNumber === undefined ? {} : { jobNumber: optionalText(value.jobNumber, "jobNumber") }) }); }, 201) }));
+      cleanups.push(registerManagement({ id: "test-management.personnel.refresh", method: "POST", match: pathname => { const match = /^\/api\/v1\/management\/personnel\/([^/]+)\/refresh$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(() => service.refreshPersonnel(params.id!)) }));
+      cleanups.push(registerManagement({ id: "test-management.personnel.delete", method: "DELETE", match: pathname => { const match = /^\/api\/v1\/management\/personnel\/([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(async () => { await service.deletePersonnel(params.id!); return { ok: true }; }) }));
+      cleanups.push(registerManagement({
         id: "test-management.task.update", method: "PATCH",
         match: pathname => { const match = /^\/api\/v1\/management\/tasks\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; },
-        handle: request => api(async () => {
-          const value = object(request.body, "test task");
-          return service.updateCandidate(request.url.pathname.split("/").pop()!, {
+        handle: (request, params) => {
+          let value: Record<string, unknown>;
+          try { value = object(request.body, "test task"); }
+          catch { return { status: 400, body: { error: "任务内容必须是对象" } }; }
+          if ((Object.hasOwn(value, "progress") || Object.hasOwn(value, "progressStatus") || Object.hasOwn(value, "blockers"))
+            && !hasPermission(request.principal, "task:progress:write")) return { status: 403, body: { error: "只有管理员可以修改任务进度" } };
+          if ((Object.hasOwn(value, "testSupports") || Object.hasOwn(value, "developers") || Object.hasOwn(value, "owner"))
+            && !hasPermission(request.principal, "task:assignees:write")) return { status: 403, body: { error: "只有管理员可以修改任务人员" } };
+          return api(async () => {
+          return service.updateCandidate(params.id!, {
             title: typeof value.title === "string" ? value.title : undefined,
             owner: typeof value.owner === "string" ? value.owner : undefined, taskType: taskType(value.taskType),
             testSupports: people(value.testSupports, "testSupports"), developers: people(value.developers, "developers"), priority: priority(value.priority),
@@ -287,12 +325,17 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
             requirement: requirementContent(value.requirement), submissions: platformSubmissions(value.submissions), testing: platformTesting(value.testing),
             progress: workflowProgress(value.progress), progressStatus: workflowProgressStatus(value.progressStatus), blockers: list(value.blockers, "blockers"),
           });
-        }),
+          });
+        },
       }));
-      cleanups.push(http.register({ id: "test-management.task.advance", method: "POST", match: pathname => { const match = /^\/api\/v1\/management\/tasks\/([^/]+)\/advance$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (request, params) => api(() => { const value = object(request.body, "advance"); return service.advanceCandidate(params.id!, { targetId: typeof value.targetId === "string" ? value.targetId : undefined, note: typeof value.note === "string" ? value.note : undefined }); }) }));
-      cleanups.push(http.register({ id: "test-management.project.reorder", method: "PATCH", match: pathname => pathname === "/api/v1/management/projects/order" ? {} : undefined, handle: request => api(async () => { const value = object(request.body, "project order"); const ids = list(value.ids, "ids"); if (!ids) throw new ReleaseTestingValidationError("ids is required"); return service.reorderProjects(ids); }) }));
-      cleanups.push(http.register({ id: "test-management.task.reorder", method: "PATCH", match: pathname => pathname === "/api/v1/management/tasks/order" ? {} : undefined, handle: request => api(async () => { const value = object(request.body, "task order"); const ids = list(value.ids, "ids"); if (!ids) throw new ReleaseTestingValidationError("ids is required"); return service.reorderCandidates(string(value.projectId, "projectId"), ids); }) }));
-      cleanups.push(http.register({ id: "test-management.task.attachment.download", method: "GET", match: pathname => { const match = /^\/api\/v1\/management\/task-attachments\/([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: async (_request, params) => {
+      cleanups.push(registerManagement({ id: "test-management.task.delete", method: "DELETE",
+        match: pathname => { const match = /^\/api\/v1\/management\/tasks\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; },
+        handle: (_request, params) => api(async () => { await service.deleteCandidate(params.id!); return { ok: true }; }),
+      }));
+      cleanups.push(registerManagement({ id: "test-management.task.advance", method: "POST", match: pathname => { const match = /^\/api\/v1\/management\/tasks\/([^/]+)\/advance$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (request, params) => api(() => { const value = object(request.body, "advance"); return service.advanceCandidate(params.id!, { targetId: typeof value.targetId === "string" ? value.targetId : undefined, note: typeof value.note === "string" ? value.note : undefined }); }) }));
+      cleanups.push(registerManagement({ id: "test-management.project.reorder", method: "PATCH", match: pathname => pathname === "/api/v1/management/projects/order" ? {} : undefined, handle: request => api(async () => { const value = object(request.body, "project order"); const ids = list(value.ids, "ids"); if (!ids) throw new ReleaseTestingValidationError("ids is required"); return service.reorderProjects(ids); }) }));
+      cleanups.push(registerManagement({ id: "test-management.task.reorder", method: "PATCH", match: pathname => pathname === "/api/v1/management/tasks/order" ? {} : undefined, handle: request => api(async () => { const value = object(request.body, "task order"); const ids = list(value.ids, "ids"); if (!ids) throw new ReleaseTestingValidationError("ids is required"); return service.reorderCandidates(string(value.projectId, "projectId"), ids); }) }));
+      cleanups.push(registerManagement({ id: "test-management.task.attachment.download", method: "GET", match: pathname => { const match = /^\/api\/v1\/management\/task-attachments\/([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: async (_request, params) => {
         try {
           const attachment = await service.readAttachment(params.id!);
           return { status: 200, contentType: "application/octet-stream" as const, body: (async function* () { yield attachment.data; })(), headers: { "content-length": String(attachment.size), "content-disposition": `attachment; filename="attachment"; filename*=UTF-8''${encodeURIComponent(attachment.fileName)}`, "x-content-type-options": "nosniff" } };

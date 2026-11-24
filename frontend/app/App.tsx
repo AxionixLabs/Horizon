@@ -11,6 +11,7 @@ import { Icon } from "../shared/Icon.js";
 import { modules, resolvePage } from "./modules.js";
 import { ThemePicker } from "./ThemePicker.js";
 import { FeedbackProvider, useFeedback } from "../shared/FeedbackProvider.js";
+import { AuthProvider, AuthGate, PermissionLocked, useAuth } from "./auth.js";
 
 class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -19,11 +20,12 @@ class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean 
 }
 
 export function App() {
-  return <FeedbackProvider><PlatformApp /></FeedbackProvider>;
+  return <FeedbackProvider><AuthProvider><AuthGate><PlatformApp /></AuthGate></AuthProvider></FeedbackProvider>;
 }
 
 function PlatformApp() {
   const { notify } = useFeedback();
+  const auth = useAuth();
   const [page, setPage] = useState(() => resolvePage(location));
   const [modulePaths, setModulePaths] = useState<Record<string, string>>(() => ({ [resolvePage(location)]: location.hash }));
   const [collapsed, setCollapsed] = useState(true);
@@ -42,29 +44,33 @@ function PlatformApp() {
     return () => window.removeEventListener("hashchange", change);
   }, []);
   useEffect(() => {
+    if (auth.loading || !auth.user) return;
     void store.refresh().catch(() => {});
     return () => store.dispose();
-  }, [store]);
+  }, [store, auth.loading, auth.user]);
   useEffect(() => {
     document.title = `${modules.find(module => module.page === page)?.title} · RelayHub`;
   }, [page]);
   const current = modules.find(module => module.page === page)!;
+  if (auth.loading) return <div className="platform-loading" role="status">正在验证登录状态…</div>;
+  const can = (module: typeof current) => !module.permission || auth.permissions.includes(module.permission);
+  const locked = !can(current);
   return <PageBoundary><div id="app-shell" className={`platform-shell ${collapsed ? "is-collapsed" : ""}`} data-view={page}>
     <a className="platform-skip" href="#platform-content" onClick={event => { event.preventDefault(); document.getElementById("platform-content")?.focus(); }}>跳转到内容</a>
     <aside className="platform-sidebar" aria-label="平台导航">
       <a className="platform-brand" href="#home" aria-label="RelayHub 平台总览"><img src={securityIcon} alt="" /><div><strong>RelayHub</strong><span>数据与设置中心</span></div></a>
       <div className="platform-sidebar-context"><img src={neewerLogo} alt="NEEWER" /><span>工程协作空间</span></div>
       <button className="platform-sidebar-toggle" type="button" aria-label={collapsed ? "展开侧边栏" : "折叠侧边栏"} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}><Icon name="chevron" /></button>
-      <nav aria-label="主导航">{(["工作台", "数据与配置"] as const).map(group => <div className="platform-nav-group" key={group}><p>{group}</p>{modules.filter(module => module.group === group).map(module => <a key={module.id} href={modulePaths[module.id] || module.href} aria-label={module.title} title={collapsed ? module.title : undefined} aria-current={module.page === page ? "page" : undefined}><Icon name={module.icon} /><span>{module.title}</span></a>)}</div>)}</nav>
+      <nav aria-label="主导航">{(["工作台", "数据与配置"] as const).map(group => <div className="platform-nav-group" key={group}><p>{group}</p>{modules.filter(module => module.group === group).map(module => { const available = can(module); return <a key={module.id} className={available ? undefined : "is-locked"} href={available ? modulePaths[module.id] || module.href : module.href} aria-label={module.title} title={collapsed ? `${module.title}${available ? "" : "（无权限）"}` : undefined} aria-current={module.page === page ? "page" : undefined} onClick={event => { if (available) return; event.preventDefault(); notify("当前账号没有访问此页面的权限。", true); }}><Icon name={available ? module.icon : "lock"} /><span>{module.title}</span></a>; })}</div>)}</nav>
       <div className="platform-sidebar-foot"><span className="platform-connection-dot" /><span>统一工作空间</span></div>
     </aside>
     <main className="platform-main" id="platform-content" tabIndex={-1}>
-      <header className="platform-topbar"><div className="platform-breadcrumb"><span>RelayHub</span><span aria-hidden="true">/</span><strong>{current.title}</strong></div><div className="platform-toolbar"><ThemePicker /><div className="platform-task-actions" hidden={!["tasks", "settings"].includes(page) || !board}><button className="btn" id="refresh" disabled={loading} data-loading={loading || undefined} aria-busy={loading || undefined} aria-label={loading ? "正在刷新任务列表" : "刷新任务列表"} title={loading ? "正在刷新任务列表" : "刷新任务列表"} onClick={() => void refresh()}>刷新</button><button className="btn primary" id="new-candidate" onClick={() => { if (!board?.projects.length) notify("需要新建项目。", true); else setNewTaskOpen(true); }}>新建任务</button></div></div></header>
+      <header className="platform-topbar"><div className="platform-breadcrumb"><span>RelayHub</span><span aria-hidden="true">/</span><strong>{current.title}</strong></div><div className="platform-toolbar"><ThemePicker /><button className="btn" onClick={() => void auth.logout().catch(() => notify("退出失败，请重试。", true))} title={auth.user?.displayName}>退出登录</button><div className="platform-task-actions" hidden={locked || !["tasks", "settings"].includes(page) || !board}><button className="btn" id="refresh" disabled={loading} data-loading={loading || undefined} aria-busy={loading || undefined} aria-label={loading ? "正在刷新任务列表" : "刷新任务列表"} title={loading ? "正在刷新任务列表" : "刷新任务列表"} onClick={() => void refresh()}>刷新</button><button className="btn primary" id="new-candidate" disabled={!auth.permissions.includes("task:create")} title={auth.permissions.includes("task:create") ? undefined : "仅管理员可新建任务"} onClick={() => { if (!auth.permissions.includes("task:create")) { notify("当前账号没有新建任务权限。", true); return; } if (!board?.projects.length) notify("需要新建项目。", true); else setNewTaskOpen(true); }}>新建任务</button></div></div></header>
       {["home", "tasks", "settings"].includes(page) && <>{error && !board && <div className="platform-error" role="alert"><h1>暂时无法读取工作空间</h1><p>{error}</p><button className="platform-button" onClick={() => void store.refresh().catch(() => {})}>重试</button></div>}{!board && !error && <div className="platform-loading" role="status">正在读取业务数据…</div>}</>}
-      {board && <><div hidden={page !== "home"}><HomePage board={board} modulePaths={modulePaths} /></div>{(visited.has("tasks") || visited.has("settings")) && <Suspense fallback={<div className="platform-loading" role="status">正在载入业务视图…</div>}><TestingWorkspace board={board} view={page} store={store} newTaskOpen={newTaskOpen} closeNewTask={() => setNewTaskOpen(false)} /></Suspense>}</>}
-      {visited.has("weekly") && <div hidden={page !== "weekly"}><Suspense fallback={<p role="status">正在载入周报…</p>}><WeeklyPage active={page === "weekly"} /></Suspense></div>}
-      {visited.has("qa") && <div hidden={page !== "qa"}><Suspense fallback={<p role="status">正在载入日报…</p>}><QaPage active={page === "qa"} /></Suspense></div>}
-      {visited.has("reports") && <div hidden={page !== "reports"}><Suspense fallback={<p role="status">正在载入报告…</p>}><ReleaseReportPage /></Suspense></div>}
+      {locked ? <PermissionLocked title={`${current.title}暂不可用`} /> : <>{board && <><div hidden={page !== "home"}><HomePage board={board} modulePaths={modulePaths} /></div>{(visited.has("tasks") || visited.has("settings")) && <Suspense fallback={<div className="platform-loading" role="status">正在载入业务视图…</div>}><TestingWorkspace board={board} view={page} store={store} newTaskOpen={newTaskOpen} closeNewTask={() => setNewTaskOpen(false)} /></Suspense>}</>}
+      {visited.has("weekly") && auth.permissions.includes("weekly-report:read") && <div hidden={page !== "weekly"}><Suspense fallback={<p role="status">正在载入周报…</p>}><WeeklyPage active={page === "weekly"} /></Suspense></div>}
+      {visited.has("qa") && auth.permissions.includes("report:read") && <div hidden={page !== "qa"}><Suspense fallback={<p role="status">正在载入日报…</p>}><QaPage active={page === "qa"} /></Suspense></div>}
+      {visited.has("reports") && auth.permissions.includes("report:read") && <div hidden={page !== "reports"}><Suspense fallback={<p role="status">正在载入报告…</p>}><ReleaseReportPage /></Suspense></div>}</>}
     </main>
   </div></PageBoundary>;
 }

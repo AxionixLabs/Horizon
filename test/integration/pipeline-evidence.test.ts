@@ -8,7 +8,7 @@ import { createApplicationNotificationModule as createNotificationModule } from 
 import { InMemoryNotificationTaskRepository } from "../../src/notifications/repository.js";
 import { createPipelineEvidenceModule } from "../../src/pipeline/module.js";
 import { InMemoryPipelineRepository } from "../../src/pipeline/repository.js";
-import { createRelayServer } from "../../src/server.js";
+import { createRelayServer } from "../helpers/authenticated-server.js";
 import { summaryConfig } from "../helpers/ai-summary-fixture.js";
 import { failureEvidence, pipelineHook, project } from "../helpers/pipeline-fixture.js";
 

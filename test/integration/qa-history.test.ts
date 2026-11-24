@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { describe, it } from "node:test";
 import { createDefaultRelayApplication, createRelayApplication } from "../../src/application.js";
-import { createRelayServer } from "../../src/server.js";
+import { createRelayServer } from "../helpers/authenticated-server.js";
 import { createQaReportModule } from "../../src/reporting/module.js";
 import { InMemoryQaReportRepository } from "../../src/reporting/repository.js";
 import { createSnapshot, initialBaseline, reportScope } from "../../src/reporting/snapshot.js";

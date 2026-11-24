@@ -4,7 +4,7 @@ import { get } from "node:http";
 import { it } from "node:test";
 import { createDefaultRelayApplication } from "../../src/application.js";
 import type { Config } from "../../src/config.js";
-import { createRelayServer } from "../../src/server.js";
+import { createRelayServer } from "../helpers/authenticated-server.js";
 
 it("serves HTTP and shuts down while real Redis connections and calendar requests never become ready", { timeout: 10_000 }, async (t) => {
   const sockets = new Set<Socket>();

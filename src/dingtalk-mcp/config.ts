@@ -34,9 +34,9 @@ export function detailUrl(instanceId: string): string {
 export function loadDingTalkMcpStandaloneConfig(env: NodeJS.ProcessEnv = process.env) {
   const session = loadDingTalkMcpSessionConfig(env);
   if (!session) throw new Error("DINGTALK_MCP_SESSION_ENABLED must be true");
-  const adminToken = env.ADMIN_API_TOKEN?.trim();
-  if (!adminToken || adminToken.length < 32 || /[\r\n]/.test(adminToken)) throw new Error("ADMIN_API_TOKEN must contain at least 32 characters without line breaks");
+  const databaseUrl = env.DATABASE_URL?.trim();
+  if (!databaseUrl || !/^postgres(ql)?:\/\//.test(databaseUrl)) throw new Error("DATABASE_URL must point to the platform identity database");
   const port = env.DINGTALK_MCP_PORT?.trim() || "8001";
   if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) throw new Error("DINGTALK_MCP_PORT must be a valid port");
-  return { session, adminToken, host: env.DINGTALK_MCP_HOST?.trim() || "127.0.0.1", port: Number(port) };
+  return { session, databaseUrl, host: env.DINGTALK_MCP_HOST?.trim() || "127.0.0.1", port: Number(port) };
 }

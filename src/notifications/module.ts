@@ -132,6 +132,7 @@ export function createNotificationModule(
       });
       const unregisterQueueRoute = http.register({
         id: "notifications.queue.status",
+        access: "authenticated", requiredPermissions: ["notification:manage"],
         method: "GET",
         match: exactPath("/api/v1/notifications/queue"),
         async handle() {
@@ -152,6 +153,7 @@ export function createNotificationModule(
       };
       const unregisterFailuresRoute = http.register({
         id: "notifications.failures.list",
+        access: "authenticated", requiredPermissions: ["notification:manage"],
         method: "GET",
         match: exactPath("/api/v1/notifications/failures"),
         handle: (request) => api(() => notificationService.failures(
@@ -161,12 +163,14 @@ export function createNotificationModule(
       });
       const unregisterMetricsRoute = http.register({
         id: "notifications.metrics",
+        access: "authenticated", requiredPermissions: ["notification:manage"],
         method: "GET",
         match: exactPath("/api/v1/notifications/metrics"),
         handle: () => api(() => notificationService.metrics()),
       });
       const unregisterTaskRoute = http.register({
         id: "notifications.tasks.get",
+        access: "authenticated", requiredPermissions: ["notification:manage"],
         method: "GET",
         match(pathname) {
           const match = /^\/api\/v1\/notifications\/tasks\/([^/]+)$/.exec(pathname);
@@ -179,7 +183,7 @@ export function createNotificationModule(
         }),
       });
       const taskAction = (action: "retry" | "cancel") => http.register({
-        access: "admin",
+        access: "admin", requiredPermissions: ["notification:manage"],
         id: `notifications.tasks.${action}`,
         method: "POST",
         match(pathname: string) {
@@ -194,7 +198,7 @@ export function createNotificationModule(
       const unregisterRetryRoute = taskAction("retry");
       const unregisterCancelRoute = taskAction("cancel");
       const unregisterBulkRetryRoute = http.register({
-        access: "admin",
+        access: "admin", requiredPermissions: ["notification:manage"],
         id: "notifications.failures.retry",
         method: "POST",
         match: exactPath("/api/v1/notifications/failures/retry"),

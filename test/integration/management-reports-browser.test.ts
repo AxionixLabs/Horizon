@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { after, before, describe, it } from "node:test";
 import { chromium, type Browser, type Locator } from "playwright-core";
-import { fulfillFrontend } from "../helpers/frontend-route.js";
+import { fulfillAuthenticatedFrontend } from "../helpers/frontend-route.js";
 import { qaRecentView, releaseReport, weeklyConnectionId, weeklyPreview } from "../helpers/report-ui-fixture.js";
 import { renderQaPage } from "../../src/reporting/page.js";
 import { renderTestReportPage } from "../../src/test-reports/page.js";
@@ -22,7 +22,7 @@ describe("integrated weekly and frozen reports", { skip: !executablePath }, () =
     const flags = { writeError: false, previewError: false, applyStatus: "applied", failQa: false, missingComparison: false, repairStatus: "waiting", slowQa: undefined as Promise<void> | undefined, gate: undefined as Promise<void> | undefined };
     page.on("pageerror", error => errors.push(error.message));
     await context.route("**/*", async route => {
-      if (await fulfillFrontend(route)) return;
+      if (await fulfillAuthenticatedFrontend(route)) return;
       const request = route.request(), url = new URL(request.url()), path = url.pathname;
       const body = request.method() === "POST" ? request.postDataJSON() as Record<string, string> : undefined;
       calls.push({ path, method: request.method(), body });

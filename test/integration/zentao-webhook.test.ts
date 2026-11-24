@@ -6,7 +6,7 @@ import { createApplicationNotificationModule } from "../../src/notification-asse
 import { createEventHistoryModule } from "../../src/events/module.js";
 import { InMemoryEventRepository } from "../../src/events/repository.js";
 import { InMemoryNotificationTaskRepository } from "../../src/notifications/repository.js";
-import { createRelayServer } from "../../src/server.js";
+import { createRelayServer } from "../helpers/authenticated-server.js";
 import { createZentaoWebhookModule } from "../../src/zentao-webhook/module.js";
 import { InMemoryZentaoWebhookRepository } from "../../src/zentao-webhook/repository.js";
 import { webhookConfig, openedHook, zentaoWebhookRequest } from "../helpers/zentao-webhook-fixture.js";

@@ -53,6 +53,7 @@ export function createEventHistoryModule(repository: EventRepository): RelayModu
         execute: (input) => repository.query(queryFrom(input)),
       });
       const unregisterRoute = http.register({
+        access: "authenticated", requiredPermissions: ["audit:read"],
         id: "audit.events.query",
         method: "GET",
         match: exactPath("/api/v1/events"),

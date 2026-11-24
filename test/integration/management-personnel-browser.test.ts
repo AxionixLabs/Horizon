@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { chromium, type Browser } from "playwright-core";
-import { fulfillFrontend } from "../helpers/frontend-route.js";
+import { fulfillAuthenticatedFrontend } from "../helpers/frontend-route.js";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
 import { ReleaseTestingAmbiguousPersonnelError, ReleaseTestingService } from "../../src/release-testing/service.js";
 
@@ -30,7 +30,7 @@ describe("React personnel settings", { skip: !executablePath }, () => {
     let reads = 0;
     page.on("pageerror", error => errors.push(error.message));
     await context.route("**/*", async route => {
-      if (await fulfillFrontend(route)) return;
+      if (await fulfillAuthenticatedFrontend(route)) return;
       const request = route.request(), path = new URL(request.url()).pathname;
       if (path === "/api/v1/management/board") { reads++; return route.fulfill({ status: flags.failRead ? 503 : 200, json: flags.failRead ? { error: "刷新暂时失败" } : await service.board() }); }
       if (path.startsWith("/api/v1/management/personnel")) {
@@ -106,7 +106,7 @@ describe("React personnel settings", { skip: !executablePath }, () => {
       const person = (await service.listPersonnel()).find(item => item.name === "周宁")!;
       await page.locator("#new-candidate").click();
       await page.locator("#candidate-owner-select .custom-select-trigger").click();
-      assert.equal(await page.locator(`[data-person-id="${person.id}"]`).count(), 2);
+      assert.equal(await page.locator(`#candidate-owner-options [data-person-id="${person.id}"]`).count(), 1);
       assert.deepEqual(f.errors, []);
     } finally { await f.context.close(); }
   });
@@ -125,10 +125,6 @@ describe("React personnel settings", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#personnel-match-picker").count(), 0);
       await page.locator("#personnel-name").fill("林泽");
       await f.submit.click(); await f.waitIdle();
-      await page.locator("#personnel-role-select .custom-select-trigger").click();
-      await page.locator('#personnel-role-options [data-value="developer"]').click();
-      assert.equal(await page.locator("#personnel-match-picker").count(), 0);
-      await f.submit.click(); await f.waitIdle();
       await page.locator('input[name="contact"][value="fixture-dev"]').check();
       flags.failWrite = true;
       await page.locator("#personnel-match-confirm").click(); await f.waitIdle();
@@ -138,7 +134,7 @@ describe("React personnel settings", { skip: !executablePath }, () => {
       await page.locator("#personnel-match-confirm").click();
       await page.locator("#personnel-add-modal").waitFor({ state: "detached" });
       await page.waitForFunction(() => document.querySelector("#notice")?.textContent?.includes("已新增"));
-      assert.deepEqual(requests.at(-1)?.value, { name: "林泽", role: "developer", userId: "fixture-dev", department: "研发中心", position: "后端工程师", jobNumber: "B002" });
+      assert.deepEqual(requests.at(-1)?.value, { name: "林泽", userId: "fixture-dev", department: "研发中心", position: "后端工程师", jobNumber: "B002" });
       assert.equal(f.reads(), 2);
       assert.deepEqual(f.errors, []);
     } finally { await f.context.close(); }

@@ -1,3 +1,13 @@
+export interface ApiPrincipal {
+  kind: "user" | "service";
+  id: string;
+  username?: string;
+  displayName?: string;
+  roles: readonly string[];
+  groups: readonly string[];
+  permissions: readonly string[];
+}
+
 export interface ApiRequest {
   method: string;
   url: URL;
@@ -6,6 +16,7 @@ export interface ApiRequest {
   remoteAddress?: string;
   requestId?: string;
   signal?: AbortSignal;
+  principal?: ApiPrincipal;
 }
 
 export interface ApiResponse {
@@ -34,7 +45,8 @@ export interface ApiBodyParser {
 }
 
 export interface ApiRoute {
-  access?: "admin";
+  access?: "authenticated" | "admin";
+  requiredPermissions?: readonly string[];
   authorize?: (headers: ApiRequest["headers"]) => ApiResponse | undefined;
   bodyParser?: ApiBodyParser;
   id: string;
@@ -44,10 +56,16 @@ export interface ApiRoute {
 }
 
 export interface ResolvedApiRoute {
-  access?: "admin";
+  access?: "authenticated" | "admin";
+  requiredPermissions?: readonly string[];
   authorize?: ApiRoute["authorize"];
   bodyParser?: ApiBodyParser;
   handle(request: ApiRequest): Promise<ApiResponse>;
+}
+
+export interface RequestAuthenticator {
+  authenticate(request: Pick<ApiRequest, "method" | "url" | "headers" | "remoteAddress">): Promise<ApiPrincipal | undefined>;
+  authorize(principal: ApiPrincipal | undefined, route: Pick<ResolvedApiRoute, "access" | "requiredPermissions">): ApiResponse | undefined;
 }
 
 export class HttpRouteRegistry {
@@ -63,7 +81,7 @@ export class HttpRouteRegistry {
     for (const route of this.routes.values()) {
       if (route.method !== method) continue;
       const params = route.match(pathname);
-      if (params) return { access: route.access, authorize: route.authorize, bodyParser: route.bodyParser,
+      if (params) return { access: route.access, requiredPermissions: route.requiredPermissions, authorize: route.authorize, bodyParser: route.bodyParser,
         handle: async (request) => route.handle(request, params) };
     }
     return undefined;

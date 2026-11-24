@@ -2,6 +2,7 @@ import { CapabilityRegistry } from "./capability-registry.js";
 import { HttpRouteRegistry } from "./http-routes.js";
 import type { ModuleCleanup, RelayModule } from "./module.js";
 import { EventBus } from "../events/event-bus.js";
+import type { RequestAuthenticator } from "./http-routes.js";
 
 export class RelayRuntime {
   readonly events = new EventBus();
@@ -12,6 +13,16 @@ export class RelayRuntime {
   private readonly initializers: Array<() => Promise<void>> = [];
   private initialized = false;
   private initialization?: Promise<void>;
+  private authenticator?: RequestAuthenticator;
+
+  setAuthenticator(authenticator: RequestAuthenticator): this {
+    this.authenticator = authenticator;
+    return this;
+  }
+
+  getAuthenticator(): RequestAuthenticator | undefined {
+    return this.authenticator;
+  }
 
   register(module: RelayModule): this {
     if (this.moduleNames.has(module.name)) throw new Error(`module '${module.name}' is already registered`);
@@ -50,6 +61,7 @@ export class RelayRuntime {
     this.cleanups.length = 0;
     this.initializers.length = 0;
     this.moduleNames.clear();
+    this.authenticator = undefined;
     this.initialized = false;
     // Stop producers before their downstream notification/storage modules.
     const errors: unknown[] = [];

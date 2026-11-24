@@ -126,6 +126,8 @@ function normalizeTesting(value: Record<string, PlatformTesting> | undefined): R
   if (!value) return undefined;
   return Object.fromEntries(Object.entries(value).map(([targetId, item]) => [targetId, {
     ...(cleanWorkText(item.content, "测试内容") ? { content: cleanWorkText(item.content, "测试内容") } : {}),
+    ...(validDate(item.plannedCompletionDate, "预计完成时间") ? { plannedCompletionDate: item.plannedCompletionDate } : {}),
+    ...(validDate(item.actualCompletionDate, "实际完成时间") ? { actualCompletionDate: item.actualCompletionDate } : {}),
     ...(item.compatibilityVersionIds ? { compatibilityVersionIds: [...new Set(item.compatibilityVersionIds.filter(Boolean))] } : {}),
     ...(cleanWorkText(item.scope, "测试范围") ? { scope: cleanWorkText(item.scope, "测试范围") } : {}),
     ...(cleanWorkText(item.environment, "测试环境") ? { environment: cleanWorkText(item.environment, "测试环境") } : {}),
@@ -166,6 +168,10 @@ export interface ReleaseTestingServiceOptions {
 }
 
 export class ReleaseTestingService {
+  async deleteCandidate(id: string): Promise<void> {
+    if (!await this.repository.findCandidate(id)) throw new ReleaseTestingNotFoundError(id);
+    await this.repository.deleteCandidate(id);
+  }
   private projectsSynchronized = false;
 
   constructor(private readonly repository: ReleaseTestingRepository, private readonly options: ReleaseTestingServiceOptions = {}) {}

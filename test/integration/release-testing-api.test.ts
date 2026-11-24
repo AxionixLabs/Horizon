@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createRelayApplication } from "../../src/application.js";
-import { createRelayHttpServer } from "../../src/server.js";
+import { createRelayHttpServer } from "../helpers/authenticated-server.js";
 import { createReleaseTestingModule, type ReleaseTestingModuleOptions } from "../../src/release-testing/module.js";
 import { PROJECT_LOGO_CONFIG } from "../../src/release-testing/project-logos.js";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
+import type { PlatformTesting, ReleaseCandidate } from "../../src/release-testing/types.js";
 
 async function withServer(run: (base: string) => Promise<void>, options: ReleaseTestingModuleOptions = {}): Promise<void> {
   const application = createRelayApplication([createReleaseTestingModule(new InMemoryReleaseTestingRepository(), options)]);
@@ -197,12 +198,43 @@ describe("test management task API", () => {
 
       const testingUpdate = await fetch(`${base}/api/v1/management/tasks/${created.id}`, {
         method: "PATCH", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ progress: "to-submit", progressStatus: "completed", testing: { ios: { compatibilityVersionIds: ["ios-17", "ios-17"] }, android: { compatibilityVersionIds: ["android-16"] } } }),
+        body: JSON.stringify({ progress: "to-submit", progressStatus: "completed", testing: {
+          ios: { compatibilityVersionIds: ["ios-17", "ios-17"], plannedCompletionDate: "2026-11-27", actualCompletionDate: "2026-11-25" },
+          android: { compatibilityVersionIds: ["android-16"], plannedCompletionDate: "2028-02-29" },
+        } }),
       });
       assert.equal(testingUpdate.status, 200);
-      const updatedTask = await testingUpdate.json() as { testing?: Record<string, { compatibilityVersionIds?: string[] }> };
+      const updatedTask = await testingUpdate.json() as { testing?: Record<string, PlatformTesting> };
       assert.deepEqual(updatedTask.testing?.ios?.compatibilityVersionIds, ["ios-17"]);
       assert.deepEqual(updatedTask.testing?.android?.compatibilityVersionIds, ["android-16"]);
+      assert.equal(updatedTask.testing?.ios?.plannedCompletionDate, "2026-11-27");
+      assert.equal(updatedTask.testing?.ios?.actualCompletionDate, "2026-11-25");
+      assert.equal(updatedTask.testing?.android?.plannedCompletionDate, "2028-02-29");
+      assert.equal(updatedTask.testing?.android?.actualCompletionDate, undefined);
+
+      for (const field of ["plannedCompletionDate", "actualCompletionDate"]) {
+        for (const value of ["2026-02-29", "2026-04-31", "24/11/2026", 42, null]) {
+          const rejected = await fetch(`${base}/api/v1/management/tasks/${created.id}`, {
+            method: "PATCH", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ testing: { ios: { [field]: value } } }),
+          });
+          assert.equal(rejected.status, 400, `${field}: ${value}`);
+        }
+      }
+      const persisted = await fetch(`${base}/api/v1/management/board`).then(response => response.json()) as { candidates: ReleaseCandidate[] };
+      assert.deepEqual(persisted.candidates.find(task => task.id === created.id)?.testing, updatedTask.testing);
+
+      const clearedResponse = await fetch(`${base}/api/v1/management/tasks/${created.id}`, {
+        method: "PATCH", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ testing: { ...updatedTask.testing, ios: { ...updatedTask.testing?.ios, plannedCompletionDate: "", actualCompletionDate: "" } } }),
+      });
+      assert.equal(clearedResponse.status, 200);
+      const clearedTask = await clearedResponse.json() as ReleaseCandidate;
+      assert.equal(clearedTask.testing?.ios?.plannedCompletionDate, undefined);
+      assert.equal(clearedTask.testing?.ios?.actualCompletionDate, undefined);
+      assert.deepEqual(clearedTask.testing?.ios?.compatibilityVersionIds, ["ios-17"]);
+      assert.deepEqual(clearedTask.testing?.android, updatedTask.testing?.android);
+      assert.equal(clearedTask.currentProgress, "to-submit");
 
       const advancedResponse = await fetch(`${base}/api/v1/management/tasks/${created.id}/advance`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
       assert.equal(advancedResponse.status, 200);
