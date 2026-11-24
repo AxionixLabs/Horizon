@@ -4,19 +4,18 @@ import { useFeedback } from "../../shared/FeedbackProvider.js";
 import { Select } from "../../shared/Select.js";
 import { useAuth } from "../../app/auth.js";
 import { SettingsSection } from "./SettingsSection.js";
+import { accountRoleOptions as roleOptions, type PlatformAccount as User } from "../../app/account-types.js";
 
 type Group = { id: string; name: string; description: string; permissions: string[]; memberIds: string[] };
-type User = { id: string; username: string; displayName: string; roles: string[] };
 const permissionLabels: Record<string, string> = {
   "management:read": "任务查看", "task:create": "新建任务（管理员）", "task:delete": "删除任务（管理员）",
-  "task:progress:write": "任务推进（管理员）", "task:assignees:write": "任务人员（管理员）",
+  "task:progress:write": "任务推进（管理员）", "task:status:write": "测试进度状态", "task:assignees:write": "任务人员（管理员）",
   "task:content:write": "任务内容编辑", "task:evidence:upload": "附件上传", "task:reorder": "任务排序",
   "project:manage": "项目管理（管理员）", "settings:read": "设置访问（管理员）", "settings:write": "设置编辑（管理员）",
   "report:read": "报告查看", "report:generate": "报告生成", "report:rules:write": "报告规则编辑（管理员）",
   "weekly-report:read": "智能周报访问", "weekly-report:operate": "智能周报写回与连接修复",
   "audit:read": "审计查看", "notification:manage": "通知管理（管理员）",
 };
-const roleOptions = [{ value: "member", label: "普通人员" }, { value: "admin", label: "管理员" }, { value: "super_admin", label: "超级管理员" }];
 
 function GroupEditor({ group, users, options, refresh }: { group: Group; users: User[]; options: string[]; refresh: () => Promise<void> }) {
   const { notify, confirm } = useFeedback();
@@ -42,15 +41,15 @@ function GroupEditor({ group, users, options, refresh }: { group: Group; users: 
     <div className="auth-actions"><button className="btn" disabled={busy} onClick={() => void remove()}>删除分组</button><button className="btn primary" disabled={busy || !draft.name.trim()} onClick={() => void save()}>保存分组</button></div>
   </article>;
 }
-export function GroupSettings() {
+export function GroupSettings({ accounts, onAccountsChange }: { accounts?: User[]; onAccountsChange: (accounts: User[]) => void }) {
   const { permissions, refresh: refreshAuth } = useAuth();
   const { notify } = useFeedback();
-  const [groups, setGroups] = useState<Group[]>([]), [users, setUsers] = useState<User[]>([]), [options, setOptions] = useState<string[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]), [options, setOptions] = useState<string[]>([]);
+  const users = accounts ?? [];
   const [name, setName] = useState(""), [busy, setBusy] = useState(false);
-  const [account, setAccount] = useState({ username: "", displayName: "", password: "", role: "member" });
   const load = async () => {
     const value = await requestJson<{ groups: Group[]; users: User[]; permissions: string[] }>("/api/v1/auth/groups");
-    setGroups(value.groups); setUsers(value.users); setOptions(value.permissions);
+    setGroups(value.groups); onAccountsChange(value.users); setOptions(value.permissions);
   };
   useEffect(() => { if (permissions.includes("group:manage")) void load().catch(() => notify("读取权限设置失败，请刷新重试。", true)); }, [permissions]);
   if (!permissions.includes("group:manage")) return null;
@@ -62,8 +61,7 @@ export function GroupSettings() {
     finally { setBusy(false); }
   };
   return <SettingsSection id="access" title="账号与权限" description="超管管理账号、角色和自定义分组。智能周报仅向获授权的分组开放。">{() => <div className="access-settings">
-    <section><h3>平台账号</h3><div className="auth-fields"><label>账号<input value={account.username} autoComplete="off" onChange={event => setAccount({ ...account, username: event.target.value })} /></label><label>姓名<input value={account.displayName} onChange={event => setAccount({ ...account, displayName: event.target.value })} /></label><label>初始密码<input type="password" autoComplete="new-password" minLength={12} value={account.password} onChange={event => setAccount({ ...account, password: event.target.value })} placeholder="至少 12 个字符" /></label><Select id="account-role" label="角色" value={account.role} options={roleOptions} onChange={role => setAccount({ ...account, role })} /></div>
-      <div className="auth-actions"><button className="btn primary" disabled={busy || !account.username.trim() || !account.displayName.trim() || account.password.length < 12} onClick={() => void perform(async () => { await requestJson("/api/v1/auth/users", { method: "POST", body: JSON.stringify({ ...account, roles: [account.role] }) }); setAccount({ username: "", displayName: "", password: "", role: "member" }); }, "账号已创建。")}>创建账号</button></div>
+    <section><h3>平台账号</h3><p className="account-dialog-hint">在“人员配置”的已有人员卡片上创建账号，在这里调整角色和分组。</p>
       <div className="account-list">{users.map(user => <div className="account-row" key={user.id}><div><strong>{user.displayName}</strong><small>{user.username}</small></div><Select id={`role-${user.id}`} label={`${user.displayName}的角色`} value={user.roles[0] ?? "member"} options={roleOptions} disabled={busy} onChange={role => void perform(async () => { await requestJson(`/api/v1/auth/users/${encodeURIComponent(user.id)}/roles`, { method: "PATCH", body: JSON.stringify({ roles: [role] }) }); await refreshAuth(); }, "角色已更新。")} /></div>)}</div>
     </section>
     <section><h3>权限分组</h3><div className="auth-fields group-create"><label>分组名称<input value={name} onChange={event => setName(event.target.value)} placeholder="例如：周报白名单" /></label><button className="btn primary" disabled={busy || !name.trim()} onClick={() => void perform(async () => { await requestJson("/api/v1/auth/groups", { method: "POST", body: JSON.stringify({ name, permissions: [] }) }); setName(""); }, "分组已创建，请选择成员和权限。")}>新增分组</button></div><div className="group-list">{groups.map(group => <GroupEditor key={group.id} group={group} users={users} options={options} refresh={load} />)}</div></section>

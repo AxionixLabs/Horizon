@@ -159,6 +159,12 @@ function workflowProgress(value: unknown): WorkflowProgress | undefined {
   return value as WorkflowProgress;
 }
 
+function progressPercent(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 100) throw new ReleaseTestingValidationError("进度比例必须是 0 至 100 的整数");
+  return value;
+}
+
 function workflowProgressStatus(value: unknown): WorkflowProgressStatus | undefined {
   if (value === undefined) return undefined;
   if (value !== "in-progress" && value !== "blocked" && value !== "paused" && value !== "completed") throw new ReleaseTestingValidationError("progressStatus is invalid");
@@ -197,7 +203,7 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
             : route.id.includes("task.delete") ? ["task:delete"]
               : route.id.includes("task.advance") ? ["task:progress:write"]
                 : route.id.includes("task.reorder") ? ["task:reorder"]
-                  : route.id.includes("task.update") ? ["task:content:write"]
+                  : route.id.includes("task.update") ? ["management:read"]
                     : route.id.includes("attachment.upload") ? ["task:evidence:upload"]
                       : route.id.includes("attachment.download") ? ["management:read"]
                         : route.id.includes("targets") || route.id.includes("compatibility") || route.id.includes("personnel")
@@ -270,7 +276,7 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
         access: "action",
         inputSchema: { type: "object", required: ["id"], additionalProperties: false, properties: {
           id: { type: "string" }, title: { type: "string" }, owner: { type: "string" }, taskType: { type: "string", enum: [...TASK_TYPES] },
-          progress: { type: "string" }, progressStatus: { type: "string" }, blockers: { type: "array" }, linkedApps: { type: "array" }, linkedTargets: { type: "array" },
+          progress: { type: "string" }, progressStatus: { type: "string" }, progressPercent: { type: "integer", minimum: 0, maximum: 100 }, blockers: { type: "array" }, targetId: { type: "string" }, linkedApps: { type: "array" }, linkedTargets: { type: "array" },
         } },
         execute: input => {
           const value = object(input, "test task");
@@ -279,9 +285,9 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
             owner: typeof value.owner === "string" ? value.owner : undefined, taskType: taskType(value.taskType),
             testSupports: people(value.testSupports, "testSupports"), developers: people(value.developers, "developers"), priority: priority(value.priority),
             plannedSubmitDate: dateField(value.plannedSubmitDate, "预计提测日期"), plannedCompletionDate: dateField(value.plannedCompletionDate, "预计完成日期"), actualCompletionDate: dateField(value.actualCompletionDate, "实际完成日期"),
-            linkedApps: list(value.linkedApps, "linkedApps"), linkedTargets: list(value.linkedTargets, "linkedTargets"),
+            targetId: typeof value.targetId === "string" ? value.targetId : undefined, linkedApps: list(value.linkedApps, "linkedApps"), linkedTargets: list(value.linkedTargets, "linkedTargets"),
             requirement: requirementContent(value.requirement), submissions: platformSubmissions(value.submissions), testing: platformTesting(value.testing),
-            progress: workflowProgress(value.progress), progressStatus: workflowProgressStatus(value.progressStatus), blockers: list(value.blockers, "blockers"),
+            progress: workflowProgress(value.progress), progressStatus: workflowProgressStatus(value.progressStatus), progressPercent: progressPercent(value.progressPercent), blockers: list(value.blockers, "blockers"),
           });
         },
       }));
@@ -311,19 +317,24 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
           let value: Record<string, unknown>;
           try { value = object(request.body, "test task"); }
           catch { return { status: 400, body: { error: "任务内容必须是对象" } }; }
-          if ((Object.hasOwn(value, "progress") || Object.hasOwn(value, "progressStatus") || Object.hasOwn(value, "blockers"))
+          if (Object.hasOwn(value, "progress")
             && !hasPermission(request.principal, "task:progress:write")) return { status: 403, body: { error: "只有管理员可以修改任务进度" } };
+          if ((Object.hasOwn(value, "progressStatus") || Object.hasOwn(value, "progressPercent") || Object.hasOwn(value, "blockers"))
+            && !hasPermission(request.principal, "task:status:write")) return { status: 403, body: { error: "没有修改进度状态的权限" } };
           if ((Object.hasOwn(value, "testSupports") || Object.hasOwn(value, "developers") || Object.hasOwn(value, "owner"))
             && !hasPermission(request.principal, "task:assignees:write")) return { status: 403, body: { error: "只有管理员可以修改任务人员" } };
+          const contentFields = ["title", "taskType", "priority", "plannedSubmitDate", "plannedCompletionDate", "actualCompletionDate", "linkedApps", "linkedTargets", "requirement", "submissions", "testing"];
+          if (contentFields.some(field => Object.hasOwn(value, field))
+            && !hasPermission(request.principal, "task:content:write")) return { status: 403, body: { error: "没有修改任务内容的权限" } };
           return api(async () => {
           return service.updateCandidate(params.id!, {
             title: typeof value.title === "string" ? value.title : undefined,
             owner: typeof value.owner === "string" ? value.owner : undefined, taskType: taskType(value.taskType),
             testSupports: people(value.testSupports, "testSupports"), developers: people(value.developers, "developers"), priority: priority(value.priority),
             plannedSubmitDate: dateField(value.plannedSubmitDate, "预计提测日期"), plannedCompletionDate: dateField(value.plannedCompletionDate, "预计完成日期"), actualCompletionDate: dateField(value.actualCompletionDate, "实际完成日期"),
-            linkedApps: list(value.linkedApps, "linkedApps"), linkedTargets: list(value.linkedTargets, "linkedTargets"),
+            targetId: typeof value.targetId === "string" ? value.targetId : undefined, linkedApps: list(value.linkedApps, "linkedApps"), linkedTargets: list(value.linkedTargets, "linkedTargets"),
             requirement: requirementContent(value.requirement), submissions: platformSubmissions(value.submissions), testing: platformTesting(value.testing),
-            progress: workflowProgress(value.progress), progressStatus: workflowProgressStatus(value.progressStatus), blockers: list(value.blockers, "blockers"),
+            progress: workflowProgress(value.progress), progressStatus: workflowProgressStatus(value.progressStatus), progressPercent: progressPercent(value.progressPercent), blockers: list(value.blockers, "blockers"),
           });
           });
         },

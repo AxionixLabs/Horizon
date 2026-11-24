@@ -36,6 +36,7 @@ for item in .env docker-compose.yml Dockerfile package.json package-lock.json ts
 done
 if [ "$#" -gt 0 ]; then tar -czf "$BACKUP_DIR/previous-runtime.tar.gz" "$@"; fi
 switched=false
+nginx_switched=false
 
 basic_health() {
   docker compose exec -T api node -e "Promise.all([fetch('http://127.0.0.1:8000/health').then(r=>{if(!r.ok)throw Error('api')}),fetch('http://127.0.0.1:8000/api/v1/storage/status').then(r=>r.json()).then(v=>{if(!v.ready)throw Error('storage')}),fetch('http://127.0.0.1:8000/api/v1/notifications/queue').then(r=>r.json()).then(v=>{if(!v.ready||v.workers<1)throw Error('worker')})]).catch(()=>process.exit(1))" >/dev/null 2>&1
@@ -43,6 +44,9 @@ basic_health() {
 rollback() {
   result=$?
   trap - EXIT
+  if [ "$result" -ne 0 ] && [ "$nginx_switched" = true ]; then
+    sh "$STAGE_DIR/deploy/sync-nginx-upload.sh" restore "$BACKUP_DIR/nginx" || echo '[ERROR] Nginx rollback needs attention.' >&2
+  fi
   if [ "$result" -ne 0 ] && [ "$switched" = true ]; then
     echo '[INFO] Restoring the previous image and configuration.' >&2
     if [ -f "$BACKUP_DIR/previous-runtime.tar.gz" ]; then tar -xzf "$BACKUP_DIR/previous-runtime.tar.gz" -C "$DEPLOY_DIR"; fi
@@ -122,6 +126,16 @@ docker compose exec -T api node -e "fetch('http://127.0.0.1:8000/api/v1/runtime'
   >/dev/null 2>&1 || { echo '[ERROR] ZenTao BUG intake is not registered on the main API.' >&2; exit 1; }
 
 config_sha="$(sha256sum .env | cut -d ' ' -f 1)"
+echo '[INFO] Synchronizing the active Nginx upload limit...'
+nginx_switched=true
+sh "$STAGE_DIR/deploy/sync-nginx-upload.sh" apply "$BACKUP_DIR/nginx" "$STAGE_DIR/deploy/nginx/relayhub.conf" "${DEPLOY_NGINX_CONFIG_DIR:-/etc/nginx/conf.d}"
+echo '[INFO] Checking uploads through the public proxy...'
+attempt=0
+until sh "$STAGE_DIR/deploy/check-upload-proxy.sh"; do
+  attempt=$((attempt + 1))
+  if [ "$attempt" -ge 5 ]; then echo '[ERROR] Public BUG upload endpoint failed its proxy check.' >&2; exit 1; fi
+  sleep 1
+done
 printf '{"releaseId":"%s","image":"relayhub-api:%s","configurationSha256":"%s","deployedAt":"%s"}\n'   "$RELEASE_ID" "$RELEASE_ID" "$config_sha" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$BACKUP_DIR/release.json"
 cp "$BACKUP_DIR/release.json" "$DEPLOY_DIR/.deployments/current.json"
 docker compose ps

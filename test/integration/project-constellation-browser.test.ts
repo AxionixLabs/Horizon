@@ -308,7 +308,7 @@ describe("project constellation", { skip: !executablePath }, () => {
       const ids: string[] = [];
       for (let index = 0; index < 5; index++) {
         const task = await service.createCandidate({ projectId: project.id, title: `待处理任务 ${index + 1}`, owner: "负责人", linkedTargets: project.targets, priority: index === 4 ? "P0" : "P1" });
-        await service.updateCandidate(task.id, { progressStatus: "blocked", blockers: ["连接异常需要复核"] });
+        await service.updateCandidate(task.id, { progress: "test-running", progressStatus: "blocked", blockers: ["连接异常需要复核"] });
         ids.push(task.id);
       }
       await page.locator("#refresh").click();

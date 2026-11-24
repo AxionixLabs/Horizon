@@ -37,10 +37,12 @@
 .is-collapsed .platform-sidebar-foot { justify-content: center; gap: 0; margin-left: 8px; margin-right: 8px; }
 .is-collapsed .platform-sidebar-foot > span:last-child { max-width: 0; opacity: 0; visibility: hidden; transition-delay:0s,0s,.24s; }
 .platform-main { min-width: 0; padding: 0 32px 48px; outline: none; }
-.platform-topbar { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 96px; margin-bottom: 8px; }
-.platform-breadcrumb { display: flex; gap: 12px; align-items: center; color: var(--muted); font-size: 13px; }
+.platform-topbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; min-height: 96px; padding: 24px 0; margin-bottom: 8px; }
+.platform-breadcrumb { display: flex; gap: 12px; align-items: center; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .platform-breadcrumb strong { color: var(--ink); font-size: 14px; font-weight: 500; }
-.platform-toolbar, .platform-task-actions { display: flex; align-items: center; gap: 8px; }
+.platform-toolbar, .platform-task-actions, .platform-personal-actions { display: flex; align-items: center; gap: 8px; }
+.platform-toolbar { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; max-width: 100%; }
+.platform-task-actions, .platform-personal-actions { flex-shrink: 0; }
 .platform-button, .platform-primary { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font-family: inherit; font-size: 13px; font-weight: 500; line-height: 20px; cursor: pointer; }
 .platform-primary { color: var(--action-ink); background: var(--action); border-color: var(--action); white-space: nowrap; }
 .platform-button:hover { background: var(--mist); }
@@ -212,7 +214,6 @@ html:has(.auth-page), body:has(.auth-page) { background: #0e1a27; scrollbar-colo
   .platform-nav-group a > svg { width: 16px; height: 16px; flex-basis: 16px; }
   .platform-main { padding: 0 16px 32px; }
   .platform-topbar { align-items: flex-start; flex-wrap: wrap; min-height: auto; padding: 20px 0; gap: 12px; }
-  .platform-toolbar { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
   .platform-theme-panel { position: fixed; top: 16px; right: 16px; max-height: calc(100dvh - 32px); overflow-y: auto; }
   .platform-intro { align-items: flex-start; flex-direction: column; gap: 24px; padding: 24px 0; }
   .platform-intro h1 { font-size: 26px; }

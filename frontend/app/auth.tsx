@@ -8,6 +8,7 @@ interface AuthSnapshot { loading: boolean; error?: string; user?: AuthUser; perm
 interface AuthContextValue extends AuthSnapshot {
   login(username: string, password: string): Promise<void>;
   logout(): Promise<void>;
+  changePassword(currentPassword: string, newPassword: string): Promise<void>;
   refresh(): Promise<void>;
 }
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -37,6 +38,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     async logout() {
       await requestJson("/api/v1/auth/logout", { method: "POST" });
+      setSnapshot(signedOut);
+    },
+    async changePassword(currentPassword, newPassword) {
+      await requestJson("/api/v1/auth/password", { method: "POST", body: JSON.stringify({ currentPassword, newPassword }) });
       setSnapshot(signedOut);
     },
   }), [snapshot, refresh]);

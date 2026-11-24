@@ -6,6 +6,10 @@ import { useFeedback } from "../../shared/FeedbackProvider.js";
 import { SettingsSection } from "./SettingsSection.js";
 import { SettingsAddButton, SettingsDeleteButton } from "./SettingsActionButton.js";
 import { AddPersonnelDialog } from "./AddPersonnelDialog.js";
+import { matchesPersonQuery } from "../../shared/person-search.js";
+import { CreateAccountDialog } from "./CreateAccountDialog.js";
+import { useAuth } from "../../app/auth.js";
+import type { PlatformAccount } from "../../app/account-types.js";
 import "./personnel-settings.css";
 
 function groupLabel(person: TestPersonnel): string {
@@ -15,8 +19,11 @@ function groupLabel(person: TestPersonnel): string {
 
 type SyncProgress = { status: "running" | "completed" | "failed"; phase: "departments" | "members" | "profiles"; processed: number; total?: number; departmentCount?: number; message?: string; result?: { total: number; added: number; updated: number; disabled: number } };
 
-export function PersonnelSettings({ board, store, active }: { board: WorkflowBoard; store: BoardStore; active: boolean }) {
+export function PersonnelSettings({ board, store, active, accounts, onAccountCreated }: { board: WorkflowBoard; store: BoardStore; active: boolean; accounts?: PlatformAccount[]; onAccountCreated: (account: PlatformAccount) => void }) {
   const { notify, confirm } = useFeedback();
+  const { permissions } = useAuth();
+  const canCreateAccount = permissions.includes("identity:manage");
+  const [accountPerson, setAccountPerson] = useState<TestPersonnel>();
   const [adding, setAdding] = useState(false), [busy, setBusy] = useState(false), [refreshingId, setRefreshingId] = useState(""), [syncProgress, setSyncProgress] = useState<SyncProgress>(), [search, setSearch] = useState("");
   const [syncRoot, setSyncRoot] = useState(() => { try { return localStorage.getItem("relayhub.personnel.sync-root") || "智能信息化部"; } catch { return "智能信息化部"; } });
   const [expanded, setExpanded] = useState<string[]>([]), [highlight, setHighlight] = useState("");
@@ -81,16 +88,18 @@ export function PersonnelSettings({ board, store, active }: { board: WorkflowBoa
       await refreshAfterSave("人员配置已删除");
     } finally { locked.current = false; setBusy(false); }
   };
-  const query = search.trim().toLocaleLowerCase();
+  const query = search.trim();
   const grouped = new Map<string, TestPersonnel[]>();
   for (const person of personnel) {
     const key = groupLabel(person);
     const list = grouped.get(key) ?? [];
-    if (!query || [person.name, person.department, person.position, person.userId, person.jobNumber].filter(Boolean).some(value => value!.toLocaleLowerCase().includes(query))) list.push(person);
+    if (!query || matchesPersonQuery(query, person.name, person.department, person.position, person.userId, person.jobNumber, person.departmentPath?.join(" "))) list.push(person);
     grouped.set(key, list);
   }
   const groups = [...grouped.entries()].map(([value, people]) => ({ value, label: value, people }));
-  const renderPersonCard = (person: TestPersonnel) => <article className="personnel-row personnel-card" key={person.id} data-highlighted={highlight === person.id}>
+  const renderPersonCard = (person: TestPersonnel) => {
+    const account = accounts?.find(account => account.personnelUserId === person.userId);
+    return <article className="personnel-row personnel-card" key={person.id} data-highlighted={highlight === person.id}>
     <div className="personnel-card-head">
       <div className="personnel-identity"><span className="personnel-avatar" aria-hidden="true">{[...person.name.trim()][0] || "人"}</span><div className="personnel-main"><strong title={person.name}>{person.name}</strong><small>{person.enabled ? "已启用" : "已停用"}</small></div></div>
       <div className="personnel-card-actions"><button className="personnel-refresh-button" type="button" data-personnel-refresh={person.id} disabled={busy || refreshingId === person.id} aria-label={`刷新人员 ${person.name}`} onClick={() => void refreshPerson(person)}><span aria-hidden="true">↻</span></button><SettingsDeleteButton data-personnel-delete={person.id} disabled={busy || refreshingId === person.id} aria-label={`删除人员 ${person.name}`} onClick={() => void remove(person)} /></div>
@@ -101,11 +110,14 @@ export function PersonnelSettings({ board, store, active }: { board: WorkflowBoa
       <div><dt>所属部门</dt><dd title={person.department}>{person.department || "未填写"}</dd></div>
       {person.jobNumber && <div><dt>工号</dt><dd title={person.jobNumber}>{person.jobNumber}</dd></div>}
     </dl>
+    {canCreateAccount && <div className="personnel-account-action">{account ? <span>已创建账号 · {account.username}</span> : <button className="btn" type="button" data-personnel-account={person.id} disabled={busy || !active || !person.enabled || !person.userId || !accounts} onClick={() => setAccountPerson(person)}>创建账号</button>}</div>}
   </article>;
+  };
 
   return <>
+    {accountPerson && active && <CreateAccountDialog person={accountPerson} onCreated={onAccountCreated} onClose={() => setAccountPerson(undefined)} />}
     <SettingsSection id="personnel" className="personnel-panel personnel-settings" title="人员配置" description={`共 ${personnel.length} 人`} actions={expand => <div className="personnel-actions"><input id="personnel-sync-root" className="personnel-sync-root" aria-label="同步根部门" value={syncRoot} onChange={event => setSyncRoot(event.target.value)} onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()} /><button id="personnel-sync" className="btn personnel-sync-button" type="button" disabled={busy || !active} onClick={event => { event.preventDefault(); event.stopPropagation(); expand(); void sync(); }}>同步组织架构</button><SettingsAddButton id="personnel-add" disabled={busy || !active} onClick={event => { event.preventDefault(); event.stopPropagation(); expand(); setAdding(true); }}>手动新增</SettingsAddButton></div>}>{() => <div className="personnel-list-column" aria-busy={busy}>
-      {personnel.length > 0 && <div className="personnel-list-toolbar"><span>按钉钉部门查看和管理</span><input type="search" id="personnel-search" aria-label="搜索已配置人员" placeholder="搜索姓名、部门或职位" value={search} onChange={event => setSearch(event.target.value)} /></div>}
+      {personnel.length > 0 && <div className="personnel-list-toolbar"><span>按钉钉部门查看和管理</span><input type="search" id="personnel-search" aria-label="搜索已配置人员" placeholder="搜索姓名、拼音、部门或职位" value={search} onChange={event => setSearch(event.target.value)} /></div>}
       <div className="personnel-list" id="personnel-list" ref={list}>
         {groups.filter(group => group.people.length > 0).map(group => <details className="personnel-group" key={group.value} open={Boolean(query) || expanded.includes(group.value)} onToggle={event => {
           const open = event.currentTarget.open;

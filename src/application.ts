@@ -61,7 +61,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
   const releaseTestingRepository = database ? new PostgresReleaseTestingRepository(database) : new InMemoryReleaseTestingRepository();
   const testReportRepository = database ? new PostgresTestReportRepository(database) : new InMemoryTestReportRepository();
   const securityService = new SecurityService(config.auth ?? loadAuthConfig({}),
-    database ? new PostgresSecurityRepository(database) : new InMemorySecurityRepository());
+    database ? new PostgresSecurityRepository(database) : new InMemorySecurityRepository(), () => releaseTestingRepository.listPersonnel());
   const modules: RelayModule[] = [];
   if (database) modules.push(createStorageModule(database));
   modules.push(

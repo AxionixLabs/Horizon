@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useAnchoredPopover } from "./useAnchoredPopover.js";
+import { matchesPersonQuery } from "./person-search.js";
 import "./select.css";
 
 export interface SelectOption { value: string; label: string; description?: string; icon?: ReactNode; disabled?: boolean }
@@ -23,7 +24,7 @@ export function Select(props: Props) {
   const initialDirection = useRef("ArrowDown");
   const selected = props.multiple ? props.value : props.value ? [props.value] : [];
   const labels = selected.map(value => options.find(option => option.value === value)?.label).filter(Boolean).join("、");
-  const matches = options.filter(option => option.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const matches = options.filter(option => matchesPersonQuery(query, option.label, option.description));
   const close = (restoreFocus = false) => { setOpen(false); if (restoreFocus) trigger.current?.focus({ preventScroll: true }); };
   useAnchoredPopover(open, root, trigger, menu, close);
   useLayoutEffect(() => {
@@ -58,7 +59,7 @@ export function Select(props: Props) {
         {!props.multiple && options.find(option => option.value === props.value)?.icon}<span id={`${id}-value`}>{labels || props.placeholder || `选择${label}`}</span>
       </button>
       <div ref={menu} className={`select-popover${searchable ? " personnel-menu" : " custom-select-menu"}`} popover="manual" data-dialog-popup aria-hidden={!open} inert={!open} tabIndex={-1} onKeyDown={keyDown}>
-        {searchable && <div className="personnel-search"><input ref={search} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索姓名" aria-label={`搜索${label}`} autoComplete="off" /></div>}
+        {searchable && <div className="personnel-search"><input ref={search} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索姓名或拼音" aria-label={`搜索${label}`} autoComplete="off" /></div>}
         <div className={`select-options${searchable ? " personnel-options" : ""}`} id={`${id}-options`} role="listbox" aria-labelledby={`${id}-label`} aria-multiselectable={props.multiple || undefined}>
           {matches.map(option => <button key={option.value} type="button" className={`${searchable ? "personnel-option" : "custom-select-option"}${selected.includes(option.value) ? " selected" : ""}`} role="option" tabIndex={-1} data-value={option.value} data-person-id={searchable ? option.value : undefined} aria-selected={selected.includes(option.value)} disabled={option.disabled} title={option.label} onClick={() => choose(option.value)}>{option.icon}<span className="select-option-copy"><span>{option.label}</span>{option.description && <small>{option.description}</small>}</span></button>)}
           {!matches.length && <p className="personnel-picker-empty">{options.length ? "没有匹配的人员" : props.emptyMessage || "暂无可选项"}</p>}

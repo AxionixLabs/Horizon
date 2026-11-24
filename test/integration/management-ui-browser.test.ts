@@ -539,6 +539,30 @@ describe("integrated management platform", { skip: !executablePath }, () => {
     } finally { await f.close(); }
   });
 
+  it("matches pinyin and initials in new-task and configured-person searches", async () => {
+    const f = await fixture();
+    try {
+      const { page, base } = f;
+      await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
+      await page.locator("#new-candidate").click();
+      await page.locator("#candidate-owner-select .custom-select-trigger").click();
+      const ownerSearch = page.locator("#candidate-owner-select .personnel-search input");
+      await ownerSearch.fill("linyue");
+      assert.equal(await page.locator("#candidate-owner-options [role=option]").count(), 1);
+      assert.equal(await page.locator("#candidate-owner-options [role=option]").first().innerText(), "林悦");
+      await ownerSearch.fill("ly");
+      assert.equal(await page.locator("#candidate-owner-options [role=option]").count(), 1);
+      await page.locator("#candidate-owner-options [role=option]").first().click();
+      await page.locator("#cancel-modal").click();
+      await page.goto(base + "/management#settings", { waitUntil: "networkidle" });
+      await page.locator("#settings-personnel > summary").click();
+      await page.locator("#personnel-search").fill("ly");
+      assert.equal(await page.locator(".personnel-card").count(), 1);
+      assert.match(await page.locator(".personnel-card").innerText(), /林悦/);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
   it("prevents repeated creation while pending and distinguishes creation success from a failed refresh", async () => {
     const f = await fixture();
     let release!: () => void;

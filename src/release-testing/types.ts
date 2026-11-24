@@ -77,6 +77,10 @@ export type WorkflowProgress =
 
 export type WorkflowProgressStatus = "in-progress" | "blocked" | "paused" | "completed";
 
+export function supportsProgressStatus(progress: WorkflowProgress): boolean {
+  return progress === "test-running" || progress === "pre-release-running" || progress === "install-running";
+}
+
 export interface WorkflowStage {
   id: WorkflowProgress;
   label: string;
@@ -85,13 +89,13 @@ export interface WorkflowStage {
 }
 
 export const WORKFLOW_STAGES: WorkflowStage[] = [
-  { id: "to-submit", label: "待提测", shortLabel: "待提测", selectable: false },
-  { id: "test-ready", label: "待测试", shortLabel: "待测试", selectable: false },
+  { id: "to-submit", label: "待提测", shortLabel: "待提测", selectable: true },
+  { id: "test-ready", label: "待测试", shortLabel: "待测试", selectable: true },
   { id: "test-running", label: "测试环境", shortLabel: "测试环境", selectable: true },
   { id: "pre-release-running", label: "预发环境", shortLabel: "预发环境", selectable: true },
   { id: "install-running", label: "内测", shortLabel: "内测", selectable: true },
   { id: "test-passed", label: "测试通过", shortLabel: "测试通过", selectable: true },
-  { id: "launched", label: "已上线", shortLabel: "已上线", selectable: false },
+  { id: "launched", label: "已上线", shortLabel: "已上线", selectable: true },
 ];
 
 export const WORKFLOW_PROGRESS_LABELS = Object.fromEntries(WORKFLOW_STAGES.map(stage => [stage.id, stage.label])) as Record<WorkflowProgress, string>;
@@ -144,6 +148,7 @@ export interface StageCheckpoint {
 export interface PlatformProgress {
   currentProgress: WorkflowProgress;
   progressStatus: WorkflowProgressStatus;
+  progressPercent?: number;
   checkpoints: Record<WorkflowProgress, StageCheckpoint>;
   blockers: string[];
   evidenceCount: number;
@@ -202,6 +207,7 @@ export interface ReleaseCandidate {
   sortOrder?: number;
   currentProgress: WorkflowProgress;
   progressStatus: WorkflowProgressStatus;
+  progressPercent?: number;
   checkpoints: Record<WorkflowProgress, StageCheckpoint>;
   blockers: string[];
   evidenceCount: number;

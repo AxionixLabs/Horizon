@@ -12,6 +12,8 @@ import { modules, resolvePage } from "./modules.js";
 import { ThemePicker } from "./ThemePicker.js";
 import { FeedbackProvider, useFeedback } from "../shared/FeedbackProvider.js";
 import { AuthProvider, AuthGate, PermissionLocked, useAuth } from "./auth.js";
+import { ChangePasswordDialog } from "./ChangePasswordDialog.js";
+import { AccountMenu } from "./AccountMenu.js";
 
 class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -32,6 +34,7 @@ function PlatformApp() {
   const [visited, setVisited] = useState(() => new Set([resolvePage(location)]));
   const [store] = useState(createBoardStore);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const { board, error, loading } = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const refresh = async () => {
     if (store.getSnapshot().loading) return;
@@ -65,12 +68,12 @@ function PlatformApp() {
       <div className="platform-sidebar-foot"><span className="platform-connection-dot" /><span>统一工作空间</span></div>
     </aside>
     <main className="platform-main" id="platform-content" tabIndex={-1}>
-      <header className="platform-topbar"><div className="platform-breadcrumb"><span>RelayHub</span><span aria-hidden="true">/</span><strong>{current.title}</strong></div><div className="platform-toolbar"><ThemePicker /><button className="btn" onClick={() => void auth.logout().catch(() => notify("退出失败，请重试。", true))} title={auth.user?.displayName}>退出登录</button><div className="platform-task-actions" hidden={locked || !["tasks", "settings"].includes(page) || !board}><button className="btn" id="refresh" disabled={loading} data-loading={loading || undefined} aria-busy={loading || undefined} aria-label={loading ? "正在刷新任务列表" : "刷新任务列表"} title={loading ? "正在刷新任务列表" : "刷新任务列表"} onClick={() => void refresh()}>刷新</button><button className="btn primary" id="new-candidate" disabled={!auth.permissions.includes("task:create")} title={auth.permissions.includes("task:create") ? undefined : "仅管理员可新建任务"} onClick={() => { if (!auth.permissions.includes("task:create")) { notify("当前账号没有新建任务权限。", true); return; } if (!board?.projects.length) notify("需要新建项目。", true); else setNewTaskOpen(true); }}>新建任务</button></div></div></header>
+      <header className="platform-topbar"><div className="platform-breadcrumb"><span>RelayHub</span><span aria-hidden="true">/</span><strong>{current.title}</strong></div><div className="platform-toolbar"><div className="platform-task-actions" hidden={locked || !["tasks", "settings"].includes(page) || !board}><button className="btn" id="refresh" disabled={loading} data-loading={loading || undefined} aria-busy={loading || undefined} aria-label={loading ? "正在刷新任务列表" : "刷新任务列表"} title={loading ? "正在刷新任务列表" : "刷新任务列表"} onClick={() => void refresh()}>刷新</button><button className="btn primary" id="new-candidate" disabled={!auth.permissions.includes("task:create")} title={auth.permissions.includes("task:create") ? undefined : "仅管理员可新建任务"} onClick={() => { if (!auth.permissions.includes("task:create")) { notify("当前账号没有新建任务权限。", true); return; } if (!board?.projects.length) notify("需要新建项目。", true); else setNewTaskOpen(true); }}>新建任务</button></div><div className="platform-personal-actions"><ThemePicker /><AccountMenu onChangePassword={() => setPasswordOpen(true)} /></div></div></header>
       {["home", "tasks", "settings"].includes(page) && <>{error && !board && <div className="platform-error" role="alert"><h1>暂时无法读取工作空间</h1><p>{error}</p><button className="platform-button" onClick={() => void store.refresh().catch(() => {})}>重试</button></div>}{!board && !error && <div className="platform-loading" role="status">正在读取业务数据…</div>}</>}
       {locked ? <PermissionLocked title={`${current.title}暂不可用`} /> : <>{board && <><div hidden={page !== "home"}><HomePage board={board} modulePaths={modulePaths} /></div>{(visited.has("tasks") || visited.has("settings")) && <Suspense fallback={<div className="platform-loading" role="status">正在载入业务视图…</div>}><TestingWorkspace board={board} view={page} store={store} newTaskOpen={newTaskOpen} closeNewTask={() => setNewTaskOpen(false)} /></Suspense>}</>}
       {visited.has("weekly") && auth.permissions.includes("weekly-report:read") && <div hidden={page !== "weekly"}><Suspense fallback={<p role="status">正在载入周报…</p>}><WeeklyPage active={page === "weekly"} /></Suspense></div>}
       {visited.has("qa") && auth.permissions.includes("report:read") && <div hidden={page !== "qa"}><Suspense fallback={<p role="status">正在载入日报…</p>}><QaPage active={page === "qa"} /></Suspense></div>}
       {visited.has("reports") && auth.permissions.includes("report:read") && <div hidden={page !== "reports"}><Suspense fallback={<p role="status">正在载入报告…</p>}><ReleaseReportPage /></Suspense></div>}</>}
     </main>
-  </div></PageBoundary>;
+  </div>{passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}</PageBoundary>;
 }

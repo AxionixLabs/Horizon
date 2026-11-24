@@ -6,6 +6,7 @@ export interface AuthUser {
   id: string;
   username: string;
   displayName: string;
+  personnelUserId?: string;
   passwordHash: string;
   roles: RoleKey[];
   active: boolean;
@@ -41,6 +42,7 @@ export interface SecurityRepository {
   findSession(tokenHash: string): Promise<AuthSession | undefined>;
   saveSession(session: AuthSession): Promise<void>;
   revokeSession(id: string, revokedAt: string): Promise<void>;
+  revokeUserSessions(userId: string, revokedAt: string): Promise<void>;
   listGroups(): Promise<AuthGroup[]>;
   findGroup(id: string): Promise<AuthGroup | undefined>;
   saveGroup(group: AuthGroup): Promise<void>;
@@ -66,13 +68,16 @@ export class InMemorySecurityRepository implements SecurityRepository {
   async revokeSession(id: string, revokedAt: string) {
     for (const [key, session] of this.sessions) if (session.id === id) this.sessions.set(key, { ...session, revokedAt });
   }
+  async revokeUserSessions(userId: string, revokedAt: string) {
+    for (const [key, session] of this.sessions) if (session.userId === userId) this.sessions.set(key, { ...session, revokedAt });
+  }
   async listGroups() { return [...this.groups.values()]; }
   async findGroup(id: string) { return this.groups.get(id); }
   async saveGroup(group: AuthGroup) { this.groups.set(group.id, group); }
   async deleteGroup(id: string) { this.groups.delete(id); }
 }
 
-type UserRow = { id: string; username: string; display_name: string; password_hash: string; roles: RoleKey[]; active: boolean; created_at: Date; updated_at: Date };
+type UserRow = { id: string; username: string; display_name: string; personnel_user_id: string | null; password_hash: string; roles: RoleKey[]; active: boolean; created_at: Date; updated_at: Date };
 type SessionRow = { id: string; token_hash: string; user_id: string; expires_at: Date; revoked_at: Date | null; last_seen_at: Date };
 type GroupRow = { id: string; name: string; description: string; created_at: Date; updated_at: Date };
 type PermissionRow = { group_id: string; permission: PermissionKey };
@@ -96,17 +101,19 @@ export class PostgresSecurityRepository implements SecurityRepository {
     });
   }
   private user(row: UserRow): AuthUser { return { id: row.id, username: row.username, displayName: row.display_name, passwordHash: row.password_hash,
+    ...(row.personnel_user_id ? { personnelUserId: row.personnel_user_id } : {}),
     roles: Array.isArray(row.roles) ? row.roles : [], active: row.active, createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString() }; }
   async findUserByUsername(username: string) { const result = await this.database.query<UserRow>("SELECT * FROM auth_users WHERE username = $1 LIMIT 1", [username]); return result.rows[0] ? this.user(result.rows[0]) : undefined; }
   async findUser(id: string) { const result = await this.database.query<UserRow>("SELECT * FROM auth_users WHERE id = $1 LIMIT 1", [id]); return result.rows[0] ? this.user(result.rows[0]) : undefined; }
   async listUsers() { const result = await this.database.query<UserRow>("SELECT * FROM auth_users ORDER BY username"); return result.rows.map(row => this.user(row)); }
   async saveUser(user: AuthUser) {
-    await this.database.query("INSERT INTO auth_users (id, username, display_name, password_hash, roles, active, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) DO UPDATE SET username=EXCLUDED.username, display_name=EXCLUDED.display_name, password_hash=EXCLUDED.password_hash, roles=EXCLUDED.roles, active=EXCLUDED.active, updated_at=EXCLUDED.updated_at",
-      [user.id, user.username, user.displayName, user.passwordHash, user.roles, user.active, user.createdAt, user.updatedAt]);
+    await this.database.query("INSERT INTO auth_users (id, username, display_name, password_hash, roles, active, created_at, updated_at, personnel_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (id) DO UPDATE SET username=EXCLUDED.username, display_name=EXCLUDED.display_name, password_hash=EXCLUDED.password_hash, roles=EXCLUDED.roles, active=EXCLUDED.active, updated_at=EXCLUDED.updated_at, personnel_user_id=EXCLUDED.personnel_user_id",
+      [user.id, user.username, user.displayName, user.passwordHash, user.roles, user.active, user.createdAt, user.updatedAt, user.personnelUserId ?? null]);
   }
   async findSession(tokenHash: string) { const result = await this.database.query<SessionRow>("SELECT * FROM auth_sessions WHERE token_hash = $1 LIMIT 1", [tokenHash]); const row = result.rows[0]; return row ? { id: row.id, tokenHash: row.token_hash, userId: row.user_id, expiresAt: row.expires_at.toISOString(), ...(row.revoked_at ? { revokedAt: row.revoked_at.toISOString() } : {}), lastSeenAt: row.last_seen_at.toISOString() } : undefined; }
   async saveSession(session: AuthSession) { await this.database.query("INSERT INTO auth_sessions (id, token_hash, user_id, expires_at, revoked_at, last_seen_at) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO UPDATE SET expires_at=EXCLUDED.expires_at, revoked_at=EXCLUDED.revoked_at, last_seen_at=EXCLUDED.last_seen_at", [session.id, session.tokenHash, session.userId, session.expiresAt, session.revokedAt ?? null, session.lastSeenAt]); }
   async revokeSession(id: string, revokedAt: string) { await this.database.query("UPDATE auth_sessions SET revoked_at = $2 WHERE id = $1", [id, revokedAt]); }
+  async revokeUserSessions(userId: string, revokedAt: string) { await this.database.query("UPDATE auth_sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL", [userId, revokedAt]); }
   async listGroups() {
     const groups = await this.database.query<GroupRow>("SELECT * FROM auth_groups ORDER BY name");
     const permissions = await this.database.query<PermissionRow>("SELECT group_id, permission FROM auth_group_permissions");

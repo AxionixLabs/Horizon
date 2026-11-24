@@ -19,6 +19,7 @@ function list(value: unknown): unknown[] {
 async function api(run: () => Promise<unknown>, status = 200): Promise<ApiResponse> {
   try { return { status, headers: noCache, body: await run() }; }
   catch (error) {
+    if (error instanceof LoginRejectedError) return { status: error.limited ? 429 : 401, headers: noCache, body: { error: error.message } };
     if (error instanceof SecurityValidationError) return { status: 400, headers: noCache, body: { error: error.message } };
     return { status: 503, headers: noCache, body: { error: "认证服务暂不可用，请稍后重试" } };
   }
@@ -54,6 +55,14 @@ export function createSecurityModule(service: SecurityService): RelayModule {
           }
         } }),
         http.register({ id: "auth.logout", method: "POST", access: "authenticated", match: exactPath("/api/v1/auth/logout"), handle: async request => ({ status: 204, headers: { ...noCache, "set-cookie": await service.logout(request) }, body: undefined }) }),
+        http.register({ id: "auth.password.change", method: "POST", access: "authenticated", bodyParser: jsonParser, match: exactPath("/api/v1/auth/password"), handle: async request => {
+          let cookie: string | undefined;
+          const response = await api(async () => {
+            const value = object(request.body);
+            cookie = await service.changePassword(request.principal!.id, text(value.currentPassword, 512), text(value.newPassword, 512), request.remoteAddress);
+          }, 204);
+          return cookie ? { ...response, headers: { ...response.headers, "set-cookie": cookie } } : response;
+        } }),
         http.register({ id: "auth.groups.list", method: "GET", access: "authenticated", requiredPermissions: ["group:manage"], match: exactPath("/api/v1/auth/groups"), handle: () => api(async () => ({ groups: await service.listGroups(), users: await service.listUsers(), permissions: GROUP_PERMISSION_KEYS })) }),
         http.register({ id: "auth.groups.create", method: "POST", access: "authenticated", requiredPermissions: ["group:manage"], bodyParser: jsonParser, match: exactPath("/api/v1/auth/groups"), handle: request => api(() => {
           const value = object(request.body);
@@ -72,7 +81,8 @@ export function createSecurityModule(service: SecurityService): RelayModule {
         http.register({ id: "auth.users.list", method: "GET", access: "authenticated", requiredPermissions: ["identity:manage"], match: exactPath("/api/v1/auth/users"), handle: () => api(() => service.listUsers()) }),
         http.register({ id: "auth.users.create", method: "POST", access: "authenticated", requiredPermissions: ["identity:manage"], bodyParser: jsonParser, match: exactPath("/api/v1/auth/users"), handle: request => api(() => {
           const value = object(request.body);
-          return service.createUser({ username: text(value.username, 80), displayName: text(value.displayName, 80), password: text(value.password, 512), roles: list(value.roles) });
+          if (value.password !== undefined) throw new SecurityValidationError("初始密码由系统自动生成，无需填写");
+          return service.createUser({ personnelId: text(value.personnelId, 160), ...(value.username === undefined ? {} : { username: text(value.username, 80) }), roles: list(value.roles) });
         }, 201) }),
         http.register({ id: "auth.users.roles", method: "PATCH", access: "authenticated", requiredPermissions: ["identity:manage"], bodyParser: jsonParser, match: matchId(/^\/api\/v1\/auth\/users\/([^/]+)\/roles$/), handle: (request, params) => api(() => service.updateUserRoles(params.id!, list(object(request.body).roles))) }),
       ];
