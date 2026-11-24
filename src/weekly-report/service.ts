@@ -332,7 +332,10 @@ export class WeeklyReportService {
       await this.repository.saveMcpStage(connectionId, calendarCurrent.end, stage, "failed", currentTime.toISOString());
       return { status: "mcp_unavailable", stage, periodStart: calendarCurrent.start, periodEnd: calendarCurrent.end };
     }
-    await this.repository.saveMcpStage(connectionId, current.end, stage, "passed", currentTime.toISOString());
+    if (current.workdays.at(-1) !== today) {
+      throw new Error("weekly report table does not match the current week's last workday");
+    }
+    await this.repository.saveMcpStage(connectionId, calendarCurrent.end, stage, "passed", currentTime.toISOString());
     await this.repository.clearMcpFailure(connectionId);
     if (stage === "check_14") {
       return { status: "checked", stage, periodStart: current.start, periodEnd: current.end };
@@ -347,6 +350,9 @@ export class WeeklyReportService {
       run = await this.repository.getRun(preview.runId!);
     }
     if (!run) throw new Error("weekly report run was not saved");
+    if (run.periodStart !== current.start || run.periodEnd !== current.end) {
+      throw new Error("weekly report period changed; regenerate the preview");
+    }
     if (!run.preview.items.length) {
       return { status: "empty", periodStart: current.start, periodEnd: current.end };
     }

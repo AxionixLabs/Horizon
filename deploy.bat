@@ -47,7 +47,7 @@ for /f %%i in ('git status --porcelain --untracked-files^=normal 2^>nul') do set
 set "RELEASE_ID=%RELEASE_COMMIT%%RELEASE_DIRTY%-%DEPLOY_NONCE%"
 
 echo [1/3] Creating deployment archive...
-tar -czf "%LOCAL_ARCHIVE%" --exclude=node_modules --exclude=dist --exclude=.git --exclude=.idea .dockerignore .env Dockerfile docker-compose.yml package.json package-lock.json tsconfig.json tsconfig.frontend.json vite.config.ts src frontend build deploy
+tar -czf "%LOCAL_ARCHIVE%" --exclude=node_modules --exclude=dist --exclude=.git --exclude=.idea .dockerignore .env Dockerfile docker-compose.yml package.json package-lock.json tsconfig.json tsconfig.frontend.json vite.config.ts src frontend deploy
 if errorlevel 1 goto :failed
 
 echo [2/3] Uploading to %DEPLOY_USER%@%DEPLOY_HOST%:%DEPLOY_PORT%...

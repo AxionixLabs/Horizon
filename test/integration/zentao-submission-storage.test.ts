@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { it } from "node:test";
+import { Pool } from "pg";
+import { PostgresDatabase, SUBMISSION_MIGRATION } from "../../src/storage/database.js";
+import { PostgresLogSubmissionRepository } from "../../src/zentao-bugs-events/submission-repository.js";
+import { SubmissionTasks } from "../../src/zentao-bugs-events/submission-tasks.js";
+import type { LogSubmissionRecord } from "../../src/zentao-bugs-events/types.js";
+
+const databaseUrl = process.env.RELAYHUB_TEST_SUBMISSION_DATABASE_URL;
+
+it("keeps the manually deployed submission schema aligned with migration 14", async () => {
+  const sql = (await readFile("deploy/sql/zentao-submissions.sql", "utf8")).replace(/\r\n/g, "\n");
+  assert.ok(sql.includes(SUBMISSION_MIGRATION.sql.trim()));
+});
+
+it("persists queued attempts and arbitrates claims and fencing with PostgreSQL across independent workers",
+  { skip: !databaseUrl, timeout: 30_000 }, async () => {
+    const schema = `submission_verify_${randomUUID().replaceAll("-", "")}`;
+    const root = new Pool({ connectionString: databaseUrl!, max: 1 });
+    const url = new URL(databaseUrl!); url.searchParams.set("options", `-c search_path=${schema}`);
+    const database = new PostgresDatabase(url.href), otherDatabase = new PostgresDatabase(url.href);
+    const repository = new PostgresLogSubmissionRepository(database), otherRepository = new PostgresLogSubmissionRepository(otherDatabase);
+    let complete!: (value: Partial<LogSubmissionRecord>) => void, executions = 0;
+    const pending = new Promise<Partial<LogSubmissionRecord>>(resolve => { complete = resolve; });
+    const key = randomBytes(32), options = { key, autoStart: false };
+    const first = new SubmissionTasks(repository, async () => { executions++; return pending; }, options);
+    const second = new SubmissionTasks(otherRepository, async () => { executions++; return pending; }, options);
+    const original: LogSubmissionRecord = { submissionId: "postgres-submission", status: "queued", receivedAt: new Date().toISOString(),
+      sha256: "sha256", source: { productID: 1, severity: 3, pri: 3 }, attachments: [] };
+    try {
+      await root.query(`CREATE SCHEMA "${schema}"`); await database.query(SUBMISSION_MIGRATION.sql);
+      const prepared = first.prepare(original, "analyze", { token: "secret-test-token" });
+      const saved = await Promise.all(Array.from({ length: 5 }, () => repository.save(prepared)));
+      assert.equal(saved.filter(Boolean).length, 1);
+      assert.equal(await otherRepository.count(), 1);
+      assert.doesNotMatch(JSON.stringify(await otherRepository.read(original.submissionId)), /secret-test-token/);
+      await Promise.all([first.pump(), second.pump()]);
+      for (let i = 0; i < 100 && !executions; i++) await new Promise(resolve => setTimeout(resolve, 5));
+      assert.equal(executions, 1);
+      await second.cancel(original.submissionId); complete({ status: "analyzed" });
+      await first.close(); await second.close();
+      const ended = await otherRepository.read(original.submissionId);
+      assert.equal(ended?.status, "failed"); assert.equal(ended?.failure?.code, "CANCELLED");
+      assert.equal(await repository.compareAndSwap({ ...prepared, status: "analyzed" }, 0), false);
+      assert.equal((await repository.pending()).length, 0);
+    } finally {
+      complete({ status: "analyzed" }); await first.close(); await second.close();
+      await database.close(); await otherDatabase.close();
+      await root.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await root.end();
+    }
+  });

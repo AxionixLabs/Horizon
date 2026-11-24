@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { link, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { LogSubmissionRecord } from "./types.js";
+import type { SqlExecutor } from "../storage/database.js";
 
 export class InvalidLogSubmissionRecord extends Error {
   constructor() { super("Stored log submission is invalid"); }
@@ -12,6 +13,8 @@ export interface LogSubmissionRepository {
   replace(record: LogSubmissionRecord): Promise<void>;
   read(submissionId: string): Promise<LogSubmissionRecord | undefined>;
   count(): Promise<number>;
+  compareAndSwap(record: LogSubmissionRecord, expectedVersion: number): Promise<boolean>;
+  pending(after?: string, limit?: number): Promise<LogSubmissionRecord[]>;
 }
 
 export class InMemoryLogSubmissionRepository implements LogSubmissionRepository {
@@ -33,9 +36,24 @@ export class InMemoryLogSubmissionRepository implements LogSubmissionRepository 
   }
 
   async count() { return this.records.size; }
+
+  async compareAndSwap(record: LogSubmissionRecord, expectedVersion: number): Promise<boolean> {
+    const previous = this.records.get(record.submissionId);
+    if (!previous || (previous.version ?? 0) !== expectedVersion) return false;
+    this.records.set(record.submissionId, structuredClone({ ...record, version: expectedVersion + 1 }));
+    return true;
+  }
+
+  async pending(after = "", limit = 100): Promise<LogSubmissionRecord[]> {
+    return [...this.records.values()].filter(record => record.submissionId > after
+      && ["queued", "analyzing", "creating_bug"].includes(record.status))
+      .sort((a, b) => a.submissionId < b.submissionId ? -1 : 1)
+      .slice(0, limit).map(record => structuredClone(record));
+  }
 }
 
 export class FileLogSubmissionRepository implements LogSubmissionRepository {
+  private readonly mutations = new Map<string, Promise<unknown>>();
   constructor(private readonly directory: string) {}
 
   private fileName(submissionId: string): string {
@@ -144,5 +162,79 @@ export class FileLogSubmissionRepository implements LogSubmissionRepository {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
       throw error;
     }
+  }
+
+  // Compatibility for development and importing historical files. Production uses PostgreSQL CAS.
+  async compareAndSwap(record: LogSubmissionRecord, expectedVersion: number): Promise<boolean> {
+    const operation = (this.mutations.get(record.submissionId) ?? Promise.resolve()).catch(() => undefined).then(async () => {
+      const previous = await this.read(record.submissionId);
+      if (!previous || (previous.version ?? 0) !== expectedVersion) return false;
+      await this.replace({ ...record, version: expectedVersion + 1 });
+      return true;
+    });
+    this.mutations.set(record.submissionId, operation);
+    try { return await operation; }
+    finally { if (this.mutations.get(record.submissionId) === operation) this.mutations.delete(record.submissionId); }
+  }
+
+  async records(): Promise<LogSubmissionRecord[]> {
+    let names: string[];
+    try { names = await readdir(this.directory); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return []; throw error; }
+    return Promise.all(names.filter(name => /^[a-f0-9]{64}\.json$/.test(name)).map(async name => {
+      const value: unknown = JSON.parse(await readFile(join(this.directory, name), "utf8"));
+      if (!value || typeof value !== "object" || typeof (value as LogSubmissionRecord).submissionId !== "string") {
+        throw new InvalidLogSubmissionRecord();
+      }
+      return value as LogSubmissionRecord;
+    }));
+  }
+
+  async pending(after = "", limit = 100): Promise<LogSubmissionRecord[]> {
+    return (await this.records()).filter(record => record.submissionId > after
+      && ["queued", "analyzing", "creating_bug"].includes(record.status))
+      .sort((a, b) => a.submissionId < b.submissionId ? -1 : 1).slice(0, limit);
+  }
+}
+
+/** The queued attempt and submission projection live in one row: accepting a job is atomic. */
+export class PostgresLogSubmissionRepository implements LogSubmissionRepository {
+  constructor(private readonly database: SqlExecutor) {}
+
+  async save(record: LogSubmissionRecord): Promise<boolean> {
+    const saved = await this.database.query(`INSERT INTO zentao_log_submissions (id, version, record)
+      VALUES ($1, $2, $3::jsonb) ON CONFLICT (id) DO NOTHING`,
+    [record.submissionId, record.version ?? 0, JSON.stringify(record)]);
+    return saved.rowCount === 1;
+  }
+
+  async replace(record: LogSubmissionRecord): Promise<void> {
+    // Legacy import callers only; runtime transitions always use compareAndSwap.
+    await this.database.query(`INSERT INTO zentao_log_submissions (id, version, record) VALUES ($1, $2, $3::jsonb)
+      ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, record = EXCLUDED.record`,
+    [record.submissionId, record.version ?? 0, JSON.stringify(record)]);
+  }
+
+  async read(id: string): Promise<LogSubmissionRecord | undefined> {
+    return (await this.database.query<{ record: LogSubmissionRecord }>(
+      "SELECT record FROM zentao_log_submissions WHERE id = $1", [id])).rows[0]?.record;
+  }
+
+  async count(): Promise<number> {
+    return Number((await this.database.query<{ count: string }>("SELECT count(*) AS count FROM zentao_log_submissions")).rows[0]?.count ?? 0);
+  }
+
+  async compareAndSwap(record: LogSubmissionRecord, expectedVersion: number): Promise<boolean> {
+    const updated = { ...record, version: expectedVersion + 1 };
+    const saved = await this.database.query(`UPDATE zentao_log_submissions SET version = $3, record = $4::jsonb,
+      updated_at = now() WHERE id = $1 AND version = $2`,
+    [record.submissionId, expectedVersion, updated.version, JSON.stringify(updated)]);
+    return saved.rowCount === 1;
+  }
+
+  async pending(after = "", limit = 100): Promise<LogSubmissionRecord[]> {
+    return (await this.database.query<{ record: LogSubmissionRecord }>(`SELECT record FROM zentao_log_submissions
+      WHERE id > $1 AND record->>'status' IN ('queued', 'analyzing', 'creating_bug') ORDER BY id LIMIT $2`,
+    [after, limit])).rows.map(row => row.record);
   }
 }

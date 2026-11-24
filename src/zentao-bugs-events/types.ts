@@ -185,7 +185,31 @@ export type LogSubmissionDecisionStatus =
 
 export type LogSubmissionFailureStage = "analysis" | "notification" | "creation";
 
+export type SubmissionOperation = "analyze" | "reanalyze" | "create_bug" | "reconcile";
+export interface SubmissionAttempt {
+  id: string;
+  number: number;
+  operation: SubmissionOperation;
+  status: "queued" | "running" | "succeeded" | "failed";
+  queuedAt: string;
+  queueDeadlineAt: string;
+  startedAt?: string;
+  executionDeadlineAt?: string;
+  completedAt?: string;
+  owner?: string;
+  leaseUntil?: string;
+  requestId?: string;
+  requestHash?: string;
+  payload?: string;
+  failure?: LogSubmissionFailure;
+}
+
 export type LogSubmissionFailureCode =
+  | "QUEUE_TIMEOUT"
+  | "EXECUTION_TIMEOUT"
+  | "WORKER_LOST"
+  | "CANCELLED"
+  | "CREATION_OUTCOME_UNKNOWN"
   | "ai_disabled"
   | "ai_invalid_input"
   | "ai_busy"
@@ -220,6 +244,12 @@ export interface LogSubmissionFailure {
 }
 
 export interface LogSubmissionRecord {
+  version?: number;
+  attempts?: SubmissionAttempt[];
+  creationKey?: string;
+  executionStage?: LogSubmissionFailureStage;
+  notificationStartedAt?: string;
+  retryCount?: number;
   submissionId: string;
   previousSubmissionId?: string;
   receivedAt: string;
@@ -246,6 +276,11 @@ export interface LogSubmissionRecord {
 }
 
 export interface LogSubmissionResult {
+  serverNow?: string;
+  queueDeadlineAt?: string;
+  executionDeadlineAt?: string;
+  attemptId?: string;
+  attempts?: Array<Omit<SubmissionAttempt, "payload" | "owner" | "requestHash">>;
   submissionId: string;
   previousSubmissionId?: string;
   submissionSource?: ZentaoSubmissionSource;
@@ -299,9 +334,15 @@ export interface ZentaoBugsEventsConfig {
   timeoutMs?: number;
   notificationWebhookUrl?: string;
   contactMcpUrl?: string;
+  submissionKey?: Buffer;
+  submissionDirectory?: string;
+  submissionQueueTimeoutMs?: number;
+  submissionExecutionTimeoutMs?: number;
 }
 
 export interface ZentaoBugsClient {
+  findCreatedBug?(productId: number, creationKey: string, token: string,
+    signal?: AbortSignal): Promise<ZentaoBugCreateWithAttachmentResult | undefined>;
   bugViewUrl(bugId: number): string;
   resolveCurrentUser(token: string, signal?: AbortSignal): Promise<{ account: string; name: string }>;
   resolveProduct(prompt: string, token: string, signal?: AbortSignal): Promise<{ id: number; name: string }>;

@@ -9,6 +9,7 @@ import { createRelayServer } from "../helpers/authenticated-server.js";
 import { createZentaoBugsEventsModule } from "../../src/zentao-bugs-events/module.js";
 import { InMemoryLogSubmissionRepository } from "../../src/zentao-bugs-events/submission-repository.js";
 import type { ZentaoBugsClient } from "../../src/zentao-bugs-events/types.js";
+import { AiError } from "../../src/ai/errors.js";
 
 
 const config: Config = {
@@ -73,6 +74,51 @@ const client: ZentaoBugsClient = {
 };
 
 describe("ZenTao BUG intake on the main API", () => {
+  it("exposes persisted deadlines and deduplicates retry requests through the existing polling contract", async () => {
+    let unavailable = true;
+    const repository = new InMemoryLogSubmissionRepository();
+    const app = createRelayApplication([{ name: "test-ai-recovery", register({ capabilities }) {
+      return capabilities.register({ name: "ai.text.generate", description: "test", access: "action", inputSchema: {},
+        execute(input) {
+          if (unavailable) throw new AiError("timeout");
+          return resultFor(input as AiTextRequest);
+        } });
+    } }, createZentaoBugsEventsModule({ url: "https://zentao.example/api.php/v2/bugs" }, client, repository)]);
+    await app.initialize();
+    const server = createRelayServer(config, app);
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const send = (path: string, body: unknown) => fetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const poll = async (status: string) => {
+      for (let i = 0; i < 100; i++) {
+        const result = await (await fetch(`${base}/submissions/http-retry`)).json();
+        if (result.status === status) return result;
+        await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      assert.fail(`did not reach ${status}`);
+    };
+    try {
+      const response = await send("/submissions", { submissionId: "http-retry", submissionSource: "manual_review", token: "token", productID: 1 });
+      assert.equal(response.status, 202);
+      const accepted = await response.json(); assert.ok(accepted.queueDeadlineAt); assert.ok(accepted.serverNow);
+      assert.equal((await poll("failed")).failure.code, "ai_timeout");
+      unavailable = false;
+      const retried = await Promise.all(Array.from({ length: 5 }, () => send("/submissions/http-retry/retry", { requestId: "click-1", token: "new-token" })));
+      assert.ok(retried.every(item => item.status === 202 || item.status === 200));
+      const completed = await poll("analyzed");
+      assert.equal(completed.submissionId, "http-retry"); assert.equal(completed.receivedAt, accepted.receivedAt);
+      assert.equal(completed.attempts.length, 2);
+      assert.equal((await send("/submissions/http-retry/retry", { requestId: "click-1", token: "new-token" })).status, 200);
+      assert.equal((await send("/submissions/http-retry/retry", {})).status, 400);
+      assert.equal((await send("/submissions/http-retry/retry", { requestId: "new-click", token: "token" })).status, 409);
+      assert.equal((await send("/submissions/missing/retry", { requestId: "click-1", token: "token" })).status, 404);
+      assert.doesNotMatch(JSON.stringify(completed), /payload|new-token/);
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+      await app.dispose();
+    }
+  });
+
   it("accepts categorized multipart attachments on port 8000 and exposes the result for polling", async () => {
     aiRequests.length = 0;
     const app = createRelayApplication([aiModule, createZentaoBugsEventsModule(
