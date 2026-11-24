@@ -358,8 +358,8 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       const { page, base } = f;
       await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
       await page.locator("[data-task-open]").first().click();
-      await page.locator('[data-detail-tab="execute"]').click();
-      await page.locator("#task-blockers").fill("取消确认后保留的草稿");
+      await page.locator('[data-detail-tab="requirement"]').click();
+      await page.locator("#requirement-summary").fill("取消确认后保留的草稿");
       const frame = await page.locator("#app-shell").boundingBox();
       await page.locator("#close-evidence").click();
       await page.locator("#confirm").waitFor({ state: "visible" });
@@ -374,7 +374,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.keyboard.press("Escape");
       await page.locator("#confirm").waitFor({ state: "hidden" });
       assert.equal(await page.locator("#evidence-modal").isVisible(), true);
-      assert.equal(await page.locator("#task-blockers").inputValue(), "取消确认后保留的草稿");
+      assert.equal(await page.locator("#requirement-summary").inputValue(), "取消确认后保留的草稿");
       assert.equal(await page.evaluate(() => document.activeElement?.id), "close-evidence");
       assert.equal(await page.locator(".platform-overlays").evaluate((node: HTMLElement) => node.inert), false);
       assert.equal(await page.locator("#app-shell").evaluate((node: HTMLElement) => node.inert), true);

@@ -23,7 +23,10 @@ case "$1 $2" in
   "compose images") echo image-old; exit 0 ;;
   "compose ps") echo container-id; exit 0 ;;
   "compose exec")
-    case "$*" in *checkDeployment*) [ "$DEPLOY_TEST_MODE" != health-failure ]; exit $? ;; esac
+    case "$*" in *checkDeployment*)
+      if [ "$DEPLOY_TEST_MODE" = authentication-failure ]; then exit 2; fi
+      [ "$DEPLOY_TEST_MODE" != health-failure ]; exit $? ;;
+    esac
     exit 0 ;;
   "compose up") exit 0 ;;
 esac
@@ -51,7 +54,7 @@ done
 printf '%s' '{"error":"Invalid log submission field: body"}' > "$output"
 if [ "$DEPLOY_TEST_MODE" = proxy-failure ]; then printf 413; else printf 400; fi
 `);
-    for (const mode of ["success", "build-failure", "configuration-failure", "health-failure", "proxy-failure"]) {
+    for (const mode of ["success", "build-failure", "configuration-failure", "health-failure", "authentication-failure", "proxy-failure"]) {
       const live = join(root, `${mode}-live`), stage = join(root, `${mode}-stage`);
       await mkdir(live); await mkdir(stage);
       const nginxDirectory = join(root, `${mode}-nginx`);
@@ -81,7 +84,7 @@ if [ "$DEPLOY_TEST_MODE" = proxy-failure ]; then printf 413; else printf 400; fi
         assert.equal(await readFile(join(live, ".env"), "utf8"), "SETTING=old\n");
         assert.equal(await readFile(join(live, "docker-compose.yml"), "utf8"), "old-compose\n");
         assert.equal(await readFile(join(nginxDirectory, "notification.conf"), "utf8"), oldProxy);
-        if (["health-failure", "proxy-failure"].includes(mode)) {
+        if (["health-failure", "authentication-failure", "proxy-failure"].includes(mode)) {
           assert.match(await readFile(join(state, "image"), "utf8"), new RegExp(`before-test-${mode}`));
         }
       }

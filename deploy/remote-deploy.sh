@@ -39,7 +39,24 @@ switched=false
 nginx_switched=false
 
 basic_health() {
-  docker compose exec -T api node -e "Promise.all([fetch('http://127.0.0.1:8000/health').then(r=>{if(!r.ok)throw Error('api')}),fetch('http://127.0.0.1:8000/api/v1/storage/status').then(r=>r.json()).then(v=>{if(!v.ready)throw Error('storage')}),fetch('http://127.0.0.1:8000/api/v1/notifications/queue').then(r=>r.json()).then(v=>{if(!v.ready||v.workers<1)throw Error('worker')})]).catch(()=>process.exit(1))" >/dev/null 2>&1
+  # Run against the restored image too, which may predate authenticated deployment checks.
+  docker compose exec -T api node --input-type=module -e "
+    const base = 'http://127.0.0.1:8000'; let cookie;
+    const request = (path, options = {}) => fetch(base + path, { ...options, redirect: 'error', signal: AbortSignal.timeout(3000) });
+    try {
+      const username = process.env.AUTH_BOOTSTRAP_USERNAME, password = process.env.AUTH_BOOTSTRAP_PASSWORD;
+      if (username && password) {
+        const login = await request('/api/v1/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, password }) });
+        if (!login.ok) throw Error('login');
+        cookie = login.headers.get('set-cookie')?.split(';')[0];
+        if (!cookie) throw Error('session');
+      }
+      const read = async path => { const response = await request(path, { headers: cookie ? { cookie } : {} }); if (!response.ok) throw Error('status'); return response.json(); };
+      const [health, storage, queue] = await Promise.all([read('/health'), read('/api/v1/storage/status'), read('/api/v1/notifications/queue')]);
+      if (health.status !== 'ok' || !storage.ready || !queue.ready || queue.workers < 1 || queue.paused) throw Error('readiness');
+    } catch { process.exitCode = 1; }
+    finally { if (cookie) { try { const response = await request('/api/v1/auth/logout', { method: 'POST', headers: { cookie } }); if (!response.ok) process.exitCode = 1; } catch { process.exitCode = 1; } } }
+  " >/dev/null 2>&1
 }
 rollback() {
   result=$?
@@ -113,7 +130,16 @@ docker compose up -d --no-deps --remove-orphans api worker
 
 echo '[INFO] Checking API, storage, worker, recovery and configured producers...'
 attempt=0
-until docker compose exec -T api node --input-type=module -e   "import {checkDeployment} from './dist/deployment/health.js';await checkDeployment('http://127.0.0.1:8000',process.argv[1]);" "$RELEASE_ID"   >/dev/null 2>&1; do
+while :; do
+  health_result=0
+  docker compose exec -T api node --input-type=module -e "
+    import {checkDeployment, DeploymentAuthenticationError} from './dist/deployment/health.js';
+    try { await checkDeployment('http://127.0.0.1:8000', process.argv[1], { username: process.env.AUTH_BOOTSTRAP_USERNAME, password: process.env.AUTH_BOOTSTRAP_PASSWORD }); }
+    catch (error) { console.error(error instanceof DeploymentAuthenticationError ? error.message : 'Deployment readiness check has not passed'); process.exitCode = error instanceof DeploymentAuthenticationError ? 2 : 1; }
+  " "$RELEASE_ID" || health_result=$?
+  [ "$health_result" -ne 0 ] || break
+  # Invalid credentials and denied permissions cannot recover through polling.
+  if [ "$health_result" -eq 2 ]; then echo '[ERROR] Deployment authentication failed.' >&2; exit 1; fi
   attempt=$((attempt + 1))
   if [ "$attempt" -ge "${DEPLOY_HEALTH_ATTEMPTS:-30}" ]; then
     echo '[ERROR] Deployment readiness check failed.' >&2

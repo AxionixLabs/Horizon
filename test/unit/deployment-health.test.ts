@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { checkDeployment } from "../../src/deployment/health.js";
+import { checkDeployment, DeploymentAuthenticationError } from "../../src/deployment/health.js";
 
 it("accepts only the requested release with healthy stores, workers and every enabled producer", async t => {
   const healthy: Record<string, unknown> = {
@@ -47,4 +47,59 @@ it("checks the DeskFlow version manifest when the update module is configured", 
   await checkDeployment("http://service.test", "release-test");
   values["/deskflow/Version"] = { latestVersion: "0.2.1" };
   await assert.rejects(checkDeployment("http://service.test", "release-test"), /DeskFlow update endpoint/);
+});
+
+it("authenticates status checks and revokes the session after success or failure", async t => {
+  const credentials = { username: "deployment-admin", password: "test-password-only" };
+  const values: Record<string, unknown> = {
+    "/health": { status: "ok" }, "/api/v1/storage/status": { ready: true },
+    "/api/v1/notifications/queue": { ready: true, workers: 1 },
+    "/api/v1/reports/qa/status": { profiles: [] }, "/api/v1/sync/web-tasks/status": {},
+    "/api/v1/pipelines/status": {}, "/api/v1/zentao-statistics/status": {}, "/api/v1/zentao-webhook/status": {},
+    "/api/v1/runtime": { releaseId: "release-test", modules: [] },
+  };
+  let denied = false, logins = 0, logouts = 0;
+  t.mock.method(globalThis, "fetch", async (input: URL, init: RequestInit) => {
+    assert.equal(init.redirect, "error");
+    if (input.pathname === "/api/v1/auth/login") {
+      logins++;
+      assert.equal(init.method, "POST");
+      assert.deepEqual(JSON.parse(String(init.body)), credentials);
+      return Response.json({}, { headers: { "set-cookie": "session=test-session; Path=/; HttpOnly" } });
+    }
+    assert.equal(new Headers(init.headers).get("cookie"), "session=test-session");
+    if (input.pathname === "/api/v1/auth/logout") {
+      assert.equal(init.method, "POST");
+      logouts++;
+      return new Response(null, { status: 204 });
+    }
+    return Response.json(values[input.pathname], { status: denied ? 403 : 200 });
+  });
+  await checkDeployment("http://service.test", "release-test", credentials);
+  assert.equal(logins, 1); assert.equal(logouts, 1);
+  await assert.rejects(checkDeployment("http://service.test", "different-release", credentials), /requested version/);
+  assert.equal(logouts, 2);
+  denied = true;
+  await assert.rejects(checkDeployment("http://service.test", "release-test", credentials), DeploymentAuthenticationError);
+  assert.equal(logouts, 3);
+});
+
+it("fails closed on missing credentials, rejected login and missing session without exposing credentials", async t => {
+  let calls = 0, status = 401;
+  const credentials = { username: "deployment-admin", password: "test-secret-not-for-output" };
+  t.mock.method(globalThis, "fetch", async (input: URL) => {
+    calls++;
+    assert.equal(input.pathname, "/api/v1/auth/login");
+    return Response.json({ error: credentials.password }, { status });
+  });
+  await assert.rejects(checkDeployment("http://service.test", "release", {}), DeploymentAuthenticationError);
+  assert.equal(calls, 0);
+  for (status of [400, 401, 403, 429, 503, 200]) {
+    await assert.rejects(checkDeployment("http://service.test", "release", credentials), (error: Error) => {
+      assert.doesNotMatch(error.message, /test-secret/);
+      assert.equal(error instanceof DeploymentAuthenticationError, status !== 503);
+      return true;
+    });
+  }
+  assert.equal(calls, 6);
 });
