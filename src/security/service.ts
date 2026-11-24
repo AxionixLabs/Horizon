@@ -11,8 +11,10 @@ export class LoginRejectedError extends Error {
   constructor(readonly limited = false) { super(limited ? "尝试次数过多，请稍后再试" : "用户名或密码不正确"); }
 }
 export function publicUser(user: AuthUser) {
-  return { id: user.id, username: user.username, displayName: user.displayName, roles: user.roles, active: user.active };
+  return { id: user.id, username: user.username, displayName: user.displayName, roles: user.roles, active: user.active,
+    ...(user.personnelUserId ? { personnelUserId: user.personnelUserId } : {}) };
 }
+export interface AccountPerson { id: string; userId: string; name: string; enabled: boolean; }
 function cookieValue(header: string | string[] | undefined, name: string): string | undefined {
   if (typeof header !== "string") return undefined;
   const value = header.split(";").map(item => item.trim()).find(item => item.startsWith(`${name}=`))?.slice(name.length + 1);
@@ -37,7 +39,8 @@ function permissions(values: readonly unknown[]): PermissionKey[] {
 export class SecurityService implements RequestAuthenticator {
   private readonly attempts = new Map<string, { count: number; expires: number }>();
   private readonly dummyHash = hashPassword(randomBytes(32).toString("hex"));
-  constructor(readonly config: AuthConfig, readonly repository: SecurityRepository = new InMemorySecurityRepository()) {}
+  constructor(readonly config: AuthConfig, readonly repository: SecurityRepository = new InMemorySecurityRepository(),
+    private readonly listPersonnel: () => Promise<readonly AccountPerson[]> = async () => []) {}
 
   async initialize(): Promise<void> {
     const { bootstrapUsername, bootstrapPassword } = this.config;
@@ -81,25 +84,50 @@ export class SecurityService implements RequestAuthenticator {
       roles: user.roles, groups: groups.map(group => group.id), permissions: [...granted] };
   }
 
-  async login(username: string, password: string, remoteAddress = "unknown") {
+  private recordAttempt(keys: string[]): void {
     const timestamp = Date.now();
     for (const [key, value] of this.attempts) if (value.expires <= timestamp) this.attempts.delete(key);
-    const keys = [`ip:${remoteAddress}`, `user:${username.trim()}`];
     for (const key of keys) {
       const attempt = this.attempts.get(key);
       if ((attempt?.count ?? 0) >= (key.startsWith("ip:") ? 30 : 10)) throw new LoginRejectedError(true);
       if (!attempt && this.attempts.size >= 10_000) throw new LoginRejectedError(true);
       this.attempts.set(key, { count: (attempt?.count ?? 0) + 1, expires: attempt?.expires ?? timestamp + 15 * 60_000 });
     }
-    const user = await this.repository.findUserByUsername(username.trim());
-    const valid = verifyPassword(password, user?.passwordHash ?? this.dummyHash);
-    if (!valid || !user?.active) throw new LoginRejectedError();
+  }
+
+  async login(username: string, password: string, remoteAddress = "unknown") {
+    const keys = [`ip:${remoteAddress}`, `user:${username.trim()}`];
+    this.recordAttempt(keys);
+    // Serialize login with password changes so an old-password login cannot create
+    // a fresh session after the password change has revoked existing sessions.
+    return this.repository.withLock(async repository => {
+      const user = await repository.findUserByUsername(username.trim());
+      const valid = verifyPassword(password, user?.passwordHash ?? this.dummyHash);
+      if (!valid || !user?.active) throw new LoginRejectedError();
+      keys.forEach(key => this.attempts.delete(key));
+      const timestamp = Date.now(), raw = randomBytes(32).toString("base64url");
+      await repository.saveSession({ id: randomUUID(), tokenHash: tokenHash(raw), userId: user.id,
+        expiresAt: new Date(timestamp + this.config.sessionTtlMs).toISOString(), lastSeenAt: new Date(timestamp).toISOString() });
+      const groups = (await repository.listGroups()).filter(group => group.memberIds.includes(user.id));
+      return { user: publicUser(user), principal: this.principal(user, groups), cookie: this.cookie(raw, Math.floor(this.config.sessionTtlMs / 1000)) };
+    });
+  }
+
+  async changePassword(userId: string, currentPassword: string, newPassword: string, remoteAddress = "unknown"): Promise<string> {
+    if (!newPassword.trim() || newPassword.length < 12 || newPassword.length > 512) throw new SecurityValidationError("新密码长度须为 12 至 512 个字符，不能全为空格");
+    if (newPassword === currentPassword) throw new SecurityValidationError("新密码不能与当前密码相同");
+    const keys = [`ip:${remoteAddress}`, `password:${userId}`];
+    this.recordAttempt(keys);
+    await this.repository.withLock(async repository => {
+      const user = await repository.findUser(userId);
+      const valid = verifyPassword(currentPassword, user?.passwordHash ?? this.dummyHash);
+      if (!valid || !user?.active) throw new SecurityValidationError("当前密码不正确");
+      const now = new Date().toISOString();
+      await repository.saveUser({ ...user, passwordHash: hashPassword(newPassword), updatedAt: now });
+      await repository.revokeUserSessions(user.id, now);
+    });
     keys.forEach(key => this.attempts.delete(key));
-    const raw = randomBytes(32).toString("base64url");
-    await this.repository.saveSession({ id: randomUUID(), tokenHash: tokenHash(raw), userId: user.id,
-      expiresAt: new Date(timestamp + this.config.sessionTtlMs).toISOString(), lastSeenAt: new Date(timestamp).toISOString() });
-    const groups = (await this.repository.listGroups()).filter(group => group.memberIds.includes(user.id));
-    return { user: publicUser(user), principal: this.principal(user, groups), cookie: this.cookie(raw, Math.floor(this.config.sessionTtlMs / 1000)) };
+    return this.cookie("", 0);
   }
 
   private cookie(value: string, maxAge: number): string {
@@ -115,18 +143,22 @@ export class SecurityService implements RequestAuthenticator {
   async listUsers() { return (await this.repository.listUsers()).map(publicUser); }
   private username(value: string) {
     const name = cleanText(value, "账号", 80);
-    if (!/^[A-Za-z0-9_.@-]+$/.test(name)) throw new SecurityValidationError("账号仅支持字母、数字和 . _ @ -");
+    if (!/^[\p{Script=Han}A-Za-z0-9_.@·-]+$/u.test(name)) throw new SecurityValidationError("账号支持中文姓名、字母、数字及 . _ @ · -，不能包含空格");
     return name;
   }
-  async createUser(input: { username: string; displayName: string; password: string; roles: unknown[] }) {
-    const username = this.username(input.username);
-    const displayName = cleanText(input.displayName, "姓名", 80);
-    if (input.password.length < 12 || input.password.length > 512) throw new SecurityValidationError("密码长度须为 12 至 512 个字符");
-    const user = newAuthUser({ username, displayName, passwordHash: hashPassword(input.password), roles: roles(input.roles), active: true });
+  async createUser(input: { personnelId: string; username?: string; roles: unknown[] }) {
+    const assignedRoles = roles(input.roles);
     return this.repository.withLock(async repository => {
-      if (await repository.findUserByUsername(username)) throw new SecurityValidationError("账号已存在");
+      const person = (await this.listPersonnel()).find(person => person.id === input.personnelId);
+      if (!person?.enabled || !person.userId.trim()) throw new SecurityValidationError("请选择已有且已启用的人员");
+      if ((await repository.listUsers()).some(user => user.personnelUserId === person.userId)) throw new SecurityValidationError("该人员已有账号，请调整现有账号的角色");
+      const username = this.username(input.username ?? person.name);
+      if (await repository.findUserByUsername(username)) throw new SecurityValidationError("账号已存在，同名人员可在姓名后添加部门或工号");
+      const initialPassword = `Rh9!${randomBytes(15).toString("base64url")}`;
+      const user = newAuthUser({ username, displayName: cleanText(person.name, "姓名", 80), personnelUserId: person.userId,
+        passwordHash: hashPassword(initialPassword), roles: assignedRoles, active: true });
       await repository.saveUser(user);
-      return publicUser(user);
+      return { ...publicUser(user), initialPassword };
     });
   }
   async updateUserRoles(id: string, values: readonly unknown[]) {

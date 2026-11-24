@@ -36,13 +36,34 @@ for item in .env docker-compose.yml Dockerfile package.json package-lock.json ts
 done
 if [ "$#" -gt 0 ]; then tar -czf "$BACKUP_DIR/previous-runtime.tar.gz" "$@"; fi
 switched=false
+nginx_switched=false
 
 basic_health() {
-  docker compose exec -T api node -e "Promise.all([fetch('http://127.0.0.1:8000/health').then(r=>{if(!r.ok)throw Error('api')}),fetch('http://127.0.0.1:8000/api/v1/storage/status').then(r=>r.json()).then(v=>{if(!v.ready)throw Error('storage')}),fetch('http://127.0.0.1:8000/api/v1/notifications/queue').then(r=>r.json()).then(v=>{if(!v.ready||v.workers<1)throw Error('worker')})]).catch(()=>process.exit(1))" >/dev/null 2>&1
+  # Run against the restored image too, which may predate authenticated deployment checks.
+  docker compose exec -T api node --input-type=module -e "
+    const base = 'http://127.0.0.1:8000'; let cookie;
+    const request = (path, options = {}) => fetch(base + path, { ...options, redirect: 'error', signal: AbortSignal.timeout(3000) });
+    try {
+      const username = process.env.AUTH_BOOTSTRAP_USERNAME, password = process.env.AUTH_BOOTSTRAP_PASSWORD;
+      if (username && password) {
+        const login = await request('/api/v1/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, password }) });
+        if (!login.ok) throw Error('login');
+        cookie = login.headers.get('set-cookie')?.split(';')[0];
+        if (!cookie) throw Error('session');
+      }
+      const read = async path => { const response = await request(path, { headers: cookie ? { cookie } : {} }); if (!response.ok) throw Error('status'); return response.json(); };
+      const [health, storage, queue] = await Promise.all([read('/health'), read('/api/v1/storage/status'), read('/api/v1/notifications/queue')]);
+      if (health.status !== 'ok' || !storage.ready || !queue.ready || queue.workers < 1 || queue.paused) throw Error('readiness');
+    } catch { process.exitCode = 1; }
+    finally { if (cookie) { try { const response = await request('/api/v1/auth/logout', { method: 'POST', headers: { cookie } }); if (!response.ok) process.exitCode = 1; } catch { process.exitCode = 1; } } }
+  " >/dev/null 2>&1
 }
 rollback() {
   result=$?
   trap - EXIT
+  if [ "$result" -ne 0 ] && [ "$nginx_switched" = true ]; then
+    sh "$STAGE_DIR/deploy/sync-nginx-upload.sh" restore "$BACKUP_DIR/nginx" || echo '[ERROR] Nginx rollback needs attention.' >&2
+  fi
   if [ "$result" -ne 0 ] && [ "$switched" = true ]; then
     echo '[INFO] Restoring the previous image and configuration.' >&2
     if [ -f "$BACKUP_DIR/previous-runtime.tar.gz" ]; then tar -xzf "$BACKUP_DIR/previous-runtime.tar.gz" -C "$DEPLOY_DIR"; fi
@@ -109,7 +130,16 @@ docker compose up -d --no-deps --remove-orphans api worker
 
 echo '[INFO] Checking API, storage, worker, recovery and configured producers...'
 attempt=0
-until docker compose exec -T api node --input-type=module -e   "import {checkDeployment} from './dist/deployment/health.js';await checkDeployment('http://127.0.0.1:8000',process.argv[1]);" "$RELEASE_ID"   >/dev/null 2>&1; do
+while :; do
+  health_result=0
+  docker compose exec -T api node --input-type=module -e "
+    import {checkDeployment, DeploymentAuthenticationError} from './dist/deployment/health.js';
+    try { await checkDeployment('http://127.0.0.1:8000', process.argv[1], { username: process.env.AUTH_BOOTSTRAP_USERNAME, password: process.env.AUTH_BOOTSTRAP_PASSWORD }); }
+    catch (error) { console.error(error instanceof DeploymentAuthenticationError ? error.message : 'Deployment readiness check has not passed'); process.exitCode = error instanceof DeploymentAuthenticationError ? 2 : 1; }
+  " "$RELEASE_ID" || health_result=$?
+  [ "$health_result" -ne 0 ] || break
+  # Invalid credentials and denied permissions cannot recover through polling.
+  if [ "$health_result" -eq 2 ]; then echo '[ERROR] Deployment authentication failed.' >&2; exit 1; fi
   attempt=$((attempt + 1))
   if [ "$attempt" -ge "${DEPLOY_HEALTH_ATTEMPTS:-30}" ]; then
     echo '[ERROR] Deployment readiness check failed.' >&2
@@ -122,6 +152,16 @@ docker compose exec -T api node -e "fetch('http://127.0.0.1:8000/api/v1/runtime'
   >/dev/null 2>&1 || { echo '[ERROR] ZenTao BUG intake is not registered on the main API.' >&2; exit 1; }
 
 config_sha="$(sha256sum .env | cut -d ' ' -f 1)"
+echo '[INFO] Synchronizing the active Nginx upload limit...'
+nginx_switched=true
+sh "$STAGE_DIR/deploy/sync-nginx-upload.sh" apply "$BACKUP_DIR/nginx" "$STAGE_DIR/deploy/nginx/relayhub.conf" "${DEPLOY_NGINX_CONFIG_DIR:-/etc/nginx/conf.d}"
+echo '[INFO] Checking uploads through the public proxy...'
+attempt=0
+until sh "$STAGE_DIR/deploy/check-upload-proxy.sh"; do
+  attempt=$((attempt + 1))
+  if [ "$attempt" -ge 5 ]; then echo '[ERROR] Public BUG upload endpoint failed its proxy check.' >&2; exit 1; fi
+  sleep 1
+done
 printf '{"releaseId":"%s","image":"relayhub-api:%s","configurationSha256":"%s","deployedAt":"%s"}\n'   "$RELEASE_ID" "$RELEASE_ID" "$config_sha" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$BACKUP_DIR/release.json"
 cp "$BACKUP_DIR/release.json" "$DEPLOY_DIR/.deployments/current.json"
 docker compose ps

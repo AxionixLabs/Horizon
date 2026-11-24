@@ -20,7 +20,7 @@ if (snapshotPath) {
   for (const candidate of board.candidates) await repository.saveCandidate(candidate);
   await repository.savePersonnel(board.personnel || []);
 }
-const security = new SecurityService(loadAuthConfig());
+const security = new SecurityService(loadAuthConfig(), undefined, () => repository.listPersonnel());
 const app = createRelayApplication([createSecurityModule(security), createReleaseTestingModule(repository)]).setAuthenticator(security);
 await app.initialize();
 const backend = createRelayServer({ host: "127.0.0.1", port: 8787, dingTalkAccessToken: "", dingTalkSecret: "", timeoutMs: 1000,

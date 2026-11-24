@@ -1,6 +1,7 @@
 import { useAuth } from "../../app/auth.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { CompatibilitySystem, CompatibilityVersion, EvidenceRecord, PlatformSubmission, PlatformTesting, ReleaseCandidate, RequirementContent, TaskAttachmentSummary, WorkflowBoard, WorkflowProgress, WorkflowProgressStatus } from "../../../src/release-testing/types.js";
+import type { CompatibilitySystem, CompatibilityVersion, EvidenceRecord, PlatformProgress, PlatformSubmission, PlatformTesting, ReleaseCandidate, RequirementContent, TaskAttachmentSummary, WorkflowBoard, WorkflowProgress, WorkflowProgressStatus } from "../../../src/release-testing/types.js";
+import { supportsProgressStatus } from "../../../src/release-testing/types.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { Dialog } from "../../shared/Dialog.js";
 import { PlatformIcon, ProjectLogo } from "../../shared/BrandIcon.js";
@@ -9,6 +10,8 @@ import { FilePicker } from "../../shared/FilePicker.js";
 import { Select, type SelectOption } from "../../shared/Select.js";
 import { useFeedback } from "../../shared/FeedbackProvider.js";
 import type { BoardStore } from "./board-store.js";
+import { progressLabel } from "./board-model.js";
+import { ProgressControl } from "./ProgressControl.js";
 import { TaskReportPanel } from "./TaskReportPanel.js";
 import { TASK_PERSON_LABELS } from "./task-labels.js";
 import "./task-detail.css";
@@ -24,6 +27,7 @@ interface Props {
 interface Draft {
   progress: WorkflowProgress;
   progressStatus: WorkflowProgressStatus;
+  progressPercent: number;
   blockers: string;
   linkedTargets: string[];
 }
@@ -56,20 +60,21 @@ function requirementForEditor(value?: RequirementContent): RequirementContent {
   return { source: "text", ...(content ? { summary: content } : {}), ...(value?.updatedAt ? { updatedAt: value.updatedAt } : {}) };
 }
 
-function draftFor(task: ReleaseCandidate): Draft {
-  return { progress: task.currentProgress, progressStatus: task.progressStatus, blockers: task.blockers.join("；"), linkedTargets: [...task.linkedTargets] };
+function draftFor(task: ReleaseCandidate, targetId = ""): Draft {
+  const progress = targetId ? task.targetProgress?.[targetId] ?? task : task;
+  return { progress: progress.currentProgress, progressStatus: progress.progressStatus, progressPercent: progress.progressPercent ?? (progress.progressStatus === "completed" ? 100 : 0), blockers: progress.blockers.join("；"), linkedTargets: [...task.linkedTargets] };
 }
 
 function fingerprint(draft: Draft) {
   return JSON.stringify({ ...draft, linkedTargets: [...draft.linkedTargets].sort() });
 }
 
-function recordsFor(board: WorkflowBoard, task: ReleaseCandidate): DetailRecord[] {
-  const stages: DetailRecord[] = board.stages.filter(stage => stage.selectable !== false && (task.checkpoints[stage.id]?.status === "passed" || stage.id === task.currentProgress)).reverse().map(stage => ({
-    kind: stage.id === task.currentProgress ? "current-stage" as const : "stage" as const,
+function recordsFor(board: WorkflowBoard, task: ReleaseCandidate, platformProgress: Pick<ReleaseCandidate, "currentProgress" | "checkpoints"> | PlatformProgress = task): DetailRecord[] {
+  const stages: DetailRecord[] = board.stages.filter(stage => stage.selectable !== false && (platformProgress.checkpoints[stage.id]?.status === "passed" || stage.id === platformProgress.currentProgress)).reverse().map(stage => ({
+    kind: stage.id === platformProgress.currentProgress ? "current-stage" as const : "stage" as const,
     title: stage.label,
-    meta: stage.id === task.currentProgress ? "当前阶段" : "阶段已完成",
-    date: task.checkpoints[stage.id]?.decidedAt,
+    meta: stage.id === platformProgress.currentProgress ? "当前阶段" : "阶段已完成",
+    date: platformProgress.checkpoints[stage.id]?.decidedAt,
   }));
   return stages.concat(board.evidence.filter(value => value.candidateId === task.id).map(value => ({ kind: value.kind, title: value.title, meta: `${board.stages.find(stage => stage.id === value.stage)?.label ?? value.stage} · 证据`, date: value.createdAt })));
 }
@@ -102,12 +107,15 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
   const { permissions } = useAuth();
   const canEdit = permissions.includes("task:content:write");
   const canProgress = permissions.includes("task:progress:write");
+  const canStatus = permissions.includes("task:status:write");
+  const canSave = canEdit || canProgress || canStatus;
   const canUpload = permissions.includes("task:evidence:upload");
   const task = board.candidates.find(value => value.id === taskId);
   const closeRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(document.activeElement instanceof HTMLElement ? document.activeElement : null);
-  const [draft, setDraft] = useState<Draft | undefined>(() => task ? draftFor(task) : undefined);
-  const [baseline, setBaseline] = useState(() => task ? fingerprint(draftFor(task)) : "");
+  const initialTargetId = focusedTarget || task?.linkedTargets[0] || "";
+  const [draft, setDraft] = useState<Draft | undefined>(() => task ? draftFor(task, initialTargetId) : undefined);
+  const [baseline, setBaseline] = useState(() => task ? fingerprint(draftFor(task, initialTargetId)) : "");
   const [requirement, setRequirement] = useState<RequirementContent>(() => requirementForEditor(task?.requirement));
   const [submissions, setSubmissions] = useState<Record<string, PlatformSubmission>>(() => task?.submissions ?? {});
   const [testing, setTesting] = useState<Record<string, PlatformTesting>>(() => task?.testing ?? {});
@@ -132,7 +140,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
 
   useLayoutEffect(() => {
     if (!task || dirty || busy) return;
-    const next = draftFor(task);
+    const next = draftFor(task, pageTargetId);
     setDraft(next);
     setBaseline(fingerprint(next));
     const nextRequirement = requirementForEditor(task.requirement);
@@ -142,7 +150,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
     setSubmissions(nextSubmissions);
     setTesting(nextTesting);
     setContentBaseline(contentFingerprint({ requirement: nextRequirement, submissions: nextSubmissions, testing: nextTesting }));
-  }, [task, dirty, busy]);
+  }, [task, dirty, busy, pageTargetId]);
   useEffect(() => {
     setView("execute");
   }, [task?.id]);
@@ -164,21 +172,22 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
   const targets = board.targets.filter(target => ((target.enabled && allowedTargetIds.has(target.id)) || Boolean(task?.linkedTargets.includes(target.id))) && (!targetScope || target.id === targetScope));
   const taskTargets = targets.filter(target => selectedTargetSet.has(target.id));
   const visibleSelectedTargetCount = targetScope ? targets.filter(target => selectedTargetSet.has(target.id)).length : draft?.linkedTargets.length ?? 0;
-  const records = task ? recordsFor(board, task) : [];
   const files = board.attachments.filter(value => value.candidateId === taskId);
   const requirementAttachments = files.filter(value => value.category === "requirement");
-  const progressOptions: SelectOption[] = board.stages.map(stage => ({ value: stage.id, label: stage.label, disabled: stage.selectable === false || stage.id === "launched" || stage.id === "test-passed" }));
+  const progressOptions: SelectOption[] = board.stages.map(stage => ({ value: stage.id, label: stage.label, disabled: stage.selectable === false }));
   const statusOptions: SelectOption[] = [
     { value: "in-progress", label: "进行中" },
     { value: "blocked", label: "待修复" },
     { value: "paused", label: "已暂停" },
     { value: "completed", label: "已完成" },
   ];
-  const statusEnabled = draft ? !["test-passed", "launched"].includes(draft.progress) : false;
+  const statusEnabled = draft ? supportsProgressStatus(draft.progress) : false;
 
   const updateDraft = (change: Partial<Draft>) => setDraft(value => value ? { ...value, ...change } : value);
   const activeTarget = taskTargets.find(target => target.id === pageTargetId) ?? taskTargets.find(target => target.id === targetScope) ?? taskTargets[0];
   const activeTargetId = activeTarget?.id ?? "";
+  const activeProgress = task ? task.targetProgress?.[activeTargetId] ?? task : undefined;
+  const records = task ? recordsFor(board, task, activeProgress ?? task) : [];
   const targetAttachment = (value: TaskAttachmentSummary) => !value.targetId || value.targetId === activeTargetId;
   const submissionAttachments = files.filter(value => (value.category ?? "submission") === "submission" && targetAttachment(value));
   const testingAttachments = files.filter(value => value.category === "testing" && targetAttachment(value));
@@ -202,18 +211,35 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
     updateTesting({ compatibilityVersionIds: [...next] });
   };
   const setFeedback = (value: string, error = false) => { setMessage(value); setMessageKind(error ? "error" : ""); };
+  const switchTarget = (targetId: string) => {
+    if (targetId === activeTargetId) return;
+    if (dirty) { setFeedback("请先保存当前平台的修改", true); return; }
+    setPageTargetId(targetId);
+    if (task) {
+      const next = draftFor(task, targetId);
+      setDraft(next);
+      setBaseline(fingerprint(next));
+    }
+  };
   const refreshAfter = async (success: string) => {
     try { await store.refresh(); setFeedback(success); }
     catch { setFeedback(`${success}，列表刷新失败，请稍后刷新`, true); }
   };
 
   const save = async () => {
-    if (!canEdit || !task || !draft || busy || busyRef.current || !dirty) return;
-    if (draft.progressStatus === "paused" && !draft.blockers.trim()) { setFeedback("暂停状态必须填写阻塞说明", true); return; }
+    if (!canSave || !task || !draft || busy || busyRef.current || !dirty) return;
+    if (statusEnabled && draft.progressStatus === "paused" && !draft.blockers.trim()) { setFeedback("暂停状态必须填写阻塞说明", true); return; }
     busyRef.current = true; setBusy(true); setFeedback("保存中…");
     try {
-      const updated = await requestJson<ReleaseCandidate>(`/api/v1/management/tasks/${encodeURIComponent(task.id)}`, { method: "PATCH", body: JSON.stringify({ ...(canProgress ? { ...draft, blockers: draft.blockers.split(/[；;\n]/).map(value => value.trim()).filter(Boolean) } : {}), requirement, submissions, testing }) });
-      const next = draftFor(updated);
+      const targetIdForSave = activeTargetId && draft.linkedTargets.includes(activeTargetId) ? activeTargetId : undefined;
+      const canSaveProgress = canProgress && (Boolean(targetIdForSave) || task.linkedTargets.length === 0);
+      const canSaveStatus = canStatus && statusEnabled && (Boolean(targetIdForSave) || task.linkedTargets.length === 0);
+      const updated = await requestJson<ReleaseCandidate>(`/api/v1/management/tasks/${encodeURIComponent(task.id)}`, { method: "PATCH", body: JSON.stringify({ targetId: targetIdForSave,
+        ...(canSaveProgress ? { progress: draft.progress } : {}),
+        ...(canSaveStatus ? { progressStatus: draft.progressStatus, progressPercent: draft.progressPercent, blockers: draft.blockers.split(/[；;\n]/).map(value => value.trim()).filter(Boolean) } : {}),
+        ...(canEdit ? { linkedTargets: draft.linkedTargets, requirement, submissions, testing } : {}),
+      }) });
+      const next = draftFor(updated, activeTargetId);
       setDraft(next); setBaseline(fingerprint(next));
       const nextRequirement = requirementForEditor(updated.requirement);
       const nextSubmissions = updated.submissions ?? {};
@@ -239,11 +265,11 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
   };
 
   const advance = async () => {
-    if (!canProgress || !task || busy || busyRef.current || dirty || task.currentProgress === "launched") return;
+    if (!canProgress || !task || busy || busyRef.current || dirty || (activeProgress?.currentProgress ?? task.currentProgress) === "launched") return;
     busyRef.current = true; setBusy(true); setFeedback("推进中…");
     try {
-      const updated = await requestJson<ReleaseCandidate>(`/api/v1/management/tasks/${encodeURIComponent(task.id)}/advance`, { method: "POST", body: JSON.stringify({}) });
-      const next = draftFor(updated);
+      const updated = await requestJson<ReleaseCandidate>(`/api/v1/management/tasks/${encodeURIComponent(task.id)}/advance`, { method: "POST", body: JSON.stringify({ targetId: activeTargetId || undefined }) });
+      const next = draftFor(updated, activeTargetId);
       setDraft(next); setBaseline(fingerprint(next));
       store.updateBoard(value => ({ ...value, candidates: value.candidates.map(candidate => candidate.id === updated.id ? updated : candidate) }));
       await refreshAfter(updated.currentProgress === "test-passed" ? "任务已测试通过，可以生成测试报告" : "任务已推进至下一阶段");
@@ -292,13 +318,15 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
     next.focus({ preventScroll: true });
   }}>{label} {count !== undefined && <small id={`detail-${value === "records" ? "record" : value === "files" ? "file" : value === "requirement" ? "requirement" : "plan"}-count`}>{count}</small>}</button>;
   const updatePage = (kind: Library, page: number) => setPages(value => ({ ...value, [kind]: page }));
-  const activeIndex = board.stages.findIndex(item => item.id === task.currentProgress);
+  const progressView = activeProgress ?? task;
+  const overallProgressLabel = progressLabel(board, task.currentProgress);
+  const activeIndex = board.stages.findIndex(item => item.id === progressView.currentProgress);
   const route = board.stages.map((stage, index) => {
-    const checkpointPassed = task.checkpoints[stage.id]?.status === "passed";
+    const checkpointPassed = progressView.checkpoints[stage.id]?.status === "passed";
     const passed = checkpointPassed || (activeIndex >= 0 && index < activeIndex);
-    const active = stage.id === task.currentProgress;
+    const active = stage.id === progressView.currentProgress;
     const next = activeIndex >= 0 && index === activeIndex + 1;
-    const blocked = active && task.progressStatus === "blocked";
+    const blocked = active && progressView.progressStatus === "blocked";
     const connector = index === board.stages.length - 1 ? "" : index < activeIndex ? " is-connector-passed" : index === activeIndex ? blocked ? " is-connector-blocked" : " is-connector-current" : " is-connector-pending";
     return { stage, index, passed, active, next, blocked, connector };
   });
@@ -309,9 +337,11 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
     <div className="detail-content" id="stream-body" data-view={visibleView}>
       <section className={`detail-execution detail-page detail-summary-page${visibleView === "execute" ? "" : " is-page-hidden"}`} id="detail-execution" aria-label="任务摘要">
         <div className="detail-page-heading"><h3>任务摘要</h3></div>
+        {taskTargets.length > 0 && <div className="detail-target-switcher detail-summary-target-switcher" role="tablist" aria-label="任务平台进度">{taskTargets.map(target => <button type="button" key={target.id} className={activeTargetId === target.id ? "is-active" : ""} role="tab" aria-selected={activeTargetId === target.id} title={target.name} onClick={() => switchTarget(target.id)}><PlatformIcon platform={target.platform} /><span>{platformLabel(target.platform)}</span><small>{progressLabel(board, task.targetProgress?.[target.id]?.currentProgress ?? task.currentProgress)}</small></button>)}</div>}
         <dl className="detail-people" id="detail-people"><div><dt>{TASK_PERSON_LABELS.owner}</dt><dd title={task.owner || "未分配"}>{task.owner || "未分配"}</dd></div><div><dt>{TASK_PERSON_LABELS.support}</dt><dd title={task.testSupports.join("、") || "未分配"}>{task.testSupports.join("、") || "未分配"}</dd></div><div><dt>{TASK_PERSON_LABELS.related}</dt><dd title={task.developers.join("、") || "未分配"}>{task.developers.join("、") || "未分配"}</dd></div></dl>
-        <div className="detail-fields"><Select id="task-progress" label="任务进度" options={progressOptions} value={draft.progress} onChange={value => updateDraft({ progress: value as WorkflowProgress, progressStatus: ["test-running", "pre-release-running", "install-running"].includes(value) ? draft.progressStatus : "in-progress" })} disabled={!canProgress || busy || draft.progress === "to-submit"} /><Select id="task-progress-status" label="进度状态" options={statusOptions} value={statusEnabled ? draft.progressStatus : ""} onChange={value => updateDraft({ progressStatus: value as WorkflowProgressStatus })} disabled={!canProgress || busy || !statusEnabled} placeholder="该阶段不适用" /></div>
-        <label className="detail-blockers">阻塞说明<input id="task-blockers" readOnly={!canProgress} value={draft.blockers} placeholder="有阻塞时填写，多个原因用分号隔开" autoComplete="off" disabled={!canEdit || busy} onChange={event => updateDraft({ blockers: event.target.value })} /></label>
+        <div className="detail-overall-progress" id="detail-overall-progress" aria-label={`总进度：${overallProgressLabel}`}><span>总进度</span><strong>{overallProgressLabel}</strong><small>按所有适配平台中最慢的平台汇总</small></div>
+        <div className="detail-fields"><Select id="task-progress" label="平台进度" options={progressOptions} value={draft.progress} onChange={value => updateDraft({ progress: value as WorkflowProgress, progressStatus: "in-progress", progressPercent: 0, blockers: "" })} disabled={!canProgress || busy} /><Select id="task-progress-status" label="平台状态" options={statusOptions} value={statusEnabled ? draft.progressStatus : ""} onChange={value => updateDraft({ progressStatus: value as WorkflowProgressStatus, progressPercent: value === "completed" ? 100 : Math.min(draft.progressPercent, 99) })} disabled={!canStatus || busy || !statusEnabled} placeholder="该阶段不适用" /><ProgressControl value={statusEnabled ? draft.progressPercent : undefined} disabled={!canStatus || busy || !statusEnabled} onChange={value => updateDraft({ progressPercent: value, progressStatus: value === 100 ? "completed" : draft.progressStatus === "completed" ? "in-progress" : draft.progressStatus })} /></div>
+        <label className="detail-blockers">阻塞说明<input id="task-blockers" readOnly={!canStatus} value={statusEnabled ? draft.blockers : ""} placeholder="有阻塞时填写，多个原因用分号隔开" autoComplete="off" disabled={!canStatus || busy || !statusEnabled} onChange={event => updateDraft({ blockers: event.target.value })} /></label>
         {!targetScope && <fieldset className="detail-platform-field"><legend>适配平台 <small id="detail-platform-count">{visibleSelectedTargetCount} 个已选</small></legend><div className="detail-platforms" id="detail-apps">{targets.length ? targets.map(target => <label className={`detail-platform${target.id === focusedTarget ? " is-focused" : ""}`} key={target.id} title={`${target.name} · ${platformLabel(target.platform)}`}><input type="checkbox" data-detail-target={target.id} value={target.id} checked={selectedTargetSet.has(target.id)} disabled={!canEdit || busy} onChange={event => updateDraft({ linkedTargets: event.target.checked ? [...draft.linkedTargets, target.id] : draft.linkedTargets.filter(id => id !== target.id) })} /><span><PlatformIcon platform={target.platform} /><span className="detail-platform-name">{platformLabel(target.platform)}</span></span></label>) : <p className="detail-feedback">当前项目尚未配置适配平台</p>}</div></fieldset>}
         {["test-passed", "launched"].includes(task.currentProgress) && <TaskReportPanel task={task} disabled={busy || dirty} onBusyChange={value => { busyRef.current = value; setBusy(value); }} onOpen={reportId => { onClose(); window.location.hash = `reports?id=${encodeURIComponent(reportId)}`; }} />}
       </section>
@@ -322,13 +352,13 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
       </section>
       <aside className="detail-library" aria-label="任务记录与提测内容">
         <section id="detail-record-panel" role="tabpanel" aria-labelledby="detail-records-tab" hidden={activeLibrary !== "records"}><div className="detail-page-heading"><h3>阶段证据</h3></div><FileList kind="records" listId="records" items={records} page={pages.records} onPage={page => updatePage("records", page)} emptyTitle="还没有阶段证据记录" /></section>
-        <section className="detail-attachments detail-page detail-submission-page" id="detail-file-panel" role="tabpanel" aria-labelledby="detail-files-tab" hidden={activeLibrary !== "files"}><div className="detail-page-heading"><h3>提测内容</h3></div>{taskTargets.length > 0 && <div className="detail-target-switcher" role="tablist" aria-label="提测平台">{taskTargets.map(target => <button type="button" key={target.id} className={activeTargetId === target.id ? "is-active" : ""} role="tab" aria-selected={activeTargetId === target.id} title={target.name} onClick={() => setPageTargetId(target.id)}><PlatformIcon platform={target.platform} /><span>{platformLabel(target.platform)}</span></button>)}</div>}<div className="detail-build-grid"><label>版本号<input id="submission-version" value={activeSubmission.version ?? ""} placeholder="例如 2.6.0" disabled={!canEdit || busy || !activeTargetId} onChange={event => updateSubmission({ version: event.target.value })} /></label><label>Build 号<input id="submission-build" value={activeSubmission.build ?? ""} placeholder="例如 260102" disabled={!canEdit || busy || !activeTargetId} onChange={event => updateSubmission({ build: event.target.value })} /></label></div><label className="detail-blockers" htmlFor="submission-download-url">蒲公英下载链接<input id="submission-download-url" type="url" value={activeSubmission.downloadUrl ?? ""} placeholder="https://www.pgyer.com/..." disabled={!canEdit || busy || !activeTargetId} onChange={event => updateSubmission({ downloadUrl: event.target.value })} /></label>{activeSubmission.downloadUrl && <div className="detail-link-card"><span className="detail-link-mark">P</span><div><strong>蒲公英下载入口</strong><small>{activeSubmission.version || "未填写版本"}{activeSubmission.build ? ` · Build ${activeSubmission.build}` : ""}</small></div><a href={activeSubmission.downloadUrl} target="_blank" rel="noreferrer">打开</a></div>}<div className="detail-copy-grid submission-focus-only"><label className="detail-textarea-label" htmlFor="submission-focus">测试重点<textarea id="submission-focus" value={activeSubmission.testFocus ?? ""} placeholder="希望重点验证什么" disabled={!canEdit || busy || !activeTargetId} onChange={event => updateSubmission({ testFocus: event.target.value })} /></label></div><div className="detail-library-head detail-attachment-head"><h3>附件上传</h3><small>可选，可一次选择多个文件</small></div><div className="detail-upload"><FilePicker id="task-attachment" summaryId="detail-file-name" ariaLabel="选择附件，可一次选择多个文件" multiple files={selectedFiles} accept=".doc,.docx,.pdf,.xlsx,.xls,.zip,.png,.jpg,.jpeg" disabled={!canUpload || busy} onChange={setSelectedFiles} /><button className="detail-button" id="upload-attachment" type="button" disabled={!canUpload || busy || !selectedFiles.length} onClick={() => void upload("submission")}>上传</button></div><FileList kind="files" listId="files" items={submissionAttachments} page={pages.files} onPage={page => updatePage("files", page)} emptyTitle="还没有提测附件" /></section>
-        <section className="detail-attachments detail-page detail-testing-page" id="detail-plan-panel" role="tabpanel" aria-labelledby="detail-plan-tab" hidden={activeLibrary !== "plan"}><div className="detail-page-heading"><h3>测试方案</h3></div>{taskTargets.length > 0 && <div className="detail-target-switcher" role="tablist" aria-label="测试平台">{taskTargets.map(target => <button type="button" key={target.id} className={activeTargetId === target.id ? "is-active" : ""} role="tab" aria-selected={activeTargetId === target.id} title={target.name} onClick={() => setPageTargetId(target.id)}><PlatformIcon platform={target.platform} /><span>{platformLabel(target.platform)}</span></button>)}</div>}<div className="detail-build-grid detail-testing-dates">
+        <section className="detail-attachments detail-page detail-submission-page" id="detail-file-panel" role="tabpanel" aria-labelledby="detail-files-tab" hidden={activeLibrary !== "files"}><div className="detail-page-heading"><h3>提测内容</h3></div>{taskTargets.length > 0 && <div className="detail-target-switcher" role="tablist" aria-label="提测平台">{taskTargets.map(target => <button type="button" key={target.id} className={activeTargetId === target.id ? "is-active" : ""} role="tab" aria-selected={activeTargetId === target.id} title={target.name} onClick={() => switchTarget(target.id)}><PlatformIcon platform={target.platform} /><span>{platformLabel(target.platform)}</span></button>)}</div>}<div className="detail-build-grid"><label>版本号<input id="submission-version" value={activeSubmission.version ?? ""} placeholder="例如 2.6.0" disabled={!canEdit || busy || !activeTargetId} onChange={event => updateSubmission({ version: event.target.value })} /></label><label>Build 号<input id="submission-build" value={activeSubmission.build ?? ""} placeholder="例如 260102" disabled={!canEdit || busy || !activeTargetId} onChange={event => updateSubmission({ build: event.target.value })} /></label></div><label className="detail-blockers" htmlFor="submission-download-url">蒲公英下载链接<input id="submission-download-url" type="url" value={activeSubmission.downloadUrl ?? ""} placeholder="https://www.pgyer.com/..." disabled={!canEdit || busy || !activeTargetId} onChange={event => updateSubmission({ downloadUrl: event.target.value })} /></label>{activeSubmission.downloadUrl && <div className="detail-link-card"><span className="detail-link-mark">P</span><div><strong>蒲公英下载入口</strong><small>{activeSubmission.version || "未填写版本"}{activeSubmission.build ? ` · Build ${activeSubmission.build}` : ""}</small></div><a href={activeSubmission.downloadUrl} target="_blank" rel="noreferrer">打开</a></div>}<div className="detail-copy-grid submission-focus-only"><label className="detail-textarea-label" htmlFor="submission-focus">测试重点<textarea id="submission-focus" value={activeSubmission.testFocus ?? ""} placeholder="希望重点验证什么" disabled={!canEdit || busy || !activeTargetId} onChange={event => updateSubmission({ testFocus: event.target.value })} /></label></div><div className="detail-library-head detail-attachment-head"><h3>附件上传</h3><small>可选，可一次选择多个文件</small></div><div className="detail-upload"><FilePicker id="task-attachment" summaryId="detail-file-name" ariaLabel="选择附件，可一次选择多个文件" multiple files={selectedFiles} accept=".doc,.docx,.pdf,.xlsx,.xls,.zip,.png,.jpg,.jpeg" disabled={!canUpload || busy} onChange={setSelectedFiles} /><button className="detail-button" id="upload-attachment" type="button" disabled={!canUpload || busy || !selectedFiles.length} onClick={() => void upload("submission")}>上传</button></div><FileList kind="files" listId="files" items={submissionAttachments} page={pages.files} onPage={page => updatePage("files", page)} emptyTitle="还没有提测附件" /></section>
+        <section className="detail-attachments detail-page detail-testing-page" id="detail-plan-panel" role="tabpanel" aria-labelledby="detail-plan-tab" hidden={activeLibrary !== "plan"}><div className="detail-page-heading"><h3>测试方案</h3></div>{taskTargets.length > 0 && <div className="detail-target-switcher" role="tablist" aria-label="测试平台">{taskTargets.map(target => <button type="button" key={target.id} className={activeTargetId === target.id ? "is-active" : ""} role="tab" aria-selected={activeTargetId === target.id} title={target.name} onClick={() => switchTarget(target.id)}><PlatformIcon platform={target.platform} /><span>{platformLabel(target.platform)}</span></button>)}</div>}<div className="detail-build-grid detail-testing-dates">
           <label htmlFor="testing-planned-completion">预计完成时间<input id="testing-planned-completion" type="date" max="9999-12-31" value={activeTesting.plannedCompletionDate ?? ""} disabled={!canEdit || busy || !activeTargetId} onChange={event => updateTesting({ plannedCompletionDate: event.target.value })} /></label>
           <label htmlFor="testing-actual-completion">实际完成时间<input id="testing-actual-completion" type="date" max="9999-12-31" value={activeTesting.actualCompletionDate ?? ""} disabled={!canEdit || busy || !activeTargetId} onChange={event => updateTesting({ actualCompletionDate: event.target.value })} /></label>
         </div><section className="detail-compatibility" aria-label="兼容矩阵" data-compatibility-target={activeTargetId}><div className="detail-compatibility-head"><div><h3>兼容矩阵</h3><small>选择当前平台需要验证的系统版本，可多选</small></div><span>{selectedCompatibilityVersionIds.size} 项已选</span></div><div className="detail-compatibility-platform" data-compatibility-platform={activeTargetId}><span>当前平台</span><strong>{activeTarget ? platformLabel(activeTarget.platform) : "未选择平台"}</strong><small>下方配置兼容系统版本</small></div>{compatibilitySystems.length ? <div className="detail-compatibility-groups">{compatibilitySystems.map(system => <div className="detail-compatibility-group" key={system.id}><div className="detail-compatibility-system"><strong>{system.label}</strong><small>{system.versions.filter(version => version.enabled).length} 个可用版本</small></div><div className="detail-compatibility-options">{system.versions.map(version => { const selected = selectedCompatibilityVersionIds.has(version.id); const asset = compatibilityVersionAsset(system, version); return <label className={`detail-compatibility-option${selected ? " is-selected" : ""}${version.enabled ? "" : " is-disabled"}`} key={version.id} title={`${system.label} ${version.label}`}><input type="checkbox" data-version={version.id} checked={selected} disabled={!canEdit || busy || !activeTargetId || !version.enabled} onChange={() => toggleCompatibilityVersion(version.id)} /><span className="detail-compatibility-logo">{asset ? <img src={asset} alt="" aria-hidden="true" /> : <span aria-hidden="true">{version.label}</span>}</span><span>{version.label}</span></label>; })}</div></div>)}</div> : <p className="detail-compatibility-empty">当前平台没有可用的官方兼容版本</p>}</section><div className="detail-copy-grid"><label className="detail-textarea-label" htmlFor="testing-content">测试内容<textarea id="testing-content" value={activeTesting.content ?? activeTesting.scope ?? ""} placeholder="记录本轮覆盖的功能、环境、结论和问题" disabled={!canEdit || busy || !activeTargetId} onChange={event => updateTesting({ content: event.target.value })} /></label></div><div className="detail-library-head detail-attachment-head"><h3>附件上传</h3><small>可选，可一次选择多个文件</small></div><div className="detail-upload"><FilePicker id="test-plan-attachment" summaryId="detail-plan-file-name" ariaLabel="选择附件，可一次选择多个文件" multiple files={planFiles} accept=".doc,.docx,.pdf,.xlsx,.xls,.csv,.xmind,.png,.jpg,.jpeg" disabled={!canUpload || busy} onChange={setPlanFiles} /><button className="detail-button" id="upload-test-plan" type="button" disabled={!canUpload || busy || !planFiles.length} onClick={() => void upload("plan")}>上传</button></div><FileList kind="files" listId="plan" ariaLabel="测试附件" items={testingAttachments} page={pages.plan} onPage={page => updatePage("plan", page)} emptyTitle="还没有测试附件" /></section>
       </aside>
     </div>
-    <footer className="detail-footer"><p className="detail-feedback" id="detail-feedback" data-kind={messageKind} role="status" aria-live="polite" title={message}>{message}</p><div className="detail-footer-actions">{permissions.includes("task:delete") && <button className="detail-button" type="button" disabled={busy} onClick={() => void deleteTask()}>删除任务</button>}<button className="detail-button" id="advance-stage" type="button" disabled={!canProgress || busy || dirty || task.currentProgress === "launched" || task.progressStatus !== "completed"} title={task.progressStatus === "blocked" ? "请先处理阻塞项" : task.progressStatus === "paused" ? "请先恢复任务" : task.progressStatus !== "completed" ? "请先将当前阶段标记为已完成" : undefined} onClick={() => void advance()}>{task.currentProgress === "install-running" ? "变更为测试通过" : task.currentProgress === "test-passed" ? "标记已上线" : "推进下一阶段"}</button><button className="detail-button primary" id="save-state" type="button" disabled={!canEdit || busy || !dirty} onClick={() => void save()}>保存</button></div></footer>
+    <footer className="detail-footer"><p className="detail-feedback" id="detail-feedback" data-kind={messageKind} role="status" aria-live="polite" title={message}>{message}</p><div className="detail-footer-actions">{permissions.includes("task:delete") && <button className="detail-button" type="button" disabled={busy} onClick={() => void deleteTask()}>删除任务</button>}<button className="detail-button" id="advance-stage" type="button" disabled={!canProgress || busy || dirty || progressView.currentProgress === "launched" || (supportsProgressStatus(progressView.currentProgress) && progressView.progressStatus !== "completed")} title={!supportsProgressStatus(progressView.currentProgress) ? undefined : progressView.progressStatus === "blocked" ? "请先处理阻塞项" : progressView.progressStatus === "paused" ? "请先恢复任务" : progressView.progressStatus !== "completed" ? "请先将当前阶段标记为已完成" : undefined} onClick={() => void advance()}>{progressView.currentProgress === "install-running" ? "变更为测试通过" : progressView.currentProgress === "test-passed" ? "标记已上线" : "推进下一阶段"}</button><button className="detail-button primary" id="save-state" type="button" disabled={!canSave || busy || !dirty} onClick={() => void save()}>保存</button></div></footer>
   </Dialog>;
 }

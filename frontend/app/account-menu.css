@@ -1,0 +1,26 @@
+.platform-account { position: relative; flex: 0 0 auto; min-width: 0; }
+.platform-account-trigger { display: grid; grid-template-columns: 32px minmax(0, 1fr) 16px; align-items: center; gap: 8px; width: 168px; min-height: 44px; padding: 4px 8px; border: 1px solid transparent; border-radius: 8px; color: var(--ink); background: transparent; font: inherit; text-align: left; cursor: pointer; transition: background-color .16s ease, border-color .16s ease; }
+.platform-account-trigger:hover, .platform-account-trigger[aria-expanded="true"] { border-color: var(--line); background: var(--panel); }
+.platform-account-trigger:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.platform-account-avatar { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 8px; color: var(--blue); background: var(--mist); font-size: 14px; font-weight: 600; line-height: 1; }
+.platform-account-copy { display: grid; gap: 0; min-width: 0; }
+.platform-account-copy strong, .platform-account-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.platform-account-avatar[data-role="member"] { color: var(--muted); }
+.platform-account-copy strong { color: var(--ink); font-size: 14px; line-height: 20px; font-weight: 600; }
+.platform-account-copy small { color: var(--muted); font-size: 12px; line-height: 16px; }
+.platform-account-trigger > svg { width: 16px; height: 16px; color: var(--muted); transform: rotate(90deg); transition: transform .16s ease; }
+.platform-account-trigger[aria-expanded="true"] > svg { transform: rotate(-90deg); }
+.platform-account-menu { position: fixed; inset: auto; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); box-shadow: 0 12px 32px rgba(19, 39, 43, .16); }
+.platform-account-menu:not(:popover-open) { display: none; }
+.platform-account-summary { display: grid; gap: 4px; padding: 16px; border-bottom: 1px solid var(--line-soft); }
+.platform-account-summary > span { color: var(--muted); font-size: 12px; line-height: 16px; }
+.platform-account-summary > strong { font-size: 14px; font-weight: 500; line-height: 20px; overflow-wrap: anywhere; }
+.platform-account-options { padding: 4px; }
+.platform-account-options button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 8px 12px; border: 0; border-radius: 8px; color: var(--ink); background: transparent; font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: background-color .16s ease; }
+.platform-account-options button svg { width: 16px; height: 16px; flex-basis: 16px; color: var(--muted); }
+.platform-account-options button:hover { background: var(--mist); }
+.platform-account-options button:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; background: var(--mist); }
+.platform-account-options button:disabled { opacity: .6; cursor: wait; }
+.platform-account-divider { height: 1px; margin: 4px 12px; background: var(--line-soft); }
+@media (max-width: 720px) { .platform-account-trigger { width: 152px; } }
+@media (prefers-reduced-motion: reduce) { .platform-account-trigger, .platform-account-trigger > svg, .platform-account-options button { transition: none; } }

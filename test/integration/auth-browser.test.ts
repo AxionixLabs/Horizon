@@ -12,32 +12,206 @@ import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { SecurityService } from "../../src/security/service.js";
 import { createSecurityModule } from "../../src/security/module.js";
 import { loadAuthConfig } from "../../src/security/auth-config.js";
+import { InMemorySecurityRepository, newAuthUser } from "../../src/security/repository.js";
+import { hashPassword } from "../../src/security/password.js";
 import { listenForBrowser } from "../helpers/browser-server.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "/usr/bin/chromium"].find(existsSync);
 async function fixture() {
-  const security = new SecurityService(loadAuthConfig({ AUTH_BOOTSTRAP_USERNAME: "root", AUTH_BOOTSTRAP_PASSWORD: "test-password-123" }));
   const repository = new InMemoryReleaseTestingRepository(), tasks = new ReleaseTestingService(repository);
-  await tasks.saveTargets([{ id: "home-ios", name: "Neewer Home", kind: "app", platform: "ios", enabled: true }]);
+  const accounts = new InMemorySecurityRepository();
+  const security = new SecurityService(loadAuthConfig({ AUTH_BOOTSTRAP_USERNAME: "root", AUTH_BOOTSTRAP_PASSWORD: "test-password-123" }), accounts, () => repository.listPersonnel());
+  const now = new Date().toISOString();
+  await repository.savePersonnel([{ id: "zhang", userId: "dd-zhang", name: "张三", department: "测试部", enabled: true, createdAt: now, updatedAt: now }]);
+  await tasks.saveTargets([{ id: "home-ios", name: "Neewer Home", kind: "app", platform: "ios", enabled: true }, { id: "home-android", name: "Neewer Home", kind: "app", platform: "android", enabled: true }]);
   const project = (await tasks.board()).projects[0]!;
-  await tasks.createCandidate({ projectId: project.id, title: "权限验证任务", owner: "测试人员", linkedTargets: ["home-ios"] });
+  const task = await tasks.createCandidate({ projectId: project.id, title: "权限验证任务", owner: "测试人员", linkedTargets: ["home-ios", "home-android"] });
   const app = createRelayApplication([createSecurityModule(security), createManagementUiModule(), createReleaseTestingModule(repository)]).setAuthenticator(security);
   await app.initialize();
-  const member = await security.createUser({ username: "member", displayName: "普通人员", password: "test-password-123", roles: ["member"] });
-  await security.createUser({ username: "admin", displayName: "管理员", password: "test-password-123", roles: ["admin"] });
+  const member = newAuthUser({ username: "member", displayName: "普通人员", passwordHash: hashPassword("test-password-123"), roles: ["member"], active: true });
+  await accounts.saveUser(member);
+  await accounts.saveUser(newAuthUser({ username: "admin", displayName: "管理员", passwordHash: hashPassword("test-password-123"), roles: ["admin"], active: true }));
   const server = createRelayHttpServer({ notificationQueue: { driver: "inline" } }, app);
   const base = await listenForBrowser(server);
   const browser = await chromium.launch({ headless: true, executablePath });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
   const page = await context.newPage(); page.setDefaultTimeout(8000);
-  return { base, page, context, security, member, async close() { await browser.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };
+  return { base, page, context, security, accounts, member, tasks, task, repository, async close() { await browser.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };
 }
-async function login(page: Page, username: string) {
+async function login(page: Page, username: string, password = "test-password-123") {
   await page.getByLabel("账号", { exact: true }).fill(username);
-  await page.getByLabel("密码", { exact: true }).fill("test-password-123");
+  await page.getByLabel("密码", { exact: true }).fill(password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await page.locator("#app-shell").waitFor();
 }
+
+async function accountAction(page: Page, name: string) {
+  await page.getByRole("button", { name: /^账号菜单：/ }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
+it("lets members edit per-platform percentages without stage permissions and exposes every stage to administrators", { skip: !executablePath }, async () => {
+  const f = await fixture();
+  try {
+    await f.tasks.updateCandidate(f.task.id, { progress: "test-running" });
+    await f.page.goto(f.base + "/management#tasks", { waitUntil: "networkidle" });
+    await login(f.page, "member");
+    await f.page.locator("[data-task-open]").first().click();
+    const stage = f.page.locator("#task-progress-select > button"), status = f.page.locator("#task-progress-status-select > button");
+    const number = f.page.getByRole("spinbutton", { name: "进度比例" }), slider = f.page.getByRole("slider", { name: "拖动进度比例" });
+    const save = async () => {
+      const [response] = await Promise.all([f.page.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/tasks/${f.task.id}`)), f.page.locator("#save-state").click()]);
+      assert.equal(response.status(), 200);
+      await f.page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
+      return response.request().postDataJSON();
+    };
+    assert.equal(await stage.isDisabled(), true);
+    assert.equal(await status.isEnabled(), true);
+    await number.fill("80");
+    assert.equal(await slider.inputValue(), "80");
+    const saved = await save();
+    assert.deepEqual(Object.keys(saved).sort(), ["blockers", "progressPercent", "progressStatus", "targetId"]);
+    assert.equal((await f.repository.findCandidate(f.task.id))!.targetProgress!["home-ios"]!.progressPercent, 80);
+    await f.page.locator('.detail-summary-target-switcher [role="tab"]').filter({ hasText: "Android" }).click();
+    assert.equal(await number.inputValue(), "0");
+    await f.page.locator('.detail-summary-target-switcher [role="tab"]').filter({ hasText: "iOS" }).click();
+    assert.equal(await number.inputValue(), "80");
+    const bounds = await slider.boundingBox(); assert(bounds);
+    await f.page.mouse.move(bounds.x + 7 + (bounds.width - 14) * .8, bounds.y + bounds.height / 2);
+    await f.page.mouse.down();
+    await f.page.mouse.move(bounds.x + 7 + (bounds.width - 14) * .6, bounds.y + bounds.height / 2, { steps: 8 });
+    await f.page.mouse.up();
+    assert(Math.abs(Number(await number.inputValue()) - 60) <= 2);
+    await slider.focus(); await f.page.keyboard.press("End");
+    assert.equal(await number.inputValue(), "100");
+    assert.equal(await f.page.locator("#task-progress-status").inputValue(), "completed");
+    await number.fill("80");
+    assert.equal(await f.page.locator("#task-progress-status").inputValue(), "in-progress");
+    await status.click(); await f.page.getByRole("option", { name: "已完成", exact: true }).click();
+    assert.equal(await number.inputValue(), "100");
+    await save();
+    assert.equal(await f.page.locator("#advance-stage").isDisabled(), true);
+    await status.click(); await f.page.getByRole("option", { name: "已暂停", exact: true }).click();
+    assert.equal(await number.inputValue(), "99");
+    await f.page.locator("#save-state").click();
+    assert.equal(await f.page.locator("#detail-feedback").textContent(), "暂停状态必须填写阻塞说明");
+    await f.page.locator("#task-blockers").fill("支援插入需求");
+    await save();
+    for (const width of [1440, 390]) {
+      await f.page.setViewportSize({ width, height: 1000 });
+      await number.scrollIntoViewIfNeeded();
+      const boxes = await f.page.locator("#task-progress-select > button, #task-progress-status-select > button, .detail-percent-control").evaluateAll(nodes => nodes.map(node => { const box = node.getBoundingClientRect(); return { x: box.x, y: box.y, right: box.right, height: box.height }; }));
+      assert(boxes.every(box => box.x >= 0 && box.right <= width));
+      assert.equal(boxes[0]!.y, boxes[1]!.y);
+      if (width === 1440) assert.equal(boxes[1]!.y, boxes[2]!.y);
+      assert(boxes.every(box => box.height === 40));
+      const rangeBox = await slider.boundingBox(), numberBox = await number.boundingBox();
+      assert(rangeBox && numberBox);
+      const center = boxes[2]!.y + boxes[2]!.height / 2;
+      assert.equal(rangeBox.y + rangeBox.height / 2, center);
+      assert.equal(numberBox.y + numberBox.height / 2, center);
+      await mkdir(".artifacts/progress", { recursive: true });
+      await f.page.screenshot({ path: `.artifacts/progress/percent-${width}.png` });
+    }
+    await f.page.setViewportSize({ width: 1440, height: 1000 });
+    await f.page.locator(".detail-close").click();
+    await accountAction(f.page, "退出登录");
+    await login(f.page, "admin");
+    await f.page.locator("[data-task-open]").first().click();
+    assert.equal(await stage.isEnabled(), true);
+    for (const progress of ["launched", "test-passed", "test-ready", "to-submit"]) {
+      await stage.click(); await f.page.locator(`#task-progress-options [data-value="${progress}"]`).click();
+      assert.equal(await status.isDisabled(), true);
+      assert.equal(await number.isDisabled(), true);
+      assert.equal(await slider.isDisabled(), true);
+      assert.equal(await number.inputValue(), "");
+      const patch = await save();
+      assert.equal("progressStatus" in patch, false);
+      assert.equal("progressPercent" in patch, false);
+      assert.equal((await f.repository.findCandidate(f.task.id))!.targetProgress!["home-ios"]!.currentProgress, progress);
+    }
+  } finally { await f.close(); }
+});
+
+it("distinguishes the signed-in roles and keeps account menus stable across themes, sizes and keyboard use", { skip: !executablePath }, async () => {
+  const f = await fixture();
+  try {
+    const root = (await f.accounts.listUsers()).find(user => user.username === "root")!;
+    await f.accounts.saveUser({ ...root, displayName: "跨平台质量管理测试负责人" });
+    await mkdir(".artifacts/auth", { recursive: true });
+    await f.page.goto(f.base + "/management#tasks", { waitUntil: "networkidle" });
+    const iconPaths = new Set<string | null>();
+    for (const [username, role, label] of [["root", "super_admin", "超级管理员"], ["admin", "admin", "管理员"], ["member", "member", "普通人员"]]) {
+      await login(f.page, username!);
+      await f.page.locator("[data-task-open]").first().waitFor();
+      const trigger = f.page.getByRole("button", { name: /^账号菜单：/ });
+      assert((await trigger.getAttribute("aria-label"))?.endsWith(`，${label}`));
+      iconPaths.add(await trigger.locator(`[data-role="${role}"] path`).getAttribute("d"));
+      await trigger.focus();
+      await f.page.keyboard.press("ArrowUp");
+      assert.equal(await f.page.getByRole("menuitem", { name: "退出登录" }).evaluate(node => node === document.activeElement), true);
+      await f.page.keyboard.press("ArrowDown");
+      assert.equal(await f.page.getByRole("menuitem", { name: "修改密码" }).evaluate(node => node === document.activeElement), true);
+      await f.page.keyboard.press("Escape");
+      assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+      assert.equal(await trigger.evaluate(node => node === document.activeElement), true);
+      await trigger.click();
+      await f.page.screenshot({ path: `.artifacts/auth/account-${role}.png` });
+      await f.page.locator(".platform-breadcrumb").click();
+      assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+      if (username === "root") {
+        for (const width of [1440, 1024, 768, 390, 320]) {
+          await f.page.setViewportSize({ width, height: 1000 });
+          if (width > 720 && await f.page.locator("#app-shell.is-collapsed").count()) await f.page.locator(".platform-sidebar-toggle").click();
+          await f.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+          const before = await f.page.locator(".platform-topbar").boundingBox();
+          await trigger.click();
+          const menu = f.page.getByRole("menu", { name: "账号操作" });
+          const box = await menu.boundingBox();
+          assert(box && box.x >= 0 && box.x + box.width <= width, `menu at ${width}`);
+          assert.equal(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `page at ${width}`);
+          assert.deepEqual(await f.page.locator(".platform-topbar").boundingBox(), before, `no menu layout shift at ${width}`);
+          if (width === 390) await f.page.screenshot({ path: ".artifacts/auth/account-mobile.png" });
+          await f.page.keyboard.press("Escape");
+        }
+        await f.page.setViewportSize({ width: 1440, height: 1000 });
+        const colors = new Set<string>();
+        for (const theme of ["白昼蓝图", "暖纸青松", "深海微光", "墨夜琥珀"]) {
+          await f.page.locator(".platform-theme > button").click();
+          await f.page.getByRole("region", { name: "选择平台主题" }).getByRole("button", { name: theme, exact: true }).click();
+          await trigger.click();
+          colors.add(await f.page.getByRole("menu", { name: "账号操作" }).evaluate(node => getComputedStyle(node).backgroundColor));
+          assert.equal(await f.page.locator(".platform-theme-panel").count(), 0);
+          await f.page.keyboard.press("Escape");
+        }
+        assert.equal(colors.size, 4);
+        await accountAction(f.page, "修改密码");
+        await f.page.getByRole("button", { name: "取消", exact: true }).click();
+        assert.equal(await trigger.evaluate(node => node === document.activeElement), true);
+      }
+      await accountAction(f.page, "退出登录");
+      await f.page.getByRole("heading", { name: "登录", exact: true }).waitFor();
+      assert.equal(await f.page.locator(".platform-account").count(), 0);
+    }
+    assert.equal(iconPaths.size, 3);
+  } finally { await f.close(); }
+});
+
+it("keeps the workspace available when logout fails and allows retrying from the account menu", { skip: !executablePath }, async () => {
+  const f = await fixture();
+  try {
+    await f.page.goto(f.base + "/management#tasks", { waitUntil: "networkidle" });
+    await login(f.page, "member");
+    await f.page.route("**/api/v1/auth/logout", route => route.fulfill({ status: 503, json: { error: "unavailable" } }));
+    await accountAction(f.page, "退出登录");
+    await f.page.getByRole("alert").filter({ hasText: "退出失败，请重试。" }).waitFor();
+    assert.equal(await f.page.locator("#app-shell").isVisible(), true);
+    assert.equal(await f.page.getByRole("menuitem", { name: "退出登录" }).isEnabled(), true);
+    await f.page.unroute("**/api/v1/auth/logout");
+    await f.page.getByRole("menuitem", { name: "退出登录" }).click();
+    await f.page.getByRole("heading", { name: "登录", exact: true }).waitFor();
+  } finally { await f.close(); }
+});
 
 it("uses real login cookies, locks member controls and clears the workspace across logout", { skip: !executablePath }, async () => {
   const f = await fixture();
@@ -57,7 +231,7 @@ it("uses real login cookies, locks member controls and clears the workspace acro
     await f.page.evaluate(() => { location.hash = "settings"; });
     await f.page.getByText("数据设置暂不可用", { exact: true }).waitFor();
     assert.equal(await f.page.locator("#settings-workspace").count(), 0);
-    await f.page.getByRole("button", { name: "退出登录" }).click();
+    await accountAction(f.page, "退出登录");
     await f.page.getByRole("heading", { name: "登录", exact: true }).waitFor();
     assert.equal(await f.page.locator(".task-card").count(), 0);
     await login(f.page, "admin");
@@ -112,5 +286,79 @@ it("never opens the workspace when authentication discovery fails", { skip: !exe
     await f.page.getByRole("button", { name: "重试", exact: true }).click();
     await f.page.getByRole("heading", { name: "登录", exact: true }).waitFor();
     assert.equal(boardReads, 0);
+  } finally { await f.close(); }
+});
+
+it("creates an account directly from a personnel card with a generated password and a Chinese login name", { skip: !executablePath }, async () => {
+  const f = await fixture();
+  try {
+    await f.page.goto(f.base + "/management#settings", { waitUntil: "networkidle" });
+    await login(f.page, "root");
+    await f.page.locator("#settings-personnel > summary").click();
+    await f.page.locator("#settings-personnel details.personnel-group > summary").click();
+    await f.page.locator('[data-personnel-account="zhang"]').click();
+    const dialog = f.page.getByRole("dialog", { name: "创建账号", exact: true });
+    assert.equal(await dialog.getByLabel("登录账号", { exact: true }).inputValue(), "张三");
+    assert.equal(await dialog.getByLabel("初始密码").count(), 0);
+    await f.page.setViewportSize({ width: 390, height: 800 });
+    await f.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const createBox = await dialog.boundingBox(); assert(createBox && createBox.x >= 0 && createBox.x + createBox.width <= 390);
+    await mkdir(".artifacts/auth", { recursive: true });
+    await f.page.screenshot({ path: ".artifacts/auth/create-personnel-account-mobile.png" });
+    await f.page.locator("#create-account-role-select > button").click();
+    await f.page.getByRole("option", { name: "管理员", exact: true }).click();
+    const [response] = await Promise.all([f.page.waitForResponse(response => response.url().endsWith("/api/v1/auth/users") && response.request().method() === "POST"), dialog.getByRole("button", { name: "创建账号", exact: true }).click()]);
+    assert.equal(response.status(), 201);
+    const created = await response.json();
+    const result = f.page.getByRole("dialog", { name: "账号已创建", exact: true });
+    assert.equal(await result.getByLabel("初始密码").inputValue(), created.initialPassword);
+    assert.deepEqual(created.roles, ["admin"]);
+    await result.getByRole("button", { name: "完成", exact: true }).click();
+    assert.equal(await f.page.locator('[data-personnel-account="zhang"]').count(), 0);
+    await f.page.getByText("已创建账号 · 张三", { exact: true }).waitFor();
+    await f.page.locator("#settings-access > summary").click();
+    assert.equal(await f.page.locator(`#role-${created.id}-select > button`).innerText(), "管理员");
+    await accountAction(f.page, "退出登录");
+    await login(f.page, "张三", created.initialPassword);
+    await f.page.locator("#settings-platform").waitFor();
+    assert.equal(await f.page.locator("[data-personnel-account]").count(), 0);
+  } finally { await f.close(); }
+});
+
+it("lets ordinary members change their password without settings access and keeps the dialog aligned", { skip: !executablePath }, async () => {
+  const f = await fixture();
+  try {
+    await f.page.goto(f.base + "/management#settings", { waitUntil: "networkidle" });
+    await login(f.page, "member");
+    await f.page.getByText("数据设置暂不可用", { exact: true }).waitFor();
+    await accountAction(f.page, "修改密码");
+    const dialog = f.page.getByRole("dialog", { name: "修改密码", exact: true });
+    for (const width of [1440, 390]) {
+      await f.page.setViewportSize({ width, height: 800 });
+      await f.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const box = await dialog.boundingBox(); assert(box && box.x >= 0 && box.x + box.width <= width);
+      const fields = await dialog.locator('input[type="password"]').evaluateAll(inputs => inputs.map(input => ({ x: input.getBoundingClientRect().x, width: input.getBoundingClientRect().width })));
+      assert(fields.every(field => Math.abs(field.x - fields[0]!.x) < 1 && Math.abs(field.width - fields[0]!.width) < 1));
+      const heading = await dialog.getByRole("heading", { name: "修改密码" }).boundingBox();
+      const save = await dialog.getByRole("button", { name: "保存新密码" }).boundingBox();
+      assert(heading && save && Math.abs(heading.x - fields[0]!.x) < 1 && Math.abs(save.x + save.width - fields[0]!.x - fields[0]!.width) < 1);
+      assert.equal(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    }
+    await mkdir(".artifacts/auth", { recursive: true });
+    await f.page.screenshot({ path: ".artifacts/auth/change-password-mobile.png" });
+    await dialog.getByLabel("当前密码", { exact: true }).fill("wrong-password");
+    await dialog.getByLabel("新密码", { exact: true }).fill("new-password-123");
+    await dialog.getByLabel("确认新密码", { exact: true }).fill("other-password-123");
+    await dialog.getByRole("button", { name: "保存新密码" }).click();
+    await dialog.getByRole("alert").filter({ hasText: "两次输入的新密码不一致" }).waitFor();
+    await dialog.getByLabel("确认新密码", { exact: true }).fill("new-password-123");
+    await dialog.getByRole("button", { name: "保存新密码" }).click();
+    await dialog.getByRole("alert").filter({ hasText: "当前密码不正确" }).waitFor();
+    await dialog.getByLabel("当前密码", { exact: true }).fill("test-password-123");
+    await dialog.getByRole("button", { name: "保存新密码" }).click();
+    await f.page.getByRole("heading", { name: "登录", exact: true }).waitFor();
+    await f.page.getByRole("button", { name: "关闭提示" }).click();
+    await login(f.page, "member", "new-password-123");
+    assert.equal(await f.page.locator("#settings-workspace").count(), 0);
   } finally { await f.close(); }
 });

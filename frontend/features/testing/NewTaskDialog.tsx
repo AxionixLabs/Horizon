@@ -6,6 +6,7 @@ import type { BoardStore } from "./board-store.js";
 import { eligiblePeople, initialTaskDraft, projectTargets, reconcileTaskDraft, taskFormData, type NewTaskDraft } from "./new-task-model.js";
 import { Dialog } from "../../shared/Dialog.js";
 import { Select } from "../../shared/Select.js";
+import { PersonSelect } from "../../shared/PersonSelect.js";
 import { PlatformIcon, ProjectLogo } from "../../shared/BrandIcon.js";
 import { useFeedback } from "../../shared/FeedbackProvider.js";
 import { ApiError, requestJson } from "../../shared/api.js";
@@ -86,13 +87,13 @@ export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
         </div>
         <label>任务标题<input ref={title} id="candidate-title" placeholder="例如：CT90C-2 多客户端适配" required value={draft.title} disabled={busy} aria-invalid={invalid === "candidate-title" || undefined} onChange={event => update("title", event.target.value)} /></label>
         <div className="form-grid">
-          <Select id="candidate-owner" label={TASK_PERSON_LABELS.owner} value={draft.ownerId} options={testers} searchable required selectionUnit="人"
+          <PersonSelect id="candidate-owner" label={TASK_PERSON_LABELS.owner} value={draft.ownerId} options={testers} required
             emptyMessage="请先在设置中添加测试人员" disabled={busy} invalid={invalid === "candidate-owner"} onChange={value => update("ownerId", value)} />
-          <Select id="candidate-supports" label={TASK_PERSON_LABELS.support} value={draft.supportIds} options={testers} multiple searchable selectionUnit="人"
+          <PersonSelect id="candidate-supports" label={TASK_PERSON_LABELS.support} value={draft.supportIds} options={testers} multiple
             emptyMessage="请先在设置中添加测试人员" disabled={busy} onChange={value => update("supportIds", value)} />
         </div>
         <div className="form-grid">
-          <Select id="candidate-developers" label={TASK_PERSON_LABELS.related} value={draft.developerIds} options={developers} multiple searchable selectionUnit="人"
+          <PersonSelect id="candidate-developers" label={TASK_PERSON_LABELS.related} value={draft.developerIds} options={developers} multiple
             emptyMessage="请先在设置中添加相关人员" disabled={busy} onChange={value => update("developerIds", value)} />
           <Select id="candidate-priority" label="优先级" value={draft.priority} options={priorities.map(([value, label]) => ({ value, label: `${value} · ${label}` }))}
             disabled={busy} onChange={value => update("priority", value as TestPriority)} />

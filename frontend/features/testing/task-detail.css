@@ -19,8 +19,6 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-close > span::before { transform: translate(-50%,-50%) rotate(45deg); }
 #evidence-modal .detail-close > span::after { transform: translate(-50%,-50%) rotate(-45deg); }
 #evidence-modal .detail-close:hover { background: var(--detail-surface); }
-#evidence-modal #task-progress-select [data-value="to-submit"] { cursor: not-allowed; }
-#evidence-modal #task-progress-select [data-value="to-submit"]:hover, #evidence-modal #task-progress-select [data-value="to-submit"]:focus-visible { background: transparent; color: inherit; }
 #evidence-modal .detail-icon { width: 18px; height: 18px; flex: none; stroke: currentColor; stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 #evidence-modal .detail-route { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); align-items: start; gap: 0; padding: 8px 24px; margin: 0; list-style: none; border-bottom: 1px solid var(--detail-line); }
 #evidence-modal .detail-stop { position: relative; display: grid; grid-template-rows: 28px auto; min-width: 0; color: var(--detail-muted); font-size: 12px; text-align: center; }
@@ -61,10 +59,14 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-people div { min-width: 0; }
 #evidence-modal dt { margin: 0 0 2px; color: var(--detail-muted); font-size: 12px; }
 #evidence-modal dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--detail-ink); font-size: 13px; }
-#evidence-modal .detail-fields { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); gap: 12px; }
+#evidence-modal .detail-overall-progress { display: grid; grid-template-columns: auto auto minmax(0,1fr); align-items: baseline; gap: 8px; margin: 0 0 12px; padding: 9px 12px; border: 1px solid var(--detail-line); border-radius: 8px; background: var(--detail-surface); }
+#evidence-modal .detail-overall-progress span { color: var(--detail-muted); font-size: 12px; }
+#evidence-modal .detail-overall-progress strong { color: var(--detail-ink); font-size: 13px; }
+#evidence-modal .detail-overall-progress small { overflow: hidden; color: var(--detail-muted); font-size: 11px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+#evidence-modal .detail-fields { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr); gap: 12px; }
 #evidence-modal label { display: grid; gap: 4px; margin: 0; color: var(--detail-secondary); font-size: 12px; font-weight: 400; }
 #evidence-modal .detail-blockers { margin-top: 12px; font-weight: 560; }
-#evidence-modal .detail-fields input, #evidence-modal .detail-blockers input { min-width: 0; width: 100%; height: 40px; border: 1px solid var(--detail-line); border-radius: 8px; padding: 8px 12px; color: var(--detail-ink); background: var(--panel); font-size: 13px; }
+#evidence-modal .detail-blockers input { min-width: 0; width: 100%; height: 40px; border: 1px solid var(--detail-line); border-radius: 8px; padding: 8px 12px; color: var(--detail-ink); background: var(--panel); font-size: 13px; }
 #evidence-modal .react-select .custom-select-trigger { min-width: 0; min-height: 40px; height: 40px; border-color: var(--detail-line); border-radius: 8px; padding: 8px 32px 8px 12px; color: var(--detail-ink); background: var(--panel); font-size: 13px; font-weight: 400; }
 #evidence-modal .custom-select-menu { max-height: 280px; border-color: var(--detail-line); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px rgba(20,28,32,.1); }
 #evidence-modal .custom-select-option { min-height: 36px; border-radius: 4px; font-size: 13px; font-weight: 400; }
@@ -193,7 +195,10 @@ body.task-detail-open { overflow: hidden; }
   #evidence-modal .detail-library { padding-bottom: 13px; }
   #evidence-modal .detail-platforms { grid-template-columns: repeat(2,minmax(0,1fr)); }
   #evidence-modal .detail-people { gap: 8px; margin-bottom: 12px; }
-  #evidence-modal .detail-fields { gap: 8px; }
+  #evidence-modal .detail-overall-progress { grid-template-columns: auto auto; }
+  #evidence-modal .detail-overall-progress small { grid-column: 1 / -1; text-align: left; }
+  #evidence-modal .detail-fields { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+  #evidence-modal .detail-percent { grid-column: 1 / -1; }
   #evidence-modal .detail-blockers { margin-top: 8px; }
   #evidence-modal .detail-platform-field { margin-top: 12px; }
   #evidence-modal .detail-footer { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 8px 16px; }

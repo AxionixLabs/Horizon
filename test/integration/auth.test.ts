@@ -57,9 +57,51 @@ it("fails closed without authentication wiring and never accepts the removed adm
   } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); }
 });
 
+it("creates a Chinese-name account from personnel and lets members change only their own password", async () => {
+  const service = new SecurityService({ ...auth, bootstrapUsername: "root", bootstrapPassword: "root-password-123" }, undefined,
+    async () => [{ id: "person-1", userId: "dd-one", name: "张三", enabled: true }]);
+  const app = createRelayApplication([createSecurityModule(service)]).setAuthenticator(service);
+  await app.initialize();
+  const server = createRelayHttpServer(config, app).listen(0, "127.0.0.1");
+  await once(server, "listening"); const address = server.address(); assert(address && typeof address === "object");
+  const base = `http://127.0.0.1:${address.port}`;
+  const post = (path: string, body: unknown, cookie?: string) => call(base + path, { method: "POST", headers: cookie ? { cookie } : {}, body: JSON.stringify(body) });
+  const cookie = (response: Awaited<ReturnType<typeof call>>) => String(response.headers["set-cookie"]?.[0]).split(";")[0]!;
+  try {
+    const rootLogin = await post("/api/v1/auth/login", { username: "root", password: "root-password-123" });
+    const root = cookie(rootLogin);
+    const input = { personnelId: "person-1", roles: ["member"], displayName: "伪造姓名" };
+    assert.equal((await post("/api/v1/auth/users", input)).status, 401);
+    assert.equal((await post("/api/v1/auth/users", { ...input, password: "manual-password-123" }, root)).status, 400);
+    const created = await post("/api/v1/auth/users", input, root);
+    assert.equal(created.status, 201); assert.equal(created.body.username, "张三"); assert.equal(created.body.displayName, "张三");
+    assert.equal(created.body.personnelUserId, "dd-one"); assert.equal(created.body.passwordHash, undefined);
+    assert.equal(created.headers["cache-control"], "no-store");
+    const initialPassword = created.body.initialPassword;
+    const member = cookie(await post("/api/v1/auth/login", { username: "张三", password: initialPassword }));
+    const secondDevice = cookie(await post("/api/v1/auth/login", { username: "张三", password: initialPassword }));
+    assert.equal((await post("/api/v1/auth/users", input, member)).status, 403);
+    const passwords = { currentPassword: initialPassword, newPassword: "new-password-123", userId: rootLogin.body.user.id };
+    assert.equal((await post("/api/v1/auth/password", passwords)).status, 401);
+    assert.equal((await post("/api/v1/auth/password", { ...passwords, currentPassword: "wrong" }, member)).status, 400);
+    const crossSite = await call(base + "/api/v1/auth/password", { method: "POST", headers: { cookie: member, origin: "https://untrusted.example" }, body: JSON.stringify(passwords) });
+    assert.equal(crossSite.status, 403);
+    const changed = await post("/api/v1/auth/password", passwords, member);
+    assert.equal(changed.status, 204); assert.match(String(changed.headers["set-cookie"]), /Max-Age=0/);
+    for (const session of [member, secondDevice]) assert.equal((await call(base + "/api/v1/auth/me", { headers: { cookie: session } })).body.user, null);
+    assert.equal((await post("/api/v1/auth/login", { username: "张三", password: initialPassword })).status, 401);
+    assert.equal((await post("/api/v1/auth/login", { username: "张三", password: "new-password-123" })).status, 200);
+    assert.equal((await post("/api/v1/auth/login", { username: "root", password: "root-password-123" })).status, 200);
+    const users = await call(base + "/api/v1/auth/users", { headers: { cookie: root } });
+    assert(users.body.every((user: Record<string, unknown>) => !("initialPassword" in user) && !("passwordHash" in user)));
+  } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); }
+});
+
 it("enforces the role matrix on real management routes and revokes group access on the same session", async () => {
-  const security = new SecurityService({ ...auth, bootstrapUsername: "root", bootstrapPassword: "root-password-123" });
   const repository = new InMemoryReleaseTestingRepository();
+  const now = new Date().toISOString();
+  await repository.savePersonnel(["admin", "member"].map(id => ({ id, userId: `dd-${id}`, name: id, enabled: true, createdAt: now, updatedAt: now })));
+  const security = new SecurityService({ ...auth, bootstrapUsername: "root", bootstrapPassword: "root-password-123" }, undefined, () => repository.listPersonnel());
   const tasks = new ReleaseTestingService(repository);
   const project = await tasks.createProject({ name: "权限项目", owner: "测试" });
   const task = await tasks.createCandidate({ projectId: project.id, title: "受保护任务", owner: "主责", linkedTargets: [] });
@@ -79,15 +121,53 @@ it("enforces the role matrix on real management routes and revokes group access 
   try {
     const root = await login("root", "root-password-123");
     const userIds: Record<string, string> = {};
+    const passwords: Record<string, string> = {};
     for (const role of ["admin", "member"]) {
-      const created = await call(base + "/api/v1/auth/users", { method: "POST", headers: { cookie: root }, body: JSON.stringify({ username: role, displayName: role, password: "test-password-123", roles: [role] }) });
+      const created = await call(base + "/api/v1/auth/users", { method: "POST", headers: { cookie: root }, body: JSON.stringify({ personnelId: role, roles: [role] }) });
       assert.equal(created.status, 201); userIds[role] = created.body.id;
+      passwords[role] = created.body.initialPassword;
       assert.equal(created.body.passwordHash, undefined);
     }
-    const member = await login("member", "test-password-123"), admin = await login("admin", "test-password-123");
+    const member = await login("member", passwords.member!), admin = await login("admin", passwords.admin!);
+    const taskPath = base + `/api/v1/management/tasks/${task.id}`;
+    const patch = (cookie: string, body: unknown) => call(taskPath, { method: "PATCH", headers: { cookie }, body: JSON.stringify(body) });
+    assert.equal((await call(taskPath, { method: "PATCH", body: "invalid" })).status, 401);
+    assert.equal((await call(taskPath, { method: "PATCH", headers: { cookie: member }, body: "invalid" })).status, 400);
+    for (const cookie of [root, admin]) {
+      for (const progress of ["launched", "test-passed", "test-ready", "to-submit"]) {
+        const changed = await patch(cookie, { progress });
+        assert.equal(changed.status, 200, progress);
+        assert.equal(changed.body.currentProgress, progress);
+        assert.equal((await patch(member, { progressStatus: "completed" })).status, 400);
+        assert.equal((await patch(cookie, { progressStatus: "completed" })).status, 400);
+      }
+    }
+    for (const progress of ["test-running", "pre-release-running", "install-running"]) {
+      assert.equal((await patch(admin, { progress })).status, 200);
+      for (const progressStatus of ["blocked", "paused", "completed", "in-progress"]) {
+        const changed = await patch(member, { progressStatus, blockers: progressStatus === "paused" ? ["插入需求"] : [] });
+        assert.equal(changed.status, 200, progressStatus);
+        assert.equal(changed.body.currentProgress, progress);
+        assert.equal(changed.body.progressStatus, progressStatus);
+      }
+    }
+    assert.equal((await patch(member, { progressStatus: "paused" })).status, 400);
+    for (const percent of [-1, 101, 80.5, "80", null, true, {}]) assert.equal((await patch(member, { progressPercent: percent })).status, 400);
+    const partial = await patch(member, { progressPercent: 80 });
+    assert.equal(partial.status, 200);
+    assert.equal(partial.body.progressPercent, 80);
+    const completed = await patch(member, { progressPercent: 100 });
+    assert.equal(completed.status, 200);
+    assert.equal(completed.body.progressStatus, "completed");
+    assert.equal((await patch(member, { progressPercent: 20, progressStatus: "completed" })).status, 400);
+    const before = await repository.findCandidate(task.id);
+    for (const forbidden of [{ progress: "launched" }, { progress: "test-running", progressStatus: "completed" }, { title: "被改写" }, { owner: "他人" }, { linkedTargets: [] }, { requirement: { source: "text", summary: "改写" } }, { testing: {} }]) {
+      assert.equal((await patch(member, forbidden)).status, 403);
+    }
+    assert.deepEqual(await repository.findCandidate(task.id), before);
     const checks = [
       ["POST", "/api/v1/management/tasks"], ["DELETE", "/api/v1/management/tasks/task-1"],
-      ["POST", "/api/v1/management/tasks/task-1/advance"], ["PATCH", "/api/v1/management/tasks/task-1"],
+      ["POST", "/api/v1/management/tasks/task-1/advance"],
       ["GET", "/api/v1/management/personnel"], ["PATCH", "/api/v1/management/targets"],
       ["GET", "/api/v1/auth/groups"], ["POST", "/api/v1/auth/users"],
     ] as const;
@@ -99,7 +179,7 @@ it("enforces the role matrix on real management routes and revokes group access 
     assert.equal((await call(base + "/api/v1/management/personnel", { headers: { cookie: admin } })).status, 200);
     assert.equal((await call(base + "/api/v1/auth/groups", { headers: { cookie: admin } })).status, 403);
     assert.equal((await call(base + "/weekly-fixture", { headers: { cookie: admin } })).status, 403);
-    const created = await call(base + "/api/v1/auth/groups", { method: "POST", headers: { cookie: root }, body: JSON.stringify({ name: "白名单", permissions: ["weekly-report:read", "task:create", "settings:read", "task:content:write"] }) });
+    const created = await call(base + "/api/v1/auth/groups", { method: "POST", headers: { cookie: root }, body: JSON.stringify({ name: "白名单", permissions: ["weekly-report:read", "task:create", "task:progress:write", "settings:read", "task:content:write"] }) });
     assert.equal(created.status, 201);
     const groupPath = base + "/api/v1/auth/groups/" + created.body.id;
     assert.equal((await call(groupPath, { method: "PATCH", headers: { cookie: root }, body: JSON.stringify({ memberIds: Object.values(userIds) }) })).status, 200);
@@ -107,7 +187,7 @@ it("enforces the role matrix on real management routes and revokes group access 
     assert.equal((await call(base + "/weekly-fixture", { headers: { cookie: admin } })).status, 200);
     assert.equal((await call(base + "/api/v1/management/personnel", { headers: { cookie: member } })).status, 403);
     assert.equal((await call(base + "/api/v1/management/tasks", { method: "POST", headers: { cookie: member }, body: "invalid" })).status, 403);
-    for (const patch of [{ progress: "test-running" }, { progressStatus: "completed" }, { blockers: [] }, { owner: "人" }, { testSupports: [] }, { developers: [] }]) {
+    for (const patch of [{ progress: "test-running" }, { owner: "人" }, { testSupports: [] }, { developers: [] }]) {
       assert.equal((await call(base + "/api/v1/management/tasks/missing", { method: "PATCH", headers: { cookie: member }, body: JSON.stringify(patch) })).status, 403);
     }
     assert.equal((await call(groupPath, { method: "PATCH", headers: { cookie: root }, body: JSON.stringify({ permissions: ["identity:manage"] }) })).status, 400);

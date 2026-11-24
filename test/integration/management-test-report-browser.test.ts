@@ -46,6 +46,9 @@ test("internal testing → test passed → authorized frozen report; failures pr
     assert.equal(await page.locator("#generate-test-report").count(), 0);
     assert.equal(await page.locator("#advance-stage").innerText(), "变更为测试通过");
     await page.locator("#advance-stage").click();
+    const secondPlatform = page.locator('.detail-summary-target-switcher [role="tab"]').nth(1);
+    await secondPlatform.click();
+    await page.locator("#advance-stage").click();
     await page.locator("#generate-test-report:enabled").waitFor();
     assert.equal((await repository.findCandidate(task.id))?.currentProgress, "test-passed");
     assert.equal(await page.locator("#advance-stage").innerText(), "标记已上线");
@@ -81,6 +84,11 @@ test("internal testing → test passed → authorized frozen report; failures pr
     await page.locator("[data-task-open]").first().click();
     await page.getByRole("button", { name: "查看上次报告", exact: true }).waitFor();
     assert.equal(sourceReads, 2);
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith(`/tasks/${task.id}/advance`) && response.status() === 200),
+      page.locator("#advance-stage").click(),
+    ]);
+    await page.locator('.detail-summary-target-switcher [role="tab"]').nth(1).click();
     await Promise.all([
       page.waitForResponse(response => response.url().endsWith(`/tasks/${task.id}/advance`) && response.status() === 200),
       page.locator("#advance-stage").click(),

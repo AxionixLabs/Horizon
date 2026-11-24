@@ -93,6 +93,18 @@ describe("integrated weekly and frozen reports", { skip: !executablePath }, () =
       assert.deepEqual(f.errors, []);
     } finally { await f.context.close(); }
   });
+  it("loads the weekly page cleanly on the first navigation from the home page", async () => {
+    const f = await fixture("home");
+    try {
+      const { page, errors, calls } = f;
+      await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "智能周报", exact: true }).click();
+      await page.getByRole("heading", { name: "智能周报", exact: true }).waitFor();
+      await page.waitForFunction(() => document.querySelector("#weekly-name") !== null);
+      assert.equal(await page.locator(".report-message").count(), 0);
+      assert.deepEqual(errors, []);
+      assert.ok(calls.some(call => call.path === "/api/v1/weekly-reports/status"));
+    } finally { await f.context.close(); }
+  });
   it("pauses QR polling off-page, resumes once, and never persists the returned credential", async () => {
     const f = await fixture("weekly", 390);
     try {

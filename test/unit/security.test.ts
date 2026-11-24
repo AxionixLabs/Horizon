@@ -51,26 +51,28 @@ it("validates authentication settings without a disabled-mode escape hatch", () 
 
 it("does not create additional bootstrap administrators and serializes last-super-admin changes", async () => {
   const repository = new InMemorySecurityRepository();
-  const service = new SecurityService({ ...config, bootstrapUsername: "root", bootstrapPassword: "root-password-123" }, repository);
+  const personnel = ["other", "root", "valid"].map(id => ({ id, userId: `dd-${id}`, name: id, enabled: true }));
+  const service = new SecurityService({ ...config, bootstrapUsername: "root", bootstrapPassword: "root-password-123" }, repository, async () => personnel);
   await Promise.all([service.initialize(), service.initialize()]);
   assert.equal((await service.listUsers()).length, 1);
   const changed = new SecurityService({ ...config, bootstrapUsername: "backdoor", bootstrapPassword: "another-password-123" }, repository);
   await changed.initialize();
   assert.equal((await service.listUsers()).length, 1);
-  const other = await service.createUser({ username: "other", displayName: "二号", password: "other-password-123", roles: ["super_admin"] });
+  const other = await service.createUser({ personnelId: "other", roles: ["super_admin"] });
   const root = (await service.listUsers()).find(user => user.username === "root")!;
   const results = await Promise.allSettled([service.updateUserRoles(root.id, ["member"]), service.updateUserRoles(other.id, ["member"])]);
   assert.equal(results.filter(value => value.status === "rejected").length, 1);
   assert.equal((await service.listUsers()).filter(user => user.roles.includes("super_admin")).length, 1);
   await assert.rejects(service.updateUserRoles("missing", ["admin"]), /不存在/);
-  await assert.rejects(service.createUser({ username: "root", displayName: "重复", password: "other-password-123", roles: ["member"] }), /已存在/);
-  for (const patch of [{ username: "invalid space" }, { displayName: "" }, { password: "short" }, { roles: ["member", "super_admin"] }, { roles: [] }]) await assert.rejects(service.createUser({ username: "valid", displayName: "名字", password: "valid-password-123", roles: ["member"], ...patch }));
+  await assert.rejects(service.createUser({ personnelId: "root", roles: ["member"] }), /已存在/);
+  for (const patch of [{ username: "invalid space" }, { username: "" }, { username: "张\u200b三" }, { personnelId: "missing" }, { roles: ["member", "super_admin"] }, { roles: [] }]) await assert.rejects(service.createUser({ personnelId: "valid", roles: ["member"], ...patch }));
 });
 
 it("expires and revokes sessions, reflects disabled accounts, and bounds login attempts", async () => {
   const repository = new InMemorySecurityRepository();
   const service = new SecurityService({ ...config, secureCookie: true }, repository);
-  const user = await service.createUser({ username: "member", displayName: "成员", password: "  exact-password  ", roles: ["member"] });
+  const user = newAuthUser({ username: "member", displayName: "成员", passwordHash: hashPassword("  exact-password  "), roles: ["member"], active: true });
+  await repository.saveUser(user);
   await assert.rejects(service.login("member", "exact-password"));
   const login = await service.login("member", "  exact-password  ");
   assert.match(login.cookie, /Secure$/);
@@ -110,4 +112,55 @@ it("validates group data and rejects role-administration delegation", async () =
   assert.equal(verifyPassword("password", "invalid"), false);
   assert.equal(verifyPassword("password", "scrypt$short$short"), false);
   assert.equal(hasPermission({ kind: "user", id: "x", roles: ["member"], groups: [], permissions: ["identity:manage"] }, "identity:manage"), false);
+});
+
+it("creates accounts only from enabled personnel, supports Chinese names and returns a unique generated password once", async () => {
+  const personnel = [
+    { id: "one", userId: "dd-one", name: "张三", enabled: true },
+    { id: "two", userId: "dd-two", name: "张三", enabled: true },
+    { id: "disabled", userId: "dd-disabled", name: "停用人员", enabled: false },
+    { id: "unmatched", userId: "", name: "未匹配", enabled: true },
+  ];
+  const repository = new InMemorySecurityRepository();
+  const service = new SecurityService(config, repository, async () => personnel);
+  for (const personnelId of ["missing", "disabled", "unmatched"]) await assert.rejects(service.createUser({ personnelId, roles: ["admin"] }), /已有且已启用/);
+  const attempts = await Promise.allSettled([service.createUser({ personnelId: "one", roles: ["admin"] }), service.createUser({ personnelId: "one", roles: ["member"] })]);
+  assert.equal(attempts.filter(value => value.status === "fulfilled").length, 1);
+  const created = attempts.find(value => value.status === "fulfilled"); assert(created?.status === "fulfilled");
+  const first = created.value;
+  assert.equal(first.username, "张三"); assert.equal(first.personnelUserId, "dd-one");
+  assert.equal(first.initialPassword.length, 24);
+  assert.equal((await service.login(" 张三 ", first.initialPassword)).user.id, first.id);
+  assert.equal("initialPassword" in (await service.listUsers())[0]!, false);
+  const persisted = await repository.findUser(first.id); assert(persisted);
+  assert.notEqual(persisted.passwordHash, first.initialPassword);
+  assert.equal(verifyPassword(first.initialPassword, persisted.passwordHash), true);
+  await assert.rejects(service.createUser({ personnelId: "two", roles: ["member"] }), /同名人员/);
+  const second = await service.createUser({ personnelId: "two", username: "张三_研发", roles: ["member"] });
+  assert.notEqual(second.initialPassword, first.initialPassword);
+  assert.equal(second.displayName, "张三"); assert.notEqual(second.id, first.id);
+  personnel[0]!.id = "reimported";
+  await assert.rejects(service.createUser({ personnelId: "reimported", username: "another", roles: ["member"] }), /该人员已有账号/);
+});
+
+it("changes only the verified account password and invalidates its sessions including a racing old-password login", async () => {
+  const repository = new InMemorySecurityRepository();
+  const user = newAuthUser({ username: "张三", displayName: "张三", passwordHash: hashPassword("old-password-123"), roles: ["member"], active: true });
+  const other = newAuthUser({ username: "李四", displayName: "李四", passwordHash: hashPassword("other-password-123"), roles: ["admin"], active: true });
+  await repository.saveUser(user); await repository.saveUser(other);
+  const service = new SecurityService(config, repository);
+  const session = await service.login("张三", "old-password-123"), anotherDevice = await service.login("张三", "old-password-123"), otherSession = await service.login("李四", "other-password-123");
+  const authenticate = (cookie: string) => service.authenticate({ method: "GET", url: new URL("http://localhost"), headers: { cookie: cookie.split(";")[0] } });
+  await assert.rejects(service.changePassword(user.id, "incorrect", "new-password-123"), /当前密码不正确/);
+  for (const password of ["short", " ".repeat(12), "a".repeat(513), "old-password-123"]) await assert.rejects(service.changePassword(user.id, "old-password-123", password));
+  assert.equal((await authenticate(session.cookie))?.id, user.id);
+  const [racingLogin, changed] = await Promise.all([service.login("张三", "old-password-123"), service.changePassword(user.id, "old-password-123", "new-password-123")]);
+  assert.match(changed, /Max-Age=0/);
+  for (const cookie of [session.cookie, anotherDevice.cookie, racingLogin.cookie]) assert.equal(await authenticate(cookie), undefined);
+  assert.equal((await authenticate(otherSession.cookie))?.id, other.id);
+  await assert.rejects(service.login("张三", "old-password-123"), /用户名或密码/);
+  assert.equal((await service.login("张三", "new-password-123")).user.id, user.id);
+  assert.equal((await repository.findUser(user.id))?.roles[0], "member");
+  for (let index = 0; index < 10; index++) await assert.rejects(service.changePassword(user.id, "wrong", "another-password-123", "another-ip"), /当前密码不正确/);
+  await assert.rejects(service.changePassword(user.id, "wrong", "another-password-123", "another-ip"), /次数过多/);
 });

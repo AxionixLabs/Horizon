@@ -1,5 +1,5 @@
 export type PageId = "home" | "tasks" | "settings" | "weekly" | "qa" | "reports";
-export type IconName = "home" | "tasks" | "settings" | "report" | "calendar" | "chevron" | "arrow" | "theme" | "close" | "lock";
+export type IconName = "home" | "tasks" | "settings" | "report" | "calendar" | "chevron" | "arrow" | "theme" | "close" | "lock" | "logout" | "crown" | "shield" | "user";
 
 export interface PlatformModule {
   id: string;
