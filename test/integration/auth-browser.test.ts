@@ -298,7 +298,10 @@ it("creates an account directly from a personnel card with a generated password 
     await f.page.locator("#settings-personnel details.personnel-group > summary").click();
     await f.page.locator('[data-personnel-account="zhang"]').click();
     const dialog = f.page.getByRole("dialog", { name: "创建账号", exact: true });
-    assert.equal(await dialog.getByLabel("登录账号", { exact: true }).inputValue(), "张三");
+    assert.equal(await dialog.getByLabel("选择人员", { exact: true }).count(), 0);
+    const accountInput = dialog.getByLabel("登录账号", { exact: true });
+    assert.equal(await accountInput.inputValue(), "张三");
+    assert.equal(await accountInput.isEditable(), false);
     assert.equal(await dialog.getByLabel("初始密码").count(), 0);
     await f.page.setViewportSize({ width: 390, height: 800 });
     await f.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -309,6 +312,7 @@ it("creates an account directly from a personnel card with a generated password 
     await f.page.getByRole("option", { name: "管理员", exact: true }).click();
     const [response] = await Promise.all([f.page.waitForResponse(response => response.url().endsWith("/api/v1/auth/users") && response.request().method() === "POST"), dialog.getByRole("button", { name: "创建账号", exact: true }).click()]);
     assert.equal(response.status(), 201);
+    assert.deepEqual(response.request().postDataJSON(), { personnelId: "zhang", roles: ["admin"] });
     const created = await response.json();
     const result = f.page.getByRole("dialog", { name: "账号已创建", exact: true });
     assert.equal(await result.getByLabel("初始密码").inputValue(), created.initialPassword);

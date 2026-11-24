@@ -1,0 +1,197 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { it } from "node:test";
+import { taskNotificationFixture } from "../helpers/task-notification-fixture.js";
+import { TaskNotificationService } from "../../src/release-testing/notification-service.js";
+import { renderTaskNotification } from "../../src/release-testing/notification-rules.js";
+import { loadReleaseTestingConfig } from "../../src/release-testing/config.js";
+import { normalizeAssignees } from "../../src/release-testing/task-assignees.js";
+import { parseTaskCreate } from "../../src/release-testing/task-payload.js";
+import { createRelayApplication } from "../../src/application.js";
+import { createTaskNotificationModule } from "../../src/release-testing/notification-module.js";
+import { createSecurityModule } from "../../src/security/module.js";
+import { SecurityService } from "../../src/security/service.js";
+import { loadAuthConfig } from "../../src/security/auth-config.js";
+import { createRelayHttpServer } from "../../src/server.js";
+import { newAuthUser } from "../../src/security/repository.js";
+import { hashPassword } from "../../src/security/password.js";
+import type { TaskNotificationInput } from "../../src/release-testing/notification-model.js";
+
+const actor = { id: "admin", name: "管理员" };
+const input = (revision: string): TaskNotificationInput => ({ requestId: randomUUID(), revision, personIds: ["owner"], platformIds: ["android"], note: "本轮已完成" });
+
+it("previews real platform states and stable personnel identities without sending; guards stale and disabled recipients", async () => {
+  const f = await taskNotificationFixture();
+  const preview = await f.service.preview(f.task.id);
+  assert.deepEqual(preview.selectedPersonIds, ["owner", "support", "related"]);
+  assert.deepEqual(preview.people[0]!.roles, ["主责", "支撑"]);
+  assert.deepEqual(preview.platforms.map(platform => platform.platform), ["android", "ios"]);
+  assert.equal(preview.platforms[0]!.percent, 100); assert.equal(preview.platforms[1]!.percent, 80);
+  assert.equal(f.messages.length, 0); assert.equal((await f.service.history(f.task.id)).length, 0);
+  for (const patch of [{ personIds: ["disabled"] }, { platformIds: [] }, { platformIds: ["foreign"] }, { note: "a".repeat(1501) }, { requestId: "invalid" }, { revision: "invalid" }]) {
+    await assert.rejects(f.service.send(f.task.id, { ...input(preview.revision), ...patch }, actor));
+  }
+  await f.tasks.updateCandidate(f.task.id, { targetId: "ios", progressStatus: "paused", blockers: ["插入需求"] });
+  await assert.rejects(f.service.send(f.task.id, input(preview.revision), actor), /已变化/);
+  const paused = await f.service.preview(f.task.id);
+  assert.equal(paused.platforms[1]!.status, "已暂停");
+  const pausedMessage = await f.service.send(f.task.id, { ...input(paused.revision), platformIds: ["ios"], note: "等待恢复" }, actor);
+  assert.match(renderTaskNotification(pausedMessage.content).markdown, /阻塞说明：插入需求/);
+  await f.tasks.updateCandidate(f.task.id, { owner: "同名" });
+  const legacy = await f.service.preview(f.task.id);
+  assert.deepEqual(legacy.selectedPersonIds, []); assert(legacy.unresolvedPeople.includes("同名"));
+  assert.equal(f.messages.length, 1);
+});
+
+it("sends the edited snapshot with actual atUserIds, deduplicates repeated clicks and preserves receipts across service restarts", async () => {
+  const f = await taskNotificationFixture(), preview = await f.service.preview(f.task.id);
+  const data = { ...input(preview.revision), personIds: ["owner", "owner", "related"], platformIds: ["android", "ios"], note: "手动修改后的通知说明" };
+  const results = await Promise.all([f.service.send(f.task.id, data, actor), f.service.send(f.task.id, data, actor)]);
+  assert.equal(results[0]!.id, results[1]!.id); assert.equal(f.messages.length, 1);
+  assert.equal(results[0]!.status, "sent"); assert.deepEqual(f.messages[0]!.atUserIds, ["dd-owner", "dd-related"]);
+  assert.equal(f.messages[0]!.atAll, false); assert.match(f.messages[0]!.markdown, /@dd-owner/);
+  assert.doesNotMatch(f.messages[0]!.markdown, /@dd-support/); assert.match(f.messages[0]!.markdown, /手动修改后的通知说明/);
+  assert.equal(f.messages[0]!.actions?.length, 1); assert.match(f.messages[0]!.actions![0]!.url, /task=/);
+  assert.equal((await f.repository.findCandidate(f.task.id))!.testSupports.length, 2);
+  const restarted = new TaskNotificationService(f.repository, f.notifications, async () => { throw Error("must not republish"); }, f.config);
+  assert.equal((await restarted.send(f.task.id, data, actor)).status, "sent");
+  await assert.rejects(restarted.send(f.task.id, { ...data, note: "changed" }, actor), /已确认/);
+  assert.equal((await restarted.history(f.task.id)).length, 1); assert.equal((await restarted.history("another-task")).length, 0);
+  assert.deepEqual(renderTaskNotification({ ...results[0]!.content, recipients: [] }).atUserIds, []);
+});
+
+it("sends all-person and no-mention notifications, preserves the scope on retries and leaves task assignments unchanged", async () => {
+  const f = await taskNotificationFixture(), preview = await f.service.preview(f.task.id);
+  await assert.rejects(f.service.send(f.task.id, { ...input(preview.revision), atAll: true }, actor), /不能同时选择个人/);
+  for (const atAll of [false, true]) {
+    f.setFailure(true);
+    const data = { ...input(preview.revision), personIds: [], atAll };
+    const failed = await f.service.send(f.task.id, data, actor);
+    assert.equal(failed.status, "failed"); assert.equal(failed.content.atAll, atAll);
+    assert.deepEqual(failed.content.recipients, []);
+    f.setFailure(false);
+    const receipt = await f.service.retry(f.task.id, failed.id, id => f.delivery.retry(id));
+    assert.equal(receipt.status, "sent");
+    const message = f.messages.at(-1)!;
+    assert.equal(message.atAll, atAll); assert.deepEqual(message.atUserIds, []);
+    assert.equal(message.markdown.includes("@所有人"), atAll);
+    assert.doesNotMatch(message.markdown, /@dd-|通知人员：同名/);
+    if (!atAll) { assert.doesNotMatch(message.markdown, /通知人员：|---\s*$/); }
+    await assert.rejects(f.service.send(f.task.id, { ...data, atAll: !atAll }, actor), /已确认/);
+    assert.equal((await f.service.send(f.task.id, data, actor)).status, "sent");
+  }
+  assert.equal(f.messages.length, 2);
+  assert.equal((await f.service.history(f.task.id)).length, 2);
+  assert.deepEqual((await f.service.preview(f.task.id)).selectedPersonIds, ["owner", "support", "related"]);
+});
+
+it("keeps failures inspectable without leaking upstream errors; retries frozen messages only while facts are current", async () => {
+  const f = await taskNotificationFixture(); f.setFailure(true);
+  const data = input((await f.service.preview(f.task.id)).revision);
+  const result = await f.service.send(f.task.id, data, actor);
+  assert.equal(result.status, "failed"); assert.doesNotMatch(JSON.stringify(result), /upstream-secret/);
+  assert.equal((await f.service.send(f.task.id, data, actor)).status, "failed");
+  await assert.rejects(f.service.retry("another-task", result.id, id => f.delivery.retry(id)), /不存在/);
+  await assert.rejects(f.service.retry(f.task.id, result.id, async () => { throw Error("private"); }), /暂未完成重试/);
+  f.setFailure(false);
+  const retried = await f.service.retry(f.task.id, result.id, id => f.delivery.retry(id));
+  assert.equal(retried.status, "sent"); assert.equal(f.messages.length, 1);
+  await assert.rejects(f.service.retry(f.task.id, result.id, id => f.delivery.retry(id)), /只有失败/);
+  f.setFailure(true);
+  const failed = await f.service.send(f.task.id, { ...data, requestId: randomUUID() }, actor);
+  await f.tasks.updateCandidate(f.task.id, { title: "任务已修改" });
+  await assert.rejects(f.service.retry(f.task.id, failed.id, id => f.delivery.retry(id)), /已变化/);
+  const unavailable = new TaskNotificationService(f.repository, f.notifications, async () => { throw Error("private"); }, f.config);
+  await assert.rejects(unavailable.send(f.task.id, input((await unavailable.preview(f.task.id)).revision), actor), /暂未入队/);
+  const disabled = new TaskNotificationService(f.repository, f.notifications, async () => {}, { enabled: false });
+  await assert.rejects(disabled.send(f.task.id, data, actor), /尚未启用/);
+  await assert.rejects(disabled.retry(f.task.id, failed.id, async () => {}), /尚未启用/);
+});
+
+it("sends inline title and body edits without changing task facts or the identity-backed mention list", async () => {
+  const f = await taskNotificationFixture(), preview = await f.service.preview(f.task.id);
+  for (const draft of [{ title: " " }, { body: "" }, { title: "a".repeat(181) }, { body: "字".repeat(4001) }]) {
+    await assert.rejects(f.service.send(f.task.id, { ...input(preview.revision), draft }, actor), /请填写|超出 1 个字符/);
+  }
+  const data = { ...input(preview.revision), draft: { title: "手动改写的标题", body: "第一段\n\n第二段 <img src=x> @dd-related" } };
+  const receipt = await f.service.send(f.task.id, data, actor);
+  const rendered = f.messages[0]!;
+  assert.match(rendered.markdown, /^### 手动改写的标题/);
+  assert.match(rendered.markdown, /第一段\n\n第二段/);
+  assert(rendered.markdown.includes("\\<img src=x\\> \\@dd\\-related"));
+  assert.deepEqual(rendered.atUserIds, ["dd-owner"]); assert.equal(rendered.atAll, false);
+  assert.match(rendered.markdown, /通知人员：同名/); assert.match(rendered.markdown, /操作人：管理员/);
+  assert.deepEqual(receipt.content.draft, data.draft);
+  assert.equal((await f.repository.findCandidate(f.task.id))!.title, f.task.title);
+  assert.equal((await f.service.history(f.task.id))[0]!.content.draft!.body, data.draft.body);
+  await assert.rejects(f.service.send(f.task.id, { ...data, draft: { ...data.draft, body: "changed" } }, actor), /已确认/);
+  assert.equal(f.messages.length, 1);
+});
+
+it("preserves text at the exact limits and rejects oversized edited or generated content before publishing", async () => {
+  const f = await taskNotificationFixture();
+  const draft = { title: "😀".repeat(90), body: "😀".repeat(1999) + "完成" };
+  const receipt = await f.service.send(f.task.id, { ...input((await f.service.preview(f.task.id)).revision), draft }, actor);
+  assert.deepEqual(receipt.content.draft, draft);
+  assert(f.messages[0]!.markdown.includes(draft.body));
+  const data = input((await f.service.preview(f.task.id)).revision);
+  await assert.rejects(f.service.send(f.task.id, { ...data, draft: { body: draft.body + "😀" } }, actor), /正文超出 2 个字符/);
+  await assert.rejects(f.service.send(f.task.id, { ...data, draft: { title: draft.title + "字" } }, actor), /标题超出 1 个字符/);
+  await f.tasks.updateCandidate(f.task.id, { title: "字".repeat(181) });
+  await assert.rejects(f.service.send(f.task.id, input((await f.service.preview(f.task.id)).revision), actor), /标题超出 1 个字符/);
+  await f.tasks.updateCandidate(f.task.id, { title: "正常任务标题", targetId: "android", progressStatus: "blocked", blockers: ["字".repeat(4000)] });
+  const updated = input((await f.service.preview(f.task.id)).revision);
+  await assert.rejects(f.service.send(f.task.id, updated, actor), /正文超出/);
+  assert.equal(f.messages.length, 1);
+  const edited = await f.service.send(f.task.id, { ...updated, draft: { body: "已人工精简的阻塞说明" } }, actor);
+  assert.equal(edited.status, "sent");
+  assert.equal(f.messages.length, 2);
+});
+
+it("validates notification configuration and explicit personnel associations", async () => {
+  assert.deepEqual(loadReleaseTestingConfig({}), {});
+  for (const env of [{ TASK_NOTIFICATION_ENABLED: "yes" }, { TASK_NOTIFICATION_ENABLED: "true" }, { TASK_NOTIFICATION_PUBLIC_URL: "file:///tmp/a" }, { TASK_NOTIFICATION_PUBLIC_URL: "https://user:pass@example.com" }]) assert.throws(() => loadReleaseTestingConfig(env));
+  assert.equal(loadReleaseTestingConfig({ TASK_NOTIFICATION_ENABLED: "true", TASK_NOTIFICATION_PUBLIC_URL: "https://relay.test/management", ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN: "fake", ZENTAO_WEBHOOK_TEST_SECRET: "fake" }).notifications?.enabled, true);
+  const f = await taskNotificationFixture(), personnel = await f.repository.listPersonnel();
+  const normalized = normalizeAssignees(JSON.stringify({ ownerId: "support", supportIds: [], relatedIds: ["related", "related"] }), personnel);
+  assert.equal(normalized.assignees.ownerId, "support"); assert.equal(normalized.developers.length, 1);
+  const parsed = await parseTaskCreate((async function* () { yield Buffer.from(JSON.stringify({ assignees: normalized.assignees })); })(), { "content-type": "application/json" });
+  const created = await f.tasks.createCandidate({ projectId: f.task.projectId, title: "JSON 人员关联", owner: "同名", assignees: parsed.fields.assignees });
+  assert.deepEqual(created.assignees, normalized.assignees);
+  assert.deepEqual((await f.service.preview(created.id)).selectedPersonIds, ["support", "related"]);
+  for (const value of [null, "{", [], {}, { ownerId: "owner", supportIds: null, relatedIds: [] }, { ownerId: "disabled", supportIds: [], relatedIds: [] }]) assert.throws(() => normalizeAssignees(value, personnel));
+  await assert.rejects(f.service.preview("missing"), /任务不存在/);
+});
+
+it("requires an authenticated administrator for preview, sending, retry and history and validates HTTP input", async () => {
+  const f = await taskNotificationFixture();
+  const security = new SecurityService(loadAuthConfig({ AUTH_BOOTSTRAP_USERNAME: "root", AUTH_BOOTSTRAP_PASSWORD: "test-password-123" }));
+  const app = createRelayApplication([createSecurityModule(security), createTaskNotificationModule(f.repository, f.notifications, f.config)]).setAuthenticator(security);
+  const remove = app.events.subscribe("task_notification", event => f.delivery.handle(event).then(() => undefined));
+  await app.initialize();
+  await security.repository.saveUser(newAuthUser({ username: "member", displayName: "member", passwordHash: hashPassword("test-password-123"), roles: ["member"], active: true }));
+  const server = createRelayHttpServer({ notificationQueue: { driver: "inline" } }, app);
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address(); assert(address && typeof address !== "string");
+  const base = `http://127.0.0.1:${address.port}`, path = `${base}/api/v1/management/tasks/${f.task.id}/notifications`;
+  const login = async (username: string) => { const response = await fetch(base + "/api/v1/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username, password: "test-password-123" }) }); return response.headers.get("set-cookie")!.split(";")[0]!; };
+  try {
+    assert.equal((await fetch(path + "/preview")).status, 401);
+    const member = await login("member"), admin = await login("root");
+    for (const action of ["preview", "history", "send", "retry"]) assert.equal((await fetch(path + "/" + action, { method: ["send", "retry"].includes(action) ? "POST" : "GET", headers: { cookie: member } })).status, 403);
+    const headers = { cookie: admin, "content-type": "application/json" };
+    const preview = await fetch(path + "/preview", { headers }).then(r => r.json()) as { revision: string };
+    for (const body of ["{", "null", JSON.stringify({}), JSON.stringify({ ...input(preview.revision), personIds: [1] })]) assert.equal((await fetch(path + "/send", { method: "POST", headers, body })).status, 400);
+    for (const draft of [null, [], { body: "" }, { title: 12 }, { atUserIds: ["other"] }]) assert.equal((await fetch(path + "/send", { method: "POST", headers, body: JSON.stringify({ ...input(preview.revision), draft }) })).status, 400);
+    for (const atAll of ["true", "false", 1, null, true]) assert.equal((await fetch(path + "/send", { method: "POST", headers, body: JSON.stringify({ ...input(preview.revision), atAll }) })).status, 400);
+    const response = await fetch(path + "/send", { method: "POST", headers, body: JSON.stringify(input(preview.revision)) });
+    assert.equal(response.status, 200); assert.equal((await response.json() as { status: string }).status, "sent");
+    assert.equal((await fetch(path + "/history", { headers }).then(r => r.json()) as unknown[]).length, 1);
+    for (const atAll of [false, true]) {
+      const result = await fetch(path + "/send", { method: "POST", headers, body: JSON.stringify({ ...input(preview.revision), personIds: [], atAll }) });
+      assert.equal(result.status, 200);
+      assert.equal(f.messages.at(-1)!.atAll, atAll); assert.deepEqual(f.messages.at(-1)!.atUserIds, []);
+    }
+    assert.equal((await fetch(path + "/retry", { method: "POST", headers, body: JSON.stringify({ id: "missing" }) })).status, 404);
+  } finally { remove(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); await f.delivery.close(); }
+});

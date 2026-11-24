@@ -59,7 +59,10 @@ it("fails closed without authentication wiring and never accepts the removed adm
 
 it("creates a Chinese-name account from personnel and lets members change only their own password", async () => {
   const service = new SecurityService({ ...auth, bootstrapUsername: "root", bootstrapPassword: "root-password-123" }, undefined,
-    async () => [{ id: "person-1", userId: "dd-one", name: "张三", enabled: true }]);
+    async () => [
+      { id: "person-1", userId: "dd-one", name: "张三", enabled: true },
+      { id: "person-2", userId: "dd-two", name: "张三", department: "研发部", jobNumber: "A-02", enabled: true },
+    ]);
   const app = createRelayApplication([createSecurityModule(service)]).setAuthenticator(service);
   await app.initialize();
   const server = createRelayHttpServer(config, app).listen(0, "127.0.0.1");
@@ -70,12 +73,15 @@ it("creates a Chinese-name account from personnel and lets members change only t
   try {
     const rootLogin = await post("/api/v1/auth/login", { username: "root", password: "root-password-123" });
     const root = cookie(rootLogin);
-    const input = { personnelId: "person-1", roles: ["member"], displayName: "伪造姓名" };
+    const input = { personnelId: "person-1", roles: ["member"] };
     assert.equal((await post("/api/v1/auth/users", input)).status, 401);
+    assert.equal((await post("/api/v1/auth/users", { ...input, username: "自定义账号" }, root)).status, 400);
     assert.equal((await post("/api/v1/auth/users", { ...input, password: "manual-password-123" }, root)).status, 400);
     const created = await post("/api/v1/auth/users", input, root);
     assert.equal(created.status, 201); assert.equal(created.body.username, "张三"); assert.equal(created.body.displayName, "张三");
     assert.equal(created.body.personnelUserId, "dd-one"); assert.equal(created.body.passwordHash, undefined);
+    const duplicateName = await post("/api/v1/auth/users", { personnelId: "person-2", roles: ["member"] }, root);
+    assert.equal(duplicateName.status, 201); assert.equal(duplicateName.body.username, "张三·A-02");
     assert.equal(created.headers["cache-control"], "no-store");
     const initialPassword = created.body.initialPassword;
     const member = cookie(await post("/api/v1/auth/login", { username: "张三", password: initialPassword }));

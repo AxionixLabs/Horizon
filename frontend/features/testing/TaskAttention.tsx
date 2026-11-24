@@ -9,7 +9,7 @@ export function TaskAttention({ board, openTask }: { board: WorkflowBoard; openT
   const tasks = useMemo(() => board.candidates.filter(task => task.progressStatus === "blocked" || task.progressStatus === "paused").sort((left, right) => left.priority.localeCompare(right.priority)), [board.candidates]);
   const pages = Math.ceil(tasks.length / PAGE_SIZE);
   const current = Math.min(page, Math.max(0, pages - 1));
-  const footer = <div className="hero-footer"><div><strong id="hero-active">{board.metrics.activeCandidates}</strong>进行中</div><div><strong id="hero-evidence">{board.evidence.length}</strong>份证据</div>{!tasks.length && <div><strong id="hero-blocked">{board.metrics.blockedCandidates}</strong>项阻塞</div>}</div>;
+  const footer = <div className="hero-footer"><div><strong id="hero-active">{board.metrics.activeCandidates}</strong>测试中</div><div><strong id="hero-evidence">{board.evidence.length}</strong>份证据</div>{!tasks.length && <div><strong id="hero-blocked">{board.metrics.blockedCandidates}</strong>项阻塞</div>}</div>;
 
   if (!tasks.length) return <div className="hero-copy">
     <div><div className="eyebrow">测试工作台 / 证据总览</div><h1>每个版本<br /><em>都要有证据</em></h1><p>按项目归组查看任务，进入详情后再处理阶段、适配平台和执行记录。</p></div>

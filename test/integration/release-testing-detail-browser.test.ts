@@ -223,7 +223,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator(".is-guided").count(), 0);
       await page.locator('[data-detail-tab="execute"]').click();
       await page.locator("#task-progress-status-select .custom-select-trigger").click();
-      assert.deepEqual(await page.locator("#task-progress-status-select [role=option]").allTextContents(), ["进行中", "待修复", "已暂停", "已完成"]);
+      assert.deepEqual(await page.locator("#task-progress-status-select [role=option]").allTextContents(), ["测试中", "待修复", "已暂停", "已完成"]);
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });

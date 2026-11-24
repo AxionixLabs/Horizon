@@ -64,8 +64,11 @@ it("does not create additional bootstrap administrators and serializes last-supe
   assert.equal(results.filter(value => value.status === "rejected").length, 1);
   assert.equal((await service.listUsers()).filter(user => user.roles.includes("super_admin")).length, 1);
   await assert.rejects(service.updateUserRoles("missing", ["admin"]), /不存在/);
-  await assert.rejects(service.createUser({ personnelId: "root", roles: ["member"] }), /已存在/);
-  for (const patch of [{ username: "invalid space" }, { username: "" }, { username: "张\u200b三" }, { personnelId: "missing" }, { roles: ["member", "super_admin"] }, { roles: [] }]) await assert.rejects(service.createUser({ personnelId: "valid", roles: ["member"], ...patch }));
+  const linkedRoot = await service.createUser({ personnelId: "root", roles: ["member"] });
+  assert.equal(linkedRoot.username, "root·dd-root");
+  await assert.rejects(service.createUser({ personnelId: "missing", roles: ["member"] }), /已有且已启用/);
+  await assert.rejects(service.createUser({ personnelId: "valid", roles: ["member", "super_admin"] }));
+  await assert.rejects(service.createUser({ personnelId: "valid", roles: [] }));
 });
 
 it("expires and revokes sessions, reflects disabled accounts, and bounds login attempts", async () => {
@@ -135,12 +138,11 @@ it("creates accounts only from enabled personnel, supports Chinese names and ret
   const persisted = await repository.findUser(first.id); assert(persisted);
   assert.notEqual(persisted.passwordHash, first.initialPassword);
   assert.equal(verifyPassword(first.initialPassword, persisted.passwordHash), true);
-  await assert.rejects(service.createUser({ personnelId: "two", roles: ["member"] }), /同名人员/);
-  const second = await service.createUser({ personnelId: "two", username: "张三_研发", roles: ["member"] });
+  const second = await service.createUser({ personnelId: "two", roles: ["member"] });
   assert.notEqual(second.initialPassword, first.initialPassword);
-  assert.equal(second.displayName, "张三"); assert.notEqual(second.id, first.id);
+  assert.equal(second.displayName, "张三"); assert.equal(second.username, "张三·dd-two"); assert.notEqual(second.id, first.id);
   personnel[0]!.id = "reimported";
-  await assert.rejects(service.createUser({ personnelId: "reimported", username: "another", roles: ["member"] }), /该人员已有账号/);
+  await assert.rejects(service.createUser({ personnelId: "reimported", roles: ["member"] }), /该人员已有账号/);
 });
 
 it("changes only the verified account password and invalidates its sessions including a racing old-password login", async () => {

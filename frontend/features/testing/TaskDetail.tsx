@@ -1,3 +1,4 @@
+import { TaskNotificationDialog } from "./TaskNotificationDialog.js";
 import { useAuth } from "../../app/auth.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CompatibilitySystem, CompatibilityVersion, EvidenceRecord, PlatformProgress, PlatformSubmission, PlatformTesting, ReleaseCandidate, RequirementContent, TaskAttachmentSummary, WorkflowBoard, WorkflowProgress, WorkflowProgressStatus } from "../../../src/release-testing/types.js";
@@ -127,6 +128,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [planFiles, setPlanFiles] = useState<File[]>([]);
   const [requirementFiles, setRequirementFiles] = useState<File[]>([]);
+  const [notificationOpen, setNotificationOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [message, setMessage] = useState("修改后保存任务状态");
@@ -176,7 +178,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
   const requirementAttachments = files.filter(value => value.category === "requirement");
   const progressOptions: SelectOption[] = board.stages.map(stage => ({ value: stage.id, label: stage.label, disabled: stage.selectable === false }));
   const statusOptions: SelectOption[] = [
-    { value: "in-progress", label: "进行中" },
+    { value: "in-progress", label: "测试中" },
     { value: "blocked", label: "待修复" },
     { value: "paused", label: "已暂停" },
     { value: "completed", label: "已完成" },
@@ -226,7 +228,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
     catch { setFeedback(`${success}，列表刷新失败，请稍后刷新`, true); }
   };
 
-  const save = async () => {
+  const save = async (previewNotification = false) => {
     if (!canSave || !task || !draft || busy || busyRef.current || !dirty) return;
     if (statusEnabled && draft.progressStatus === "paused" && !draft.blockers.trim()) { setFeedback("暂停状态必须填写阻塞说明", true); return; }
     busyRef.current = true; setBusy(true); setFeedback("保存中…");
@@ -248,6 +250,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
       setContentBaseline(contentFingerprint({ requirement: nextRequirement, submissions: nextSubmissions, testing: nextTesting }));
       store.updateBoard(value => ({ ...value, candidates: value.candidates.map(candidate => candidate.id === updated.id ? updated : candidate) }));
       await refreshAfter("任务状态已保存");
+      if (previewNotification) setNotificationOpen(true);
     } catch (error) { setFeedback(error instanceof Error ? error.message : "保存失败，请重试", true); }
     finally { busyRef.current = false; setBusy(false); }
   };
@@ -330,7 +333,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
     const connector = index === board.stages.length - 1 ? "" : index < activeIndex ? " is-connector-passed" : index === activeIndex ? blocked ? " is-connector-blocked" : " is-connector-current" : " is-connector-pending";
     return { stage, index, passed, active, next, blocked, connector };
   });
-  return <Dialog id="evidence-modal" titleId="evidence-title" className="evidence-dialog" backdropClassName="evidence-modal" initialFocus={closeRef} returnFocus={returnFocus.current} onClose={() => void close()}>
+  return <><Dialog id="evidence-modal" titleId="evidence-title" className="evidence-dialog" backdropClassName="evidence-modal" initialFocus={closeRef} returnFocus={returnFocus.current} onClose={() => void close()}>
     <header className="detail-header"><div><div className="detail-context">{project && <ProjectLogo project={project} />}<span>{project?.name ?? task.projectId} · {task.taskType} · {task.priority}</span></div>{targetScope && activeTarget && <div className="detail-platform-context" data-detail-platform-context={activeTarget.id}><PlatformIcon platform={activeTarget.platform} /><span>{platformLabel(activeTarget.platform)}</span></div>}<h2 id="evidence-title" title={task.title}>{task.title}</h2><div className="detail-dates"><span>创建于 {dateLabel(task.createdAt)}</span><span>更新于 {dateLabel(task.updatedAt)}</span></div></div><button className="detail-close" id="close-evidence" ref={closeRef} type="button" aria-label="关闭任务详情" onClick={() => void close()}><span aria-hidden="true">×</span></button></header>
     <ol className="detail-route" id="detail-route" aria-label="任务验收路径">{route.map(({ stage, index, passed, active, next, blocked, connector }) => <li key={stage.id} className={`detail-stop${passed ? " is-passed" : ""}${active ? " is-current" : ""}${next ? " is-next" : ""}${blocked ? " is-blocked" : ""}${stage.id === "launched" ? " is-terminal" : ""}${connector}`} aria-current={active ? "step" : undefined} title={`${stage.label} · ${active ? "当前阶段" : passed ? "已完成" : next ? "下一阶段" : "未完成"}`}><span className="detail-stop-line"><span className="detail-tick">{passed ? "✓" : index + 1}</span></span>{index < board.stages.length - 1 && <span className="detail-stop-connector" aria-hidden="true" />}<span className="detail-stop-label">{stage.shortLabel}</span></li>)}</ol>
     <div className="detail-tabs" role="tablist" aria-label="任务详情导航">{tab("execute", "任务摘要", undefined, "detail-execute-tab")}{tab("requirement", "需求内容", requirementAttachments.length)}{tab("records", "阶段证据", records.length)}{tab("files", "提测内容", submissionAttachments.length)}{tab("plan", "测试方案", testingAttachments.length)}</div>
@@ -359,6 +362,6 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
         </div><section className="detail-compatibility" aria-label="兼容矩阵" data-compatibility-target={activeTargetId}><div className="detail-compatibility-head"><div><h3>兼容矩阵</h3><small>选择当前平台需要验证的系统版本，可多选</small></div><span>{selectedCompatibilityVersionIds.size} 项已选</span></div><div className="detail-compatibility-platform" data-compatibility-platform={activeTargetId}><span>当前平台</span><strong>{activeTarget ? platformLabel(activeTarget.platform) : "未选择平台"}</strong><small>下方配置兼容系统版本</small></div>{compatibilitySystems.length ? <div className="detail-compatibility-groups">{compatibilitySystems.map(system => <div className="detail-compatibility-group" key={system.id}><div className="detail-compatibility-system"><strong>{system.label}</strong><small>{system.versions.filter(version => version.enabled).length} 个可用版本</small></div><div className="detail-compatibility-options">{system.versions.map(version => { const selected = selectedCompatibilityVersionIds.has(version.id); const asset = compatibilityVersionAsset(system, version); return <label className={`detail-compatibility-option${selected ? " is-selected" : ""}${version.enabled ? "" : " is-disabled"}`} key={version.id} title={`${system.label} ${version.label}`}><input type="checkbox" data-version={version.id} checked={selected} disabled={!canEdit || busy || !activeTargetId || !version.enabled} onChange={() => toggleCompatibilityVersion(version.id)} /><span className="detail-compatibility-logo">{asset ? <img src={asset} alt="" aria-hidden="true" /> : <span aria-hidden="true">{version.label}</span>}</span><span>{version.label}</span></label>; })}</div></div>)}</div> : <p className="detail-compatibility-empty">当前平台没有可用的官方兼容版本</p>}</section><div className="detail-copy-grid"><label className="detail-textarea-label" htmlFor="testing-content">测试内容<textarea id="testing-content" value={activeTesting.content ?? activeTesting.scope ?? ""} placeholder="记录本轮覆盖的功能、环境、结论和问题" disabled={!canEdit || busy || !activeTargetId} onChange={event => updateTesting({ content: event.target.value })} /></label></div><div className="detail-library-head detail-attachment-head"><h3>附件上传</h3><small>可选，可一次选择多个文件</small></div><div className="detail-upload"><FilePicker id="test-plan-attachment" summaryId="detail-plan-file-name" ariaLabel="选择附件，可一次选择多个文件" multiple files={planFiles} accept=".doc,.docx,.pdf,.xlsx,.xls,.csv,.xmind,.png,.jpg,.jpeg" disabled={!canUpload || busy} onChange={setPlanFiles} /><button className="detail-button" id="upload-test-plan" type="button" disabled={!canUpload || busy || !planFiles.length} onClick={() => void upload("plan")}>上传</button></div><FileList kind="files" listId="plan" ariaLabel="测试附件" items={testingAttachments} page={pages.plan} onPage={page => updatePage("plan", page)} emptyTitle="还没有测试附件" /></section>
       </aside>
     </div>
-    <footer className="detail-footer"><p className="detail-feedback" id="detail-feedback" data-kind={messageKind} role="status" aria-live="polite" title={message}>{message}</p><div className="detail-footer-actions">{permissions.includes("task:delete") && <button className="detail-button" type="button" disabled={busy} onClick={() => void deleteTask()}>删除任务</button>}<button className="detail-button" id="advance-stage" type="button" disabled={!canProgress || busy || dirty || progressView.currentProgress === "launched" || (supportsProgressStatus(progressView.currentProgress) && progressView.progressStatus !== "completed")} title={!supportsProgressStatus(progressView.currentProgress) ? undefined : progressView.progressStatus === "blocked" ? "请先处理阻塞项" : progressView.progressStatus === "paused" ? "请先恢复任务" : progressView.progressStatus !== "completed" ? "请先将当前阶段标记为已完成" : undefined} onClick={() => void advance()}>{progressView.currentProgress === "install-running" ? "变更为测试通过" : progressView.currentProgress === "test-passed" ? "标记已上线" : "推进下一阶段"}</button><button className="detail-button primary" id="save-state" type="button" disabled={!canSave || busy || !dirty} onClick={() => void save()}>保存</button></div></footer>
-  </Dialog>;
+    <footer className="detail-footer"><p className="detail-feedback" id="detail-feedback" data-kind={messageKind} role="status" aria-live="polite" title={message}>{message}</p><div className="detail-footer-actions">{permissions.includes("notification:manage") && <button className="detail-button" id="preview-task-notification" type="button" disabled={busy} onClick={() => { if (dirty) void save(true); else setNotificationOpen(true); }}>{dirty ? "保存并预览通知" : "通知相关人员"}</button>}{permissions.includes("task:delete") && <button className="detail-button" type="button" disabled={busy} onClick={() => void deleteTask()}>删除任务</button>}<button className="detail-button" id="advance-stage" type="button" disabled={!canProgress || busy || dirty || progressView.currentProgress === "launched" || (supportsProgressStatus(progressView.currentProgress) && progressView.progressStatus !== "completed")} title={!supportsProgressStatus(progressView.currentProgress) ? undefined : progressView.progressStatus === "blocked" ? "请先处理阻塞项" : progressView.progressStatus === "paused" ? "请先恢复任务" : progressView.progressStatus !== "completed" ? "请先将当前阶段标记为已完成" : undefined} onClick={() => void advance()}>{progressView.currentProgress === "install-running" ? "变更为测试通过" : progressView.currentProgress === "test-passed" ? "标记已上线" : "推进下一阶段"}</button><button className="detail-button primary" id="save-state" type="button" disabled={!canSave || busy || !dirty} onClick={() => void save()}>保存</button></div></footer>
+  </Dialog>{notificationOpen && <TaskNotificationDialog taskId={taskId} targetId={activeTargetId} onClose={() => setNotificationOpen(false)} />}</>;
 }

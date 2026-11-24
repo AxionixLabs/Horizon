@@ -1,0 +1,36 @@
+import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
+import { ReleaseTestingService } from "../../src/release-testing/service.js";
+import { InMemoryNotificationTaskRepository } from "../../src/notifications/repository.js";
+import { NotificationService, InlineNotificationQueue } from "../../src/notifications/queue.js";
+import { NotificationCenter } from "../../src/notifications/notification-center.js";
+import { NotificationRuleEngine } from "../../src/notifications/rule-engine.js";
+import { taskNotificationRules, TASK_NOTIFICATION_CHANNEL } from "../../src/release-testing/notification-rules.js";
+import { TaskNotificationService } from "../../src/release-testing/notification-service.js";
+import type { RenderedMessage } from "../../src/notifications/types.js";
+
+export async function taskNotificationFixture() {
+  const repository = new InMemoryReleaseTestingRepository(), tasks = new ReleaseTestingService(repository);
+  const notifications = new InMemoryNotificationTaskRepository(), messages: RenderedMessage[] = [];
+  const now = new Date().toISOString();
+  await repository.savePersonnel([
+    { id: "owner", name: "同名", userId: "dd-owner", enabled: true, department: "测试一组", createdAt: now, updatedAt: now },
+    { id: "support", name: "同名", userId: "dd-support", enabled: true, department: "测试二组", createdAt: now, updatedAt: now },
+    { id: "related", name: "研发", userId: "dd-related", enabled: true, createdAt: now, updatedAt: now },
+    { id: "disabled", name: "停用", userId: "dd-disabled", enabled: false, createdAt: now, updatedAt: now },
+  ]);
+  await tasks.saveTargets([{ id: "android", name: "Neewer Home", kind: "app", platform: "android", enabled: true }, { id: "ios", name: "Neewer Home", kind: "app", platform: "ios", enabled: true }]);
+  const project = (await tasks.board()).projects[0]!;
+  const task = await tasks.createCandidate({ projectId: project.id, title: "任务通知联调", owner: "同名", assignees: { ownerId: "owner", supportIds: ["support", "owner"], relatedIds: ["related"] }, linkedTargets: ["android", "ios"] });
+  await tasks.updateCandidate(task.id, { targetId: "android", progress: "test-running", progressStatus: "completed" });
+  await tasks.updateCandidate(task.id, { targetId: "ios", progress: "test-running", progressPercent: 80 });
+  let failure = false;
+  const delivery = new NotificationService(new NotificationRuleEngine(taskNotificationRules()), new InlineNotificationQueue(new NotificationCenter([
+    { name: TASK_NOTIFICATION_CHANNEL, async send(message) {
+      if (failure) throw new Error("upstream-secret-url-must-not-leak");
+      messages.push(message); return { channel: TASK_NOTIFICATION_CHANNEL, status: "sent", sentAt: new Date().toISOString() };
+    } },
+  ])), notifications);
+  const config = { enabled: true, publicUrl: "http://relay.test/management" };
+  const service = new TaskNotificationService(repository, notifications, event => delivery.handle(event).then(() => undefined), config);
+  return { repository, tasks, task, notifications, messages, delivery, service, config, setFailure(value: boolean) { failure = value; } };
+}

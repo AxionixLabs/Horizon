@@ -175,7 +175,7 @@ export function ProjectConstellation({ board, selectedId, selectProject }: Props
         <strong className="constellation-name" title={focused?.project.name ?? (selectedAll ? "全部任务" : undefined)}>{focused?.project.name ?? (selectedAll ? "全部任务" : "你的工作星图")}</strong>
         {focused || selectedAll ? <>
           <div className="constellation-task-count"><strong>{inspectorTasks.length}</strong><span>项任务</span></div>
-          <span className={`constellation-status${inspectorBlocked ? " is-blocked" : inspectorPaused ? " is-paused" : ""}`}>{inspectorBlocked ? `${inspectorBlocked} 项阻塞 · 需要关注` : inspectorPaused ? `${inspectorPaused} 项已暂停 · 等待恢复` : inspectorActive ? `${inspectorActive} 项进行中` : inspectorTasks.length ? "任务均已上线" : "等待新任务加入"}</span>
+          <span className={`constellation-status${inspectorBlocked ? " is-blocked" : inspectorPaused ? " is-paused" : ""}`}>{inspectorBlocked ? `${inspectorBlocked} 项阻塞 · 需要关注` : inspectorPaused ? `${inspectorPaused} 项已暂停 · 等待恢复` : inspectorActive ? `${inspectorActive} 项测试中` : inspectorTasks.length ? "任务均已上线" : "等待新任务加入"}</span>
           <button type="button" className="constellation-open" onClick={() => {
             selectProject(focused?.project.id ?? ALL_PROJECTS_ID);
             document.getElementById("project-workspace-title")?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });

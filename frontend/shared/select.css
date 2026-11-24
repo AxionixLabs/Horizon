@@ -12,6 +12,17 @@
 .react-select .custom-select-trigger[data-empty=true] { color: var(--muted); }
 .react-select .custom-select-trigger[aria-invalid=true] { border-color: var(--red); }
 .react-select .custom-select-trigger:disabled { background: color-mix(in srgb, var(--quiet) 9%, var(--panel)); border-color: color-mix(in srgb, var(--quiet) 30%, var(--line)); opacity: .6; cursor: wait; }
+.select-tag-control { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.select-tag-control:focus-within { border-color: var(--theme-primary); }
+.react-select .select-tag-control .custom-select-trigger { width: auto; flex: 1 1 120px; min-width: 0; min-height: 30px; padding-left: 6px; border: 0; background: transparent; font-size: 12px; }
+.select-selected-tag { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 3px 3px 9px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface-alt); font-size: 13px; line-height: 1.5; }
+.select-selected-tag > span { min-width: 0; overflow-wrap: anywhere; }
+.select-selected-tag button { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; color: var(--secondary); background: transparent; cursor: pointer; }
+.select-selected-tag button:hover:not(:disabled) { color: var(--ink); background: var(--panel); }
+.select-selected-tag button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.select-selected-tag button:disabled, .react-select .select-tag-control .custom-select-trigger:disabled { cursor: default; }
+.select-selected-tag svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.5; }
+.select-tag-control[data-disabled=true] { opacity: .65; }
 .react-select .select-popover { position: fixed; inset: auto; margin: 0; padding: 0; display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); box-shadow: 0 12px 32px rgba(19, 39, 43, .16); font-size: 13px; visibility: visible; opacity: 1; transform: none; pointer-events: auto; transition: none; scrollbar-gutter: auto; }
 .react-select .select-popover.personnel-menu { grid-template-rows: auto minmax(0, 1fr) auto; }
 .react-select .select-popover:not(:popover-open) { display: none; }

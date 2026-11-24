@@ -36,6 +36,7 @@ export function taskFormData(board: WorkflowBoard, draft: NewTaskDraft) {
   const body = new FormData();
   for (const field of ["projectId", "taskType", "title", "priority"] as const) body.set(field, draft[field].trim());
   body.set("owner", names([draft.ownerId])[0]!);
+  body.set("assignees", JSON.stringify({ ownerId: draft.ownerId, supportIds: draft.supportIds, relatedIds: draft.developerIds }));
   body.set("testSupports", JSON.stringify(names(draft.supportIds)));
   body.set("developers", JSON.stringify(names(draft.developerIds)));
   body.set("linkedTargets", JSON.stringify(draft.targetIds));

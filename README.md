@@ -35,5 +35,6 @@ npm run verify
 - [开发与 Agent 协作约定](AGENTS.md)
 - [环境变量示例](.env.example)
 - [发布制品 API（APK/IPA）](docs/RELEASE_ARTIFACTS_API.md)
+- [任务进度通知与预览](docs/TASK_NOTIFICATIONS.md)
 - [禅道缺陷分析确认流程（客户端接入）](docs/zentao-bugs-events-client.md)
 - [QA 日报回顾（内网）](http://192.168.2.82/reports/qa?profile=web)

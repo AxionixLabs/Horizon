@@ -15,18 +15,22 @@ export type SelectProps = {
   invalid?: boolean;
   disabled?: boolean;
   selectionUnit?: string;
+  selectionSummary?: string;
+  removableTags?: boolean;
 } & ({ multiple: true; value: readonly string[]; onChange: (value: string[]) => void } | { multiple?: false; value: string; onChange: (value: string) => void });
 
 export function Select(props: SelectProps) {
   const { id, label, options, searchable, disabled } = props;
   const [open, setOpen] = useState(false), [query, setQuery] = useState("");
   const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null);
+  const tagControl = useRef<HTMLDivElement>(null);
   const initialDirection = useRef("ArrowDown");
   const selected = props.multiple ? props.value : props.value ? [props.value] : [];
+  const tags = props.multiple && props.removableTags;
   const labels = selected.map(value => options.find(option => option.value === value)?.label).filter(Boolean).join("、");
   const matches = options.filter(option => matchesPersonQuery(query, option.label, option.description));
   const close = (restoreFocus = false) => { setOpen(false); if (restoreFocus) trigger.current?.focus({ preventScroll: true }); };
-  useAnchoredPopover(open, root, trigger, menu, close);
+  useAnchoredPopover(open, root, tags ? tagControl : trigger, menu, close);
   useLayoutEffect(() => {
     if (!open) return;
     if (searchable) search.current?.focus({ preventScroll: true });
@@ -50,21 +54,28 @@ export function Select(props: SelectProps) {
     const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : event.key === "ArrowDown" ? Math.min(items.length - 1, index + 1) : Math.max(0, index - 1);
     items[next]?.focus();
   };
+  const triggerButton = <button ref={trigger} type="button" className="custom-select-trigger" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={`${id}-options`} aria-labelledby={`${id}-label ${id}-value`} aria-required={props.required || undefined} aria-invalid={props.invalid || undefined} data-empty={!labels} title={tags ? "添加人员" : labels}
+        onClick={() => { if (open) close(); else { setQuery(""); setOpen(true); } }} onKeyDown={event => { if (["ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); initialDirection.current = event.key; setQuery(""); setOpen(true); } }}>
+        {!props.multiple && options.find(option => option.value === props.value)?.icon}<span id={`${id}-value`}>{tags ? selected.length ? "+ 添加人员" : props.placeholder || "添加人员" : labels || props.placeholder || `选择${label}`}</span>
+      </button>;
   return <div className={`select-field${searchable ? " personnel-field" : ""}`}>
     <span id={`${id}-label`}>{label}{searchable && <small>{props.multiple ? "可多选" : props.required ? "必选" : ""}</small>}</span>
     <div ref={root} className={`custom-select react-select${searchable ? " personnel-picker" : ""}${open ? " open" : ""}`} id={`${id}-select`}>
       <input type="hidden" id={id} value={props.multiple ? JSON.stringify(props.value) : props.value} />
-      <button ref={trigger} type="button" className="custom-select-trigger" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={`${id}-options`} aria-labelledby={`${id}-label ${id}-value`} aria-required={props.required || undefined} aria-invalid={props.invalid || undefined} data-empty={!labels} title={labels}
-        onClick={() => { if (open) close(); else { setQuery(""); setOpen(true); } }} onKeyDown={event => { if (["ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); initialDirection.current = event.key; setQuery(""); setOpen(true); } }}>
-        {!props.multiple && options.find(option => option.value === props.value)?.icon}<span id={`${id}-value`}>{labels || props.placeholder || `选择${label}`}</span>
-      </button>
+      {tags ? <div ref={tagControl} className="select-tag-control" data-disabled={disabled || undefined}>
+        {selected.map(value => {
+          const option = options.find(item => item.value === value);
+          return <span className="select-selected-tag" key={value} title={option?.description}><span>{option?.label ?? value}</span><button type="button" disabled={disabled} aria-label={`移除${option?.label ?? value}`} onClick={() => { if (props.multiple) props.onChange(selected.filter(item => item !== value)); trigger.current?.focus({ preventScroll: true }); }}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg></button></span>;
+        })}
+        {triggerButton}
+      </div> : triggerButton}
       <div ref={menu} className={`select-popover${searchable ? " personnel-menu" : " custom-select-menu"}`} popover="manual" data-dialog-popup aria-hidden={!open} inert={!open} tabIndex={-1} onKeyDown={keyDown}>
         {searchable && <div className="personnel-search"><input ref={search} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索姓名或拼音" aria-label={`搜索${label}`} autoComplete="off" /></div>}
         <div className={`select-options${searchable ? " personnel-options" : ""}`} id={`${id}-options`} role="listbox" aria-labelledby={`${id}-label`} aria-multiselectable={props.multiple || undefined}>
           {matches.map(option => <button key={option.value} type="button" className={`${searchable ? "personnel-option" : "custom-select-option"}${selected.includes(option.value) ? " selected" : ""}`} role="option" tabIndex={-1} data-value={option.value} data-person-id={searchable ? option.value : undefined} aria-selected={selected.includes(option.value)} disabled={option.disabled} title={option.label} onClick={() => choose(option.value)}>{option.icon}<span className="select-option-copy"><span>{option.label}</span>{option.description && <small>{option.description}</small>}</span></button>)}
           {!matches.length && <p className="personnel-picker-empty">{options.length ? "没有匹配的人员" : props.emptyMessage || "暂无可选项"}</p>}
         </div>
-        {searchable && <div className="personnel-menu-foot"><span className="personnel-selection-count">已选 {selected.length} {props.selectionUnit || "项"}</span><button type="button" data-personnel-clear disabled={!selected.length} onClick={() => { if (props.multiple) props.onChange([]); else props.onChange(""); }}>清空</button><button type="button" data-personnel-done onClick={() => close(true)}>完成</button></div>}
+        {searchable && <div className="personnel-menu-foot"><span className="personnel-selection-count">{props.selectionSummary ?? `已选 ${selected.length} ${props.selectionUnit || "项"}`}</span><button type="button" data-personnel-clear disabled={!selected.length} onClick={() => { if (props.multiple) props.onChange([]); else props.onChange(""); }}>清空</button><button type="button" data-personnel-done onClick={() => close(true)}>完成</button></div>}
       </div>
     </div>
   </div>;

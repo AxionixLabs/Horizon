@@ -186,6 +186,8 @@ export interface PlatformTesting {
   updatedAt?: string;
 }
 
+export interface TaskAssignees { ownerId: string; supportIds: string[]; relatedIds: string[]; }
+
 export interface ReleaseCandidate {
   id: string;
   projectId: string;
@@ -193,6 +195,7 @@ export interface ReleaseCandidate {
   owner: string;
   testSupports: string[];
   developers: string[];
+  assignees?: TaskAssignees;
   priority: TestPriority;
   taskType: TaskType;
   plannedSubmitDate?: string;

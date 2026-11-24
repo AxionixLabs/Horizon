@@ -82,7 +82,8 @@ export function createSecurityModule(service: SecurityService): RelayModule {
         http.register({ id: "auth.users.create", method: "POST", access: "authenticated", requiredPermissions: ["identity:manage"], bodyParser: jsonParser, match: exactPath("/api/v1/auth/users"), handle: request => api(() => {
           const value = object(request.body);
           if (value.password !== undefined) throw new SecurityValidationError("初始密码由系统自动生成，无需填写");
-          return service.createUser({ personnelId: text(value.personnelId, 160), ...(value.username === undefined ? {} : { username: text(value.username, 80) }), roles: list(value.roles) });
+          if (Object.keys(value).some(key => !["personnelId", "roles"].includes(key))) throw new SecurityValidationError("账号只能从人员记录创建，登录账号由系统自动生成");
+          return service.createUser({ personnelId: text(value.personnelId, 160), roles: list(value.roles) });
         }, 201) }),
         http.register({ id: "auth.users.roles", method: "PATCH", access: "authenticated", requiredPermissions: ["identity:manage"], bodyParser: jsonParser, match: matchId(/^\/api\/v1\/auth\/users\/([^/]+)\/roles$/), handle: (request, params) => api(() => service.updateUserRoles(params.id!, list(object(request.body).roles))) }),
       ];

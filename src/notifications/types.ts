@@ -116,6 +116,7 @@ export interface NotificationTaskRecord {
 
 export interface NotificationTaskQuery {
   eventId?: string;
+  eventRepository?: string;
   status?: NotificationTaskStatus;
   statuses?: NotificationTaskStatus[];
   channel?: string;

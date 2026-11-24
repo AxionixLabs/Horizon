@@ -108,6 +108,7 @@ export class InMemoryNotificationTaskRepository implements NotificationTaskRepos
     const limit = Math.max(1, Math.min(filter.limit ?? 20, 100));
     return [...this.records.values()]
       .filter((record) => !filter.eventId || record.task.event.id === filter.eventId)
+      .filter((record) => !filter.eventRepository || record.task.event.repository === filter.eventRepository)
       .filter((record) => !filter.status || record.status === filter.status)
       .filter((record) => !filter.statuses || filter.statuses.includes(record.status))
       .filter((record) => !filter.updatedBefore || record.updatedAt < filter.updatedBefore)
@@ -275,6 +276,7 @@ export class PostgresNotificationTaskRepository implements NotificationTaskRepos
       conditions.push(`${column} = $${values.length}`);
     };
     if (filter.eventId) add("event_id", filter.eventId);
+    if (filter.eventRepository) add("task->'event'->>'repository'", filter.eventRepository);
     if (filter.status) add("status", filter.status);
     if (filter.statuses) { values.push(filter.statuses); conditions.push(`status = ANY($${values.length}::text[])`); }
     if (filter.updatedBefore) { values.push(filter.updatedBefore); conditions.push(`updated_at < $${values.length}::timestamptz`); }

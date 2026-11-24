@@ -32,6 +32,7 @@ import { FileLogSubmissionRepository } from "./zentao-bugs-events/submission-rep
 import { createDeskflowUpdateModule } from "./deskflow-update/module.js";
 import { createDingTalkMcpSessionModule } from "./dingtalk-mcp/module.js";
 import { createReleaseTestingModule } from "./release-testing/module.js";
+import { createTaskNotificationModule } from "./release-testing/notification-module.js";
 import { InMemoryReleaseTestingRepository, PostgresReleaseTestingRepository } from "./release-testing/repository.js";
 import { createConfiguredTestReportsModule } from "./test-reports/module.js";
 import { InMemoryTestReportRepository, PostgresTestReportRepository } from "./test-reports/repository.js";
@@ -83,6 +84,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createManagementUiModule(),
     createTestManagementModule(testRunRepository),
     createReleaseTestingModule(releaseTestingRepository, config.releaseTesting),
+    createTaskNotificationModule(releaseTestingRepository, notificationRepository, config.releaseTesting?.notifications ?? { enabled: false }),
     createConfiguredTestReportsModule(config, { repository: testReportRepository, releaseRepository: releaseTestingRepository }),
     createReleaseArtifactModule(config,
       database ? new PostgresReleaseArtifactRepository(database) : new InMemoryReleaseArtifactRepository(),

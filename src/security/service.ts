@@ -4,6 +4,7 @@ import type { AuthConfig } from "./auth-config.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { InMemorySecurityRepository, newAuthUser, type AuthGroup, type AuthUser, type SecurityRepository } from "./repository.js";
 import { GROUP_PERMISSION_KEYS, hasPermission, isPermission, isRole, rolePermissions, RESTRICTED_ROLE_PERMISSIONS, type PermissionKey, type RoleKey } from "./types.js";
+import { accountUsernameForPerson, type AccountUsernamePerson } from "./account-username.js";
 import { randomUUID } from "node:crypto";
 
 export class SecurityValidationError extends Error {}
@@ -14,7 +15,7 @@ export function publicUser(user: AuthUser) {
   return { id: user.id, username: user.username, displayName: user.displayName, roles: user.roles, active: user.active,
     ...(user.personnelUserId ? { personnelUserId: user.personnelUserId } : {}) };
 }
-export interface AccountPerson { id: string; userId: string; name: string; enabled: boolean; }
+export interface AccountPerson extends AccountUsernamePerson { id: string; userId: string; name: string; enabled: boolean; }
 function cookieValue(header: string | string[] | undefined, name: string): string | undefined {
   if (typeof header !== "string") return undefined;
   const value = header.split(";").map(item => item.trim()).find(item => item.startsWith(`${name}=`))?.slice(name.length + 1);
@@ -146,14 +147,16 @@ export class SecurityService implements RequestAuthenticator {
     if (!/^[\p{Script=Han}A-Za-z0-9_.@·-]+$/u.test(name)) throw new SecurityValidationError("账号支持中文姓名、字母、数字及 . _ @ · -，不能包含空格");
     return name;
   }
-  async createUser(input: { personnelId: string; username?: string; roles: unknown[] }) {
+  async createUser(input: { personnelId: string; roles: unknown[] }) {
     const assignedRoles = roles(input.roles);
     return this.repository.withLock(async repository => {
       const person = (await this.listPersonnel()).find(person => person.id === input.personnelId);
       if (!person?.enabled || !person.userId.trim()) throw new SecurityValidationError("请选择已有且已启用的人员");
-      if ((await repository.listUsers()).some(user => user.personnelUserId === person.userId)) throw new SecurityValidationError("该人员已有账号，请调整现有账号的角色");
-      const username = this.username(input.username ?? person.name);
-      if (await repository.findUserByUsername(username)) throw new SecurityValidationError("账号已存在，同名人员可在姓名后添加部门或工号");
+      const users = await repository.listUsers();
+      if (users.some(user => user.personnelUserId === person.userId)) throw new SecurityValidationError("该人员已有账号，请调整现有账号的角色");
+      let username: string;
+      try { username = this.username(accountUsernameForPerson(person, users.map(user => user.username))); }
+      catch (error) { throw error instanceof SecurityValidationError ? error : new SecurityValidationError("人员资料无法生成有效登录账号，请先刷新人员资料"); }
       const initialPassword = `Rh9!${randomBytes(15).toString("base64url")}`;
       const user = newAuthUser({ username, displayName: cleanText(person.name, "姓名", 80), personnelUserId: person.userId,
         passwordHash: hashPassword(initialPassword), roles: assignedRoles, active: true });
