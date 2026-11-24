@@ -3,11 +3,12 @@ import { AI_IMAGE_MEDIA_TYPES, MAX_AI_IMAGE_BYTES, MAX_AI_IMAGES, type AiImageMe
 import { DeterministicLogAnalyzer, sanitizeLogContent, type LogAnalyzer } from "./log-analysis.js";
 import { parseZentaoBugCreateInput } from "./payload.js";
 import { submissionBugRequest } from "./submission-bug.js";
-import { classifySubmissionFailure, unknownOutcomeFailure } from "./submission-failure.js";
 import { InvalidLogSubmission, parseLogSubmission, parseLogSubmissionDecision } from "./submission-payload.js";
 import type { LogAnalysisDraft, LogAnalysisSnapshot, LogSubmissionNotifier, LogSubmissionOutcome, LogSubmissionRecord, LogSubmissionResult,
   LogSubmissionUserDirectory, ZentaoBugAttachment, ZentaoBugsClient, ZentaoBugSourceContext } from "./types.js";
 import { InMemoryLogSubmissionRepository, type LogSubmissionRepository } from "./submission-repository.js";
+import { currentAttempt, SubmissionTasks, SubmissionRequestConflict,
+  type SubmissionTaskContext, type SubmissionTaskOptions } from "./submission-tasks.js";
 
 export class LogSubmissionConflict extends Error {
   constructor(readonly submissionId: string) {
@@ -83,6 +84,11 @@ function normalize(record: LogSubmissionRecord): LogSubmissionRecord {
 function result(value: LogSubmissionRecord, duplicate: boolean): LogSubmissionResult {
   const record = normalize(value);
   return {
+    serverNow: new Date().toISOString(),
+    ...(currentAttempt(record) ? { attemptId: currentAttempt(record)!.id,
+      queueDeadlineAt: currentAttempt(record)!.queueDeadlineAt,
+      ...(currentAttempt(record)!.executionDeadlineAt ? { executionDeadlineAt: currentAttempt(record)!.executionDeadlineAt } : {}) } : {}),
+    ...(record.attempts ? { attempts: record.attempts.map(({ payload: _payload, owner: _owner, requestHash: _hash, ...attempt }) => attempt) } : {}),
     submissionId: record.submissionId,
     ...(record.previousSubmissionId ? { previousSubmissionId: record.previousSubmissionId } : {}),
     ...(record.source.submissionSource ? { submissionSource: record.source.submissionSource } : {}),
@@ -206,14 +212,17 @@ function sameInput(record: LogSubmissionRecord, sha256: string, source: ZentaoBu
 
 export class ZentaoBugSubmissionService {
   private readonly shutdown = new AbortController();
-  private readonly tasks = new Map<string, Promise<void>>();
+  readonly tasks: SubmissionTasks;
 
   constructor(private readonly repository: LogSubmissionRepository = new InMemoryLogSubmissionRepository(),
     private readonly analyzer: LogAnalyzer = new DeterministicLogAnalyzer(),
     private readonly workflowClient?: Pick<ZentaoBugsClient, "bugViewUrl" | "resolveCurrentUser" | "resolveProduct"
-      | "resolveAssignee" | "createBugWithFiles">,
+      | "resolveAssignee" | "createBugWithFiles" | "findCreatedBug">,
     private readonly notifier?: LogSubmissionNotifier,
-    private readonly userDirectory?: LogSubmissionUserDirectory) {}
+    private readonly userDirectory?: LogSubmissionUserDirectory,
+    options: SubmissionTaskOptions = {}) {
+    this.tasks = new SubmissionTasks(repository, context => this.execute(context), options);
+  }
 
   async submit(input: unknown, signal?: AbortSignal): Promise<LogSubmissionResult> {
     signal?.throwIfAborted();
@@ -231,7 +240,6 @@ export class ZentaoBugSubmissionService {
       if (!sameInput(normalized, sha256, source) || normalized.echo !== parsed.echo) {
         throw new LogSubmissionConflict(submissionId);
       }
-      this.resumeIfPending(normalized, parsed.token);
       return result(normalized, true);
     }
     if (parsed.previousSubmissionId) {
@@ -257,7 +265,7 @@ export class ZentaoBugSubmissionService {
       source = sourceFrom(parsed, product);
       resolvedPrompt = { ...parsed.prompt, targetApplication: product.name };
     }
-    const record: LogSubmissionRecord = {
+    const record: LogSubmissionRecord = this.tasks.prepare({
       submissionId,
       ...(parsed.previousSubmissionId ? { previousSubmissionId: parsed.previousSubmissionId } : {}),
       receivedAt: new Date().toISOString(),
@@ -268,17 +276,16 @@ export class ZentaoBugSubmissionService {
       attachments,
       echo: parsed.echo,
       status: "queued",
-    };
+    }, "analyze", { token: parsed.token });
     if (!await this.repository.save(record)) {
       const concurrent = await this.repository.read(submissionId);
       if (!concurrent || !sameInput(concurrent, sha256, source) || normalize(concurrent).echo !== parsed.echo) {
         throw new LogSubmissionConflict(submissionId);
       }
       const normalized = normalize(concurrent);
-      this.resumeIfPending(normalized);
       return result(normalized, true);
     }
-    this.schedule(record, parsed.token);
+    this.tasks.kick();
     return result(record, false);
   }
 
@@ -286,8 +293,9 @@ export class ZentaoBugSubmissionService {
     const stored = await this.repository.read(submissionId);
     if (!stored) return undefined;
     const record = expired(normalize(stored));
-    if (record.decisionStatus === "expired" && stored.decisionStatus !== "expired") await this.repository.replace(record);
-    this.resumeIfPending(record);
+    if (record.decisionStatus === "expired" && stored.decisionStatus !== "expired") {
+      await this.repository.compareAndSwap(record, stored.version ?? 0);
+    }
     return result(record, false);
   }
 
@@ -295,82 +303,101 @@ export class ZentaoBugSubmissionService {
     const stored = await this.repository.read(submissionId);
     if (!stored) return undefined;
     const record = normalize(stored);
-    if (record.echo === false || record.decisionStatus === "created" || record.outcome?.action === "create_bug") {
+    if (record.status !== "analyzed" || record.echo === false || record.decisionStatus === "created" || record.outcome?.action === "create_bug"
+      || ["queued", "analyzing", "creating_bug"].includes(record.status)) {
       throw new LogSubmissionDecisionConflict(submissionId, "not_confirmable");
     }
-    const analysisSource = analysisInput(record);
-    const analysis = await this.analyzer.analyze(analysisSource.content, analysisSource.fileName, analysisContext(record),
-      signal ? AbortSignal.any([signal, this.shutdown.signal]) : this.shutdown.signal);
-    const updated = this.pendingAnalysis(record, 1, analysis);
-    await this.repository.replace(updated);
-    return result(updated, false);
+    const next = this.tasks.prepare(record, "reanalyze", {});
+    if (!await this.repository.compareAndSwap(next, record.version ?? 0)) {
+      throw new LogSubmissionDecisionConflict(submissionId, "not_confirmable");
+    }
+    this.tasks.kick();
+    return this.wait(submissionId, signal);
   }
 
   async confirm(submissionId: string, input: unknown, signal?: AbortSignal): Promise<LogSubmissionResult | undefined> {
     const decision = parseLogSubmissionDecision(input);
     const stored = await this.repository.read(submissionId);
     if (!stored) return undefined;
-    let record = expired(normalize(stored));
-    if (record.decisionStatus === "expired") {
-      if (stored.decisionStatus !== "expired") await this.repository.replace(record);
-      throw new LogSubmissionExpiredError(submissionId);
-    }
-    if (record.lastDecisionRequestId === decision.requestId
-      && (record.status === "analyzing" || record.status === "creating_bug"
-        || record.decisionStatus === "created" || record.decisionStatus === "awaiting_confirmation")) {
+    const record = expired(normalize(stored));
+    const requestHash = createHash("sha256").update(JSON.stringify({ ...decision, token: undefined })).digest("hex");
+    const previous = record.attempts?.find(attempt => attempt.requestId === decision.requestId);
+    if (previous) {
+      if (previous.requestHash !== requestHash) throw new SubmissionRequestConflict();
       return result(record, true);
     }
-    if (record.decisionStatus !== "awaiting_confirmation" || !record.analysis) {
+    if (record.decisionStatus === "expired") {
+      await this.repository.compareAndSwap(record, stored.version ?? 0);
+      throw new LogSubmissionExpiredError(submissionId);
+    }
+    if (record.decisionStatus !== "awaiting_confirmation" || !record.analysis || record.status !== "analyzed") {
       throw new LogSubmissionDecisionConflict(submissionId, "not_confirmable");
     }
     if (record.analysisRevision !== decision.analysisRevision) {
       throw new LogSubmissionDecisionConflict(submissionId, "revision_mismatch");
     }
-    if (decision.action === "reanalyze") {
-      record = { ...record, status: "analyzing", decisionStatus: "reanalyzing",
-        lastDecisionRequestId: decision.requestId, error: undefined, failure: undefined };
-      await this.repository.replace(record);
-      try {
-        const analysisSource = analysisInput(record);
-        const analysis = await this.analyzer.analyze(analysisSource.content, analysisSource.fileName,
-          analysisContext(record, decision.remark, analysisSnapshot(record.analysis!)),
-          signal ? AbortSignal.any([signal, this.shutdown.signal]) : this.shutdown.signal);
-        const updated = this.pendingAnalysis(record, (record.analysisRevision ?? 1) + 1, analysis);
-        await this.repository.replace(updated);
-        return result(updated, false);
-      } catch (error) {
-        const failure = classifySubmissionFailure(error, "analysis");
-        const restored: LogSubmissionRecord = { ...record, status: "analyzed", decisionStatus: "awaiting_confirmation",
-          error: failure.message, failure };
-        await this.repository.replace(restored);
-        throw error;
+    const next = this.tasks.prepare({ ...record, lastDecisionRequestId: decision.requestId,
+      ...(decision.action === "reanalyze" ? { decisionStatus: "reanalyzing" as const } : {}),
+      ...(decision.editedSteps ? { editedSteps: decision.editedSteps } : {}),
+      ...(decision.editedActualResult ? { editedActualResult: decision.editedActualResult } : {}),
+      ...(decision.editedExpectedResult ? { editedExpectedResult: decision.editedExpectedResult } : {}) },
+    decision.action === "reanalyze" ? "reanalyze" : "create_bug", { token: decision.token, remark: decision.remark },
+    decision.requestId, requestHash);
+    if (!await this.repository.compareAndSwap(next, record.version ?? 0)) {
+      const concurrent = await this.repository.read(submissionId);
+      const attempt = concurrent?.attempts?.find(item => item.requestId === decision.requestId);
+      if (attempt?.requestHash === requestHash) return result(concurrent!, true);
+      throw new LogSubmissionDecisionConflict(submissionId, "not_confirmable");
+    }
+    this.tasks.kick();
+    const completed = await this.wait(submissionId, signal);
+    if (completed?.failure?.code === "invalid_submission_field") throw new InvalidLogSubmission(completed.failure.field!);
+    return completed;
+  }
+
+  async retry(submissionId: string, input: unknown): Promise<LogSubmissionResult | undefined> {
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw new InvalidLogSubmission("body");
+    const value = input as Record<string, unknown>;
+    if (Object.keys(value).some(key => !["requestId", "token"].includes(key))) throw new InvalidLogSubmission("body");
+    if (typeof value.requestId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(value.requestId)) throw new InvalidLogSubmission("requestId");
+    if (typeof value.token !== "string" || !value.token.trim() || value.token.length > 8192 || /[\r\n\u0000]/.test(value.token)) throw new InvalidLogSubmission("token");
+    for (let retries = 0; retries < 12; retries++) {
+      const record = await this.repository.read(submissionId);
+      if (!record) return undefined;
+      const previous = record.attempts?.find(attempt => attempt.requestId === value.requestId);
+      if (previous) {
+        if (previous.requestHash !== "retry") throw new SubmissionRequestConflict();
+        return result(record, true);
+      }
+      if (record.status !== "failed" || !record.failure?.retryable || (record.retryCount ?? 0) >= 3) {
+        throw new LogSubmissionDecisionConflict(submissionId, "not_confirmable");
+      }
+      const operation = record.creationKey ? "reconcile" : currentAttempt(record)?.operation ?? "analyze";
+      const next = this.tasks.prepare({ ...record, retryCount: (record.retryCount ?? 0) + 1 }, operation,
+        this.tasks.retryPayload(record, value.token), value.requestId, "retry");
+      if (await this.repository.compareAndSwap(next, record.version ?? 0)) {
+        this.tasks.kick();
+        return result(next, false);
       }
     }
-    record = { ...record, ...(decision.editedSteps ? { editedSteps: decision.editedSteps } : {}),
-      ...(decision.editedActualResult ? { editedActualResult: decision.editedActualResult } : {}),
-      ...(decision.editedExpectedResult ? { editedExpectedResult: decision.editedExpectedResult } : {}),
-      status: "creating_bug", lastDecisionRequestId: decision.requestId,
-      error: undefined, failure: undefined };
-    await this.repository.replace(record);
-    try {
-      const outcome = await this.createOutcome({ ...record, status: "analyzed" }, record.analysis!, decision.token!,
-        signal ? AbortSignal.any([signal, this.shutdown.signal]) : this.shutdown.signal);
-      const updated: LogSubmissionRecord = { ...record, status: "analyzed", decisionStatus: "created", outcome,
-        completedAt: new Date().toISOString() };
-      await this.repository.replace(updated);
-      return result(updated, false);
-    } catch (error) {
-      const failure = classifySubmissionFailure(error, "creation");
-      const failed: LogSubmissionRecord = { ...record, status: "failed", error: failure.message, failure,
-        completedAt: new Date().toISOString() };
-      await this.repository.replace(failed);
-      throw error;
-    }
+    throw new SubmissionRequestConflict();
   }
 
   count() { return this.repository.count(); }
+  pendingCount() { return this.tasks.pendingCount(); }
 
-  pendingCount() { return this.tasks.size; }
+  private async wait(id: string, signal?: AbortSignal): Promise<LogSubmissionResult | undefined> {
+    // Preserve immediate confirmations while allowing slow work to use the existing polling API.
+    const until = Date.now() + 1_000;
+    while (Date.now() < until) {
+      signal?.throwIfAborted();
+      const record = await this.repository.read(id);
+      if (!record) return undefined;
+      if (!["queued", "analyzing", "creating_bug"].includes(record.status)) return result(record, false);
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    return this.read(id);
+  }
 
   private pendingAnalysis(record: LogSubmissionRecord, revision = 1, analysis?: LogAnalysisDraft): LogSubmissionRecord {
     const resolvedAnalysis = analysis ?? record.analysis;
@@ -382,20 +409,7 @@ export class ZentaoBugSubmissionService {
 
   async close(): Promise<void> {
     this.shutdown.abort();
-    await Promise.allSettled(this.tasks.values());
-  }
-
-  private resumeIfPending(record: LogSubmissionRecord, token?: string): void {
-    if ((record.status === "queued" || record.status === "analyzing") && (!this.workflowClient || token)) {
-      this.schedule({ ...record, status: "queued", startedAt: undefined, completedAt: undefined,
-        error: undefined, failure: undefined }, token);
-    }
-  }
-
-  private schedule(record: LogSubmissionRecord, token?: string): void {
-    if (this.tasks.has(record.submissionId) || this.shutdown.signal.aborted) return;
-    const operation = this.run(record, token).catch(() => undefined).finally(() => { this.tasks.delete(record.submissionId); });
-    this.tasks.set(record.submissionId, operation);
+    await this.tasks.close();
   }
 
   private notificationReason(record: LogSubmissionRecord): string {
@@ -407,76 +421,73 @@ export class ZentaoBugSubmissionService {
   }
 
   private async notificationOutcome(record: LogSubmissionRecord, analysis: LogAnalysisDraft, token: string | undefined,
-    signal?: AbortSignal): Promise<LogSubmissionOutcome> {
+    signal: AbortSignal, context: SubmissionTaskContext): Promise<LogSubmissionOutcome> {
     const reason = this.notificationReason(record);
     let notification;
     if (this.notifier) {
       if (!token || !this.workflowClient || !this.userDirectory) throw new Error("Notification identity unavailable");
       const user = await this.workflowClient.resolveCurrentUser(token, signal);
       const userId = await this.userDirectory.resolveUserId(user.name, signal);
+      await context.update({ notificationStartedAt: new Date().toISOString() });
       notification = await this.notifier.notify({ title: analysis.title, reason, userId }, signal);
     }
     return { action: "notify_dingtalk", reason, steps: analysis.steps, ...(notification ? { notification } : {}) };
   }
 
-  private async createOutcome(record: LogSubmissionRecord, analysis: LogAnalysisDraft, token: string,
-    signal: AbortSignal): Promise<LogSubmissionOutcome> {
+  private async createOutcome(context: SubmissionTaskContext, record: LogSubmissionRecord,
+    analysis: LogAnalysisDraft, token: string): Promise<LogSubmissionOutcome> {
     if (!this.workflowClient) throw new Error("ZenTao submission workflow unavailable");
+    const creationKey = record.creationKey ?? `relayhub-${createHash("sha256").update(record.submissionId).digest("hex")}`;
+    if (record.creationKey || context.attempt.operation === "reconcile") {
+      const found = await this.workflowClient.findCreatedBug?.(record.source.productID!, creationKey, token, context.signal);
+      if (!found) throw new Error("Creation outcome remains unknown");
+      return { action: "create_bug", title: analysis.title, bugId: found.bugId,
+        bugUrl: this.workflowClient.bugViewUrl(found.bugId), attachments: found.attachments,
+        ...(found.richText ? { richText: found.richText } : {}) };
+    }
     const analyzed: LogSubmissionRecord = { ...record, status: "analyzed", analysis, outcome: undefined, error: undefined };
     const request = parseZentaoBugCreateInput(await submissionBugRequest(analyzed, token, this.workflowClient));
+    request.bug.steps = `${request.bug.steps ?? ""}<p>RelayHub submission: ${creationKey}</p>`;
     const zentaoAttachments = record.attachments.filter(attachment => attachment.role !== "reference_image");
-    const created = await this.workflowClient.createBugWithFiles(request.bug, zentaoAttachments, request.token, signal);
+    await context.update({ status: "creating_bug", analysis, creationKey });
+    let created;
+    try { created = await this.workflowClient.createBugWithFiles(request.bug, zentaoAttachments, request.token, context.signal); }
+    catch (error) {
+      context.signal.throwIfAborted();
+      created = await this.workflowClient.findCreatedBug?.(record.source.productID!, creationKey, token, context.signal);
+      if (!created) throw error;
+    }
     return { action: "create_bug", title: analysis.title, bugId: created.bugId,
       bugUrl: this.workflowClient.bugViewUrl(created.bugId), attachments: created.attachments,
       ...(created.richText ? { richText: created.richText } : {}) };
   }
 
-  private async run(record: LogSubmissionRecord, token?: string): Promise<void> {
-    const analyzing: LogSubmissionRecord = { ...record, status: "analyzing", startedAt: new Date().toISOString(),
-      completedAt: undefined, analysis: undefined, outcome: undefined, decisionStatus: undefined,
-      analysisRevision: undefined, analysisExpiresAt: undefined, error: undefined, failure: undefined };
-    await this.repository.replace(analyzing);
-    let stage: "analysis" | "notification" | "creation" = "analysis";
-    try {
-      const analysisSource = analysisInput(analyzing);
-      const analysis = await this.analyzer.analyze(analysisSource.content, analysisSource.fileName, analysisContext(analyzing),
-        this.shutdown.signal);
-      if (analyzing.echo !== false) {
-        await this.repository.replace(this.pendingAnalysis(analyzing, 1, analysis));
-        return;
-      }
-      if (analysis.routing.action === "notify_dingtalk") {
-        stage = "notification";
-        const outcome = await this.notificationOutcome(analyzing, analysis, token, this.shutdown.signal);
-        await this.repository.replace({ ...analyzing, status: "analyzed", analysis, outcome,
-          completedAt: new Date().toISOString() });
-        return;
-      }
-      if (!this.workflowClient) {
-        await this.repository.replace({ ...analyzing, status: "analyzed", analysis,
-          completedAt: new Date().toISOString() });
-        return;
-      }
-      stage = "creation";
-      if (!token) throw new Error("ZenTao request token unavailable");
-      await this.repository.replace({ ...analyzing, status: "creating_bug", analysis });
-      const outcome = await this.createOutcome(analyzing, analysis, token, this.shutdown.signal);
-      await this.repository.replace({ ...analyzing, status: "analyzed", analysis, outcome,
-        decisionStatus: "created", completedAt: new Date().toISOString() });
-    } catch (error) {
-      if (this.shutdown.signal.aborted) {
-        if (stage === "analysis") await this.repository.replace({ ...analyzing, status: "queued", startedAt: undefined });
-        else {
-          const failure = unknownOutcomeFailure(stage);
-          await this.repository.replace({ ...analyzing, status: "failed", error: failure.message, failure,
-            completedAt: new Date().toISOString() });
-        }
-        return;
-      }
-      const failure = classifySubmissionFailure(error, stage);
-      await this.repository.replace({ ...analyzing, status: "failed",
-        error: failure.message, failure,
-        completedAt: new Date().toISOString() });
+  private async execute(context: SubmissionTaskContext): Promise<Partial<LogSubmissionRecord>> {
+    const { record, payload, signal } = context;
+    if (context.attempt.operation === "create_bug" || context.attempt.operation === "reconcile") {
+      if (!record.analysis || !payload.token) throw new InvalidLogSubmission("token");
+      const outcome = await this.createOutcome(context, record, record.analysis, payload.token);
+      return { status: "analyzed", decisionStatus: "created", outcome, error: undefined, failure: undefined };
     }
+    const source = analysisInput(record);
+    const analysis = context.attempt.operation === "analyze" && record.analysis ? record.analysis : await this.analyzer.analyze(source.content, source.fileName,
+      analysisContext(record, payload.remark, context.attempt.operation === "reanalyze" && record.analysis
+        ? analysisSnapshot(record.analysis) : undefined), signal);
+    await context.update({ analysis });
+    if (record.echo !== false) {
+      const pending = this.pendingAnalysis(record, context.attempt.operation === "reanalyze" ? (record.analysisRevision ?? 0) + 1 : 1, analysis);
+      // Attempts are owned by the runner; an old analysis snapshot must not replace its lease/history.
+      const { attempts: _attempts, version: _version, ...patch } = pending;
+      return patch;
+    }
+    if (analysis.routing.action === "notify_dingtalk") {
+      await context.update({ analysis, executionStage: "notification" });
+      const outcome = await this.notificationOutcome(record, analysis, payload.token, signal, context);
+      return { status: "analyzed", analysis, outcome };
+    }
+    if (!this.workflowClient) return { status: "analyzed", analysis };
+    if (!payload.token) throw new InvalidLogSubmission("token");
+    const outcome = await this.createOutcome(context, record, analysis, payload.token);
+    return { status: "analyzed", analysis, outcome, decisionStatus: "created" };
   }
 }

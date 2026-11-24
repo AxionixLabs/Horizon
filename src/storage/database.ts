@@ -1,5 +1,18 @@
 import { Pool, type QueryResult, type QueryResultRow } from "pg";
 
+// Append-only migration 14. Deployment applies deploy/sql/zentao-submissions.sql;
+// application startup continues to perform no DDL.
+export const SUBMISSION_MIGRATION = { version: 14, sql: `
+CREATE TABLE IF NOT EXISTS zentao_log_submissions (
+  id text PRIMARY KEY,
+  version bigint NOT NULL DEFAULT 0,
+  record jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS zentao_log_submissions_pending_idx ON zentao_log_submissions (id)
+  WHERE record->>'status' IN ('queued', 'analyzing', 'creating_bug');
+` } as const;
+
 export interface SqlExecutor {
   query<Row extends QueryResultRow = QueryResultRow>(text: string, values?: unknown[]): Promise<QueryResult<Row>>;
 }

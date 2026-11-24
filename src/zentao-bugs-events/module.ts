@@ -1,4 +1,5 @@
 import { AiError } from "../ai/errors.js";
+import { setTimeout as delay } from "node:timers/promises";
 import type { AiTextResult } from "../ai/types.js";
 import { ApiRequestBodyError, exactPath } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
@@ -12,12 +13,14 @@ import { InvalidLogSubmission, MAX_EDITED_ACTUAL_RESULT_CHARACTERS, MAX_EDITED_E
   MAX_EDITED_STEP_CHARACTERS, MAX_EDITED_STEPS } from "./submission-payload.js";
 import { MAX_SUBMISSION_BODY_BYTES, parseLogSubmissionHttpBody,
   UnsupportedLogSubmissionMediaType } from "./http-payload.js";
-import { InMemoryLogSubmissionRepository, InvalidLogSubmissionRecord,
+import { FileLogSubmissionRepository, InMemoryLogSubmissionRepository, InvalidLogSubmissionRecord, PostgresLogSubmissionRepository,
   type LogSubmissionRepository } from "./submission-repository.js";
 import { LogSubmissionConflict, LogSubmissionDecisionConflict, LogSubmissionExpiredError, LogSubmissionPrerequisiteError,
   ZentaoBugSubmissionService } from "./submission-service.js";
 import { ZENTAO_ATTACHMENT_CATEGORIES, ZENTAO_ATTACHMENT_ROLES, type ZentaoBugsClient,
   type ZentaoBugsEventsConfig } from "./types.js";
+import { SubmissionRequestConflict, taskFailure } from "./submission-tasks.js";
+import { unknownOutcomeFailure } from "./submission-failure.js";
 
 function submissionPath(pathname: string): Record<string, string> | undefined {
   const match = /^\/submissions\/([A-Za-z0-9._:-]{1,128})$/.exec(pathname);
@@ -31,6 +34,11 @@ function submissionAnalyzePath(pathname: string): Record<string, string> | undef
 
 function submissionConfirmPath(pathname: string): Record<string, string> | undefined {
   const match = /^\/submissions\/([A-Za-z0-9._:-]{1,128})\/confirm$/.exec(pathname);
+  return match?.[1] ? { submissionId: match[1] } : undefined;
+}
+
+function submissionRetryPath(pathname: string): Record<string, string> | undefined {
+  const match = /^\/submissions\/([A-Za-z0-9._:-]{1,128})\/retry$/.exec(pathname);
   return match?.[1] ? { submissionId: match[1] } : undefined;
 }
 
@@ -62,7 +70,35 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
       const notifier = config.notificationWebhookUrl
         ? new DingTalkLogSubmissionNotifier(config.notificationWebhookUrl, config.timeoutMs) : undefined;
       const userDirectory = config.contactMcpUrl ? new DingTalkLogSubmissionUserDirectory(config.contactMcpUrl) : undefined;
-      const submissions = new ZentaoBugSubmissionService(submissionRepository, analyzer, client, notifier, userDirectory);
+      const submissions = new ZentaoBugSubmissionService(submissionRepository, analyzer, client, notifier, userDirectory,
+        { key: config.submissionKey, queueTimeoutMs: config.submissionQueueTimeoutMs,
+          executionTimeoutMs: config.submissionExecutionTimeoutMs, autoStart: false });
+      submissions.tasks.start();
+      // Import historical snapshots without replaying uncertain work or requiring users to resubmit evidence.
+      const migration = (async () => {
+        while (!abort.signal.aborted) {
+          try {
+            if (submissionRepository instanceof PostgresLogSubmissionRepository && config.submissionDirectory) {
+              for (const stored of await new FileLogSubmissionRepository(config.submissionDirectory).records()) {
+                if (abort.signal.aborted) return;
+                const status = stored.outcome?.action === "create_bug" ? "analyzed" : stored.status ?? (stored.analysis ? "analyzed" : "queued");
+                stored.status = status;
+                const active = ["queued", "analyzing", "creating_bug"].includes(status);
+                const failure = status === "creating_bug" ? unknownOutcomeFailure("creation") : taskFailure("WORKER_LOST");
+                await submissionRepository.save(active ? { ...stored, status: "failed", failure, error: failure.message,
+                  completedAt: new Date().toISOString() } : stored);
+              }
+            }
+            return;
+          } catch {
+            console.error(JSON.stringify({ event: "zentao.submission.migration.failed" }));
+            await delay(30_000, undefined, { signal: abort.signal }).catch(() => undefined);
+          }
+        }
+      })();
+      void migration.then(() => { if (!abort.signal.aborted) submissions.tasks.start(); }).catch(() => {
+        console.error(JSON.stringify({ event: "zentao.submission.migration.failed" }));
+      });
       const submit = (input: unknown, signal?: AbortSignal) => track(submissions.submit(input,
         signal ? AbortSignal.any([signal, abort.signal]) : abort.signal));
       const reanalyze = (submissionId: string, signal?: AbortSignal) => track(submissions.reanalyze(submissionId,
@@ -70,6 +106,16 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
       const confirm = (submissionId: string, input: unknown, signal?: AbortSignal) => track(submissions.confirm(submissionId, input,
         signal ? AbortSignal.any([signal, abort.signal]) : abort.signal));
       const cleanups = [
+        capabilities.register({ name: "zentao-bugs-events.submissions.retry", access: "action",
+          description: "Retry a failed submission once per request ID, retaining each execution attempt.",
+          inputSchema: { type: "object", required: ["submissionId", "requestId", "token"], additionalProperties: false,
+            properties: { submissionId: { type: "string" }, requestId: { type: "string" }, token: { type: "string" } } },
+          async execute(input) {
+            if (!input || typeof input !== "object" || Array.isArray(input)) throw new InvalidLogSubmission("body");
+            const { submissionId, ...request } = input as Record<string, unknown>;
+            if (typeof submissionId !== "string") throw new InvalidLogSubmission("submissionId");
+            return submissions.retry(submissionId, request);
+          } }),
         capabilities.register({
           name: "zentao-bugs-events.create",
           access: "action",
@@ -254,7 +300,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
           async handle(request, params) {
             try {
               const result = await confirm(params.submissionId!, request.body);
-              return result ? { status: result.status === "analyzing" || result.status === "creating_bug" ? 202 : 200,
+              return result ? { status: result.status === "queued" || result.status === "analyzing" || result.status === "creating_bug" ? 202 : 200,
                 body: result } : { status: 404, body: { error: "submission not found" } };
             } catch (error) {
               if (error instanceof InvalidLogSubmission) {
@@ -266,6 +312,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
               if (error instanceof LogSubmissionDecisionConflict) {
                 return { status: 409, body: { error: error.message, code: error.code } };
               }
+              if (error instanceof SubmissionRequestConflict) return { status: 409, body: { error: error.message } };
               if (error instanceof AiError || error instanceof InvalidAiLogAnalysis) {
                 const failure = classifySubmissionFailure(error, "analysis");
                 return { status: failureHttpStatus(failure), body: { error: failure.message, failure } };
@@ -274,6 +321,20 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
                 return { status: 500, body: { error: "Log submission record unavailable" } };
               }
               return { status: 502, body: { error: "ZenTao BUG creation unavailable" } };
+            }
+          } }),
+        http.register({ id: "zentao-bugs-events.submissions.retry", method: "POST", match: submissionRetryPath,
+          async handle(request, params) {
+            try {
+              const result = await submissions.retry(params.submissionId!, request.body);
+              return result ? { status: ["queued", "analyzing", "creating_bug"].includes(result.status) ? 202 : 200, body: result }
+                : { status: 404, body: { error: "submission not found" } };
+            } catch (error) {
+              if (error instanceof InvalidLogSubmission) return { status: 400, body: { error: error.message } };
+              if (error instanceof SubmissionRequestConflict || error instanceof LogSubmissionDecisionConflict) {
+                return { status: 409, body: { error: error.message } };
+              }
+              return { status: 503, body: { error: "Log submission unavailable" } };
             }
           } }),
         http.register({ id: "zentao-bugs-events.submissions.read", method: "GET",
@@ -294,6 +355,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
       ];
       return async () => {
         abort.abort();
+        await migration.catch(() => undefined);
         await submissions.close();
         await Promise.allSettled(active);
         cleanups.forEach(remove => remove());

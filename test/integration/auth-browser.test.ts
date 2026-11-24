@@ -289,15 +289,17 @@ it("never opens the workspace when authentication discovery fails", { skip: !exe
   } finally { await f.close(); }
 });
 
-it("creates an account directly from a personnel card with a generated password and a Chinese login name", { skip: !executablePath }, async () => {
+it("creates an account for existing personnel with a generated password and a Chinese login name", { skip: !executablePath }, async () => {
   const f = await fixture();
   try {
     await f.page.goto(f.base + "/management#settings", { waitUntil: "networkidle" });
     await login(f.page, "root");
-    await f.page.locator("#settings-personnel > summary").click();
-    await f.page.locator("#settings-personnel details.personnel-group > summary").click();
-    await f.page.locator('[data-personnel-account="zhang"]').click();
-    const dialog = f.page.getByRole("dialog", { name: "创建账号", exact: true });
+    await f.page.locator("#settings-access > summary").click();
+    await f.page.getByRole("button", { name: "新建账号", exact: true }).click();
+    const dialog = f.page.getByRole("dialog", { name: "新建账号", exact: true });
+    assert.equal(await dialog.getByRole("button", { name: "创建账号", exact: true }).isDisabled(), true);
+    await f.page.locator("#create-account-person-select > button").click();
+    await f.page.getByRole("option").filter({ hasText: "张三" }).click();
     assert.equal(await dialog.getByLabel("登录账号", { exact: true }).inputValue(), "张三");
     assert.equal(await dialog.getByLabel("初始密码").count(), 0);
     await f.page.setViewportSize({ width: 390, height: 800 });
@@ -314,10 +316,12 @@ it("creates an account directly from a personnel card with a generated password 
     assert.equal(await result.getByLabel("初始密码").inputValue(), created.initialPassword);
     assert.deepEqual(created.roles, ["admin"]);
     await result.getByRole("button", { name: "完成", exact: true }).click();
-    assert.equal(await f.page.locator('[data-personnel-account="zhang"]').count(), 0);
-    await f.page.getByText("已创建账号 · 张三", { exact: true }).waitFor();
-    await f.page.locator("#settings-access > summary").click();
     assert.equal(await f.page.locator(`#role-${created.id}-select > button`).innerText(), "管理员");
+    await f.page.getByRole("button", { name: "新建账号", exact: true }).click();
+    await f.page.locator("#create-account-person-select > button").click();
+    assert.equal(await f.page.getByRole("option").filter({ hasText: "张三" }).count(), 0);
+    await f.page.keyboard.press("Escape");
+    await f.page.getByRole("button", { name: "取消", exact: true }).click();
     await accountAction(f.page, "退出登录");
     await login(f.page, "张三", created.initialPassword);
     await f.page.locator("#settings-platform").waitFor();

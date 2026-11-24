@@ -558,6 +558,50 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
     return richText && !richText.embedded ? { ...richText, warning: SCREENSHOT_EMBED_WARNING } : richText;
   }
 
+  async findCreatedBug(productId: number, creationKey: string, token: string,
+    signal?: AbortSignal): Promise<ZentaoBugCreateWithAttachmentResult | undefined> {
+    if (!Number.isSafeInteger(productId) || productId < 1 || !/^relayhub-[a-f0-9]{64}$/.test(creationKey)) throw new Error("Invalid creation lookup");
+    const requestToken = credential(token);
+    const requestSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs);
+    const seen = new Set<number>();
+    const matches: number[] = [];
+    try {
+      for (let page = 1; page <= 100; page++) {
+        const url = productsUrl(this.url);
+        url.pathname += `/${productId}/bugs`;
+        url.search = new URLSearchParams({ browseType: "all", orderBy: "id_desc", recPerPage: "100", pageID: String(page) }).toString();
+        const response = await this.request(url, { headers: { token: requestToken, Accept: "application/json" },
+          signal: requestSignal, redirect: "error" });
+        if (!response.ok) throw new Error();
+        const data = object(await response.json());
+        if ((data.status !== undefined && data.status !== "success") || !Array.isArray(data.bugs)) throw new Error();
+        for (const raw of data.bugs) {
+          const entry = object(raw), id = bugId(entry.id);
+          if (!id || seen.has(id)) throw new Error();
+          seen.add(id);
+          const detailResponse = await this.request(bugUrl(this.url, id), { headers: { token: requestToken, Accept: "application/json" },
+            signal: requestSignal, redirect: "error" });
+          if (!detailResponse.ok) throw new Error();
+          const detail = object(await detailResponse.json());
+          if (detail.status !== undefined && detail.status !== "success") throw new Error();
+          const bug = object(detail.bug ?? detail.data ?? detail);
+          if (bugId(bug.id) !== id || bugId(bug.product) !== productId) throw new Error();
+          if (typeof bug.steps === "string" && new RegExp(`RelayHub submission:\\s*${creationKey}(?![a-f0-9])`).test(bug.steps)) matches.push(id);
+        }
+        const pager = data.pager === undefined ? undefined : object(data.pager);
+        const total = pager?.pageTotal === undefined ? undefined : Number(pager.pageTotal);
+        if (total === 0 && data.bugs.length === 0 && page === 1) return undefined;
+        if (total !== undefined && (!Number.isSafeInteger(total) || total < page || total > 100)) throw new Error();
+        if (page === total || (total === undefined && data.bugs.length < 100)) {
+          if (matches.length > 1) throw new Error();
+          return matches[0] ? { created: true, bugId: matches[0], attachments: [],
+            richText: { embedded: false, screenshotFileIds: [], warning: "已核实原 BUG；附件和截图状态请在禅道中检查。" } } : undefined;
+        }
+      }
+      throw new Error();
+    } catch { throw new Error("ZenTao creation outcome could not be verified"); }
+  }
+
   async createBug(input: ZentaoBugCreateInput, token: string, signal?: AbortSignal): Promise<ZentaoBugCreateResult> {
     const requestToken = credential(token);
     let response: Response;

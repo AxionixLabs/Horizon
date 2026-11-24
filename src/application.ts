@@ -28,7 +28,7 @@ import { createZentaoWebhookModule } from "./zentao-webhook/module.js";
 import { InMemoryZentaoWebhookRepository, PostgresZentaoWebhookRepository } from "./zentao-webhook/repository.js";
 import { createZentaoBugsEventsModule } from "./zentao-bugs-events/module.js";
 import { HttpZentaoBugsClient } from "./zentao-bugs-events/client.js";
-import { FileLogSubmissionRepository } from "./zentao-bugs-events/submission-repository.js";
+import { InMemoryLogSubmissionRepository, PostgresLogSubmissionRepository } from "./zentao-bugs-events/submission-repository.js";
 import { createDeskflowUpdateModule } from "./deskflow-update/module.js";
 import { createDingTalkMcpSessionModule } from "./dingtalk-mcp/module.js";
 import { createReleaseTestingModule } from "./release-testing/module.js";
@@ -71,9 +71,10 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createAiModule(config),
   );
   if (config.zentaoBugsEvents) {
+    if (database && !config.zentaoBugsEvents.submissionKey) throw new Error("ZENTAO_BUGS_SUBMISSION_KEY is required for persistent submission tasks");
     modules.push(createZentaoBugsEventsModule(config.zentaoBugsEvents,
       new HttpZentaoBugsClient(config.zentaoBugsEvents),
-      new FileLogSubmissionRepository(config.zentaoBugsEvents.submissionDirectory),
+      database ? new PostgresLogSubmissionRepository(database) : new InMemoryLogSubmissionRepository(),
       config.ai));
   }
   if (config.deskflowUpdate) modules.push(createDeskflowUpdateModule(config.deskflowUpdate));
