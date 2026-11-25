@@ -16,8 +16,8 @@ export async function submissionBugRequest(record: LogSubmissionRecord, token: s
   const assignedTo = record.source.assignedTo ?? resolvedAssignee?.account;
   if (!assignedTo) throw new InvalidLogSubmission("assignedTo");
   const operationSteps = record.editedSteps !== undefined
-    ? record.editedSteps.length ? record.editedSteps : ["日志未记录可复现操作步骤"]
-    : analysis.steps.length ? analysis.steps : ["日志未记录可复现操作步骤"];
+    ? record.editedSteps.length ? record.editedSteps : ["日志未记录可复现动作"]
+    : analysis.steps.length ? analysis.steps : ["日志未记录可复现动作"];
   const actualResult = record.editedActualResult ?? analysis.actualResult;
   const expectedResult = record.editedExpectedResult ?? analysis.expectedResult;
   const steps = [

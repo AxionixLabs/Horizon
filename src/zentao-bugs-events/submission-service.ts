@@ -447,7 +447,7 @@ export class ZentaoBugSubmissionService {
     }
     const analyzed: LogSubmissionRecord = { ...record, status: "analyzed", analysis, outcome: undefined, error: undefined };
     const request = parseZentaoBugCreateInput(await submissionBugRequest(analyzed, token, this.workflowClient));
-    request.bug.steps = `${request.bug.steps ?? ""}<p>RelayHub submission: ${creationKey}</p>`;
+    request.bug.steps = `<!-- RelayHub submission: ${creationKey} -->${request.bug.steps ?? ""}`;
     const zentaoAttachments = record.attachments.filter(attachment => attachment.role !== "reference_image");
     await context.update({ status: "creating_bug", analysis, creationKey });
     let created;

@@ -802,7 +802,7 @@ describe("ZenTao source-specific log analysis", () => {
     const analyzer = new AiLogAnalyzer(async request => {
       requests.push(request);
       return { id: "analysis", model: "test", apiStyle: "responses", text: JSON.stringify({
-        title: "【连接】设备详情页面点击连接后设备立即断开且无法自动恢复需要重新进入页面才能继续使用",
+        title: "【连接】设备详情页面点击连接后设备立即断开且无法自动恢复需要重新进入页面才能继续使用".padEnd(80, "异"),
         pri: 2, severity: 1, summary: "应用连接失败", steps: ["1. 打开设备详情页", "步骤2：点击连接"],
         actualResult: "步骤2：设备立即断开",
         expectedResult: "连接成功", suspectedCause: "连接异常", confidence: 0.9, evidenceLineNumbers: ["L1"],
@@ -833,10 +833,10 @@ describe("ZenTao source-specific log analysis", () => {
     assert.equal(manual.pri, 3);
     assert.equal(manual.severity, 3);
     assert.equal(analyzed.assignedTo, "陈仕奇");
-    assert.equal(Array.from(analyzed.title).length, 30);
+    assert.equal(Array.from(analyzed.title).length, 80);
     assert.deepEqual(analyzed.steps, ["打开设备详情页", "点击连接"]);
     assert.equal(analyzed.actualResult, "2. 设备立即断开");
-    assert.match(analyzed.warnings.join("\n"), /标题超过30个字符/);
+    assert.doesNotMatch(analyzed.warnings.join("\n"), /标题超过80个字符/);
     assert.match(requests[0]!.input, /提单提示词/);
     assert.match(requests[0]!.input, /com\.neewer\.app/);
     assert.match(requests[0]!.input, /ui-reference\.png（reference_image/);
@@ -854,6 +854,7 @@ describe("ZenTao source-specific log analysis", () => {
     assert.match(requests[0]!.instructions ?? "", /技术名称或编造具体按钮/);
     assert.match(requests[0]!.instructions ?? "", /当前页面或执行操作\+缺陷描述/);
     assert.match(requests[0]!.instructions ?? "", /禁止添加 `1\.`/);
+    assert.match(requests[0]!.instructions ?? "", /steps、actualResult 和 expectedResult 只输出字段内容/);
     assert.match(requests[0]!.instructions ?? "", /`N\. 异常表现`/);
     assert.match(requests[0]!.instructions ?? "", /不要添加“步骤”二字/);
     assert.doesNotMatch(requests[1]!.input, /提单提示词/);
@@ -870,8 +871,9 @@ describe("ZenTao source-specific log analysis", () => {
     assert.match(requests[1]!.instructions ?? "", /不得原样输出/);
     assert.match(requests[1]!.instructions ?? "", /人工提单只解析 reference_image/);
     assert.match(requests[1]!.instructions ?? "", /不会提供 defect_screenshot 或 expected_screenshot/);
-    assert.match(requests[1]!.instructions ?? "", /整体不超过30个字符/);
+    assert.match(requests[1]!.instructions ?? "", /整体不超过80个字符/);
     assert.match(requests[1]!.instructions ?? "", /actualResult 必须使用“N\. 实际结果”/);
+    assert.match(requests[1]!.instructions ?? "", /不得包含“操作步骤”“实际结果”“预期结果”“期望结果”/);
   });
 
   it("logs bounded and redacted model diagnostics when AI output is invalid", async () => {
@@ -948,7 +950,7 @@ describe("ZenTao source-specific log analysis", () => {
   it("reconstructs concrete page operations when the model returns the generic missing-step placeholder", async () => {
     const analyzer = new AiLogAnalyzer(async () => ({
       id: "analysis", model: "test", apiStyle: "responses", text: JSON.stringify({
-        title: "设置页异常", pri: 3, severity: 3, summary: "进入设置页后发生异常", steps: ["日志未记录可复现操作步骤"],
+        title: "设置页异常", pri: 3, severity: 3, summary: "进入设置页后发生异常", steps: ["日志未记录可复现动作"],
         actualResult: "设置页未正常响应", expectedResult: "设置页正常显示", suspectedCause: "需要进一步确认",
         assignedTo: "", confidence: 0.7, evidenceLineNumbers: [], applicationProbability: 0.5,
         applicationAttributionReason: "缺少直接故障证据", attributionEvidenceLineNumbers: [],

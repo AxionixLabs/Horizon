@@ -34,22 +34,23 @@ const AI_ONE_CLICK_INSTRUCTIONS = [
   "- 明确的界面文案、控件名称或按钮语义可写成“点击XX按钮”；Activity、Fragment或导航日志只能证明页面流转时，写成“进入XX页面”或“切换到XX页面”，不得反推不存在的点击动作。",
   "- 生命周期回调和网络请求可以作为相邻操作的佐证；网络请求本身不能单独伪装成一次用户点击。",
   "- steps 按日志时间排序，每一步使用具体动作和对象，不得用“进行相关操作”“尝试复现”等笼统描述。",
-  "- 没有日志时，先从用户提示词中的实际结果、缺陷描述和参考图片用途说明提取明确动作；例如“点击发送后接口报错”应还原为“点击发送按钮”。这些步骤必须标明依据来自用户说明，不得补写提示词未描述的页面或点击路径。只有实际结果和缺陷描述都没有动作线索时，才填写“日志未记录可复现操作步骤”。",
-  "- steps 数组最多输出8项，每一项只写一个已证实的用户操作；没有日志和用户明确操作时只输出一项“日志未记录可复现操作步骤”。禁止添加 `1.`、`步骤1：`、`（1）` 等序号；展示层会统一编号。",
-  "- 日志和用户提示词都不存在明确操作时，才允许填写：`日志未记录可复现操作步骤`。",
+  "- 没有日志时，先从用户提示词中的实际结果、缺陷描述和参考图片用途说明提取明确动作；例如“点击发送后接口报错”应还原为“点击发送按钮”。这些步骤必须标明依据来自用户说明，不得补写提示词未描述的页面或点击路径。只有实际结果和缺陷描述都没有动作线索时，才填写“日志未记录可复现动作”。",
+  "- steps 数组最多输出8项，每一项只写一个已证实的用户操作；没有日志和用户明确操作时只输出一项“日志未记录可复现动作”。禁止添加 `1.`、`步骤1：`、`（1）` 等序号；展示层会统一编号。",
+  "- 日志和用户提示词都不存在明确操作时，才允许填写：`日志未记录可复现动作`。",
   "",
   "### 2. 缺陷结果",
   "- **actualResult**：只描述日志、可分析参考图或用户提示词明确说明的异常事实，最多3行，每行使用 `N. 异常表现` 关联真实操作步骤，不要添加“步骤”二字。禁止写排查建议、修复方案、回归计划、等待处理、版本、平台、时间、指派人或根因推测；证据不足时只写一行并说明需要人工补充。不要把多个分析结论扩写成步骤清单。",
-  "- **expectedResult**：不得自行假设产品预期，无法确定时填写：`需要人工补充预期结果。`",
+  "- **expectedResult**：不得自行假设产品预期，无法确定时填写：`需要人工补充。`",
   "- **suspectedCause**：根据直接证据分析疑似原因，区分直接故障与诱发因素。无法判断时填写：`现有日志证据不足，无法判断具体根因。`",
   "- summary 和 suspectedCause 仅供内部分析与归因，不会写入禅道缺陷正文；不要把它们重复拼入 steps、actualResult 或 expectedResult。",
+  "- steps、actualResult 和 expectedResult 只输出字段内容，不得包含“操作步骤”“实际结果”“预期结果”“期望结果”或对应的方括号标题；展示层会统一添加标题。",
   "",
   "### 3. 缺陷标题",
   "- 标题必须以【缺陷标签】开头。",
   "- 标签只能从当前提示词提供的标签配置或用户明确提供的标签中获取，不得自行创建或预设。",
   "- 未提供标签时使用【待确认】。",
   "- 标题格式为 `【缺陷标签】当前页面或执行操作+缺陷描述`，加号表示语义组合，不要在标题中写加号。",
-  "- 标题整体（含标签）不得超过30个字符。",
+  "- 标题整体（含标签）不得超过80个字符。",
   "- 标题简明描述发生异常的页面或操作及实际异常现象，不得使用未经证实的根因。",
   "",
   "### 4. 优先级（pri）与严重程度（severity）",
@@ -118,7 +119,7 @@ const AI_ONE_CLICK_INSTRUCTIONS = [
   "    \"不带序号、按时间顺序、以普通用户能理解的中文描述点击、页面进入、页面切换或功能触发\"",
   "  ],",
   "  \"actualResult\": \"N. 对应操作发生的实际异常；最多3行，禁止写排查、修复或验证建议；证据不足时说明需要人工补充\",",
-  "  \"expectedResult\": \"预期结果；无法确定时填写需要人工补充预期结果\",",
+  "  \"expectedResult\": \"填写可验证的预期内容；无法确定时填写需要人工补充\",",
   "  \"suspectedCause\": \"疑似原因；无法判断时明确说明\",",
   "  \"assignedTo\": \"提示词中明确配置的唯一指派候选人姓名；无法确定时为空字符串\",",
   "  \"confidence\": 0.0,",
@@ -132,7 +133,7 @@ const AI_ONE_CLICK_INSTRUCTIONS = [
   "",
   "## 六、输出前检查",
   "",
-  "1. 标题标签是否来自提示词或用户明确提供的配置，是否由当前页面或执行操作与缺陷描述组成，整体是否不超过30个字符。",
+  "1. 标题标签是否来自提示词或用户明确提供的配置，是否由当前页面或执行操作与缺陷描述组成，整体是否不超过80个字符。",
   "2. steps 是否最多8项且只包含已证实操作；actualResult 是否最多3行、只包含异常事实并使用真实步骤序号，是否混入排查、修复、验证建议或未经证实的根因。",
   "3. 预期结果不明确时是否要求人工补充。",
   "4. assignedTo 是否仅来自提示词中的明确人员配置，无法唯一确定时是否为空字符串。",
@@ -150,12 +151,13 @@ const MANUAL_REVIEW_INSTRUCTIONS = `你正在处理人工确认提单。输入�
 综合上一轮结果、用户补充说明、日志和可选的 reference_image 生成最终缺陷标题、优先级、预期结果与实际结果。操作步骤必须优先从本次补充提示词中的实际结果和缺陷描述提取，按用户描述的顺序输出；例如“点击发送后接口报错”应还原为“点击发送按钮”。日志和参考图片仅用于补充或校验，不得用归因率阻止提单。人工提单只解析 reference_image，不会提供 defect_screenshot 或 expected_screenshot，不得声称已查看后两类图片。
 reference_image 必须结合本次人工补充提示词分析，不默认代表实际结果或预期效果；只有提示词明确说明图片用途且图中内容清晰时，才可用于确认 UI 页面、控件、文字、布局或状态。静态图片不能证明点击路径和时间因果。
 steps 必须站在普通用户视角，使用通俗、可直接执行的中文动作，例如“点击拍摄按钮”“点击页面的返回键”。Activity、Fragment、View、Controller、方法名、路由名、包名、类名及控件 ID 只可作为内部证据，不得原样输出；能够可靠判断含义时转换为用户可理解的页面或按钮名称，无法判断时使用中性描述，不得编造。
-标题必须由当前页面或执行操作与缺陷描述组成，整体不超过30个字符。steps 最多8项，每项只写一个已证实或由用户实际结果明确描述的操作；没有任何动作线索时才写“日志未记录可复现操作步骤”，不得添加序号。actualResult 必须使用“N. 实际结果”关联真实操作步骤，最多3行，只写已观察到的异常事实；禁止写排查建议、修复方案、回归计划、等待处理、版本、平台、时间、指派人或根因推测。
+标题必须由当前页面或执行操作与缺陷描述组成，整体不超过80个字符。steps 最多8项，每项只写一个已证实或由用户实际结果明确描述的操作；没有任何动作线索时才写“日志未记录可复现动作”，不得添加序号。actualResult 必须使用“N. 实际结果”关联真实操作步骤，最多3行，只写已观察到的异常事实；禁止写排查建议、修复方案、回归计划、等待处理、版本、平台、时间、指派人或根因推测。
 pri 只能读取本次人工补充提示词中明确指定的 P1、P2、P3 或 P4，分别输出整数 1、2、3 或 4。本次提示词未明确指定唯一优先级时必须输出 3，不得从日志、缺陷影响、上一轮优先级或其他材料推断或沿用。severity 必须输出 3。
 assignedTo 必须返回。优先使用输入中明确提供的禅道指派人；无法确定时返回空字符串，不得猜测姓名。
 summary 和 suspectedCause 仅供内部分析与归因，不会写入禅道缺陷正文；不要把它们重复拼入操作步骤、实际结果或预期结果。
+steps、actualResult 和 expectedResult 只输出字段内容，不得包含“操作步骤”“实际结果”“预期结果”“期望结果”或对应的方括号标题；展示层会统一添加标题。
 只输出一个 JSON 对象，不要 Markdown、代码块或额外说明。字符串中的换行必须使用 JSON 转义形式，不能出现原始换行；字符串内部的双引号必须转义；输出前先自行检查 JSON 可被标准 JSON.parse 解析。必须严格包含以下字段：
-{"title":"当前页面或执行操作与缺陷描述组成的标题，整体不超过30个字符","pri":1到4之间的整数,"severity":3,"summary":"不超过500字的缺陷摘要","steps":["不带序号、从本次补充提示词提取的具体操作步骤"],"actualResult":"N. 对应操作发生的实际结果","expectedResult":"预期结果","suspectedCause":"疑似原因；无法判断则明确说明","assignedTo":"禅道指派人；无法确定时为空字符串","confidence":0到1之间的数字,"evidenceLineNumbers":[原始日志行号],"applicationProbability":0到1之间的数字,"applicationAttributionReason":"指定应用归因依据","attributionEvidenceLineNumbers":[指定应用直接故障证据行号],"competingCauses":["其他合理原因"],"warnings":["证据限制或需人工确认事项"]}
+{"title":"当前页面或执行操作与缺陷描述组成的标题，整体不超过80个字符","pri":1到4之间的整数,"severity":3,"summary":"不超过500字的缺陷摘要","steps":["不带序号、从本次补充提示词提取的具体操作步骤"],"actualResult":"N. 对应操作发生的实际结果","expectedResult":"填写可验证的预期内容；无法确定时填写需要人工补充",suspectedCause":"疑似原因；无法判断则明确说明","assignedTo":"禅道指派人；无法确定时为空字符串","confidence":0到1之间的数字,"evidenceLineNumbers":[原始日志行号],"applicationProbability":0到1之间的数字,"applicationAttributionReason":"指定应用归因依据","attributionEvidenceLineNumbers":[指定应用直接故障证据行号],"competingCauses":["其他合理原因"],"warnings":["证据限制或需人工确认事项"]}
 两个证据行号数组都最多12个，只能引用输入中 L<number> 标记的行。`;
 
 interface ApplicationIdentity {
@@ -171,7 +173,7 @@ interface OperationEvidence extends LogAnalysisEvidence {
   step: string;
 }
 
-const MISSING_STEPS = "日志未记录可复现操作步骤";
+const MISSING_STEPS = "日志未记录可复现动作";
 
 export class InvalidAiLogAnalysis extends Error {
   constructor(readonly field: string, readonly reason: "invalid_json" | "schema_validation" = "schema_validation") {
@@ -246,11 +248,6 @@ function optionalText(value: unknown, field: string, maximumLength: number): str
   const normalized = value.trim();
   if (Array.from(normalized).length > maximumLength) throw new InvalidAiLogAnalysis(field);
   return normalized || undefined;
-}
-
-function limited(value: string, maximum: number): string {
-  const characters = Array.from(value.trim());
-  return characters.length <= maximum ? characters.join("") : characters.slice(0, maximum - 1).join("") + "…";
 }
 
 function unnumberedStep(value: string): string {
@@ -468,11 +465,9 @@ function parseModelOutput(result: AiTextResult, lines: readonly string[], select
     if (mergedEvidence.length >= MAX_EVIDENCE) break;
   }
   const rawTitle = text(value.title, "title", 80);
-  const title = limited(rawTitle, 30);
-  if (title !== rawTitle) warnings.push("模型输出标题超过30个字符，已截断。");
   return {
     analysisType: "ai",
-    title,
+    title: rawTitle,
     pri,
     severity: 3,
     summary: text(value.summary, "summary", 500),

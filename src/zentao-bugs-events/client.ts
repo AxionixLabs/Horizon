@@ -586,7 +586,7 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
           if (detail.status !== undefined && detail.status !== "success") throw new Error();
           const bug = object(detail.bug ?? detail.data ?? detail);
           if (bugId(bug.id) !== id || bugId(bug.product) !== productId) throw new Error();
-          if (typeof bug.steps === "string" && new RegExp(`RelayHub submission:\\s*${creationKey}(?![a-f0-9])`).test(bug.steps)) matches.push(id);
+          if (typeof bug.steps === "string" && new RegExp(`(?:<!--\\s*)?RelayHub submission:\\s*${creationKey}(?:\\s*-->)?(?![a-f0-9])`).test(bug.steps)) matches.push(id);
         }
         const pager = data.pager === undefined ? undefined : object(data.pager);
         const total = pager?.pageTotal === undefined ? undefined : Number(pager.pageTotal);

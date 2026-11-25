@@ -119,7 +119,7 @@ export class DeterministicLogAnalyzer implements LogAnalyzer {
       pri: 3,
       severity: 3,
       summary: firstError ? `日志识别到异常：${message(firstError.text)}` : "日志中未识别到明确异常。",
-      steps: steps.length ? steps : ["日志未记录可复现操作步骤"],
+      steps: steps.length ? steps : ["日志未记录可复现动作"],
       actualResult: firstError ? message(firstError.text) : "日志中未识别到明确的实际异常结果",
       expectedResult: "系统应正常完成对应操作且不出现异常。该字段需要人工确认。",
       suspectedCause: firstError ? "需要结合异常堆栈和业务上下文进一步确认。" : "日志证据不足，暂时无法判断。",
