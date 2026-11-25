@@ -1,3 +1,4 @@
+import { advanceTask, prepareTaskStage, updatePlatformStatuses } from "../helpers/release-testing-fixture.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
@@ -18,8 +19,9 @@ test("Postgres report and task writes use one locked transaction and roll back t
   const database = { query: client.query, async withConnection<T>(run: (connection: SqlExecutor) => Promise<T>) { return run(client); } };
   const reports = new PostgresTestReportRepository(database);
   const tasks = new InMemoryReleaseTestingRepository();
+  await seedReleaseTargets(tasks);
   const service = new ReleaseTestingService(tasks);
-  const project = await service.createProject({ name: "Neewer Home", owner: "主责" });
+  const project = await service.createProject({ name: "Neewer Home", owner: "主责", apps: ["Neewer Home"] });
   const created = await service.createCandidate({ projectId: project.id, title: "原子签发", owner: "主责" });
   const candidate = await reachReleaseFlow(service, created.id);
   const report = await new TestReportService(new InMemoryTestReportRepository(), tasks, { baseUrl: "https://zentao.test", async bugs() { return []; } }).generate(candidate.id);
@@ -121,8 +123,9 @@ test("a task change during generation or altered report contents cannot be signe
 
 test("restoring task contents creates a current report instead of reviving a superseded report", async () => {
   const repository = new InMemoryReleaseTestingRepository();
+  await seedReleaseTargets(repository);
   const tasks = new ReleaseTestingService(repository);
-  const project = await tasks.createProject({ name: "Neewer Home", owner: "主责" });
+  const project = await tasks.createProject({ name: "Neewer Home", owner: "主责", apps: ["Neewer Home"] });
   const task = await tasks.createCandidate({ projectId: project.id, title: "原始内容", owner: "主责" });
   const original = await reachReleaseFlow(tasks, task.id);
   const reports = new InMemoryTestReportRepository();
@@ -143,15 +146,15 @@ async function reachReleaseFlow(service: ReleaseTestingService, candidateId: str
   for (let index = 0; index < 5; index += 1) {
     const current = (await service.board()).candidates.find(candidate => candidate.id === candidateId);
     assert(current);
-    if (supportsProgressStatus(current.currentProgress)) await service.updateCandidate(candidateId, { progressStatus: "completed" });
-    await service.advanceCandidate(candidateId, {});
+    if (supportsProgressStatus(current.currentProgress)) await updatePlatformStatuses(service, candidateId, { progressStatus: "completed" });
+    await advanceTask(service, candidateId, {});
   }
   const candidate = (await service.board()).candidates.find(value => value.id === candidateId);
   assert(candidate);
   return candidate;
 }
 
-test("Neewer Home report freezes requirement rules and unresolved ZenTao BUGs", async () => {
+test("Neewer Home report uses current task sources and unresolved ZenTao BUGs", async () => {
   const releaseRepository = new InMemoryReleaseTestingRepository();
   await seedReleaseTargets(releaseRepository);
   const releaseService = new ReleaseTestingService(releaseRepository);
@@ -172,14 +175,14 @@ test("Neewer Home report freezes requirement rules and unresolved ZenTao BUGs", 
 
   const report = await service.generate(candidate.id);
   assert.equal(report.projectName, "Neewer Home");
-  assert.equal(report.model.document.clientVersions.join(" / "), "Android V2.1.8 / iOS V2.2.4");
-  assert.equal(report.model.versionContents.length, 3);
-  assert.equal(report.model.regressionScope.length, 9);
-  assert.equal(report.model.compatibilityTargets.length, 6);
+  assert.deepEqual(report.model.document.clientVersions, []);
+  assert.equal(report.model.versionContents.length, 0);
+  assert.equal(report.model.regressionScopeText, "");
+  assert.deepEqual(report.model.compatibilitySystems, []);
   assert.deepEqual(report.model.bugs.map(item => item.id), [1001]);
-  assert.equal(report.model.conclusion.status, "allowed-with-changes");
+  assert.equal(report.model.conclusion.status, "pending");
   assert.equal(report.fingerprint.length, 64);
-  assert.match(report.model.dataQualityWarnings.join("\n"), /34/);
+  assert.match(report.model.dataQualityWarnings.join("\n"), /需求说明尚未填写/);
   const repeated = await service.generate(candidate.id);
   assert.equal(repeated.id, report.id);
   assert.equal(repeated.fingerprint, report.fingerprint);
@@ -213,11 +216,11 @@ test("release-flow reports await dual signature and a source failure preserves t
   });
   assert.equal(await reports.getLatestReport(candidate.id), undefined);
   const report = await reports.generate(candidate.id);
-  assert.equal(report.model.conclusion.status, "allowed-with-changes");
+  assert.equal(report.model.conclusion.status, "pending");
   assert.deepEqual(report.model.conclusion.gateReasons, []);
   assert.deepEqual(report.model.platformResults.map(item => item.progress), ["install-running", "install-running"]);
   assert.deepEqual(report.model.platformResults.map(item => item.status), ["completed", "completed"]);
-  assert.match(report.model.dataQualityWarnings.join("\n"), /尚未纳入/);
+  assert.match(report.model.dataQualityWarnings.join("\n"), /尚未自动解析/);
   assert.equal(report.approvalState, "pending-signature");
   assert.deepEqual(await repository.findCandidate(candidate.id), pendingSignature);
   assert.equal((await reports.getLatestReport(candidate.id))?.id, report.id);
@@ -249,11 +252,11 @@ test("dual signatures move the task to pending release and only the overview can
   assert.equal(signed.approvalState, "signed");
   assert.equal(signed.signatures?.length, 2);
   assert.equal((await repository.findCandidate(candidate.id))?.releaseState, "pending-release");
-  const launched = await tasks.advanceCandidate(candidate.id, {});
+  const launched = await advanceTask(tasks, candidate.id, {});
   assert.equal(launched.currentProgress, "release-flow");
   assert.equal(launched.releaseState, "launched");
   assert.equal(launched.progressStatus, "completed");
-  await assert.rejects(() => tasks.advanceCandidate(candidate.id, {}), /任务已上线/);
+  await assert.rejects(() => advanceTask(tasks, candidate.id, {}), /任务已上线/);
 });
 
 test("combined reports wait for lagging platforms and dual signing preserves platforms already awaiting release or online", async () => {
@@ -264,7 +267,7 @@ test("combined reports wait for lagging platforms and dual signing preserves pla
     const project = await tasks.createProject({ name: "Neewer Home", owner: "主责", targets: ["app-neewer-home-android", "app-neewer-home-ios"] });
     const candidate = await tasks.createCandidate({ projectId: project.id, title: "混合阶段签发", owner: "主责" });
     const [android, ios] = candidate.linkedTargets as [string, string];
-    const mixed = await tasks.updateCandidate(candidate.id, { progress: "install-running", progressStatus: "completed" });
+    const mixed = await prepareTaskStage(tasks, candidate.id, { progress: "install-running", progressStatus: "completed" });
     mixed.targetProgress![ios]!.currentProgress = "release-flow";
     mixed.targetProgress![ios]!.releaseState = aheadState;
     mixed.targetProgress![ios]!.checkpoints["release-flow"].status = "passed";
@@ -272,25 +275,25 @@ test("combined reports wait for lagging platforms and dual signing preserves pla
     const onlineBefore = structuredClone(mixed.targetProgress![ios]);
     const reports = new TestReportService(new InMemoryTestReportRepository(), repository, { baseUrl: "https://zentao.test/", async bugs() { return []; } });
     await assert.rejects(reports.generate(candidate.id), /所有平台完成内测/);
-    await tasks.advanceCandidate(candidate.id, {});
+    await advanceTask(tasks, candidate.id, {});
     const report = await reports.generate(candidate.id);
     assert.deepEqual(report.model.platformResults.map(platform => platform.status), ["completed", "completed"]);
     assert.deepEqual(report.model.platformResults.map(platform => platform.platform), ["android", "ios"]);
     await reports.sign(report.id, { id: "admin", displayName: "管理员", roles: ["admin"] });
-    await assert.rejects(tasks.advanceCandidate(candidate.id, {}), /测试报告尚未完成/);
+    await assert.rejects(advanceTask(tasks, candidate.id, {}), /测试报告尚未完成/);
     await reports.sign(report.id, { id: "root", displayName: "超管", roles: ["super_admin"] });
     const signed = (await repository.findCandidate(candidate.id))!;
     assert.equal(signed.releaseState, "pending-release");
     assert.equal(signed.targetProgress![android]!.releaseState, "pending-release");
     assert.deepEqual(signed.targetProgress![ios], onlineBefore);
-    const launched = await tasks.advanceCandidate(candidate.id, {});
+    const launched = await advanceTask(tasks, candidate.id, {});
     assert.equal(launched.releaseState, "launched");
     assert.equal(launched.targetProgress![ios]!.releaseState, "launched");
     if (aheadState === "launched") assert.deepEqual(launched.targetProgress![ios], onlineBefore);
   }
 });
 
-test("report compatibility freezes only selected platform devices and rejects unassigned devices", async () => {
+test("report ignores legacy device defaults and rejects invalid rule platform input", async () => {
   const repository = new InMemoryReleaseTestingRepository();
   await seedReleaseTargets(repository);
   const tasks = new ReleaseTestingService(repository);
@@ -301,13 +304,14 @@ test("report compatibility freezes only selected platform devices and rejects un
   const reports = new TestReportService(new InMemoryTestReportRepository([rule]), repository, { baseUrl: "https://zentao.test/", async bugs() { return []; } });
   const report = await reports.generate(candidate.id);
   assert.deepEqual(report.model.platformResults.map(target => target.platform), ["android"]);
-  assert.equal(report.model.compatibilityTargets.length, 3);
+  assert.equal(report.model.compatibilityTargets.length, 0);
   assert.ok(report.model.compatibilityTargets.every(device => device.platform === "android"));
   const frozen = structuredClone(report);
   rule.compatibilityTargets = [];
   await reports.saveRuleSet(rule);
   assert.deepEqual(await reports.getReport(report.id), frozen);
   const invalid = createNeewerHomeRuleSet();
+  invalid.compatibilityTargets = [{ platform: "ios", deviceType: "手机", model: "旧机型", systemVersion: "旧系统", enabled: true }];
   Reflect.deleteProperty(invalid.compatibilityTargets[0]!, "platform");
   await assert.rejects(reports.saveRuleSet(invalid), /兼容机型必须配置有效的所属平台/);
 });

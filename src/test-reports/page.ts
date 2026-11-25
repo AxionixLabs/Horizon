@@ -1,7 +1,7 @@
 import type { TestReport } from "./types.js";
-import { reportStatusLabel as statusLabel } from "./presentation.js";
+import { reportStatusLabel as statusLabel, reportRegressionText } from "./presentation.js";
 import { reportHtml, renderTestReportDocument, type ReportDocumentOptions } from "./document.js";
-import { groupReportCompatibility } from "./compatibility.js";
+import { groupReportCompatibility, compatibilityTable } from "./compatibility.js";
 
 export const TEST_REPORT_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
@@ -14,13 +14,15 @@ export function renderTestReportPage(report: TestReport, options: ReportDocument
 
 export function renderTestReportMarkdown(report: TestReport): string {
   const model = report.model;
-  const compatibilityLines = groupReportCompatibility(model).flatMap(group => [
-    `### ${group.label} · ${group.devices.length} 款机型`, "",
-    ...group.targets.map(target => `- ${target.name}：${statusLabel(target.progress)}${target.status === "blocked" ? " · 阻塞" : ""}`), "",
-    ...(group.devices.length ? ["| 品牌 / 类型 | 设备型号 | 系统版本 |", "| --- | --- | --- |",
-      ...group.devices.map(item => `| ${item.deviceType.replaceAll("|", "\\|")} | ${item.model.replaceAll("|", "\\|")} | ${item.systemVersion.replaceAll("|", "\\|")} |`)] : ["该平台尚未配置兼容机型"]), "",
-  ]);
-  const lines = [`# ${model.document.reportTitle}`, "", `- 项目集：${model.document.projectName}`, `- 任务：${model.document.taskTitle}`, `- 测试类型：${model.document.testType}`, `- 客户端版本：${model.document.clientVersions.join(" / ") || "未提供"}`, `- 测试主责：${model.document.owner}`, `- 生成时间：${model.document.generatedAt}`, `- 报告指纹：${report.fingerprint}`, "", "## 一、测试结论", "", `- 结论：${statusLabel(model.conclusion.status)}`, `- 未解决 BUG：${model.conclusion.unresolvedBugCount}`, `- 评审结果：${model.conclusion.reviewText}`, "", "## 二、风险及预警", "", ...model.risks.map(item => `- ${item}`), "", "## 三、版本内容", "", "| 测试内容 | 测试结论 | 来源 |", "| --- | --- | --- |", ...model.versionContents.map(item => `| ${item.title.replaceAll("|", "\\|")} | ${(item.conclusion || "待补充").replaceAll("|", "\\|")} | ${item.source === "requirements" ? "需求单" : "人工补充"} |`), "", "## 四、通用回归测试范围", "", "| 范围模块 | 回归点 |", "| --- | --- |", ...model.regressionScope.map(item => `| ${item.module.replaceAll("|", "\\|")} | ${item.points.replaceAll("|", "\\|")} |`), "", "## 五、遗留缺陷", "", "| BUG | 问题描述 | 优先级 | 负责人 | 状态 |", "| --- | --- | --- | --- | --- |", ...model.bugs.map(item => `| [#${item.id}](${item.url}) | ${item.title.replaceAll("|", "\\|")} | P${item.priority || "-"} | ${item.owner || "未提供"} | ${statusLabel(item.status)} |`), "", "## 六、兼容性与适配", "", ...compatibilityLines, ""];
+  const scope = reportRegressionText(model).trim();
+  const cell = (value: string) => value.replaceAll("|", "\\|").replace(/\r?\n/g, "<br>");
+  const compatibilityLines = groupReportCompatibility(model).flatMap(group => {
+    const table = compatibilityTable(group);
+    return [`### ${group.label} · ${table.summary}`, "",
+      ...group.targets.map(target => `- ${target.name}：${statusLabel(target.progress)}${target.status === "blocked" ? " · 阻塞" : ""}`), "",
+      ...(table.rows.length ? [`| ${table.headers.join(" | ")} |`, `| ${table.headers.map(() => "---").join(" | ")} |`, ...table.rows.map(row => `| ${row.map(cell).join(" | ")} |`)] : [table.empty]), ""];
+  });
+  const lines = [`# ${model.document.reportTitle}`, "", `- 项目集：${model.document.projectName}`, `- 任务：${model.document.taskTitle}`, `- 测试类型：${model.document.testType}`, `- 客户端版本：${model.document.clientVersions.join(" / ") || "未提供"}`, `- 测试主责：${model.document.owner}`, `- 生成时间：${model.document.generatedAt}`, `- 报告指纹：${report.fingerprint}`, "", "## 一、测试结论", "", `- 结论：${statusLabel(model.conclusion.status)}`, `- 未解决 BUG：${model.conclusion.unresolvedBugCount}`, `- 评审结果：${model.conclusion.reviewText}`, "", "## 二、风险及预警", "", ...model.risks.map(item => `- ${item}`), "", "## 三、版本内容", "", "| 测试内容 | 测试结论 | 来源 |", "| --- | --- | --- |", ...model.versionContents.map(item => `| ${item.title.replaceAll("|", "\\|")} | ${(item.conclusion || "待补充").replaceAll("|", "\\|")} | ${item.source === "requirements" ? "需求单" : "人工补充"} |`), "", ...(scope ? ["## 四、通用回归测试范围", "", scope, ""] : []), `## ${scope ? "五" : "四"}、遗留缺陷`, "", "| BUG | 问题描述 | 优先级 | 负责人 | 状态 |", "| --- | --- | --- | --- | --- |", ...model.bugs.map(item => `| [#${item.id}](${item.url}) | ${item.title.replaceAll("|", "\\|")} | P${item.priority || "-"} | ${item.owner || "未提供"} | ${statusLabel(item.status)} |`), "", `## ${scope ? "六" : "五"}、兼容性与适配`, "", ...compatibilityLines, ""];
   if (model.dataQualityWarnings.length) lines.push("## 数据范围与校验说明", "", ...model.dataQualityWarnings.map(item => `- ${item}`), "");
   return lines.join("\n");
 }

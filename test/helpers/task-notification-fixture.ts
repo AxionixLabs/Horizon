@@ -1,3 +1,4 @@
+import { prepareTaskStage } from "./release-testing-fixture.js";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { InMemoryNotificationTaskRepository } from "../../src/notifications/repository.js";
@@ -21,7 +22,7 @@ export async function taskNotificationFixture() {
   await tasks.saveTargets([{ id: "android", name: "Neewer Home", kind: "app", platform: "android", enabled: true }, { id: "ios", name: "Neewer Home", kind: "app", platform: "ios", enabled: true }]);
   const project = (await tasks.board()).projects[0]!;
   const task = await tasks.createCandidate({ projectId: project.id, title: "任务通知联调", owner: "同名", assignees: { ownerId: "owner", supportIds: ["support", "owner"], relatedIds: ["related"] }, linkedTargets: ["android", "ios"] });
-  await tasks.updateCandidate(task.id, { progress: "test-running" });
+  await prepareTaskStage(tasks, task.id, { progress: "test-running" });
   await tasks.updateCandidate(task.id, { targetId: "android", progressStatus: "completed" });
   await tasks.updateCandidate(task.id, { targetId: "ios", progressPercent: 80 });
   let failure = false;

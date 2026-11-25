@@ -1,3 +1,4 @@
+import { advanceTask, prepareTaskStage } from "../helpers/release-testing-fixture.js";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
@@ -24,7 +25,7 @@ test("the fixed report entry reconciles lost write responses, protects confirmat
   const tasks = new ReleaseTestingService(repository);
   const project = await tasks.createProject({ name: "Neewer Home", owner: "主责", apps: ["Neewer Home"] });
   const task = await tasks.createCandidate({ projectId: project.id, title: "报告入口边界验收", owner: "主责" });
-  await tasks.updateCandidate(task.id, { progress: "install-running", progressStatus: "completed" });
+  await prepareTaskStage(tasks, task.id, { progress: "install-running", progressStatus: "completed" });
   const repositoryReports = new InMemoryTestReportRepository();
   const source = { baseUrl: "https://zentao.test/", async bugs() { return []; } };
   const reports = new TestReportService(repositoryReports, repository, source);
@@ -105,8 +106,8 @@ test("the fixed report entry reconciles lost write responses, protects confirmat
     assert.match(await page.locator(".task-report-feedback").innerText(), /待发布/);
     await page.getByRole("button", { name: "返回任务", exact: true }).click();
     const another = await tasks.createCandidate({ projectId: project.id, title: "只读报告", owner: "主责" });
-    await tasks.updateCandidate(another.id, { progress: "install-running", progressStatus: "completed" });
-    await tasks.advanceCandidate(another.id, {});
+    await prepareTaskStage(tasks, another.id, { progress: "install-running", progressStatus: "completed" });
+    await advanceTask(tasks, another.id, {});
     await reports.generate(another.id);
     reader = true;
     await page.reload({ waitUntil: "networkidle" });
@@ -130,7 +131,7 @@ test("internal testing → pending dual-sign report; failures preserve progress"
   const tasks = new ReleaseTestingService(repository);
   const project = await tasks.createProject({ name: "Neewer Home", owner: "测试人员", apps: ["Neewer Home"] });
   const task = await tasks.createCandidate({ projectId: project.id, title: "上线前测试报告流程验收", owner: "测试人员" });
-  await tasks.updateCandidate(task.id, { progress: "install-running", progressStatus: "completed" });
+  await prepareTaskStage(tasks, task.id, { progress: "install-running", progressStatus: "completed" });
   let failSource = true, sourceReads = 0;
   let generationGate: Promise<void> | undefined;
   let failRead = false;
@@ -203,7 +204,7 @@ test("internal testing → pending dual-sign report; failures preserve progress"
     const report = await reports.findLatestReport(task.id);
     assert.ok(report);
     assert.equal(new URL(page.url()).hash, "#tasks");
-    assert.equal(report.model.conclusion.status, "allowed-with-changes");
+    assert.equal(report.model.conclusion.status, "pending");
     assert.equal(await page.locator("#report-admin-token").count(), 0);
     const visible = async (selector: string) => page.locator(selector).evaluate(node => { const r = node.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; });
     assert.equal(await visible("#sign-test-report"), true);

@@ -150,7 +150,7 @@ describe("test management task API", () => {
     }, { syncDingTalkDirectory: async () => { throw new Error("upstream timeout"); } });
   });
 
-  it("creates a task, advances without attachments, and uploads optional task detail files", async () => {
+  it("creates a task with optional detail files and requires a platform before advancement", async () => {
     await withServer(async base => {
       const projectResponse = await fetch(`${base}/api/v1/management/projects`, {
         method: "POST", headers: { "content-type": "application/json" },
@@ -198,7 +198,7 @@ describe("test management task API", () => {
 
       const testingUpdate = await fetch(`${base}/api/v1/management/tasks/${created.id}`, {
         method: "PATCH", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ progress: "to-submit", testing: {
+        body: JSON.stringify({ testing: {
           ios: { compatibilityVersionIds: ["ios-17", "ios-17"], plannedCompletionDate: "2026-11-27", actualCompletionDate: "2026-11-25" },
           android: { compatibilityVersionIds: ["android-16"], plannedCompletionDate: "2028-02-29" },
         } }),
@@ -236,9 +236,9 @@ describe("test management task API", () => {
       assert.deepEqual(clearedTask.testing?.android, updatedTask.testing?.android);
       assert.equal(clearedTask.currentProgress, "to-submit");
 
-      const advancedResponse = await fetch(`${base}/api/v1/management/tasks/${created.id}/advance`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-      assert.equal(advancedResponse.status, 200);
-      assert.equal((await advancedResponse.json()).currentProgress, "test-ready");
+      const advancedResponse = await fetch(`${base}/api/v1/management/tasks/${created.id}/advance`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ expectedUpdatedAt: clearedTask.updatedAt }) });
+      assert.equal(advancedResponse.status, 400);
+      assert.match((await advancedResponse.json()).error, /配置适配平台/);
 
       const boardResponse = await fetch(`${base}/api/v1/management/board`);
       const board = await boardResponse.json() as { attachments: Array<{ id: string; fileName: string; size: number }> };

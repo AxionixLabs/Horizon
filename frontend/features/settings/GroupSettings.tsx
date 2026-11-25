@@ -106,5 +106,5 @@ export function GroupSettings({ accounts, onAccountsChange }: { accounts?: User[
       <div className="group-list">{groups.map(group => <GroupEditor key={group.id} group={group} users={users} options={options} onSaved={saved => { setGroups(current => current.map(item => item.id === saved.id ? saved : item)); void refreshAuth(); }} onRemoved={id => { setGroups(current => current.filter(item => item.id !== id)); void refreshAuth(); }} />)}</div>
       {!loading && !loadError && !groups.length && <div className="access-empty"><Icon name="lock" /><div><strong>还没有权限分组</strong><p>建立分组后，可为指定成员开放智能周报等权限</p></div></div>}
     </section>
-  </div>}</SettingsSection>;</>;
+  </div>}</SettingsSection></>;
 }

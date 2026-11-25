@@ -17,9 +17,9 @@ export function PlatformDialog({ project, busy, onClose, onSave }: { project?: D
   return createPortal(<Dialog id="target-add-modal" titleId="target-add-title" className="target-add-dialog" backdropClassName="target-add-backdrop" initialFocus={input} onClose={close}>
     <header className="target-add-head"><div><p className="eyebrow">适配范围</p><h2 id="target-add-title">新增项目平台</h2></div><CloseButton onClick={close} disabled={busy} /></header>
     <form id="target-add-form" className="target-add-form" onSubmit={event => { event.preventDefault(); void onSave(name, platform, project?.id).then(saved => { if (saved) onClose(); }); }}>
-      <label htmlFor="target-add-project">项目名称<input ref={input} id="target-add-project" value={name} maxLength={120} required disabled={busy || Boolean(project)} placeholder="例如：Neewer Studio" autoComplete="off" onChange={event => setName(event.target.value)} /></label>
+      <div className="target-add-fields"><label htmlFor="target-add-project">项目名称<input ref={input} id="target-add-project" value={name} maxLength={120} required disabled={busy || Boolean(project)} placeholder="例如：Neewer Studio" autoComplete="off" onChange={event => setName(event.target.value)} /></label>
       <Select id="target-add-platform" label="平台" value={platform} disabled={busy} onChange={value => setPlatform(value as TargetPlatformId)} options={PLATFORM_DEFINITIONS.map(item => ({ value: item.id, label: item.label, icon: <PlatformIcon platform={item.id} /> }))} />
-      <footer className="target-add-actions"><button id="target-add-cancel" type="button" className="btn" disabled={busy} onClick={close}>取消</button><button id="target-add-submit" type="submit" className="btn primary" disabled={busy}>{busy ? "保存中…" : "新增平台"}</button></footer>
+      </div><footer className="target-add-actions"><button id="target-add-cancel" type="button" className="btn" disabled={busy} onClick={close}>取消</button><button id="target-add-submit" type="submit" className="btn primary" disabled={busy} aria-busy={busy}>{busy ? "保存中…" : "新增平台"}</button></footer>
     </form>
   </Dialog>, document.body);
 }

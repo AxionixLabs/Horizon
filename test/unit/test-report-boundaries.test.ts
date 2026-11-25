@@ -1,3 +1,4 @@
+import { advanceTask, prepareTaskStage } from "../helpers/release-testing-fixture.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { InMemoryReleaseTestingRepository, PostgresReleaseTestingRepository } from "../../src/release-testing/repository.js";
@@ -18,8 +19,8 @@ async function fixture(reportRepository = new InMemoryTestReportRepository()) {
   const targets = ["app-neewer-home-android", "app-neewer-home-ios"];
   const project = await tasks.createProject({ name: "Neewer Home", owner: "主责", targets });
   const task = await tasks.createCandidate({ projectId: project.id, title: "发布校验", owner: "主责", linkedTargets: [targets[0]!] });
-  await tasks.updateCandidate(task.id, { progress: "install-running", progressStatus: "completed" });
-  await tasks.advanceCandidate(task.id, {});
+  await prepareTaskStage(tasks, task.id, { progress: "install-running", progressStatus: "completed" });
+  await advanceTask(tasks, task.id, {});
   const reports = new TestReportService(reportRepository, repository, { baseUrl: "https://zentao.test", async bugs() { return []; } });
   return { repository, tasks, targets, project, task, reports, reportRepository };
 }
@@ -27,8 +28,8 @@ async function fixture(reportRepository = new InMemoryTestReportRepository()) {
 test("sorting tasks and saving unchanged content do not invalidate a signature", async () => {
   const f = await fixture();
   await f.tasks.updateCandidate(f.task.id, { linkedTargets: f.targets });
-  await f.tasks.updateCandidate(f.task.id, { progress: "install-running", progressStatus: "completed" });
-  await f.tasks.advanceCandidate(f.task.id, {});
+  await prepareTaskStage(f.tasks, f.task.id, { progress: "install-running", progressStatus: "completed" });
+  await advanceTask(f.tasks, f.task.id, {});
   const second = await f.tasks.createCandidate({ projectId: f.project.id, title: "其他任务", owner: "主责" });
   const report = await f.reports.generate(f.task.id);
   await f.reports.sign(report.id, admin);
@@ -46,7 +47,7 @@ test("changes after dual signing require a new report and fresh signatures befor
   await f.reports.sign(report.id, root);
   await f.tasks.updateCandidate(f.task.id, { testing: { [f.targets[0]!]: { content: "新增回归范围" } } });
   assert.equal((await f.repository.findCandidate(f.task.id))?.releaseState, "pending-signature");
-  await assert.rejects(f.tasks.advanceCandidate(f.task.id, {}), /签发/);
+  await assert.rejects(advanceTask(f.tasks, f.task.id, {}), /签发/);
   assert.match((await f.reports.getLatestReport(f.task.id))!.signingBlockedReason!, /重新生成/);
   const next = await f.reports.generate(f.task.id);
   assert.notEqual(next.id, report.id);
@@ -59,7 +60,7 @@ test("a platform added to a launched task starts at submission without rewinding
   const report = await f.reports.generate(f.task.id);
   await f.reports.sign(report.id, admin);
   await f.reports.sign(report.id, root);
-  const online = await f.tasks.advanceCandidate(f.task.id, {});
+  const online = await advanceTask(f.tasks, f.task.id, {});
   const next = await f.tasks.updateCandidate(f.task.id, { linkedTargets: f.targets });
   assert.equal(next.currentProgress, "to-submit");
   assert.equal(next.targetProgress?.[f.targets[1]!]!.currentProgress, "to-submit");
@@ -103,7 +104,7 @@ test("an edit racing the second signature preserves the edit and requires approv
   const saved = await f.repository.findCandidate(f.task.id);
   assert.equal(saved?.title, "并发保存的新内容");
   assert.equal(saved?.releaseState, "pending-signature");
-  await assert.rejects(f.tasks.advanceCandidate(f.task.id, {}), /签发/);
+  await assert.rejects(advanceTask(f.tasks, f.task.id, {}), /签发/);
 });
 
 test("all attachment categories invalidate approval, including after a partial signature", async () => {

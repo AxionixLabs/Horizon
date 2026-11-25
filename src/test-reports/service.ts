@@ -3,6 +3,7 @@ import type { ReleaseTestingRepository, ReleaseCandidate, SoftwareTarget, Platfo
 import { orderedTargetIds, TARGET_PLATFORM_IDS } from "../release-testing/catalog.js";
 import { aggregatePlatformProgress } from "../release-testing/workflow.js";
 import { taskSnapshotFingerprint as taskFingerprint } from "../release-testing/task-approval.js";
+import { taskReportSources } from "./task-sources.js";
 import type { ZentaoBug } from "../reporting/zentao.js";
 import type { ReportBug, ReportRuleSet, ReportPlatformResult, TestReport, TestReportModel, TestReportRepository, RegressionScopeRule, ReportSigner } from "./types.js";
 
@@ -45,12 +46,14 @@ function signingBlock(report: TestReport, candidate: ReleaseCandidate): string |
   if (fingerprint(report.model) !== report.fingerprint) return "报告内容校验失败，请重新生成报告";
 }
 
-function sourceFingerprint(ruleSet: ReportRuleSet, candidate: ReleaseCandidate, bugs: ZentaoBug[], targets: SoftwareTarget[]): string {
+function sourceFingerprint(ruleSet: ReportRuleSet, candidate: ReleaseCandidate, bugs: ZentaoBug[], targets: SoftwareTarget[], scope: string, sources: ReturnType<typeof taskReportSources>): string {
   return createHash("sha256").update(stable({
     ruleSet,
     candidate,
     bugs,
     targets,
+    scope,
+    sources,
   }), "utf8").digest("hex");
 }
 
@@ -74,8 +77,9 @@ function platformResults(candidate: ReleaseCandidate, targets: SoftwareTarget[])
     const target = targets.find(item => item.id === id);
     if (!target) throw new TestReportValidationError("任务适配平台不存在，请先检查平台配置");
     const progress = candidate.targetProgress?.[id];
-    return { targetId: target.id, platform: target.platform, name: targetLabel(target), progress: reportProgress(progress ?? candidate),
-      status: progress?.currentProgress === "release-flow" ? "completed" : progress?.progressStatus ?? candidate.progressStatus };
+    if (!progress) throw new TestReportValidationError("任务平台进度数据不完整");
+    return { targetId: target.id, platform: target.platform, name: targetLabel(target), progress: reportProgress(progress),
+      status: progress.currentProgress === "release-flow" ? "completed" : progress.progressStatus };
   });
 }
 
@@ -114,7 +118,7 @@ export class TestReportService {
     const candidate = await this.releaseRepository.findCandidate(candidateId);
     if (!candidate) throw new TestReportNotFoundError(candidateId);
     aggregatePlatformProgress(candidate);
-    if (candidate.currentProgress !== "release-flow" || candidate.releaseState !== "pending-signature") {
+    if (!candidate.linkedTargets.length || candidate.currentProgress !== "release-flow" || candidate.releaseState !== "pending-signature") {
       throw new TestReportValidationError("所有平台完成内测后才能生成测试报告");
     }
     const platformProgresses = candidate.linkedTargets.map(id => candidate.targetProgress?.[id]).filter((value): value is PlatformProgress => Boolean(value));
@@ -132,7 +136,6 @@ export class TestReportService {
     if (ruleSet.projectName !== project.name) throw new TestReportValidationError("报告规则与任务所属项目不一致");
     const latest = await this.repository.findLatestReport(candidateId);
     if (latest?.signatures?.length && !signingBlock(latest, candidate)) return latest;
-    this.validateCompatibilityPlatforms(ruleSet);
     if (!this.zentao) throw new TestReportSourceError("禅道报告数据源未配置");
 
     let bugs: ZentaoBug[];
@@ -141,37 +144,33 @@ export class TestReportService {
     const unresolved = bugs.filter(bug => ruleSet.unresolvedBugStatuses.includes(bug.status)).sort((left, right) => left.id - right.id);
     const targets = await this.releaseRepository.listTargets();
     const platforms = platformResults(candidate, targets);
-    const selectedPlatforms = new Set(platforms.map(item => item.platform));
+    const sources = taskReportSources(candidate, platforms, await this.releaseRepository.listCompatibilityMatrix());
+    const scope = project.regressionScope ?? "";
     const current = await this.releaseRepository.findCandidate(candidateId);
     if (!current) throw new TestReportNotFoundError(candidateId);
     aggregatePlatformProgress(current);
     if (taskFingerprint(current) !== taskFingerprint(candidate)) throw new TestReportValidationError("生成期间任务已变化，请重新生成报告");
-    const inputFingerprint = sourceFingerprint(ruleSet, candidate, unresolved, targets);
+    const inputFingerprint = sourceFingerprint(ruleSet, candidate, unresolved, targets, scope, sources);
     if (latest?.ruleSetId === ruleSet.id && latest.sourceFingerprint === inputFingerprint && !signingBlock(latest, candidate)) return latest;
-    const warnings = [...ruleSet.riskWarnings];
-    if (ruleSet.sourceDocumentCounts?.unresolvedBugs !== undefined && ruleSet.sourceDocumentCounts.unresolvedBugs !== unresolved.length) {
-      warnings.push(`源文档记录未解决 BUG ${ruleSet.sourceDocumentCounts.unresolvedBugs} 条，当前禅道快照为 ${unresolved.length} 条，已按禅道快照生成。`);
-    }
-    const testPassed = true;
-    warnings.push("AI 风险评估尚未接入，当前报告仅展示规则风险和禅道未解决 BUG。");
+    const requirements = candidate.requirement?.summary?.trim();
     const generatedAt = new Date(Math.max(Date.now(), latest ? Date.parse(latest.generatedAt) + 1 : 0)).toISOString();
     const model: TestReportModel = {
-      document: { projectName: project.name, taskTitle: candidate.title, reportTitle: ruleSet.title, testType: ruleSet.testType,
-        clientVersions: [...ruleSet.clientVersions], owner: candidate.owner, testSupports: [...candidate.testSupports], developers: [...candidate.developers],
+      document: { projectName: project.name, taskTitle: candidate.title, reportTitle: `${project.name} 测试报告`, testType: candidate.taskType,
+        clientVersions: sources.clientVersions, owner: candidate.owner, testSupports: [...candidate.testSupports], developers: [...candidate.developers],
         generatedAt, templateId: ruleSet.templateId, ruleSetId: ruleSet.id, ruleSetVersion: ruleSet.version },
-      conclusion: { status: testPassed ? ruleSet.defaultConclusion : "pending",
-        unresolvedBugCount: unresolved.length, reviewText: ruleSet.defaultReviewText,
-        gateReasons: testPassed ? [] : ["任务及适配平台尚未全部测试通过"] },
-      risks: warnings,
-      versionContents: structuredClone(ruleSet.versionContents), regressionScope: scopeCopy(ruleSet.regressionScope),
+      conclusion: { status: "pending", unresolvedBugCount: unresolved.length,
+        reviewText: `全部适配平台已完成内测，当前禅道未解决 BUG ${unresolved.length} 条。发布结论待风险复核与签发确认。`, gateReasons: [] },
+      risks: ["AI 风险评估尚未接入，请结合本次禅道未解决 BUG 清单人工复核风险。"],
+      versionContents: requirements ? [{ title: requirements, source: "requirements" }] : [], regressionScope: [], regressionScopeText: scope,
       bugs: unresolved.map(bug => reportBug(bug, this.zentao!.baseUrl)),
-      compatibilityTargets: structuredClone(ruleSet.compatibilityTargets.filter(item => item.enabled && selectedPlatforms.has(item.platform))),
+      compatibilityTargets: [], compatibilitySystems: sources.systems,
       platformResults: platforms, dataQualityWarnings: [
-        "版本内容、回归范围和兼容机型来自报告规则；任务需求文档、提测附件、测试计划和设置页兼容矩阵尚未纳入。",
+        ...sources.warnings,
+        ...(!requirements ? ["需求说明尚未填写，版本内容待补充；附件正文尚未自动解析。"] : []),
+        ...(scope.trim() ? ["通用回归范围来自项目配置，内容在生成时冻结。"] : []),
+        "兼容系统来自测试方案已选矩阵，仅表示测试范围，实际验证结果以执行证据为准。",
         "遗留缺陷按禅道产品查询，尚未按本次任务或版本筛选。",
         "报告签发记录与内容指纹将作为本次报告的审计依据。",
-        ...(ruleSet.sourceDocumentCounts?.defectTotal !== undefined
-          ? [`源文档缺陷统计 ${ruleSet.sourceDocumentCounts.defectTotal} 条仅作为参考，报告以禅道未解决 BUG 清单为准。`] : []),
       ],
     };
     const report: TestReport = { id: randomUUID(), candidateId, projectId: project.id, projectName: project.name, ruleSetId: ruleSet.id,

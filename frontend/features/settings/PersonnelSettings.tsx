@@ -99,9 +99,10 @@ export function PersonnelSettings({ board, store, active, accounts, onAccountCre
   const groups = [...grouped.entries()].map(([value, people]) => ({ value, label: value, people }));
   const renderPersonCard = (person: TestPersonnel) => {
     const account = accounts?.find(item => item.personnelUserId === person.userId);
-    return <article className="personnel-row personnel-card" key={person.id} data-highlighted={highlight === person.id}>
+    const canOpenAccount = canCreateAccount && !account && Boolean(accounts) && person.enabled && Boolean(person.userId);
+    return <article className="personnel-row personnel-card" key={person.id} data-highlighted={highlight === person.id} data-account-created={Boolean(account)}>
     <div className="personnel-card-head">
-      <div className="personnel-identity"><span className="personnel-avatar" aria-hidden="true">{[...person.name.trim()][0] || "人"}</span><div className="personnel-main"><strong title={person.name}>{person.name}</strong><small>{person.enabled ? "已启用" : "已停用"}</small></div></div>
+      <div className="personnel-identity"><span className="personnel-avatar" aria-hidden="true">{[...person.name.trim()][0] || "人"}</span><div className="personnel-main">{canOpenAccount ? <button className="personnel-account-name" type="button" data-personnel-account={person.id} disabled={busy || !active} title={`为 ${person.name} 创建账号`} aria-label={`为 ${person.name} 创建账号`} onClick={() => setAccountPerson(person)}>{person.name}</button> : <strong title={person.name}>{person.name}</strong>}<small className={account ? "personnel-account-state" : undefined} title={account ? `账号：${account.username}` : undefined}>{account ? "已创建账号" : person.enabled ? "已启用" : "已停用"}</small></div></div>
       <div className="personnel-card-actions"><button className="personnel-refresh-button" type="button" data-personnel-refresh={person.id} disabled={busy || refreshingId === person.id} aria-label={`刷新人员 ${person.name}`} onClick={() => void refreshPerson(person)}><span aria-hidden="true">↻</span></button><SettingsDeleteButton data-personnel-delete={person.id} disabled={busy || refreshingId === person.id} aria-label={`删除人员 ${person.name}`} onClick={() => void remove(person)} /></div>
     </div>
     <dl className="personnel-card-details">
@@ -110,7 +111,6 @@ export function PersonnelSettings({ board, store, active, accounts, onAccountCre
       <div><dt>所属部门</dt><dd title={person.department}>{person.department || "未填写"}</dd></div>
       {person.jobNumber && <div><dt>工号</dt><dd title={person.jobNumber}>{person.jobNumber}</dd></div>}
     </dl>
-    {canCreateAccount && <div className="personnel-account-action">{account ? <span>已创建账号 · {account.username}</span> : <button className="btn" type="button" data-personnel-account={person.id} disabled={busy || !active || !person.enabled || !person.userId || !accounts} onClick={() => setAccountPerson(person)}>创建账号</button>}</div>}
   </article>;
   };
 

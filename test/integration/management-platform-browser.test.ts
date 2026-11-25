@@ -35,6 +35,163 @@ describe("React platform settings", { skip: !executablePath }, () => {
     return { page, base, context, service, errors, writes, async close() { await context.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };
   }
 
+  it("edits project regression as free text, survives reload and clear, and keeps long drafts on failed saves", async () => {
+    const f = await fixture();
+    try {
+      const { page } = f;
+      page.setDefaultTimeout(20_000);
+      const button = page.getByRole("button", { name: "配置 Neewer Home 通用回归范围", exact: true });
+      await button.click();
+      const content = page.getByLabel("回归内容", { exact: true });
+      assert.equal(await content.inputValue(), "");
+      await content.fill("登录回归\n\n任意段落，保留原文 <b>文本</b>");
+      await page.getByRole("button", { name: "保存范围", exact: true }).click();
+      await page.locator("#regression-scope-modal").waitFor({ state: "hidden" });
+      await page.reload({ waitUntil: "networkidle" });
+      await button.click();
+      assert.equal(await content.inputValue(), "登录回归\n\n任意段落，保留原文 <b>文本</b>");
+      await page.getByRole("button", { name: "取消", exact: true }).click();
+      assert.equal(await button.evaluate(node => document.activeElement === node), true);
+      await page.getByRole("button", { name: "配置 Neewer Studio 通用回归范围", exact: true }).click();
+      assert.equal(await content.inputValue(), "");
+      await page.getByRole("button", { name: "取消", exact: true }).click();
+      await button.click();
+      await page.route("**/projects/*/regression-scope", route => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "保存测试失败" }) }));
+      const long = "长段落与回归范围\n\n".repeat(800);
+      await content.fill(long);
+      await page.getByRole("button", { name: "保存范围", exact: true }).click();
+      await page.getByText("保存测试失败", { exact: true }).waitFor();
+      assert.equal(await content.inputValue(), long);
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 850 });
+        const box = await page.locator("#regression-scope-modal").boundingBox();
+        assert.ok(box && box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 850);
+        assert.equal(await page.locator("#regression-scope-modal").evaluate(node => node.scrollWidth <= node.clientWidth), true);
+        assert.equal(await page.getByRole("button", { name: "保存范围", exact: true }).isVisible(), true);
+      }
+      await page.unroute("**/projects/*/regression-scope");
+      await content.fill("");
+      await page.getByRole("button", { name: "保存范围", exact: true }).click();
+      await page.locator("#regression-scope-modal").waitFor({ state: "hidden" });
+      await page.reload({ waitUntil: "networkidle" }); await button.click();
+      assert.equal(await content.inputValue(), "");
+      assert.equal((await f.service.board()).projects.find(project => project.name === "Neewer Home")?.regressionScope, "");
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("keeps action buttons aligned and inside project cards at narrow widths and with long names", async () => {
+    const f = await fixture();
+    try {
+      await f.service.renameProject((await f.service.board()).projects[1]!.id, "Neewer Control Center 非常长的项目名称用于检查窄屏布局");
+      await f.page.reload({ waitUntil: "networkidle" });
+      for (const width of [1440, 1024, 768, 720, 560, 390, 320]) {
+        await f.page.setViewportSize({ width, height: 900 });
+        const cards = await f.page.locator(".target-group-head").evaluateAll(headers => headers.map(header => {
+          const bounds = header.getBoundingClientRect();
+          return [...header.querySelectorAll<HTMLElement>(".target-group-actions button")].map(button => {
+            const box = button.getBoundingClientRect(), svg = button.querySelector("svg")?.getBoundingClientRect();
+            return { x: box.x, y: box.y, right: box.right, height: box.height, left: bounds.left, end: bounds.right, overflow: button.scrollWidth > button.clientWidth + 1,
+              iconOffset: button.classList.contains("target-group-add") && svg ? Math.abs(svg.x + svg.width / 2 - box.x - box.width / 2) + Math.abs(svg.y + svg.height / 2 - box.y - box.height / 2) : 0 };
+          });
+        }));
+        for (const buttons of cards) for (const button of buttons) {
+          assert.ok(button.x >= button.left && button.right <= button.end, `button clipped at ${width}`);
+          assert.equal(button.overflow, false, `button content overflow at ${width}`);
+          assert.equal(button.y, buttons[0]!.y, `button row alignment at ${width}`);
+          assert.equal(button.height, 32); assert.ok(button.iconOffset <= 1);
+        }
+      }
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("opens add-platform without expanding the background or moving it and keeps dropdowns out of layout", async () => {
+    const f = await fixture();
+    try {
+      const { page } = f; page.setDefaultTimeout(20_000);
+      const box = (selector: string) => page.locator(selector).first().boundingBox();
+      for (const expanded of [true, false]) {
+        if (!expanded) await page.locator("#settings-platform > summary").click();
+        await page.locator("#platform-add").scrollIntoViewIfNeeded();
+        const before = await box("#settings-compatibility"), scroll = await page.evaluate(() => scrollY);
+        await page.locator("#platform-add").click();
+        assert.deepEqual(await box("#settings-compatibility"), before);
+        assert.equal(await page.locator("#settings-platform").evaluate((el: HTMLDetailsElement) => el.open), expanded);
+        const modal = await box(".target-add-dialog"), footer = await box(".target-add-actions");
+        await page.locator("#target-add-platform-select .custom-select-trigger").click();
+        await page.getByRole("option", { name: "Windows", exact: true }).click();
+        assert.deepEqual(await box(".target-add-dialog"), modal); assert.deepEqual(await box(".target-add-actions"), footer);
+        await page.locator("#target-add-platform-select .custom-select-trigger").click();
+        await page.keyboard.press("Escape");
+        assert.equal(await page.locator("#target-add-modal").isVisible(), true);
+        await page.keyboard.press("Escape");
+        await page.locator("#target-add-modal").waitFor({ state: "hidden" });
+        assert.deepEqual(await box("#settings-compatibility"), before); assert.equal(await page.evaluate(() => scrollY), scroll);
+        assert.equal(await page.locator("#platform-add").evaluate(el => el === document.activeElement), true);
+      }
+      await page.locator("#settings-platform > summary").click();
+      await page.locator('[data-group-add="Neewer Home"]').click();
+      assert.equal(await page.locator("#target-add-project").isDisabled(), true);
+      assert.equal(await page.locator(".target-add-dialog").evaluate(el => el.contains(document.activeElement)), true);
+      await page.keyboard.press("Tab");
+      assert.equal(await page.locator(".target-add-dialog").evaluate(el => el.contains(document.activeElement)), true);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("keeps regression editor and save actions stable, contains short-screen scrolling and protects unsaved text", async () => {
+    const f = await fixture(); let releaseSave: (() => void) | undefined;
+    try {
+      const { page } = f; page.setDefaultTimeout(20_000);
+      const trigger = page.getByRole("button", { name: "配置 Neewer Home 通用回归范围", exact: true });
+      await trigger.scrollIntoViewIfNeeded();
+      const before = await page.locator(".target-group").first().boundingBox();
+      await trigger.click();
+      assert.deepEqual(await page.locator(".target-group").first().boundingBox(), before);
+      const editor = page.locator("#regression-scope-content"), save = page.getByRole("button", { name: "保存范围", exact: true });
+      const draft = "任意回归内容，保持换行\n\n".repeat(600);
+      const frame = await page.locator(".regression-scope-dialog").boundingBox(), footer = await page.locator(".regression-scope-actions").boundingBox();
+      await editor.fill(draft);
+      assert.deepEqual(await page.locator(".regression-scope-dialog").boundingBox(), frame);
+      assert.deepEqual(await page.locator(".regression-scope-actions").boundingBox(), footer);
+      let entered!: () => void;
+      const started = new Promise<void>(resolve => { entered = resolve; }), gate = new Promise<void>(resolve => { releaseSave = resolve; });
+      await page.route("**/projects/*/regression-scope", async route => { entered(); await gate; await route.fulfill({ status: 503, json: { error: "稍后重试保存" } }); });
+      const saveBox = await save.boundingBox(); await save.click(); await started;
+      assert.deepEqual(await page.getByRole("button", { name: "保存中…", exact: true }).boundingBox(), saveBox);
+      await page.keyboard.press("Escape"); assert.equal(await page.locator("#regression-scope-modal").isVisible(), true);
+      assert.ok(releaseSave); releaseSave(); await page.getByText("稍后重试保存", { exact: true }).waitFor();
+      assert.equal(await editor.inputValue(), draft);
+      for (const viewport of [{ width: 390, height: 850 }, { width: 768, height: 420 }, { width: 320, height: 480 }]) {
+        await page.setViewportSize(viewport);
+        // Read all rectangles in the same rendered frame after the viewport resize.
+        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+        const { bounds, actions, close } = await page.locator(".regression-scope-dialog").evaluate(el => ({
+          bounds: el.getBoundingClientRect().toJSON(),
+          actions: el.querySelector(".regression-scope-actions")!.getBoundingClientRect().toJSON(),
+          close: el.querySelector(".target-add-close")!.getBoundingClientRect().toJSON(),
+        }));
+        assert.ok(actions.y >= bounds.y && actions.y + actions.height <= bounds.y + bounds.height && actions.y + actions.height <= viewport.height, JSON.stringify({ viewport, bounds, actions }));
+        assert.ok(close.y >= bounds.y && close.y + close.height < bounds.y + bounds.height, JSON.stringify({ viewport, bounds, close }));
+        assert.equal(await page.locator(".regression-scope-dialog").evaluate(el => el.scrollWidth <= el.clientWidth), true);
+      }
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      const editorBox = (await editor.boundingBox())!;
+      await page.mouse.move(editorBox.x + 30, editorBox.y + 30); await page.mouse.down(); await page.mouse.move(2, 2); await page.mouse.up();
+      assert.equal(await page.locator("#confirm").count(), 0, "dragging from the editor onto the backdrop must not dismiss it");
+      await page.keyboard.press("Escape"); await page.locator("#confirm").waitFor();
+      await page.locator("#confirm-cancel").click();
+      assert.equal(await editor.inputValue(), draft);
+      assert.equal(await page.locator(".regression-scope-dialog").evaluate(el => el.contains(document.activeElement)), true);
+      await page.locator(".regression-scope-dialog .target-add-close").click();
+      await page.locator("#confirm-accept").click(); await page.locator("#regression-scope-modal").waitFor({ state: "hidden" });
+      assert.equal(await trigger.evaluate(el => el === document.activeElement), true);
+      assert.deepEqual(await page.locator(".target-group").first().boundingBox(), before);
+      assert.deepEqual(f.errors, []);
+    } finally { releaseSave?.(); await f.close(); }
+  });
+
   it("persists independent project and platform drags, rejects cross-project drops and preserves focused DOM", async () => {
     const f = await fixture();
     try {
@@ -76,7 +233,9 @@ describe("React platform settings", { skip: !executablePath }, () => {
       assert.equal((await service.board()).targets.find(item => item.platform === "harmonyos")?.name, "Neewer Home");
       await page.locator("#settings-platform > summary").click();
       await page.locator("#platform-add").click(); await page.locator("#target-add-project").fill("自定义项目");
-      await page.locator("#target-add-submit").click(); await page.locator('[data-group-add="自定义项目"]').waitFor();
+      await page.locator("#target-add-submit").click(); await page.locator("#target-add-modal").waitFor({ state: "hidden" });
+      assert.equal(await page.locator("#settings-platform").evaluate((el: HTMLDetailsElement) => el.open), false);
+      await page.locator("#settings-platform > summary").click(); await page.locator('[data-group-add="自定义项目"]').waitFor();
       const custom = (await service.board()).projects.find(item => item.name === "自定义项目")!;
       await page.locator(`[data-project-delete="${custom.id}"]`).click(); await page.locator("#confirm-cancel").click();
       assert.equal((await service.board()).projects.length, 3);

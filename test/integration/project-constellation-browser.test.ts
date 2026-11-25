@@ -1,3 +1,4 @@
+import { prepareTaskStage, updatePlatformStatuses } from "../helpers/release-testing-fixture.js";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
@@ -308,7 +309,7 @@ describe("project constellation", { skip: !executablePath }, () => {
       const ids: string[] = [];
       for (let index = 0; index < 5; index++) {
         const task = await service.createCandidate({ projectId: project.id, title: `待处理任务 ${index + 1}`, owner: "负责人", linkedTargets: project.targets, priority: index === 4 ? "P0" : "P1" });
-        await service.updateCandidate(task.id, { progress: "test-running", progressStatus: "blocked", blockers: ["连接异常需要复核"] });
+        await prepareTaskStage(service, task.id, { progress: "test-running", progressStatus: "blocked", blockers: ["连接异常需要复核"] });
         ids.push(task.id);
       }
       await page.locator("#refresh").click();
@@ -321,11 +322,11 @@ describe("project constellation", { skip: !executablePath }, () => {
       await page.locator(".attention-task").first().click();
       await page.locator("#evidence-modal").waitFor({ state: "visible" });
       await page.locator("#close-evidence").click();
-      for (const id of ids.slice(0, 4)) await service.updateCandidate(id, { progressStatus: "in-progress", blockers: [] });
+      for (const id of ids.slice(0, 4)) await updatePlatformStatuses(service, id, { progressStatus: "in-progress", blockers: [] });
       await page.locator("#refresh").click();
       await page.waitForFunction(() => document.querySelectorAll(".attention-task").length === 1);
       assert.equal(await page.locator(".attention-pager").count(), 0, "shrinking queues clamp the page without hiding remaining tasks");
-      await service.updateCandidate(ids[4]!, { progressStatus: "in-progress", blockers: [] });
+      await updatePlatformStatuses(service, ids[4]!, { progressStatus: "in-progress", blockers: [] });
       await page.locator("#refresh").click();
       await page.locator(".hero-attention").waitFor({ state: "detached" });
       assert.match(await page.locator(".hero-copy h1").innerText(), /每个版本/);

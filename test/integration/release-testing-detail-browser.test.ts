@@ -1,3 +1,5 @@
+import { seedTaskStage } from "../helpers/release-testing-fixture.js";
+import { advanceTask, prepareTaskStage, updatePlatformStatuses } from "../helpers/release-testing-fixture.js";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
@@ -36,7 +38,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     task.checkpoints["to-submit"].status = "passed";
     task.checkpoints["test-ready"].status = "passed";
     await repository.saveCandidate(task);
-    await service.updateCandidate(task.id, { progress: "test-running" });
+    await prepareTaskStage(service, task.id, { progress: "test-running" });
     const board = await service.board();
     board.evidence = Array.from({ length: 20 }, (_, index) => ({ id: `record-${index}`, candidateId: task.id, kind: "log", title: `设备回归记录 ${index + 1}`, stage: "test-running", createdAt: "2026-11-20T03:00:00Z" }));
     board.attachments = Array.from({ length: 17 }, (_, index) => ({ id: `file-${index}`, candidateId: task.id, fileName: `提测单-${index + 1}.pdf`, mediaType: "application/pdf", size: 2048, createdAt: "2026-11-20T03:00:00Z", category: "submission" as const, targetId: targets[0]!.id }));
@@ -100,7 +102,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       }
       if (request.method() === "POST" && path === `/api/v1/management/tasks/${task.id}/advance`) {
         advances.push(task.id);
-        const updated = await service.advanceCandidate(task.id, request.postDataJSON());
+        const updated = await advanceTask(service, task.id, request.postDataJSON());
         board.candidates = [updated];
         return route.fulfill({ json: updated });
       }
@@ -130,9 +132,9 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
   it("lets the overview advance completed lagging platforms while an online platform stays online", async () => {
     const { page, context, board, repository, service, advances, errors } = await fixture();
     try {
-      const task = await service.updateCandidate(board.candidates[0]!.id, { linkedTargets: ["studio-android", "studio-ios"], progress: "test-running" });
+      const task = await prepareTaskStage(service, board.candidates[0]!.id, { linkedTargets: ["studio-android", "studio-ios"], progress: "test-running" });
       const online = task.targetProgress!["studio-ios"]!;
-      Reflect.set(online, "currentProgress", "launched");
+      online.currentProgress = "release-flow";
       online.releaseState = "launched";
       online.progressStatus = "completed";
       online.progressPercent = 100;
@@ -176,10 +178,10 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
   });
 
   it("requires the current stage to be completed before advancing", async () => {
-    const { page, context, board, service, uploadedNames, writes, errors } = await fixture();
+    const { page, context, board, service, repository, uploadedNames, writes, errors } = await fixture();
     try {
       const resetToSubmit = async () => {
-        board.candidates = [await service.updateCandidate(board.candidates[0]!.id, { progress: "to-submit" })];
+        board.candidates = [await seedTaskStage(repository, board.candidates[0]!.id, "to-submit")];
         await refresh(page);
       };
       await resetToSubmit();
@@ -258,7 +260,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#detail-plan-count").textContent(), "2");
       assert.deepEqual(uploadedNames, ["测试计划.xlsx", "回归用例.xmind"]);
 
-       board.candidates = [await service.updateCandidate(board.candidates[0]!.id, { progress: "test-running" })];
+       board.candidates = [await prepareTaskStage(service, board.candidates[0]!.id, { progress: "test-running" })];
       await refresh(page);
       assert.equal(await page.locator("#task-progress-status").inputValue(), "in-progress");
       assert.equal(await page.locator("#task-progress-status-select .custom-select-trigger").isDisabled(), false);
@@ -465,7 +467,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await page.locator("#save-state").click();
       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
       assert.equal(await page.locator("#advance-stage").isDisabled(), true);
-      board.candidates = [await service.updateCandidate(board.candidates[0]!.id, { progressStatus: "completed" })];
+      board.candidates = [await updatePlatformStatuses(service, board.candidates[0]!.id, { progressStatus: "completed" })];
       await refresh(page);
       assert.equal(await page.locator("#advance-stage").isDisabled(), false);
       assert.equal(board.candidates[0]!.targetProgress?.[firstTarget]?.progressStatus, "completed");
@@ -502,7 +504,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await page.locator('#task-progress-status-options [data-value="completed"]').click();
       await page.locator("#save-state").click();
       await page.locator("#advance-stage:disabled").waitFor();
-      board.candidates = [await service.updateCandidate(board.candidates[0]!.id, { progressStatus: "completed" })];
+      board.candidates = [await updatePlatformStatuses(service, board.candidates[0]!.id, { progressStatus: "completed" })];
       await refresh(page);
       await page.locator("#advance-stage:enabled").waitFor();
       const frame = await stableFrame(page);

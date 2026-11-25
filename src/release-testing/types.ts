@@ -132,6 +132,8 @@ export interface DeliveryProject {
   targets: string[];
   /** Project logo data resource. */
   logoDataUrl: string;
+  /** Freeform project-wide scope, copied into each newly generated report. */
+  regressionScope?: string;
   status: "active" | "archived";
   sortOrder?: number;
   createdAt: string;

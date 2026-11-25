@@ -1,6 +1,6 @@
 import { AlignmentType, BorderStyle, Document, Footer, HeadingLevel, Packer, PageNumber, Paragraph, Table, TableCell, TableLayoutType, TableRow, TextRun, VerticalAlign, WidthType } from "docx";
-import { groupReportCompatibility } from "./compatibility.js";
-import { reportStatusLabel } from "./presentation.js";
+import { groupReportCompatibility, compatibilityTable } from "./compatibility.js";
+import { reportStatusLabel, reportRegressionText } from "./presentation.js";
 import type { TestReport } from "./types.js";
 
 const pageWidth = 9638;
@@ -28,6 +28,7 @@ function table(headers: string[], rows: string[][], widths: number[]): Table {
 /** Native OOXML paragraphs and tables remain editable in Word and Pages. */
 export async function renderTestReportDocx(report: TestReport): Promise<Buffer> {
   const model = report.model, doc = model.document;
+  const scope = reportRegressionText(model).trim();
   const people = (names: string[]) => names.join("、") || "未配置";
   const children: Array<Paragraph | Table> = [
     new Paragraph({ text: doc.reportTitle, heading: HeadingLevel.TITLE }),
@@ -46,17 +47,17 @@ export async function renderTestReportDocx(report: TestReport): Promise<Buffer> 
     ...(model.risks.length ? [] : [paragraph("未配置风险说明")]),
     heading("三、版本内容"),
     ...model.versionContents.flatMap((item, index) => [heading(`${index + 1}. ${item.title}`, HeadingLevel.HEADING_2), paragraph(item.conclusion || "结论待补充"), paragraph(`来源：${item.source === "requirements" ? "需求文档" : "人工补充"}`)]),
-    heading("四、通用回归测试范围"),
-    ...model.regressionScope.flatMap(item => [heading(item.module, HeadingLevel.HEADING_2), paragraph(item.points)]),
-    heading("五、遗留缺陷"),
+    ...(scope ? [heading("四、通用回归测试范围"), ...scope.split("\n").map(line => paragraph(line))] : []),
+    heading(`${scope ? "五" : "四"}、遗留缺陷`),
     ...(model.bugs.length ? [table(["编号", "问题描述", "优先级", "负责人", "状态"], model.bugs.map(bug => [`#${bug.id}`, bug.title, [1, 2, 3, 4].includes(bug.priority) ? `P${bug.priority}` : "未分级", bug.owner || "未分配", reportStatusLabel(bug.status)]), [850, 5338, 850, 1700, 900])] : [paragraph("无遗留缺陷")]),
-    heading("六、兼容性与适配"),
-    ...groupReportCompatibility(model).flatMap(group => [
-      heading(`${group.label} · ${group.devices.length} 款机型`, HeadingLevel.HEADING_2),
-      paragraph(group.targets.map(target => `${target.name}：${reportStatusLabel(target.progress)}${target.status === "blocked" ? " · 阻塞" : ""}`).join("；")),
-      ...(group.devices.length ? [table(["品牌 / 类型", "设备型号", "系统版本"], group.devices.map(device => [device.deviceType, device.model, device.systemVersion]), [1800, 5038, 2800])] : [paragraph("该平台尚未配置兼容机型")]),
-    ]),
-    paragraph("机型清单表示配置范围，实际验证结果以执行证据为准。"),
+    heading(`${scope ? "六" : "五"}、兼容性与适配`),
+    ...groupReportCompatibility(model).flatMap(group => {
+      const data = compatibilityTable(group);
+      return [heading(`${group.label} · ${data.summary}`, HeadingLevel.HEADING_2),
+        paragraph(group.targets.map(target => `${target.name}：${reportStatusLabel(target.progress)}${target.status === "blocked" ? " · 阻塞" : ""}`).join("；")),
+        ...(data.rows.length ? [table(data.headers, data.rows, group.systems ? [4819, 4819] : [1800, 5038, 2800])] : [paragraph(data.empty)])];
+    }),
+    paragraph("兼容清单仅表示测试范围，实际验证结果以执行证据为准。"),
     ...(model.dataQualityWarnings.length ? [heading("数据范围与限制"), ...model.dataQualityWarnings.map(value => paragraph(value))] : []),
     heading("报告归档"),
     paragraph(`报告编号：${report.id}`),

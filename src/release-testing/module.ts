@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { ApiRequestBodyError, type ApiResponse, type ApiRoute } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
-import { ReleaseTestingAmbiguousPersonnelError, ReleaseTestingNotFoundError, ReleaseTestingService, ReleaseTestingValidationError } from "./service.js";
+import { CANDIDATE_UPDATE_FIELDS, ReleaseTestingAmbiguousPersonnelError, ReleaseTestingNotFoundError, ReleaseTestingService, ReleaseTestingValidationError } from "./service.js";
 import { InMemoryReleaseTestingRepository } from "./repository.js";
 import { TARGET_PLATFORM_IDS } from "./catalog.js";
-import { TASK_TYPES, WORKFLOW_STAGES, type ReleaseTestingRepository, type SoftwareTarget, type TargetKind, type TargetPlatform, type TaskType, type TestPriority, type WorkflowProgress, type WorkflowProgressStatus, type RequirementContent, type RequirementSourceKind, type PlatformSubmission, type PlatformTesting } from "./types.js";
+import { TASK_TYPES, type ReleaseTestingRepository, type SoftwareTarget, type TargetKind, type TargetPlatform, type TaskType, type TestPriority, type WorkflowProgressStatus, type RequirementContent, type RequirementSourceKind, type PlatformSubmission, type PlatformTesting } from "./types.js";
 import { MAX_TASK_BODY_BYTES, parseTaskCreate, TaskUploadInputError, type ParsedTaskCreate } from "./task-payload.js";
 import { createDingTalkContactCandidateResolver, createDingTalkContactResolver, createDingTalkDirectoryResolver, type DingTalkDirectorySyncProgress } from "../integrations/dingtalk-contact-mcp.js";
 import type { ReleaseTestingConfig } from "./config.js";
@@ -73,15 +73,29 @@ function dateField(value: unknown, name: string): string | undefined {
   return value;
 }
 
+function validateTaskUpdate(value: Json, capability = false): void {
+  if (Object.keys(value).some(key => !(capability && key === "id") && !CANDIDATE_UPDATE_FIELDS.some(field => field === key))) {
+    throw new ReleaseTestingValidationError("任务更新包含不支持的字段；阶段只能由总览推进");
+  }
+}
+
+function advanceInput(value: Json, capability = false) {
+  if (Object.keys(value).some(key => !["expectedUpdatedAt", "note", ...(capability ? ["id"] : [])].includes(key))) {
+    throw new ReleaseTestingValidationError("推进请求包含不支持的字段；请由总览统一推进");
+  }
+  return { expectedUpdatedAt: string(value.expectedUpdatedAt, "expectedUpdatedAt"), note: optionalText(value.note, "note") };
+}
+
 function taskInput(body: unknown) {
   const value = object(body, "test task") as Json & { attachment?: ParsedTaskCreate["attachment"] };
+  if (Object.keys(value).some(key => !["projectId", "title", "owner", "assignees", "taskType", "testSupports", "developers", "priority", "plannedSubmitDate", "plannedCompletionDate", "actualCompletionDate", "linkedTargets", "attachment"].includes(key))) throw new ReleaseTestingValidationError("新建任务包含不支持的字段");
   const attachment = value.attachment;
   if (attachment) throw new ReleaseTestingValidationError("请先创建任务，再在任务详情上传提测单");
   return {
     projectId: string(value.projectId, "projectId"), title: string(value.title, "title"),
     assignees: value.assignees, owner: string(value.owner, "owner"), taskType: taskType(value.taskType), testSupports: people(value.testSupports, "testSupports"), developers: people(value.developers, "developers"), priority: priority(value.priority),
     plannedSubmitDate: dateField(value.plannedSubmitDate, "预计提测日期"), plannedCompletionDate: dateField(value.plannedCompletionDate, "预计完成日期"), actualCompletionDate: dateField(value.actualCompletionDate, "实际完成日期"),
-    linkedApps: people(value.linkedApps, "linkedApps"), linkedTargets: people(value.linkedTargets, "linkedTargets"),
+    linkedTargets: people(value.linkedTargets, "linkedTargets"),
   };
 }
 
@@ -152,13 +166,6 @@ function platformTesting(value: unknown): Record<string, PlatformTesting> | unde
   });
 }
 
-function workflowProgress(value: unknown): WorkflowProgress | undefined {
-  if (value === undefined) return undefined;
-  const stage = typeof value === "string" ? WORKFLOW_STAGES.find(item => item.id === value) : undefined;
-  if (!stage) throw new ReleaseTestingValidationError("progress is invalid");
-  return value as WorkflowProgress;
-}
-
 function progressPercent(value: unknown): number | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 100) throw new ReleaseTestingValidationError("进度比例必须是 0 至 100 的整数");
@@ -172,7 +179,7 @@ function workflowProgressStatus(value: unknown): WorkflowProgressStatus | undefi
 }
 
 function api(operation: () => Promise<unknown>, successStatus = 200): Promise<ApiResponse> {
-  return operation().then(body => ({ status: successStatus, body })).catch(error => {
+  return Promise.resolve().then(operation).then(body => ({ status: successStatus, body })).catch(error => {
     if (error instanceof ReleaseTestingNotFoundError) return { status: 404, body: { error: error.message } };
     if (error instanceof ReleaseTestingAmbiguousPersonnelError) return { status: 409, body: { error: error.message, candidates: error.candidates } };
     if (error instanceof ReleaseTestingValidationError) return { status: 400, body: { error: error.message } };
@@ -266,28 +273,29 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
       cleanups.push(capabilities.register({ name: "test-management.personnel.refresh", description: "Refresh one configured person's DingTalk profile.", access: "action", inputSchema: { type: "object", required: ["id"], additionalProperties: false, properties: { id: { type: "string" }, rootDepartment: { type: "string" } } }, execute: input => { const value = object(input, "personnel refresh"); return service.refreshPersonnel(string(value.id, "id"), typeof value.rootDepartment === "string" ? value.rootDepartment : undefined); } }));
       cleanups.push(capabilities.register({ name: "test-management.personnel.create", description: "Add a personnel record after resolving a unique DingTalk user ID.", access: "action", inputSchema: { type: "object", required: ["name"], additionalProperties: false, properties: { name: { type: "string" }, role: { type: "string", enum: ["tester", "developer"] }, userId: { type: "string" }, department: { type: "string" }, position: { type: "string" }, jobNumber: { type: "string" } } }, execute: input => { const value = object(input, "personnel"); const role = value.role === undefined ? undefined : value.role === "tester" || value.role === "developer" ? value.role : (() => { throw new ReleaseTestingValidationError("人员类型无效"); })(); return service.createPersonnel({ name: string(value.name, "name"), ...(role ? { role } : {}), ...(value.userId === undefined ? {} : { userId: string(value.userId, "userId") }), ...(value.department === undefined ? {} : { department: optionalText(value.department, "department") }), ...(value.position === undefined ? {} : { position: optionalText(value.position, "position") }), ...(value.jobNumber === undefined ? {} : { jobNumber: optionalText(value.jobNumber, "jobNumber") }) }); } }));
       cleanups.push(capabilities.register({ name: "test-management.personnel.delete", description: "Delete configured test personnel.", access: "action", inputSchema: { type: "object", required: ["id"], additionalProperties: false }, execute: input => { const value = object(input, "personnel"); return service.deletePersonnel(string(value.id, "id")); } }));
-      cleanups.push(capabilities.register({ name: "test-management.task.advance", description: "Advance the current test progress.", access: "action", inputSchema: { type: "object", required: ["id"], additionalProperties: false, properties: { id: { type: "string" }, targetId: { type: "string" }, note: { type: "string" } } }, execute: input => { const value = object(input, "advance"); return service.advanceCandidate(string(value.id, "id"), { targetId: typeof value.targetId === "string" ? value.targetId : undefined, note: typeof value.note === "string" ? value.note : undefined }); } }));
+      cleanups.push(capabilities.register({ name: "test-management.task.advance", description: "Advance the current test progress.", access: "action", inputSchema: { type: "object", required: ["id", "expectedUpdatedAt"], additionalProperties: false, properties: { id: { type: "string" }, expectedUpdatedAt: { type: "string" }, note: { type: "string" } } }, execute: input => { const value = object(input, "advance"); return service.advanceCandidate(string(value.id, "id"), advanceInput(value, true)); } }));
       cleanups.push(capabilities.register({ name: "test-management.project.reorder", description: "Persist the display order of project sets.", access: "action", inputSchema: { type: "object", required: ["ids"], additionalProperties: false }, execute: input => { const value = object(input, "project order"); const ids = list(value.ids, "ids"); if (!ids) throw new ReleaseTestingValidationError("ids is required"); return service.reorderProjects(ids); } }));
       cleanups.push(capabilities.register({ name: "test-management.task.reorder", description: "Persist the display order of tasks within a project set.", access: "action", inputSchema: { type: "object", required: ["projectId", "ids"], additionalProperties: false }, execute: input => { const value = object(input, "task order"); const ids = list(value.ids, "ids"); if (!ids) throw new ReleaseTestingValidationError("ids is required"); return service.reorderCandidates(string(value.projectId, "projectId"), ids); } }));
       cleanups.push(capabilities.register({ name: "test-management.compatibility.toggle", description: "Enable or disable an official compatibility system or version.", access: "action", inputSchema: { type: "object", required: ["systemId", "enabled"], additionalProperties: false, properties: { systemId: { type: "string" }, versionId: { type: "string" }, enabled: { type: "boolean" } } }, execute: input => { const value = object(input, "compatibility"); if (typeof value.enabled !== "boolean") throw new ReleaseTestingValidationError("enabled is required"); return service.setCompatibilityEnabled(string(value.systemId, "systemId"), value.versionId === undefined ? undefined : string(value.versionId, "versionId"), value.enabled); } }));
       cleanups.push(capabilities.register({
         name: "test-management.task.update",
-        description: "Update a test task progress, assignees, apps or blockers.",
+        description: "Update task content or the status of one platform. Stages advance only from the task overview.",
         access: "action",
         inputSchema: { type: "object", required: ["id"], additionalProperties: false, properties: {
-          id: { type: "string" }, title: { type: "string" }, owner: { type: "string" }, taskType: { type: "string", enum: [...TASK_TYPES] },
-          progress: { type: "string" }, progressStatus: { type: "string" }, progressPercent: { type: "integer", minimum: 0, maximum: 100 }, blockers: { type: "array" }, targetId: { type: "string" }, linkedApps: { type: "array" }, linkedTargets: { type: "array" },
+          id: { type: "string" }, expectedUpdatedAt: { type: "string" }, title: { type: "string" }, owner: { type: "string" }, taskType: { type: "string", enum: [...TASK_TYPES] },
+          progressStatus: { type: "string" }, progressPercent: { type: "integer", minimum: 0, maximum: 100 }, blockers: { type: "array" }, targetId: { type: "string" }, linkedTargets: { type: "array" },
         } },
         execute: input => {
           const value = object(input, "test task");
+          validateTaskUpdate(value, true);
           return service.updateCandidate(string(value.id, "id"), {
             title: typeof value.title === "string" ? value.title : undefined,
             assignees: value.assignees, owner: typeof value.owner === "string" ? value.owner : undefined, taskType: taskType(value.taskType),
             testSupports: people(value.testSupports, "testSupports"), developers: people(value.developers, "developers"), priority: priority(value.priority),
             plannedSubmitDate: dateField(value.plannedSubmitDate, "预计提测日期"), plannedCompletionDate: dateField(value.plannedCompletionDate, "预计完成日期"), actualCompletionDate: dateField(value.actualCompletionDate, "实际完成日期"),
-            targetId: typeof value.targetId === "string" ? value.targetId : undefined, linkedApps: list(value.linkedApps, "linkedApps"), linkedTargets: list(value.linkedTargets, "linkedTargets"),
+            expectedUpdatedAt: optionalText(value.expectedUpdatedAt, "expectedUpdatedAt"), targetId: value.targetId === undefined ? undefined : string(value.targetId, "targetId"), linkedTargets: list(value.linkedTargets, "linkedTargets"),
             requirement: requirementContent(value.requirement), submissions: platformSubmissions(value.submissions), testing: platformTesting(value.testing),
-            progress: workflowProgress(value.progress), progressStatus: workflowProgressStatus(value.progressStatus), progressPercent: progressPercent(value.progressPercent), blockers: list(value.blockers, "blockers"),
+            progressStatus: workflowProgressStatus(value.progressStatus), progressPercent: progressPercent(value.progressPercent), blockers: list(value.blockers, "blockers"),
           });
         },
       }));
@@ -300,6 +308,14 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
       cleanups.push(registerManagement({ id: "test-management.task.attachment.upload", method: "POST", match: pathname => { const match = /^\/api\/v1\/management\/tasks\/([^/]+)\/attachment$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, bodyParser: taskBodyParser, handle: (request, params) => api(async () => { const value = object(request.body, "attachment") as Json & { attachment?: ParsedTaskCreate["attachment"] }; const attachment = value.attachment; if (!attachment || !attachment.fileName || !Buffer.isBuffer(attachment.data) || !Number.isInteger(attachment.size)) throw new ReleaseTestingValidationError("提测单附件无效"); const category = value.category === undefined ? "submission" : value.category; if (category !== "requirement" && category !== "submission" && category !== "testing") throw new ReleaseTestingValidationError("附件归属页面无效"); const targetId = value.targetId === undefined ? undefined : string(value.targetId, "targetId"); if (Object.keys(value).some(key => !["attachment", "category", "targetId"].includes(key))) throw new ReleaseTestingValidationError("上传附件时不能填写其他字段"); return service.addAttachment(params.id!, attachment, category, targetId); }, 201) }));
       cleanups.push(registerManagement({ id: "test-management.targets.get", method: "GET", match: pathname => pathname === "/api/v1/management/targets" ? {} : undefined, handle: () => api(() => repository.listTargets()) }));
       cleanups.push(registerManagement({ id: "test-management.targets.update", method: "PATCH", match: pathname => pathname === "/api/v1/management/targets" ? {} : undefined, handle: request => api(async () => { const value = object(request.body, "targets"); const targets = targetList(value.targets); if (!targets) throw new ReleaseTestingValidationError("targets is required"); return service.saveTargets(targets); }) }));
+      cleanups.push(registerManagement({ id: "test-management.project.regression-scope", method: "PATCH", match: pathname => {
+        const match = /^\/api\/v1\/management\/projects\/([^/]+)\/regression-scope$/.exec(pathname);
+        return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined;
+      }, handle: (request, params) => api(() => {
+        const value = object(request.body, "regression scope");
+        if (typeof value.content !== "string") throw new ReleaseTestingValidationError("通用回归范围须为文字");
+        return service.updateProject(params.id!, { regressionScope: value.content });
+      }) }));
       cleanups.push(registerManagement({ id: "test-management.compatibility.get", method: "GET", match: pathname => pathname === "/api/v1/management/compatibility-matrix" ? {} : undefined, handle: () => api(() => service.listCompatibilityMatrix()) }));
       cleanups.push(registerManagement({ id: "test-management.compatibility.toggle", method: "PATCH", match: pathname => pathname === "/api/v1/management/compatibility-matrix" ? {} : undefined, handle: request => api(() => { const value = object(request.body, "compatibility"); if (typeof value.enabled !== "boolean") throw new ReleaseTestingValidationError("enabled is required"); return service.setCompatibilityEnabled(string(value.systemId, "systemId"), value.versionId === undefined ? undefined : string(value.versionId, "versionId"), value.enabled); }) }));
       cleanups.push(registerManagement({ id: "test-management.targets.delete", method: "DELETE", match: pathname => { const match = /^\/api\/v1\/management\/targets\/([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(() => service.deleteTarget(params.id!)) }));
@@ -317,13 +333,13 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
           let value: Record<string, unknown>;
           try { value = object(request.body, "test task"); }
           catch { return { status: 400, body: { error: "任务内容必须是对象" } }; }
-          if (Object.hasOwn(value, "progress")
-            && !hasPermission(request.principal, "task:progress:write")) return { status: 403, body: { error: "只有管理员可以修改任务进度" } };
+          try { validateTaskUpdate(value); }
+          catch (error) { return { status: 400, body: { error: (error as Error).message } }; }
           if ((Object.hasOwn(value, "progressStatus") || Object.hasOwn(value, "progressPercent") || Object.hasOwn(value, "blockers"))
             && !hasPermission(request.principal, "task:status:write")) return { status: 403, body: { error: "没有修改进度状态的权限" } };
           if ((Object.hasOwn(value, "testSupports") || Object.hasOwn(value, "developers") || Object.hasOwn(value, "owner") || Object.hasOwn(value, "assignees"))
             && !hasPermission(request.principal, "task:assignees:write")) return { status: 403, body: { error: "只有管理员可以修改任务人员" } };
-          const contentFields = ["title", "taskType", "priority", "plannedSubmitDate", "plannedCompletionDate", "actualCompletionDate", "linkedApps", "linkedTargets", "requirement", "submissions", "testing"];
+          const contentFields = ["title", "taskType", "priority", "plannedSubmitDate", "plannedCompletionDate", "actualCompletionDate", "linkedTargets", "requirement", "submissions", "testing"];
           if (contentFields.some(field => Object.hasOwn(value, field))
             && !hasPermission(request.principal, "task:content:write")) return { status: 403, body: { error: "没有修改任务内容的权限" } };
           return api(async () => {
@@ -332,9 +348,9 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
             assignees: value.assignees, owner: typeof value.owner === "string" ? value.owner : undefined, taskType: taskType(value.taskType),
             testSupports: people(value.testSupports, "testSupports"), developers: people(value.developers, "developers"), priority: priority(value.priority),
             plannedSubmitDate: dateField(value.plannedSubmitDate, "预计提测日期"), plannedCompletionDate: dateField(value.plannedCompletionDate, "预计完成日期"), actualCompletionDate: dateField(value.actualCompletionDate, "实际完成日期"),
-            targetId: typeof value.targetId === "string" ? value.targetId : undefined, linkedApps: list(value.linkedApps, "linkedApps"), linkedTargets: list(value.linkedTargets, "linkedTargets"),
+            expectedUpdatedAt: optionalText(value.expectedUpdatedAt, "expectedUpdatedAt"), targetId: value.targetId === undefined ? undefined : string(value.targetId, "targetId"), linkedTargets: list(value.linkedTargets, "linkedTargets"),
             requirement: requirementContent(value.requirement), submissions: platformSubmissions(value.submissions), testing: platformTesting(value.testing),
-            progress: workflowProgress(value.progress), progressStatus: workflowProgressStatus(value.progressStatus), progressPercent: progressPercent(value.progressPercent), blockers: list(value.blockers, "blockers"),
+            progressStatus: workflowProgressStatus(value.progressStatus), progressPercent: progressPercent(value.progressPercent), blockers: list(value.blockers, "blockers"),
           });
           });
         },
@@ -343,7 +359,7 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
         match: pathname => { const match = /^\/api\/v1\/management\/tasks\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; },
         handle: (_request, params) => api(async () => { await service.deleteCandidate(params.id!); return { ok: true }; }),
       }));
-      cleanups.push(registerManagement({ id: "test-management.task.advance", method: "POST", match: pathname => { const match = /^\/api\/v1\/management\/tasks\/([^/]+)\/advance$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (request, params) => api(() => { const value = object(request.body, "advance"); return service.advanceCandidate(params.id!, { targetId: typeof value.targetId === "string" ? value.targetId : undefined, note: typeof value.note === "string" ? value.note : undefined }); }) }));
+      cleanups.push(registerManagement({ id: "test-management.task.advance", method: "POST", match: pathname => { const match = /^\/api\/v1\/management\/tasks\/([^/]+)\/advance$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (request, params) => api(() => { const value = object(request.body, "advance"); return service.advanceCandidate(params.id!, advanceInput(value)); }) }));
       cleanups.push(registerManagement({ id: "test-management.project.reorder", method: "PATCH", match: pathname => pathname === "/api/v1/management/projects/order" ? {} : undefined, handle: request => api(async () => { const value = object(request.body, "project order"); const ids = list(value.ids, "ids"); if (!ids) throw new ReleaseTestingValidationError("ids is required"); return service.reorderProjects(ids); }) }));
       cleanups.push(registerManagement({ id: "test-management.task.reorder", method: "PATCH", match: pathname => pathname === "/api/v1/management/tasks/order" ? {} : undefined, handle: request => api(async () => { const value = object(request.body, "task order"); const ids = list(value.ids, "ids"); if (!ids) throw new ReleaseTestingValidationError("ids is required"); return service.reorderCandidates(string(value.projectId, "projectId"), ids); }) }));
       cleanups.push(registerManagement({ id: "test-management.task.attachment.download", method: "GET", match: pathname => { const match = /^\/api\/v1\/management\/task-attachments\/([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: async (_request, params) => {

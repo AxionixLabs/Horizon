@@ -101,6 +101,9 @@ export interface TestReportModel {
   risks: string[];
   versionContents: ReportVersionContent[];
   regressionScope: RegressionScopeRule[];
+  /** Freeform scope frozen from project settings. Absent only on older reports. */
+  regressionScopeText?: string;
+  compatibilitySystems?: ReportCompatibilitySystem[];
   bugs: ReportBug[];
   compatibilityTargets: CompatibilityRule[];
   platformResults: ReportPlatformResult[];
@@ -125,6 +128,15 @@ export interface TestReport {
   signedAt?: string;
   fingerprint: string;
   model: TestReportModel;
+}
+
+export interface ReportCompatibilitySystem {
+  targetId: string;
+  platform: TargetPlatformId;
+  systemId: string;
+  versionId: string;
+  system: string;
+  version: string;
 }
 
 export interface TestReportRepository {

@@ -1,3 +1,5 @@
+import { seedTaskStage } from "../helpers/release-testing-fixture.js";
+import { advanceTask } from "../helpers/release-testing-fixture.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { it } from "node:test";
@@ -54,7 +56,7 @@ it("notifies stage completion, next environments and release readiness from the 
     const tested = await send();
     assert.equal(tested.receipt.content.platforms.every(platform => platform.guidance === "可推进至预发环境"), true);
     assert.match(tested.message.markdown, /Android · 测试环境已完成 · 100%\n可推进至预发环境/);
-    await f.tasks.advanceCandidate(f.task.id, {});
+    await advanceTask(f.tasks, f.task.id, {});
     assert.equal((await f.service.preview(f.task.id)).platforms.every(platform => platform.summary === "预发环境进行中"), true);
     const history = await f.service.history(f.task.id);
     assert.equal(taskNotificationText(history.find(record => record.id === tested.receipt.id)!.content).body, tested.body, "saved guidance stays frozen after advancing");
@@ -62,12 +64,12 @@ it("notifies stage completion, next environments and release readiness from the 
     await complete();
     const staging = await send();
     assert.match(staging.body, /预发环境已完成 · 100%\n可推进至内测/);
-    await f.tasks.advanceCandidate(f.task.id, {});
+    await advanceTask(f.tasks, f.task.id, {});
     await complete();
     const internal = await send();
     assert.match(internal.body, /内测已完成 · 100%\n可生成测试报告，进入签发/);
     assert.doesNotMatch(internal.body, /可发布/);
-    await f.tasks.advanceCandidate(f.task.id, {});
+    await advanceTask(f.tasks, f.task.id, {});
     const unsigned = await send();
     assert.match(unsigned.body, /测试通过，待签发\n等待管理员和超管签发测试报告/);
     assert.doesNotMatch(unsigned.body, /可发布|100%/);
@@ -78,14 +80,14 @@ it("notifies stage completion, next environments and release readiness from the 
     await f.repository.saveCandidate(signed);
     const ready = await send();
     assert.match(ready.body, /待发布\n测试通过，可发布/);
-    await f.tasks.advanceCandidate(f.task.id, {});
+    await advanceTask(f.tasks, f.task.id, {});
     const launched = await send();
     assert.match(launched.body, /Android · 已上线/);
     assert.doesNotMatch(launched.body, /可发布|可推进|待签发|待发布/);
 
-    const updated = await f.tasks.updateCandidate(f.task.id, { progress: "to-submit" });
+    const updated = await seedTaskStage(f.repository, f.task.id, "to-submit");
     assert.equal((await f.service.preview(updated.id)).platforms[0]!.guidance, "等待提交测试");
-    await f.tasks.advanceCandidate(f.task.id, {});
+    await advanceTask(f.tasks, f.task.id, {});
     assert.equal((await f.service.preview(updated.id)).platforms[0]!.guidance, "等待开始测试环境验证");
   } finally { await f.delivery.close(); }
 });

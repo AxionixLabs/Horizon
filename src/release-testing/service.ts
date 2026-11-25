@@ -4,6 +4,7 @@ import { taskContentFingerprint } from "./task-approval.js";
 import { randomUUID } from "node:crypto";
 import { canonicalProjectGroup } from "./catalog.js";
 import { PROJECT_LOGO_CONFIG } from "./project-logos.js";
+import { REGRESSION_SCOPE_MAX_LENGTH } from "./project-regression.js";
 import { supportsProgressStatus, TASK_TYPES, WORKFLOW_STAGES, type CompatibilitySystem, type DeliveryProject, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type TaskAttachment, type TaskAttachmentCategory, type TaskType, type WorkflowBoard, type WorkflowProgress, type WorkflowProgressStatus, type TestPriority, type PersonnelRole, type TestPersonnel, type PlatformSubmission, type PlatformTesting, type RequirementContent, type RequirementSourceKind } from "./types.js";
 import type { DingTalkContactCandidate, DingTalkDirectorySnapshot, DingTalkDirectorySyncProgress } from "../integrations/dingtalk-contact-mcp.js";
 
@@ -22,13 +23,8 @@ function platformProgressFrom(candidate: Pick<ReleaseCandidate, "currentProgress
   return { currentProgress: candidate.currentProgress, ...(candidate.releaseState ? { releaseState: candidate.releaseState } : {}), progressStatus: candidate.progressStatus, progressPercent: candidate.progressPercent ?? (candidate.progressStatus === "completed" ? 100 : 0), checkpoints: structuredClone(candidate.checkpoints), blockers: [...candidate.blockers], evidenceCount: candidate.evidenceCount, updatedAt: candidate.updatedAt };
 }
 
-function progressEntries(candidate: ReleaseCandidate): Array<[string, PlatformProgress]> {
-  const existing = candidate.targetProgress ?? {};
-  return candidate.linkedTargets.map(targetId => [targetId, existing[targetId] ? structuredClone(existing[targetId]) : platformProgressFrom(candidate)]);
-}
-
 function invalidatePendingRelease(candidate: ReleaseCandidate, timestamp: string): void {
-  const entries = candidate.linkedTargets.length ? Object.values(candidate.targetProgress ?? {}) : [candidate];
+  const entries = candidate.linkedTargets.flatMap(id => candidate.targetProgress?.[id] ?? []);
   for (const progress of entries) {
     if (progress.currentProgress !== "release-flow" || progress.releaseState !== "pending-release") continue;
     progress.releaseState = "pending-signature";
@@ -40,24 +36,10 @@ function invalidatePendingRelease(candidate: ReleaseCandidate, timestamp: string
 
 type ProgressLike = Pick<ReleaseCandidate, "currentProgress" | "releaseState" | "progressStatus" | "progressPercent" | "checkpoints" | "blockers">;
 
-function applyProgressChange(progress: ProgressLike, input: { progress?: WorkflowProgress; progressStatus?: WorkflowProgressStatus; progressPercent?: number; blockers?: string[] }): void {
-  const next = input.progress ?? progress.currentProgress;
-  if (!PROGRESS_IDS.includes(next)) throw new ReleaseTestingValidationError("测试进度无效");
-  const statusApplies = supportsProgressStatus(next);
-  if (!statusApplies && (input.progressStatus !== undefined || input.progressPercent !== undefined || input.blockers !== undefined)) {
+function applyProgressChange(progress: ProgressLike, input: { progressStatus?: WorkflowProgressStatus; progressPercent?: number; blockers?: string[] }): void {
+  const next = progress.currentProgress;
+  if (!supportsProgressStatus(next)) {
     throw new ReleaseTestingValidationError("该阶段不适用进度状态或阻塞说明");
-  }
-  if (next !== progress.currentProgress) {
-    progress.currentProgress = next;
-    progress.releaseState = next === "release-flow" ? "pending-signature" : undefined;
-    progress.progressStatus = "in-progress";
-    progress.progressPercent = 0;
-    progress.blockers = [];
-    const stages = stageMap(next);
-    for (const stage of PROGRESS_IDS) {
-      progress.checkpoints[stage] = { ...progress.checkpoints[stage], status: stages[stage].status };
-      if (stages[stage].status !== "passed") delete progress.checkpoints[stage].decidedAt;
-    }
   }
   if (input.blockers !== undefined) progress.blockers = [...new Set(input.blockers.map(value => value.trim()).filter(Boolean))];
   const percent = input.progressPercent;
@@ -74,11 +56,6 @@ function applyProgressChange(progress: ProgressLike, input: { progress?: Workflo
     progress.progressPercent = percent;
     if (percent === 100) progress.progressStatus = "completed";
     else if (progress.progressStatus === "completed") progress.progressStatus = "in-progress";
-  }
-  if (!statusApplies) {
-    progress.progressStatus = next === "release-flow" && progress.releaseState === "launched" ? "completed" : "in-progress";
-    progress.progressPercent = progress.progressStatus === "completed" ? 100 : 0;
-    progress.blockers = [];
   }
   if (progress.progressStatus === "paused" && !progress.blockers.length) throw new ReleaseTestingValidationError("暂停状态必须填写阻塞说明");
   const current = progress.checkpoints[next];
@@ -226,7 +203,8 @@ export interface ReleaseTestingServiceOptions {
   syncDingTalkDirectory?: (rootDepartmentName: string, onProgress?: (progress: DingTalkDirectorySyncProgress) => void) => Promise<DingTalkDirectorySnapshot>;
 }
 
-type CandidateUpdate = { title?: string; owner?: string; assignees?: unknown; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; requirement?: RequirementContent; submissions?: Record<string, PlatformSubmission>; testing?: Record<string, PlatformTesting>; linkedApps?: string[]; linkedTargets?: string[]; targetId?: string; progress?: WorkflowProgress; progressStatus?: WorkflowProgressStatus; progressPercent?: number; blockers?: string[] };
+type CandidateUpdate = { expectedUpdatedAt?: string; title?: string; owner?: string; assignees?: unknown; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; requirement?: RequirementContent; submissions?: Record<string, PlatformSubmission>; testing?: Record<string, PlatformTesting>; linkedTargets?: string[]; targetId?: string; progressStatus?: WorkflowProgressStatus; progressPercent?: number; blockers?: string[] };
+export const CANDIDATE_UPDATE_FIELDS = ["expectedUpdatedAt", "title", "owner", "assignees", "taskType", "testSupports", "developers", "priority", "plannedSubmitDate", "plannedCompletionDate", "actualCompletionDate", "requirement", "submissions", "testing", "linkedTargets", "targetId", "progressStatus", "progressPercent", "blockers"] as const satisfies ReadonlyArray<keyof CandidateUpdate>;
 
 export class ReleaseTestingService {
   async deleteCandidate(id: string): Promise<void> {
@@ -446,12 +424,12 @@ export class ReleaseTestingService {
 
   async deleteTarget(id: string): Promise<SoftwareTarget[]> { const targets = await this.repository.listTargets(); if (!targets.some(target => target.id === id)) throw new ReleaseTestingValidationError("适配对象不存在"); return this.saveTargets(targets.filter(target => target.id !== id)); }
 
-  async createCandidate(input: { projectId: string; title: string; owner: string; assignees?: unknown; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; linkedApps?: string[]; linkedTargets?: string[] }): Promise<ReleaseCandidate> {
+  async createCandidate(input: { projectId: string; title: string; owner: string; assignees?: unknown; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; linkedTargets?: string[] }): Promise<ReleaseCandidate> {
     const projects = await this.repository.listProjects(); const project = projects.find(item => item.id === input.projectId); if (!project) throw new ReleaseTestingValidationError("项目不存在"); if (!input.title?.trim() || !input.owner?.trim()) throw new ReleaseTestingValidationError("测试任务标题和测试主责不能为空");
     const plannedSubmitDate = validDate(input.plannedSubmitDate, "预计提测日期"); const plannedCompletionDate = validDate(input.plannedCompletionDate, "预计完成日期"); const actualCompletionDate = validDate(input.actualCompletionDate, "实际完成日期");
     const catalog = await this.repository.listTargets();
     const projectTargets = project.targets ?? [];
-    const targetIds = input.linkedTargets ?? (input.linkedApps === undefined ? projectTargets : catalog.filter(target => input.linkedApps?.includes(target.name) && projectTargets.includes(target.id)).map(target => target.id));
+    const targetIds = input.linkedTargets ?? projectTargets;
     if (targetIds.some(id => !projectTargets.includes(id))) throw new ReleaseTestingValidationError("适配平台必须属于当前项目集");
     const normalizedTargets = validTargets(targetIds, catalog);
     const existingCandidates = (await this.repository.listCandidates()).filter(candidate => candidate.projectId === project.id);
@@ -462,12 +440,14 @@ export class ReleaseTestingService {
   }
 
   async updateCandidate(id: string, input: CandidateUpdate): Promise<ReleaseCandidate> {
+    if (Object.keys(input).some(key => !CANDIDATE_UPDATE_FIELDS.some(field => field === key))) throw new ReleaseTestingValidationError("任务更新包含不支持的字段；阶段只能由总览推进");
     return this.repository.withCandidateLock(id, repository => new ReleaseTestingService(repository, this.options).updateCandidateLocked(id, input));
   }
 
   private async updateCandidateLocked(id: string, input: CandidateUpdate): Promise<ReleaseCandidate> {
     const candidate = await this.repository.findCandidate(id);
     if (!candidate) throw new ReleaseTestingNotFoundError(id);
+    if (input.expectedUpdatedAt !== undefined && input.expectedUpdatedAt !== candidate.updatedAt) throw new ReleaseTestingValidationError("任务已被更新，请重新打开任务后操作");
     aggregatePlatformProgress(candidate);
     const beforeContent = taskContentFingerprint(candidate);
     const previousTargets = new Set(candidate.linkedTargets);
@@ -492,37 +472,34 @@ export class ReleaseTestingService {
     if (input.requirement !== undefined) candidate.requirement = normalizeRequirement(input.requirement);
     if (input.submissions !== undefined) candidate.submissions = normalizeSubmissions(input.submissions);
     if (input.testing !== undefined) candidate.testing = normalizeTesting(input.testing);
-    if (input.linkedApps !== undefined || input.linkedTargets !== undefined) {
+    if (input.linkedTargets !== undefined) {
       const catalog = await this.repository.listTargets();
-      const targetIds = input.linkedTargets ?? catalog.filter(target => input.linkedApps?.includes(target.name)).map(target => target.id);
+      const targetIds = input.linkedTargets;
+      const project = (await this.repository.listProjects()).find(item => item.id === candidate.projectId);
+      if (!project || targetIds.some(targetId => !project.targets.includes(targetId))) throw new ReleaseTestingValidationError("适配平台必须属于当前项目集");
       candidate.linkedTargets = validTargets(targetIds, catalog);
       candidate.linkedApps = targetNames(candidate.linkedTargets, catalog);
-      candidate.targetProgress = Object.fromEntries(progressEntries(candidate).map(([targetId, progress]) => [targetId, previousTargets.has(targetId) ? progress : platformProgressFrom({
-        ...candidate, currentProgress: "to-submit", releaseState: undefined, progressStatus: "in-progress", progressPercent: 0,
-        checkpoints: stageMap("to-submit"), blockers: [], evidenceCount: 0, updatedAt: timestamp,
-      })]));
+      candidate.targetProgress = Object.fromEntries(candidate.linkedTargets.map(targetId => {
+        if (previousTargets.has(targetId)) {
+          const progress = candidate.targetProgress?.[targetId];
+          if (!progress) throw new ReleaseTestingValidationError("任务平台进度数据不完整，请先检查任务");
+          return [targetId, progress];
+        }
+        return [targetId, platformProgressFrom({
+          ...candidate, currentProgress: "to-submit", releaseState: undefined, progressStatus: "in-progress", progressPercent: 0,
+          checkpoints: stageMap("to-submit"), blockers: [], evidenceCount: 0, updatedAt: timestamp,
+        })];
+      }));
     }
-    if (!candidate.targetProgress || Object.keys(candidate.targetProgress).length !== candidate.linkedTargets.length) candidate.targetProgress = Object.fromEntries(progressEntries(candidate));
     if (input.targetId !== undefined && !candidate.linkedTargets.includes(input.targetId)) throw new ReleaseTestingValidationError("该平台不属于当前测试任务");
 
-    const progressInput = { progress: input.progress, progressStatus: input.progressStatus, progressPercent: input.progressPercent, blockers: input.blockers };
-    const hasProgressInput = input.progress !== undefined || input.progressStatus !== undefined || input.progressPercent !== undefined || input.blockers !== undefined;
-    if (input.targetId !== undefined && input.progress !== undefined) {
-      throw new ReleaseTestingValidationError("平台阶段只能由任务总览统一推进，请先完成所有平台的当前阶段");
-    }
-    if (hasProgressInput && candidate.targetProgress && Object.keys(candidate.targetProgress).length) {
-      const selected = input.targetId ? [candidate.targetProgress[input.targetId]].filter((value): value is PlatformProgress => Boolean(value)) : Object.values(candidate.targetProgress);
-      if (input.targetId && !selected.length) throw new ReleaseTestingValidationError("该平台没有可修改的进度");
-      for (const progress of selected) {
-        applyProgressChange(progress, progressInput);
-        progress.updatedAt = timestamp;
-      }
-      aggregatePlatformProgress(candidate);
-    } else if (hasProgressInput && input.targetId === undefined) {
-      // Tasks without selected platforms still use the legacy task-level lifecycle.
-      applyProgressChange(candidate, progressInput);
-    } else if (input.targetId !== undefined) {
-      aggregatePlatformProgress(candidate);
+    const hasProgressInput = input.progressStatus !== undefined || input.progressPercent !== undefined || input.blockers !== undefined;
+    if (hasProgressInput) {
+      if (!input.targetId) throw new ReleaseTestingValidationError("请指定需要更新状态的适配平台");
+      const progress = candidate.targetProgress?.[input.targetId];
+      if (!progress) throw new ReleaseTestingValidationError("任务平台进度数据不完整，请先检查任务");
+      applyProgressChange(progress, input);
+      progress.updatedAt = timestamp;
     }
     if (beforeContent !== taskContentFingerprint(candidate)) invalidatePendingRelease(candidate, timestamp);
     aggregatePlatformProgress(candidate);
@@ -531,16 +508,15 @@ export class ReleaseTestingService {
     return candidate;
   }
 
-  async advanceCandidate(id: string, input: { note?: string; targetId?: string }): Promise<ReleaseCandidate> {
+  async advanceCandidate(id: string, input: { expectedUpdatedAt: string; note?: string }): Promise<ReleaseCandidate> {
+    if (Object.keys(input).some(key => key !== "expectedUpdatedAt" && key !== "note")) throw new ReleaseTestingValidationError("推进请求包含不支持的字段；请由总览统一推进");
     return this.repository.withCandidateLock(id, repository => new ReleaseTestingService(repository, this.options).advanceCandidateLocked(id, input));
   }
 
-  private async advanceCandidateLocked(id: string, input: { note?: string; targetId?: string }): Promise<ReleaseCandidate> {
+  private async advanceCandidateLocked(id: string, input: { expectedUpdatedAt: string; note?: string }): Promise<ReleaseCandidate> {
     const candidate = await this.repository.findCandidate(id);
     if (!candidate) throw new ReleaseTestingNotFoundError(id);
-    if (input.targetId !== undefined && candidate.linkedTargets.length) {
-      throw new ReleaseTestingValidationError("平台不能单独推进，请在任务总览统一推进");
-    }
+    if (input.expectedUpdatedAt !== candidate.updatedAt) throw new ReleaseTestingValidationError("任务已被更新，请重新打开任务后推进");
     aggregatePlatformProgress(candidate);
     const advancement = workflowAdvanceState(candidate);
     if (advancement.reason) throw new ReleaseTestingValidationError(advancement.reason);
@@ -577,10 +553,14 @@ export class ReleaseTestingService {
     if (!sameValues(orderedTargets.map(target => target.id), targets.map(target => target.id))) await this.repository.saveTargets(orderedTargets);
     return this.repository.listProjects();
   }
-  async updateProject(id: string, input: { name?: string; logoDataUrl?: string | null }): Promise<DeliveryProject> {
+  async updateProject(id: string, input: { name?: string; logoDataUrl?: string | null; regressionScope?: string }): Promise<DeliveryProject> {
     const projects = await this.repository.listProjects();
     const project = projects.find(item => item.id === id);
     if (!project) throw new ReleaseTestingNotFoundError(id);
+    if (Object.hasOwn(input, "regressionScope")) {
+      if (typeof input.regressionScope !== "string" || input.regressionScope.length > REGRESSION_SCOPE_MAX_LENGTH) throw new ReleaseTestingValidationError(`通用回归范围须为文字，最多 ${REGRESSION_SCOPE_MAX_LENGTH} 字`);
+      project.regressionScope = input.regressionScope.replace(/\r\n?/g, "\n").trim();
+    }
     if (input.name !== undefined) {
       const normalizedName = canonicalProjectGroup(input.name);
       if (!normalizedName) throw new ReleaseTestingValidationError("项目名称不能为空");

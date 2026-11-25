@@ -17,6 +17,7 @@ const dialogStack: HTMLElement[] = [];
 /** Render inside a body portal, outside the page it makes inert. */
 export function Dialog({ id, titleId, descriptionId, className, backdropClassName, initialFocus, returnFocus, onClose, children }: DialogProps) {
   const dialog = useRef<HTMLDivElement>(null);
+  const backdropPressed = useRef(false);
   const close = useRef(onClose);
   close.current = onClose;
   useLayoutEffect(() => {
@@ -36,7 +37,10 @@ export function Dialog({ id, titleId, descriptionId, className, backdropClassNam
     document.documentElement.style.overflow = "hidden";
     const focusable = () => [...root.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex]')]
       .filter(node => node.tabIndex >= 0 && !node.matches(":disabled") && !node.closest("[hidden], [inert]") && node.getClientRects().length > 0);
-    const focusInside = () => (initialFocus?.current ?? focusable()[0] ?? root).focus({ preventScroll: true });
+    const focusInside = () => {
+      const items = focusable(), preferred = initialFocus?.current;
+      (preferred && items.includes(preferred) ? preferred : items[0] ?? root).focus({ preventScroll: true });
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isTop()) return;
       if (root.querySelector("dialog[open]")) return;
@@ -65,7 +69,7 @@ export function Dialog({ id, titleId, descriptionId, className, backdropClassNam
       if (previousFocus?.isConnected && !previousFocus.closest("[inert], [hidden]")) previousFocus.focus({ preventScroll: true });
     };
   }, [initialFocus, returnFocus]);
-  return <div id={id} className={backdropClassName} data-platform-dialog onClick={event => { if (event.target === event.currentTarget) close.current(); }}>
+  return <div id={id} className={backdropClassName} data-platform-dialog onPointerDown={event => { backdropPressed.current = event.target === event.currentTarget; }} onClick={event => { if (backdropPressed.current && event.target === event.currentTarget) close.current(); backdropPressed.current = false; }}>
     <div className={className} ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} tabIndex={-1}>{children}</div>
   </div>;
 }

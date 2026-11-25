@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import type { DeliveryProject, SoftwareTarget, WorkflowBoard } from "../../../src/release-testing/types.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { requestJson } from "../../shared/api.js";
@@ -10,6 +10,7 @@ import { SettingsSection } from "./SettingsSection.js";
 import { SettingsAddButton, SettingsDeleteButton } from "./SettingsActionButton.js";
 import { PlatformDialog } from "./PlatformDialog.js";
 import { ProjectLogoDialog } from "./ProjectLogoDialog.js";
+import { RegressionScopeDialog } from "./RegressionScopeDialog.js";
 import { appendTarget, projectTargets, reorderTargets } from "./platform-model.js";
 import "./platform-settings.css";
 
@@ -21,6 +22,8 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
   const [busy, setBusy] = useState(false), locked = useRef(false), needsRefresh = useRef(false);
   const [adding, setAdding] = useState<{ projectId?: string }>(), [logoId, setLogoId] = useState("");
   const [rename, setRename] = useState<{ id: string; name: string }>();
+  const [scopeId, setScopeId] = useState("");
+  useEffect(() => { if (!active) { setAdding(undefined); setLogoId(""); setScopeId(""); } }, [active]);
   const renameInput = useRef<HTMLInputElement>(null), cancelRename = useRef(false);
   const drag = useRef<{ scope: Scope; id: string } | null>(null), [dragging, setDragging] = useState(""), [over, setOver] = useState("");
   const run = async (action: Action, message: string, confirmation?: [string, string, string]): Promise<boolean> => {
@@ -79,7 +82,7 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
     "aria-grabbed": dragging === id,
     onDragStart(event: DragEvent<HTMLElement>) {
       event.stopPropagation();
-      if (locked.current || rename || (event.target as HTMLElement).closest("input, .target-group-project-name, .target-group-logo, .target-group-add, .target-group-delete, .target-remove")) { event.preventDefault(); return; }
+      if (locked.current || rename || (event.target as HTMLElement).closest("input, .target-group-project-name, .target-group-logo, .target-group-add, .target-group-delete, .target-remove, .target-group-regression")) { event.preventDefault(); return; }
       drag.current = { scope, id }; setDragging(id); event.dataTransfer.setData("text/plain", id); event.dataTransfer.effectAllowed = "move";
     },
     onDragOver(event: DragEvent<HTMLElement>) { event.stopPropagation(); if (!busy && compatible(scope)) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setOver(id); } },
@@ -96,19 +99,21 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
   };
   const classes = (id: string) => `${dragging === id ? " dragging" : ""}${over === id ? " drop-target" : ""}`;
   const logoProject = board.projects.find(project => project.id === logoId);
-  return <SettingsSection id="platform" title="平台配置" description="管理项目与适配平台" actions={expand => <SettingsAddButton id="platform-add" disabled={busy || !active} onClick={event => { event.preventDefault(); expand(); setAdding({}); }}>新增平台</SettingsAddButton>}>{open => <>
+  const scopeProject = board.projects.find(project => project.id === scopeId);
+  return <SettingsSection id="platform" title="平台配置" description="管理项目与适配平台" actions={() => <SettingsAddButton id="platform-add" disabled={busy || !active} onClick={event => { event.preventDefault(); setAdding({}); }}>新增平台</SettingsAddButton>}>{open => <>
     <div className="settings-platform-help"><p>拖动项目调整顺序；在项目内拖动平台调整适配平台顺序。也可聚焦拖动柄后按 Alt + ↑ / ↓。</p></div>
     <div id="targets" className="targets">
       {board.projects.map(project => <section key={project.id} className={`target-group${classes(project.id)}`} data-group-drag={project.name} {...bind({ kind: "projects" }, project.id)}>
         <header className="target-group-head"><button className="target-group-grip" type="button" aria-label={`调整 ${project.name} 顺序`} title="拖动排序，或按 Alt + ↑ / ↓" aria-disabled={busy} onKeyDown={event => keyboard({ kind: "projects" }, project.id, event)}>⠿</button>
           <button className="target-group-logo" data-group-logo={project.name} aria-label={`编辑 ${project.name} 图标`} disabled={busy} onClick={() => setLogoId(project.id)}><ProjectLogo project={project} /></button>
-          {rename?.id === project.id ? <input ref={renameInput} autoFocus className="target-group-project-input" data-project-rename-input={project.id} aria-label="输入项目名称" value={rename.name} maxLength={120} disabled={busy} onChange={event => setRename({ id: project.id, name: event.target.value })} onBlur={() => void commitRename()} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void commitRename(); } if (event.key === "Escape") { cancelRename.current = true; setRename(undefined); } }} /> : <button className="target-group-project-name" data-project-rename={project.id} title="点击修改项目名称" disabled={busy} onClick={() => { cancelRename.current = false; setRename({ id: project.id, name: project.name }); }}>{project.name}</button>}
-          <span className="target-group-count">{projectTargets(board, project.id).length} 个平台</span>
+          <div className="target-group-identity">{rename?.id === project.id ? <input ref={renameInput} autoFocus className="target-group-project-input" data-project-rename-input={project.id} aria-label="输入项目名称" value={rename.name} maxLength={120} disabled={busy} onChange={event => setRename({ id: project.id, name: event.target.value })} onBlur={() => void commitRename()} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void commitRename(); } if (event.key === "Escape") { cancelRename.current = true; setRename(undefined); } }} /> : <button className="target-group-project-name" data-project-rename={project.id} title="点击修改项目名称" disabled={busy} onClick={() => { cancelRename.current = false; setRename({ id: project.id, name: project.name }); }}>{project.name}</button>}
+          <span className="target-group-count">{projectTargets(board, project.id).length} 个平台</span></div>
+          <div className="target-group-actions"><button type="button" className="target-group-regression" aria-label={`配置 ${project.name} 通用回归范围`} disabled={busy || !active} onClick={() => setScopeId(project.id)}>通用回归范围</button>
           <SettingsDeleteButton className="target-group-delete" data-project-delete={project.id} aria-label={`删除 ${project.name}`} disabled={busy} onClick={() => void run(async () => {
             await requestJson(`/api/v1/management/projects/${encodeURIComponent(project.id)}`, { method: "DELETE" });
             store.updateBoard(current => ({ ...current, projects: current.projects.filter(item => item.id !== project.id), targets: current.targets.filter(item => !project.targets.includes(item.id)) }));
           }, "项目已删除。", ["删除项目？", `确定删除项目“${project.name}”？项目下存在任务时无法删除。`, "确认删除"])} />
-          <button className="target-group-add" data-group-add={project.name} aria-label={`为 ${project.name} 新增平台`} disabled={busy} onClick={() => setAdding({ projectId: project.id })}>＋</button>
+          <button className="target-group-add" data-group-add={project.name} aria-label={`为 ${project.name} 新增平台`} disabled={busy} onClick={() => setAdding({ projectId: project.id })}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button></div>
         </header><div className="target-group-platforms">
           {projectTargets(board, project.id).map(target => <div key={target.id} className={`target-chip${classes(target.id)}`} data-target-drag={target.id} {...bind({ kind: "platforms", projectId: project.id }, target.id)}>
             <button type="button" className="target-chip-grip" aria-label={`调整 ${project.name} ${platformLabel(target.platform)} 顺序`} aria-disabled={busy} onKeyDown={event => keyboard({ kind: "platforms", projectId: project.id }, target.id, event)}><PlatformIcon platform={target.platform} /><span>{target.kind.toUpperCase()} · {platformLabel(target.platform)}</span></button>
@@ -122,7 +127,11 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
       </section>)}
       {!board.projects.length && <div className="settings-empty"><strong>尚未配置项目平台</strong><span>点击右上角「新增平台」，添加项目与适配平台</span></div>}
     </div>
-    {active && open && adding && <PlatformDialog project={board.projects.find(project => project.id === adding.projectId)} busy={busy} onClose={() => setAdding(undefined)} onSave={(name, platform) => run(current => saveTargets(appendTarget(current, name, platform, adding.projectId)), "项目平台已新增。") } />}
+    {active && adding && <PlatformDialog project={board.projects.find(project => project.id === adding.projectId)} busy={busy} onClose={() => setAdding(undefined)} onSave={(name, platform) => run(current => saveTargets(appendTarget(current, name, platform, adding.projectId)), "项目平台已新增。") } />}
     {active && open && logoProject && <ProjectLogoDialog project={logoProject} busy={busy} notify={notify} onClose={() => setLogoId("")} onSave={logoDataUrl => run(() => patchProject(logoProject.id, { logoDataUrl }), "项目图标已更新。")} />}
+    {active && open && scopeProject && <RegressionScopeDialog key={scopeProject.id} project={scopeProject} busy={busy} onClose={() => setScopeId("")} onSave={content => run(async () => {
+      const saved = await requestJson<DeliveryProject>(`/api/v1/management/projects/${encodeURIComponent(scopeProject.id)}/regression-scope`, { method: "PATCH", body: JSON.stringify({ content }) });
+      store.updateBoard(current => ({ ...current, projects: current.projects.map(project => project.id === saved.id ? saved : project) }));
+    }, "通用回归范围已保存，将用于新生成的报告。")} />}
   </>}</SettingsSection>;
 }

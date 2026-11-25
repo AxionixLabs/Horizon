@@ -1,3 +1,4 @@
+import { seedReleaseTargets } from "../helpers/release-testing-fixture.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { createReleaseTestingModule } from "../../src/release-testing/module.js";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
@@ -109,8 +110,9 @@ it("enforces the role matrix on real management routes and revokes group access 
   await repository.savePersonnel(["admin", "member"].map(id => ({ id, userId: `dd-${id}`, name: id, enabled: true, createdAt: now, updatedAt: now })));
   const security = new SecurityService({ ...auth, bootstrapUsername: "root", bootstrapPassword: "root-password-123" }, undefined, () => repository.listPersonnel());
   const tasks = new ReleaseTestingService(repository);
-  const project = await tasks.createProject({ name: "权限项目", owner: "测试" });
-  const task = await tasks.createCandidate({ projectId: project.id, title: "受保护任务", owner: "主责", linkedTargets: [] });
+  await seedReleaseTargets(repository);
+  const project = await tasks.createProject({ name: "权限项目", owner: "测试", targets: ["app-neewer-home-ios"] });
+  const task = await tasks.createCandidate({ projectId: project.id, title: "受保护任务", owner: "主责", linkedTargets: ["app-neewer-home-ios"] });
   await repository.saveAttachment({ id: "attachment", candidateId: task.id, fileName: "proof.txt", mediaType: "text/plain", size: 4, data: Buffer.from("test"), createdAt: new Date().toISOString() });
   const app = createRelayApplication([createSecurityModule(security), createReleaseTestingModule(repository)]).setAuthenticator(security);
   app.http.register({ id: "weekly-fixture", access: "authenticated", requiredPermissions: ["weekly-report:read"], method: "GET", match: exactPath("/weekly-fixture"), handle: () => ({ status: 200, body: { ok: true } }) });
@@ -136,25 +138,29 @@ it("enforces the role matrix on real management routes and revokes group access 
     }
     const member = await login("member", passwords.member!), admin = await login("admin", passwords.admin!);
     const taskPath = base + `/api/v1/management/tasks/${task.id}`;
-    const patch = (cookie: string, body: unknown) => call(taskPath, { method: "PATCH", headers: { cookie }, body: JSON.stringify(body) });
+    const patch = (cookie: string, body: Record<string, unknown>) => call(taskPath, { method: "PATCH", headers: { cookie }, body: JSON.stringify({ targetId: "app-neewer-home-ios", ...body }) });
+    const advance = async (cookie: string) => call(taskPath + "/advance", { method: "POST", headers: { cookie }, body: JSON.stringify({ expectedUpdatedAt: (await repository.findCandidate(task.id))!.updatedAt }) });
     assert.equal((await call(taskPath, { method: "PATCH", body: "invalid" })).status, 401);
     assert.equal((await call(taskPath, { method: "PATCH", headers: { cookie: member }, body: "invalid" })).status, 400);
     for (const cookie of [root, admin]) {
-      for (const progress of ["test-ready", "to-submit"]) {
-        const changed = await patch(cookie, { progress });
-        assert.equal(changed.status, 200, progress);
-        assert.equal(changed.body.currentProgress, progress);
-        assert.equal((await patch(member, { progressStatus: "completed" })).status, 400);
-        assert.equal((await patch(cookie, { progressStatus: "completed" })).status, 400);
+      for (const progress of ["test-ready", "to-submit", "release-flow"]) {
+        assert.equal((await patch(cookie, { progress })).status, 400);
       }
+      assert.equal((await patch(member, { progressStatus: "completed" })).status, 400);
+      assert.equal((await patch(cookie, { progressStatus: "completed" })).status, 400);
+      assert.equal((await advance(cookie)).status, 200);
     }
     for (const progress of ["test-running", "pre-release-running", "install-running"]) {
-      assert.equal((await patch(admin, { progress })).status, 200);
+      assert.equal((await repository.findCandidate(task.id))!.currentProgress, progress);
       for (const progressStatus of ["blocked", "paused", "completed", "in-progress"]) {
         const changed = await patch(member, { progressStatus, blockers: progressStatus === "paused" ? ["插入需求"] : [] });
         assert.equal(changed.status, 200, progressStatus);
         assert.equal(changed.body.currentProgress, progress);
         assert.equal(changed.body.progressStatus, progressStatus);
+      }
+      if (progress !== "install-running") {
+        assert.equal((await patch(member, { progressStatus: "completed" })).status, 200);
+        assert.equal((await advance(admin)).status, 200);
       }
     }
     assert.equal((await patch(member, { progressStatus: "paused" })).status, 400);
@@ -168,7 +174,7 @@ it("enforces the role matrix on real management routes and revokes group access 
     assert.equal((await patch(member, { progressPercent: 20, progressStatus: "completed" })).status, 400);
     const before = await repository.findCandidate(task.id);
     for (const forbidden of [{ progress: "release-flow" }, { progress: "test-running", progressStatus: "completed" }, { title: "被改写" }, { owner: "他人" }, { linkedTargets: [] }, { requirement: { source: "text", summary: "改写" } }, { testing: {} }]) {
-      assert.equal((await patch(member, forbidden)).status, 403);
+      assert.equal((await patch(member, forbidden)).status, "progress" in forbidden ? 400 : 403);
     }
     assert.deepEqual(await repository.findCandidate(task.id), before);
     const checks = [
@@ -194,7 +200,7 @@ it("enforces the role matrix on real management routes and revokes group access 
     assert.equal((await call(base + "/api/v1/management/personnel", { headers: { cookie: member } })).status, 403);
     assert.equal((await call(base + "/api/v1/management/tasks", { method: "POST", headers: { cookie: member }, body: "invalid" })).status, 403);
     for (const patch of [{ progress: "test-running" }, { owner: "人" }, { testSupports: [] }, { developers: [] }]) {
-      assert.equal((await call(base + "/api/v1/management/tasks/missing", { method: "PATCH", headers: { cookie: member }, body: JSON.stringify(patch) })).status, 403);
+      assert.equal((await call(base + "/api/v1/management/tasks/missing", { method: "PATCH", headers: { cookie: member }, body: JSON.stringify(patch) })).status, "progress" in patch ? 400 : 403);
     }
     assert.equal((await call(groupPath, { method: "PATCH", headers: { cookie: root }, body: JSON.stringify({ permissions: ["identity:manage"] }) })).status, 400);
     assert.equal((await call(groupPath, { method: "PATCH", headers: { cookie: root }, body: JSON.stringify({ permissions: [123] }) })).status, 400);

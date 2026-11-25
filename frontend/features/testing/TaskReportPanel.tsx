@@ -36,6 +36,12 @@ export function TaskReportPanel({ task, board, state, unsaved, disabled, onBack,
   const locked = disabled || unsaved || Boolean(operation) || loading || loadFailed;
   const stale = Boolean(report?.signingBlockedReason);
   const reportPlatforms = report?.model.platformResults ?? targets.map(target => ({ targetId: target.id, platform: target.platform }));
+  const message = loadFailed
+    ? `报告状态读取失败：${error}`
+    : error || report?.signingBlockedReason || (unsaved ? "有未保存的修改或未上传附件，请返回任务处理后再生成或签发" : "");
+  const feedbackMessage = stale
+    ? report?.signingBlockedReason
+    : feedback || (!report && eligible && !state.canGenerate ? "等待有权限的人员生成报告" : signed ? task.releaseState === "launched" ? "任务已上线" : "双签完成 · 待发布" : signBlocked && report ? signBlocked : "");
   useEffect(() => { back.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => { setFeedback(""); }, [report?.id, report?.approvalState, signatures.length, stale]);
   useEffect(() => { if (stale) setCelebration(false); }, [stale]);
@@ -83,7 +89,7 @@ export function TaskReportPanel({ task, board, state, unsaved, disabled, onBack,
         })}</div>
         <p>生成于 {new Date(report.generatedAt).toLocaleString("zh-CN", { hour12: false })}<span>报告指纹 {report.fingerprint.slice(0, 10)}</span></p>
       </div>}
-      {(error || unsaved || stale) && <div className="task-report-message" role={error || stale ? "alert" : "status"}>{loadFailed ? `报告状态读取失败：${error}` : error || report?.signingBlockedReason || "有未保存的修改或未上传附件，请返回任务处理后再生成或签发"}{loadFailed && <button className="detail-button" type="button" disabled={loading || Boolean(operation)} onClick={() => void state.reload()}>重新读取</button>}</div>}
+      {message && <div className="task-report-message" role={error || stale ? "alert" : "status"}>{message}{loadFailed && <button className="detail-button" type="button" disabled={loading || Boolean(operation)} onClick={() => void state.reload()}>重新读取</button>}</div>}
       {report ? <ReleaseReportView report={report} embedded /> : <div className="task-report-empty">
         <Icon name="report" />
         <h4>{operation === "generate" ? "正在汇总全部平台" : loadFailed ? "暂时无法读取报告" : eligible ? "全部平台已完成内测" : "全部平台完成内测后生成报告"}</h4>
@@ -92,10 +98,13 @@ export function TaskReportPanel({ task, board, state, unsaved, disabled, onBack,
       </div>}
     </div>
     <footer className="task-report-footer">
-      <div className="task-report-downloads">{report && <><button className="detail-button" type="button" disabled={downloading} onClick={() => void download("docx")}>下载 Word</button><button className="detail-button" type="button" disabled={downloading} onClick={() => void download("md")}>Markdown</button></>}</div>
-      <p className="task-report-feedback" role="status">{stale ? report?.signingBlockedReason : feedback || (!report && eligible && !state.canGenerate ? "等待有权限的人员生成报告" : signed ? task.releaseState === "launched" ? "任务已上线" : "双签完成 · 待发布" : signBlocked && report ? signBlocked : "")}</p>
-      {(!report || stale) && eligible ? <button id="generate-test-report" className="detail-button primary" type="button" disabled={!state.canGenerate || locked} onClick={() => void onGenerate()}>{operation === "generate" ? "正在生成…" : stale ? "重新生成报告" : state.generationFailed ? "重试生成" : "生成测试报告"}</button>
-        : report && !signed ? <button id="sign-test-report" className="detail-button primary" type="button" ref={signButton} disabled={locked || Boolean(signBlocked)} title={unsaved ? "请先保存任务修改" : signBlocked} onClick={() => { confirmation.current = `${report.id}:${report.fingerprint}`; setConfirming(true); }}>{operation === "sign" ? "正在签发…" : signBlocked === "你已签发" ? "你已签发" : "签发测试报告"}</button> : null}
+      <div className={`task-report-downloads${report ? "" : " is-placeholder"}`} aria-hidden={!report}>
+        {report ? <><button className="detail-button" type="button" disabled={downloading} onClick={() => void download("docx")}>下载 Word</button><button className="detail-button" type="button" disabled={downloading} onClick={() => void download("md")}>Markdown</button></>
+          : <><span className="detail-button">下载 Word</span><span className="detail-button">Markdown</span></>}
+      </div>
+      <p className="task-report-feedback" role="status">{feedbackMessage}</p>
+      {(!report || stale) && eligible ? <button id="generate-test-report" className="detail-button primary" type="button" aria-busy={operation === "generate"} disabled={!state.canGenerate || locked} onClick={() => void onGenerate()}>{operation === "generate" ? "正在生成…" : stale ? "重新生成报告" : state.generationFailed ? "重试生成" : "生成测试报告"}</button>
+        : report && !signed ? <button id="sign-test-report" className="detail-button primary" type="button" ref={signButton} aria-busy={operation === "sign"} disabled={locked || Boolean(signBlocked)} title={unsaved ? "请先保存任务修改" : signBlocked} onClick={() => { confirmation.current = `${report.id}:${report.fingerprint}`; setConfirming(true); }}>{operation === "sign" ? "正在签发…" : signBlocked === "你已签发" ? "你已签发" : "签发测试报告"}</button> : null}
     </footer>
     {confirming && report && createPortal(<Dialog id="report-signoff" titleId="report-signoff-title" className="report-signoff-dialog" backdropClassName="report-signoff-backdrop" initialFocus={cancel} returnFocus={signButton.current} onClose={() => { if (!operation) setConfirming(false); }}>
       <div className="report-signoff-emblem"><Icon name="shield" /></div><h3 id="report-signoff-title">签发测试报告</h3>

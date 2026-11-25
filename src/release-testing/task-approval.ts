@@ -19,7 +19,10 @@ function fingerprint(value: unknown): string {
 /** Ordering and write timestamps do not change the facts an approver reviewed. */
 export function taskSnapshotFingerprint(candidate: ReleaseCandidate): string {
   const { sortOrder: _order, ...snapshot } = candidate;
-  return fingerprint(snapshot);
+  // Overview checkpoints are a projection of the earliest platform. Switching
+  // display order must not change the facts frozen from every platform below.
+  const derived = new Set(["currentProgress", "releaseState", "progressStatus", "progressPercent", "checkpoints", "blockers", "coverage"]);
+  return fingerprint(Object.fromEntries(Object.entries(snapshot).filter(([key]) => !derived.has(key))));
 }
 
 /** Content edits invalidate pending release approval; ordinary progress updates do not rewind other platforms. */

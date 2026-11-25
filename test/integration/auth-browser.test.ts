@@ -1,3 +1,4 @@
+import { prepareTaskStage } from "../helpers/release-testing-fixture.js";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
@@ -53,7 +54,7 @@ async function accountAction(page: Page, name: string) {
 it("lets members edit per-platform percentages while platform stages stay overview-controlled", { skip: !executablePath }, async () => {
   const f = await fixture();
   try {
-    await f.tasks.updateCandidate(f.task.id, { progress: "test-running" });
+    await prepareTaskStage(f.tasks, f.task.id, { progress: "test-running" });
     await f.page.goto(f.base + "/management#tasks", { waitUntil: "networkidle" });
     await login(f.page, "member");
     await f.page.locator("[data-task-open]").first().click();
@@ -70,7 +71,7 @@ it("lets members edit per-platform percentages while platform stages stay overvi
     await number.fill("80");
     assert.equal(await slider.inputValue(), "80");
     const saved = await save();
-    assert.deepEqual(Object.keys(saved).sort(), ["blockers", "progressPercent", "progressStatus", "targetId"]);
+    assert.deepEqual(Object.keys(saved).sort(), ["blockers", "expectedUpdatedAt", "progressPercent", "progressStatus", "targetId"]);
     assert.equal((await f.repository.findCandidate(f.task.id))!.targetProgress!["home-ios"]!.progressPercent, 80);
     await f.page.locator('.detail-summary-target-switcher [role="tab"]').filter({ hasText: "Android" }).click();
     assert.equal(await number.inputValue(), "0");
@@ -286,6 +287,17 @@ it("creates an account directly from a personnel card with a generated password 
     await login(f.page, "root");
     await f.page.locator("#settings-personnel > summary").click();
     await f.page.locator("#settings-personnel details.personnel-group > summary").click();
+    const nameEntry = f.page.locator('[data-personnel-account="zhang"]');
+    assert.equal(await nameEntry.innerText(), "张三");
+    assert.equal(await nameEntry.evaluate(node => getComputedStyle(node).cursor), "pointer");
+    assert.equal(await f.page.locator(".personnel-card").getByRole("button", { name: "创建账号", exact: true }).count(), 0);
+    assert.equal(await f.page.locator("#settings-workspace").evaluate(node => {
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) if (walker.currentNode.textContent?.trim() === ";") return true;
+      return false;
+    }), false);
+    await mkdir(".artifacts/auth", { recursive: true });
+    await f.page.screenshot({ path: ".artifacts/auth/personnel-name-entry.png" });
     await f.page.locator('[data-personnel-account="zhang"]').click();
     const dialog = f.page.getByRole("dialog", { name: "创建账号", exact: true });
     assert.equal(await dialog.getByLabel("选择人员", { exact: true }).count(), 0);
@@ -309,7 +321,9 @@ it("creates an account directly from a personnel card with a generated password 
     assert.deepEqual(created.roles, ["admin"]);
     await result.getByRole("button", { name: "完成", exact: true }).click();
     assert.equal(await f.page.locator('[data-personnel-account="zhang"]').count(), 0);
-    await f.page.getByText("已创建账号 · 张三", { exact: true }).waitFor();
+    await f.page.locator('.personnel-card[data-account-created="true"]').getByText("已创建账号", { exact: true }).waitFor();
+    await f.page.locator('.personnel-card[data-account-created="true"]').scrollIntoViewIfNeeded();
+    await f.page.screenshot({ path: ".artifacts/auth/personnel-account-created-mobile.png" });
     await f.page.locator("#settings-access > summary").click();
     assert.equal(await f.page.locator(`#role-${created.id}-select > button`).innerText(), "管理员");
     await accountAction(f.page, "退出登录");
