@@ -73,10 +73,14 @@ export function parseDeskflowManifest(value: unknown): DeskflowUpdateManifest {
 export function parseDeskflowReleaseMetadata(value: unknown): DeskflowReleaseMetadata {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new InvalidDeskflowManifest();
   const input = value as Record<string, unknown>;
-  const allowed = new Set(["updateAvailable", "latestVersion", "downloadUrl", "sha256", "size", "mandatory", "releaseNotes"]);
+  const allowed = new Set(["updateAvailable", "latestVersion", "installerFileName", "downloadUrl", "sha256", "size", "mandatory", "releaseNotes"]);
   if (Object.keys(input).some(key => !allowed.has(key))
     || (input.updateAvailable !== undefined && typeof input.updateAvailable !== "boolean")
     || (input.mandatory !== undefined && typeof input.mandatory !== "boolean")) throw new InvalidDeskflowManifest();
+  if (input.installerFileName !== undefined && (typeof input.installerFileName !== "string"
+    || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,254}\.exe$/i.test(input.installerFileName))) {
+    throw new InvalidDeskflowManifest();
+  }
   if (typeof input.downloadUrl !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,254}\.zip$/i.test(input.downloadUrl)) {
     throw new InvalidDeskflowManifest();
   }

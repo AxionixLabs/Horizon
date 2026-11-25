@@ -52,36 +52,55 @@ describe("DeskFlow update manifest", () => {
     assert.throws(() => parseDeskflowReleaseMetadata({ ...manifest, downloadUrl: "../private.zip" }), InvalidDeskflowManifest);
   });
 
+  it("accepts the optional installer filename published with DeskFlow 0.2.4", () => {
+    assert.deepEqual(parseDeskflowReleaseMetadata({ updateAvailable: true, latestVersion: "0.2.4",
+      installerFileName: "DeskFlow-588ca3-0.2.4.exe", downloadUrl: "DeskFlow-961713-0.2.4.zip",
+      sha256: "a".repeat(64), size: 603_703, mandatory: false, releaseNotes: ["修复已知问题"] }),
+    { latestVersion: "0.2.4", assetName: "DeskFlow-961713-0.2.4.zip", sha256: "a".repeat(64),
+      size: 603_703, releaseNotes: ["修复已知问题"] });
+  });
+
+  it("rejects invalid installer filenames and unknown release metadata fields", () => {
+    const metadata = { ...manifest, downloadUrl: "DeskFlow-0.10.0.zip" };
+    for (const installerFileName of [null, 123, true, "", "../setup.exe", "folder/setup.exe", "folder\\setup.exe",
+      "https://server.example/setup.exe", "setup.exe?token=secret", "setup.zip", "setup\n.exe", "a".repeat(256) + ".exe"]) {
+      assert.throws(() => parseDeskflowReleaseMetadata({ ...metadata, installerFileName }), InvalidDeskflowManifest);
+    }
+    assert.throws(() => parseDeskflowReleaseMetadata({ ...metadata, extra: true }), InvalidDeskflowManifest);
+  });
+
   it("reads the highest semantic GitLab release and proxies only its declared ZIP", async () => {
     const config = { gitlabBaseUrl: "http://gitlab.test", projectPath: "toolbox/deskflow", token: "private-token",
       publicBaseUrl: "http://relay.test", timeoutMs: 5_000 };
     const project = "http://gitlab.test/api/v4/projects/toolbox%2Fdeskflow";
-    const packageRoot = `${project}/packages/generic/deskflow/0.2.1`;
+    const packageRoot = `${project}/packages/generic/deskflow/0.2.4`;
     const links = [{ name: "Version.json", url: `${packageRoot}/Version.json` },
-      { name: "DeskFlow-0.2.1-win-x64.zip", url: `${packageRoot}/DeskFlow-0.2.1-win-x64.zip` }];
-    const releases = [{ tag_name: "v0.2.0", upcoming_release: false, assets: { links: [] } },
-      { tag_name: "v0.2.1", upcoming_release: false, assets: { links } }];
-    const metadata = { updateAvailable: true, latestVersion: "0.2.1", downloadUrl: "DeskFlow-0.2.1-win-x64.zip",
+      { name: "DeskFlow-961713-0.2.4.zip", url: `${packageRoot}/DeskFlow-961713-0.2.4.zip` },
+      { name: "DeskFlow-588ca3-0.2.4.exe", url: `${packageRoot}/DeskFlow-588ca3-0.2.4.exe` }];
+    const releases = [{ tag_name: "v0.2.3", upcoming_release: false, assets: { links: [] } },
+      { tag_name: "v0.2.4", upcoming_release: false, assets: { links } }];
+    const metadata = { updateAvailable: true, latestVersion: "0.2.4", installerFileName: "DeskFlow-588ca3-0.2.4.exe",
+      downloadUrl: "DeskFlow-961713-0.2.4.zip",
       sha256: "b".repeat(64), size: 3, mandatory: false, releaseNotes: ["修复问题"] };
     const calls: Array<{ url: string; token?: string }> = [];
     const request: typeof fetch = async (input, init) => {
       const url = String(input);
       calls.push({ url, token: new Headers(init?.headers).get("private-token") ?? undefined });
       if (url.endsWith("/releases?per_page=20")) return Response.json(releases);
-      if (url.endsWith("/releases/v0.2.1")) return Response.json(releases[1]);
+      if (url.endsWith("/releases/v0.2.4")) return Response.json(releases[1]);
       if (url.endsWith("/Version.json")) return Response.json(metadata);
       if (url.endsWith(".zip")) return new Response("zip", { headers: { "content-length": "3" } });
       return new Response(null, { status: 404 });
     };
     const source = new GitlabDeskflowReleaseSource(config, request);
-    assert.deepEqual(await source.latest(), { latestVersion: "0.2.1",
-      downloadUrl: "http://relay.test/deskflow/downloads/v0.2.1/DeskFlow-0.2.1-win-x64.zip",
+    assert.deepEqual(await source.latest(), { latestVersion: "0.2.4",
+      downloadUrl: "http://relay.test/deskflow/downloads/v0.2.4/DeskFlow-961713-0.2.4.zip",
       sha256: "b".repeat(64), size: 3, releaseNotes: ["修复问题"] });
-    const download = await source.download("v0.2.1", "DeskFlow-0.2.1-win-x64.zip");
+    const download = await source.download("v0.2.4", "DeskFlow-961713-0.2.4.zip");
     const chunks: Uint8Array[] = [];
     for await (const chunk of download.stream) chunks.push(chunk);
     assert.equal(Buffer.concat(chunks).toString(), "zip");
     assert(calls.every(call => call.token === "private-token"));
-    await assert.rejects(source.download("v0.2.1", "../private.zip"), InvalidDeskflowManifest);
+    await assert.rejects(source.download("v0.2.4", "../private.zip"), InvalidDeskflowManifest);
   });
 });
