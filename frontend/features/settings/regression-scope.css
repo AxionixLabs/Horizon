@@ -1,0 +1,13 @@
+.regression-scope-dialog { display:flex; flex-direction:column; width:min(820px,100%); height:min(760px,calc(100dvh - 40px)); overflow:hidden; border:1px solid var(--line); border-radius:18px; background:var(--panel); color:var(--ink); box-shadow:0 24px 70px rgba(16,29,34,.22); }
+.regression-scope-dialog > .target-add-head { flex:0 0 auto; }
+.regression-scope-form { display:flex; flex:1; flex-direction:column; min-height:0; margin:0; padding:0; gap:0; }
+.regression-scope-body { display:grid; grid-template-rows:auto auto minmax(140px,1fr) auto; flex:1; gap:10px; min-height:0; padding:24px; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.regression-scope-body label { font-size:14px; font-weight:600; }
+.regression-scope-body p { margin:0; color:var(--muted); font-size:13px; line-height:1.6; }
+.regression-scope-body textarea { box-sizing:border-box; width:100%; min-width:0; min-height:140px; height:100%; resize:none; padding:16px; border:1px solid var(--line); border-radius:10px; color:var(--ink); background:var(--panel); font:inherit; font-size:14px; line-height:1.8; scrollbar-width:thin; scrollbar-gutter:stable; overscroll-behavior:contain; }
+.regression-scope-body textarea:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+.regression-scope-meta { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:8px; color:var(--muted); font-size:12px; }
+.regression-scope-meta > :last-child { min-width:15ch; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.regression-scope-actions { display:flex; flex:0 0 auto; justify-content:flex-end; gap:10px; padding:16px 24px; border-top:1px solid var(--line-soft); }
+.regression-scope-actions .btn { min-width:88px; }
+@media(max-width:720px) { .regression-scope-dialog { height:min(760px,calc(100dvh - 24px)); } .regression-scope-body { padding:20px; } .regression-scope-actions { padding:16px 20px; } }

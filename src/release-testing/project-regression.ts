@@ -1,0 +1,1 @@
+export const REGRESSION_SCOPE_MAX_LENGTH = 50_000;
