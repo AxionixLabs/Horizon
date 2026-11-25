@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { PLATFORM_DEFINITIONS } from "../../src/release-testing/catalog.js";
@@ -127,6 +127,54 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     });
   }
 
+  it("lets the overview advance completed lagging platforms while an online platform stays online", async () => {
+    const { page, context, board, repository, service, advances, errors } = await fixture();
+    try {
+      const task = await service.updateCandidate(board.candidates[0]!.id, { linkedTargets: ["studio-android", "studio-ios"], progress: "test-running" });
+      const online = task.targetProgress!["studio-ios"]!;
+      Reflect.set(online, "currentProgress", "launched");
+      online.releaseState = "launched";
+      online.progressStatus = "completed";
+      online.progressPercent = 100;
+      for (const checkpoint of Object.values(online.checkpoints)) checkpoint.status = "passed";
+      await repository.saveCandidate(task);
+      board.candidates = (await service.board()).candidates;
+      await refresh(page);
+      await page.locator("#detail-execute-tab").click();
+      assert.equal(await page.locator("#advance-stage").isDisabled(), true);
+      assert.match(await page.locator("#advance-stage").getAttribute("title") ?? "", /所有平台都完成/);
+      assert.match(await page.locator("#detail-overall-progress").innerText(), /测试环境[\s\S]*所有平台都完成/);
+      const platforms = page.getByRole("tablist", { name: "任务平台进度", exact: true });
+      await platforms.getByRole("tab", { name: /Android/ }).click();
+      await page.getByRole("spinbutton", { name: "进度比例" }).fill("100");
+      await page.locator("#save-state").click();
+      await page.locator("#advance-stage:enabled").waitFor();
+      assert.match(await page.locator("#detail-overall-progress").innerText(), /测试环境[\s\S]*Android[\s\S]*其他平台保持不动/);
+      await platforms.getByRole("tab", { name: /iOS/ }).click();
+      assert.equal(await page.locator("#task-progress-select .custom-select-trigger").innerText(), "已上线");
+      assert.match(await page.locator("#detail-route [aria-current=step]").innerText(), /已上线/);
+      assert.equal(await page.locator("#advance-stage").isEnabled(), true);
+      const before = await stableFrame(page);
+      mkdirSync(".artifacts/mixed-platform-progress", { recursive: true });
+      await page.locator("#notice").waitFor({ state: "hidden" });
+      await page.screenshot({ path: ".artifacts/mixed-platform-progress/desktop.png" });
+      const onlineBefore = structuredClone(board.candidates[0]!.targetProgress!["studio-ios"]);
+      await page.locator("#advance-stage").click();
+      await page.waitForFunction(() => document.querySelector("#detail-overall-progress strong")?.textContent === "预发环境");
+      assert.equal(advances.length, 1);
+      assert.equal(board.candidates[0]!.targetProgress!["studio-android"]!.currentProgress, "pre-release-running");
+      assert.deepEqual(board.candidates[0]!.targetProgress!["studio-ios"], onlineBefore);
+      assert.equal(await platforms.getByRole("tab", { name: /iOS/ }).getAttribute("aria-selected"), "true");
+      assert.equal(await page.locator("#advance-stage").isDisabled(), true);
+      assert.deepEqual(await stableFrame(page), before);
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务已整体推进至下一阶段");
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator("#notice").waitFor({ state: "hidden" });
+      await page.screenshot({ path: ".artifacts/mixed-platform-progress/mobile.png" });
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
   it("requires the current stage to be completed before advancing", async () => {
     const { page, context, board, service, uploadedNames, writes, errors } = await fixture();
     try {
@@ -144,7 +192,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
        assert.equal(board.candidates[0]?.targetProgress?.["studio-android"]?.currentProgress, "test-ready");
       await resetToSubmit();
       const stageOptions = await page.locator("#task-progress-select [role=option]").allTextContents();
-       assert.deepEqual(stageOptions, ["待提测", "待测试", "测试环境", "预发环境", "内测", "发布流程"]);
+       assert.deepEqual(stageOptions, ["待提测", "待测试", "测试环境", "预发环境", "内测", "待签发"]);
       assert.equal(await page.locator("#task-progress").inputValue(), "to-submit");
       assert.equal(await page.locator("#task-progress-status").inputValue(), "");
       assert.equal(await page.locator("#task-progress-status-select .custom-select-trigger").isDisabled(), true);

@@ -18,6 +18,7 @@ const executablePath = [chromium.executablePath(), "C:/Program Files/Google/Chro
 
 it("previews without sending, removes real recipients, edits content and keeps the modal usable across widths", { skip: !executablePath, timeout: 60_000 }, async () => {
   const f = await taskNotificationFixture();
+  await f.tasks.updateCandidate(f.task.id, { linkedTargets: ["ios", "android"] });
   const security = new SecurityService(loadAuthConfig({ AUTH_BOOTSTRAP_USERNAME: "root", AUTH_BOOTSTRAP_PASSWORD: "test-password-123" }));
   const app = createRelayApplication([createSecurityModule(security), createManagementUiModule(), createReleaseTestingModule(f.repository), createTaskNotificationModule(f.repository, f.notifications, f.config)]).setAuthenticator(security);
   app.capabilities.register({ name: "notifications.tasks.retry", access: "action", description: "Retry through the test delivery queue", inputSchema: {}, execute: input => f.delivery.retry((input as { id: string }).id) });
@@ -32,12 +33,22 @@ it("previews without sending, removes real recipients, edits content and keeps t
     await page.getByLabel("账号", { exact: true }).fill("root"); await page.getByLabel("密码", { exact: true }).fill("test-password-123");
     await page.getByRole("button", { name: "登录", exact: true }).click();
     await page.locator("#evidence-modal").waitFor();
+    assert.deepEqual(await page.locator(".task-platform-chip .platform-chip-copy > strong").allTextContents(), ["Android", "iOS"]);
+    for (const [tab, platforms] of [["execute", "任务平台进度"], ["files", "提测平台"], ["plan", "测试平台"]]) {
+      await page.locator(`#detail-${tab}-tab`).click();
+      assert.deepEqual(await page.getByRole("tablist", { name: platforms, exact: true }).locator("button > span:last-of-type").allTextContents(), ["Android", "iOS"]);
+      assert.match(await page.getByRole("tablist", { name: platforms, exact: true }).getByRole("tab", { selected: true }).innerText(), /Android/);
+    }
+    await page.locator("#detail-execute-tab").click();
     await page.getByRole("spinbutton", { name: "进度比例" }).fill("80");
     await page.locator("#preview-task-notification").click();
     await page.locator("#task-notification-dialog").waitFor();
     await page.getByRole("button", { name: "发送通知 · 3 人", exact: true }).waitFor();
     assert.equal(await page.locator("#task-notification-people-select .select-selected-tag").count(), 3);
+    assert.doesNotMatch(await page.locator(".task-notification-bubble").innerText(), /通知人员：|操作人：/);
+    assert.equal(await page.locator(".task-notification-bubble").getByRole("separator").count(), 2);
     const platformPicker = page.locator(".task-notification-platforms");
+    assert.deepEqual(await platformPicker.locator("button > span").allTextContents(), ["Android", "iOS"]);
     const android = platformPicker.getByRole("button", { name: "Android", exact: true });
     const ios = platformPicker.getByRole("button", { name: "iOS", exact: true });
     assert.equal(await android.getAttribute("aria-pressed"), "true");
@@ -152,6 +163,7 @@ it("previews without sending, removes real recipients, edits content and keeps t
     await page.getByRole("button", { name: "移除同名", exact: true }).click();
     assert.equal(await page.getByRole("button", { name: "发送通知", exact: true }).isEnabled(), true);
     assert.equal(await page.locator(".task-notification-mentions").count(), 0);
+    assert.equal(await page.locator(".task-notification-bubble").getByRole("separator").count(), 1);
     await page.getByRole("button", { name: "发送通知", exact: true }).click();
     await page.waitForFunction(() => document.querySelector(".task-notification-footer > p")?.textContent === "已发送");
     assert.equal(f.messages.length, 1); assert.equal(f.messages[0]!.atAll, false); assert.deepEqual(f.messages[0]!.atUserIds, []);
@@ -185,12 +197,15 @@ it("previews without sending, removes real recipients, edits content and keeps t
     assert.equal(await page.getByRole("button", { name: "移除@所有人", exact: true }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "发送通知 · 1 人", exact: true }).isEnabled(), true);
     await ios.click();
+    await android.click();
+    await android.click();
     assert.equal(await android.getAttribute("aria-pressed"), "true");
     assert.equal(await ios.getAttribute("aria-pressed"), "true");
     await page.getByRole("button", { name: "恢复模板", exact: true }).click();
     assert.equal(await page.getByLabel("通知标题", { exact: true }).inputValue(), "预览期间更新的任务");
     const template = await page.getByLabel("通知正文", { exact: true }).inputValue();
-    assert.match(template, /Android/); assert.match(template, /iOS/);
+    assert.match(template, /Android[\s\S]*iOS/);
+    assert.match(template, /测试环境进行中 · 80%\n完成本阶段测试后再推进/);
     await page.getByLabel("通知标题", { exact: true }).fill("");
     assert.equal(await page.getByRole("button", { name: "发送通知 · 1 人", exact: true }).isDisabled(), true);
     await page.getByLabel("通知标题", { exact: true }).fill("气泡内修改的通知标题");
@@ -217,7 +232,7 @@ it("previews without sending, removes real recipients, edits content and keeps t
     assert.equal(f.messages.length, 3); assert.deepEqual(f.messages[2]!.atUserIds, ["dd-related"]); assert.equal(f.messages[2]!.atAll, false);
     assert.match(f.messages[2]!.markdown, /这是本次手动编辑的测试结论/);
     assert.match(f.messages[2]!.markdown, /气泡内修改的通知标题/);
-    assert.match(f.messages[2]!.markdown, /iOS/); assert.match(f.messages[2]!.markdown, /Android/);
+    assert.match(f.messages[2]!.markdown, /Android[\s\S]*iOS/);
     assert.equal(await page.locator(".task-notification-footer .primary").isDisabled(), true);
     assert.equal(await page.getByLabel("通知正文", { exact: true }).isEditable(), false);
     assert.equal(await android.isDisabled(), true);

@@ -107,7 +107,7 @@ export function TaskReportPanel({ task, disabled, onBusyChange, onOpen, onUpdate
     {showSignoff && report && <div className="report-signoff-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setShowSignoff(false); }}>
       <section className="report-signoff-dialog" role="dialog" aria-modal="true" aria-labelledby="report-signoff-title">
         <div className="report-signoff-emblem" aria-hidden="true"><span>✓</span></div>
-        <p className="report-signoff-kicker">发布流程 / 报告签发</p>
+        <p className="report-signoff-kicker">报告签发</p>
         <h3 id="report-signoff-title">签发测试报告</h3>
         <p>这份报告包含当前任务的全部适配平台，签发后将进入待发布。</p>
         <div className="report-signoff-proof"><span>报告指纹</span><strong>{report.fingerprint.slice(0, 16)}</strong></div>
@@ -117,7 +117,7 @@ export function TaskReportPanel({ task, disabled, onBusyChange, onOpen, onUpdate
     {showCelebration && report && <div className="report-seal-backdrop" role="dialog" aria-modal="true" aria-labelledby="report-seal-title">
       <section className="report-seal-dialog">
         <div className="report-seal-ring" aria-hidden="true"><span>双签<br />完成</span></div>
-        <p className="report-signoff-kicker">发布流程 / 双签完成</p>
+        <p className="report-signoff-kicker">双签完成</p>
         <h3 id="report-seal-title">报告已签发</h3>
         <p>任务已进入待发布，发布完成后再确认已上线。</p>
         <button className="detail-button primary" type="button" onClick={() => setShowCelebration(false)}>知道了</button>

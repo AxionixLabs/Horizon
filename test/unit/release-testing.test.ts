@@ -305,6 +305,72 @@ describe("test management platform", () => {
     assert.equal((await service.board()).metrics.awaitingReview, 1);
   });
 
+  it("advances only the earliest completed platforms while keeping launched platforms unchanged", async () => {
+    for (const storedStage of ["release-flow", "launched"] as const) {
+      const repository = new InMemoryReleaseTestingRepository();
+      await seedReleaseTargets(repository);
+      const service = new ReleaseTestingService(repository);
+      const project = await service.createProject({ name: "Neewer Home", owner: "owner", apps: ["Neewer Home"] });
+      const task = await service.createCandidate({ projectId: project.id, title: "混合阶段", owner: "tester" });
+      const [android, ios] = task.linkedTargets as [string, string];
+      const mixed = await service.updateCandidate(task.id, { progress: "test-running" });
+      const online = mixed.targetProgress![ios]!;
+      Reflect.set(online, "currentProgress", storedStage);
+      online.releaseState = "launched";
+      online.progressStatus = "completed";
+      online.progressPercent = 100;
+      for (const checkpoint of Object.values(online.checkpoints)) checkpoint.status = "passed";
+      online.checkpoints["release-flow"].evidenceCount = 2;
+      online.checkpoints["release-flow"].note = "上线记录";
+      await repository.saveCandidate(mixed);
+      const board = await service.board();
+      assert.equal(board.candidates[0]!.currentProgress, "test-running");
+      assert.equal(board.candidates[0]!.targetProgress![ios]!.currentProgress, "release-flow");
+      assert.equal(board.candidates[0]!.targetProgress![ios]!.checkpoints["release-flow"].evidenceCount, 2);
+      assert.equal(board.candidates[0]!.targetProgress![ios]!.checkpoints["release-flow"].note, "上线记录");
+      assert.equal((await repository.findCandidate(task.id))!.targetProgress![ios]!.currentProgress, storedStage, "reading does not rewrite stored tasks");
+      await assert.rejects(service.advanceCandidate(task.id, {}), /所有平台都完成/);
+      for (const next of ["pre-release-running", "install-running", "release-flow"] as const) {
+        const completed = await service.updateCandidate(task.id, { targetId: android, progressStatus: "completed" });
+        const launchedBefore = structuredClone(completed.targetProgress![ios]);
+        const advanced = await service.advanceCandidate(task.id, {});
+        assert.equal(advanced.currentProgress, next);
+        assert.equal(advanced.targetProgress![android]!.currentProgress, next);
+        assert.deepEqual(advanced.targetProgress![ios], launchedBefore);
+      }
+      const pending = (await service.board()).candidates[0]!;
+      assert.equal(pending.releaseState, "pending-signature");
+      assert.equal(pending.targetProgress![ios]!.releaseState, "launched");
+      await assert.rejects(service.advanceCandidate(task.id, {}), /测试报告尚未完成/);
+    }
+  });
+
+  it("waits for unfinished peers and only applies blockers when their stage becomes current", async () => {
+    const repository = new InMemoryReleaseTestingRepository();
+    await seedReleaseTargets(repository);
+    const service = new ReleaseTestingService(repository);
+    const project = await service.createProject({ name: "Neewer Home", owner: "owner", apps: ["Neewer Home"] });
+    const task = await service.createCandidate({ projectId: project.id, title: "分阶段阻塞", owner: "tester" });
+    const [android, ios] = task.linkedTargets as [string, string];
+    await service.updateCandidate(task.id, { progress: "test-running" });
+    const mixed = await service.updateCandidate(task.id, { targetId: android, progressStatus: "completed" });
+    assert.equal(mixed.progressStatus, "in-progress");
+    mixed.targetProgress![ios]!.currentProgress = "pre-release-running";
+    mixed.targetProgress![ios]!.progressStatus = "blocked";
+    mixed.targetProgress![ios]!.blockers = ["预发缺陷"];
+    await repository.saveCandidate(mixed);
+    assert.equal((await service.board()).candidates[0]!.progressStatus, "completed");
+    const advanced = await service.advanceCandidate(task.id, {});
+    assert.equal(advanced.currentProgress, "pre-release-running");
+    assert.equal(advanced.progressStatus, "blocked");
+    assert.deepEqual(advanced.targetProgress![ios], mixed.targetProgress![ios]);
+    await assert.rejects(service.advanceCandidate(task.id, {}), /待修复/);
+    assert.deepEqual(await repository.findCandidate(task.id), advanced);
+    delete advanced.targetProgress![ios];
+    await repository.saveCandidate(advanced);
+    await assert.rejects(service.advanceCandidate(task.id, {}), /数据不完整/);
+  });
+
   it("keeps a blocked state attached to the current progress until it is resolved", async () => {
     const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
     const project = await service.createProject({ name: "Neewer Home", owner: "owner" });

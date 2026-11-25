@@ -30,7 +30,7 @@ function MessageText({ value, label, title, readOnly, onChange }: { value: strin
 }
 
 export function TaskNotificationMessage({ content, sender, time, readOnly, onChange }: { content: TaskNotificationContent; sender: string; time: Date; readOnly: boolean; onChange: (value: TaskNotificationDraft) => void }) {
-  const { title, body, footnotes } = taskNotificationText(content);
+  const { title, body } = taskNotificationText(content);
   return <div className="task-notification-message">
     <img className="task-notification-avatar" src={robotAvatar} alt="通知机器人头像" width="36" height="36" />
     <div className="task-notification-message-content">
@@ -41,9 +41,9 @@ export function TaskNotificationMessage({ content, sender, time, readOnly, onCha
       </div>
       <article className="task-notification-bubble">
         <MessageText value={title} label="通知标题" title readOnly={readOnly} onChange={value => onChange({ ...content.draft, title: value })} />
+        <hr className="task-notification-divider" />
         <MessageText value={body} label="通知正文" readOnly={readOnly} onChange={value => onChange({ ...content.draft, body: value })} />
-        {footnotes.map((line, index) => <p key={index}>{line}</p>)}
-        {(content.atAll || !!content.recipients.length) && <div className="task-notification-mentions">{content.atAll ? <span>@所有人</span> : content.recipients.map(person => <span key={person.userId}>@{person.name}</span>)}</div>}
+        {(content.atAll || !!content.recipients.length) && <><hr className="task-notification-divider" /><div className="task-notification-mentions">{content.atAll ? <span>@所有人</span> : content.recipients.map(person => <span key={person.userId}>@{person.name}</span>)}</div></>}
         <span className="task-notification-link">查看任务</span>
       </article>
     </div>

@@ -27,7 +27,6 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-stop-connector::after { content: ''; position: absolute; top: -3px; right: 0; width: 6px; height: 6px; border-top: 1.5px solid var(--route-color,var(--detail-line)); border-right: 1.5px solid var(--route-color,var(--detail-line)); transform: rotate(45deg); }
 #evidence-modal .detail-tick { display: grid; place-items: center; width: 20px; height: 20px; flex: none; border: 1px solid var(--control-line); border-radius: 4px; background: var(--panel); font: 12px/1 ui-monospace,Consolas,monospace; font-variant-numeric: tabular-nums; }
 #evidence-modal .detail-stop-label { display: block; overflow: hidden; padding: 2px 4px 0; text-overflow: ellipsis; white-space: nowrap; }
-#evidence-modal .detail-stop-label small { display: block; overflow: hidden; color: var(--detail-muted); font-size: 10px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 #evidence-modal .detail-stop.is-passed .detail-tick { color: var(--green); background: var(--green-pale); border-color: var(--line); }
 #evidence-modal .detail-stop.is-current { color: var(--detail-ink); font-weight: 600; }
 #evidence-modal .detail-stop.is-current .detail-tick { color: var(--action-ink); background: var(--action); border-color: var(--action); box-shadow: 0 0 0 3px color-mix(in srgb,var(--accent) 24%,var(--panel)); }

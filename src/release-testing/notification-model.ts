@@ -13,6 +13,8 @@ export interface TaskNotificationPlatform {
   platform?: TargetPlatformId;
   label: string;
   stage: string;
+  summary?: string;
+  guidance?: string;
   status?: string;
   percent?: number;
   blockers: string[];
@@ -76,18 +78,19 @@ export function taskNotificationAudience(content: TaskNotificationContent): stri
   return content.atAll ? "所有人" : content.recipients.length ? content.recipients.map(person => `${person.name}（${person.roles.join("、") || "补充通知"}）`).join("、") : "不 @ 任何人";
 }
 
-/** Editable text and identity-backed footnotes are shared by preview and delivery. */
-export function taskNotificationText(content: TaskNotificationContent): { title: string; body: string; footnotes: string[] } {
+/** Editable text is shared by preview and delivery. */
+export function taskNotificationText(content: TaskNotificationContent): { title: string; body: string } {
   const body = [`${content.project} · ${content.priority}`,
-    ...content.platforms.map(platform => `${platform.label} · ${platform.stage}${platform.status ? ` · ${platform.status}` : ""}${platform.percent === undefined ? "" : ` · ${platform.percent}%`}`),
-    ...content.platforms.filter(platform => platform.blockers.length).map(platform => `${platform.label} 阻塞说明：${platform.blockers.join("；")}`),
+    ...content.platforms.map(platform => [
+      `${platform.label} · ${platform.summary ?? `${platform.stage}${platform.status ? ` · ${platform.status}` : ""}`}${platform.percent === undefined ? "" : ` · ${platform.percent}%`}`,
+      ...(platform.guidance ? [platform.guidance] : []),
+      ...(platform.blockers.length ? [`阻塞说明：${platform.blockers.join("；")}`] : []),
+    ].join("\n")),
     ...(content.note.trim() ? [content.note.trim()] : [])].join("\n\n");
-  return { title: content.draft?.title ?? content.title, body: content.draft?.body ?? body, footnotes: [
-    ...(content.atAll || content.recipients.length ? [`通知人员：${taskNotificationAudience(content)}`] : []),
-    `操作人：${content.sender}`] };
+  return { title: content.draft?.title ?? content.title, body: content.draft?.body ?? body };
 }
 
 export function taskNotificationLines(content: TaskNotificationContent): string[] {
   const text = taskNotificationText(content);
-  return [text.title, text.body, ...text.footnotes];
+  return [text.title, text.body];
 }

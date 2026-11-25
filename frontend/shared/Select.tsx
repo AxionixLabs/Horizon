@@ -56,17 +56,17 @@ export function Select(props: SelectProps) {
   };
   const triggerButton = <button ref={trigger} type="button" className="custom-select-trigger" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={`${id}-options`} aria-labelledby={`${id}-label ${id}-value`} aria-required={props.required || undefined} aria-invalid={props.invalid || undefined} data-empty={!labels} title={tags ? "添加人员" : labels}
         onClick={() => { if (open) close(); else { setQuery(""); setOpen(true); } }} onKeyDown={event => { if (["ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); initialDirection.current = event.key; setQuery(""); setOpen(true); } }}>
-        {!props.multiple && options.find(option => option.value === props.value)?.icon}<span id={`${id}-value`}>{tags ? selected.length ? "+ 添加人员" : props.placeholder || "添加人员" : labels || props.placeholder || `选择${label}`}</span>
+        {!props.multiple && options.find(option => option.value === props.value)?.icon}{tags && <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>}<span id={`${id}-value`}>{tags ? "添加人员" : labels || props.placeholder || `选择${label}`}</span>
       </button>;
   return <div className={`select-field${searchable ? " personnel-field" : ""}`}>
     <span id={`${id}-label`}>{label}{searchable && <small>{props.multiple ? "可多选" : props.required ? "必选" : ""}</small>}</span>
     <div ref={root} className={`custom-select react-select${searchable ? " personnel-picker" : ""}${open ? " open" : ""}`} id={`${id}-select`}>
       <input type="hidden" id={id} value={props.multiple ? JSON.stringify(props.value) : props.value} />
       {tags ? <div ref={tagControl} className="select-tag-control" data-disabled={disabled || undefined}>
-        {selected.map(value => {
+        <div className="select-selected-tags">{!selected.length && <span className="select-tag-placeholder">{props.placeholder || "添加人员"}</span>}{selected.map(value => {
           const option = options.find(item => item.value === value);
-          return <span className="select-selected-tag" key={value} title={option?.description}><span>{option?.label ?? value}</span><button type="button" disabled={disabled} aria-label={`移除${option?.label ?? value}`} onClick={() => { if (props.multiple) props.onChange(selected.filter(item => item !== value)); trigger.current?.focus({ preventScroll: true }); }}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg></button></span>;
-        })}
+          return <span className="select-selected-tag" key={value} title={[option?.label ?? value, option?.description].filter(Boolean).join(" · ")}><span>{option?.label ?? value}</span><button type="button" disabled={disabled} aria-label={`移除${option?.label ?? value}`} onClick={() => { if (props.multiple) props.onChange(selected.filter(item => item !== value)); trigger.current?.focus({ preventScroll: true }); }}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg></button></span>;
+        })}</div>
         {triggerButton}
       </div> : triggerButton}
       <div ref={menu} className={`select-popover${searchable ? " personnel-menu" : " custom-select-menu"}`} popover="manual" data-dialog-popup aria-hidden={!open} inert={!open} tabIndex={-1} onKeyDown={keyDown}>

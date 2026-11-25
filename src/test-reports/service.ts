@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { ReleaseTestingRepository, ReleaseCandidate, SoftwareTarget, PlatformProgress } from "../release-testing/types.js";
 import { TARGET_PLATFORM_IDS } from "../release-testing/catalog.js";
+import { aggregatePlatformProgress } from "../release-testing/workflow.js";
 import type { ZentaoBug } from "../reporting/zentao.js";
 import type { ReportBug, ReportRuleSet, ReportPlatformResult, TestReport, TestReportModel, TestReportRepository, RegressionScopeRule, ReportSigner } from "./types.js";
 
@@ -100,12 +101,13 @@ export class TestReportService {
   async generate(candidateId: string, ruleSetId?: string): Promise<TestReport> {
     const candidate = await this.releaseRepository.findCandidate(candidateId);
     if (!candidate) throw new TestReportNotFoundError(candidateId);
+    aggregatePlatformProgress(candidate);
     if (candidate.currentProgress !== "release-flow" || candidate.releaseState !== "pending-signature") {
       throw new TestReportValidationError("所有平台完成内测后才能生成测试报告");
     }
     const platformProgresses = candidate.linkedTargets.map(id => candidate.targetProgress?.[id]).filter((value): value is PlatformProgress => Boolean(value));
     if (candidate.linkedTargets.length && (platformProgresses.length !== candidate.linkedTargets.length
-      || platformProgresses.some(progress => progress.currentProgress !== "release-flow" || progress.releaseState !== "pending-signature"))) {
+      || platformProgresses.some(progress => progress.currentProgress !== "release-flow"))) {
       throw new TestReportValidationError("所有平台必须完成内测后才能生成测试报告");
     }
     const projects = await this.releaseRepository.listProjects();
@@ -148,7 +150,7 @@ export class TestReportService {
       platformResults: platforms, dataQualityWarnings: [
         "版本内容、回归范围和兼容机型来自报告规则；任务需求文档、提测附件、测试计划和设置页兼容矩阵尚未纳入。",
         "遗留缺陷按禅道产品查询，尚未按本次任务或版本筛选。",
-        "报告签发记录与内容指纹将作为本次发布流程的审计依据。",
+        "报告签发记录与内容指纹将作为本次报告的审计依据。",
         ...(ruleSet.sourceDocumentCounts?.defectTotal !== undefined
           ? [`源文档缺陷统计 ${ruleSet.sourceDocumentCounts.defectTotal} 条仅作为参考，报告以禅道未解决 BUG 清单为准。`] : []),
       ],
@@ -164,6 +166,7 @@ export class TestReportService {
     if (!report) throw new TestReportNotFoundError(reportId);
     const candidate = await this.releaseRepository.findCandidate(report.candidateId);
     if (!candidate) throw new TestReportNotFoundError(report.candidateId);
+    aggregatePlatformProgress(candidate);
     if (candidate.currentProgress !== "release-flow" || candidate.releaseState !== "pending-signature") {
       throw new TestReportValidationError("当前任务不在待签发状态");
     }
@@ -181,7 +184,9 @@ export class TestReportService {
       candidate.progressStatus = "in-progress";
       candidate.updatedAt = now();
       if (candidate.targetProgress) {
-        for (const progress of Object.values(candidate.targetProgress)) {
+        for (const targetId of candidate.linkedTargets) {
+          const progress = candidate.targetProgress[targetId];
+          if (!progress || progress.releaseState === "pending-release" || progress.releaseState === "launched") continue;
           progress.releaseState = "pending-release";
           progress.progressStatus = "in-progress";
           progress.updatedAt = candidate.updatedAt;

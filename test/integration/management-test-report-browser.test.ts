@@ -45,7 +45,7 @@ test("internal testing → pending dual-sign report; failures preserve progress"
     await page.goto(`${base}/management#tasks`, { waitUntil: "networkidle" });
     await page.locator("[data-task-open]").first().click();
     assert.equal(await page.locator("#generate-test-report").count(), 0);
-    assert.equal(await page.locator("#advance-stage").innerText(), "推进到发布流程");
+    assert.equal(await page.locator("#advance-stage").innerText(), "推进至待签发");
     await page.locator("#advance-stage").click();
     await page.locator("#generate-test-report:enabled").waitFor();
     assert.equal((await repository.findCandidate(task.id))?.currentProgress, "release-flow");

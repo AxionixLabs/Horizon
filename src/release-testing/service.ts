@@ -1,4 +1,5 @@
 import { normalizeAssignees } from "./task-assignees.js";
+import { aggregatePlatformProgress, workflowAdvanceState } from "./workflow.js";
 import { randomUUID } from "node:crypto";
 import { canonicalProjectGroup } from "./catalog.js";
 import { PROJECT_LOGO_CONFIG } from "./project-logos.js";
@@ -23,26 +24,6 @@ function platformProgressFrom(candidate: Pick<ReleaseCandidate, "currentProgress
 function progressEntries(candidate: ReleaseCandidate): Array<[string, PlatformProgress]> {
   const existing = candidate.targetProgress ?? {};
   return candidate.linkedTargets.map(targetId => [targetId, existing[targetId] ? structuredClone(existing[targetId]) : platformProgressFrom(candidate)]);
-}
-
-function aggregatePlatformProgress(candidate: ReleaseCandidate): void {
-  const entries = Object.values(candidate.targetProgress ?? {});
-  if (!entries.length) return;
-  const minIndex = Math.min(...entries.map(progress => PROGRESS_ORDER.indexOf(progress.currentProgress)));
-  const active = entries.find(progress => PROGRESS_ORDER.indexOf(progress.currentProgress) === minIndex);
-  if (!active) return;
-  candidate.currentProgress = active.currentProgress;
-  candidate.releaseState = active.currentProgress === "release-flow"
-    ? (active.releaseState ?? candidate.releaseState ?? "pending-signature")
-    : undefined;
-  candidate.progressStatus = candidate.releaseState === "launched" ? "completed"
-    : entries.some(progress => progress.progressStatus === "blocked") ? "blocked"
-    : entries.some(progress => progress.progressStatus === "paused") ? "paused"
-      : entries.every(progress => progress.currentProgress === active.currentProgress && progress.progressStatus === "completed") ? "completed" : active.progressStatus;
-  candidate.progressPercent = candidate.releaseState === "launched" ? 100 : Math.min(...entries.map(progress => progress.progressPercent ?? (progress.progressStatus === "completed" ? 100 : 0)));
-  candidate.checkpoints = structuredClone(active.checkpoints);
-  candidate.blockers = [...new Set(entries.flatMap(progress => progress.blockers))];
-  candidate.coverage = { done: entries.reduce((sum, progress) => sum + Object.values(progress.checkpoints).filter(stage => stage.status === "passed").length, 0), total: entries.length * PROGRESS_IDS.length };
 }
 
 type ProgressLike = Pick<ReleaseCandidate, "currentProgress" | "releaseState" | "progressStatus" | "progressPercent" | "checkpoints" | "blockers">;
@@ -249,6 +230,7 @@ export class ReleaseTestingService {
       projects = await this.syncProjectsFromTargets(targets);
       this.projectsSynchronized = true;
     }
+    candidates.forEach(aggregatePlatformProgress);
     return { stages: WORKFLOW_STAGES, projects, candidates, evidence, attachments, targets, compatibilityMatrix, metrics: {
       activeCandidates: candidates.filter(candidate => !(candidate.currentProgress === "release-flow" && candidate.releaseState === "launched")).length,
       blockedCandidates: candidates.filter(candidate => candidate.progressStatus === "blocked").length,
@@ -465,11 +447,13 @@ export class ReleaseTestingService {
   async updateCandidate(id: string, input: { title?: string; owner?: string; assignees?: unknown; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; requirement?: RequirementContent; submissions?: Record<string, PlatformSubmission>; testing?: Record<string, PlatformTesting>; linkedApps?: string[]; linkedTargets?: string[]; targetId?: string; progress?: WorkflowProgress; progressStatus?: WorkflowProgressStatus; progressPercent?: number; blockers?: string[] }): Promise<ReleaseCandidate> {
     const candidate = await this.repository.findCandidate(id);
     if (!candidate) throw new ReleaseTestingNotFoundError(id);
+    aggregatePlatformProgress(candidate);
     if (input.title !== undefined && !input.title.trim()) throw new ReleaseTestingValidationError("测试任务标题不能为空");
     if (input.owner !== undefined && !input.owner.trim()) throw new ReleaseTestingValidationError("测试主责不能为空");
     if (input.priority !== undefined && !["P0", "P1", "P2", "P3"].includes(input.priority)) throw new ReleaseTestingValidationError("优先级无效");
     if (input.progressStatus !== undefined && !["in-progress", "blocked", "paused", "completed"].includes(input.progressStatus)) throw new ReleaseTestingValidationError("进度状态无效");
     const timestamp = now();
+    const previousPeople = JSON.stringify([candidate.owner, candidate.testSupports, candidate.developers]);
     if (input.taskType !== undefined && !TASK_TYPES.includes(input.taskType)) throw new ReleaseTestingValidationError("任务类型无效");
     if (input.title !== undefined) candidate.title = input.title.trim();
     if (input.owner !== undefined) candidate.owner = input.owner.trim();
@@ -477,7 +461,7 @@ export class ReleaseTestingService {
     if (input.testSupports !== undefined) candidate.testSupports = cleanPeople(input.testSupports);
     if (input.developers !== undefined) candidate.developers = cleanPeople(input.developers);
     if (input.assignees !== undefined) Object.assign(candidate, await normalizeAssignees(input.assignees, await this.repository.listPersonnel()));
-    else if (input.owner !== undefined || input.testSupports !== undefined || input.developers !== undefined) delete candidate.assignees;
+    else if (previousPeople !== JSON.stringify([candidate.owner, candidate.testSupports, candidate.developers])) delete candidate.assignees;
     if (input.priority !== undefined) candidate.priority = validPriority(input.priority);
     if (input.plannedSubmitDate !== undefined) candidate.plannedSubmitDate = validDate(input.plannedSubmitDate, "预计提测日期");
     if (input.plannedCompletionDate !== undefined) candidate.plannedCompletionDate = validDate(input.plannedCompletionDate, "预计完成日期");
@@ -525,27 +509,16 @@ export class ReleaseTestingService {
     if (input.targetId !== undefined && candidate.linkedTargets.length) {
       throw new ReleaseTestingValidationError("平台不能单独推进，请在任务总览统一推进");
     }
+    aggregatePlatformProgress(candidate);
+    const advancement = workflowAdvanceState(candidate);
+    if (advancement.reason) throw new ReleaseTestingValidationError(advancement.reason);
     const timestamp = now();
-    candidate.updatedAt = timestamp;
-    if (candidate.linkedTargets.length && candidate.targetProgress) {
-      candidate.targetProgress = Object.fromEntries(progressEntries(candidate));
-      const entries = candidate.linkedTargets.map(targetId => candidate.targetProgress?.[targetId]).filter((value): value is PlatformProgress => Boolean(value));
-      if (entries.length !== candidate.linkedTargets.length) throw new ReleaseTestingValidationError("任务平台进度数据不完整，请先刷新任务");
-      const current = entries[0]!.currentProgress;
-      if (entries.some(progress => progress.currentProgress !== current)) {
-        throw new ReleaseTestingValidationError("所有平台必须处于同一阶段后才能整体推进");
-      }
-      if (supportsProgressStatus(current) && entries.some(progress => progress.progressStatus === "blocked")) throw new ReleaseTestingValidationError("请先处理所有平台的待修复项");
-      if (supportsProgressStatus(current) && entries.some(progress => progress.progressStatus === "paused")) throw new ReleaseTestingValidationError("请先恢复所有已暂停的平台");
-      if (supportsProgressStatus(current) && entries.some(progress => progress.progressStatus !== "completed")) throw new ReleaseTestingValidationError("所有平台都完成当前阶段后才能整体推进");
-      for (const progress of entries) {
-        advanceProgress(progress, input);
-        progress.updatedAt = timestamp;
-      }
-      aggregatePlatformProgress(candidate);
-    } else {
-      advanceProgress(candidate, input);
+    for (const { progress } of advancement.current) {
+      advanceProgress(progress, input);
+      progress.updatedAt = timestamp;
     }
+    aggregatePlatformProgress(candidate);
+    candidate.updatedAt = timestamp;
     await this.repository.saveCandidate(candidate);
     return candidate;
   }

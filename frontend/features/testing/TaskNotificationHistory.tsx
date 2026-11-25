@@ -22,7 +22,6 @@ export function TaskNotificationHistory({ records, busy, onReload, onRetry }: { 
         </summary>
         <div className="task-notification-record-content">
           <p>{text.body}</p>
-          <p className="task-notification-hint">操作人：{record.content.sender}</p>
           {["failed", "enqueue_failed"].includes(record.status) && <button type="button" className="btn" disabled={busy} onClick={() => onRetry(record)}>重试原消息</button>}
         </div>
       </details>;

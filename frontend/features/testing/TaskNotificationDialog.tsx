@@ -71,7 +71,7 @@ export function TaskNotificationDialog({ taskId, targetId, onClose }: { taskId: 
     if (locked.current || !preview || !content || !platforms.length || !validMessage || receipt) return;
     locked.current = true; setBusy(true); setSubmitted(true); setError("");
     try {
-      const result = await requestJson<TaskNotificationReceipt>(endpoint + "/send", { method: "POST", body: JSON.stringify({ requestId: requestId.current, revision: preview.revision, platformIds: platforms, personIds: atAll ? [] : people, atAll, note: content.note, draft }) });
+      const result = await requestJson<TaskNotificationReceipt>(endpoint + "/send", { method: "POST", body: JSON.stringify({ requestId: requestId.current, revision: preview.revision, platformIds: content.platforms.map(platform => platform.id), personIds: atAll ? [] : people, atAll, note: content.note, draft }) });
       setReceipt(result); setHistory(current => [result, ...current.filter(record => record.id !== result.id)]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "通知结果暂不可用，请重试确认");
@@ -106,8 +106,8 @@ export function TaskNotificationDialog({ taskId, targetId, onClose }: { taskId: 
       <section className="task-notification-editor" aria-label="通知设置">
         {preview && content ? <><fieldset disabled={frozen}><legend>通知平台</legend><div className="task-notification-platforms">{preview.platforms.map(platform => <button type="button" key={platform.id} aria-pressed={platforms.includes(platform.id)} onClick={() => setPlatforms(current => current.includes(platform.id) ? current.filter(id => id !== platform.id) : [...current, platform.id])}><PlatformIcon platform={platform.platform ?? "custom"} /><span>{platform.label}</span></button>)}</div></fieldset>
           <PersonSelect id="task-notification-people" label="通知人员" multiple removableTags value={atAll ? [ALL_PEOPLE] : people} onChange={selectPeople} disabled={frozen} selectionSummary={atAll ? "已选 @所有人" : undefined} placeholder="不 @ 任何人，点击添加" options={[{ value: ALL_PEOPLE, label: "@所有人", description: "清空个人名单，提醒群内所有人" }, ...preview.people.map(person => ({ value: person.id, label: person.name, description: [person.roles.join("、"), person.description].filter(Boolean).join(" · ") }))]} />
-          <p className="task-notification-hint">{atAll ? "本次将 @ 群内所有人。" : content.recipients.length ? "默认带入任务配置人员，点击姓名右侧 × 可移除本次提醒。" : "本次仅发送消息，不 @ 任何人。"}</p>
-          {!!preview.unresolvedPeople.length && <p className="task-notification-hint">待确认人员：{preview.unresolvedPeople.join("、")}。请在上方按姓名和部门重新选择；不会仅凭姓名自动 @。</p>}
+          <p className="task-notification-hint">点击 + 添加人员，姓名右侧 × 可移除；清空后不 @ 任何人。</p>
+          {!!preview.unresolvedPeople.length && <p className="task-notification-hint">待确认人员：{preview.unresolvedPeople.join("、")}。存在重名、停用或钉钉身份未关联，请核对后选择。</p>}
           <div className="task-notification-note-actions"><button className="btn" type="button" disabled={frozen} onClick={() => void refresh("facts")}>重新读取任务</button><button className="btn" type="button" disabled={frozen} onClick={() => setDraft(undefined)}>恢复模板</button></div>
           <p className="task-notification-hint">点击消息气泡内的标题或正文直接编辑，仅影响本次通知，不修改任务数据。</p>
           {draft?.body !== undefined && <p className="task-notification-hint">正文已手动编辑；调整平台后请核对内容，或恢复模板重新生成。</p>}

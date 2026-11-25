@@ -125,7 +125,41 @@ test("dual signatures move the task to pending release and only the overview can
   assert.equal(launched.currentProgress, "release-flow");
   assert.equal(launched.releaseState, "launched");
   assert.equal(launched.progressStatus, "completed");
-  await assert.rejects(() => tasks.advanceCandidate(candidate.id, {}), /测试报告尚未完成/);
+  await assert.rejects(() => tasks.advanceCandidate(candidate.id, {}), /任务已上线/);
+});
+
+test("combined reports wait for lagging platforms and dual signing preserves platforms already awaiting release or online", async () => {
+  for (const aheadState of ["pending-release", "launched"] as const) {
+    const repository = new InMemoryReleaseTestingRepository();
+    await seedReleaseTargets(repository);
+    const tasks = new ReleaseTestingService(repository);
+    const project = await tasks.createProject({ name: "Neewer Home", owner: "主责", targets: ["app-neewer-home-android", "app-neewer-home-ios"] });
+    const candidate = await tasks.createCandidate({ projectId: project.id, title: "混合阶段签发", owner: "主责" });
+    const [android, ios] = candidate.linkedTargets as [string, string];
+    const mixed = await tasks.updateCandidate(candidate.id, { progress: "install-running", progressStatus: "completed" });
+    mixed.targetProgress![ios]!.currentProgress = "release-flow";
+    mixed.targetProgress![ios]!.releaseState = aheadState;
+    mixed.targetProgress![ios]!.checkpoints["release-flow"].status = "passed";
+    await repository.saveCandidate(mixed);
+    const onlineBefore = structuredClone(mixed.targetProgress![ios]);
+    const reports = new TestReportService(new InMemoryTestReportRepository(), repository, { baseUrl: "https://zentao.test/", async bugs() { return []; } });
+    await assert.rejects(reports.generate(candidate.id), /所有平台完成内测/);
+    await tasks.advanceCandidate(candidate.id, {});
+    const report = await reports.generate(candidate.id);
+    assert.deepEqual(report.model.platformResults.map(platform => platform.status), ["completed", "completed"]);
+    assert.deepEqual(report.model.platformResults.map(platform => platform.platform), ["android", "ios"]);
+    await reports.sign(report.id, { id: "admin", displayName: "管理员", roles: ["admin"] });
+    await assert.rejects(tasks.advanceCandidate(candidate.id, {}), /测试报告尚未完成/);
+    await reports.sign(report.id, { id: "root", displayName: "超管", roles: ["super_admin"] });
+    const signed = (await repository.findCandidate(candidate.id))!;
+    assert.equal(signed.releaseState, "pending-release");
+    assert.equal(signed.targetProgress![android]!.releaseState, "pending-release");
+    assert.deepEqual(signed.targetProgress![ios], onlineBefore);
+    const launched = await tasks.advanceCandidate(candidate.id, {});
+    assert.equal(launched.releaseState, "launched");
+    assert.equal(launched.targetProgress![ios]!.releaseState, "launched");
+    if (aheadState === "launched") assert.deepEqual(launched.targetProgress![ios], onlineBefore);
+  }
 });
 
 test("report compatibility freezes only selected platform devices and rejects unassigned devices", async () => {

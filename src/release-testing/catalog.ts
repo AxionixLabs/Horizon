@@ -32,3 +32,14 @@ export function canonicalProjectGroup(value: string): string {
 export function platformLabel(value: string): string {
   return PLATFORM_DEFINITIONS.find(platform => platform.id === value)?.label ?? value;
 }
+
+/** Follow the configured platform order, regardless of the order in which a task selected them. */
+export function orderedTargetIds(ids: readonly string[], catalog: readonly { id: string }[]): string[] {
+  const remaining = new Set(ids);
+  const ordered: string[] = [];
+  for (const target of catalog) {
+    if (remaining.delete(target.id)) ordered.push(target.id);
+  }
+  // Retain missing IDs so callers can still detect invalid task references.
+  return [...ordered, ...remaining];
+}

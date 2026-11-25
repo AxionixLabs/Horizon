@@ -20,6 +20,30 @@ import type { TaskNotificationInput } from "../../src/release-testing/notificati
 const actor = { id: "admin", name: "管理员" };
 const input = (revision: string): TaskNotificationInput => ({ requestId: randomUUID(), revision, personIds: ["owner"], platformIds: ["android"], note: "本轮已完成" });
 
+it("keeps notification platforms in configured order despite task selection, reselection and delivery order", async () => {
+  const f = await taskNotificationFixture();
+  try {
+    const targets = await f.repository.listTargets();
+    await f.tasks.saveTargets([...targets, { id: "server", name: "Neewer Home", kind: "server", platform: "server", enabled: true }]);
+    await f.tasks.updateCandidate(f.task.id, { linkedTargets: ["server", "android"] });
+    const preview = await f.service.preview(f.task.id);
+    assert.deepEqual(preview.platforms.map(platform => platform.id), ["android", "server"]);
+    const receipt = await f.service.send(f.task.id, { ...input(preview.revision), platformIds: ["server", "android", "server"] }, actor);
+    assert.deepEqual(receipt.content.platforms.map(platform => platform.id), ["android", "server"]);
+    assert.match(f.messages[0]!.markdown, /Android[\s\S]*Server/);
+    assert.deepEqual((await f.service.history(f.task.id))[0]!.content.platforms.map(platform => platform.id), ["android", "server"]);
+
+    await f.tasks.saveTargets((await f.repository.listTargets()).reverse());
+    const reordered = await f.service.preview(f.task.id);
+    assert.deepEqual(reordered.platforms.map(platform => platform.id), ["server", "android"]);
+    await assert.rejects(f.service.send(f.task.id, { ...input(preview.revision), platformIds: ["android", "server"] }, actor), /已变化/);
+    const next = await f.service.send(f.task.id, { ...input(reordered.revision), platformIds: ["android", "server"] }, actor);
+    assert.deepEqual(next.content.platforms.map(platform => platform.id), ["server", "android"]);
+    assert.match(f.messages[1]!.markdown, /Server[\s\S]*Android/);
+    assert.deepEqual((await f.service.history(f.task.id)).find(item => item.id === receipt.id)!.content.platforms.map(platform => platform.id), ["android", "server"]);
+  } finally { await f.delivery.close(); }
+});
+
 it("previews real platform states and stable personnel identities without sending; guards stale and disabled recipients", async () => {
   const f = await taskNotificationFixture();
   const preview = await f.service.preview(f.task.id);
@@ -38,9 +62,40 @@ it("previews real platform states and stable personnel identities without sendin
   const pausedMessage = await f.service.send(f.task.id, { ...input(paused.revision), platformIds: ["ios"], note: "等待恢复" }, actor);
   assert.match(renderTaskNotification(pausedMessage.content).markdown, /阻塞说明：插入需求/);
   await f.tasks.updateCandidate(f.task.id, { owner: "同名" });
-  const legacy = await f.service.preview(f.task.id);
-  assert.deepEqual(legacy.selectedPersonIds, []); assert(legacy.unresolvedPeople.includes("同名"));
+  assert.deepEqual((await f.service.preview(f.task.id)).selectedPersonIds, ["owner", "support", "related"], "saving the same name retains confirmed identities even with duplicate names");
   assert.equal(f.messages.length, 1);
+});
+
+it("defaults all assigned roles from unique full names while leaving ambiguous or unavailable identities unselected", async () => {
+  const f = await taskNotificationFixture();
+  try {
+    const personnel = await f.repository.listPersonnel();
+    await f.repository.savePersonnel([...personnel, { ...personnel[0]!, id: "unique-owner", name: "主责人员", userId: "dd-unique-owner" },
+      { ...personnel[0]!, id: "unique-support", name: "支撑人员", userId: "dd-unique-support" },
+      { ...personnel[0]!, id: "unlinked", name: "未关联", userId: "" }].reverse());
+    const task = await f.tasks.createCandidate({ projectId: f.task.projectId, title: "已有任务默认通知名单", owner: "主责人员", testSupports: ["支撑人员", "主责人员"], developers: ["研发", "支撑人员"], linkedTargets: ["android"] });
+    const preview = await f.service.preview(task.id);
+    assert.deepEqual(preview.selectedPersonIds, ["unique-owner", "unique-support", "related"]);
+    assert.deepEqual(preview.people.find(person => person.id === "unique-owner")!.roles, ["主责", "支撑"]);
+    assert.deepEqual(preview.people.find(person => person.id === "unique-support")!.roles, ["支撑", "相关人员"]);
+    assert.deepEqual(preview.unresolvedPeople, []);
+    assert.equal(f.messages.length, 0);
+    const sent = await f.service.send(task.id, { ...input(preview.revision), personIds: preview.selectedPersonIds }, actor);
+    assert.equal(sent.status, "sent");
+    assert.deepEqual(f.messages[0]!.atUserIds, ["dd-unique-owner", "dd-unique-support", "dd-related"]);
+
+    await f.tasks.updateCandidate(task.id, { owner: "同名", testSupports: ["停用", "未关联", "不存在"], developers: ["研发"] });
+    const unresolved = await f.service.preview(task.id);
+    assert.deepEqual(unresolved.selectedPersonIds, ["related"]);
+    assert.deepEqual(unresolved.unresolvedPeople, ["同名", "停用", "未关联", "不存在"]);
+    await assert.rejects(f.service.send(task.id, { ...input(preview.revision), personIds: preview.selectedPersonIds }, actor), /已变化/);
+
+    await f.repository.savePersonnel((await f.repository.listPersonnel()).filter(person => person.id !== "owner"));
+    const missingId = await f.service.preview(f.task.id);
+    assert.deepEqual(missingId.selectedPersonIds, ["support", "related"], "a missing saved ID must not bind to another person with the same name");
+    assert.deepEqual(missingId.people.find(person => person.id === "support")!.roles, ["支撑"]);
+    assert(missingId.unresolvedPeople.includes("未关联人员"));
+  } finally { await f.delivery.close(); }
 });
 
 it("sends the edited snapshot with actual atUserIds, deduplicates repeated clicks and preserves receipts across service restarts", async () => {
@@ -50,7 +105,8 @@ it("sends the edited snapshot with actual atUserIds, deduplicates repeated click
   assert.equal(results[0]!.id, results[1]!.id); assert.equal(f.messages.length, 1);
   assert.equal(results[0]!.status, "sent"); assert.deepEqual(f.messages[0]!.atUserIds, ["dd-owner", "dd-related"]);
   assert.equal(f.messages[0]!.atAll, false); assert.match(f.messages[0]!.markdown, /@dd-owner/);
-  assert.doesNotMatch(f.messages[0]!.markdown, /@dd-support/); assert.match(f.messages[0]!.markdown, /手动修改后的通知说明/);
+  assert.doesNotMatch(f.messages[0]!.markdown, /@dd-support|通知人员：|操作人：/); assert.match(f.messages[0]!.markdown, /手动修改后的通知说明/);
+  assert.equal(results[0]!.content.sender, actor.name);
   assert.equal(f.messages[0]!.actions?.length, 1); assert.match(f.messages[0]!.actions![0]!.url, /task=/);
   assert.equal((await f.repository.findCandidate(f.task.id))!.testSupports.length, 2);
   const restarted = new TaskNotificationService(f.repository, f.notifications, async () => { throw Error("must not republish"); }, f.config);
@@ -75,8 +131,8 @@ it("sends all-person and no-mention notifications, preserves the scope on retrie
     const message = f.messages.at(-1)!;
     assert.equal(message.atAll, atAll); assert.deepEqual(message.atUserIds, []);
     assert.equal(message.markdown.includes("@所有人"), atAll);
-    assert.doesNotMatch(message.markdown, /@dd-|通知人员：同名/);
-    if (!atAll) { assert.doesNotMatch(message.markdown, /通知人员：|---\s*$/); }
+    assert.doesNotMatch(message.markdown, /@dd-|通知人员：|操作人：/);
+    if (!atAll) { assert.doesNotMatch(message.markdown, /---\s*$/); }
     await assert.rejects(f.service.send(f.task.id, { ...data, atAll: !atAll }, actor), /已确认/);
     assert.equal((await f.service.send(f.task.id, data, actor)).status, "sent");
   }
@@ -120,7 +176,7 @@ it("sends inline title and body edits without changing task facts or the identit
   assert.match(rendered.markdown, /第一段\n\n第二段/);
   assert(rendered.markdown.includes("\\<img src=x\\> \\@dd\\-related"));
   assert.deepEqual(rendered.atUserIds, ["dd-owner"]); assert.equal(rendered.atAll, false);
-  assert.match(rendered.markdown, /通知人员：同名/); assert.match(rendered.markdown, /操作人：管理员/);
+  assert.doesNotMatch(rendered.markdown, /通知人员：|操作人：/);
   assert.deepEqual(receipt.content.draft, data.draft);
   assert.equal((await f.repository.findCandidate(f.task.id))!.title, f.task.title);
   assert.equal((await f.service.history(f.task.id))[0]!.content.draft!.body, data.draft.body);

@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import type { ReleaseCandidate, WorkflowBoard } from "../../../src/release-testing/types.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
-import { progressClass, progressClasses, progressLabel, taskProgressLabel, projectStats, targetsForTask } from "./board-model.js";
+import { progressClass, progressClasses, taskProgressLabel, projectStats, targetsForTask } from "./board-model.js";
 import { TASK_PERSON_LABELS } from "./task-labels.js";
 import type { BoardOrder } from "./useBoardOrder.js";
 import { TaskSortControl } from "./TaskSortControl.js";
@@ -41,7 +41,7 @@ export function TaskCard({ board, task, selected, order, focusPlatform, openTask
         const progress = task.targetProgress?.[target.id] ?? task;
         const percent = projectStats(board, [{ ...task, checkpoints: progress.checkpoints }]).progress;
         return <button type="button" key={target.id} className={`task-platform-chip ${progressClass(board, progress.currentProgress, progress.progressStatus)}`} data-platform-focus={target.id} aria-label={`查看 ${platformLabel(target.platform)}`} title={`查看 ${target.name} · ${platformLabel(target.platform)}`} onClick={() => openTask(task.id, target.id)}>
-          <span className="platform-chip-mark" aria-hidden="true"><PlatformIcon platform={target.platform} /></span><span className="platform-chip-copy"><strong>{platformLabel(target.platform)}</strong><small>{progress.currentProgress === "release-flow" ? task.releaseState === "launched" ? "已上线" : task.releaseState === "pending-release" ? "待发布" : "待签发" : progressLabel(board, progress.currentProgress)}</small></span><span className="platform-chip-bar"><i style={{ "--platform-progress": `${percent}%` } as CSSProperties} /></span>
+          <span className="platform-chip-mark" aria-hidden="true"><PlatformIcon platform={target.platform} /></span><span className="platform-chip-copy"><strong>{platformLabel(target.platform)}</strong><small>{taskProgressLabel(board, progress)}</small></span><span className="platform-chip-bar"><i style={{ "--platform-progress": `${percent}%` } as CSSProperties} /></span>
         </button>;
       }) : <span className="task-platform-empty">未选择适配平台</span>}</div>
     </div>

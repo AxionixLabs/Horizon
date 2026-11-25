@@ -2,8 +2,10 @@ import { createHash } from "node:crypto";
 import type { DomainEvent } from "../events/types.js";
 import type { NotificationTaskRepository } from "../notifications/repository.js";
 import type { NotificationTaskRecord } from "../notifications/types.js";
-import { WORKFLOW_STAGES, supportsProgressStatus, type ReleaseTestingRepository } from "./types.js";
-import { platformLabel } from "./catalog.js";
+import { supportsProgressStatus, type ReleaseTestingRepository } from "./types.js";
+import { aggregatePlatformProgress, workflowAdvanceState } from "./workflow.js";
+import { notificationStageText } from "./notification-workflow.js";
+import { orderedTargetIds, platformLabel } from "./catalog.js";
 import { taskNotificationText, taskNotificationTextIssue, type TaskNotificationContent, type TaskNotificationDraft, type TaskNotificationInput, type TaskNotificationPreview, type TaskNotificationReceipt } from "./notification-model.js";
 import { TASK_NOTIFICATION_CHANNEL, TASK_NOTIFICATION_RULE } from "./notification-rules.js";
 
@@ -32,26 +34,44 @@ export class TaskNotificationService {
     private readonly publish: (event: DomainEvent) => Promise<void>, private readonly config: { enabled: boolean; publicUrl?: string }) {}
 
   async preview(id: string): Promise<TaskNotificationPreview> {
-    const task = await this.repository.findCandidate(id);
+    const task = structuredClone(await this.repository.findCandidate(id));
     if (!task) throw new TaskNotificationError("任务不存在", 404);
+    aggregatePlatformProgress(task);
+    const advancement = workflowAdvanceState(task);
+    const guidanceReason = advancement.reason ?? (advancement.current.some(entry => supportsProgressStatus(entry.progress.currentProgress) && entry.progress.blockers.length)
+      ? "当前阶段仍有阻塞说明，请确认解决后再推进" : undefined);
     const [projects, targets, personnel] = await Promise.all([this.repository.listProjects(), this.repository.listTargets(), this.repository.listPersonnel()]);
     const project = projects.find(item => item.id === task.projectId);
     if (!project) throw new TaskNotificationError("项目不存在", 404);
     const assignments = task.assignees;
-    const roles = (personId: string) => [assignments?.ownerId === personId ? "主责" : "",
-      assignments?.supportIds.includes(personId) ? "支撑" : "", assignments?.relatedIds.includes(personId) ? "相关人员" : ""].filter(Boolean);
-    const people = personnel.filter(person => person.enabled && /^[A-Za-z0-9_.@-]{1,160}$/.test(person.userId)).map(person => ({
-      id: person.id, name: person.name, userId: person.userId, roles: roles(person.id),
+    const available = personnel.filter(person => person.enabled && /^[A-Za-z0-9_.@-]{1,160}$/.test(person.userId));
+    const roles = new Map<string, Set<string>>(), unresolved = new Set<string>();
+    const assign = (role: string, references: string[]) => {
+      for (const reference of references.filter(Boolean)) {
+        const matches = personnel.filter(person => assignments ? person.id === reference : person.name.trim() === reference.trim());
+        const person = matches.length === 1 ? matches[0] : undefined;
+        if (!person || !available.some(item => item.id === person.id)) {
+          unresolved.add(person?.name ?? (assignments ? "未关联人员" : reference));
+          continue;
+        }
+        if (!roles.has(person.id)) roles.set(person.id, new Set());
+        roles.get(person.id)!.add(role);
+      }
+    };
+    assign("主责", assignments ? [assignments.ownerId] : [task.owner]);
+    assign("支撑", assignments ? assignments.supportIds : task.testSupports);
+    assign("相关人员", assignments ? assignments.relatedIds : task.developers);
+    const people = available.map(person => ({
+      id: person.id, name: person.name, userId: person.userId, roles: [...(roles.get(person.id) ?? [])],
       description: [person.department, person.jobNumber].filter(Boolean).join(" · "),
     }));
-    const selectedPersonIds = people.filter(person => person.roles.length).map(person => person.id);
-    const unresolvedPeople = assignments
-      ? [assignments.ownerId, ...assignments.supportIds, ...assignments.relatedIds].filter(personId => !people.some(person => person.id === personId)).map(personId => personnel.find(person => person.id === personId)?.name ?? "未关联人员")
-      : [task.owner, ...task.testSupports, ...task.developers].filter(Boolean);
-    const platforms = (task.linkedTargets.length ? task.linkedTargets : [""]).map(targetId => {
+    const selectedPersonIds = [...roles.keys()];
+    const unresolvedPeople = [...unresolved];
+    const platforms = (task.linkedTargets.length ? orderedTargetIds(task.linkedTargets, targets) : [""]).map(targetId => {
       const target = targets.find(item => item.id === targetId), progress = task.targetProgress?.[targetId] ?? task;
       const statusApplies = supportsProgressStatus(progress.currentProgress);
-      return { id: targetId, platform: target?.platform, label: target ? platformLabel(target.platform) : "任务整体", stage: WORKFLOW_STAGES.find(stage => stage.id === progress.currentProgress)?.label ?? progress.currentProgress,
+      return { id: targetId, platform: target?.platform, label: target ? platformLabel(target.platform) : "任务整体",
+        ...notificationStageText(progress, { current: advancement.current.some(entry => entry.targetId === (targetId || undefined)), reason: guidanceReason }),
         ...(statusApplies ? { status: labels[progress.progressStatus], percent: progress.progressPercent ?? (progress.progressStatus === "completed" ? 100 : 0) } : {}),
         blockers: statusApplies ? progress.blockers : [] };
     });
@@ -106,7 +126,7 @@ export class TaskNotificationService {
     const preview = await this.preview(id);
     if (preview.revision !== input.revision) throw new TaskNotificationError("任务或人员已变化，请重新读取预览并确认", 409);
     const people = input.personIds.map(personId => preview.people.find(person => person.id === personId));
-    const platforms = input.platformIds.map(targetId => preview.platforms.find(platform => platform.id === targetId));
+    const platforms = orderedTargetIds(input.platformIds, preview.platforms).map(targetId => preview.platforms.find(platform => platform.id === targetId));
     if (people.some(person => !person) || platforms.some(platform => !platform)) throw new TaskNotificationError("通知人员或平台已失效，请重新选择");
     const recipients = [...new Map(people.map(person => [person!.userId, person!])).values()];
     const content: TaskNotificationContent = { project: preview.project, title: preview.title, priority: preview.priority, taskUrl: preview.taskUrl,
