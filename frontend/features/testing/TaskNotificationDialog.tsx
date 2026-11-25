@@ -40,7 +40,9 @@ export function TaskNotificationDialog({ taskId, targetId, onClose }: { taskId: 
       setHistory(records);
       setPreview(value);
       setPeople(current => mode === "initial" ? value.selectedPersonIds : current.filter(id => value.people.some(person => person.id === id)));
-      setPlatforms(current => mode === "initial" ? [value.platforms.find(platform => platform.id === targetId)?.id ?? value.platforms[0]?.id ?? ""] : current.filter(id => value.platforms.some(platform => platform.id === id)));
+      setPlatforms(current => mode === "initial"
+        ? (value.selectedPlatformIds?.length ? value.selectedPlatformIds : [value.platforms.find(platform => platform.id === targetId)?.id ?? value.platforms[0]?.id ?? ""])
+        : current.filter(id => value.platforms.some(platform => platform.id === id)));
       if (mode === "initial") { setDraft(undefined); setAtAll(false); }
       setSubmitted(false); setReceipt(undefined); requestId.current = createClientUuid();
     } catch (cause) { if (mounted.current) setError(cause instanceof Error ? cause.message : "读取通知预览失败"); }

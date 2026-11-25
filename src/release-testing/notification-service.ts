@@ -75,10 +75,22 @@ export class TaskNotificationService {
         ...(statusApplies ? { status: labels[progress.progressStatus], percent: progress.progressPercent ?? (progress.progressStatus === "completed" ? 100 : 0) } : {}),
         blockers: statusApplies ? progress.blockers : [] };
     });
+    // A task can have several platforms at different workflow stages. The
+    // notification should start with the whole current range, rather than the
+    // platform whose detail tab happened to be open. `workflowAdvanceState`
+    // defines that range as the earliest active stage, so a four-platform task
+    // with two platforms currently being released selects those two only.
+    const currentPlatformIds = advancement.current
+      .map(entry => entry.targetId)
+      .filter((targetId): targetId is string => Boolean(targetId) && platforms.some(platform => platform.id === targetId));
+    const currentPlatformSet = new Set(currentPlatformIds);
+    const selectedPlatformIds = currentPlatformIds.length
+      ? platforms.filter(platform => currentPlatformSet.has(platform.id)).map(platform => platform.id)
+      : platforms.map(platform => platform.id);
     const url = new URL(this.config.publicUrl ?? "http://localhost/management");
     url.searchParams.set("task", id); url.hash = "tasks";
     const defaultNote = task.plannedCompletionDate ? `预计完成：${task.plannedCompletionDate}` : "";
-    const facts = { project: project.name, title: task.title, priority: task.priority, platforms, people, selectedPersonIds, unresolvedPeople, defaultNote, taskUrl: url.href };
+    const facts = { project: project.name, title: task.title, priority: task.priority, platforms, selectedPlatformIds, people, selectedPersonIds, unresolvedPeople, defaultNote, taskUrl: url.href };
     return { taskId: id, revision: digest(facts), enabled: this.config.enabled, destination: "测试机器人", ...facts,
       taskUrl: url.href, defaultNote };
   }

@@ -3,13 +3,141 @@ import test from "node:test";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { createRelayApplication } from "../../src/application.js";
-import { InMemoryTestReportRepository } from "../../src/test-reports/repository.js";
+import { InMemoryTestReportRepository, PostgresTestReportRepository } from "../../src/test-reports/repository.js";
+import type { SqlExecutor } from "../../src/storage/database.js";
 import { createNeewerHomeRuleSet } from "../../src/test-reports/rules.js";
 import { TestReportService } from "../../src/test-reports/service.js";
 import { supportsProgressStatus, type ReleaseCandidate } from "../../src/release-testing/types.js";
 import { createConfiguredTestReportsModule, createTestReportsModule } from "../../src/test-reports/module.js";
 import { renderTestReportMarkdown, renderTestReportPage } from "../../src/test-reports/page.js";
 import { seedReleaseTargets } from "../helpers/release-testing-fixture.js";
+
+test("Postgres report and task writes use one locked transaction and roll back together", async () => {
+  const commands: string[] = [];
+  const client = { async query(sql: string) { commands.push(sql); return { rows: [], rowCount: 0, command: "", oid: 0, fields: [] }; } } as SqlExecutor;
+  const database = { query: client.query, async withConnection<T>(run: (connection: SqlExecutor) => Promise<T>) { return run(client); } };
+  const reports = new PostgresTestReportRepository(database);
+  const tasks = new InMemoryReleaseTestingRepository();
+  const service = new ReleaseTestingService(tasks);
+  const project = await service.createProject({ name: "Neewer Home", owner: "主责" });
+  const created = await service.createCandidate({ projectId: project.id, title: "原子签发", owner: "主责" });
+  const candidate = await reachReleaseFlow(service, created.id);
+  const report = await new TestReportService(new InMemoryTestReportRepository(), tasks, { baseUrl: "https://zentao.test", async bugs() { return []; } }).generate(candidate.id);
+  const callback: Parameters<typeof reports.withTaskLock<string>>[2] = async (scopedReports, scopedTasks) => {
+    await scopedReports.saveReport(report);
+    await scopedTasks.saveCandidate(candidate);
+    return "saved";
+  };
+  assert.equal(await reports.withTaskLock("task", tasks, callback), "saved");
+  assert.equal(commands[0], "BEGIN");
+  assert.match(commands[1]!, /FOR UPDATE/);
+  assert.match(commands[2]!, /INSERT INTO test_report_runs/);
+  assert.match(commands[3]!, /INSERT INTO release_testing_candidates/);
+  assert.equal(commands.at(-1), "COMMIT");
+  commands.length = 0;
+  await assert.rejects(reports.withTaskLock("task", tasks, async (scopedReports, scopedTasks) => { await callback(scopedReports, scopedTasks); throw new Error("storage failed"); }), /storage failed/);
+  assert.equal(commands.at(-1), "ROLLBACK");
+  await assert.rejects(new PostgresTestReportRepository(client).withTaskLock("task", tasks, callback), /transaction connection/);
+});
+
+test("report generation and dual signatures serialize, reject stale snapshots and recover from persistence failures", async () => {
+  class FailingTasks extends InMemoryReleaseTestingRepository {
+    fail = false;
+    override async saveCandidate(value: ReleaseCandidate) {
+      if (this.fail && value.releaseState === "pending-release") throw new Error("task storage unavailable");
+      await super.saveCandidate(value);
+    }
+  }
+  const repository = new FailingTasks();
+  await seedReleaseTargets(repository);
+  const tasks = new ReleaseTestingService(repository);
+  const project = await tasks.createProject({ name: "Neewer Home", owner: "主责", apps: ["Neewer Home"] });
+  const task = await tasks.createCandidate({ projectId: project.id, title: "报告并发与快照校验", owner: "主责" });
+  await reachReleaseFlow(tasks, task.id);
+  const reportRepository = new InMemoryTestReportRepository();
+  const service = new TestReportService(reportRepository, repository, { baseUrl: "https://zentao.test/", async bugs() { return []; } });
+  const [first, repeated] = await Promise.all([service.generate(task.id), service.generate(task.id)]);
+  assert.equal(first!.id, repeated!.id);
+  const admin = { id: "admin", displayName: "管理员", roles: ["admin"] as const };
+  const root = { id: "root", displayName: "超管", roles: ["super_admin"] as const };
+  await assert.rejects(service.sign(first!.id, { ...admin, roles: ["member"] }), /只有管理员/);
+  await service.sign(first!.id, admin);
+  const frozen = await service.generate(task.id);
+  assert.equal(frozen.id, first!.id);
+  assert.equal(frozen.signatures?.length, 1);
+  await assert.rejects(service.sign(first!.id, { ...admin, roles: ["super_admin"] }), /已经签发/);
+  await tasks.updateCandidate(task.id, { requirement: { source: "text", summary: "签名后变更的范围" } });
+  assert.match((await service.getLatestReport(task.id))!.signingBlockedReason!, /任务内容或平台已变化/);
+  await assert.rejects(service.sign(first!.id, root), /重新生成报告/);
+  const replacement = await service.generate(task.id);
+  assert.notEqual(replacement.id, first!.id);
+  assert.deepEqual(replacement.signatures, []);
+  await assert.rejects(service.sign(first!.id, root), /最新报告/);
+  await service.sign(replacement.id, admin);
+  repository.fail = true;
+  await assert.rejects(service.sign(replacement.id, root), /storage unavailable/);
+  assert.equal((await service.getReport(replacement.id)).signatures?.length, 1);
+  assert.equal((await repository.findCandidate(task.id))!.releaseState, "pending-signature");
+  repository.fail = false;
+  await service.sign(replacement.id, root);
+  assert.equal((await repository.findCandidate(task.id))!.releaseState, "pending-release");
+
+  const concurrent = await tasks.createCandidate({ projectId: project.id, title: "同时双签", owner: "主责" });
+  await reachReleaseFlow(tasks, concurrent.id);
+  const report = await service.generate(concurrent.id);
+  await Promise.all([service.sign(report.id, admin), service.sign(report.id, root)]);
+  assert.deepEqual((await service.getReport(report.id)).signatures?.map(item => item.role).sort(), ["admin", "super_admin"]);
+  assert.equal((await repository.findCandidate(concurrent.id))!.releaseState, "pending-release");
+});
+
+test("a task change during generation or altered report contents cannot be signed", async () => {
+  const repository = new InMemoryReleaseTestingRepository();
+  await seedReleaseTargets(repository);
+  const tasks = new ReleaseTestingService(repository);
+  const project = await tasks.createProject({ name: "Neewer Home", owner: "主责", apps: ["Neewer Home"] });
+  const task = await tasks.createCandidate({ projectId: project.id, title: "生成期间变更", owner: "主责" });
+  await reachReleaseFlow(tasks, task.id);
+  let modification: Promise<ReleaseCandidate> | undefined;
+  let modify = true;
+  const reports = new InMemoryTestReportRepository();
+  const service = new TestReportService(reports, repository, { baseUrl: "https://zentao.test/", async bugs() {
+    if (modify) modification = tasks.updateCandidate(task.id, { title: "范围已调整" });
+    return [];
+  } });
+  const beforeEdit = await service.generate(task.id);
+  await modification;
+  await assert.rejects(service.sign(beforeEdit.id, { id: "admin", roles: ["admin"] }), /重新生成/);
+  assert.equal((await repository.findCandidate(task.id))!.title, "范围已调整");
+  modify = false;
+  const report = await service.generate(task.id);
+  report.model.document.taskTitle = "被篡改的标题";
+  await reports.saveReport(report);
+  await assert.rejects(service.sign(report.id, { id: "admin", roles: ["admin"] }), /校验失败/);
+  const repaired = await service.generate(task.id);
+  assert.notEqual(repaired.id, report.id);
+  assert.equal(repaired.model.document.taskTitle, "范围已调整");
+  assert.equal((await service.generate(task.id)).id, repaired.id);
+});
+
+test("restoring task contents creates a current report instead of reviving a superseded report", async () => {
+  const repository = new InMemoryReleaseTestingRepository();
+  const tasks = new ReleaseTestingService(repository);
+  const project = await tasks.createProject({ name: "Neewer Home", owner: "主责" });
+  const task = await tasks.createCandidate({ projectId: project.id, title: "原始内容", owner: "主责" });
+  const original = await reachReleaseFlow(tasks, task.id);
+  const reports = new InMemoryTestReportRepository();
+  const service = new TestReportService(reports, repository, { baseUrl: "https://zentao.test/", async bugs() { return []; } });
+  const first = await service.generate(task.id);
+  await tasks.updateCandidate(task.id, { title: "变更内容" });
+  const changed = await service.generate(task.id);
+  await repository.saveCandidate(original);
+  const restored = await service.generate(task.id);
+  assert.notEqual(restored.id, first.id);
+  assert.notEqual(restored.id, changed.id);
+  assert.equal((await service.getLatestReport(task.id))?.id, restored.id);
+  await assert.rejects(service.sign(first.id, { id: "admin", roles: ["admin"] }), /最新报告/);
+  assert.equal((await service.sign(restored.id, { id: "admin", roles: ["admin"] })).signatures?.length, 1);
+});
 
 async function reachReleaseFlow(service: ReleaseTestingService, candidateId: string): Promise<ReleaseCandidate> {
   for (let index = 0; index < 5; index += 1) {

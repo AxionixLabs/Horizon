@@ -1,5 +1,6 @@
 import { normalizeAssignees } from "./task-assignees.js";
 import { aggregatePlatformProgress, workflowAdvanceState } from "./workflow.js";
+import { taskContentFingerprint } from "./task-approval.js";
 import { randomUUID } from "node:crypto";
 import { canonicalProjectGroup } from "./catalog.js";
 import { PROJECT_LOGO_CONFIG } from "./project-logos.js";
@@ -26,6 +27,17 @@ function progressEntries(candidate: ReleaseCandidate): Array<[string, PlatformPr
   return candidate.linkedTargets.map(targetId => [targetId, existing[targetId] ? structuredClone(existing[targetId]) : platformProgressFrom(candidate)]);
 }
 
+function invalidatePendingRelease(candidate: ReleaseCandidate, timestamp: string): void {
+  const entries = candidate.linkedTargets.length ? Object.values(candidate.targetProgress ?? {}) : [candidate];
+  for (const progress of entries) {
+    if (progress.currentProgress !== "release-flow" || progress.releaseState !== "pending-release") continue;
+    progress.releaseState = "pending-signature";
+    progress.progressStatus = "in-progress"; progress.progressPercent = 0; progress.updatedAt = timestamp;
+    progress.checkpoints["release-flow"].status = "in-progress";
+    delete progress.checkpoints["release-flow"].decidedAt;
+  }
+}
+
 type ProgressLike = Pick<ReleaseCandidate, "currentProgress" | "releaseState" | "progressStatus" | "progressPercent" | "checkpoints" | "blockers">;
 
 function applyProgressChange(progress: ProgressLike, input: { progress?: WorkflowProgress; progressStatus?: WorkflowProgressStatus; progressPercent?: number; blockers?: string[] }): void {
@@ -37,6 +49,7 @@ function applyProgressChange(progress: ProgressLike, input: { progress?: Workflo
   }
   if (next !== progress.currentProgress) {
     progress.currentProgress = next;
+    progress.releaseState = next === "release-flow" ? "pending-signature" : undefined;
     progress.progressStatus = "in-progress";
     progress.progressPercent = 0;
     progress.blockers = [];
@@ -213,10 +226,14 @@ export interface ReleaseTestingServiceOptions {
   syncDingTalkDirectory?: (rootDepartmentName: string, onProgress?: (progress: DingTalkDirectorySyncProgress) => void) => Promise<DingTalkDirectorySnapshot>;
 }
 
+type CandidateUpdate = { title?: string; owner?: string; assignees?: unknown; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; requirement?: RequirementContent; submissions?: Record<string, PlatformSubmission>; testing?: Record<string, PlatformTesting>; linkedApps?: string[]; linkedTargets?: string[]; targetId?: string; progress?: WorkflowProgress; progressStatus?: WorkflowProgressStatus; progressPercent?: number; blockers?: string[] };
+
 export class ReleaseTestingService {
   async deleteCandidate(id: string): Promise<void> {
-    if (!await this.repository.findCandidate(id)) throw new ReleaseTestingNotFoundError(id);
-    await this.repository.deleteCandidate(id);
+    return this.repository.withCandidateLock(id, async repository => {
+      if (!await repository.findCandidate(id)) throw new ReleaseTestingNotFoundError(id);
+      await repository.deleteCandidate(id);
+    });
   }
   private projectsSynchronized = false;
 
@@ -444,10 +461,16 @@ export class ReleaseTestingService {
     candidate.targetProgress = Object.fromEntries(normalizedTargets.map(targetId => [targetId, platformProgressFrom(candidate)])); await this.repository.saveCandidate(candidate); return candidate;
   }
 
-  async updateCandidate(id: string, input: { title?: string; owner?: string; assignees?: unknown; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; requirement?: RequirementContent; submissions?: Record<string, PlatformSubmission>; testing?: Record<string, PlatformTesting>; linkedApps?: string[]; linkedTargets?: string[]; targetId?: string; progress?: WorkflowProgress; progressStatus?: WorkflowProgressStatus; progressPercent?: number; blockers?: string[] }): Promise<ReleaseCandidate> {
+  async updateCandidate(id: string, input: CandidateUpdate): Promise<ReleaseCandidate> {
+    return this.repository.withCandidateLock(id, repository => new ReleaseTestingService(repository, this.options).updateCandidateLocked(id, input));
+  }
+
+  private async updateCandidateLocked(id: string, input: CandidateUpdate): Promise<ReleaseCandidate> {
     const candidate = await this.repository.findCandidate(id);
     if (!candidate) throw new ReleaseTestingNotFoundError(id);
     aggregatePlatformProgress(candidate);
+    const beforeContent = taskContentFingerprint(candidate);
+    const previousTargets = new Set(candidate.linkedTargets);
     if (input.title !== undefined && !input.title.trim()) throw new ReleaseTestingValidationError("测试任务标题不能为空");
     if (input.owner !== undefined && !input.owner.trim()) throw new ReleaseTestingValidationError("测试主责不能为空");
     if (input.priority !== undefined && !["P0", "P1", "P2", "P3"].includes(input.priority)) throw new ReleaseTestingValidationError("优先级无效");
@@ -474,7 +497,10 @@ export class ReleaseTestingService {
       const targetIds = input.linkedTargets ?? catalog.filter(target => input.linkedApps?.includes(target.name)).map(target => target.id);
       candidate.linkedTargets = validTargets(targetIds, catalog);
       candidate.linkedApps = targetNames(candidate.linkedTargets, catalog);
-      candidate.targetProgress = Object.fromEntries(progressEntries(candidate).filter(([targetId]) => candidate.linkedTargets.includes(targetId)));
+      candidate.targetProgress = Object.fromEntries(progressEntries(candidate).map(([targetId, progress]) => [targetId, previousTargets.has(targetId) ? progress : platformProgressFrom({
+        ...candidate, currentProgress: "to-submit", releaseState: undefined, progressStatus: "in-progress", progressPercent: 0,
+        checkpoints: stageMap("to-submit"), blockers: [], evidenceCount: 0, updatedAt: timestamp,
+      })]));
     }
     if (!candidate.targetProgress || Object.keys(candidate.targetProgress).length !== candidate.linkedTargets.length) candidate.targetProgress = Object.fromEntries(progressEntries(candidate));
     if (input.targetId !== undefined && !candidate.linkedTargets.includes(input.targetId)) throw new ReleaseTestingValidationError("该平台不属于当前测试任务");
@@ -498,12 +524,18 @@ export class ReleaseTestingService {
     } else if (input.targetId !== undefined) {
       aggregatePlatformProgress(candidate);
     }
+    if (beforeContent !== taskContentFingerprint(candidate)) invalidatePendingRelease(candidate, timestamp);
+    aggregatePlatformProgress(candidate);
     candidate.updatedAt = timestamp;
     await this.repository.saveCandidate(candidate);
     return candidate;
   }
 
   async advanceCandidate(id: string, input: { note?: string; targetId?: string }): Promise<ReleaseCandidate> {
+    return this.repository.withCandidateLock(id, repository => new ReleaseTestingService(repository, this.options).advanceCandidateLocked(id, input));
+  }
+
+  private async advanceCandidateLocked(id: string, input: { note?: string; targetId?: string }): Promise<ReleaseCandidate> {
     const candidate = await this.repository.findCandidate(id);
     if (!candidate) throw new ReleaseTestingNotFoundError(id);
     if (input.targetId !== undefined && candidate.linkedTargets.length) {
@@ -576,8 +608,25 @@ export class ReleaseTestingService {
     if (project.targets.length) await this.repository.saveTargets(targets.filter(target => !project.targets.includes(target.id)));
     return this.repository.listProjects();
   }
-  async reorderCandidates(projectId: string, ids: string[]): Promise<ReleaseCandidate[]> { const projects = await this.repository.listProjects(); if (!projects.some(project => project.id === projectId)) throw new ReleaseTestingValidationError("项目不存在"); const candidates = (await this.repository.listCandidates()).filter(candidate => candidate.projectId === projectId); this.validateOrder(ids, candidates.map(candidate => candidate.id), "任务排序"); const timestamp = now(); const byId = new Map(candidates.map(candidate => [candidate.id, candidate])); for (const [sortOrder, id] of ids.entries()) { const candidate = byId.get(id); if (!candidate) throw new ReleaseTestingValidationError("任务排序包含未知任务"); candidate.sortOrder = sortOrder; candidate.updatedAt = timestamp; await this.repository.saveCandidate(candidate); } return (await this.repository.listCandidates()).filter(candidate => candidate.projectId === projectId); }
+  async reorderCandidates(projectId: string, ids: string[]): Promise<ReleaseCandidate[]> {
+    const projects = await this.repository.listProjects();
+    if (!projects.some(project => project.id === projectId)) throw new ReleaseTestingValidationError("项目不存在");
+    const candidates = (await this.repository.listCandidates()).filter(candidate => candidate.projectId === projectId);
+    this.validateOrder(ids, candidates.map(candidate => candidate.id), "任务排序");
+    for (const [sortOrder, id] of ids.entries()) {
+      await this.repository.withCandidateLock(id, async repository => {
+        const candidate = await repository.findCandidate(id);
+        if (!candidate) throw new ReleaseTestingNotFoundError(id);
+        candidate.sortOrder = sortOrder; candidate.updatedAt = now();
+        await repository.saveCandidate(candidate);
+      });
+    }
+    return (await this.repository.listCandidates()).filter(candidate => candidate.projectId === projectId);
+  }
   private validateOrder(ids: string[], expected: string[], label: string): void { if (ids.length !== expected.length || new Set(ids).size !== ids.length || ids.some(id => !expected.includes(id))) { const subject = label === "任务排序" ? "任务" : "项目集"; throw new ReleaseTestingValidationError(label + "必须包含当前全部" + subject + "且不能重复"); } }
-  async addAttachment(id: string, input: Omit<TaskAttachment, "id" | "candidateId" | "createdAt" | "category" | "targetId">, category: TaskAttachmentCategory = "submission", targetId?: string): Promise<ReleaseCandidate> { const candidate = await this.repository.findCandidate(id); if (!candidate) throw new ReleaseTestingNotFoundError(id); if (category !== "requirement" && category !== "submission" && category !== "testing") throw new ReleaseTestingValidationError("附件归属页面无效"); if (targetId && !candidate.linkedTargets.includes(targetId)) throw new ReleaseTestingValidationError("附件平台必须属于当前任务"); const timestamp = now(); const attachmentId = randomUUID(); await this.repository.saveAttachment({ ...input, id: attachmentId, candidateId: id, createdAt: timestamp, category, ...(targetId ? { targetId } : {}) }); if (category === "submission") candidate.submissionAttachmentId = attachmentId; candidate.updatedAt = timestamp; await this.repository.saveCandidate(candidate); return candidate; }
+  async addAttachment(id: string, input: Omit<TaskAttachment, "id" | "candidateId" | "createdAt" | "category" | "targetId">, category: TaskAttachmentCategory = "submission", targetId?: string): Promise<ReleaseCandidate> {
+    return this.repository.withCandidateLock(id, repository => new ReleaseTestingService(repository, this.options).addAttachmentLocked(id, input, category, targetId));
+  }
+  private async addAttachmentLocked(id: string, input: Omit<TaskAttachment, "id" | "candidateId" | "createdAt" | "category" | "targetId">, category: TaskAttachmentCategory = "submission", targetId?: string): Promise<ReleaseCandidate> { const candidate = await this.repository.findCandidate(id); if (!candidate) throw new ReleaseTestingNotFoundError(id); if (category !== "requirement" && category !== "submission" && category !== "testing") throw new ReleaseTestingValidationError("附件归属页面无效"); if (targetId && !candidate.linkedTargets.includes(targetId)) throw new ReleaseTestingValidationError("附件平台必须属于当前任务"); const timestamp = now(); const attachmentId = randomUUID(); await this.repository.saveAttachment({ ...input, id: attachmentId, candidateId: id, createdAt: timestamp, category, ...(targetId ? { targetId } : {}) }); if (category === "submission") candidate.submissionAttachmentId = attachmentId; candidate.attachmentRevision = attachmentId; invalidatePendingRelease(candidate, timestamp); aggregatePlatformProgress(candidate); candidate.updatedAt = timestamp; await this.repository.saveCandidate(candidate); return candidate; }
   async readAttachment(id: string): Promise<TaskAttachment> { const attachment = await this.repository.readAttachment(id); if (!attachment) throw new ReleaseTestingNotFoundError(id); return attachment; }
 }

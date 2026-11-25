@@ -39,6 +39,7 @@ export function Dialog({ id, titleId, descriptionId, className, backdropClassNam
     const focusInside = () => (initialFocus?.current ?? focusable()[0] ?? root).focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isTop()) return;
+      if (root.querySelector("dialog[open]")) return;
       if (event.key === "Escape") {
         if (root.querySelector("[data-dialog-popup]:popover-open")) return;
         event.preventDefault();

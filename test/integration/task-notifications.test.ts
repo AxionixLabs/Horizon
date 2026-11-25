@@ -48,6 +48,7 @@ it("previews real platform states and stable personnel identities without sendin
   const f = await taskNotificationFixture();
   const preview = await f.service.preview(f.task.id);
   assert.deepEqual(preview.selectedPersonIds, ["owner", "support", "related"]);
+  assert.deepEqual(preview.selectedPlatformIds, ["android", "ios"]);
   assert.deepEqual(preview.people[0]!.roles, ["主责", "支撑"]);
   assert.deepEqual(preview.platforms.map(platform => platform.platform), ["android", "ios"]);
   assert.equal(preview.platforms[0]!.percent, 100); assert.equal(preview.platforms[1]!.percent, 80);

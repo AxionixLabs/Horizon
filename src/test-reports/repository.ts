@@ -1,10 +1,23 @@
 import type { SqlExecutor } from "../storage/database.js";
 import { defaultRuleSets } from "./rules.js";
 import type { ReportRuleSet, TestReport, TestReportRepository } from "./types.js";
+import type { ReleaseTestingRepository } from "../release-testing/types.js";
+import { PostgresReleaseTestingRepository } from "../release-testing/repository.js";
 
 interface JsonRow<T> { data: T }
 
 export class InMemoryTestReportRepository implements TestReportRepository {
+  withTaskLock<T>(candidateId: string, tasks: ReleaseTestingRepository, run: (reports: TestReportRepository, tasks: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+    return tasks.withCandidateLock(candidateId, async scopedTasks => {
+      const before = structuredClone([...this.reports.values()].filter(report => report.candidateId === candidateId));
+      try { return await run(this, scopedTasks); }
+      catch (error) {
+        for (const [id, report] of this.reports) if (report.candidateId === candidateId) this.reports.delete(id);
+        for (const report of before) this.reports.set(report.id, report);
+        throw error;
+      }
+    });
+  }
   private readonly ruleSets = new Map<string, ReportRuleSet>();
   private readonly reports = new Map<string, TestReport>();
 
@@ -49,7 +62,23 @@ export class InMemoryTestReportRepository implements TestReportRepository {
 }
 
 export class PostgresTestReportRepository implements TestReportRepository {
-  constructor(private readonly database: SqlExecutor) {}
+  constructor(private readonly database: SqlExecutor & { withConnection?<T>(run: (client: SqlExecutor) => Promise<T>): Promise<T> }) {}
+
+  async withTaskLock<T>(candidateId: string, _tasks: ReleaseTestingRepository, run: (reports: TestReportRepository, tasks: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+    if (!this.database.withConnection) throw new Error("Report changes require a transaction connection");
+    return this.database.withConnection(async client => {
+      await client.query("BEGIN");
+      try {
+        await client.query("SELECT id FROM release_testing_candidates WHERE id = $1 FOR UPDATE", [candidateId]);
+        const result = await run(new PostgresTestReportRepository(client), new PostgresReleaseTestingRepository(client));
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      }
+    });
+  }
 
   async listRuleSets(): Promise<ReportRuleSet[]> {
     const result = await this.database.query<JsonRow<ReportRuleSet>>("SELECT data FROM test_report_rule_sets ORDER BY project_name, version");

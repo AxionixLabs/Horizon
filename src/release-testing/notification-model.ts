@@ -29,6 +29,8 @@ export interface TaskNotificationPreview {
   priority: string;
   taskUrl: string;
   platforms: TaskNotificationPlatform[];
+  /** Platforms in the current workflow range; selected when the preview opens. */
+  selectedPlatformIds: string[];
   people: TaskNotificationPerson[];
   selectedPersonIds: string[];
   unresolvedPeople: string[];

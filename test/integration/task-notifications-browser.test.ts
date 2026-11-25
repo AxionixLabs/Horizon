@@ -52,14 +52,15 @@ it("previews without sending, removes real recipients, edits content and keeps t
     const android = platformPicker.getByRole("button", { name: "Android", exact: true });
     const ios = platformPicker.getByRole("button", { name: "iOS", exact: true });
     assert.equal(await android.getAttribute("aria-pressed"), "true");
-    assert.equal(await ios.getAttribute("aria-pressed"), "false");
+    assert.equal(await ios.getAttribute("aria-pressed"), "true");
     await page.waitForFunction(() => {
       const avatar = document.querySelector<HTMLImageElement>(".task-notification-avatar");
       const icons = [...document.querySelectorAll<HTMLImageElement>(".task-notification-platforms .platform-icon")];
       return avatar?.complete && avatar.naturalWidth > 0 && icons.length === 2 && icons.every(icon => icon.complete && icon.naturalWidth > 0);
     });
     await android.click();
-    assert.equal(await page.getByRole("button", { name: "发送通知 · 3 人", exact: true }).isDisabled(), true);
+    assert.equal(await android.getAttribute("aria-pressed"), "false");
+    assert.equal(await page.getByRole("button", { name: "发送通知 · 3 人", exact: true }).isEnabled(), true);
     await android.focus(); await page.keyboard.press("Space");
     assert.equal(await android.getAttribute("aria-pressed"), "true");
     assert.equal(f.messages.length, 0);
@@ -197,8 +198,7 @@ it("previews without sending, removes real recipients, edits content and keeps t
     assert.equal(await page.getByRole("button", { name: "移除@所有人", exact: true }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "发送通知 · 1 人", exact: true }).isEnabled(), true);
     await ios.click();
-    await android.click();
-    await android.click();
+    await ios.click();
     assert.equal(await android.getAttribute("aria-pressed"), "true");
     assert.equal(await ios.getAttribute("aria-pressed"), "true");
     await page.getByRole("button", { name: "恢复模板", exact: true }).click();

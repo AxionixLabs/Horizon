@@ -4,6 +4,33 @@ import { it } from "node:test";
 import { taskNotificationText } from "../../src/release-testing/notification-model.js";
 import { taskNotificationFixture } from "../helpers/task-notification-fixture.js";
 
+it("defaults notification platforms to the current workflow range", async () => {
+  const f = await taskNotificationFixture();
+  try {
+    await f.tasks.saveTargets([
+      ...(await f.repository.listTargets()),
+      { id: "macos", name: "Neewer Home", kind: "pc", platform: "macos", enabled: true },
+      { id: "windows", name: "Neewer Home", kind: "pc", platform: "windows", enabled: true },
+    ]);
+    await f.tasks.updateCandidate(f.task.id, { linkedTargets: ["android", "ios", "macos", "windows"] });
+    const candidate = (await f.repository.findCandidate(f.task.id))!;
+    for (const targetId of ["android", "ios"]) {
+      candidate.targetProgress![targetId]!.currentProgress = "pre-release-running";
+      candidate.targetProgress![targetId]!.progressStatus = "in-progress";
+      candidate.targetProgress![targetId]!.progressPercent = 40;
+    }
+    for (const targetId of ["macos", "windows"]) {
+      candidate.targetProgress![targetId]!.currentProgress = "test-running";
+      candidate.targetProgress![targetId]!.progressStatus = "in-progress";
+      candidate.targetProgress![targetId]!.progressPercent = 60;
+    }
+    await f.repository.saveCandidate(candidate);
+    const preview = await f.service.preview(f.task.id);
+    assert.deepEqual(preview.platforms.map(platform => platform.id), ["android", "ios", "macos", "windows"]);
+    assert.deepEqual(preview.selectedPlatformIds, ["macos", "windows"]);
+  } finally { await f.delivery.close(); }
+});
+
 it("notifies stage completion, next environments and release readiness from the actual task gates", async () => {
   const f = await taskNotificationFixture();
   const actor = { id: "admin", name: "管理员" };

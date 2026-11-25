@@ -13,6 +13,26 @@ function sortByOrder<T extends { id: string; sortOrder?: number; createdAt: stri
 }
 
 export class InMemoryReleaseTestingRepository implements ReleaseTestingRepository {
+  private readonly pending = new Map<string, Promise<unknown>>();
+  withCandidateLock<T>(id: string, run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+    const result = (this.pending.get(id) ?? Promise.resolve()).then(async () => {
+      const before = await this.findCandidate(id);
+      const attachments = [...this.attachments.values()].filter(value => value.candidateId === id);
+      const evidence = [...this.evidence.values()].filter(value => value.candidateId === id);
+      try { return await run(this); }
+      catch (error) {
+        if (before) this.candidates.set(id, before); else this.candidates.delete(id);
+        for (const [key, value] of this.attachments) if (value.candidateId === id) this.attachments.delete(key);
+        for (const value of attachments) this.attachments.set(value.id, value);
+        for (const [key, value] of this.evidence) if (value.candidateId === id) this.evidence.delete(key);
+        for (const value of evidence) this.evidence.set(value.id, value);
+        throw error;
+      }
+    });
+    this.pending.set(id, result);
+    void result.finally(() => { if (this.pending.get(id) === result) this.pending.delete(id); }).catch(() => undefined);
+    return result;
+  }
   private readonly projects = new Map<string, DeliveryProject>();
   private readonly candidates = new Map<string, ReleaseCandidate>();
   private readonly evidence = new Map<string, EvidenceRecord>();
@@ -90,7 +110,23 @@ interface CompatibilitySettingsRow { data: CompatibilitySystem[] }
 interface PersonnelSettingsRow { data: TestPersonnel[] }
 
 export class PostgresReleaseTestingRepository implements ReleaseTestingRepository {
-  constructor(private readonly database: SqlExecutor) {}
+  constructor(private readonly database: SqlExecutor & { withConnection?<T>(run: (client: SqlExecutor) => Promise<T>): Promise<T> }) {}
+
+  async withCandidateLock<T>(id: string, run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+    if (!this.database.withConnection) throw new Error("Task changes require a transaction connection");
+    return this.database.withConnection(async client => {
+      await client.query("BEGIN");
+      try {
+        await client.query("SELECT id FROM release_testing_candidates WHERE id = $1 FOR UPDATE", [id]);
+        const result = await run(new PostgresReleaseTestingRepository(client));
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      }
+    });
+  }
 
   async deleteCandidate(id: string): Promise<void> {
     await this.database.query(`WITH removed_evidence AS (

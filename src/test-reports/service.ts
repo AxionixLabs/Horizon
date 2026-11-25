@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { ReleaseTestingRepository, ReleaseCandidate, SoftwareTarget, PlatformProgress } from "../release-testing/types.js";
-import { TARGET_PLATFORM_IDS } from "../release-testing/catalog.js";
+import { orderedTargetIds, TARGET_PLATFORM_IDS } from "../release-testing/catalog.js";
 import { aggregatePlatformProgress } from "../release-testing/workflow.js";
+import { taskSnapshotFingerprint as taskFingerprint } from "../release-testing/task-approval.js";
 import type { ZentaoBug } from "../reporting/zentao.js";
 import type { ReportBug, ReportRuleSet, ReportPlatformResult, TestReport, TestReportModel, TestReportRepository, RegressionScopeRule, ReportSigner } from "./types.js";
 
@@ -37,6 +38,13 @@ function fingerprint(model: TestReportModel): string {
   return createHash("sha256").update(stable(model), "utf8").digest("hex");
 }
 
+function signingBlock(report: TestReport, candidate: ReleaseCandidate): string | undefined {
+  if (report.approvalState === "signed") return "任务已重新进入待签发，请重新生成报告";
+  if (!report.taskSnapshotFingerprint) return "报告缺少任务校验信息，请重新生成后签发";
+  if (report.taskSnapshotFingerprint !== taskFingerprint(candidate)) return "任务内容或平台已变化，请重新生成报告后签发";
+  if (fingerprint(report.model) !== report.fingerprint) return "报告内容校验失败，请重新生成报告";
+}
+
 function sourceFingerprint(ruleSet: ReportRuleSet, candidate: ReleaseCandidate, bugs: ZentaoBug[], targets: SoftwareTarget[]): string {
   return createHash("sha256").update(stable({
     ruleSet,
@@ -62,7 +70,7 @@ function reportProgress(progress: Pick<PlatformProgress, "currentProgress"> | Re
 }
 
 function platformResults(candidate: ReleaseCandidate, targets: SoftwareTarget[]): ReportPlatformResult[] {
-  return candidate.linkedTargets.map(id => {
+  return orderedTargetIds(candidate.linkedTargets, targets).map(id => {
     const target = targets.find(item => item.id === id);
     if (!target) throw new TestReportValidationError("任务适配平台不存在，请先检查平台配置");
     const progress = candidate.targetProgress?.[id];
@@ -99,6 +107,10 @@ export class TestReportService {
   }
 
   async generate(candidateId: string, ruleSetId?: string): Promise<TestReport> {
+    return this.repository.withTaskLock(candidateId, this.releaseRepository, (reports, tasks) => new TestReportService(reports, tasks, this.zentao).generateLocked(candidateId, ruleSetId));
+  }
+
+  private async generateLocked(candidateId: string, ruleSetId?: string): Promise<TestReport> {
     const candidate = await this.releaseRepository.findCandidate(candidateId);
     if (!candidate) throw new TestReportNotFoundError(candidateId);
     aggregatePlatformProgress(candidate);
@@ -116,6 +128,10 @@ export class TestReportService {
     const ruleSets = await this.repository.listRuleSets();
     const ruleSet = ruleSetId ? ruleSets.find(item => item.id === ruleSetId) : ruleSets.find(item => item.projectName === project.name && item.enabled);
     if (!ruleSet) throw new TestReportValidationError(`项目集 '${project.name}' 没有启用报告规则集`);
+    if (!ruleSet.enabled) throw new TestReportValidationError("指定的报告规则未启用");
+    if (ruleSet.projectName !== project.name) throw new TestReportValidationError("报告规则与任务所属项目不一致");
+    const latest = await this.repository.findLatestReport(candidateId);
+    if (latest?.signatures?.length && !signingBlock(latest, candidate)) return latest;
     this.validateCompatibilityPlatforms(ruleSet);
     if (!this.zentao) throw new TestReportSourceError("禅道报告数据源未配置");
 
@@ -126,16 +142,19 @@ export class TestReportService {
     const targets = await this.releaseRepository.listTargets();
     const platforms = platformResults(candidate, targets);
     const selectedPlatforms = new Set(platforms.map(item => item.platform));
+    const current = await this.releaseRepository.findCandidate(candidateId);
+    if (!current) throw new TestReportNotFoundError(candidateId);
+    aggregatePlatformProgress(current);
+    if (taskFingerprint(current) !== taskFingerprint(candidate)) throw new TestReportValidationError("生成期间任务已变化，请重新生成报告");
     const inputFingerprint = sourceFingerprint(ruleSet, candidate, unresolved, targets);
-    const existing = await this.repository.findReportBySource(candidate.id, ruleSet.id, inputFingerprint);
-    if (existing) return existing;
+    if (latest?.ruleSetId === ruleSet.id && latest.sourceFingerprint === inputFingerprint && !signingBlock(latest, candidate)) return latest;
     const warnings = [...ruleSet.riskWarnings];
     if (ruleSet.sourceDocumentCounts?.unresolvedBugs !== undefined && ruleSet.sourceDocumentCounts.unresolvedBugs !== unresolved.length) {
       warnings.push(`源文档记录未解决 BUG ${ruleSet.sourceDocumentCounts.unresolvedBugs} 条，当前禅道快照为 ${unresolved.length} 条，已按禅道快照生成。`);
     }
     const testPassed = true;
     warnings.push("AI 风险评估尚未接入，当前报告仅展示规则风险和禅道未解决 BUG。");
-    const generatedAt = now();
+    const generatedAt = new Date(Math.max(Date.now(), latest ? Date.parse(latest.generatedAt) + 1 : 0)).toISOString();
     const model: TestReportModel = {
       document: { projectName: project.name, taskTitle: candidate.title, reportTitle: ruleSet.title, testType: ruleSet.testType,
         clientVersions: [...ruleSet.clientVersions], owner: candidate.owner, testSupports: [...candidate.testSupports], developers: [...candidate.developers],
@@ -156,12 +175,18 @@ export class TestReportService {
       ],
     };
     const report: TestReport = { id: randomUUID(), candidateId, projectId: project.id, projectName: project.name, ruleSetId: ruleSet.id,
-      templateId: ruleSet.templateId, generatedAt, sourceFingerprint: inputFingerprint, status: "ready", approvalState: "pending-signature", signatures: [], fingerprint: fingerprint(model), model };
+      templateId: ruleSet.templateId, generatedAt, sourceFingerprint: inputFingerprint, taskSnapshotFingerprint: taskFingerprint(candidate), status: "ready", approvalState: "pending-signature", signatures: [], fingerprint: fingerprint(model), model };
     await this.repository.saveReport(report);
     return report;
   }
 
   async sign(reportId: string, actor: ReportSigner): Promise<TestReport> {
+    const report = await this.repository.findReport(reportId);
+    if (!report) throw new TestReportNotFoundError(reportId);
+    return this.repository.withTaskLock(report.candidateId, this.releaseRepository, (reports, tasks) => new TestReportService(reports, tasks, this.zentao).signLocked(reportId, actor));
+  }
+
+  private async signLocked(reportId: string, actor: ReportSigner): Promise<TestReport> {
     const report = await this.repository.findReport(reportId);
     if (!report) throw new TestReportNotFoundError(reportId);
     const candidate = await this.releaseRepository.findCandidate(report.candidateId);
@@ -170,6 +195,9 @@ export class TestReportService {
     if (candidate.currentProgress !== "release-flow" || candidate.releaseState !== "pending-signature") {
       throw new TestReportValidationError("当前任务不在待签发状态");
     }
+    if ((await this.repository.findLatestReport(candidate.id))?.id !== reportId) throw new TestReportValidationError("这份报告已被更新，请打开最新报告签发");
+    const blocked = signingBlock(report, candidate);
+    if (blocked) throw new TestReportValidationError(blocked);
     const role: "admin" | "super_admin" | undefined = actor.roles.includes("super_admin") ? "super_admin" : actor.roles.includes("admin") ? "admin" : undefined;
     if (!role) throw new TestReportValidationError("只有管理员或超管可以签发测试报告");
     const signatures = [...(report.signatures ?? [])];
@@ -192,9 +220,9 @@ export class TestReportService {
           progress.updatedAt = candidate.updatedAt;
         }
       }
-      await this.releaseRepository.saveCandidate(candidate);
     }
     await this.repository.saveReport(report);
+    if (report.approvalState === "signed") await this.releaseRepository.saveCandidate(candidate);
     return report;
   }
 
@@ -211,7 +239,12 @@ export class TestReportService {
   }
 
   async getLatestReport(candidateId: string): Promise<TestReport | undefined> {
-    if (!await this.releaseRepository.findCandidate(candidateId)) throw new TestReportNotFoundError(candidateId);
-    return this.repository.findLatestReport(candidateId);
+    const candidate = await this.releaseRepository.findCandidate(candidateId);
+    if (!candidate) throw new TestReportNotFoundError(candidateId);
+    aggregatePlatformProgress(candidate);
+    const report = await this.repository.findLatestReport(candidateId);
+    if (report && candidate.currentProgress !== "release-flow") report.signingBlockedReason = "当前任务尚未完成全部平台测试，此报告为历史快照";
+    else if (report && candidate.releaseState === "pending-signature") report.signingBlockedReason = signingBlock(report, candidate);
+    return report;
   }
 }

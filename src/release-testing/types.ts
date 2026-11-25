@@ -207,6 +207,7 @@ export interface ReleaseCandidate {
   submissions?: Record<string, PlatformSubmission>;
   testing?: Record<string, PlatformTesting>;
   submissionAttachmentId?: string;
+  attachmentRevision?: string;
   linkedApps: string[];
   linkedTargets: string[];
   sortOrder?: number;
@@ -269,6 +270,7 @@ export interface WorkflowBoard {
 }
 
 export interface ReleaseTestingRepository {
+  withCandidateLock<T>(id: string, run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T>;
   deleteCandidate(id: string): Promise<void>;
   listProjects(): Promise<DeliveryProject[]>;
   saveProject(project: DeliveryProject): Promise<void>;

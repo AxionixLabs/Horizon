@@ -1,6 +1,7 @@
 import type { ZentaoBug } from "../reporting/zentao.js";
 import type { TargetPlatformId } from "../release-testing/catalog.js";
 import type { ApiPrincipal } from "../core/http-routes.js";
+import type { ReleaseTestingRepository } from "../release-testing/types.js";
 
 export type TestReportStatus = "ready" | "blocked";
 export type TestReportApprovalState = "pending-signature" | "signed";
@@ -115,6 +116,9 @@ export interface TestReport {
   templateId: string;
   generatedAt: string;
   sourceFingerprint: string;
+  taskSnapshotFingerprint?: string;
+  /** Read-time eligibility; never part of the frozen report content. */
+  signingBlockedReason?: string;
   status: TestReportStatus;
   approvalState?: TestReportApprovalState;
   signatures?: TestReportSignature[];
@@ -124,6 +128,7 @@ export interface TestReport {
 }
 
 export interface TestReportRepository {
+  withTaskLock<T>(candidateId: string, tasks: ReleaseTestingRepository, run: (reports: TestReportRepository, tasks: ReleaseTestingRepository) => Promise<T>): Promise<T>;
   listRuleSets(): Promise<ReportRuleSet[]>;
   findRuleSet(id: string): Promise<ReportRuleSet | undefined>;
   saveRuleSet(ruleSet: ReportRuleSet): Promise<void>;

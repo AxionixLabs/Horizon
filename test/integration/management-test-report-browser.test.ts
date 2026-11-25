@@ -13,9 +13,116 @@ import { TestReportService } from "../../src/test-reports/service.js";
 import { InMemoryTestReportRepository } from "../../src/test-reports/repository.js";
 import { listenForBrowser } from "../helpers/browser-server.js";
 import { fulfillAuthenticatedFrontend } from "../helpers/frontend-route.js";
+import { rolePermissions } from "../../src/security/types.js";
 import { seedReleaseTargets } from "../helpers/release-testing-fixture.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/chromium", "/usr/bin/google-chrome"].find(existsSync);
+
+test("the fixed report entry reconciles lost write responses, protects confirmation snapshots and respects reader permissions", { skip: !executablePath }, async () => {
+  const repository = new InMemoryReleaseTestingRepository();
+  await seedReleaseTargets(repository);
+  const tasks = new ReleaseTestingService(repository);
+  const project = await tasks.createProject({ name: "Neewer Home", owner: "主责", apps: ["Neewer Home"] });
+  const task = await tasks.createCandidate({ projectId: project.id, title: "报告入口边界验收", owner: "主责" });
+  await tasks.updateCandidate(task.id, { progress: "install-running", progressStatus: "completed" });
+  const repositoryReports = new InMemoryTestReportRepository();
+  const source = { baseUrl: "https://zentao.test/", async bugs() { return []; } };
+  const reports = new TestReportService(repositoryReports, repository, source);
+  const application = createRelayApplication([createReleaseTestingModule(repository), createTestReportsModule({ releaseRepository: repository, repository: repositoryReports, zentao: source })]);
+  await application.initialize();
+  const server = createRelayHttpServer({ access: { trustedWebhookIps: [] }, notificationQueue: { driver: "inline" } }, application);
+  const base = await listenForBrowser(server);
+  const browser = await chromium.launch({ executablePath, headless: true });
+  let generatePosts = 0, signPosts = 0;
+  let reader = false;
+  let failNextSign = false;
+  try {
+    const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    await context.route("**/*", async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/api/v1/auth/me") return route.fulfill({ json: { user: { id: "test-super-admin", username: "fixture", displayName: "测试管理员", roles: [reader ? "member" : "super_admin"] }, permissions: rolePermissions([reader ? "member" : "super_admin"]), groups: [] } });
+      if (route.request().method() === "POST" && (path === "/api/v1/test-reports" || path.endsWith("/sign"))) {
+        if (path.endsWith("/sign")) signPosts++; else generatePosts++;
+        if (path.endsWith("/sign") && failNextSign) { failNextSign = false; return route.fulfill({ status: 503, json: { error: "签发结果暂不可用" } }); }
+        const response = await route.fetch();
+        assert.ok(response.ok());
+        return route.abort("failed");
+      }
+      if (!await fulfillAuthenticatedFrontend(route)) await route.continue();
+    });
+    await page.goto(`${base}/management#tasks`, { waitUntil: "networkidle" });
+    await page.locator("[data-task-open]").first().click();
+    await page.locator("#advance-stage").click();
+    await page.waitForFunction(() => document.querySelector("#task-report-entry")?.textContent?.includes("查看并签发"));
+    assert.equal(generatePosts, 1, "a lost response is reconciled without another POST");
+    await page.locator("#task-report-entry").click();
+    await page.locator("#sign-test-report:enabled").waitFor();
+    await page.locator("#sign-test-report").click();
+    await page.locator("#report-signoff").waitFor();
+    await tasks.updateCandidate(task.id, { title: "报告内容已更新" });
+    const newer = await reports.generate(task.id);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.locator("#report-signoff").waitFor({ state: "detached" });
+    assert.match(await page.locator(".task-report-feedback").innerText(), /报告已更新/);
+    assert.equal(signPosts, 0);
+    await reports.sign(newer.id, { id: "admin", displayName: "管理员", roles: ["admin"] });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.waitForFunction(() => document.querySelector(".task-report-approval")?.textContent === "待超管签发");
+    await page.locator("#sign-test-report:enabled").click();
+    await page.getByRole("button", { name: "确认签发", exact: true }).click();
+    await page.locator("#report-seal").waitFor();
+    assert.equal(signPosts, 1);
+    assert.equal((await repository.findCandidate(task.id))?.releaseState, "pending-release");
+    assert.equal((await reports.getReport(newer.id)).signatures?.length, 2);
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("#task-report-view").isVisible(), true);
+    await page.getByRole("button", { name: "返回任务", exact: true }).click();
+    await page.locator('[data-detail-tab="plan"]').click();
+    await page.locator("#testing-content").fill("双签后新增的回归范围");
+    await page.locator("#save-state").click();
+    await page.waitForFunction(() => document.querySelector("#task-report-entry")?.textContent?.includes("更新测试报告"));
+    assert.equal((await repository.findCandidate(task.id))?.releaseState, "pending-signature");
+    await page.locator("#task-report-entry").click();
+    await page.locator("#generate-test-report:enabled").waitFor();
+    assert.equal(await page.locator(".task-report-approval").innerText(), "需要更新报告");
+    assert.match(await page.locator(".task-report-feedback").innerText(), /重新生成/);
+    await page.locator("#generate-test-report").click();
+    await page.locator("#sign-test-report:enabled").waitFor();
+    const replacement = (await reports.getLatestReport(task.id))!;
+    assert.deepEqual(replacement.signatures, []);
+    assert.equal(await page.locator(".task-report-message").count(), 0);
+    failNextSign = true;
+    await page.locator("#sign-test-report").click();
+    await page.getByRole("button", { name: "确认签发", exact: true }).click();
+    await page.locator(".task-report-message[role=alert]").waitFor();
+    assert.match(await page.locator(".task-report-message").innerText(), /签发结果暂不可用/);
+    await reports.sign(replacement.id, { id: "test-super-admin", roles: ["super_admin"] });
+    await reports.sign(replacement.id, { id: "admin", roles: ["admin"] });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.waitForFunction(() => document.querySelector(".task-report-approval")?.textContent === "双签完成");
+    assert.equal(await page.locator(".task-report-message").count(), 0, "a reconciled signature clears the earlier network error");
+    assert.match(await page.locator(".task-report-feedback").innerText(), /待发布/);
+    await page.getByRole("button", { name: "返回任务", exact: true }).click();
+    const another = await tasks.createCandidate({ projectId: project.id, title: "只读报告", owner: "主责" });
+    await tasks.updateCandidate(another.id, { progress: "install-running", progressStatus: "completed" });
+    await tasks.advanceCandidate(another.id, {});
+    await reports.generate(another.id);
+    reader = true;
+    await page.reload({ waitUntil: "networkidle" });
+    await page.locator("[data-task-open]").filter({ hasText: "只读报告" }).first().click();
+    await page.waitForFunction(() => document.querySelector("#task-report-entry")?.textContent?.includes("查看测试报告"));
+    await page.locator("#task-report-entry").click();
+    await page.locator("#sign-test-report").waitFor();
+    assert.equal(await page.locator("#sign-test-report").isDisabled(), true);
+    assert.match(await page.locator(".task-report-feedback").innerText(), /仅管理员和超管/);
+    assert.equal(signPosts, 2);
+  } finally {
+    await browser.close();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await application.dispose();
+  }
+});
 
 test("internal testing → pending dual-sign report; failures preserve progress", { skip: !executablePath }, async () => {
   const repository = new InMemoryReleaseTestingRepository();
@@ -25,11 +132,13 @@ test("internal testing → pending dual-sign report; failures preserve progress"
   const task = await tasks.createCandidate({ projectId: project.id, title: "上线前测试报告流程验收", owner: "测试人员" });
   await tasks.updateCandidate(task.id, { progress: "install-running", progressStatus: "completed" });
   let failSource = true, sourceReads = 0;
+  let generationGate: Promise<void> | undefined;
+  let failRead = false;
   const reports = new InMemoryTestReportRepository();
   const application = createRelayApplication([
     createReleaseTestingModule(repository),
     createTestReportsModule({ releaseRepository: repository, repository: reports, zentao: {
-      baseUrl: "https://zentao.test/", async bugs() { sourceReads++; if (failSource) throw new Error("private upstream failure"); return []; },
+      baseUrl: "https://zentao.test/", async bugs() { sourceReads++; await generationGate; if (failSource) throw new Error("private upstream failure"); return []; },
     } }),
   ]);
   await application.initialize();
@@ -41,59 +150,100 @@ test("internal testing → pending dual-sign report; failures preserve progress"
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
-    await context.route("**/*", async route => { if (!await fulfillAuthenticatedFrontend(route)) await route.continue(); });
+    await context.route("**/*", async route => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/v1/auth/me") return route.fulfill({ json: { user: { id: "test-super-admin", username: "fixture", displayName: "测试管理员", roles: ["super_admin"] }, permissions: rolePermissions(["super_admin"]), groups: [] } });
+      if (failRead && url.pathname === "/api/v1/test-reports" && route.request().method() === "GET") return route.fulfill({ status: 503, json: { error: "暂时不可用" } });
+      if (!await fulfillAuthenticatedFrontend(route)) await route.continue();
+    });
     await page.goto(`${base}/management#tasks`, { waitUntil: "networkidle" });
     await page.locator("[data-task-open]").first().click();
-    assert.equal(await page.locator("#generate-test-report").count(), 0);
+    await page.locator("#task-report-entry").waitFor();
+    await page.locator('[data-detail-tab="requirement"]').click();
+    const requirement = page.locator("#requirement-summary");
+    await requirement.fill("保留草稿与需求链接 https://example.test/requirement");
+    await page.locator("#task-report-entry").click();
+    await page.locator("#task-report-view").waitFor();
+    assert.equal(sourceReads, 0);
+    assert.match(await page.locator(".task-report-empty").innerText(), /全部平台完成内测/);
+    await page.getByRole("button", { name: "返回任务", exact: true }).click();
+    assert.equal(await requirement.inputValue(), "保留草稿与需求链接 https://example.test/requirement");
+    assert.equal(await page.locator('[data-detail-tab="requirement"]').getAttribute("aria-selected"), "true");
+    await page.locator("#save-state").click();
+    await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
+    await page.locator('[data-detail-tab="execute"]').click();
     assert.equal(await page.locator("#advance-stage").innerText(), "推进至待签发");
     await page.locator("#advance-stage").click();
-    await page.locator("#generate-test-report:enabled").waitFor();
-    assert.equal((await repository.findCandidate(task.id))?.currentProgress, "release-flow");
+    await page.waitForFunction(() => document.querySelector("#task-report-entry")?.textContent?.includes("重试生成"));
     assert.equal((await repository.findCandidate(task.id))?.releaseState, "pending-signature");
-    assert.equal(await page.locator("#advance-stage").innerText(), "等待双签");
+    assert.equal(await page.locator("#advance-stage").innerText(), "等待生成报告");
     assert.equal(await page.locator("#task-progress-status-select > button").isDisabled(), true);
-    await mkdir(".artifacts/report-flow", { recursive: true });
-    await page.screenshot({ path: ".artifacts/report-flow/test-passed-desktop.png" });
-
-    await page.locator("#generate-test-report").click();
-    await page.getByRole("alert").filter({ hasText: "禅道未解决 BUG 查询失败" }).waitFor();
-    assert.equal((await repository.findCandidate(task.id))?.currentProgress, "release-flow");
-    assert.equal(await reports.findLatestReport(task.id), undefined);
-
+    await mkdir(".artifacts/report-entry", { recursive: true });
+    await page.locator("#notice").waitFor({ state: "hidden" });
+    await page.screenshot({ path: ".artifacts/report-entry/entry-desktop.png" });
+    const entryBounds = await page.locator("#task-report-entry").boundingBox();
+    await page.locator('[data-detail-tab="files"]').click();
+    assert.deepEqual(await page.locator("#task-report-entry").boundingBox(), entryBounds);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.locator("#generate-test-report").scrollIntoViewIfNeeded();
-    await page.screenshot({ path: ".artifacts/report-flow/test-passed-mobile.png" });
-    assert.equal(await page.locator(".evidence-dialog").evaluate(node => node.scrollWidth <= node.clientWidth + 1), true);
+    await page.screenshot({ path: ".artifacts/report-entry/entry-mobile.png" });
+    await page.locator("#task-report-entry").click();
+    await page.locator(".task-report-message[role=alert]").waitFor();
+    await page.locator("#generate-test-report:enabled").waitFor();
+    assert.equal((await reports.findLatestReport(task.id)), undefined);
+    assert.equal(sourceReads, 2);
     failSource = false;
-    await page.locator("#generate-test-report").click();
-    await page.locator(".detail-report").waitFor();
+    let release!: () => void;
+    generationGate = new Promise<void>(resolve => { release = resolve; });
+    await page.locator("#generate-test-report").evaluate(button => { (button as HTMLButtonElement).click(); (button as HTMLButtonElement).click(); });
+    await page.waitForFunction(() => document.querySelector("#task-report-entry")?.textContent?.includes("正在生成"));
+    assert.equal(sourceReads, 3);
+    assert.equal(await page.locator("#generate-test-report").isDisabled(), true);
+    release();
+    await page.locator("#sign-test-report:enabled").waitFor();
     const report = await reports.findLatestReport(task.id);
     assert.ok(report);
     assert.equal(new URL(page.url()).hash, "#tasks");
-    assert.equal((await repository.findCandidate(task.id))?.currentProgress, "release-flow");
     assert.equal(report.model.conclusion.status, "allowed-with-changes");
-    assert.equal(sourceReads, 3);
     assert.equal(await page.locator("#report-admin-token").count(), 0);
-    const md = await fetch(`${base}/api/v1/test-reports/${report.id}/download?format=md`).then(response => response.text());
-    assert.match(md, /尚未纳入/);
-
-    const reportService = new TestReportService(reports, repository, {
-      baseUrl: "https://zentao.test/", async bugs() { return []; },
-    });
+    const visible = async (selector: string) => page.locator(selector).evaluate(node => { const r = node.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; });
+    assert.equal(await visible("#sign-test-report"), true);
+    assert.equal(await page.locator(".evidence-dialog").evaluate(node => node.scrollWidth <= node.clientWidth + 1), true);
+    await page.screenshot({ path: ".artifacts/report-entry/report-mobile.png" });
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await page.screenshot({ path: ".artifacts/report-entry/report-desktop.png" });
+    const footer = await page.locator(".task-report-footer").boundingBox();
+    await page.locator(".task-report-body").evaluate(node => { node.scrollTop = node.scrollHeight; });
+    assert.deepEqual(await page.locator(".task-report-footer").boundingBox(), footer);
+    await page.locator("#sign-test-report").click();
+    await page.locator("#report-signoff").waitFor();
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("#report-signoff").count(), 0);
+    assert.equal(await page.locator("#task-report-view").isVisible(), true);
+    await page.locator("#sign-test-report").click();
+    await page.getByRole("button", { name: "确认签发", exact: true }).evaluate(button => { (button as HTMLButtonElement).click(); (button as HTMLButtonElement).click(); });
+    await page.waitForFunction(() => document.querySelector("#sign-test-report")?.textContent === "你已签发");
+    assert.equal(await page.locator("#sign-test-report").isDisabled(), true);
+    assert.equal((await reports.findLatestReport(task.id))?.signatures?.length, 1);
+    assert.equal((await repository.findCandidate(task.id))?.releaseState, "pending-signature");
+    const reportService = new TestReportService(reports, repository, { baseUrl: "https://zentao.test/", async bugs() { return []; } });
     await reportService.sign(report.id, { id: "admin", username: "admin", displayName: "管理员", roles: ["admin"] });
-    await reportService.sign(report.id, { id: "root", username: "root", displayName: "超管", roles: ["super_admin"] });
-    assert.equal((await repository.findCandidate(task.id))?.releaseState, "pending-release");
-    await page.locator("#close-evidence").click();
-    await page.reload({ waitUntil: "networkidle" });
-    await page.locator("[data-task-open]").first().click();
-    await page.getByRole("button", { name: "查看报告", exact: true }).waitFor();
-    assert.equal(sourceReads, 3);
-    await Promise.all([
-      page.waitForResponse(response => response.url().endsWith(`/tasks/${task.id}/advance`) && response.status() === 200),
-      page.locator("#advance-stage").click(),
-    ]);
-    assert.equal((await repository.findCandidate(task.id))?.currentProgress, "release-flow");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.waitForFunction(() => document.querySelector(".task-report-approval")?.textContent === "双签完成");
+    await page.getByRole("button", { name: "返回任务", exact: true }).click();
+    await page.waitForFunction(() => document.querySelector("#advance-stage")?.textContent === "确认已上线");
+    assert.equal(await page.locator('[data-detail-tab="files"]').getAttribute("aria-selected"), "true");
+    await page.locator("#advance-stage").click();
+    await page.waitForFunction(() => document.querySelector("#advance-stage")?.textContent === "已上线");
     assert.equal((await repository.findCandidate(task.id))?.releaseState, "launched");
+    failRead = true;
+    await page.locator("#task-report-entry").click();
+    await page.locator(".task-report-message[role=alert]").waitFor();
+    assert.match(await page.locator(".task-report-message").innerText(), /读取失败/);
+    assert.equal(await page.locator("#generate-test-report").count(), 0);
+    failRead = false;
+    await page.getByRole("button", { name: "重新读取", exact: true }).click();
+    await page.locator(".task-report-message[role=alert]").waitFor({ state: "detached" });
+    assert.equal(sourceReads, 3);
     assert.deepEqual(errors, []);
     await context.close();
   } finally {
