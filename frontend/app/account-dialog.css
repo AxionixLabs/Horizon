@@ -11,4 +11,5 @@
 .account-dialog-hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
 .account-dialog-error { min-height: 22px; margin: 16px 0 0; color: var(--red); font-size: 13px; line-height: 22px; overflow-wrap: anywhere; }
 .account-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.reset-password-dialog .account-dialog-actions .primary { min-width: 88px; }
 @media (max-width: 480px) { .account-dialog { padding: 20px; } }

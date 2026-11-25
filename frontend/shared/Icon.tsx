@@ -11,6 +11,7 @@ const paths: Record<IconName, string> = {
   theme: "M12 3a9 9 0 1 0 0 18V3Z",
   close: "m6 6 12 12M6 18 18 6",
   lock: "M6 10h12v10H6V10Zm3 0V7a3 3 0 0 1 6 0v3M12 14v2",
+  key: "M14 10a5 5 0 1 0-4 4L7 17H4v3H1v-3l9-9M17 7h.01",
   logout: "M10 4H4v16h6M10 12h11m-4-4 4 4-4 4",
   crown: "m3 6 4 4 5-7 5 7 4-4-2 12H5L3 6Zm3 15h12",
   shield: "m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3Zm-4 9 3 3 5-6",

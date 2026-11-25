@@ -1,6 +1,6 @@
 import { exactPath, ApiRequestBodyError, type ApiRequest, type ApiResponse } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
-import { LoginRejectedError, SecurityValidationError, type SecurityService } from "./service.js";
+import { LoginRejectedError, SecurityValidationError, SecurityOperationError, type SecurityService } from "./service.js";
 import { GROUP_PERMISSION_KEYS } from "./types.js";
 
 const noCache = { "cache-control": "no-store" };
@@ -19,6 +19,7 @@ function list(value: unknown): unknown[] {
 async function api(run: () => Promise<unknown>, status = 200): Promise<ApiResponse> {
   try { return { status, headers: noCache, body: await run() }; }
   catch (error) {
+    if (error instanceof SecurityOperationError) return { status: error.status, headers: noCache, body: { error: error.message, code: error.code } };
     if (error instanceof LoginRejectedError) return { status: error.limited ? 429 : 401, headers: noCache, body: { error: error.message } };
     if (error instanceof SecurityValidationError) return { status: 400, headers: noCache, body: { error: error.message } };
     return { status: 503, headers: noCache, body: { error: "认证服务暂不可用，请稍后重试" } };
@@ -40,7 +41,7 @@ export function createSecurityModule(service: SecurityService): RelayModule {
       const cleanups = [
         http.register({ id: "auth.me", method: "GET", match: exactPath("/api/v1/auth/me"), handle: request => ({
           status: 200, headers: noCache, body: request.principal ? {
-            user: { id: request.principal.id, username: request.principal.username, displayName: request.principal.displayName, roles: request.principal.roles },
+            user: { id: request.principal.id, username: request.principal.username, displayName: request.principal.displayName, roles: request.principal.roles, passwordChangeRequired: request.principal.passwordChangeRequired === true },
             permissions: request.principal.permissions, groups: request.principal.groups,
           } : { user: null, permissions: [], groups: [] },
         }) }),
@@ -54,8 +55,8 @@ export function createSecurityModule(service: SecurityService): RelayModule {
             return { status: error instanceof SecurityValidationError ? 400 : 503, headers: noCache, body: { error: error instanceof SecurityValidationError ? error.message : "认证服务暂不可用" } };
           }
         } }),
-        http.register({ id: "auth.logout", method: "POST", access: "authenticated", match: exactPath("/api/v1/auth/logout"), handle: async request => ({ status: 204, headers: { ...noCache, "set-cookie": await service.logout(request) }, body: undefined }) }),
-        http.register({ id: "auth.password.change", method: "POST", access: "authenticated", bodyParser: jsonParser, match: exactPath("/api/v1/auth/password"), handle: async request => {
+        http.register({ id: "auth.logout", method: "POST", access: "authenticated", allowPasswordChangeRequired: true, match: exactPath("/api/v1/auth/logout"), handle: async request => ({ status: 204, headers: { ...noCache, "set-cookie": await service.logout(request) }, body: undefined }) }),
+        http.register({ id: "auth.password.change", method: "POST", access: "authenticated", allowPasswordChangeRequired: true, bodyParser: jsonParser, match: exactPath("/api/v1/auth/password"), handle: async request => {
           let cookie: string | undefined;
           const response = await api(async () => {
             const value = object(request.body);
@@ -79,6 +80,15 @@ export function createSecurityModule(service: SecurityService): RelayModule {
         }) }),
         http.register({ id: "auth.groups.delete", method: "DELETE", access: "authenticated", requiredPermissions: ["group:manage"], match: matchId(/^\/api\/v1\/auth\/groups\/([^/]+)$/), handle: (_request, params) => api(() => service.deleteGroup(params.id!), 204) }),
         http.register({ id: "auth.users.list", method: "GET", access: "authenticated", requiredPermissions: ["identity:manage"], match: exactPath("/api/v1/auth/users"), handle: () => api(() => service.listUsers()) }),
+        http.register({ id: "auth.users.password.reset", method: "POST", access: "authenticated", requiredPermissions: ["identity:manage"], bodyParser: jsonParser, match: matchId(/^\/api\/v1\/auth\/users\/([^/]+)\/password-reset$/), handle: (request, params) => api(async () => {
+          const value = object(request.body);
+          if (Object.keys(value).some(key => !["operationId", "expectedVersion"].includes(key)) || typeof value.expectedVersion !== "number") throw new SecurityValidationError("重置请求无效");
+          return service.resetPassword(request.principal!.id, params.id!, { operationId: text(value.operationId, 80), expectedVersion: value.expectedVersion });
+        }) }),
+        http.register({ id: "auth.users.password.reset.status", method: "GET", access: "authenticated", requiredPermissions: ["identity:manage"], match: pathname => {
+          const match = /^\/api\/v1\/auth\/users\/([^/]+)\/password-reset\/([a-zA-Z0-9_-]{16,80})$/.exec(pathname);
+          return match ? { id: decodeURIComponent(match[1]!), operationId: match[2]! } : undefined;
+        }, handle: (request, params) => api(() => service.passwordResetStatus(request.principal!.id, params.id!, params.operationId!)) }),
         http.register({ id: "auth.users.create", method: "POST", access: "authenticated", requiredPermissions: ["identity:manage"], bodyParser: jsonParser, match: exactPath("/api/v1/auth/users"), handle: request => api(() => {
           const value = object(request.body);
           if (value.password !== undefined) throw new SecurityValidationError("初始密码由系统自动生成，无需填写");

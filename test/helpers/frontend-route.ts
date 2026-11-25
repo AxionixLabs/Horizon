@@ -32,6 +32,10 @@ export async function fulfillAuthenticatedFrontend(route: Route): Promise<boolea
     await route.fulfill({ json: { user: { id: "ui-admin", username: "fixture", displayName: "测试管理员", roles: ["super_admin"] }, permissions: rolePermissions(["super_admin"]), groups: [] } });
     return true;
   }
+  if (path === "/api/v1/auth/users") {
+    await route.fulfill({ json: [] });
+    return true;
+  }
   if (path === "/api/v1/auth/groups") {
     await route.fulfill({ json: { groups: [], users: [], permissions: [] } });
     return true;

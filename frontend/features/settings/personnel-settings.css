@@ -17,47 +17,6 @@
 .personnel-sync-progress span { position: relative; z-index: 1; color: var(--ink); font-size: 11px; text-align: center; font-variant-numeric: tabular-nums; }
 .personnel-sync-close { grid-column: 1 / -1; justify-self: end; min-width: 72px; }
 @keyframes personnel-sync-spin { to { transform: rotate(360deg); } }
-.personnel-settings .personnel-list-column { min-width: 0; display: grid; gap: 16px; padding: 20px 24px 24px; }
-.personnel-list-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.personnel-list-toolbar > span { color: var(--muted); font-size: 12px; }
-.personnel-list-toolbar input { width: 240px; min-width: 0; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--panel); color: var(--ink); font: inherit; font-size: 12px; }
-.personnel-settings .personnel-list { display: grid; gap: 16px; padding: 0; }
-.personnel-settings .personnel-group { min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: clip; }
-.personnel-settings .personnel-group-summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 16px; cursor: pointer; list-style: none; background: color-mix(in srgb, var(--mist) 36%, var(--panel)); transition: background-color .16s ease; }
-.personnel-group-summary::-webkit-details-marker { display: none; }
-.personnel-group-summary::marker { content: ""; }
-.personnel-settings .personnel-group-summary:hover { background: var(--mist); }
-.personnel-settings .personnel-group-summary:focus-visible { outline: 2px solid var(--blue); outline-offset: -4px; }
-.personnel-group-summary strong { color: var(--ink); font-size: 13px; font-weight: 600; }
-.personnel-group-meta { display: inline-flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.personnel-group-chevron { width: 8px; height: 8px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); }
-.personnel-group[open] .personnel-group-chevron { transform: translateY(2px) rotate(225deg); }
-.personnel-settings .personnel-group-content { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; padding: 16px; }
-.personnel-settings .personnel-card { display: grid; align-content: start; gap: 16px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 16px; transition: background-color .18s ease, border-color .18s ease; }
-.personnel-settings .personnel-card[data-highlighted=true] { border-color: var(--blue); background: var(--blue-pale); }
-.personnel-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
-.personnel-identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.personnel-avatar { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 36px; border-radius: 8px; color: var(--blue); background: var(--blue-pale); font-size: 16px; font-weight: 600; }
-.personnel-main { min-width: 0; display: grid; gap: 4px; }
-.personnel-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
-.personnel-main small { color: var(--muted); font-size: 12px; }
-.personnel-card-actions { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
-.personnel-account-name { min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; line-height: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--blue) 35%, transparent); text-underline-offset: 4px; transition: color .16s ease; }
-.personnel-account-name:hover:not(:disabled) { color: var(--blue); text-decoration-color: currentColor; }
-.personnel-account-name:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 2px; }
-.personnel-card[data-account-created=true] .personnel-avatar { color: var(--muted); background: var(--mist); }
-.personnel-main .personnel-account-state { color: var(--blue); }
-.personnel-card-head button { flex: 0 0 auto; }
-.personnel-refresh-button { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--muted); cursor: pointer; font-size: 17px; line-height: 1; }
-.personnel-refresh-button:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); background: var(--blue-pale); }
-.personnel-refresh-button:disabled { cursor: default; opacity: .5; }
-.personnel-card-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
-.personnel-card-details > div { min-width: 0; display: grid; gap: 4px; border-top: 1px solid var(--line-soft); padding-top: 8px; }
-.personnel-card-details dt { color: var(--muted); font-size: 11px; line-height: 16px; }
-.personnel-card-details dd { min-width: 0; margin: 0; overflow: hidden; color: var(--ink); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
-.personnel-settings .personnel-empty { min-height: 128px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; border: 1px dashed var(--line); border-radius: 8px; padding: 24px; color: var(--muted); text-align: center; font-size: 12px; line-height: 20px; }
-.personnel-empty strong { color: var(--ink); font-size: 14px; font-weight: 500; }
-.personnel-settings button:disabled { cursor: default; opacity: .6; }
 .personnel-add-dialog { display: flex; flex-direction: column; overflow: hidden; }
 .personnel-add-dialog .target-add-head { flex: 0 0 auto; align-items: flex-start; }
 .personnel-add-dialog .target-add-head h2 { margin: 0 0 4px; }
@@ -87,20 +46,14 @@
 .personnel-form-error { margin: 0; padding: 0 24px 20px; color: var(--danger, #b44343); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
 .personnel-add-actions { display: flex; flex: 0 0 auto; justify-content: flex-end; gap: 8px; padding: 16px 24px; border-top: 1px solid var(--line-soft); background: var(--panel); }
 @media (max-width: 720px) {
-  .personnel-settings .personnel-list-column { padding: 16px; }
-  .personnel-list-toolbar { flex-wrap: wrap; gap: 12px; }
-  .personnel-list-toolbar input { flex: 1 1 200px; }
   .personnel-sync-root { width: 130px; }
-  .personnel-settings .personnel-group-content { padding: 12px; }
 }
 @media (max-width: 480px) {
-  .personnel-settings .personnel-group-content { grid-template-columns: minmax(0, 1fr); }
   .personnel-add-fields { padding: 20px; }
   .personnel-add-form .personnel-match-picker { padding: 0 20px 20px; }
   .personnel-form-error { padding: 0 20px 20px; }
   .personnel-add-actions { padding: 16px 20px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .personnel-settings .personnel-card, .personnel-settings .personnel-group-summary { transition: none; }
   .personnel-sync-mark-running { animation: none; }
 }

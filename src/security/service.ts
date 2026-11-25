@@ -8,11 +8,15 @@ import { accountUsernameForPerson, type AccountUsernamePerson } from "./account-
 import { randomUUID } from "node:crypto";
 
 export class SecurityValidationError extends Error {}
+export class SecurityOperationError extends Error {
+  constructor(message: string, readonly status: 403 | 409, readonly code: string) { super(message); }
+}
 export class LoginRejectedError extends Error {
   constructor(readonly limited = false) { super(limited ? "尝试次数过多，请稍后再试" : "用户名或密码不正确"); }
 }
 export function publicUser(user: AuthUser) {
   return { id: user.id, username: user.username, displayName: user.displayName, roles: user.roles, active: user.active,
+    passwordChangeRequired: user.passwordChangeRequired, passwordVersion: user.passwordVersion,
     ...(user.personnelUserId ? { personnelUserId: user.personnelUserId } : {}) };
 }
 export interface AccountPerson extends AccountUsernamePerson { id: string; userId: string; name: string; enabled: boolean; }
@@ -64,9 +68,10 @@ export class SecurityService implements RequestAuthenticator {
     return this.principal(user, (await this.repository.listGroups()).filter(group => group.memberIds.includes(user.id)));
   }
 
-  authorize(principal: ApiPrincipal | undefined, route: Pick<ResolvedApiRoute, "access" | "requiredPermissions">): ApiResponse | undefined {
+  authorize(principal: ApiPrincipal | undefined, route: Pick<ResolvedApiRoute, "access" | "requiredPermissions" | "allowPasswordChangeRequired">): ApiResponse | undefined {
     if (!route.access && !route.requiredPermissions?.length) return undefined;
     if (!principal) return { status: 401, body: { error: "请先登录", code: "AUTH_REQUIRED" } };
+    if (principal.passwordChangeRequired && !route.allowPasswordChangeRequired) return { status: 403, body: { error: "请先设置新密码", code: "PASSWORD_CHANGE_REQUIRED" } };
     if ((route.access === "admin" && !principal.roles.some(role => role === "admin" || role === "super_admin"))
       || (route.requiredPermissions ?? []).some(permission => !hasPermission(principal, permission))) {
       return { status: 403, body: { error: "权限不足", code: "FORBIDDEN" } };
@@ -82,7 +87,7 @@ export class SecurityService implements RequestAuthenticator {
       granted.add(permission);
     }
     return { kind: "user", id: user.id, username: user.username, displayName: user.displayName,
-      roles: user.roles, groups: groups.map(group => group.id), permissions: [...granted] };
+      roles: user.roles, groups: groups.map(group => group.id), permissions: user.passwordChangeRequired ? [] : [...granted], passwordChangeRequired: user.passwordChangeRequired };
   }
 
   private recordAttempt(keys: string[]): void {
@@ -124,7 +129,7 @@ export class SecurityService implements RequestAuthenticator {
       const valid = verifyPassword(currentPassword, user?.passwordHash ?? this.dummyHash);
       if (!valid || !user?.active) throw new SecurityValidationError("当前密码不正确");
       const now = new Date().toISOString();
-      await repository.saveUser({ ...user, passwordHash: hashPassword(newPassword), updatedAt: now });
+      await repository.saveUser({ ...user, passwordHash: hashPassword(newPassword), passwordChangeRequired: false, passwordVersion: user.passwordVersion + 1, updatedAt: now });
       await repository.revokeUserSessions(user.id, now);
     });
     keys.forEach(key => this.attempts.delete(key));
@@ -142,6 +147,39 @@ export class SecurityService implements RequestAuthenticator {
   }
   async listGroups() { return this.repository.listGroups(); }
   async listUsers() { return (await this.repository.listUsers()).map(publicUser); }
+  private async resetActor(repository: SecurityRepository, actorId: string) {
+    const actor = await repository.findUser(actorId);
+    if (!actor?.active || !actor.roles.includes("super_admin") || actor.passwordChangeRequired) throw new SecurityOperationError("仅超级管理员可以重置密码", 403, "FORBIDDEN");
+    return actor;
+  }
+  async resetPassword(actorId: string, userId: string, input: { operationId: string; expectedVersion: number }) {
+    if (!/^[a-zA-Z0-9_-]{16,80}$/.test(input.operationId) || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) throw new SecurityValidationError("重置请求无效，请重新打开弹框");
+    return this.repository.withLock(async repository => {
+      const actor = await this.resetActor(repository, actorId);
+      if (actor.id === userId) throw new SecurityValidationError("请通过右上角的修改密码更新自己的密码");
+      const user = await repository.findUser(userId);
+      if (!user) throw new SecurityValidationError("账号不存在");
+      if (await repository.findPasswordReset(input.operationId)) throw new SecurityOperationError("该重置操作已处理，请核对结果", 409, "RESET_ALREADY_APPLIED");
+      if (user.passwordVersion !== input.expectedVersion) throw new SecurityOperationError("该账号密码已发生变化，请重新确认后操作", 409, "PASSWORD_VERSION_CONFLICT");
+      const temporaryPassword = `Rh9!${randomBytes(15).toString("base64url")}`;
+      const now = new Date().toISOString();
+      const updated = { ...user, passwordHash: hashPassword(temporaryPassword), passwordChangeRequired: true, passwordVersion: user.passwordVersion + 1, updatedAt: now };
+      await repository.saveUser(updated);
+      await repository.revokeUserSessions(userId, now);
+      await repository.savePasswordReset({ id: input.operationId, userId, actorId, username: user.username, actorUsername: actor.username, passwordVersion: updated.passwordVersion, createdAt: now });
+      return { account: publicUser(updated), temporaryPassword };
+    });
+  }
+  async passwordResetStatus(actorId: string, userId: string, operationId: string) {
+    return this.repository.withLock(async repository => {
+      await this.resetActor(repository, actorId);
+      const user = await repository.findUser(userId);
+      if (!user) throw new SecurityValidationError("账号不存在");
+      const record = await repository.findPasswordReset(operationId);
+      if (record && (record.userId !== userId || record.actorId !== actorId)) throw new SecurityOperationError("无法读取该重置操作", 403, "FORBIDDEN");
+      return { applied: Boolean(record), account: publicUser(user) };
+    });
+  }
   private username(value: string) {
     const name = cleanText(value, "账号", 80);
     if (!/^[\p{Script=Han}A-Za-z0-9_.@·-]+$/u.test(name)) throw new SecurityValidationError("账号支持中文姓名、字母、数字及 . _ @ · -，不能包含空格");

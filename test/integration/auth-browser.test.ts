@@ -18,7 +18,7 @@ import { hashPassword } from "../../src/security/password.js";
 import { listenForBrowser } from "../helpers/browser-server.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "/usr/bin/chromium"].find(existsSync);
-async function fixture() {
+async function fixture(insecureOrigin = false) {
   const repository = new InMemoryReleaseTestingRepository(), tasks = new ReleaseTestingService(repository);
   const accounts = new InMemorySecurityRepository();
   const security = new SecurityService(loadAuthConfig({ AUTH_BOOTSTRAP_USERNAME: "root", AUTH_BOOTSTRAP_PASSWORD: "test-password-123" }), accounts, () => repository.listPersonnel());
@@ -33,8 +33,9 @@ async function fixture() {
   await accounts.saveUser(member);
   await accounts.saveUser(newAuthUser({ username: "admin", displayName: "管理员", passwordHash: hashPassword("test-password-123"), roles: ["admin"], active: true }));
   const server = createRelayHttpServer({ notificationQueue: { driver: "inline" } }, app);
-  const base = await listenForBrowser(server);
-  const browser = await chromium.launch({ headless: true, executablePath });
+  const address = await listenForBrowser(server);
+  const base = insecureOrigin ? address.replace("127.0.0.1", "relayhub.test") : address;
+  const browser = await chromium.launch({ headless: true, executablePath, args: insecureOrigin ? ["--host-resolver-rules=MAP relayhub.test 127.0.0.1", "--no-proxy-server"] : [] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
   const page = await context.newPage(); page.setDefaultTimeout(8000);
   return { base, page, context, security, accounts, member, tasks, task, repository, async close() { await browser.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };
@@ -240,7 +241,8 @@ it("edits a custom permission group with the shared controls and keeps narrow la
     await mkdir(".artifacts/auth", { recursive: true });
     await f.page.screenshot({ path: ".artifacts/auth/login.png" });
     await login(f.page, "root");
-    await f.page.locator("#settings-access > summary").click();
+    await f.page.locator("#settings-personnel > summary").click();
+    await f.page.getByRole("tab", { name: "权限分组", exact: true }).click();
     await f.page.getByLabel("分组名称", { exact: true }).fill("日报阅读组");
     await f.page.getByRole("button", { name: "新增分组", exact: true }).click();
     await f.page.locator(".group-card").waitFor();
@@ -280,17 +282,17 @@ it("never opens the workspace when authentication discovery fails", { skip: !exe
   } finally { await f.close(); }
 });
 
-it("creates an account directly from a personnel card with a generated password and a Chinese login name", { skip: !executablePath }, async () => {
+it("creates an account from the personnel drawer with a generated password and a Chinese login name", { skip: !executablePath }, async () => {
   const f = await fixture();
   try {
     await f.page.goto(f.base + "/management#settings", { waitUntil: "networkidle" });
     await login(f.page, "root");
     await f.page.locator("#settings-personnel > summary").click();
-    await f.page.locator("#settings-personnel details.personnel-group > summary").click();
+    await f.page.getByRole("button", { name: "管理 张三", exact: true }).click();
     const nameEntry = f.page.locator('[data-personnel-account="zhang"]');
-    assert.equal(await nameEntry.innerText(), "张三");
+    assert.equal(await nameEntry.innerText(), "创建账号");
     assert.equal(await nameEntry.evaluate(node => getComputedStyle(node).cursor), "pointer");
-    assert.equal(await f.page.locator(".personnel-card").getByRole("button", { name: "创建账号", exact: true }).count(), 0);
+    assert.equal(await f.page.locator(".personnel-table").getByRole("button", { name: /创建账号/ }).count(), 0);
     assert.equal(await f.page.locator("#settings-workspace").evaluate(node => {
       const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
       while (walker.nextNode()) if (walker.currentNode.textContent?.trim() === ";") return true;
@@ -319,17 +321,69 @@ it("creates an account directly from a personnel card with a generated password 
     const result = f.page.getByRole("dialog", { name: "账号已创建", exact: true });
     assert.equal(await result.getByLabel("初始密码").inputValue(), created.initialPassword);
     assert.deepEqual(created.roles, ["admin"]);
+    await f.context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await result.getByRole("button", { name: "复制账号信息", exact: true }).click();
+    await result.getByRole("button", { name: "已复制", exact: true }).waitFor();
+    assert((await f.page.evaluate(() => navigator.clipboard.readText())).replaceAll("\r\n", "\n") === `账号：${created.username}\n初始密码：${created.initialPassword}`, "Clipboard must contain the complete account information");
+    await f.page.evaluate(() => navigator.clipboard.writeText("clipboard-test-marker"));
+    await f.page.evaluate('Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: async () => { throw new DOMException("Permission denied", "NotAllowedError"); } })');
+    await result.getByRole("button", { name: "已复制", exact: true }).click();
+    await result.getByRole("button", { name: "已复制", exact: true }).waitFor();
+    assert((await f.page.evaluate(() => navigator.clipboard.readText())).replaceAll("\r\n", "\n") === `账号：${created.username}\n初始密码：${created.initialPassword}`, "Fallback must replace the previous clipboard contents");
+    assert.equal(await result.getByRole("button", { name: "已复制", exact: true }).evaluate(node => node === document.activeElement), true);
+    assert.equal(await result.getByRole("alert").innerText(), "");
+    assert.equal(await result.locator("textarea").count(), 0);
     await result.getByRole("button", { name: "完成", exact: true }).click();
     assert.equal(await f.page.locator('[data-personnel-account="zhang"]').count(), 0);
-    await f.page.locator('.personnel-card[data-account-created="true"]').getByText("已创建账号", { exact: true }).waitFor();
-    await f.page.locator('.personnel-card[data-account-created="true"]').scrollIntoViewIfNeeded();
+    await f.page.locator('[data-personnel-entry="person:zhang"][data-account-created="true"]').waitFor({ state: "attached" });
     await f.page.screenshot({ path: ".artifacts/auth/personnel-account-created-mobile.png" });
-    await f.page.locator("#settings-access > summary").click();
     assert.equal(await f.page.locator(`#role-${created.id}-select > button`).innerText(), "管理员");
+    await f.page.keyboard.press("Escape");
     await accountAction(f.page, "退出登录");
     await login(f.page, "张三", created.initialPassword);
     await f.page.locator("#settings-platform").waitFor();
     assert.equal(await f.page.locator("[data-personnel-account]").count(), 0);
+  } finally { await f.close(); }
+});
+
+it("copies newly created credentials over plain HTTP inside the account dialog", { skip: !executablePath }, async () => {
+  const f = await fixture(true);
+  try {
+    await f.page.goto(f.base + "/management#settings", { waitUntil: "networkidle" });
+    assert.equal(await f.page.evaluate(() => window.isSecureContext), false);
+    assert.equal(await f.page.evaluate(() => typeof navigator.clipboard), "undefined");
+    await login(f.page, "root");
+    await f.page.locator("#settings-personnel > summary").click();
+    await f.page.getByRole("button", { name: "管理 张三", exact: true }).click();
+    await f.page.locator('[data-personnel-account="zhang"]').click();
+    const [response] = await Promise.all([
+      f.page.waitForResponse(response => response.url().endsWith("/api/v1/auth/users") && response.request().method() === "POST"),
+      f.page.getByRole("dialog", { name: "创建账号", exact: true }).getByRole("button", { name: "创建账号", exact: true }).click(),
+    ]);
+    assert.equal(response.status(), 201);
+    const created = await response.json();
+    const result = f.page.getByRole("dialog", { name: "账号已创建", exact: true });
+    await result.getByRole("button", { name: "复制账号信息", exact: true }).click();
+    await result.getByRole("button", { name: "已复制", exact: true }).waitFor();
+    assert.equal(await result.getByRole("alert").innerText(), "");
+    assert.equal(await result.locator("textarea").count(), 0);
+    assert.equal(await result.getByRole("button", { name: "已复制", exact: true }).evaluate(node => node === document.activeElement), true);
+    await f.page.evaluate(() => { document.execCommand = () => false; });
+    await result.getByRole("button", { name: "已复制", exact: true }).click();
+    await result.getByRole("alert").filter({ hasText: "复制失败" }).waitFor();
+    assert.equal(await result.getByRole("button", { name: "已复制", exact: true }).count(), 0);
+    assert.equal(await result.locator("textarea").count(), 0);
+    assert.equal(await result.getByLabel("初始密码").inputValue(), created.initialPassword);
+    await f.page.evaluate(() => { Reflect.deleteProperty(document, "execCommand"); });
+    await result.getByRole("button", { name: "复制账号信息", exact: true }).click();
+    await result.getByRole("button", { name: "已复制", exact: true }).waitFor();
+    assert.equal(await result.getByRole("alert").innerText(), "");
+    await mkdir(".artifacts/auth", { recursive: true });
+    await f.page.screenshot({ path: ".artifacts/auth/account-copy-http.png", mask: [result.getByLabel("初始密码")] });
+    // Read the real clipboard by pasting: Clipboard API is unavailable on this origin.
+    await result.evaluate(node => { const input = document.createElement("textarea"); input.dataset.clipboardPaste = ""; node.append(input); input.focus(); });
+    await f.page.keyboard.press("Control+V");
+    assert(await result.locator("[data-clipboard-paste]").inputValue() === `账号：${created.username}\n初始密码：${created.initialPassword}`, "Pasting must reproduce the complete account information");
   } finally { await f.close(); }
 });
 
@@ -368,5 +422,139 @@ it("lets ordinary members change their password without settings access and keep
     await f.page.getByRole("button", { name: "关闭提示" }).click();
     await login(f.page, "member", "new-password-123");
     assert.equal(await f.page.locator("#settings-workspace").count(), 0);
+  } finally { await f.close(); }
+});
+
+
+it("resets from the personnel drawer, copies over HTTP and forces the user to set their own password", { skip: !executablePath }, async () => {
+  const f = await fixture(true);
+  try {
+    await f.accounts.saveUser({ ...f.member, personnelUserId: "dd-zhang", displayName: "张三" });
+    await f.page.goto(f.base + "/management#settings", { waitUntil: "networkidle" });
+    await login(f.page, "root");
+    await f.page.locator("#settings-personnel > summary").click();
+    await f.page.getByRole("button", { name: "管理 张三", exact: true }).click();
+    const entry = f.page.locator("#personnel-manage-dialog").getByRole("button", { name: "重置 张三 的密码" });
+    let writes = 0;
+    f.page.on("request", request => { if (request.method() === "POST" && request.url().endsWith("/password-reset")) writes++; });
+    await entry.click();
+    await f.page.getByRole("dialog", { name: "重置密码", exact: true }).getByRole("button", { name: "取消", exact: true }).click();
+    assert.equal(writes, 0);
+    await mkdir(".artifacts/auth", { recursive: true });
+    for (const width of [1440, 390]) {
+      await f.page.setViewportSize({ width, height: 900 });
+      await entry.scrollIntoViewIfNeeded();
+      const actions = await f.page.locator(".personnel-account-actions").evaluate(node => [...node.children].map(item => { const box = item.getBoundingClientRect(); return { x: box.x, y: box.y, right: box.right, height: box.height }; }));
+      await f.page.screenshot({ path: `.artifacts/auth/password-reset-card-${width}.png` });
+      assert(actions.every(item => item.x >= 0 && item.right <= width && Math.abs(item.y + item.height / 2 - actions[0]!.y - actions[0]!.height / 2) < 1), JSON.stringify({ width, actions }));
+      await entry.click();
+      const dialog = f.page.getByRole("dialog", { name: "重置密码", exact: true });
+      const box = await dialog.boundingBox(); assert(box && box.x >= 0 && box.x + box.width <= width);
+      assert.equal(await dialog.getByLabel("登录账号").inputValue(), "member");
+      await f.page.screenshot({ path: `.artifacts/auth/password-reset-confirm-${width}.png` });
+      await dialog.getByRole("button", { name: "取消", exact: true }).click();
+    }
+    await entry.click();
+    const [response] = await Promise.all([
+      f.page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/password-reset")),
+      f.page.getByRole("button", { name: "确认重置", exact: true }).click(),
+    ]);
+    assert.equal(response.status(), 200); assert.equal(writes, 1);
+    const { temporaryPassword } = await response.json();
+    const success = f.page.getByRole("dialog", { name: "密码已重置", exact: true });
+    assert.equal(await success.getByRole("button", { name: "取消", exact: true }).count(), 0);
+    await success.getByRole("button", { name: "复制账号信息", exact: true }).click();
+    await success.getByRole("button", { name: "已复制", exact: true }).waitFor();
+    await f.page.screenshot({ path: ".artifacts/auth/password-reset-success.png", mask: [success.getByLabel("新密码", { exact: true })] });
+    await success.evaluate(node => { const input = document.createElement("textarea"); input.dataset.paste = ""; node.append(input); input.focus(); });
+    await f.page.keyboard.press("Control+V");
+    assert(await success.locator("[data-paste]").inputValue() === `账号：member\n新密码：${temporaryPassword}`, "Copied credentials must match the generated password");
+    await success.getByRole("button", { name: "完成", exact: true }).click();
+    await f.page.keyboard.press("Escape");
+    await f.page.getByRole("button", { name: "管理 root", exact: true }).click();
+    assert.equal(await f.page.getByRole("button", { name: "重置 root 的密码" }).count(), 0);
+    await f.page.keyboard.press("Escape");
+    await accountAction(f.page, "退出登录");
+    await f.page.getByLabel("账号", { exact: true }).fill("member");
+    await f.page.getByLabel("密码", { exact: true }).fill(temporaryPassword);
+    await f.page.getByRole("button", { name: "登录", exact: true }).click();
+    await f.page.getByRole("dialog", { name: "设置新密码", exact: true }).waitFor();
+    assert.equal(await f.page.locator("#app-shell").count(), 0);
+    await f.page.reload({ waitUntil: "networkidle" });
+    const required = f.page.getByRole("dialog", { name: "设置新密码", exact: true });
+    await required.waitFor(); await f.page.keyboard.press("Escape");
+    assert.equal(await required.isVisible(), true);
+    await f.page.screenshot({ path: ".artifacts/auth/password-reset-required.png" });
+    await required.getByLabel("临时密码", { exact: true }).fill(temporaryPassword);
+    await required.getByLabel("新密码", { exact: true }).fill("new-personal-password-123");
+    await required.getByLabel("确认新密码", { exact: true }).fill("new-personal-password-123");
+    await required.getByRole("button", { name: "保存新密码", exact: true }).click();
+    await f.page.getByRole("heading", { name: "登录", exact: true }).waitFor();
+    await login(f.page, "member", "new-personal-password-123");
+    assert.equal(await f.page.getByRole("button", { name: /重置 .* 的密码/ }).count(), 0);
+    await accountAction(f.page, "退出登录"); await login(f.page, "admin");
+    assert.equal(await f.page.getByRole("button", { name: /重置 .* 的密码/ }).count(), 0);
+  } finally { await f.close(); }
+});
+
+it("reconciles a lost reset response without generating a second password and detects stale confirmations", { skip: !executablePath }, async () => {
+  const f = await fixture();
+  try {
+    await f.accounts.saveUser({ ...f.member, personnelUserId: "dd-zhang" });
+    await f.page.goto(f.base + "/management#settings", { waitUntil: "networkidle" });
+    await login(f.page, "root");
+    await f.page.locator("#settings-personnel > summary").click();
+    await f.page.getByRole("button", { name: "管理 张三", exact: true }).click();
+    const path = `**/api/v1/auth/users/${f.member.id}/password-reset`;
+    let writes = 0;
+    await f.page.route(path, async route => { writes++; await route.fetch(); await route.abort("failed"); });
+    await f.page.getByRole("button", { name: "重置 张三 的密码" }).click();
+    await f.page.getByRole("button", { name: "确认重置", exact: true }).click();
+    const result = f.page.getByRole("dialog", { name: "密码已重置", exact: true });
+    await result.getByRole("alert").filter({ hasText: "未收到新密码" }).waitFor();
+    assert.equal(writes, 1);
+    assert.equal((await f.accounts.findUser(f.member.id))?.passwordVersion, 1);
+    assert.equal(await result.getByLabel("新密码", { exact: true }).count(), 0);
+    assert.equal(await result.getByRole("button", { name: "确认重置", exact: true }).count(), 0);
+    await f.page.unroute(path);
+    await result.getByRole("button", { name: "重新确认", exact: true }).click();
+    const stale = (await f.accounts.findUser(f.member.id))!;
+    await f.accounts.saveUser({ ...stale, passwordVersion: stale.passwordVersion + 1 });
+    await f.page.getByRole("button", { name: "确认重置", exact: true }).click();
+    await f.page.getByRole("alert").filter({ hasText: "密码已发生变化" }).waitFor();
+    assert.equal((await f.accounts.findUser(f.member.id))?.passwordVersion, 2);
+    await f.page.locator("#reset-password-dialog").getByRole("button", { name: "关闭", exact: true }).click();
+  } finally { await f.close(); }
+});
+
+
+it("keeps an uncertain reset read-only until it can be reconciled and retries with the same operation ID", { skip: !executablePath }, async () => {
+  const f = await fixture();
+  try {
+    await f.accounts.saveUser({ ...f.member, personnelUserId: "dd-zhang" });
+    await f.page.goto(f.base + "/management#settings", { waitUntil: "networkidle" }); await login(f.page, "root");
+    await f.page.locator("#settings-personnel > summary").click();
+    await f.page.getByRole("button", { name: "管理 张三", exact: true }).click();
+    const path = `**/api/v1/auth/users/${f.member.id}/password-reset`;
+    const ids: string[] = [];
+    f.page.on("request", request => { if (request.method() === "POST" && request.url().endsWith("/password-reset")) ids.push(request.postDataJSON().operationId); });
+    await f.page.route(path, route => route.abort("failed"));
+    await f.page.route(path + "/*", route => route.abort("failed"));
+    await f.page.getByRole("button", { name: "重置 张三 的密码" }).click();
+    await f.page.getByRole("button", { name: "确认重置", exact: true }).click();
+    await f.page.getByRole("alert").filter({ hasText: "暂时无法确认" }).waitFor();
+    assert.equal(await f.page.getByRole("button", { name: "确认重置", exact: true }).count(), 0);
+    await f.page.getByRole("button", { name: "核对结果", exact: true }).click();
+    await f.page.getByRole("alert").filter({ hasText: "请稍后再次核对" }).waitFor();
+    assert.equal(ids.length, 1);
+    await f.page.unroute(path + "/*");
+    await f.page.getByRole("button", { name: "核对结果", exact: true }).click();
+    await f.page.getByRole("alert").filter({ hasText: "可重试同一次操作" }).waitFor();
+    await f.page.unroute(path);
+    await f.page.getByRole("button", { name: "确认重置", exact: true }).click();
+    const result = f.page.getByRole("dialog", { name: "密码已重置", exact: true });
+    await result.waitFor();
+    assert.equal(ids.length, 2); assert.equal(ids[0], ids[1]);
+    assert.equal((await f.accounts.findUser(f.member.id))?.passwordVersion, 1);
   } finally { await f.close(); }
 });

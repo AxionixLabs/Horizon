@@ -52,23 +52,24 @@ describe("React personnel settings", { skip: !executablePath }, () => {
     await page.goto("http://127.0.0.1/management#settings", { waitUntil: "networkidle" });
     await page.locator("#settings-personnel > summary").click();
     const submit = page.locator("#personnel-query");
-    const waitIdle = () => page.waitForFunction(() => document.querySelector(".personnel-list-column")?.getAttribute("aria-busy") === "false" && document.querySelector("#personnel-form")?.getAttribute("aria-busy") !== "true");
+    const waitIdle = () => page.waitForFunction(() => document.querySelector(".personnel-workspace")?.getAttribute("aria-busy") === "false" && document.querySelector("#personnel-form")?.getAttribute("aria-busy") !== "true");
     return { page, context, service, flags, requests, errors, submit, waitIdle, reads: () => reads };
   }
 
-  it("groups configured people by role and shows contact metadata inside collapsed cards", async () => {
+  it("shows a compact directory and opens full contact metadata in a drawer", async () => {
     const f = await fixture();
     try {
-      assert.equal(await f.page.locator(".personnel-group").count(), 1);
-      assert.equal(await f.page.locator(".personnel-group").evaluate(node => (node as HTMLDetailsElement).open), false);
-      assert.equal(await f.page.locator(".personnel-card-details").first().isVisible(), false);
-      await f.page.locator(".personnel-group-summary").click();
-      const card = f.page.locator(".personnel-card").first();
-      assert.deepEqual(await card.locator("dt").allTextContents(), ["userid", "职位", "所属部门", "工号"]);
-      assert.match(await card.innerText(), /fixture-林悦/);
-      assert.match(await card.innerText(), /测试工程师/);
-      assert.match(await card.innerText(), /质量中心/);
-      assert.match(await card.innerText(), /A003/);
+      assert.equal(await f.page.locator("[data-personnel-entry]").count(), 1);
+      assert.equal(await f.page.locator(".personnel-profile").count(), 0);
+      await f.page.getByRole("button", { name: "管理 林悦", exact: true }).click();
+      const profile = f.page.locator(".personnel-profile");
+      assert.deepEqual(await profile.locator("dt").allTextContents(), ["部门", "职位", "钉钉 userId", "工号", "人员状态"]);
+      assert.match(await profile.innerText(), /fixture-林悦/);
+      assert.match(await profile.innerText(), /测试工程师/);
+      assert.match(await profile.innerText(), /质量中心/);
+      assert.match(await profile.innerText(), /A003/);
+      await f.page.keyboard.press("Escape");
+      assert.equal(await f.page.getByRole("button", { name: "管理 林悦" }).evaluate(node => node === document.activeElement), true);
     } finally { await f.context.close(); }
   });
 
@@ -101,8 +102,8 @@ describe("React personnel settings", { skip: !executablePath }, () => {
       await page.waitForFunction(() => document.querySelector("#notice")?.textContent?.includes("刷新失败"));
       assert.equal(f.reads(), 2);
       assert.match(await page.locator("#notice").innerText(), /已新增.*刷新失败/);
-      assert.equal(await page.locator(".personnel-row").count(), 2);
-      assert.equal(await page.locator(".personnel-card[data-highlighted=true]").isVisible(), true);
+      assert.equal(await page.locator("[data-personnel-entry]").count(), 2);
+      assert.equal(await page.getByRole("button", { name: "管理 周宁" }).isVisible(), true);
       const person = (await service.listPersonnel()).find(item => item.name === "周宁")!;
       await page.locator("#new-candidate").click();
       await page.locator("#candidate-owner-select .custom-select-trigger").click();
@@ -177,7 +178,7 @@ describe("React personnel settings", { skip: !executablePath }, () => {
       for (const name of ["周宁", "蒋芊", "陈一帆", "徐烈"]) await service.createPersonnel({ name, role: "tester" });
       await service.createPersonnel({ name: "王越", role: "developer" });
       await page.locator("#refresh").click();
-      await page.waitForFunction(() => document.querySelectorAll(".personnel-card").length === 6);
+      await page.waitForFunction(() => document.querySelectorAll("[data-personnel-entry]").length === 6);
       await page.getByRole("button", { name: "关闭提示", exact: true }).click();
       await page.locator("#settings-platform > summary").click();
       assert.equal(await page.locator('#settings-platform input[type="search"]').count(), 0);
@@ -189,13 +190,12 @@ describe("React personnel settings", { skip: !executablePath }, () => {
         await page.locator("[data-project-delete]").first().click({ trial: true });
         assert.equal(await page.locator("#settings-personnel #personnel-form").count(), 0);
         const section = await page.locator("#settings-personnel-body").boundingBox();
-        const list = await page.locator(".personnel-list-column").boundingBox();
+        const list = await page.locator(".personnel-workspace").boundingBox();
         assert.ok(section && list && Math.abs(section.width - list.width) < 2);
         await page.locator("#personnel-search").fill("周宁");
-        assert.equal(await page.locator(".personnel-card").count(), 1);
-        assert.equal(await page.locator(".personnel-card").isVisible(), true);
+        assert.equal(await page.locator("[data-personnel-entry]").count(), 1);
+        assert.equal(await page.locator("[data-personnel-entry]").isVisible(), true);
         await page.locator("#personnel-search").fill("");
-        for (const group of await page.locator(".personnel-group").all()) if (!await group.evaluate(node => (node as HTMLDetailsElement).open)) await group.locator("summary").click();
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         if (process.env.PERSONNEL_LAYOUT_CAPTURE === "1") {
           mkdirSync(".artifacts/personnel-layout", { recursive: true });
@@ -225,18 +225,18 @@ describe("React personnel settings", { skip: !executablePath }, () => {
     const f = await fixture();
     try {
       const { page, flags } = f;
-      await page.locator(".personnel-group-summary").click();
+      await page.getByRole("button", { name: "管理 林悦", exact: true }).click();
       await page.locator("[data-personnel-delete]").click();
       await page.locator("#confirm-cancel").click(); await f.waitIdle();
       assert.equal(f.requests.length, 0);
       flags.failWrite = true;
       await page.locator("[data-personnel-delete]").click();
       await page.locator("#confirm-accept").click(); await f.waitIdle();
-      assert.equal(await page.locator(".personnel-row").count(), 1);
+      assert.equal(await page.locator("[data-personnel-entry]").count(), 1);
       flags.failWrite = false; flags.failRead = true;
       await page.locator("[data-personnel-delete]").click();
       await page.locator("#confirm-accept").click(); await f.waitIdle();
-      assert.equal(await page.locator(".personnel-row").count(), 0);
+      assert.equal(await page.locator("[data-personnel-entry]").count(), 0);
       assert.match(await page.locator("#notice").innerText(), /已删除.*刷新失败/);
       assert.equal(f.reads(), 2);
       await page.locator("#new-candidate").click();

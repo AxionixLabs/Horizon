@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { loadAuthConfig } from "../../src/security/auth-config.js";
 import { hasPermission } from "../../src/security/types.js";
 import assert from "node:assert/strict";
@@ -165,4 +165,68 @@ it("changes only the verified account password and invalidates its sessions incl
   assert.equal((await repository.findUser(user.id))?.roles[0], "member");
   for (let index = 0; index < 10; index++) await assert.rejects(service.changePassword(user.id, "wrong", "another-password-123", "another-ip"), /当前密码不正确/);
   await assert.rejects(service.changePassword(user.id, "wrong", "another-password-123", "another-ip"), /次数过多/);
+});
+
+
+it("resets passwords atomically, preserves account state and keeps operation receipts without secrets", async () => {
+  const repository = new InMemorySecurityRepository();
+  const service = new SecurityService(config, repository);
+  const actor = newAuthUser({ username: "root", displayName: "超管", passwordHash: hashPassword("root-password-123"), roles: ["super_admin"], active: true });
+  const user = newAuthUser({ username: "张三", displayName: "张三", passwordHash: hashPassword("old-password-123"), roles: ["member"], active: true });
+  const admin = newAuthUser({ username: "admin", displayName: "管理员", passwordHash: hashPassword("admin-password-123"), roles: ["admin"], active: true });
+  await repository.saveUser(actor); await repository.saveUser(user); await repository.saveUser(admin);
+  const input = { operationId: randomUUID(), expectedVersion: 0 };
+  for (const id of [user.id, admin.id, "missing"]) await assert.rejects(service.resetPassword(id, user.id, input), /仅超级管理员/);
+  await assert.rejects(service.resetPassword(actor.id, actor.id, input), /修改密码/);
+  await assert.rejects(service.resetPassword(actor.id, "missing", input), /不存在/);
+  for (const value of [{ ...input, expectedVersion: -1 }, { ...input, expectedVersion: 0.5 }, { ...input, operationId: "short" }]) await assert.rejects(service.resetPassword(actor.id, user.id, value), /请求无效/);
+  const device = await service.login(user.username, "old-password-123");
+  const reset = await service.resetPassword(actor.id, user.id, input);
+  assert.equal(reset.account.passwordChangeRequired, true); assert.equal(reset.account.passwordVersion, 1);
+  assert.equal(reset.account.active, true); assert.deepEqual(reset.account.roles, ["member"]);
+  assert.equal(await service.authenticate({ method: "GET", url: new URL("http://localhost"), headers: { cookie: device.cookie.split(";")[0] } }), undefined);
+  await assert.rejects(service.login(user.username, "old-password-123"));
+  const login = await service.login(user.username, reset.temporaryPassword);
+  assert.equal(login.user.passwordChangeRequired, true); assert.deepEqual(login.principal.permissions, []);
+  assert.equal(service.authorize(login.principal, { access: "authenticated" })?.status, 403);
+  assert.equal(service.authorize(login.principal, { access: "authenticated", allowPasswordChangeRequired: true }), undefined);
+  const restarted = new SecurityService(config, repository);
+  const receipt = await restarted.passwordResetStatus(actor.id, user.id, input.operationId);
+  assert.equal(receipt.applied, true); assert.equal("temporaryPassword" in receipt, false);
+  assert.equal(JSON.stringify(await repository.findPasswordReset(input.operationId)).includes(reset.temporaryPassword), false);
+  await assert.rejects(restarted.resetPassword(actor.id, user.id, input), /已处理/);
+  await assert.rejects(restarted.resetPassword(actor.id, user.id, { ...input, operationId: randomUUID() }), /已发生变化/);
+  await assert.rejects(restarted.passwordResetStatus(actor.id, admin.id, input.operationId), /无法读取/);
+  await assert.rejects(restarted.passwordResetStatus(actor.id, "missing", input.operationId), /不存在/);
+  await service.changePassword(user.id, reset.temporaryPassword, "my-own-password-123");
+  assert.equal((await service.login(user.username, "my-own-password-123")).user.passwordChangeRequired, false);
+  const disabled = { ...(await repository.findUser(user.id))!, active: false };
+  await repository.saveUser(disabled);
+  const again = await service.resetPassword(actor.id, user.id, { operationId: randomUUID(), expectedVersion: 2 });
+  assert.equal(again.account.active, false);
+  await assert.rejects(service.login(user.username, again.temporaryPassword));
+});
+
+it("allows only one concurrent reset and rolls back the password, revocations and receipt together", async () => {
+  const repository = new InMemorySecurityRepository();
+  const service = new SecurityService(config, repository);
+  const actor = newAuthUser({ username: "root", displayName: "超管", passwordHash: hashPassword("root-password-123"), roles: ["super_admin"], active: true });
+  const target = newAuthUser({ username: "other-root", displayName: "另一超管", passwordHash: hashPassword("old-password-123"), roles: ["super_admin"], active: true });
+  await repository.saveUser(actor); await repository.saveUser(target);
+  const oldLogin = await service.login(target.username, "old-password-123");
+  const original = repository.savePasswordReset.bind(repository);
+  repository.savePasswordReset = async () => { throw new Error("storage failed"); };
+  const operationId = randomUUID();
+  await assert.rejects(service.resetPassword(actor.id, target.id, { operationId, expectedVersion: 0 }), /storage failed/);
+  assert.equal((await repository.findUser(target.id))?.passwordVersion, 0);
+  assert.equal(await repository.findPasswordReset(operationId), undefined);
+  assert.equal((await service.authenticate({ method: "GET", url: new URL("http://localhost"), headers: { cookie: oldLogin.cookie.split(";")[0] } }))?.id, target.id);
+  assert.equal((await service.passwordResetStatus(actor.id, target.id, operationId)).applied, false);
+  repository.savePasswordReset = original;
+  const attempts = await Promise.allSettled([service.resetPassword(actor.id, target.id, { operationId, expectedVersion: 0 }), service.resetPassword(actor.id, target.id, { operationId: randomUUID(), expectedVersion: 0 })]);
+  assert.equal(attempts.filter(result => result.status === "fulfilled").length, 1);
+  assert.equal((await repository.findUser(target.id))?.passwordVersion, 1);
+  await assert.rejects(service.resetPassword(target.id, actor.id, { operationId: randomUUID(), expectedVersion: 0 }), /仅超级管理员/);
+  await repository.saveUser({ ...actor, active: false });
+  await assert.rejects(service.resetPassword(actor.id, target.id, { operationId: randomUUID(), expectedVersion: 1 }), /仅超级管理员/);
 });

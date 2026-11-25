@@ -1,49 +1,60 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { TestPersonnel, WorkflowBoard } from "../../../src/release-testing/types.js";
 import type { BoardStore } from "../testing/board-store.js";
 import { requestJson } from "../../shared/api.js";
 import { useFeedback } from "../../shared/FeedbackProvider.js";
 import { SettingsSection } from "./SettingsSection.js";
-import { SettingsAddButton, SettingsDeleteButton } from "./SettingsActionButton.js";
+import { SettingsAddButton } from "./SettingsActionButton.js";
 import { AddPersonnelDialog } from "./AddPersonnelDialog.js";
-import { matchesPersonQuery } from "../../shared/person-search.js";
+import { ResetPasswordDialog } from "./ResetPasswordDialog.js";
 import { CreateAccountDialog } from "./CreateAccountDialog.js";
 import { useAuth } from "../../app/auth.js";
 import type { PlatformAccount } from "../../app/account-types.js";
+import { PersonnelDirectory } from "./PersonnelDirectory.js";
+import { PersonnelDrawer } from "./PersonnelDrawer.js";
+import { personnelEntries, personnelDepartment } from "./personnel-directory-model.js";
+import { GroupSettings } from "./GroupSettings.js";
+import { createPortal } from "react-dom";
+import { Dialog } from "../../shared/Dialog.js";
 import "./personnel-settings.css";
-
-function groupLabel(person: TestPersonnel): string {
-  return person.departmentPath?.length ? person.departmentPath.join(" / ")
-    : person.department?.trim() || "未分配部门";
-}
+import "./personnel-directory.css";
 
 type SyncProgress = { status: "running" | "completed" | "failed"; phase: "departments" | "members" | "profiles"; processed: number; total?: number; departmentCount?: number; message?: string; result?: { total: number; added: number; updated: number; disabled: number } };
 
-export function PersonnelSettings({ board, store, active, accounts, onAccountCreated }: { board: WorkflowBoard; store: BoardStore; active: boolean; accounts?: PlatformAccount[]; onAccountCreated: (account: PlatformAccount) => void }) {
+export function PersonnelSettings({ board, store, active }: { board: WorkflowBoard; store: BoardStore; active: boolean }) {
   const { notify, confirm } = useFeedback();
-  const { permissions } = useAuth();
-  const canCreateAccount = permissions.includes("identity:manage");
+  const { permissions, user } = useAuth();
+  const canManageAccounts = permissions.includes("identity:manage"), canManageGroups = permissions.includes("group:manage");
+  const [accounts, setAccounts] = useState<PlatformAccount[]>(), [accountError, setAccountError] = useState(false), [reload, setReload] = useState(0);
+  const [tab, setTab] = useState<"people" | "groups">("people"), [selected, setSelected] = useState("");
+  const [resetAccount, setResetAccount] = useState<{ account: PlatformAccount; department?: string }>();
   const [accountPerson, setAccountPerson] = useState<TestPersonnel>();
-  const [adding, setAdding] = useState(false), [busy, setBusy] = useState(false), [refreshingId, setRefreshingId] = useState(""), [syncProgress, setSyncProgress] = useState<SyncProgress>(), [search, setSearch] = useState("");
+  const [adding, setAdding] = useState(false), [busy, setBusy] = useState(false), [refreshingId, setRefreshingId] = useState(""), [syncProgress, setSyncProgress] = useState<SyncProgress>();
   const [syncRoot, setSyncRoot] = useState(() => { try { return localStorage.getItem("relayhub.personnel.sync-root") || "智能信息化部"; } catch { return "智能信息化部"; } });
-  const [expanded, setExpanded] = useState<string[]>([]), [highlight, setHighlight] = useState("");
-  const locked = useRef(false), list = useRef<HTMLDivElement>(null);
+  const locked = useRef(false);
   const personnel = board.personnel ?? [];
-  useEffect(() => { if (!active) { setAdding(false); setAccountPerson(undefined); } }, [active]);
+  const entries = useMemo(() => personnelEntries(personnel, canManageAccounts ? accounts ?? [] : []), [personnel, accounts, canManageAccounts]);
+  const entry = entries.find(item => item.key === selected);
+  const onAccountUpdated = (account: PlatformAccount) => setAccounts(current => (current ?? []).some(item => item.id === account.id) ? current!.map(item => item.id === account.id ? account : item) : [...(current ?? []), account]);
   useEffect(() => {
-    if (!highlight) return;
-    list.current?.querySelector<HTMLElement>(".personnel-card[data-highlighted=true]")?.scrollIntoView({ block: "nearest" });
-    const timer = setTimeout(() => setHighlight(""), 2500);
-    return () => clearTimeout(timer);
-  }, [highlight]);
-
+    if (!active) { setAdding(false); setSelected(""); setAccountPerson(undefined); setResetAccount(undefined); }
+  }, [active]);
+  useEffect(() => {
+    setAccounts(undefined); setAccountError(false);
+    if (!canManageAccounts) { setResetAccount(undefined); setAccountPerson(undefined); setTab("people"); return; }
+    const controller = new AbortController();
+    void requestJson<PlatformAccount[]>("/api/v1/auth/users", { signal: controller.signal })
+      .then(value => { if (!controller.signal.aborted) setAccounts(value); })
+      .catch(() => { if (!controller.signal.aborted) setAccountError(true); });
+    return () => controller.abort();
+  }, [canManageAccounts, user?.id, reload]);
   const refreshAfterSave = async (message: string) => {
     try { await store.refresh(); notify(message); }
     catch { notify(message + "，但列表刷新失败，请点击刷新确认最新数据。", true); }
   };
   const added = (person: TestPersonnel) => {
     store.updateBoard(current => ({ ...current, personnel: [...(current.personnel ?? []).filter(item => item.id !== person.id), person] }));
-    setAdding(false); setSearch(""); setExpanded(current => [...new Set([...current, groupLabel(person)])]); setHighlight(person.id);
+    setAdding(false);
     void refreshAfterSave("人员已新增");
   };
   const sync = async () => {
@@ -85,52 +96,28 @@ export function PersonnelSettings({ board, store, active, accounts, onAccountCre
       try { await requestJson("/api/v1/management/personnel/" + encodeURIComponent(person.id), { method: "DELETE" }); }
       catch (error) { notify(error instanceof Error ? error.message : "删除失败，请重试", true); return; }
       store.updateBoard(current => ({ ...current, personnel: (current.personnel ?? []).filter(item => item.id !== person.id) }));
+      setSelected("");
       await refreshAfterSave("人员配置已删除");
     } finally { locked.current = false; setBusy(false); }
   };
-  const query = search.trim();
-  const grouped = new Map<string, TestPersonnel[]>();
-  for (const person of personnel) {
-    const key = groupLabel(person);
-    const list = grouped.get(key) ?? [];
-    if (!query || matchesPersonQuery(query, person.name, person.department, person.position, person.userId, person.jobNumber, person.departmentPath?.join(" "))) list.push(person);
-    grouped.set(key, list);
-  }
-  const groups = [...grouped.entries()].map(([value, people]) => ({ value, label: value, people }));
-  const renderPersonCard = (person: TestPersonnel) => {
-    const account = accounts?.find(item => item.personnelUserId === person.userId);
-    const canOpenAccount = canCreateAccount && !account && Boolean(accounts) && person.enabled && Boolean(person.userId);
-    return <article className="personnel-row personnel-card" key={person.id} data-highlighted={highlight === person.id} data-account-created={Boolean(account)}>
-    <div className="personnel-card-head">
-      <div className="personnel-identity"><span className="personnel-avatar" aria-hidden="true">{[...person.name.trim()][0] || "人"}</span><div className="personnel-main">{canOpenAccount ? <button className="personnel-account-name" type="button" data-personnel-account={person.id} disabled={busy || !active} title={`为 ${person.name} 创建账号`} aria-label={`为 ${person.name} 创建账号`} onClick={() => setAccountPerson(person)}>{person.name}</button> : <strong title={person.name}>{person.name}</strong>}<small className={account ? "personnel-account-state" : undefined} title={account ? `账号：${account.username}` : undefined}>{account ? "已创建账号" : person.enabled ? "已启用" : "已停用"}</small></div></div>
-      <div className="personnel-card-actions"><button className="personnel-refresh-button" type="button" data-personnel-refresh={person.id} disabled={busy || refreshingId === person.id} aria-label={`刷新人员 ${person.name}`} onClick={() => void refreshPerson(person)}><span aria-hidden="true">↻</span></button><SettingsDeleteButton data-personnel-delete={person.id} disabled={busy || refreshingId === person.id} aria-label={`删除人员 ${person.name}`} onClick={() => void remove(person)} /></div>
-    </div>
-    <dl className="personnel-card-details">
-      <div><dt>userid</dt><dd title={person.userId}>{person.userId || "未匹配"}</dd></div>
-      <div><dt>职位</dt><dd title={person.position}>{person.position || "未填写"}</dd></div>
-      <div><dt>所属部门</dt><dd title={person.department}>{person.department || "未填写"}</dd></div>
-      {person.jobNumber && <div><dt>工号</dt><dd title={person.jobNumber}>{person.jobNumber}</dd></div>}
-    </dl>
-  </article>;
-  };
-
   return <>
-    {accountPerson && active && accounts && <CreateAccountDialog person={accountPerson} accounts={accounts} onCreated={onAccountCreated} onClose={() => setAccountPerson(undefined)} />}
-    <SettingsSection id="personnel" className="personnel-panel personnel-settings" title="人员配置" description={`共 ${personnel.length} 人`} actions={expand => <div className="personnel-actions"><input id="personnel-sync-root" className="personnel-sync-root" aria-label="同步根部门" value={syncRoot} onChange={event => setSyncRoot(event.target.value)} onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()} /><button id="personnel-sync" className="btn personnel-sync-button" type="button" disabled={busy || !active} onClick={event => { event.preventDefault(); event.stopPropagation(); expand(); void sync(); }}>同步组织架构</button><SettingsAddButton id="personnel-add" disabled={busy || !active} onClick={event => { event.preventDefault(); event.stopPropagation(); expand(); setAdding(true); }}>手动新增</SettingsAddButton></div>}>{() => <div className="personnel-list-column" aria-busy={busy}>
-      {personnel.length > 0 && <div className="personnel-list-toolbar"><span>按钉钉部门查看和管理</span><input type="search" id="personnel-search" aria-label="搜索已配置人员" placeholder="搜索姓名、拼音、部门或职位" value={search} onChange={event => setSearch(event.target.value)} /></div>}
-      <div className="personnel-list" id="personnel-list" ref={list}>
-        {groups.filter(group => group.people.length > 0).map(group => <details className="personnel-group" key={group.value} open={Boolean(query) || expanded.includes(group.value)} onToggle={event => {
-          const open = event.currentTarget.open;
-          if (!query) setExpanded(current => open ? [...new Set([...current, group.value])] : current.filter(value => value !== group.value));
-        }}>
-          <summary className="personnel-group-summary"><strong>{group.label}</strong><span className="personnel-group-meta">{group.people.length} 人<span className="personnel-group-chevron" aria-hidden="true" /></span></summary>
-          <div className="personnel-group-content">{group.people.map(renderPersonCard)}</div>
-        </details>)}
-        {!personnel.length && <div className="personnel-empty"><strong>尚未配置人员</strong><span>点击右上角「新增人员」，查询并添加钉钉联系人</span></div>}
-        {personnel.length > 0 && groups.every(group => !group.people.length) && <div className="personnel-empty">没有找到匹配的人员</div>}
+    <SettingsSection id="personnel" className="personnel-panel personnel-settings" title="人员与权限" description={`共 ${personnel.length} 位人员${canManageAccounts && accounts ? ` · ${accounts.length} 个账号` : ""}`} actions={() => <div className="personnel-actions"><input id="personnel-sync-root" className="personnel-sync-root" aria-label="同步根部门" value={syncRoot} onChange={event => setSyncRoot(event.target.value)} onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()} /><button id="personnel-sync" className="btn personnel-sync-button" type="button" disabled={busy || !active} onClick={event => { event.preventDefault(); event.stopPropagation(); void sync(); }}>同步组织架构</button><SettingsAddButton id="personnel-add" disabled={busy || !active} onClick={event => { event.preventDefault(); event.stopPropagation(); setAdding(true); }}>手动新增</SettingsAddButton></div>}>{() => <div className="personnel-workspace" aria-busy={busy || !!refreshingId}>
+      {canManageGroups && <div className="personnel-tabs" role="tablist" aria-label="人员与权限导航">{(["people", "groups"] as const).map((value, index, tabs) => <button key={value} type="button" role="tab" id={`personnel-tab-${value}`} aria-controls={`personnel-pane-${value}`} aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} onClick={() => setTab(value)} onKeyDown={event => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        const next = event.key === "Home" ? tabs[0]! : event.key === "End" ? tabs.at(-1)! : tabs[(index + 1) % tabs.length]!;
+        setTab(next); document.getElementById(`personnel-tab-${next}`)?.focus({ preventScroll: true });
+      }}>{value === "people" ? "人员与账号" : "权限分组"}</button>)}</div>}
+      <div id="personnel-pane-people" role={canManageGroups ? "tabpanel" : undefined} aria-labelledby={canManageGroups ? "personnel-tab-people" : undefined} hidden={canManageGroups && tab !== "people"}>
+        {accountError && <div className="personnel-load-error" role="alert">账号读取失败，暂不能创建或调整账号。<button type="button" className="btn" onClick={() => setReload(value => value + 1)}>重新读取账号</button></div>}
+        <PersonnelDirectory entries={entries} showAccounts={canManageAccounts} accountsReady={!!accounts} onManage={item => setSelected(item.key)} />
       </div>
+      {canManageGroups && <div id="personnel-pane-groups" role="tabpanel" aria-labelledby="personnel-tab-groups" hidden={tab !== "groups"}><GroupSettings accounts={accounts} /></div>}
     </div>}</SettingsSection>
+    {entry && active && <PersonnelDrawer key={entry.key} entry={entry} busy={busy || !!refreshingId} accountsReady={!!accounts} onClose={() => setSelected("")} onUpdated={onAccountUpdated} onCreate={() => setAccountPerson(entry.person)} onReset={() => entry.account && setResetAccount({ account: entry.account, department: entry.person ? personnelDepartment(entry.person) : undefined })} onRefresh={() => entry.person && void refreshPerson(entry.person)} onRemove={() => entry.person && void remove(entry.person)} />}
+    {resetAccount && active && canManageAccounts && <ResetPasswordDialog account={resetAccount.account} department={resetAccount.department} onUpdated={onAccountUpdated} onClose={() => setResetAccount(undefined)} />}
+    {accountPerson && active && accounts && canManageAccounts && <CreateAccountDialog person={accountPerson} accounts={accounts} onCreated={onAccountUpdated} onClose={() => setAccountPerson(undefined)} />}
     {adding && active && <AddPersonnelDialog personnel={personnel} onClose={() => setAdding(false)} onSaved={added} />}
-    {syncProgress && <div className="personnel-sync-backdrop" role="dialog" aria-modal="true" aria-labelledby="personnel-sync-title" aria-describedby="personnel-sync-description"><div className="personnel-sync-dialog"><div className={`personnel-sync-mark personnel-sync-mark-${syncProgress.status}`} aria-hidden="true"><span>{syncProgress.status === "running" ? "↻" : syncProgress.status === "completed" ? "✓" : "!"}</span></div><div className="personnel-sync-copy"><span className="personnel-sync-kicker">钉钉组织架构</span><h2 id="personnel-sync-title">{syncProgress.status === "running" ? "正在同步人员" : syncProgress.status === "completed" ? "同步完成" : "同步未完成"}</h2><p id="personnel-sync-description">{syncProgress.status === "failed" ? syncProgress.message : syncProgress.status === "completed" ? `已更新 ${syncProgress.result?.total ?? syncProgress.total ?? 0} 人，新增 ${syncProgress.result?.added ?? 0}，更新 ${syncProgress.result?.updated ?? 0}` : syncProgress.phase === "departments" ? "正在读取部门结构" : syncProgress.phase === "members" ? `正在读取成员 · ${syncProgress.total ?? 0} 人` : "正在读取成员资料"}</p></div>{syncProgress.status === "running" && <div className="personnel-sync-progress" aria-label={`同步进度 ${syncProgress.processed}${syncProgress.total ? `/${syncProgress.total}` : ""}`}><div className="personnel-sync-progress-bar" style={{ width: `${syncProgress.total ? Math.min(100, Math.round(syncProgress.processed / syncProgress.total * 100)) : 22}%` }} /><span>{syncProgress.total ? `${syncProgress.processed}/${syncProgress.total}` : "读取中"}</span></div>}{syncProgress.status !== "running" && <button className="btn primary personnel-sync-close" type="button" onClick={() => setSyncProgress(undefined)}>关闭</button>}</div></div>}
+    {syncProgress && active && createPortal(<Dialog id="personnel-sync-modal" titleId="personnel-sync-title" descriptionId="personnel-sync-description" backdropClassName="personnel-sync-backdrop" className="personnel-sync-dialog" onClose={() => { if (syncProgress.status !== "running") setSyncProgress(undefined); }}><div className={`personnel-sync-mark personnel-sync-mark-${syncProgress.status}`} aria-hidden="true"><span>{syncProgress.status === "running" ? "↻" : syncProgress.status === "completed" ? "✓" : "!"}</span></div><div className="personnel-sync-copy"><span className="personnel-sync-kicker">钉钉组织架构</span><h2 id="personnel-sync-title">{syncProgress.status === "running" ? "正在同步人员" : syncProgress.status === "completed" ? "同步完成" : "同步未完成"}</h2><p id="personnel-sync-description">{syncProgress.status === "failed" ? syncProgress.message : syncProgress.status === "completed" ? `已更新 ${syncProgress.result?.total ?? syncProgress.total ?? 0} 人，新增 ${syncProgress.result?.added ?? 0}，更新 ${syncProgress.result?.updated ?? 0}` : syncProgress.phase === "departments" ? "正在读取部门结构" : syncProgress.phase === "members" ? `正在读取成员 · ${syncProgress.total ?? 0} 人` : "正在读取成员资料"}</p></div>{syncProgress.status === "running" && <div className="personnel-sync-progress" aria-label={`同步进度 ${syncProgress.processed}${syncProgress.total ? `/${syncProgress.total}` : ""}`}><div className="personnel-sync-progress-bar" style={{ width: `${syncProgress.total ? Math.min(100, Math.round(syncProgress.processed / syncProgress.total * 100)) : 22}%` }} /><span>{syncProgress.total ? `${syncProgress.processed}/${syncProgress.total}` : "读取中"}</span></div>}{syncProgress.status !== "running" && <button className="btn primary personnel-sync-close" type="button" onClick={() => setSyncProgress(undefined)}>关闭</button>}</Dialog>, document.body)}
   </>;
 }

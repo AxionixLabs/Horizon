@@ -557,8 +557,8 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.goto(base + "/management#settings", { waitUntil: "networkidle" });
       await page.locator("#settings-personnel > summary").click();
       await page.locator("#personnel-search").fill("ly");
-      assert.equal(await page.locator(".personnel-card").count(), 1);
-      assert.match(await page.locator(".personnel-card").innerText(), /林悦/);
+      assert.equal(await page.locator("[data-personnel-entry]").count(), 1);
+      assert.match(await page.locator("[data-personnel-entry]").innerText(), /林悦/);
       assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
   });

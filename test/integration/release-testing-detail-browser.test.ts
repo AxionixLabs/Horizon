@@ -603,8 +603,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#candidate-title").inputValue(), "保留草稿");
       await page.locator("#cancel-modal").click();
       assert.equal(await page.locator(`[data-personnel-delete="${added.id}"]`).count(), 0, "settings must also remove a person deleted elsewhere");
-      const testers = page.locator("#personnel-list .personnel-group").filter({ hasText: "测试人员" });
-      if (!await testers.evaluate(node => (node as HTMLDetailsElement).open)) await testers.locator(".personnel-group-summary").click();
+      await page.locator('[data-personnel-entry="person:tester-2"]').getByRole("button", { name: /^管理 / }).click();
       await page.locator('[data-personnel-delete="tester-2"]').click();
       await Promise.all([
         page.waitForResponse(response => response.url().endsWith("/api/v1/management/board")),
@@ -657,7 +656,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
         await page.locator("#settings-platform > summary").click({ position: { x: 40, y: 20 } });
         assert.equal(await page.locator("#targets").isVisible(), true);
         await page.locator("#personnel-add").click();
-        assert.equal(await page.locator("#settings-personnel").evaluate(node => (node as HTMLDetailsElement).open), true);
+        assert.equal(await page.locator("#settings-personnel").evaluate(node => (node as HTMLDetailsElement).open), false, "opening a dialog must not expand the background section");
         await page.locator("#personnel-name").fill("待添加人员");
         assert.equal(await page.locator("#personnel-role-select").count(), 0);
         await page.keyboard.press("Escape");
@@ -666,6 +665,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
         assert.equal(await page.locator("#personnel-add").evaluate(node => node === document.activeElement), true);
         await page.locator("#settings-platform > summary").click({ position: { x: 40, y: 20 } });
         assert.equal(await page.locator("#targets").isVisible(), false);
+        await page.locator("#settings-personnel > summary").click({ position: { x: 40, y: 20 } });
         assert.equal(await page.locator("#personnel-list").isVisible(), true);
         await page.locator("#settings-personnel > summary").click({ position: { x: 40, y: 20 } });
         assert.equal(await page.locator("#personnel-list").isVisible(), false);

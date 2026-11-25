@@ -5,6 +5,8 @@ export interface PlatformAccount {
   roles: string[];
   active: boolean;
   personnelUserId?: string;
+  passwordVersion: number;
+  passwordChangeRequired: boolean;
 }
 
 export const accountRoleOptions = [

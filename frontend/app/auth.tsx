@@ -2,8 +2,9 @@ import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, u
 import { requestJson } from "../shared/api.js";
 import { Icon } from "../shared/Icon.js";
 import securityIcon from "../assets/security.png";
+import { ChangePasswordDialog } from "./ChangePasswordDialog.js";
 
-export interface AuthUser { id: string; username: string; displayName: string; roles: readonly string[]; }
+export interface AuthUser { id: string; username: string; displayName: string; roles: readonly string[]; passwordChangeRequired?: boolean; }
 interface AuthSnapshot { loading: boolean; error?: string; user?: AuthUser; permissions: readonly string[]; groups: readonly string[]; }
 interface AuthContextValue extends AuthSnapshot {
   login(username: string, password: string): Promise<void>;
@@ -35,7 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async login(username, password) {
       const result = await requestJson<{ user: AuthUser; permissions: string[]; groups: string[] }>("/api/v1/auth/login", { method: "POST", body: JSON.stringify({ username, password }) });
       const returnTo = new URLSearchParams(location.search).get("returnTo");
-      if (returnTo && (returnTo.startsWith("/reports/qa") || returnTo.startsWith("/weekly-reports")) && !returnTo.startsWith("//")) {
+      if (!result.user.passwordChangeRequired && returnTo && (returnTo.startsWith("/reports/qa") || returnTo.startsWith("/weekly-reports")) && !returnTo.startsWith("//")) {
         // Navigate before publishing the session so the workspace never flashes
         // between the login form and the report the user originally requested.
         window.location.replace(returnTo);
@@ -64,6 +65,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (auth.loading) return <div className="platform-loading" role="status">正在验证登录状态…</div>;
   if (auth.error) return <main className="auth-page"><section className="auth-card" role="alert"><h1>无法验证登录状态</h1><p>{auth.error}</p><button className="btn primary" onClick={() => void auth.refresh()}>重试</button></section></main>;
   if (!auth.user) return <LoginPage />;
+  if (auth.user.passwordChangeRequired) return <main className="auth-page"><ChangePasswordDialog required onClose={() => {}} /></main>;
   return <Fragment key={auth.user.id}>{children}</Fragment>;
 }
 export function LoginPage() {

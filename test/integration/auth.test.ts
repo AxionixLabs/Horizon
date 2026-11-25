@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { seedReleaseTargets } from "../helpers/release-testing-fixture.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { createReleaseTestingModule } from "../../src/release-testing/module.js";
@@ -219,5 +220,63 @@ it("enforces the role matrix on real management routes and revokes group access 
     assert.equal((await call(base + "/api/v1/management/personnel", { headers: { cookie: admin } })).status, 403);
     assert.equal((await call(base + "/api/v1/auth/logout", { method: "POST", headers: { cookie: member } })).status, 204);
     assert.equal((await call(base + "/api/v1/management/board", { headers: { cookie: member } })).status, 401);
+  } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); }
+});
+
+
+it("restricts password resets to super admins and requires a new password before any protected route", async () => {
+  const repository = new InMemorySecurityRepository();
+  const service = new SecurityService({ ...auth, bootstrapUsername: "root", bootstrapPassword: "root-password-123" }, repository);
+  const app = createRelayApplication([createSecurityModule(service)]).setAuthenticator(service);
+  for (const path of ["/protected", "/reports/qa", "/weekly-reports"]) app.http.register({ id: path, method: "GET", access: "authenticated", match: exactPath(path), handle: () => ({ status: 200, body: { ok: true } }) });
+  await app.initialize();
+  const member = newAuthUser({ username: "member", displayName: "成员", passwordHash: hashPassword("member-password-123"), roles: ["member"], active: true });
+  const admin = newAuthUser({ username: "admin", displayName: "管理员", passwordHash: hashPassword("admin-password-123"), roles: ["admin"], active: true });
+  await repository.saveUser(member); await repository.saveUser(admin);
+  const server = createRelayHttpServer(config, app).listen(0, "127.0.0.1");
+  await once(server, "listening"); const address = server.address(); assert(address && typeof address === "object");
+  const base = `http://127.0.0.1:${address.port}`;
+  const post = (path: string, body: unknown, cookie?: string) => call(base + path, { method: "POST", headers: cookie ? { cookie } : {}, body: JSON.stringify(body) });
+  const cookie = (response: Awaited<ReturnType<typeof call>>) => String(response.headers["set-cookie"]?.[0]).split(";")[0]!;
+  try {
+    const rootLogin = await post("/api/v1/auth/login", { username: "root", password: "root-password-123" });
+    const root = cookie(rootLogin);
+    const adminCookie = cookie(await post("/api/v1/auth/login", { username: "admin", password: "admin-password-123" }));
+    const memberCookie = cookie(await post("/api/v1/auth/login", { username: "member", password: "member-password-123" }));
+    const path = `/api/v1/auth/users/${member.id}/password-reset`, input = { operationId: randomUUID(), expectedVersion: 0 };
+    assert.equal((await post(path, input)).status, 401);
+    for (const session of [adminCookie, memberCookie]) {
+      assert.equal((await post(path, input, session)).status, 403);
+      assert.equal((await call(base + path + "/" + input.operationId, { headers: { cookie: session } })).status, 403);
+    }
+    assert.equal((await post(path, { ...input, password: "manual-password" }, root)).status, 400);
+    assert.equal((await post(path, { ...input, expectedVersion: "0" }, root)).status, 400);
+    assert.equal((await call(base + path, { method: "POST", headers: { cookie: root, origin: "https://untrusted.example" }, body: JSON.stringify(input) })).status, 403);
+    assert.equal((await post(`/api/v1/auth/users/${rootLogin.body.user.id}/password-reset`, input, root)).status, 400);
+    const reset = await post(path, input, root);
+    assert.equal(reset.status, 200); assert.equal(reset.headers["cache-control"], "no-store");
+    assert.equal(reset.body.account.passwordChangeRequired, true);
+    assert.equal((await call(base + "/protected", { headers: { cookie: memberCookie } })).status, 401);
+    const duplicate = await post(path, input, root);
+    assert.equal(duplicate.status, 409); assert.equal(duplicate.body.code, "RESET_ALREADY_APPLIED");
+    const conflict = await post(path, { ...input, operationId: randomUUID() }, root);
+    assert.equal(conflict.status, 409); assert.equal(conflict.body.code, "PASSWORD_VERSION_CONFLICT");
+    const receipt = await call(base + path + "/" + input.operationId, { headers: { cookie: root } });
+    assert.equal(receipt.body.applied, true); assert.equal(receipt.body.temporaryPassword, undefined);
+    assert.equal((await post("/api/v1/auth/login", { username: "member", password: "member-password-123" })).status, 401);
+    const temporaryLogin = await post("/api/v1/auth/login", { username: "member", password: reset.body.temporaryPassword });
+    const temporaryCookie = cookie(temporaryLogin);
+    assert.equal(temporaryLogin.body.user.passwordChangeRequired, true);
+    assert.deepEqual(temporaryLogin.body.permissions, []);
+    assert.equal((await call(base + "/api/v1/auth/me", { headers: { cookie: temporaryCookie } })).body.user.passwordChangeRequired, true);
+    const blocked = await call(base + "/protected", { headers: { cookie: temporaryCookie } });
+    assert.equal(blocked.status, 403); assert.equal(blocked.body.code, "PASSWORD_CHANGE_REQUIRED");
+    for (const report of ["/reports/qa", "/weekly-reports"]) assert.equal((await call(base + report, { headers: { cookie: temporaryCookie } })).status, 302);
+    assert.equal((await post("/api/v1/auth/password", { currentPassword: "wrong", newPassword: "my-new-password-123" }, temporaryCookie)).status, 400);
+    assert.equal((await post("/api/v1/auth/password", { currentPassword: reset.body.temporaryPassword, newPassword: "my-new-password-123" }, temporaryCookie)).status, 204);
+    assert.equal((await call(base + "/protected", { headers: { cookie: temporaryCookie } })).status, 401);
+    const login = await post("/api/v1/auth/login", { username: "member", password: "my-new-password-123" });
+    assert.equal(login.body.user.passwordChangeRequired, false);
+    assert.equal((await call(base + "/protected", { headers: { cookie: cookie(login) } })).status, 200);
   } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); }
 });
