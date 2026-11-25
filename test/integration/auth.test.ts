@@ -140,7 +140,7 @@ it("enforces the role matrix on real management routes and revokes group access 
     assert.equal((await call(taskPath, { method: "PATCH", body: "invalid" })).status, 401);
     assert.equal((await call(taskPath, { method: "PATCH", headers: { cookie: member }, body: "invalid" })).status, 400);
     for (const cookie of [root, admin]) {
-      for (const progress of ["launched", "test-passed", "test-ready", "to-submit"]) {
+      for (const progress of ["test-ready", "to-submit"]) {
         const changed = await patch(cookie, { progress });
         assert.equal(changed.status, 200, progress);
         assert.equal(changed.body.currentProgress, progress);
@@ -167,7 +167,7 @@ it("enforces the role matrix on real management routes and revokes group access 
     assert.equal(completed.body.progressStatus, "completed");
     assert.equal((await patch(member, { progressPercent: 20, progressStatus: "completed" })).status, 400);
     const before = await repository.findCandidate(task.id);
-    for (const forbidden of [{ progress: "launched" }, { progress: "test-running", progressStatus: "completed" }, { title: "被改写" }, { owner: "他人" }, { linkedTargets: [] }, { requirement: { source: "text", summary: "改写" } }, { testing: {} }]) {
+    for (const forbidden of [{ progress: "release-flow" }, { progress: "test-running", progressStatus: "completed" }, { title: "被改写" }, { owner: "他人" }, { linkedTargets: [] }, { requirement: { source: "text", summary: "改写" } }, { testing: {} }]) {
       assert.equal((await patch(member, forbidden)).status, 403);
     }
     assert.deepEqual(await repository.findCandidate(task.id), before);

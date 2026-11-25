@@ -139,17 +139,16 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#advance-stage").isDisabled(), false);
       assert.equal(await page.locator("#task-progress-status-select .custom-select-trigger").isDisabled(), true);
       await page.locator("#advance-stage").click();
-      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务已推进至下一阶段");
-      assert.equal(board.candidates[0]?.targetProgress?.["studio-ios"]?.currentProgress, "test-ready");
-      assert.equal(board.candidates[0]?.targetProgress?.["studio-android"]?.currentProgress, "to-submit");
+       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务已整体推进至下一阶段");
+       assert.equal(board.candidates[0]?.targetProgress?.["studio-ios"]?.currentProgress, "test-ready");
+       assert.equal(board.candidates[0]?.targetProgress?.["studio-android"]?.currentProgress, "test-ready");
       await resetToSubmit();
       const stageOptions = await page.locator("#task-progress-select [role=option]").allTextContents();
-      assert.deepEqual(stageOptions, ["待提测", "待测试", "测试环境", "预发环境", "内测", "测试通过", "已上线"]);
+       assert.deepEqual(stageOptions, ["待提测", "待测试", "测试环境", "预发环境", "内测", "发布流程"]);
       assert.equal(await page.locator("#task-progress").inputValue(), "to-submit");
       assert.equal(await page.locator("#task-progress-status").inputValue(), "");
       assert.equal(await page.locator("#task-progress-status-select .custom-select-trigger").isDisabled(), true);
-      assert.equal(await page.locator("#task-progress-select .custom-select-trigger").isEnabled(), true);
-      assert.equal(await page.locator("#task-progress-select [role=option]:disabled").count(), 0);
+       assert.equal(await page.locator("#task-progress-select .custom-select-trigger").isEnabled(), false);
       await page.locator('[data-detail-tab="files"]').click();
       assert.equal(await page.locator("#detail-files-tab").getAttribute("aria-selected"), "true");
       assert.equal(await page.locator("#detail-file-panel").isHidden(), false);
@@ -158,13 +157,8 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#detail-file-panel .detail-attachment-head h3").textContent(), "附件上传");
       const submissionFrame = await stableFrame(page);
       assert.deepEqual(await stableFrame(page), submissionFrame);
-      await page.locator('[data-detail-tab="execute"]').click();
-      await page.locator("#task-progress-select .custom-select-trigger").click();
-      assert.equal(await page.locator("#task-progress-select").evaluate(element => element.classList.contains("open")), true);
-      await page.locator("#task-progress-select [data-value=test-running]").click();
-      assert.equal(await page.locator("#task-progress").inputValue(), "test-running");
-      await page.locator("#save-state").click();
-      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
+       await page.locator('[data-detail-tab="execute"]').click();
+       assert.equal(await page.locator("#task-progress").inputValue(), "to-submit");
       assert.equal(await page.locator(".detail-stop.is-connector-current .detail-stop-connector").evaluate(element => getComputedStyle(element).animationName), "detail-route-beam");
       assert.equal(await page.locator(".detail-stop.is-next:not(.is-terminal) .detail-tick").evaluate(element => getComputedStyle(element).animationName), "detail-next-pulse");
       await page.locator('[data-detail-tab="plan"]').click();
@@ -216,7 +210,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#detail-plan-count").textContent(), "2");
       assert.deepEqual(uploadedNames, ["测试计划.xlsx", "回归用例.xmind"]);
 
-      board.candidates = [await service.updateCandidate(board.candidates[0]!.id, { progress: "test-running" })];
+       board.candidates = [await service.updateCandidate(board.candidates[0]!.id, { progress: "test-running" })];
       await refresh(page);
       assert.equal(await page.locator("#task-progress-status").inputValue(), "in-progress");
       assert.equal(await page.locator("#task-progress-status-select .custom-select-trigger").isDisabled(), false);
@@ -399,25 +393,35 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     } finally { await context.close(); }
   });
 
-  it("saves progress for the selected platform while keeping the sibling and total progress independent", async () => {
-    const { page, context, board, writes, errors } = await fixture();
+  it("keeps platform status edits local and advances the task only after every platform is complete", async () => {
+    const { page, context, board, service, writes, errors } = await fixture();
     try {
       const task = board.candidates[0]!;
       const [firstTarget, secondTarget] = task.linkedTargets;
       assert.ok(firstTarget && secondTarget);
       const siblingBefore = task.targetProgress?.[secondTarget]?.currentProgress;
-      await page.locator("#task-progress-select .custom-select-trigger").click();
-      await page.locator('#task-progress-select [data-value="pre-release-running"]').click();
+      await page.locator("#task-progress-status-select .custom-select-trigger").click();
+      await page.locator('#task-progress-status-select [data-value="completed"]').click();
       await page.locator("#save-state").click();
       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
       assert.equal(writes.at(-1)?.targetId, firstTarget);
-      assert.equal(board.candidates[0]!.targetProgress?.[firstTarget]?.currentProgress, "pre-release-running");
-      assert.equal(board.candidates[0]!.targetProgress?.[secondTarget]?.currentProgress, siblingBefore);
+      assert.equal(board.candidates[0]!.targetProgress?.[firstTarget]?.progressStatus, "completed");
+      assert.equal(board.candidates[0]!.targetProgress?.[secondTarget]?.progressStatus, "in-progress");
       assert.equal(board.candidates[0]!.currentProgress, siblingBefore);
       const secondPlatform = page.locator('.detail-summary-target-switcher [role="tab"]').nth(1);
       await secondPlatform.click();
       assert.equal(await page.locator("#task-progress").inputValue(), siblingBefore);
-      assert.match(await page.locator("#detail-overall-progress").textContent() ?? "", /待测试|测试环境/);
+      assert.equal(await page.locator("#advance-stage").isDisabled(), true);
+      await page.locator("#task-progress-status-select .custom-select-trigger").click();
+      await page.locator('#task-progress-status-select [data-value="completed"]').click();
+      await page.locator("#save-state").click();
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
+      assert.equal(await page.locator("#advance-stage").isDisabled(), true);
+      board.candidates = [await service.updateCandidate(board.candidates[0]!.id, { progressStatus: "completed" })];
+      await refresh(page);
+      assert.equal(await page.locator("#advance-stage").isDisabled(), false);
+      assert.equal(board.candidates[0]!.targetProgress?.[firstTarget]?.progressStatus, "completed");
+      assert.equal(board.candidates[0]!.targetProgress?.[secondTarget]?.progressStatus, "completed");
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });
@@ -444,18 +448,21 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
   });
 
   it("advances once through the existing API and safely displays long untrusted content", async () => {
-    const { page, context, board, advances, errors } = await fixture();
+    const { page, context, board, service, advances, errors } = await fixture();
     try {
       await page.locator("#task-progress-status-select > button").click();
       await page.locator('#task-progress-status-options [data-value="completed"]').click();
       await page.locator("#save-state").click();
+      await page.locator("#advance-stage:disabled").waitFor();
+      board.candidates = [await service.updateCandidate(board.candidates[0]!.id, { progressStatus: "completed" })];
+      await refresh(page);
       await page.locator("#advance-stage:enabled").waitFor();
       const frame = await stableFrame(page);
-      await page.locator("#advance-stage").evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
-      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务已推进至下一阶段");
+      await page.locator("#advance-stage").click();
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务已整体推进至下一阶段");
       assert.equal(advances.length, 1);
       assert.equal(board.candidates[0]?.targetProgress?.["studio-ios"]?.currentProgress, "pre-release-running");
-      assert.equal(board.candidates[0]?.targetProgress?.["studio-android"]?.currentProgress, "test-running");
+      assert.equal(board.candidates[0]?.targetProgress?.["studio-android"]?.currentProgress, "pre-release-running");
       assert.equal(await page.locator("#task-progress").inputValue(), "pre-release-running");
       board.candidates[0]!.title = '多平台回归 <img src=x onerror="alert(1)"> ' + "设备连接验证".repeat(12);
       await refresh(page);

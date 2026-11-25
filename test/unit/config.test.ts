@@ -10,7 +10,7 @@ const ENVIRONMENT_KEYS = [
   "NOTIFICATION_RECOVERY_INTERVAL_MS", "ZENTAO_STATS_ENABLED", "ZENTAO_STATS_WEBHOOK_URL",
   "ZENTAO_WEBHOOK_ENABLED", "ZENTAO_WEBHOOK_TOKEN", "ZENTAO_WEBHOOK_TRUSTED_IPS", "ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN", "ZENTAO_WEBHOOK_TEST_SECRET",
   "ZENTAO_WEBHOOK_CONNECTOR_URL",
-  "ZENTAO_BUGS_URL", "ZENTAO_BUGS_SUBMISSION_DIR", "ZENTAO_BUGS_NOTIFY_WEBHOOK_URL",
+  "ZENTAO_BUGS_URL", "ZENTAO_BUGS_SUBMISSION_DIR", "ZENTAO_BUGS_SUBMISSION_KEY", "ZENTAO_BUGS_NOTIFY_WEBHOOK_URL",
   "DINGTALK_CONTACT_MCP_URL",
   "WEEKLY_REPORT_NOTIFY_WEBHOOK_URL",
   "APP_HOST",
@@ -98,6 +98,11 @@ describe("configuration", () => {
     });
     withEnvironment({ ...base, AI_ENABLED: "false", AI_API_KEY: "" },
       () => assert.throws(loadConfig, /BUG submissions require AI_ENABLED/));
+    withEnvironment({ ...base, STORAGE_DRIVER: "postgres" },
+      () => assert.throws(loadConfig, /ZENTAO_BUGS_SUBMISSION_KEY is required/));
+    const submissionKey = Buffer.alloc(32, 7).toString("base64");
+    withEnvironment({ ...base, STORAGE_DRIVER: "postgres", ZENTAO_BUGS_SUBMISSION_KEY: submissionKey },
+      () => assert.deepEqual(loadConfig().zentaoBugsEvents?.submissionKey, Buffer.alloc(32, 7)));
     withEnvironment({ ...base, ZENTAO_BUGS_NOTIFY_WEBHOOK_URL:
       "https://connector.dingtalk.com/webhook/flow/test" },
     () => assert.throws(loadConfig, /requires DINGTALK_CONTACT_MCP_URL/));

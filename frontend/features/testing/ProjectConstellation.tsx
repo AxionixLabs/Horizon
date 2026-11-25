@@ -121,7 +121,7 @@ export function ProjectConstellation({ board, selectedId, selectProject }: Props
   const inspectorTasks = focused?.tasks ?? (selectedAll ? board.candidates : []);
   const inspectorBlocked = inspectorTasks.filter(task => task.progressStatus === "blocked").length;
   const inspectorPaused = inspectorTasks.filter(task => task.progressStatus === "paused").length;
-  const inspectorActive = inspectorTasks.filter(task => task.currentProgress !== "launched").length;
+  const inspectorActive = inspectorTasks.filter(task => !(task.currentProgress === "release-flow" && task.releaseState === "launched")).length;
   const project = projector(orbit.angle);
   const plot = nodes.map(node => ({ ...node, position: project(node.point) }));
   const center = project({ x: 0, y: 0, z: 0 });

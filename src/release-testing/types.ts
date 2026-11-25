@@ -72,8 +72,10 @@ export type WorkflowProgress =
   | "test-running"
   | "pre-release-running"
   | "install-running"
-  | "test-passed"
-  | "launched";
+  | "release-flow";
+
+/** The single task-level flow after internal testing. */
+export type ReleaseFlowState = "pending-signature" | "pending-release" | "launched";
 
 export type WorkflowProgressStatus = "in-progress" | "blocked" | "paused" | "completed";
 
@@ -94,8 +96,7 @@ export const WORKFLOW_STAGES: WorkflowStage[] = [
   { id: "test-running", label: "测试环境", shortLabel: "测试环境", selectable: true },
   { id: "pre-release-running", label: "预发环境", shortLabel: "预发环境", selectable: true },
   { id: "install-running", label: "内测", shortLabel: "内测", selectable: true },
-  { id: "test-passed", label: "测试通过", shortLabel: "测试通过", selectable: true },
-  { id: "launched", label: "已上线", shortLabel: "已上线", selectable: true },
+  { id: "release-flow", label: "发布流程", shortLabel: "发布流程", selectable: false },
 ];
 
 export const WORKFLOW_PROGRESS_LABELS = Object.fromEntries(WORKFLOW_STAGES.map(stage => [stage.id, stage.label])) as Record<WorkflowProgress, string>;
@@ -147,6 +148,7 @@ export interface StageCheckpoint {
 
 export interface PlatformProgress {
   currentProgress: WorkflowProgress;
+  releaseState?: ReleaseFlowState;
   progressStatus: WorkflowProgressStatus;
   progressPercent?: number;
   checkpoints: Record<WorkflowProgress, StageCheckpoint>;
@@ -209,6 +211,8 @@ export interface ReleaseCandidate {
   linkedTargets: string[];
   sortOrder?: number;
   currentProgress: WorkflowProgress;
+  /** Only used while currentProgress is release-flow. */
+  releaseState?: ReleaseFlowState;
   progressStatus: WorkflowProgressStatus;
   progressPercent?: number;
   checkpoints: Record<WorkflowProgress, StageCheckpoint>;

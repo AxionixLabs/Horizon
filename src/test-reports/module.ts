@@ -41,6 +41,11 @@ function matchDownload(pathname: string): Record<string, string> | undefined {
   return match?.[1] ? { id: match[1] } : undefined;
 }
 
+function matchSign(pathname: string): Record<string, string> | undefined {
+  const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/sign$/.exec(pathname);
+  return match?.[1] ? { id: match[1] } : undefined;
+}
+
 function bytes(value: Buffer): AsyncIterable<Uint8Array> {
   return (async function* () { yield value; })();
 }
@@ -83,6 +88,8 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
           handle: async request => { try { return { status: 200, body: await service.getLatestReport(text(request.url.searchParams.get("candidateId"), "candidateId")) ?? null }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.generate", method: "POST", access: "authenticated", requiredPermissions: ["report:generate"], bodyParser: jsonParser(), match: exactPath("/api/v1/test-reports"),
           handle: async request => { try { const value = object(request.body); const report = await service.generate(text(value.candidateId, "candidateId"), typeof value.ruleSetId === "string" ? value.ruleSetId : undefined); return { status: 201, body: report }; } catch (error) { return errorResponse(error); } } }),
+        http.register({ id: "reports.test.sign", method: "POST", access: "authenticated", requiredPermissions: ["report:sign"], match: matchSign,
+          handle: async (request, params) => { try { return { status: 200, body: await service.sign(params.id!, request.principal!) }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.get", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: (pathname) => matchId("/api/v1/test-reports/", pathname),
           handle: async (_request, params) => { try { return { status: 200, body: await service.getReport(params.id!) }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.page", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: pathname => { const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/page$/.exec(pathname); return match?.[1] ? { id: match[1] } : undefined; },

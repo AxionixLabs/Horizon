@@ -1,9 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { ReleaseTestingRepository, ReleaseCandidate, SoftwareTarget } from "../release-testing/types.js";
-import { WORKFLOW_PROGRESS_LABELS } from "../release-testing/types.js";
+import type { ReleaseTestingRepository, ReleaseCandidate, SoftwareTarget, PlatformProgress } from "../release-testing/types.js";
 import { TARGET_PLATFORM_IDS } from "../release-testing/catalog.js";
 import type { ZentaoBug } from "../reporting/zentao.js";
-import type { ReportBug, ReportRuleSet, ReportPlatformResult, TestReport, TestReportModel, TestReportRepository, RegressionScopeRule } from "./types.js";
+import type { ReportBug, ReportRuleSet, ReportPlatformResult, TestReport, TestReportModel, TestReportRepository, RegressionScopeRule, ReportSigner } from "./types.js";
 
 export interface TestReportZentaoSource {
   baseUrl: string;
@@ -57,13 +56,17 @@ function reportBug(bug: ZentaoBug, baseUrl: string): ReportBug {
 
 function targetLabel(target: SoftwareTarget): string { return `${target.name} · ${target.platform}`; }
 
+function reportProgress(progress: Pick<PlatformProgress, "currentProgress"> | ReleaseCandidate): string {
+  return progress.currentProgress === "release-flow" ? "install-running" : progress.currentProgress;
+}
+
 function platformResults(candidate: ReleaseCandidate, targets: SoftwareTarget[]): ReportPlatformResult[] {
   return candidate.linkedTargets.map(id => {
     const target = targets.find(item => item.id === id);
     if (!target) throw new TestReportValidationError("任务适配平台不存在，请先检查平台配置");
     const progress = candidate.targetProgress?.[id];
-    return { targetId: target.id, platform: target.platform, name: targetLabel(target), progress: progress?.currentProgress ?? candidate.currentProgress,
-      status: progress?.progressStatus ?? candidate.progressStatus };
+    return { targetId: target.id, platform: target.platform, name: targetLabel(target), progress: reportProgress(progress ?? candidate),
+      status: progress?.currentProgress === "release-flow" ? "completed" : progress?.progressStatus ?? candidate.progressStatus };
   });
 }
 
@@ -97,6 +100,14 @@ export class TestReportService {
   async generate(candidateId: string, ruleSetId?: string): Promise<TestReport> {
     const candidate = await this.releaseRepository.findCandidate(candidateId);
     if (!candidate) throw new TestReportNotFoundError(candidateId);
+    if (candidate.currentProgress !== "release-flow" || candidate.releaseState !== "pending-signature") {
+      throw new TestReportValidationError("所有平台完成内测后才能生成测试报告");
+    }
+    const platformProgresses = candidate.linkedTargets.map(id => candidate.targetProgress?.[id]).filter((value): value is PlatformProgress => Boolean(value));
+    if (candidate.linkedTargets.length && (platformProgresses.length !== candidate.linkedTargets.length
+      || platformProgresses.some(progress => progress.currentProgress !== "release-flow" || progress.releaseState !== "pending-signature"))) {
+      throw new TestReportValidationError("所有平台必须完成内测后才能生成测试报告");
+    }
     const projects = await this.releaseRepository.listProjects();
     const project = projects.find(item => item.id === candidate.projectId);
     if (!project) throw new TestReportValidationError("测试任务所属项目不存在");
@@ -120,14 +131,7 @@ export class TestReportService {
     if (ruleSet.sourceDocumentCounts?.unresolvedBugs !== undefined && ruleSet.sourceDocumentCounts.unresolvedBugs !== unresolved.length) {
       warnings.push(`源文档记录未解决 BUG ${ruleSet.sourceDocumentCounts.unresolvedBugs} 条，当前禅道快照为 ${unresolved.length} 条，已按禅道快照生成。`);
     }
-    const testPassed = ["test-passed", "launched"].includes(candidate.currentProgress)
-      && candidate.linkedTargets.every(id => {
-        const progress = candidate.targetProgress?.[id] ?? candidate;
-        return ["test-passed", "launched"].includes(progress.currentProgress) && progress.progressStatus !== "blocked";
-      });
-    if (!testPassed) {
-      warnings.push(`当前任务处于${WORKFLOW_PROGRESS_LABELS[candidate.currentProgress]}阶段，尚未全部测试通过。`);
-    }
+    const testPassed = true;
     warnings.push("AI 风险评估尚未接入，当前报告仅展示规则风险和禅道未解决 BUG。");
     const generatedAt = now();
     const model: TestReportModel = {
@@ -144,13 +148,47 @@ export class TestReportService {
       platformResults: platforms, dataQualityWarnings: [
         "版本内容、回归范围和兼容机型来自报告规则；任务需求文档、提测附件、测试计划和设置页兼容矩阵尚未纳入。",
         "遗留缺陷按禅道产品查询，尚未按本次任务或版本筛选。",
-        "报告指纹为内容摘要，尚未提供签名或真伪验证。",
+        "报告签发记录与内容指纹将作为本次发布流程的审计依据。",
         ...(ruleSet.sourceDocumentCounts?.defectTotal !== undefined
           ? [`源文档缺陷统计 ${ruleSet.sourceDocumentCounts.defectTotal} 条仅作为参考，报告以禅道未解决 BUG 清单为准。`] : []),
       ],
     };
     const report: TestReport = { id: randomUUID(), candidateId, projectId: project.id, projectName: project.name, ruleSetId: ruleSet.id,
-      templateId: ruleSet.templateId, generatedAt, sourceFingerprint: inputFingerprint, status: "ready", fingerprint: fingerprint(model), model };
+      templateId: ruleSet.templateId, generatedAt, sourceFingerprint: inputFingerprint, status: "ready", approvalState: "pending-signature", signatures: [], fingerprint: fingerprint(model), model };
+    await this.repository.saveReport(report);
+    return report;
+  }
+
+  async sign(reportId: string, actor: ReportSigner): Promise<TestReport> {
+    const report = await this.repository.findReport(reportId);
+    if (!report) throw new TestReportNotFoundError(reportId);
+    const candidate = await this.releaseRepository.findCandidate(report.candidateId);
+    if (!candidate) throw new TestReportNotFoundError(report.candidateId);
+    if (candidate.currentProgress !== "release-flow" || candidate.releaseState !== "pending-signature") {
+      throw new TestReportValidationError("当前任务不在待签发状态");
+    }
+    const role: "admin" | "super_admin" | undefined = actor.roles.includes("super_admin") ? "super_admin" : actor.roles.includes("admin") ? "admin" : undefined;
+    if (!role) throw new TestReportValidationError("只有管理员或超管可以签发测试报告");
+    const signatures = [...(report.signatures ?? [])];
+    if (signatures.some(signature => signature.userId === actor.id)) throw new TestReportValidationError("当前账号已经签发过这份报告");
+    if (signatures.some(signature => signature.role === role)) throw new TestReportValidationError(`${role === "admin" ? "管理员" : "超管"}签名已存在`);
+    signatures.push({ userId: actor.id, displayName: actor.displayName?.trim() || actor.username?.trim() || actor.id, role, signedAt: now() });
+    report.signatures = signatures;
+    report.approvalState = signatures.some(signature => signature.role === "admin") && signatures.some(signature => signature.role === "super_admin") ? "signed" : "pending-signature";
+    if (report.approvalState === "signed") {
+      report.signedAt = now();
+      candidate.releaseState = "pending-release";
+      candidate.progressStatus = "in-progress";
+      candidate.updatedAt = now();
+      if (candidate.targetProgress) {
+        for (const progress of Object.values(candidate.targetProgress)) {
+          progress.releaseState = "pending-release";
+          progress.progressStatus = "in-progress";
+          progress.updatedAt = candidate.updatedAt;
+        }
+      }
+      await this.releaseRepository.saveCandidate(candidate);
+    }
     await this.repository.saveReport(report);
     return report;
   }

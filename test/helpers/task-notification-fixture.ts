@@ -21,8 +21,9 @@ export async function taskNotificationFixture() {
   await tasks.saveTargets([{ id: "android", name: "Neewer Home", kind: "app", platform: "android", enabled: true }, { id: "ios", name: "Neewer Home", kind: "app", platform: "ios", enabled: true }]);
   const project = (await tasks.board()).projects[0]!;
   const task = await tasks.createCandidate({ projectId: project.id, title: "任务通知联调", owner: "同名", assignees: { ownerId: "owner", supportIds: ["support", "owner"], relatedIds: ["related"] }, linkedTargets: ["android", "ios"] });
-  await tasks.updateCandidate(task.id, { targetId: "android", progress: "test-running", progressStatus: "completed" });
-  await tasks.updateCandidate(task.id, { targetId: "ios", progress: "test-running", progressPercent: 80 });
+  await tasks.updateCandidate(task.id, { progress: "test-running" });
+  await tasks.updateCandidate(task.id, { targetId: "android", progressStatus: "completed" });
+  await tasks.updateCandidate(task.id, { targetId: "ios", progressPercent: 80 });
   let failure = false;
   const delivery = new NotificationService(new NotificationRuleEngine(taskNotificationRules()), new InlineNotificationQueue(new NotificationCenter([
     { name: TASK_NOTIFICATION_CHANNEL, async send(message) {

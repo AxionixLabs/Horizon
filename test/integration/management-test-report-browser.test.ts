@@ -9,6 +9,7 @@ import { createReleaseTestingModule } from "../../src/release-testing/module.js"
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { createTestReportsModule } from "../../src/test-reports/module.js";
+import { TestReportService } from "../../src/test-reports/service.js";
 import { InMemoryTestReportRepository } from "../../src/test-reports/repository.js";
 import { listenForBrowser } from "../helpers/browser-server.js";
 import { fulfillAuthenticatedFrontend } from "../helpers/frontend-route.js";
@@ -16,7 +17,7 @@ import { seedReleaseTargets } from "../helpers/release-testing-fixture.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/chromium", "/usr/bin/google-chrome"].find(existsSync);
 
-test("internal testing → test passed → authorized frozen report; failures preserve progress", { skip: !executablePath }, async () => {
+test("internal testing → pending dual-sign report; failures preserve progress", { skip: !executablePath }, async () => {
   const repository = new InMemoryReleaseTestingRepository();
   await seedReleaseTargets(repository);
   const tasks = new ReleaseTestingService(repository);
@@ -44,21 +45,19 @@ test("internal testing → test passed → authorized frozen report; failures pr
     await page.goto(`${base}/management#tasks`, { waitUntil: "networkidle" });
     await page.locator("[data-task-open]").first().click();
     assert.equal(await page.locator("#generate-test-report").count(), 0);
-    assert.equal(await page.locator("#advance-stage").innerText(), "变更为测试通过");
-    await page.locator("#advance-stage").click();
-    const secondPlatform = page.locator('.detail-summary-target-switcher [role="tab"]').nth(1);
-    await secondPlatform.click();
+    assert.equal(await page.locator("#advance-stage").innerText(), "推进到发布流程");
     await page.locator("#advance-stage").click();
     await page.locator("#generate-test-report:enabled").waitFor();
-    assert.equal((await repository.findCandidate(task.id))?.currentProgress, "test-passed");
-    assert.equal(await page.locator("#advance-stage").innerText(), "标记已上线");
+    assert.equal((await repository.findCandidate(task.id))?.currentProgress, "release-flow");
+    assert.equal((await repository.findCandidate(task.id))?.releaseState, "pending-signature");
+    assert.equal(await page.locator("#advance-stage").innerText(), "等待双签");
     assert.equal(await page.locator("#task-progress-status-select > button").isDisabled(), true);
     await mkdir(".artifacts/report-flow", { recursive: true });
     await page.screenshot({ path: ".artifacts/report-flow/test-passed-desktop.png" });
 
     await page.locator("#generate-test-report").click();
     await page.getByRole("alert").filter({ hasText: "禅道未解决 BUG 查询失败" }).waitFor();
-    assert.equal((await repository.findCandidate(task.id))?.currentProgress, "test-passed");
+    assert.equal((await repository.findCandidate(task.id))?.currentProgress, "release-flow");
     assert.equal(await reports.findLatestReport(task.id), undefined);
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -67,33 +66,34 @@ test("internal testing → test passed → authorized frozen report; failures pr
     assert.equal(await page.locator(".evidence-dialog").evaluate(node => node.scrollWidth <= node.clientWidth + 1), true);
     failSource = false;
     await page.locator("#generate-test-report").click();
-    await page.locator(".release-report").waitFor();
+    await page.locator(".detail-report").waitFor();
     const report = await reports.findLatestReport(task.id);
     assert.ok(report);
-    assert.equal(new URL(page.url()).hash, `#reports?id=${report.id}`);
-    assert.equal((await repository.findCandidate(task.id))?.currentProgress, "test-passed");
+    assert.equal(new URL(page.url()).hash, "#tasks");
+    assert.equal((await repository.findCandidate(task.id))?.currentProgress, "release-flow");
     assert.equal(report.model.conclusion.status, "allowed-with-changes");
-    assert.equal(sourceReads, 2);
+    assert.equal(sourceReads, 3);
     assert.equal(await page.locator("#report-admin-token").count(), 0);
-    await page.locator(".release-report .rd-disclosure summary").click();
-    assert.match(await page.locator(".release-report").innerText(), /尚未纳入/);
     const md = await fetch(`${base}/api/v1/test-reports/${report.id}/download?format=md`).then(response => response.text());
     assert.match(md, /尚未纳入/);
 
-    await page.goto(`${base}/management#tasks`, { waitUntil: "networkidle" });
+    const reportService = new TestReportService(reports, repository, {
+      baseUrl: "https://zentao.test/", async bugs() { return []; },
+    });
+    await reportService.sign(report.id, { id: "admin", username: "admin", displayName: "管理员", roles: ["admin"] });
+    await reportService.sign(report.id, { id: "root", username: "root", displayName: "超管", roles: ["super_admin"] });
+    assert.equal((await repository.findCandidate(task.id))?.releaseState, "pending-release");
+    await page.locator("#close-evidence").click();
+    await page.reload({ waitUntil: "networkidle" });
     await page.locator("[data-task-open]").first().click();
-    await page.getByRole("button", { name: "查看上次报告", exact: true }).waitFor();
-    assert.equal(sourceReads, 2);
+    await page.getByRole("button", { name: "查看报告", exact: true }).waitFor();
+    assert.equal(sourceReads, 3);
     await Promise.all([
       page.waitForResponse(response => response.url().endsWith(`/tasks/${task.id}/advance`) && response.status() === 200),
       page.locator("#advance-stage").click(),
     ]);
-    await page.locator('.detail-summary-target-switcher [role="tab"]').nth(1).click();
-    await Promise.all([
-      page.waitForResponse(response => response.url().endsWith(`/tasks/${task.id}/advance`) && response.status() === 200),
-      page.locator("#advance-stage").click(),
-    ]);
-    assert.equal((await repository.findCandidate(task.id))?.currentProgress, "launched");
+    assert.equal((await repository.findCandidate(task.id))?.currentProgress, "release-flow");
+    assert.equal((await repository.findCandidate(task.id))?.releaseState, "launched");
     assert.deepEqual(errors, []);
     await context.close();
   } finally {

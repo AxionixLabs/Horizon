@@ -50,7 +50,7 @@ async function accountAction(page: Page, name: string) {
   await page.getByRole("menuitem", { name, exact: true }).click();
 }
 
-it("lets members edit per-platform percentages without stage permissions and exposes every stage to administrators", { skip: !executablePath }, async () => {
+it("lets members edit per-platform percentages while platform stages stay overview-controlled", { skip: !executablePath }, async () => {
   const f = await fixture();
   try {
     await f.tasks.updateCandidate(f.task.id, { progress: "test-running" });
@@ -118,18 +118,8 @@ it("lets members edit per-platform percentages without stage permissions and exp
     await accountAction(f.page, "退出登录");
     await login(f.page, "admin");
     await f.page.locator("[data-task-open]").first().click();
-    assert.equal(await stage.isEnabled(), true);
-    for (const progress of ["launched", "test-passed", "test-ready", "to-submit"]) {
-      await stage.click(); await f.page.locator(`#task-progress-options [data-value="${progress}"]`).click();
-      assert.equal(await status.isDisabled(), true);
-      assert.equal(await number.isDisabled(), true);
-      assert.equal(await slider.isDisabled(), true);
-      assert.equal(await number.inputValue(), "");
-      const patch = await save();
-      assert.equal("progressStatus" in patch, false);
-      assert.equal("progressPercent" in patch, false);
-      assert.equal((await f.repository.findCandidate(f.task.id))!.targetProgress!["home-ios"]!.currentProgress, progress);
-    }
+    assert.equal(await stage.isEnabled(), false);
+    assert.equal(await status.isEnabled(), true);
   } finally { await f.close(); }
 });
 

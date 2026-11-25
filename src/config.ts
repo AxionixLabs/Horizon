@@ -168,6 +168,9 @@ export function loadConfig(): Config {
   if (zentaoBugsEvents && (!ai.enabled || !ai.apiKey)) {
     throw new Error("Enabled ZenTao BUG submissions require AI_ENABLED=true and AI_API_KEY");
   }
+  if (zentaoBugsEvents && storage.driver === "postgres" && !zentaoBugsEvents.submissionKey) {
+    throw new Error("ZENTAO_BUGS_SUBMISSION_KEY is required for persistent submission tasks");
+  }
   if (pipelineEvidence && (storage.driver !== "postgres" || notificationQueue.driver !== "redis")) {
     throw new Error("Configured pipeline evidence requires STORAGE_DRIVER=postgres and NOTIFICATION_QUEUE_DRIVER=redis");
   }

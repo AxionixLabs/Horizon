@@ -34,9 +34,9 @@ test("the priority chart uses frozen BUG counts and keeps unclassified values se
 test("compatibility grouping follows configured platforms, keeps empty platforms and never guesses from device names", () => {
   const model = structuredClone(releaseReport.model);
   model.platformResults = [
-    { targetId: "tablet", platform: "android-tablet", name: "平板", progress: "test-passed", status: "completed" },
+    { targetId: "tablet", platform: "android-tablet", name: "平板", progress: "install-running", status: "completed" },
     { targetId: "ios", platform: "ios", name: "iOS", progress: "install-running", status: "in-progress" },
-    { targetId: "ios-second", platform: "ios", name: "iOS 内部分发", progress: "test-passed", status: "completed" },
+    { targetId: "ios-second", platform: "ios", name: "iOS 内部分发", progress: "install-running", status: "completed" },
     { targetId: "windows", platform: "windows", name: "桌面", progress: "test-ready", status: "in-progress" },
   ];
   model.compatibilityTargets = [

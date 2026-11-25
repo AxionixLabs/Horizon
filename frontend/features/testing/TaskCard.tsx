@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import type { ReleaseCandidate, WorkflowBoard } from "../../../src/release-testing/types.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
-import { progressClass, progressClasses, progressLabel, projectStats, targetsForTask } from "./board-model.js";
+import { progressClass, progressClasses, progressLabel, taskProgressLabel, projectStats, targetsForTask } from "./board-model.js";
 import { TASK_PERSON_LABELS } from "./task-labels.js";
 import type { BoardOrder } from "./useBoardOrder.js";
 import { TaskSortControl } from "./TaskSortControl.js";
@@ -29,7 +29,7 @@ export function TaskCard({ board, task, selected, order, focusPlatform, openTask
     <div className="task-card-head"><div className="task-card-kind">
       <TaskSortControl task={task} board={board} order={order} />
       <span className="thread-kind">{task.taskType}</span>
-    </div><span className={`thread-status ${status}`}>{progressLabel(board, focusProgress.currentProgress)}</span></div>
+    </div><span className={`thread-status ${status}`}>{taskProgressLabel(board, focusPlatform ? { currentProgress: focusProgress.currentProgress, releaseState: focusProgress.releaseState } : task)}</span></div>
     <button type="button" className="task-card-open" data-task-open={task.id} onClick={() => openTask(task.id, focusTarget?.id)}><h3>{task.title}</h3></button>
     <div className="task-card-meta">
       <span className={`task-card-version${task.priority === "P0" ? " priority-P0" : ""}`} aria-label={`优先级 ${task.priority}`}>{task.priority}</span>
@@ -41,10 +41,10 @@ export function TaskCard({ board, task, selected, order, focusPlatform, openTask
         const progress = task.targetProgress?.[target.id] ?? task;
         const percent = projectStats(board, [{ ...task, checkpoints: progress.checkpoints }]).progress;
         return <button type="button" key={target.id} className={`task-platform-chip ${progressClass(board, progress.currentProgress, progress.progressStatus)}`} data-platform-focus={target.id} aria-label={`查看 ${platformLabel(target.platform)}`} title={`查看 ${target.name} · ${platformLabel(target.platform)}`} onClick={() => openTask(task.id, target.id)}>
-          <span className="platform-chip-mark" aria-hidden="true"><PlatformIcon platform={target.platform} /></span><span className="platform-chip-copy"><strong>{platformLabel(target.platform)}</strong><small>{progressLabel(board, progress.currentProgress)}</small></span><span className="platform-chip-bar"><i style={{ "--platform-progress": `${percent}%` } as CSSProperties} /></span>
+          <span className="platform-chip-mark" aria-hidden="true"><PlatformIcon platform={target.platform} /></span><span className="platform-chip-copy"><strong>{platformLabel(target.platform)}</strong><small>{progress.currentProgress === "release-flow" ? task.releaseState === "launched" ? "已上线" : task.releaseState === "pending-release" ? "待发布" : "待签发" : progressLabel(board, progress.currentProgress)}</small></span><span className="platform-chip-bar"><i style={{ "--platform-progress": `${percent}%` } as CSSProperties} /></span>
         </button>;
       }) : <span className="task-platform-empty">未选择适配平台</span>}</div>
     </div>
-    <div className="task-card-foot"><div className="task-card-progress" aria-label={focusPlatform ? `${platformLabel(focusPlatform)}流程进度` : "整体流程进度"}>{progressClasses(board, focusProgress).map((value, index) => <i key={board.stages[index]!.id} className={value} />)}</div><span>{progressLabel(board, focusProgress.currentProgress)}</span></div>
+    <div className="task-card-foot"><div className="task-card-progress" aria-label={focusPlatform ? `${platformLabel(focusPlatform)}流程进度` : "整体流程进度"}>{progressClasses(board, focusProgress).map((value, index) => <i key={board.stages[index]!.id} className={value} />)}</div><span>{taskProgressLabel(board, focusPlatform ? { currentProgress: focusProgress.currentProgress, releaseState: focusProgress.releaseState } : task)}</span></div>
   </article>;
 }

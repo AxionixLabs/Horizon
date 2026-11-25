@@ -1,8 +1,17 @@
 import type { ZentaoBug } from "../reporting/zentao.js";
 import type { TargetPlatformId } from "../release-testing/catalog.js";
+import type { ApiPrincipal } from "../core/http-routes.js";
 
 export type TestReportStatus = "ready" | "blocked";
+export type TestReportApprovalState = "pending-signature" | "signed";
 export type TestReportConclusion = "pending" | "allowed-with-changes" | "blocked";
+
+export interface TestReportSignature {
+  userId: string;
+  displayName: string;
+  role: "admin" | "super_admin";
+  signedAt: string;
+}
 
 export interface ReportVersionContent {
   title: string;
@@ -107,6 +116,9 @@ export interface TestReport {
   generatedAt: string;
   sourceFingerprint: string;
   status: TestReportStatus;
+  approvalState?: TestReportApprovalState;
+  signatures?: TestReportSignature[];
+  signedAt?: string;
   fingerprint: string;
   model: TestReportModel;
 }
@@ -120,3 +132,5 @@ export interface TestReportRepository {
   findReportBySource(candidateId: string, ruleSetId: string, sourceFingerprint: string): Promise<TestReport | undefined>;
   saveReport(report: TestReport): Promise<void>;
 }
+
+export type ReportSigner = Pick<ApiPrincipal, "id" | "username" | "displayName" | "roles">;

@@ -6,9 +6,22 @@ import { createRelayApplication } from "../../src/application.js";
 import { InMemoryTestReportRepository } from "../../src/test-reports/repository.js";
 import { createNeewerHomeRuleSet } from "../../src/test-reports/rules.js";
 import { TestReportService } from "../../src/test-reports/service.js";
+import { supportsProgressStatus, type ReleaseCandidate } from "../../src/release-testing/types.js";
 import { createConfiguredTestReportsModule, createTestReportsModule } from "../../src/test-reports/module.js";
 import { renderTestReportMarkdown, renderTestReportPage } from "../../src/test-reports/page.js";
 import { seedReleaseTargets } from "../helpers/release-testing-fixture.js";
+
+async function reachReleaseFlow(service: ReleaseTestingService, candidateId: string): Promise<ReleaseCandidate> {
+  for (let index = 0; index < 5; index += 1) {
+    const current = (await service.board()).candidates.find(candidate => candidate.id === candidateId);
+    assert(current);
+    if (supportsProgressStatus(current.currentProgress)) await service.updateCandidate(candidateId, { progressStatus: "completed" });
+    await service.advanceCandidate(candidateId, {});
+  }
+  const candidate = (await service.board()).candidates.find(value => value.id === candidateId);
+  assert(candidate);
+  return candidate;
+}
 
 test("Neewer Home report freezes requirement rules and unresolved ZenTao BUGs", async () => {
   const releaseRepository = new InMemoryReleaseTestingRepository();
@@ -16,6 +29,7 @@ test("Neewer Home report freezes requirement rules and unresolved ZenTao BUGs", 
   const releaseService = new ReleaseTestingService(releaseRepository);
   const project = await releaseService.createProject({ name: "Neewer Home", owner: "测试主责", targets: ["app-neewer-home-android", "app-neewer-home-ios"] });
   const candidate = await releaseService.createCandidate({ projectId: project.id, title: "Home 2.1.8 / 2.2.4 测试", owner: "测试主责", testSupports: ["支撑一"], developers: ["研发一"] });
+  await reachReleaseFlow(releaseService, candidate.id);
   const reportRepository = new InMemoryTestReportRepository([createNeewerHomeRuleSet()]);
   const service = new TestReportService(reportRepository, releaseRepository, {
     baseUrl: "http://zentao.test/zentao/",
@@ -35,7 +49,7 @@ test("Neewer Home report freezes requirement rules and unresolved ZenTao BUGs", 
   assert.equal(report.model.regressionScope.length, 9);
   assert.equal(report.model.compatibilityTargets.length, 6);
   assert.deepEqual(report.model.bugs.map(item => item.id), [1001]);
-  assert.equal(report.model.conclusion.status, "pending");
+  assert.equal(report.model.conclusion.status, "allowed-with-changes");
   assert.equal(report.fingerprint.length, 64);
   assert.match(report.model.dataQualityWarnings.join("\n"), /34/);
   const repeated = await service.generate(candidate.id);
@@ -49,6 +63,7 @@ test("report generation stops when ZenTao cannot provide unresolved BUGs", async
   const releaseService = new ReleaseTestingService(releaseRepository);
   const project = await releaseService.createProject({ name: "Neewer Home", owner: "测试主责", targets: ["app-neewer-home-android"] });
   const candidate = await releaseService.createCandidate({ projectId: project.id, title: "Home smoke", owner: "测试主责" });
+  await reachReleaseFlow(releaseService, candidate.id);
   const service = new TestReportService(new InMemoryTestReportRepository(), releaseRepository, {
     baseUrl: "http://zentao.test/zentao/",
     async bugs() { throw new Error("timeout"); },
@@ -56,14 +71,14 @@ test("report generation stops when ZenTao cannot provide unresolved BUGs", async
   await assert.rejects(service.generate(candidate.id), /禅道未解决 BUG 查询失败/);
 });
 
-test("test-passed reports complete before launch and a source failure preserves the task and last report", async () => {
+test("release-flow reports await dual signature and a source failure preserves the task and last report", async () => {
   const repository = new InMemoryReleaseTestingRepository();
   await seedReleaseTargets(repository);
   const tasks = new ReleaseTestingService(repository);
   const project = await tasks.createProject({ name: "Neewer Home", owner: "主责", targets: ["app-neewer-home-android", "app-neewer-home-ios"] });
   const candidate = await tasks.createCandidate({ projectId: project.id, title: "上线前报告", owner: "主责" });
-  await tasks.updateCandidate(candidate.id, { progress: "install-running", progressStatus: "completed" });
-  const passed = await tasks.advanceCandidate(candidate.id, {});
+  await reachReleaseFlow(tasks, candidate.id);
+  const pendingSignature = await repository.findCandidate(candidate.id);
   let fail = false, reads = 0;
   const reports = new TestReportService(new InMemoryTestReportRepository(), repository, {
     baseUrl: "https://zentao.test/", async bugs() { reads++; if (fail) throw new Error("private source error"); return []; },
@@ -72,17 +87,45 @@ test("test-passed reports complete before launch and a source failure preserves 
   const report = await reports.generate(candidate.id);
   assert.equal(report.model.conclusion.status, "allowed-with-changes");
   assert.deepEqual(report.model.conclusion.gateReasons, []);
-  assert.deepEqual(report.model.platformResults.map(item => item.progress), ["test-passed", "test-passed"]);
+  assert.deepEqual(report.model.platformResults.map(item => item.progress), ["install-running", "install-running"]);
+  assert.deepEqual(report.model.platformResults.map(item => item.status), ["completed", "completed"]);
   assert.match(report.model.dataQualityWarnings.join("\n"), /尚未纳入/);
-  assert.deepEqual(await repository.findCandidate(candidate.id), passed);
+  assert.equal(report.approvalState, "pending-signature");
+  assert.deepEqual(await repository.findCandidate(candidate.id), pendingSignature);
   assert.equal((await reports.getLatestReport(candidate.id))?.id, report.id);
   assert.equal(reads, 1);
   assert.equal((await reports.generate(candidate.id)).id, report.id);
   fail = true;
   await assert.rejects(reports.generate(candidate.id), /禅道未解决 BUG 查询失败/);
   assert.equal((await reports.getLatestReport(candidate.id))?.id, report.id);
-  assert.deepEqual(await repository.findCandidate(candidate.id), passed);
+  assert.deepEqual(await repository.findCandidate(candidate.id), pendingSignature);
   await assert.rejects(reports.getLatestReport("missing-task"), /was not found/);
+});
+
+test("dual signatures move the task to pending release and only the overview can mark it online", async () => {
+  const repository = new InMemoryReleaseTestingRepository();
+  await seedReleaseTargets(repository);
+  const tasks = new ReleaseTestingService(repository);
+  const project = await tasks.createProject({ name: "Neewer Home", owner: "主责", targets: ["app-neewer-home-android", "app-neewer-home-ios"] });
+  const candidate = await tasks.createCandidate({ projectId: project.id, title: "双签发布", owner: "主责" });
+  await reachReleaseFlow(tasks, candidate.id);
+  const reports = new TestReportService(new InMemoryTestReportRepository([createNeewerHomeRuleSet()]), repository, { baseUrl: "https://zentao.test/", async bugs() { return []; } });
+  const report = await reports.generate(candidate.id);
+  const admin = { id: "admin-1", username: "admin", displayName: "管理员", roles: ["admin"] as const };
+  const superAdmin = { id: "root-1", username: "root", displayName: "超管", roles: ["super_admin"] as const };
+  const afterAdmin = await reports.sign(report.id, admin);
+  assert.equal(afterAdmin.approvalState, "pending-signature");
+  assert.equal((await repository.findCandidate(candidate.id))?.releaseState, "pending-signature");
+  await assert.rejects(() => reports.sign(report.id, { ...admin, id: "admin-2", username: "admin-2" }), /管理员签名已存在/);
+  const signed = await reports.sign(report.id, superAdmin);
+  assert.equal(signed.approvalState, "signed");
+  assert.equal(signed.signatures?.length, 2);
+  assert.equal((await repository.findCandidate(candidate.id))?.releaseState, "pending-release");
+  const launched = await tasks.advanceCandidate(candidate.id, {});
+  assert.equal(launched.currentProgress, "release-flow");
+  assert.equal(launched.releaseState, "launched");
+  assert.equal(launched.progressStatus, "completed");
+  await assert.rejects(() => tasks.advanceCandidate(candidate.id, {}), /测试报告尚未完成/);
 });
 
 test("report compatibility freezes only selected platform devices and rejects unassigned devices", async () => {
@@ -91,6 +134,7 @@ test("report compatibility freezes only selected platform devices and rejects un
   const tasks = new ReleaseTestingService(repository);
   const project = await tasks.createProject({ name: "Neewer Home", owner: "主责", targets: ["app-neewer-home-android"] });
   const candidate = await tasks.createCandidate({ projectId: project.id, title: "Android 回归", owner: "主责" });
+  await reachReleaseFlow(tasks, candidate.id);
   const rule = createNeewerHomeRuleSet();
   const reports = new TestReportService(new InMemoryTestReportRepository([rule]), repository, { baseUrl: "https://zentao.test/", async bugs() { return []; } });
   const report = await reports.generate(candidate.id);
@@ -112,6 +156,7 @@ test("report renderers and HTTP routes expose one frozen report", async () => {
   const releaseService = new ReleaseTestingService(releaseRepository);
   const project = await releaseService.createProject({ name: "Neewer Home", owner: "主责", targets: ["app-neewer-home-android"] });
   const candidate = await releaseService.createCandidate({ projectId: project.id, title: "Home route test", owner: "主责" });
+  await reachReleaseFlow(releaseService, candidate.id);
   const repository = new InMemoryTestReportRepository([createNeewerHomeRuleSet()]);
   const source = { baseUrl: "https://zentao.test/", async bugs() {
     return [{ id: 7, product: 18, title: "缺陷", priority: 1, severity: 1, status: "active" as const, resolution: "", owner: "开发", openedAt: Date.now() }];

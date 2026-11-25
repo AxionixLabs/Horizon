@@ -6,20 +6,20 @@ export type RoleKey = (typeof ROLE_KEYS)[number];
 export const PERMISSION_KEYS = [
   "management:read", "task:create", "task:delete", "task:progress:write", "task:status:write", "task:assignees:write",
   "task:content:write", "task:evidence:upload", "task:reorder", "project:manage",
-  "settings:read", "settings:write", "report:read", "report:generate", "report:rules:write",
+  "settings:read", "settings:write", "report:read", "report:generate", "report:sign", "report:rules:write",
   "weekly-report:read", "weekly-report:operate", "identity:manage", "group:manage", "audit:read",
   "notification:manage",
 ] as const;
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
 
 export const RESTRICTED_ROLE_PERMISSIONS = new Set<PermissionKey>([
-  "task:create", "task:delete", "task:progress:write", "task:assignees:write", "project:manage", "settings:read", "settings:write", "notification:manage", "report:rules:write",
+  "task:create", "task:delete", "task:progress:write", "task:assignees:write", "project:manage", "settings:read", "settings:write", "notification:manage", "report:sign", "report:rules:write",
 ]);
 
 const memberPermissions: readonly PermissionKey[] = ["management:read", "report:read", "task:status:write"];
 const adminPermissions: readonly PermissionKey[] = [
   ...memberPermissions, "task:create", "task:delete", "task:progress:write", "task:assignees:write", "task:reorder", "task:content:write", "task:evidence:upload",
-  "project:manage", "settings:read", "settings:write", "report:generate", "report:rules:write", "notification:manage",
+  "project:manage", "settings:read", "settings:write", "report:generate", "report:sign", "report:rules:write", "notification:manage",
 ];
 
 export function rolePermissions(roles: readonly string[]): PermissionKey[] {
