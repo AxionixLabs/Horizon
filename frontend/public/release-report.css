@@ -439,3 +439,51 @@
   .rd-document .rd-bug-text { color: inherit; text-decoration: none; padding: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .rd-document *,.rd-document *::before,.rd-document *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+
+/* Report-native review and signature. Craft guidance: Unslop by Damir Sokolovsky, CC BY 4.0. */
+.rd-document .rd-signoff { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 150px; padding: 24px 0 8px; border-top: 1px solid var(--line); margin-top: 24px; break-inside: avoid; }
+.rd-document .rd-signoff-copy { display: grid; gap: 6px; min-width: 0; }
+.rd-document .rd-signoff-copy > span,.rd-document .rd-signoff-copy > small { color: var(--muted); font-size: 12px; }
+.rd-document .rd-signoff-copy > strong { font-size: 20px; font-weight: 500; }
+.rd-document .rd-signoff-copy > p { color: var(--secondary); font-size: 13px; }
+.rd-document .rd-signoff-action { display: flex; align-items: center; gap: 12px; flex: none; }
+.rd-document .rd-seal { width: 102px; height: 102px; border: 2px solid var(--accent); outline: 1px solid var(--accent); outline-offset: -7px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--accent); transform: rotate(-9deg); gap: 4px; }
+.rd-document .rd-seal > span { font-weight: 600; font-size: 17px; letter-spacing: .08em; }
+.rd-document .rd-seal > small { font-size: 11px; }
+.rd-document .rd-seal.is-sealing { animation: report-imprint 650ms cubic-bezier(.16,1,.3,1) both; }
+@keyframes report-imprint { 0% { opacity: 0; transform: scale(1.65) rotate(-18deg); filter: blur(4px); } 65% { opacity: 1; transform: scale(.96) rotate(-9deg); filter: blur(0); } 100% { transform: scale(1) rotate(-9deg); } }
+.rd-document .rd-report-feedback { color: var(--secondary); font-size: 13px; margin-top: 10px; }
+.rd-document .rd-control:disabled { opacity: .45; cursor: not-allowed; }
+.rd-document .rd-review-trigger { border: 1px solid var(--line); border-radius: 5px; padding: 5px 10px; color: var(--secondary); background: transparent; white-space: nowrap; font: inherit; }
+.rd-document .rd-review-trigger:hover { border-color: var(--accent); color: var(--accent); }
+.rd-document .rd-review-trigger.is-assessed { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.rd-document .rd-defects th:last-child { width: 210px; }
+.rd-document .rd-defects th:first-child { width: auto; }
+.rd-document .rd-review-note { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin-top: 8px; }
+.rd-document .rd-review-author { display: block; color: var(--muted); font-size: 11px; margin-top: 6px; }
+.rd-document .rd-review-field { display: grid; gap: 8px; margin-top: 20px; color: var(--secondary); font-size: 13px; }
+.rd-document .rd-review-field select,.rd-document .rd-review-field textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); padding: 10px 12px; font: inherit; }
+.rd-document .rd-review-field textarea { min-height: 124px; resize: vertical; }
+.rd-document .rd-review-confirm { display: flex; align-items: center; gap: 10px; padding-top: 16px; color: var(--accent); font-size: 13px; }
+.rd-document [data-review-error] { color: #b44b35; font-size: 13px; margin-top: 12px; }
+.rd-document [data-review-credit] { color: var(--muted); font-size: 12px; margin-top: 12px; }
+.rd-document .rd-review-dialog header,.rd-document .rd-sign-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.rd-document .rd-review-dialog footer,.rd-document .rd-sign-dialog footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 24px; }
+.rd-document .rd-review-dialog footer > span { color: var(--muted); font-size: 12px; }
+.rd-document .rd-sign-dialog p { margin-top: 20px; color: var(--secondary); }
+.rd-document .rd-sign-dialog footer { justify-content: flex-end; }
+@media (max-width: 600px) {
+  .rd-document .rd-signoff { gap: 14px; }
+  .rd-document .rd-signoff-copy > strong { font-size: 18px; }
+  .rd-document .rd-signoff-action { flex-direction: column; }
+  .rd-document .rd-seal { width: 84px; height: 84px; }
+  .rd-document .rd-seal > span { font-size: 14px; }
+  .rd-document .rd-review-dialog { width: calc(100% - 32px); padding: 20px; }
+  .rd-document .rd-review-dialog footer { align-items: stretch; flex-direction: column; }
+}
+@media print {
+  .rd-document .rd-signoff-action button,.rd-document .rd-signoff-action a,.rd-document [data-report-reload],.rd-document .rd-report-feedback { display: none; }
+  .rd-document .rd-review-trigger { border: 0; padding: 0; color: inherit; background: none; }
+  .rd-document .rd-review-note,.rd-document .rd-review-author { display: block; }
+  .rd-document .rd-seal { color: #385949; border-color: currentColor; outline-color: currentColor; }
+}

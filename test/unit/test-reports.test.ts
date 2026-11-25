@@ -42,7 +42,7 @@ test("Postgres report and task writes use one locked transaction and roll back t
   await assert.rejects(new PostgresTestReportRepository(client).withTaskLock("task", tasks, callback), /transaction connection/);
 });
 
-test("report generation and dual signatures serialize, reject stale snapshots and recover from persistence failures", async () => {
+test("report generation and a single signature serialize, reject stale snapshots and recover from persistence failures", async () => {
   class FailingTasks extends InMemoryReleaseTestingRepository {
     fail = false;
     override async saveCandidate(value: ReleaseCandidate) {
@@ -64,31 +64,32 @@ test("report generation and dual signatures serialize, reject stale snapshots an
   const root = { id: "root", displayName: "超管", roles: ["super_admin"] as const };
   await assert.rejects(service.sign(first!.id, { ...admin, roles: ["member"] }), /只有管理员/);
   await service.sign(first!.id, admin);
-  const frozen = await service.generate(task.id);
+  await assert.rejects(service.generate(task.id), /所有平台完成内测/);
+  const frozen = await service.getReport(first!.id);
   assert.equal(frozen.id, first!.id);
   assert.equal(frozen.signatures?.length, 1);
-  await assert.rejects(service.sign(first!.id, { ...admin, roles: ["super_admin"] }), /已经签发/);
+  await assert.rejects(service.sign(first!.id, { ...admin, roles: ["super_admin"] }), /不在待签发/);
   await tasks.updateCandidate(task.id, { requirement: { source: "text", summary: "签名后变更的范围" } });
-  assert.match((await service.getLatestReport(task.id))!.signingBlockedReason!, /任务内容或平台已变化/);
+  assert.match((await service.getLatestReport(task.id))!.signingBlockedReason!, /重新生成报告/);
   await assert.rejects(service.sign(first!.id, root), /重新生成报告/);
   const replacement = await service.generate(task.id);
   assert.notEqual(replacement.id, first!.id);
   assert.deepEqual(replacement.signatures, []);
   await assert.rejects(service.sign(first!.id, root), /最新报告/);
-  await service.sign(replacement.id, admin);
   repository.fail = true;
   await assert.rejects(service.sign(replacement.id, root), /storage unavailable/);
-  assert.equal((await service.getReport(replacement.id)).signatures?.length, 1);
+  assert.equal((await service.getReport(replacement.id)).signatures?.length, 0);
   assert.equal((await repository.findCandidate(task.id))!.releaseState, "pending-signature");
   repository.fail = false;
   await service.sign(replacement.id, root);
   assert.equal((await repository.findCandidate(task.id))!.releaseState, "pending-release");
 
-  const concurrent = await tasks.createCandidate({ projectId: project.id, title: "同时双签", owner: "主责" });
+  const concurrent = await tasks.createCandidate({ projectId: project.id, title: "同时签发", owner: "主责" });
   await reachReleaseFlow(tasks, concurrent.id);
   const report = await service.generate(concurrent.id);
-  await Promise.all([service.sign(report.id, admin), service.sign(report.id, root)]);
-  assert.deepEqual((await service.getReport(report.id)).signatures?.map(item => item.role).sort(), ["admin", "super_admin"]);
+  const results = await Promise.allSettled([service.sign(report.id, admin), service.sign(report.id, root)]);
+  assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
+  assert.equal((await service.getReport(report.id)).signatures?.length, 1);
   assert.equal((await repository.findCandidate(concurrent.id))!.releaseState, "pending-release");
 });
 
@@ -202,7 +203,7 @@ test("report generation stops when ZenTao cannot provide unresolved BUGs", async
   await assert.rejects(service.generate(candidate.id), /禅道未解决 BUG 查询失败/);
 });
 
-test("release-flow reports await dual signature and a source failure preserves the task and last report", async () => {
+test("release-flow reports await signature and a source failure preserves the task and last report", async () => {
   const repository = new InMemoryReleaseTestingRepository();
   await seedReleaseTargets(repository);
   const tasks = new ReleaseTestingService(repository);
@@ -233,24 +234,25 @@ test("release-flow reports await dual signature and a source failure preserves t
   await assert.rejects(reports.getLatestReport("missing-task"), /was not found/);
 });
 
-test("dual signatures move the task to pending release and only the overview can mark it online", async () => {
+test("a single signature move the task to pending release and only the overview can mark it online", async () => {
   const repository = new InMemoryReleaseTestingRepository();
   await seedReleaseTargets(repository);
   const tasks = new ReleaseTestingService(repository);
   const project = await tasks.createProject({ name: "Neewer Home", owner: "主责", targets: ["app-neewer-home-android", "app-neewer-home-ios"] });
-  const candidate = await tasks.createCandidate({ projectId: project.id, title: "双签发布", owner: "主责" });
+  const candidate = await tasks.createCandidate({ projectId: project.id, title: "单人签发发布", owner: "主责" });
   await reachReleaseFlow(tasks, candidate.id);
   const reports = new TestReportService(new InMemoryTestReportRepository([createNeewerHomeRuleSet()]), repository, { baseUrl: "https://zentao.test/", async bugs() { return []; } });
   const report = await reports.generate(candidate.id);
   const admin = { id: "admin-1", username: "admin", displayName: "管理员", roles: ["admin"] as const };
   const superAdmin = { id: "root-1", username: "root", displayName: "超管", roles: ["super_admin"] as const };
   const afterAdmin = await reports.sign(report.id, admin);
-  assert.equal(afterAdmin.approvalState, "pending-signature");
-  assert.equal((await repository.findCandidate(candidate.id))?.releaseState, "pending-signature");
-  await assert.rejects(() => reports.sign(report.id, { ...admin, id: "admin-2", username: "admin-2" }), /管理员签名已存在/);
-  const signed = await reports.sign(report.id, superAdmin);
+  assert.equal(afterAdmin.approvalState, "signed");
+  assert.equal((await repository.findCandidate(candidate.id))?.releaseState, "pending-release");
+  await assert.rejects(() => reports.sign(report.id, { ...admin, id: "admin-2", username: "admin-2" }), /不在待签发/);
+  await assert.rejects(reports.sign(report.id, superAdmin), /不在待签发/);
+  const signed = await reports.getReport(report.id);
   assert.equal(signed.approvalState, "signed");
-  assert.equal(signed.signatures?.length, 2);
+  assert.equal(signed.signatures?.length, 1);
   assert.equal((await repository.findCandidate(candidate.id))?.releaseState, "pending-release");
   const launched = await advanceTask(tasks, candidate.id, {});
   assert.equal(launched.currentProgress, "release-flow");
@@ -259,7 +261,7 @@ test("dual signatures move the task to pending release and only the overview can
   await assert.rejects(() => advanceTask(tasks, candidate.id, {}), /任务已上线/);
 });
 
-test("combined reports wait for lagging platforms and dual signing preserves platforms already awaiting release or online", async () => {
+test("combined reports wait for lagging platforms and signing preserves platforms already awaiting release or online", async () => {
   for (const aheadState of ["pending-release", "launched"] as const) {
     const repository = new InMemoryReleaseTestingRepository();
     await seedReleaseTargets(repository);
@@ -280,8 +282,6 @@ test("combined reports wait for lagging platforms and dual signing preserves pla
     assert.deepEqual(report.model.platformResults.map(platform => platform.status), ["completed", "completed"]);
     assert.deepEqual(report.model.platformResults.map(platform => platform.platform), ["android", "ios"]);
     await reports.sign(report.id, { id: "admin", displayName: "管理员", roles: ["admin"] });
-    await assert.rejects(advanceTask(tasks, candidate.id, {}), /测试报告尚未完成/);
-    await reports.sign(report.id, { id: "root", displayName: "超管", roles: ["super_admin"] });
     const signed = (await repository.findCandidate(candidate.id))!;
     assert.equal(signed.releaseState, "pending-release");
     assert.equal(signed.targetProgress![android]!.releaseState, "pending-release");

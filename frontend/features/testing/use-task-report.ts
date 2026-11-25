@@ -4,114 +4,94 @@ import { requestJson } from "../../shared/api.js";
 import type { ReleaseCandidate } from "../../../src/release-testing/types.js";
 import type { TestReport } from "../../../src/test-reports/types.js";
 
-export function useTaskReport(task: ReleaseCandidate | undefined, open: boolean) {
-  const { permissions, user } = useAuth();
-  const canRead = permissions.includes("report:read");
-  const canGenerate = permissions.includes("report:generate");
+/** Task entries only generate and link to reports; review and signing live in the HTML document. */
+export function useTaskReport(task: ReleaseCandidate | undefined, active: boolean) {
+  const { permissions } = useAuth();
+  const canRead = permissions.includes("report:read"), canGenerate = permissions.includes("report:generate");
   const [report, setReport] = useState<TestReport | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [operation, setOperation] = useState<"generate" | "sign" | undefined>();
-  const [error, setError] = useState("");
-  const [readError, setReadError] = useState("");
-  const loadFailed = Boolean(readError);
+  const [loading, setLoading] = useState(true);
+  const [operation, setOperation] = useState<"generate">();
+  const [error, setError] = useState(""), [readError, setReadError] = useState("");
   const [generationFailed, setGenerationFailed] = useState(false);
-  const pending = useRef(false);
-  const failedOperation = useRef<{ kind: "generate" | "sign"; id: string } | undefined>(undefined);
-  const revision = useRef(0);
-  const currentTaskId = useRef(task?.id);
-  currentTaskId.current = task?.id;
+  const pending = useRef(false), revision = useRef(0);
   const taskId = task?.id;
-
+  const scope = `task:${taskId ?? ""}`;
+  const currentScope = useRef(scope);
+  currentScope.current = scope;
+  const hasLoaded = useRef(false);
+  const failed = useRef(false);
+  const endpoint = taskId ? `/api/v1/test-reports?candidateId=${encodeURIComponent(taskId)}` : undefined;
   const reload = useCallback(async () => {
-    if (!taskId || !canRead || pending.current) return;
+    if (!endpoint || !canRead || pending.current) return;
     const request = ++revision.current;
-    setLoading(true);
+    if (!hasLoaded.current) setLoading(true);
     try {
-      const value = await requestJson<TestReport | null>(`/api/v1/test-reports?candidateId=${encodeURIComponent(taskId)}`);
-      if (request !== revision.current || currentTaskId.current !== taskId) return;
+      const value = await requestJson<TestReport | null>(endpoint);
+      if (request !== revision.current || currentScope.current !== scope) return;
+      hasLoaded.current = true;
       setReport(previous => JSON.stringify(previous) === JSON.stringify(value) ? previous : value);
       setReadError("");
-      const failed = failedOperation.current;
-      if (value && failed && (failed.kind === "generate" ? !value.signingBlockedReason : value.id !== failed.id || value.approvalState === "signed" || value.signatures?.some(signature => signature.userId === user?.id))) {
-        setError(""); failedOperation.current = undefined;
+      if (value && failed.current && !value.signingBlockedReason) {
+        setError(""); failed.current = false;
       }
-      if (value) setGenerationFailed(false);
+      if (value && !value.signingBlockedReason) setGenerationFailed(false);
       return value;
     } catch (cause) {
-      if (request === revision.current && currentTaskId.current === taskId) {
-        setReadError(cause instanceof Error ? cause.message : "读取报告失败，请重试");
-      }
+      if (request === revision.current && currentScope.current === scope) setReadError(cause instanceof Error ? cause.message : "读取报告失败，请重试");
     } finally { if (request === revision.current) setLoading(false); }
-  }, [taskId, canRead, user?.id]);
+  }, [endpoint, canRead, scope]);
 
   useEffect(() => {
-    setReport(null); setError(""); setReadError(""); setGenerationFailed(false);
-    failedOperation.current = undefined;
+    setReport(null); hasLoaded.current = false; setError(""); setReadError(""); setGenerationFailed(false); setLoading(Boolean(endpoint));
+    failed.current = false;
     return () => { revision.current++; };
-  }, [taskId]);
+  }, [scope]);
+  useEffect(() => { if (active) void reload(); }, [reload, task?.updatedAt, active]);
   useEffect(() => {
-    if (open || task?.currentProgress === "release-flow") void reload();
-  }, [reload, task?.updatedAt, task?.currentProgress, open]);
-  useEffect(() => {
-    if (!open) return;
+    if (!active) return;
     const refresh = () => { if (document.visibilityState === "visible") void reload(); };
     const timer = window.setInterval(refresh, 15000);
     window.addEventListener("focus", refresh);
     return () => { clearInterval(timer); window.removeEventListener("focus", refresh); };
-  }, [open, reload]);
+  }, [active, reload]);
 
-  const mutate = async (kind: "generate" | "sign", id: string) => {
-    if (pending.current || !taskId) return;
-    pending.current = true;
-    failedOperation.current = undefined;
-    revision.current++;
-    setLoading(false); setOperation(kind); setError("");
+  const generate = async (id: string) => {
+    if (pending.current) return;
+    pending.current = true; failed.current = false;
+    revision.current++; setLoading(false); setOperation("generate"); setError("");
     try {
-      const next = await requestJson<TestReport>(kind === "generate" ? "/api/v1/test-reports" : `/api/v1/test-reports/${encodeURIComponent(id)}/sign`, {
-        method: "POST", ...(kind === "generate" ? { body: JSON.stringify({ candidateId: taskId }) } : {}),
+      const next = await requestJson<TestReport>("/api/v1/test-reports", {
+        method: "POST", body: JSON.stringify({ candidateId: id }),
       }, 60000);
-      if (currentTaskId.current !== taskId) return;
+      if (currentScope.current !== scope) return;
       setReport(next); setReadError(""); setGenerationFailed(false);
       return next;
     } catch (cause) {
-      // A lost response can follow a committed write. Reconcile by reading;
-      // never replay the mutation automatically.
+      // Reconcile a lost response by reading this operation, never replay it.
       try {
-        const saved = await requestJson<TestReport | null>(`/api/v1/test-reports?candidateId=${encodeURIComponent(taskId)}`);
-        if (currentTaskId.current !== taskId) return;
+        const saved = await requestJson<TestReport | null>(`/api/v1/test-reports?candidateId=${encodeURIComponent(id)}`);
+        if (currentScope.current !== scope) return;
         setReport(saved);
-        const confirmed = saved && (kind === "generate" ? !saved.signingBlockedReason : saved.id === id && saved.signatures?.some(signature => signature.userId === user?.id));
-        if (confirmed) { setReadError(""); setGenerationFailed(false); return saved; }
-      } catch { /* Keep the original operation error until a later successful read. */ }
-      if (currentTaskId.current === taskId) {
-        failedOperation.current = { kind, id };
-        setError(cause instanceof Error ? cause.message : kind === "generate" ? "报告生成失败，请重试" : "签发失败，请重试");
-        if (kind === "generate") setGenerationFailed(true);
+        if (saved && !saved.signingBlockedReason) {
+          setReadError(""); setGenerationFailed(false); return saved;
+        }
+      } catch {
+        if (currentScope.current === scope) setReadError("暂时无法核对操作结果，请重新读取");
       }
-    } finally {
-      pending.current = false;
-      if (currentTaskId.current === taskId) setOperation(undefined);
-    }
+      if (currentScope.current === scope) {
+        failed.current = true;
+        setError(cause instanceof Error ? cause.message : "报告生成失败，请重试");
+        setGenerationFailed(true);
+      }
+    } finally { pending.current = false; setOperation(undefined); }
   };
 
   const eligible = task?.currentProgress === "release-flow" && task.releaseState === "pending-signature";
-  const role = user?.roles.includes("super_admin") ? "super_admin" : user?.roles.includes("admin") ? "admin" : undefined;
-  const signatures = report?.signatures ?? [];
   const signed = report?.approvalState === "signed";
-  const mySignature = signatures.some(signature => signature.userId === user?.id);
-  const roleSigned = signatures.some(signature => signature.role === role);
-  const approvalLabel = report?.signingBlockedReason ? eligible ? "需要更新报告" : "历史报告" : signed ? "双签完成" : signatures.some(signature => signature.role === "admin") ? "待超管签发" : signatures.some(signature => signature.role === "super_admin") ? "待管理员签发" : "待双签";
-  const signBlocked = !permissions.includes("report:sign") || !role ? "仅管理员和超管可签发"
-    : mySignature ? "你已签发" : roleSigned ? `${role === "admin" ? "管理员" : "超管"}已签发`
-    : !eligible ? "当前阶段不可签发" : report?.signingBlockedReason;
-  const entryLabel = operation === "generate" ? "正在生成…" : operation === "sign" ? "正在签发…" : loadFailed ? "报告读取失败"
-    : report ? report.signingBlockedReason && eligible && canGenerate ? "更新测试报告" : signed || signBlocked ? "查看测试报告" : "查看并签发" : eligible && canGenerate ? generationFailed ? "重试生成" : "生成测试报告" : "测试报告";
-  const entryActionable = eligible && (report?.signingBlockedReason ? canGenerate : report ? !signed && !signBlocked : canGenerate);
-  return { report, loading, operation, error: readError || error, loadFailed, generationFailed, canRead, canGenerate, eligible, signed, signatures, approvalLabel, signBlocked, entryLabel, entryActionable,
-    reload,
-    generate: async () => canGenerate ? mutate("generate", taskId!) : undefined,
-    sign: async () => report && !signBlocked && !loading && !loadFailed ? mutate("sign", report.id) : undefined,
+  const approvalLabel = report?.signingBlockedReason ? eligible ? "需要更新报告" : "历史报告" : signed ? "已签发" : "待签发";
+  const entryLabel = operation === "generate" ? "正在生成…" : readError ? "报告读取失败"
+    : report ? "查看测试报告" : eligible && canGenerate ? generationFailed ? "重试生成" : "生成测试报告" : "测试报告";
+  return { report, loading, operation, error: readError || error, loadFailed: Boolean(readError), canRead, canGenerate, eligible, approvalLabel, entryLabel, entryActionable: eligible && canGenerate && !report,
+    reload, generate: async () => canGenerate && taskId ? generate(taskId) : undefined,
   };
 }
-
-export type TaskReportState = ReturnType<typeof useTaskReport>;

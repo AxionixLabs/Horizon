@@ -12,6 +12,23 @@ export interface TestReportSignature {
   displayName: string;
   role: "admin" | "super_admin";
   signedAt: string;
+  reviewRevision?: number;
+}
+
+export interface ReportBugReview {
+  bugId: number;
+  decision: "not-fixing";
+  reason: string;
+  userId: string;
+  displayName: string;
+  reviewedAt: string;
+}
+
+export interface ReportBugReviewInput {
+  decision: "not-fixing" | "unreviewed";
+  reason: string;
+  expectedRevision: number;
+  invalidateSignature?: boolean;
 }
 
 export interface ReportVersionContent {
@@ -122,6 +139,15 @@ export interface TestReport {
   taskSnapshotFingerprint?: string;
   /** Read-time eligibility; never part of the frozen report content. */
   signingBlockedReason?: string;
+  /** Read-time link to the replacement snapshot; never silently switch documents. */
+  latestReportId?: string;
+  reviewBlockedReason?: string;
+  reviewRevision?: number;
+  bugReviews?: ReportBugReview[];
+  reviewHistory?: Array<Omit<ReportBugReview, "decision"> & { decision: ReportBugReviewInput["decision"]; revision: number }>;
+  signatureHistory?: Array<{ signatures: TestReportSignature[]; invalidatedAt: string; reviewRevision: number }>;
+  signedTaskSnapshotFingerprint?: string;
+  signedTargetIds?: string[];
   status: TestReportStatus;
   approvalState?: TestReportApprovalState;
   signatures?: TestReportSignature[];

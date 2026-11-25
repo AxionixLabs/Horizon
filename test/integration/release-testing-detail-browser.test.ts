@@ -198,7 +198,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#task-progress").inputValue(), "to-submit");
       assert.equal(await page.locator("#task-progress-status").inputValue(), "");
       assert.equal(await page.locator("#task-progress-status-select .custom-select-trigger").isDisabled(), true);
-       assert.equal(await page.locator("#task-progress-select .custom-select-trigger").isEnabled(), false);
+       assert.equal(await page.locator("#task-progress-select .custom-select-trigger").isEnabled(), true);
       await page.locator('[data-detail-tab="files"]').click();
       assert.equal(await page.locator("#detail-files-tab").getAttribute("aria-selected"), "true");
       assert.equal(await page.locator("#detail-file-panel").isHidden(), false);
@@ -479,6 +479,8 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
   it("reports a successful save separately from refresh failure and protects unsaved changes on Escape", async () => {
     const { page, context, flags, writes, errors } = await fixture();
     try {
+      await page.locator("#task-progress-status-select .custom-select-trigger").click();
+      await page.locator('#task-progress-status-select [data-value="blocked"]').click();
       await page.locator("#task-blockers").fill("需要保留的说明");
       await page.keyboard.press("Escape");
       await page.locator("#confirm").waitFor({ state: "visible" });

@@ -4,7 +4,7 @@ import { flowTargets, releaseFlowHttp } from "../helpers/release-flow-http.js";
 import { supportsProgressStatus, WORKFLOW_STAGES, type PlatformProgress, type ReleaseCandidate, type ReleaseFlowState, type WorkflowProgress, type WorkflowProgressStatus } from "../../src/release-testing/types.js";
 import { aggregatePlatformProgress, workflowAdvanceState } from "../../src/release-testing/workflow.js";
 
-test("real HTTP lifecycle: one, two and three platforms, all completion orders, both signature orders and mixed online platforms", async t => {
+test("real HTTP lifecycle: one, two and three platforms, all completion orders, either signer role and mixed online platforms", async t => {
   const f = await releaseFlowHttp();
   try {
     for (const targets of [flowTargets.slice(0, 1), flowTargets.slice(0, 2), flowTargets]) {
@@ -41,9 +41,8 @@ test("real HTTP lifecycle: one, two and three platforms, all completion orders, 
         await f.sign(report.id, first);
         await f.sign(report.id, first, 400);
         await f.sign(report.id, first === "root" ? "root2" : "admin2", 400);
-        await f.advance(id, 400);
-        assert.equal((await f.generate(id)).signatures?.length, 1);
-        await f.sign(report.id, second);
+        await f.generate(id, 400);
+        await f.sign(report.id, second, 400);
         assert.equal((await f.read(id)).releaseState, "pending-release");
         if (targets.length === 3 && reverse) {
           await f.update(id, { testing: { [targets[0]!]: { content: "签发后调整验证范围" } } });
@@ -60,7 +59,7 @@ test("real HTTP lifecycle: one, two and three platforms, all completion orders, 
           await f.sign(replacement.id, "admin", 400);
           replacement = await f.generate(id);
           assert.deepEqual(replacement.signatures, []);
-          await f.sign(replacement.id, "admin"); await f.sign(replacement.id, "root");
+          await f.sign(replacement.id, "admin");
         }
         await f.generate(id, 400);
         const online = await f.advance(id);
@@ -81,7 +80,8 @@ test("real HTTP lifecycle: one, two and three platforms, all completion orders, 
           assert.notEqual(combined.id, report.id);
           assert.equal(combined.model.platformResults.length, 2);
           assert.deepEqual(combined.signatures, []);
-          await Promise.all([f.sign(combined.id, "admin"), f.sign(combined.id, "root")]);
+          const signing = await Promise.all(["admin", "root"].map(actor => f.raw(`/api/v1/test-reports/${combined.id}/sign`, "POST", { expectedReviewRevision: 0 }, actor)));
+          assert.deepEqual(signing.map(result => result.status).sort(), [200, 400]);
           const allOnline = await f.advance(id);
           assert.equal(allOnline.releaseState, "launched");
           assert.deepEqual(allOnline.targetProgress![targets[0]!], old);

@@ -10,6 +10,7 @@ import { SecurityService } from "../../src/security/service.js";
 import { rolePermissions } from "../../src/security/types.js";
 import type { ReleaseCandidate, WorkflowBoard } from "../../src/release-testing/types.js";
 import type { TestReport } from "../../src/test-reports/types.js";
+import type { ZentaoBug } from "../../src/reporting/zentao.js";
 import { listenForBrowser } from "./browser-server.js";
 
 export const flowTargets = ["home-android", "home-ios", "home-server"];
@@ -19,12 +20,12 @@ export function flowActor(id = "root") {
 }
 
 /** Real production routes and authorization policy, isolated storage and upstream data. */
-export async function releaseFlowHttp() {
+export async function releaseFlowHttp(sourceBugs: ZentaoBug[] = []) {
   const repository = new InMemoryReleaseTestingRepository();
   await repository.saveTargets(flowTargets.map((id, index) => ({ id, name: "Neewer Home", kind: index === 2 ? "server" : "app", platform: index === 0 ? "android" : index === 1 ? "ios" : "server", enabled: true })));
   const reports = new InMemoryTestReportRepository();
   let sourceFails = false;
-  const app = createRelayApplication([createReleaseTestingModule(repository), createTestReportsModule({ releaseRepository: repository, repository: reports, zentao: { baseUrl: "https://zentao.test/", async bugs() { if (sourceFails) throw new Error("source unavailable"); return []; } } })]);
+  const app = createRelayApplication([createReleaseTestingModule(repository), createTestReportsModule({ releaseRepository: repository, repository: reports, zentao: { baseUrl: "https://zentao.test/", async bugs() { if (sourceFails) throw new Error("source unavailable"); return structuredClone(sourceBugs); } } })]);
   const policy = new SecurityService(loadAuthConfig({}));
   app.setAuthenticator({ authenticate: async request => flowActor(typeof request.headers["x-test-actor"] === "string" ? request.headers["x-test-actor"] : "root"), authorize: (user, route) => policy.authorize(user, route) });
   await app.initialize();
@@ -49,6 +50,6 @@ export async function releaseFlowHttp() {
   const update = (id: string, body: unknown, actor = "root", status = 200) => json<ReleaseCandidate>(`/api/v1/management/tasks/${id}`, "PATCH", body, actor, status);
   const advance = async (id: string, status = 200, actor = "root") => json<ReleaseCandidate>(`/api/v1/management/tasks/${id}/advance`, "POST", { expectedUpdatedAt: (await read(id)).updatedAt }, actor, status);
   const generate = (id: string, status = 201, actor = "root") => json<TestReport>("/api/v1/test-reports", "POST", { candidateId: id }, actor, status);
-  const sign = (id: string, actor: string, status = 200) => json<TestReport>(`/api/v1/test-reports/${id}/sign`, "POST", {}, actor, status);
+  const sign = (id: string, actor: string, status = 200) => json<TestReport>(`/api/v1/test-reports/${id}/sign`, "POST", { expectedReviewRevision: 0 }, actor, status);
   return { base, repository, reports, project, json, raw, read, create, update, advance, generate, sign, setSourceFailure: (value: boolean) => { sourceFails = value; }, async close() { await app.dispose(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); } };
 }

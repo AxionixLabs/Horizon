@@ -71,7 +71,7 @@ it("notifies stage completion, next environments and release readiness from the 
     assert.doesNotMatch(internal.body, /可发布/);
     await advanceTask(f.tasks, f.task.id, {});
     const unsigned = await send();
-    assert.match(unsigned.body, /测试通过，待签发\n等待管理员和超管签发测试报告/);
+    assert.match(unsigned.body, /内测完成，待签发\n等待管理员或超管签发测试报告/);
     assert.doesNotMatch(unsigned.body, /可发布|100%/);
 
     const signed = (await f.repository.findCandidate(f.task.id))!;

@@ -37,14 +37,14 @@ test("sorting tasks and saving unchanged content do not invalidate a signature",
   await f.tasks.updateCandidate(f.task.id, { title: f.task.title });
   await f.tasks.updateCandidate(f.task.id, { linkedTargets: [...f.targets].reverse() });
   assert.equal((await f.reports.getLatestReport(f.task.id))?.signingBlockedReason, undefined);
-  assert.equal((await f.reports.sign(report.id, root)).approvalState, "signed");
+  assert.equal((await f.reports.getReport(report.id)).approvalState, "signed");
+  assert.equal((await f.repository.findCandidate(f.task.id))?.releaseState, "pending-release");
 });
 
-test("changes after dual signing require a new report and fresh signatures before launch", async () => {
+test("changes after signing require a new report and fresh signatures before launch", async () => {
   const f = await fixture();
   const report = await f.reports.generate(f.task.id);
   await f.reports.sign(report.id, admin);
-  await f.reports.sign(report.id, root);
   await f.tasks.updateCandidate(f.task.id, { testing: { [f.targets[0]!]: { content: "新增回归范围" } } });
   assert.equal((await f.repository.findCandidate(f.task.id))?.releaseState, "pending-signature");
   await assert.rejects(advanceTask(f.tasks, f.task.id, {}), /签发/);
@@ -59,7 +59,6 @@ test("a platform added to a launched task starts at submission without rewinding
   const f = await fixture();
   const report = await f.reports.generate(f.task.id);
   await f.reports.sign(report.id, admin);
-  await f.reports.sign(report.id, root);
   const online = await advanceTask(f.tasks, f.task.id, {});
   const next = await f.tasks.updateCandidate(f.task.id, { linkedTargets: f.targets });
   assert.equal(next.currentProgress, "to-submit");
@@ -79,7 +78,7 @@ test("report generation rejects disabled and unrelated project rules", async () 
   await assert.rejects(f.reports.generate(f.task.id, rule.id), /未启用/);
 });
 
-test("an edit racing the second signature preserves the edit and requires approval again", async () => {
+test("an edit racing the signature preserves the edit and requires approval again", async () => {
   let unlock!: () => void, entered!: () => void;
   const gate = new Promise<void>(resolve => { unlock = resolve; });
   const started = new Promise<void>(resolve => { entered = resolve; });
@@ -91,7 +90,6 @@ test("an edit racing the second signature preserves the edit and requires approv
   }
   const f = await fixture(new PausedReports());
   const report = await f.reports.generate(f.task.id);
-  await f.reports.sign(report.id, admin);
   const signing = f.reports.sign(report.id, root);
   await started;
   let edited = false;
@@ -107,7 +105,7 @@ test("an edit racing the second signature preserves the edit and requires approv
   await assert.rejects(advanceTask(f.tasks, f.task.id, {}), /签发/);
 });
 
-test("all attachment categories invalidate approval, including after a partial signature", async () => {
+test("all attachment categories invalidate approval, before and after signing", async () => {
   for (const category of ["requirement", "submission", "testing"] as const) {
     const f = await fixture();
     const report = await f.reports.generate(f.task.id);
@@ -117,7 +115,6 @@ test("all attachment categories invalidate approval, including after a partial s
     const replacement = await f.reports.generate(f.task.id);
     assert.notEqual(replacement.id, report.id);
     await f.reports.sign(replacement.id, admin);
-    await f.reports.sign(replacement.id, root);
     const updated = await f.tasks.addAttachment(f.task.id, { fileName: "补充.txt", mediaType: "text/plain", size: 1, data: Buffer.from("b") }, category);
     assert.equal(updated.releaseState, "pending-signature");
   }
@@ -134,4 +131,27 @@ test("task transactions lock the same candidate row as report signatures and rol
   statements.length = 0;
   await assert.rejects(repository.withCandidateLock("task", async () => { throw new Error("write failed"); }), /write failed/);
   assert.equal(statements.at(-1), "ROLLBACK");
+});
+
+
+test("report links expose current eligibility without changing frozen content or signing a replacement", async () => {
+  const f = await fixture();
+  const first = await f.reports.generate(f.task.id);
+  await f.tasks.updateCandidate(f.task.id, { title: "新增验证范围" });
+  assert.match((await f.reports.getReport(first.id)).signingBlockedReason!, /重新生成/);
+  const replacement = await f.reports.generate(f.task.id);
+  const archived = await f.reports.getReport(first.id);
+  assert.equal(archived.latestReportId, replacement.id);
+  assert.deepEqual(archived.model, first.model);
+  await assert.rejects(f.reports.sign(first.id, root), /最新报告/);
+  await f.reports.sign(replacement.id, admin);
+  const signed = await f.reports.getReport(replacement.id);
+  assert.equal(signed.approvalState, "signed");
+  assert.equal(signed.signingBlockedReason, undefined);
+  assert.deepEqual(signed.model, replacement.model);
+  await f.repository.deleteCandidate(f.task.id);
+  const deleted = await f.reports.getReport(replacement.id);
+  assert.match(deleted.signingBlockedReason!, /已删除/);
+  assert.deepEqual(deleted.model, replacement.model);
+  await assert.rejects(f.reports.sign(replacement.id, root), /was not found/);
 });

@@ -36,6 +36,8 @@ npm run verify
 - [环境变量示例](.env.example)
 - [发布制品 API（APK/IPA）](docs/RELEASE_ARTIFACTS_API.md)
 - [任务进度通知与预览](docs/TASK_NOTIFICATIONS.md)
+- [超管调整测试阶段](docs/TASK_STAGE_CORRECTION.md)
 - [项目通用回归范围与报告取值](docs/PROJECT_REPORT_SCOPE.md)
+- [人员与权限、一次性密码保存](docs/ACCOUNT_MANAGEMENT.md)
 - [禅道缺陷分析确认流程（客户端接入）](docs/zentao-bugs-events-client.md)
 - [QA 日报回顾（内网）](http://192.168.2.82/reports/qa?profile=web)

@@ -29,6 +29,10 @@ it("authenticates management operations before parsing bodies or accessing queue
     const reportRedirect = await fetch(base + "/reports/qa?profile=web&date=2026-09-22", { redirect: "manual" });
     assert.equal(reportRedirect.status, 302);
     assert.equal(reportRedirect.headers.get("location"), "/management?returnTo=%2Freports%2Fqa%3Fprofile%3Dweb%26date%3D2026-09-22");
+    const testReportRedirect = await fetch(base + "/api/v1/test-reports/report-login-test/page", { redirect: "manual" });
+    assert.equal(testReportRedirect.status, 302);
+    assert.equal(testReportRedirect.headers.get("location"), "/management?returnTo=%2Fapi%2Fv1%2Ftest-reports%2Freport-login-test%2Fpage");
+    assert.equal((await fetch(base + "/api/v1/test-reports/report-login-test")).status, 401);
     const weeklyRedirect = await fetch(base + "/weekly-reports?connectionId=00000000-0000-0000-0000-000000000000", { redirect: "manual" });
     assert.equal(weeklyRedirect.status, 302);
     assert.equal(weeklyRedirect.headers.get("location"), "/management?returnTo=%2Fweekly-reports%3FconnectionId%3D00000000-0000-0000-0000-000000000000");

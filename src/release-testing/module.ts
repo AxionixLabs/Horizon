@@ -75,7 +75,7 @@ function dateField(value: unknown, name: string): string | undefined {
 
 function validateTaskUpdate(value: Json, capability = false): void {
   if (Object.keys(value).some(key => !(capability && key === "id") && !CANDIDATE_UPDATE_FIELDS.some(field => field === key))) {
-    throw new ReleaseTestingValidationError("任务更新包含不支持的字段；阶段只能由总览推进");
+    throw new ReleaseTestingValidationError("任务更新包含不支持的字段；请使用总览推进或超管阶段调整");
   }
 }
 
@@ -208,12 +208,14 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
           ? (route.id.endsWith(".board") ? ["management:read"] : ["project:manage"])
           : route.id.includes("task.create") ? ["task:create"]
             : route.id.includes("task.delete") ? ["task:delete"]
+              : route.id.includes("task.correct-stage") ? ["task:stage:correct"]
               : route.id.includes("task.advance") ? ["task:progress:write"]
                 : route.id.includes("task.reorder") ? ["task:reorder"]
                   : route.id.includes("task.update") ? ["management:read"]
                     : route.id.includes("attachment.upload") ? ["task:evidence:upload"]
                       : route.id.includes("attachment.download") ? ["management:read"]
-                        : route.id.includes("targets") || route.id.includes("compatibility") || route.id.includes("personnel")
+                        : route.id.startsWith("test-management.personnel.") ? ["identity:manage"]
+                        : route.id.includes("targets") || route.id.includes("compatibility")
                           ? (readOnly ? ["settings:read"] : ["settings:write"])
                           : readOnly ? ["management:read"] : ["settings:write"];
         return http.register({ ...route, access: "authenticated", requiredPermissions });
@@ -359,6 +361,15 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
         match: pathname => { const match = /^\/api\/v1\/management\/tasks\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; },
         handle: (_request, params) => api(async () => { await service.deleteCandidate(params.id!); return { ok: true }; }),
       }));
+      cleanups.push(registerManagement({ id: "test-management.task.correct-stage", method: "POST", match: pathname => { const match = /^\/api\/v1\/management\/tasks\/([^/]+)\/stage-correction$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (request, params) => {
+        if (request.principal?.kind !== "user" || !hasPermission(request.principal, "task:stage:correct")) return { status: 403, body: { error: "只有超级管理员可以调整平台阶段" } };
+        const actor = request.principal;
+        return api(() => {
+          const value = object(request.body, "stage correction");
+          if (Object.keys(value).some(key => !["expectedUpdatedAt", "targetId", "progress", "reason"].includes(key))) throw new ReleaseTestingValidationError("阶段调整包含不支持的字段");
+          return service.correctCandidateStage(params.id!, { expectedUpdatedAt: string(value.expectedUpdatedAt, "expectedUpdatedAt"), targetId: string(value.targetId, "targetId"), progress: value.progress, reason: string(value.reason, "调整原因") }, actor);
+        });
+      } }));
       cleanups.push(registerManagement({ id: "test-management.task.advance", method: "POST", match: pathname => { const match = /^\/api\/v1\/management\/tasks\/([^/]+)\/advance$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (request, params) => api(() => { const value = object(request.body, "advance"); return service.advanceCandidate(params.id!, advanceInput(value)); }) }));
       cleanups.push(registerManagement({ id: "test-management.project.reorder", method: "PATCH", match: pathname => pathname === "/api/v1/management/projects/order" ? {} : undefined, handle: request => api(async () => { const value = object(request.body, "project order"); const ids = list(value.ids, "ids"); if (!ids) throw new ReleaseTestingValidationError("ids is required"); return service.reorderProjects(ids); }) }));
       cleanups.push(registerManagement({ id: "test-management.task.reorder", method: "PATCH", match: pathname => pathname === "/api/v1/management/tasks/order" ? {} : undefined, handle: request => api(async () => { const value = object(request.body, "task order"); const ids = list(value.ids, "ids"); if (!ids) throw new ReleaseTestingValidationError("ids is required"); return service.reorderCandidates(string(value.projectId, "projectId"), ids); }) }));

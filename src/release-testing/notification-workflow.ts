@@ -7,7 +7,7 @@ export function notificationStageText(progress: Progress, gate: { current: boole
   const stage = WORKFLOW_PROGRESS_LABELS[progress.currentProgress];
   if (progress.currentProgress === "release-flow") {
     if (progress.releaseState === "launched") return { stage: "已上线", summary: "已上线" };
-    if (progress.releaseState !== "pending-release") return { stage: "待签发", summary: "测试通过，待签发", guidance: "等待管理员和超管签发测试报告" };
+    if (progress.releaseState !== "pending-release") return { stage: "待签发", summary: "内测完成，待签发", guidance: "等待管理员或超管签发测试报告" };
     return { stage: "待发布", summary: "待发布", guidance: !gate.current ? "等待其他平台完成发布前流程" : gate.reason ?? "测试通过，可发布" };
   }
   if (progress.currentProgress === "to-submit") return { stage, summary: stage, guidance: "等待提交测试" };

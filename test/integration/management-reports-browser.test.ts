@@ -326,11 +326,12 @@ describe("integrated weekly and frozen reports", { skip: !executablePath }, () =
     try {
       const { page, calls } = f;
       await page.getByRole("heading", { name: "NEEWER Home 测试报告", exact: true }).waitFor();
+      assert.equal(await page.locator(".rd-document").count(), 0);
+      const link = page.getByRole("link", { name: "打开报告（新标签页）", exact: true });
+      assert.equal(await link.getAttribute("target"), "_blank");
+      await page.goto(`http://127.0.0.1/api/v1/test-reports/${releaseReport.id}/page`);
       await page.getByRole("navigation", { name: "报告目录" }).getByRole("link", { name: "遗留缺陷", exact: true }).click();
-      assert.match(page.url(), /#reports\?id=report-fixture-home$/);
-      await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "QA 日报", exact: true }).click();
-      await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "发布报告", exact: true }).click();
-      await page.getByRole("heading", { name: "NEEWER Home 测试报告", exact: true }).waitFor();
+      assert.match(page.url(), /\/page$/);
       await page.getByRole("button", { name: "下载报告", exact: true }).click();
       assert.equal(await page.getByRole("menuitem", { name: /Word 文档/ }).getAttribute("href"), `/api/v1/test-reports/${releaseReport.id}/download?format=docx`);
       await page.keyboard.press("Escape");

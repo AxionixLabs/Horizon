@@ -211,18 +211,26 @@ it("does not create duplicate accounts while identity loading fails and recovers
   } finally { await f.close(); }
 });
 
-it("gives ordinary admins personnel tools without exposing identity or group administration", { skip: !executablePath }, async () => {
+it("restricts personnel and permission settings to super admins while keeping other admin settings", { skip: !executablePath }, async () => {
   const f = await fixture();
   const identityReads: string[] = [];
   try {
     f.page.on("request", request => { if (/\/auth\/(users|groups)$/.test(request.url())) identityReads.push(request.url()); });
     await f.page.goto(f.base + "/management#settings", { waitUntil: "networkidle" }); await login(f.page, "admin");
-    await f.page.locator("#settings-personnel > summary").click();
+    await f.page.locator("#settings-platform").waitFor();
+    assert.equal(await f.page.locator("#settings-compatibility").isVisible(), true);
+    assert.equal(await f.page.locator("#settings-personnel").count(), 0);
     assert.equal(await f.page.getByRole("tab", { name: "权限分组", exact: true }).count(), 0);
     assert.equal(await f.page.locator("#personnel-account-filter-select").count(), 0);
-    await f.page.getByRole("button", { name: "管理 张三", exact: true }).click();
+    assert.equal(await f.page.getByRole("button", { name: "管理 张三", exact: true }).count(), 0);
     assert.equal(await f.page.getByRole("button", { name: /创建账号|重置.*密码|保存角色/ }).count(), 0);
-    assert.equal(await f.page.getByRole("button", { name: "刷新人员 张三", exact: true }).isEnabled(), true);
+    assert.equal(await f.page.locator("#personnel-sync, #personnel-add").count(), 0);
     assert.deepEqual(identityReads, []);
+    await f.page.getByRole("button", { name: /^账号菜单：/ }).click();
+    await f.page.getByRole("menuitem", { name: "退出登录", exact: true }).click();
+    await login(f.page, "root");
+    await f.page.locator("#settings-personnel > summary").click();
+    await f.page.getByRole("button", { name: "管理 张三", exact: true }).waitFor();
+    assert.equal(await f.page.getByRole("tab", { name: "权限分组", exact: true }).isVisible(), true);
   } finally { await f.close(); }
 });

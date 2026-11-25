@@ -46,7 +46,7 @@ export function workflowAdvanceState(candidate: ReleaseCandidate) {
   else if (entries.some(entry => rank(entry.progress) < 0)) reason = "任务阶段数据无效，请先检查平台进度";
   else if (progress.currentProgress === "release-flow") {
     if (progress.releaseState === "launched") reason = "任务已上线";
-    else if (progress.releaseState !== "pending-release") reason = "测试报告尚未完成管理员和超管签发";
+    else if (progress.releaseState !== "pending-release") reason = "测试报告尚未完成管理员或超管签发";
   } else if (supportsProgressStatus(progress.currentProgress)) {
     if (current.some(entry => entry.progress.progressStatus === "blocked")) reason = "请先处理当前阶段所有平台的待修复项";
     else if (current.some(entry => entry.progress.progressStatus === "paused")) reason = "请先恢复当前阶段所有已暂停的平台";

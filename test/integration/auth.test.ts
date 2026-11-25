@@ -189,7 +189,24 @@ it("enforces the role matrix on real management routes and revokes group access 
       assert.equal((await call(base + path, { method, headers: { cookie: member }, body: method === "GET" ? undefined : "not-json" })).status, 403, path);
     }
     assert.equal((await call(base + "/api/v1/management/board", { headers: { cookie: member } })).status, 200);
-    assert.equal((await call(base + "/api/v1/management/personnel", { headers: { cookie: admin } })).status, 200);
+    const personnelBefore = await repository.listPersonnel();
+    const identityRoutes = [
+      ["GET", "/api/v1/management/personnel"], ["GET", "/api/v1/management/personnel/lookup?name=admin"],
+      ["GET", "/api/v1/management/personnel/sync/missing"], ["POST", "/api/v1/management/personnel/sync"],
+      ["POST", "/api/v1/management/personnel"], ["POST", "/api/v1/management/personnel/admin/refresh"],
+      ["DELETE", "/api/v1/management/personnel/admin"], ["GET", "/api/v1/auth/users"], ["POST", "/api/v1/auth/users"],
+      ["PATCH", `/api/v1/auth/users/${userIds.admin}/roles`], ["GET", "/api/v1/auth/groups"],
+      ["POST", "/api/v1/auth/groups"], ["PATCH", "/api/v1/auth/groups/missing"], ["DELETE", "/api/v1/auth/groups/missing"],
+    ] as const;
+    for (const cookie of [undefined, member, admin]) for (const [method, path] of identityRoutes) {
+      const result = await call(base + path, { method, headers: cookie ? { cookie } : undefined, body: method === "GET" ? undefined : "invalid" });
+      assert.equal(result.status, cookie ? 403 : 401, `${method} ${path}`);
+    }
+    assert.deepEqual(await repository.listPersonnel(), personnelBefore);
+    assert.equal((await call(base + "/api/v1/management/personnel", { headers: { cookie: root } })).status, 200);
+    for (const path of ["/api/v1/management/targets", "/api/v1/management/compatibility-matrix"]) {
+      assert.equal((await call(base + path, { headers: { cookie: admin } })).status, 200);
+    }
     assert.equal((await call(base + "/api/v1/auth/groups", { headers: { cookie: admin } })).status, 403);
     assert.equal((await call(base + "/weekly-fixture", { headers: { cookie: admin } })).status, 403);
     const created = await call(base + "/api/v1/auth/groups", { method: "POST", headers: { cookie: root }, body: JSON.stringify({ name: "白名单", permissions: ["weekly-report:read", "task:create", "task:progress:write", "settings:read", "task:content:write"] }) });
@@ -198,6 +215,7 @@ it("enforces the role matrix on real management routes and revokes group access 
     assert.equal((await call(groupPath, { method: "PATCH", headers: { cookie: root }, body: JSON.stringify({ memberIds: Object.values(userIds) }) })).status, 200);
     assert.equal((await call(base + "/weekly-fixture", { headers: { cookie: member } })).status, 200);
     assert.equal((await call(base + "/weekly-fixture", { headers: { cookie: admin } })).status, 200);
+    assert.equal((await call(base + "/api/v1/management/personnel", { headers: { cookie: admin } })).status, 403);
     assert.equal((await call(base + "/api/v1/management/personnel", { headers: { cookie: member } })).status, 403);
     assert.equal((await call(base + "/api/v1/management/tasks", { method: "POST", headers: { cookie: member }, body: "invalid" })).status, 403);
     for (const patch of [{ progress: "test-running" }, { owner: "人" }, { testSupports: [] }, { developers: [] }]) {

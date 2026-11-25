@@ -69,6 +69,15 @@ it("lets members edit per-platform percentages while platform stages stay overvi
     };
     assert.equal(await stage.isDisabled(), true);
     assert.equal(await status.isEnabled(), true);
+    const blockers = f.page.locator("#task-blockers");
+    assert.equal(await blockers.isVisible(), false, "an empty explanation is hidden during normal testing");
+    await status.click(); await f.page.getByRole("option", { name: "待修复", exact: true }).click();
+    assert.equal(await blockers.isVisible(), true);
+    assert.equal(await blockers.getAttribute("aria-required"), "false");
+    await save();
+    assert.deepEqual((await f.repository.findCandidate(f.task.id))!.targetProgress!["home-ios"]!.blockers, []);
+    await status.click(); await f.page.getByRole("option", { name: "测试中", exact: true }).click();
+    assert.equal(await blockers.isVisible(), false);
     await number.fill("80");
     assert.equal(await slider.inputValue(), "80");
     const saved = await save();
@@ -95,6 +104,8 @@ it("lets members edit per-platform percentages while platform stages stay overvi
     assert.equal(await f.page.locator("#advance-stage").isDisabled(), true);
     await status.click(); await f.page.getByRole("option", { name: "已暂停", exact: true }).click();
     assert.equal(await number.inputValue(), "99");
+    assert.equal(await blockers.isVisible(), true);
+    assert.equal(await blockers.getAttribute("aria-required"), "true");
     await f.page.locator("#save-state").click();
     assert.equal(await f.page.locator("#detail-feedback").textContent(), "暂停状态必须填写阻塞说明");
     await f.page.locator("#task-blockers").fill("支援插入需求");
@@ -116,12 +127,28 @@ it("lets members edit per-platform percentages while platform stages stay overvi
       await f.page.screenshot({ path: `.artifacts/progress/percent-${width}.png` });
     }
     await f.page.setViewportSize({ width: 1440, height: 1000 });
+    await status.click(); await f.page.getByRole("option", { name: "测试中", exact: true }).click();
+    assert.equal(await blockers.inputValue(), "支援插入需求", "resuming testing must retain the explanation");
+    assert.equal(await blockers.isVisible(), true);
+    await save();
+    await f.page.locator('.detail-summary-target-switcher [role="tab"]').filter({ hasText: "Android" }).click();
+    assert.equal(await blockers.isVisible(), false, "explanations stay scoped to the selected platform");
+    await f.page.locator('.detail-summary-target-switcher [role="tab"]').filter({ hasText: "iOS" }).click();
+    assert.equal(await blockers.inputValue(), "支援插入需求");
+    await status.click(); await f.page.getByRole("option", { name: "已完成", exact: true }).click();
+    assert.equal(await blockers.isVisible(), true);
+    assert.equal(await blockers.inputValue(), "支援插入需求");
+    await blockers.fill("");
+    assert.equal(await blockers.isVisible(), false);
+    await save();
+    assert.deepEqual((await f.repository.findCandidate(f.task.id))!.targetProgress!["home-ios"]!.blockers, []);
     await f.page.locator(".detail-close").click();
     await accountAction(f.page, "退出登录");
     await login(f.page, "admin");
     await f.page.locator("[data-task-open]").first().click();
     assert.equal(await stage.isEnabled(), false);
     assert.equal(await status.isEnabled(), true);
+    assert.equal(await blockers.isVisible(), false, "explicitly cleared explanations remain hidden after reopening");
   } finally { await f.close(); }
 });
 
@@ -208,6 +235,8 @@ it("keeps the workspace available when logout fails and allows retrying from the
 it("uses real login cookies, locks member controls and clears the workspace across logout", { skip: !executablePath }, async () => {
   const f = await fixture();
   try {
+    let identityReads = 0;
+    f.page.on("request", request => { if (/\/api\/v1\/auth\/(users|groups)$/.test(request.url())) identityReads++; });
     await f.page.goto(f.base + "/management#tasks", { waitUntil: "networkidle" });
     assert.equal(await f.page.locator("#app-shell").count(), 0);
     await login(f.page, "member");
@@ -229,6 +258,10 @@ it("uses real login cookies, locks member controls and clears the workspace acro
     await login(f.page, "admin");
     await f.page.locator("#settings-platform").waitFor();
     assert.equal(await f.page.locator("#settings-access").count(), 0);
+    assert.equal(await f.page.locator("#settings-personnel").count(), 0);
+    assert.equal(await f.page.getByRole("heading", { name: "人员与权限", exact: true }).count(), 0);
+    assert.equal(await f.page.locator("#settings-compatibility").count(), 1);
+    assert.equal(identityReads, 0, "ordinary users and admins must not load identity management data");
     assert.equal(await f.page.locator('.platform-sidebar a[href="#weekly"].is-locked').count(), 1);
     assert.equal(await f.page.locator("#new-candidate").isEnabled(), true);
   } finally { await f.close(); }
@@ -320,6 +353,24 @@ it("creates an account from the personnel drawer with a generated password and a
     const created = await response.json();
     const result = f.page.getByRole("dialog", { name: "账号已创建", exact: true });
     assert.equal(await result.getByLabel("初始密码").inputValue(), created.initialPassword);
+    assert.equal(await result.getByRole("button", { name: "完成", exact: true }).isDisabled(), true);
+    await f.page.locator("#create-account-dialog").click({ position: { x: 2, y: 2 } });
+    assert.equal(await result.count(), 1, "clicking outside the success dialog must not dismiss the one-time password");
+    assert.equal(await result.getByLabel("初始密码").inputValue(), created.initialPassword);
+    await f.page.keyboard.press("Escape");
+    assert.equal(await result.count(), 1, "Escape must not dismiss the success dialog before the password is saved");
+    const leavePrompt = f.page.waitForEvent("dialog");
+    const reload = f.page.evaluate(() => { location.reload(); });
+    const leaveDialog = await leavePrompt;
+    assert.equal(leaveDialog.type(), "beforeunload");
+    await leaveDialog.dismiss();
+    await reload;
+    assert.equal(await result.getByLabel("初始密码").inputValue(), created.initialPassword);
+    await f.page.evaluate(() => { location.hash = "tasks"; });
+    await f.page.locator('#app-shell[data-view="tasks"]').waitFor();
+    assert.equal(await result.isVisible(), true, "internal navigation must preserve the credential dialog");
+    await f.page.evaluate(() => { location.hash = "settings"; });
+    await f.page.locator('#app-shell[data-view="settings"]').waitFor();
     assert.deepEqual(created.roles, ["admin"]);
     await f.context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await result.getByRole("button", { name: "复制账号信息", exact: true }).click();
@@ -333,7 +384,15 @@ it("creates an account from the personnel drawer with a generated password and a
     assert.equal(await result.getByRole("button", { name: "已复制", exact: true }).evaluate(node => node === document.activeElement), true);
     assert.equal(await result.getByRole("alert").innerText(), "");
     assert.equal(await result.locator("textarea").count(), 0);
+    assert.equal(await result.getByRole("button", { name: "完成", exact: true }).isDisabled(), true, "copying does not acknowledge that the credentials were saved");
+    await result.getByRole("checkbox", { name: "我已保存账号和密码" }).check();
+    await f.page.evaluate('Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: () => new Promise(resolve => { window.finishCredentialCopy = resolve; }) })');
+    await result.getByRole("button", { name: "已复制", exact: true }).click();
+    assert.equal(await result.getByRole("button", { name: "完成", exact: true }).isDisabled(), true, "the dialog must remain while copying is pending");
+    await f.page.evaluate(() => { Reflect.get(window, "finishCredentialCopy")(); Reflect.deleteProperty(window, "finishCredentialCopy"); });
+    await result.getByRole("button", { name: "已复制", exact: true }).waitFor();
     await result.getByRole("button", { name: "完成", exact: true }).click();
+    assert.equal(await f.page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }))), false, "the unload guard must be removed after completion");
     assert.equal(await f.page.locator('[data-personnel-account="zhang"]').count(), 0);
     await f.page.locator('[data-personnel-entry="person:zhang"][data-account-created="true"]').waitFor({ state: "attached" });
     await f.page.screenshot({ path: ".artifacts/auth/personnel-account-created-mobile.png" });
@@ -374,6 +433,10 @@ it("copies newly created credentials over plain HTTP inside the account dialog",
     assert.equal(await result.getByRole("button", { name: "已复制", exact: true }).count(), 0);
     assert.equal(await result.locator("textarea").count(), 0);
     assert.equal(await result.getByLabel("初始密码").inputValue(), created.initialPassword);
+    assert.equal(await result.getByRole("button", { name: "完成", exact: true }).isDisabled(), true);
+    await result.getByRole("checkbox", { name: "我已保存账号和密码" }).check();
+    assert.equal(await result.getByRole("button", { name: "完成", exact: true }).isEnabled(), true, "manual saving remains possible when clipboard access fails");
+    await result.getByRole("checkbox", { name: "我已保存账号和密码" }).uncheck();
     await f.page.evaluate(() => { Reflect.deleteProperty(document, "execCommand"); });
     await result.getByRole("button", { name: "复制账号信息", exact: true }).click();
     await result.getByRole("button", { name: "已复制", exact: true }).waitFor();
@@ -384,6 +447,14 @@ it("copies newly created credentials over plain HTTP inside the account dialog",
     await result.evaluate(node => { const input = document.createElement("textarea"); input.dataset.clipboardPaste = ""; node.append(input); input.focus(); });
     await f.page.keyboard.press("Control+V");
     assert(await result.locator("[data-clipboard-paste]").inputValue() === `账号：${created.username}\n初始密码：${created.initialPassword}`, "Pasting must reproduce the complete account information");
+    await result.getByRole("checkbox", { name: "我已保存账号和密码" }).check();
+    await f.page.evaluate(() => { location.hash = "tasks"; });
+    await f.page.locator('#app-shell[data-view="tasks"]').waitFor();
+    await result.getByRole("button", { name: "完成", exact: true }).click();
+    await f.page.locator("#personnel-manage-dialog").waitFor({ state: "detached" });
+    assert.equal(await f.page.locator("#app-shell").evaluate(node => node instanceof HTMLElement && node.inert), false);
+    await f.page.locator("[data-task-open]").first().click();
+    await f.page.locator(".detail-close").click();
   } finally { await f.close(); }
 });
 
@@ -463,12 +534,17 @@ it("resets from the personnel drawer, copies over HTTP and forces the user to se
     const { temporaryPassword } = await response.json();
     const success = f.page.getByRole("dialog", { name: "密码已重置", exact: true });
     assert.equal(await success.getByRole("button", { name: "取消", exact: true }).count(), 0);
+    await f.page.locator("#reset-password-dialog").click({ position: { x: 2, y: 2 } });
+    await f.page.keyboard.press("Escape");
+    assert.equal(await success.getByLabel("新密码", { exact: true }).inputValue(), temporaryPassword);
+    assert.equal(await success.getByRole("button", { name: "完成", exact: true }).isDisabled(), true);
     await success.getByRole("button", { name: "复制账号信息", exact: true }).click();
     await success.getByRole("button", { name: "已复制", exact: true }).waitFor();
     await f.page.screenshot({ path: ".artifacts/auth/password-reset-success.png", mask: [success.getByLabel("新密码", { exact: true })] });
     await success.evaluate(node => { const input = document.createElement("textarea"); input.dataset.paste = ""; node.append(input); input.focus(); });
     await f.page.keyboard.press("Control+V");
     assert(await success.locator("[data-paste]").inputValue() === `账号：member\n新密码：${temporaryPassword}`, "Copied credentials must match the generated password");
+    await success.getByRole("checkbox", { name: "我已保存账号和密码" }).check();
     await success.getByRole("button", { name: "完成", exact: true }).click();
     await f.page.keyboard.press("Escape");
     await f.page.getByRole("button", { name: "管理 root", exact: true }).click();
@@ -556,5 +632,76 @@ it("keeps an uncertain reset read-only until it can be reconciled and retries wi
     await result.waitFor();
     assert.equal(ids.length, 2); assert.equal(ids[0], ids[1]);
     assert.equal((await f.accounts.findUser(f.member.id))?.passwordVersion, 1);
+  } finally { await f.close(); }
+});
+
+
+it("lets only super admins correct testing stages, including waiting stages, with an explicit reason", { skip: !executablePath }, async () => {
+  const f = await fixture();
+  try {
+    await prepareTaskStage(f.tasks, f.task.id, { progress: "install-running" });
+    await f.page.route("**/api/v1/test-reports?*", route => route.fulfill({ json: null }));
+    await f.page.goto(f.base + "/management#tasks", { waitUntil: "networkidle" });
+    await login(f.page, "root");
+    await f.page.locator("[data-task-open]").first().click();
+    const select = f.page.locator("#task-progress-select > button");
+    assert.equal(await select.isEnabled(), true);
+    await select.click();
+    assert.equal(await f.page.getByRole("option", { name: "待签发", exact: true }).isDisabled(), true);
+    await f.page.getByRole("option", { name: "待提测", exact: true }).click();
+    const dialog = f.page.locator("#stage-correction-dialog");
+    await dialog.waitFor();
+    assert.equal(await f.page.locator("#task-progress").inputValue(), "install-running", "selection does not mutate the task before confirmation");
+    await dialog.getByRole("button", { name: "确认调整", exact: true }).click();
+    assert.equal(await dialog.locator('[role="alert"]').textContent(), "请填写调整原因");
+    assert.equal((await f.repository.findCandidate(f.task.id))!.stageCorrections, undefined);
+    await dialog.getByRole("button", { name: "取消", exact: true }).click();
+    assert.equal(await f.page.locator("#task-progress").inputValue(), "install-running");
+    await select.click(); await f.page.getByRole("option", { name: "待测试", exact: true }).click();
+    await dialog.waitFor();
+    const initial = await dialog.locator(".stage-correction-dialog").boundingBox(); assert(initial);
+    await dialog.getByRole("button", { name: "确认调整", exact: true }).click();
+    assert.deepEqual(await dialog.locator(".stage-correction-dialog").boundingBox(), initial, "required-field feedback keeps the dialog stable");
+    await dialog.getByLabel("调整原因", { exact: false }).fill("平台登记错误，重新提测");
+    await mkdir(".artifacts/stage-correction", { recursive: true });
+    const themes = ["blueprint", "paper", "ocean", "amber"];
+    for (const width of [1440, 390]) {
+      await f.page.setViewportSize({ width, height: 900 });
+      for (const theme of themes) {
+        await f.page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+        const bounds = await dialog.locator(".stage-correction-dialog").boundingBox(); assert(bounds);
+        assert(bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y >= 0 && bounds.y + bounds.height <= 900);
+        const buttons = await dialog.locator("footer button").evaluateAll(nodes => nodes.map(node => { const b = node.getBoundingClientRect(); return { y: b.y, height: b.height, width: b.width }; }));
+        assert.equal(buttons[0]!.y, buttons[1]!.y);
+        assert.equal(buttons[0]!.height, buttons[1]!.height);
+        await f.page.screenshot({ path: `.artifacts/stage-correction/${theme}-${width}.png` });
+      }
+    }
+    const before = (await f.repository.findCandidate(f.task.id))!;
+    await f.page.setViewportSize({ width: 1440, height: 1000 });
+    const correctionResponse = f.page.waitForResponse(response => response.url().endsWith("/stage-correction") && response.request().method() === "POST");
+    await dialog.getByRole("button", { name: "确认调整", exact: true }).click();
+    assert.equal((await correctionResponse).status(), 200);
+    await dialog.waitFor({ state: "detached" });
+    await f.page.waitForFunction(() => (document.querySelector("#task-progress") as HTMLInputElement)?.value === "test-ready");
+    const after = (await f.repository.findCandidate(f.task.id))!;
+    assert.equal(after.targetProgress!["home-ios"]!.currentProgress, "test-ready");
+    assert.deepEqual(after.targetProgress!["home-android"], before.targetProgress!["home-android"]);
+    assert.equal(after.stageCorrections!.at(-1)!.reason, "平台登记错误，重新提测");
+    assert.equal(await f.page.locator("#task-progress-status-select > button").isDisabled(), true);
+    await select.click(); await f.page.getByRole("option", { name: "待提测", exact: true }).click();
+    await dialog.getByLabel("调整原因", { exact: false }).fill("重新整理需求");
+    await dialog.getByRole("button", { name: "确认调整", exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(await f.page.locator("#task-progress").inputValue(), "to-submit");
+    await f.page.locator(".detail-close").click();
+    await accountAction(f.page, "退出登录");
+    for (const username of ["admin", "member"]) {
+      await login(f.page, username);
+      await f.page.locator("[data-task-open]").first().click();
+      assert.equal(await select.isDisabled(), true);
+      await f.page.locator(".detail-close").click();
+      await accountAction(f.page, "退出登录");
+    }
   } finally { await f.close(); }
 });

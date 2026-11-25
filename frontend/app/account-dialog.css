@@ -8,6 +8,8 @@
 .account-dialog input { width: 100%; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; }
 .account-dialog input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .account-dialog input[readonly] { background: var(--mist); }
+.account-dialog .account-credentials-saved { display: flex; align-items: center; gap: 10px; color: var(--ink); cursor: pointer; }
+.account-dialog .account-credentials-saved input { flex: 0 0 auto; width: 18px; height: 18px; min-height: 0; padding: 0; margin: 0; accent-color: var(--blue); cursor: pointer; }
 .account-dialog-hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
 .account-dialog-error { min-height: 22px; margin: 16px 0 0; color: var(--red); font-size: 13px; line-height: 22px; overflow-wrap: anywhere; }
 .account-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 16px; }

@@ -1,3 +1,4 @@
+import { createTestReportsModule } from "../../src/test-reports/module.js";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
@@ -37,7 +38,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       const home = (await service.board()).projects.find(project => project.name === "Neewer Home")!;
       for (const title of ["连接稳定性回归", "登录与房间设置回归", "灯带场景控制验证"]) await service.createCandidate({ projectId: home.id, title, owner: "测试主责", linkedTargets: home.targets });
     }
-    const app = createRelayApplication([createManagementUiModule(), createReleaseTestingModule(repository)]);
+    const app = createRelayApplication([createManagementUiModule(), createReleaseTestingModule(repository), createTestReportsModule({ releaseRepository: repository })]);
     const server = createRelayServer(qaAppConfig, app);
     const base = await listenForBrowser(server);
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "zh-CN", reducedMotion: "reduce" });

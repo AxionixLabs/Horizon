@@ -1,69 +1,55 @@
-/* Fixed report access and an in-place reading desk. Unslop by Damir Sokolovsky (@heydamir), CC BY 4.0. */
-#evidence-modal .detail-header { grid-template-columns: minmax(0,1fr) 176px 36px; gap: 12px; }
-#evidence-modal .task-report-entry { display: flex; align-items: center; justify-content: center; gap: 8px; width: 176px; height: 36px; padding: 0 12px; border: 1px solid var(--detail-line); border-radius: 8px; color: var(--detail-secondary); background: var(--panel); font-size: 12px; white-space: nowrap; }
-#evidence-modal .task-report-entry.is-actionable { color: var(--action); border-color: color-mix(in srgb,var(--action) 45%,var(--detail-line)); background: var(--accent-pale); }
+/* Fixed task entry; the report itself has an independent reading page. */
+#evidence-modal .detail-header { grid-template-columns: minmax(0,1fr) 232px 36px; gap: 12px; }
+#evidence-modal .task-report-entry { position: relative; isolation: isolate; display: flex; align-items: center; justify-content: center; gap: 8px; width: 232px; height: 36px; padding: 0 12px; border: 1px solid var(--detail-line); border-radius: 8px; color: var(--detail-secondary); background: var(--panel); font-size: 12px; white-space: nowrap; }
 #evidence-modal .task-report-entry:hover { border-color: var(--action); }
 #evidence-modal .task-report-entry svg { width: 18px; height: 18px; flex: none; }
-#evidence-modal .task-report-entry small { font-size: 11px; font-variant-numeric: tabular-nums; }
-#evidence-modal .is-report-view > :is(.detail-route,.detail-tabs,.detail-content,.detail-footer) { display: none; }
-#evidence-modal .task-report-workspace { grid-column: 1; grid-row: 2 / 6; display: grid; grid-template-rows: auto minmax(0,1fr) auto; min-width: 0; min-height: 0; contain: layout; }
-#evidence-modal .task-report-heading { padding: 16px 24px; border-bottom: 1px solid var(--detail-line); }
-#evidence-modal .task-report-heading-line { display: flex; align-items: center; gap: 16px; min-height: 32px; }
-#evidence-modal .task-report-heading h3 { margin: 0; color: var(--detail-ink); font-size: 18px; font-weight: 600; }
-#evidence-modal .task-report-back { display: inline-flex; gap: 8px; align-items: center; height: 32px; padding: 0; border: 0; color: var(--detail-secondary); background: transparent; font-size: 12px; }
-#evidence-modal .task-report-back svg { width: 16px; height: 16px; transform: rotate(180deg); }
-#evidence-modal .task-report-approval { min-width: 7em; margin-left: auto; color: var(--detail-secondary); font-size: 12px; text-align: right; white-space: nowrap; }
-#evidence-modal .task-report-platforms { display: flex; gap: 16px; align-items: center; overflow-x: auto; scrollbar-width: thin; margin-top: 8px; }
-#evidence-modal .task-report-platforms > span { display: inline-flex; align-items: center; flex: none; gap: 8px; color: var(--detail-secondary); font-size: 12px; }
-#evidence-modal .task-report-platforms .platform-icon { width: 18px; height: 18px; }
-#evidence-modal .task-report-body { position: relative; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: thin; background: var(--detail-surface); }
-#evidence-modal .task-report-proof { padding: 16px 24px; border-bottom: 1px solid var(--detail-line); background: var(--panel); }
-#evidence-modal .task-report-proof .detail-report-signatures { margin: 0; max-width: 480px; }
-#evidence-modal .task-report-proof p { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; color: var(--detail-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-#evidence-modal .task-report-message { position: absolute; z-index: 3; inset: 16px 24px auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 12px 16px; border: 1px solid var(--detail-line); border-left: 2px solid var(--action); color: var(--detail-secondary); background: color-mix(in srgb,var(--panel) 96%,transparent); box-shadow: 0 8px 24px color-mix(in srgb,var(--ink) 10%,transparent); font-size: 13px; overflow-wrap: anywhere; }
-#evidence-modal .task-report-message[role=alert] { border-color: var(--red); }
-#evidence-modal .task-report-empty { display: grid; justify-items: center; align-content: center; min-height: 100%; padding: 32px 24px; text-align: center; box-sizing: border-box; }
-#evidence-modal .task-report-empty > svg { width: 40px; height: 40px; margin-bottom: 16px; color: var(--detail-muted); }
-#evidence-modal .task-report-empty h4 { margin: 0; color: var(--detail-ink); font-size: 16px; font-weight: 500; }
-#evidence-modal .task-report-empty p { margin: 8px 0 0; color: var(--detail-muted); font-size: 12px; }
-#evidence-modal .task-report-empty ul { display: grid; gap: 8px; width: min(100%,320px); margin: 24px 0 0; padding: 0; list-style: none; }
-#evidence-modal .task-report-empty li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--detail-line); color: var(--detail-secondary); font-size: 12px; }
-#evidence-modal .task-report-footer { display: flex; align-items: center; gap: 16px; min-height: 72px; padding: 16px 24px; border-top: 1px solid var(--detail-line); background: var(--panel); }
-#evidence-modal .task-report-downloads { display: flex; flex: none; gap: 8px; }
-#evidence-modal .task-report-downloads.is-placeholder { visibility: hidden; pointer-events: none; }
-#evidence-modal .task-report-footer > .detail-button { position: relative; flex: none; min-width: 144px; margin-left: auto; }
-#evidence-modal .task-report-footer > .detail-button[aria-busy=true]::after { content: ""; position: absolute; right: 12px; width: 12px; height: 12px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: task-report-spin .7s linear infinite; }
-#evidence-modal .task-report-feedback { flex: 1 1 auto; min-width: 0; min-height: 20px; margin: 0; color: var(--detail-muted); font-size: 12px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@keyframes task-report-spin { to { transform: rotate(360deg); } }
-#evidence-modal .is-embedded .rd-toolbar, #evidence-modal .is-embedded .rd-sidebar, #evidence-modal .is-embedded .rd-context { display: none; }
-#evidence-modal .is-embedded .rd-reading-layout { display: block; width: calc(100% - 48px); }
-#evidence-modal .is-embedded .rd-cover { grid-template-columns: minmax(0,1.4fr) minmax(220px,1fr); gap: 24px; padding: 24px 0; }
-#evidence-modal .is-embedded .rd-cover h1 { margin-top: 12px; font-size: 32px; }
-#evidence-modal .is-embedded .rd-cover-subtitle { font-size: 20px; }
-#evidence-modal .is-embedded .rd-versions { flex-wrap: wrap; gap: 12px; margin-top: 16px; }
-#evidence-modal .is-embedded .rd-version + .rd-version { padding-left: 12px; }
-#evidence-modal .is-embedded .rd-chapter h2 { display: block; min-height: 0; margin: 0; font: inherit; font-size: 22px; line-height: 1.4; }
-#evidence-modal .is-embedded .rd-chapter { padding-block: 24px; }
-.report-signoff-dialog .detail-button, .report-seal-dialog .detail-button { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border: 1px solid; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; }
-.report-signoff-dialog .detail-button:disabled { opacity: .5; cursor: not-allowed; }
-.report-signoff-emblem svg { width: 28px; height: 28px; }
-.report-seal-dialog > .detail-button { margin-top: 24px; }
-.report-seal-ring::after { animation: none; }
-@media (max-width: 900px) {
+#evidence-modal .task-report-entry small { font-size: 11px; }
+#evidence-modal .task-report-entry:focus-visible { outline: 2px solid var(--action); outline-offset: 4px; }
+#evidence-modal .task-report-print { position: relative; display: grid; place-items: center; width: 24px; height: 24px; flex: none; }
+#evidence-modal .task-report-print::after { content: ""; position: absolute; bottom: 1px; left: 4px; width: 16px; height: 3px; border: 1px solid currentColor; border-top: 0; border-radius: 0 0 2px 2px; opacity: .65; }
+#evidence-modal .task-report-entry-arrow { display: grid; place-items: center; width: 22px; height: 22px; margin-left: 4px; border: 1px solid currentColor; border-radius: 50%; opacity: .75; }
+#evidence-modal .task-report-entry-arrow svg { width: 13px; height: 13px; }
+/* A report coming off the press: one short double beat, then a quiet pause.
+   Only painted layers move; the header's grid tracks stay fixed. */
+#evidence-modal .task-report-entry.is-actionable:not(:disabled) { color: var(--action-ink); background: var(--action); border-color: var(--action); font-weight: 600; box-shadow: 0 3px 0 color-mix(in srgb,var(--action) 24%,transparent); animation: report-ready-beat 4.8s ease-in-out infinite; }
+#evidence-modal .task-report-entry.is-actionable:not(:disabled)::before { content: ""; position: absolute; inset: -4px; z-index: -1; border: 1px solid var(--action); border-radius: 11px; pointer-events: none; animation: report-ready-outline 4.8s ease-out infinite; }
+#evidence-modal .task-report-entry.is-actionable:not(:disabled)::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--action-ink); border-radius: inherit; pointer-events: none; animation: report-ready-print 4.8s ease-in-out infinite; }
+#evidence-modal .task-report-entry.is-actionable:not(:disabled) .task-report-print svg { animation: report-ready-paper 4.8s ease-in-out infinite; }
+#evidence-modal .task-report-entry.is-actionable:not(:disabled):is(:hover,:focus-visible) { animation-play-state: paused; background: var(--action-hover); }
+#evidence-modal .task-report-entry.is-actionable:is(:hover,:focus-visible)::before,
+#evidence-modal .task-report-entry.is-actionable:is(:hover,:focus-visible)::after,
+#evidence-modal .task-report-entry.is-actionable:is(:hover,:focus-visible) .task-report-print svg { animation-play-state: paused; }
+#evidence-modal .task-report-entry[aria-busy="true"] { color: var(--action); border-color: var(--action); background: var(--accent-pale); opacity: 1; cursor: wait; transition: none; }
+@keyframes report-ready-beat {
+  0%, 7%, 19%, 31%, 100% { transform: scale(1); }
+  12% { transform: scale(1.025); }
+  25% { transform: scale(1.015); }
+}
+@keyframes report-ready-outline {
+  0%, 8%, 42%, 100% { opacity: 0; transform: scale(1); }
+  13% { opacity: .65; transform: scale(1); }
+  38% { opacity: 0; transform: scale(1.045,1.2); }
+}
+@keyframes report-ready-print {
+  0%, 7% { opacity: 0; clip-path: inset(0 100% 0 0); }
+  9% { opacity: .85; clip-path: inset(0 100% 0 0); }
+  24% { opacity: .85; clip-path: inset(0 0 0 0); }
+  38%, 100% { opacity: 0; clip-path: inset(0 0 0 100%); }
+}
+@keyframes report-ready-paper {
+  0%, 7%, 34%, 100% { transform: translateY(0); }
+  13%, 21% { transform: translateY(-3px); }
+  27% { transform: translateY(1px); }
+}
+@media (prefers-reduced-motion:reduce) {
+  #evidence-modal .task-report-entry.is-actionable:not(:disabled),
+  #evidence-modal .task-report-entry.is-actionable:not(:disabled) .task-report-print svg { animation: none; }
+  #evidence-modal .task-report-entry.is-actionable:not(:disabled)::before { animation: none; opacity: .35; }
+  #evidence-modal .task-report-entry.is-actionable:not(:disabled)::after { animation: none; opacity: 0; }
+}
+@media(max-width:900px) {
   #evidence-modal #detail-record-panel .detail-record { height: 40px; padding-block: 2px; }
   #evidence-modal .detail-header { grid-template-columns: minmax(0,1fr) 36px; padding: 12px 16px; }
   #evidence-modal .detail-close { grid-column: 2; grid-row: 1; }
   #evidence-modal .task-report-entry { grid-column: 1 / -1; grid-row: 2; width: 100%; height: 40px; }
-  #evidence-modal .task-report-heading, #evidence-modal .task-report-proof { padding: 12px 16px; }
-  #evidence-modal .task-report-message { inset: 12px 16px auto; }
-  #evidence-modal .task-report-footer { flex-wrap: wrap; gap: 8px; padding: 12px 16px; }
-  #evidence-modal .task-report-footer .detail-button { padding-inline: 12px; }
-  #evidence-modal .task-report-feedback { order: -1; flex-basis: 100%; }
-  #evidence-modal .task-report-footer > .detail-button { min-width: 112px; }
-  #evidence-modal .is-embedded .rd-reading-layout { width: calc(100% - 32px); }
-  #evidence-modal .is-embedded .rd-cover { display: block; }
-  #evidence-modal .is-embedded .rd-verdict { margin-top: 24px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  #evidence-modal .task-report-footer > .detail-button[aria-busy=true]::after { animation: none; }
 }

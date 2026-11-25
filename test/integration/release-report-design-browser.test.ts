@@ -141,6 +141,11 @@ test("report reader themes, navigation, copy, printing and responsive layout wor
     await page.emulateMedia({ media: "screen" });
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`${base}/management#reports?id=${releaseReport.id}`, { waitUntil: "networkidle" });
+    const openReport = page.getByRole("link", { name: "打开报告（新标签页）", exact: true });
+    await openReport.waitFor();
+    assert.equal(await page.locator(".rd-paper").count(), 0);
+    assert.equal(await openReport.getAttribute("target"), "_blank");
+    await page.goto(new URL((await openReport.getAttribute("href"))!, base).href);
     await page.locator(".rd-paper h1").waitFor();
     const integratedCover = await page.locator(".rd-cover").boundingBox();
     const integratedToolbar = await page.locator(".rd-toolbar-inner").boundingBox();
@@ -148,7 +153,7 @@ test("report reader themes, navigation, copy, printing and responsive layout wor
     assert.equal(await page.locator(".rd-document").getAttribute("data-theme"), "dark");
     await page.screenshot({ path: ".artifacts/report-redesign/integrated-dark.png" });
     await page.getByRole("navigation", { name: "报告目录" }).getByRole("link", { name: "遗留缺陷", exact: true }).click();
-    assert.match(page.url(), /#reports\?id=report-fixture-home$/);
+    assert.match(page.url(), /\/test-reports\/report-fixture-home\/page$/);
     await page.getByRole("button", { name: "亮色模式", exact: true }).click();
     await page.getByRole("link", { name: "回到顶部", exact: true }).click();
     await page.screenshot({ path: ".artifacts/report-redesign/integrated-light.png" });

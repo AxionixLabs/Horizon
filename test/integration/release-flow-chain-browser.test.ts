@@ -8,7 +8,7 @@ import { fulfillFrontend } from "../helpers/frontend-route.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/chromium"].find(existsSync);
 
-test("browser walks three platforms through every stage, refreshes the frozen report, dual signs and confirms online", { skip: !executablePath }, async () => {
+test("browser walks three platforms through every stage, refreshes the frozen report, signs once and confirms online", { skip: !executablePath }, async () => {
   const f = await releaseFlowHttp();
   const task = await f.create();
   const browser = await chromium.launch({ executablePath, headless: true });
@@ -40,7 +40,7 @@ test("browser walks three platforms through every stage, refreshes the frozen re
       await page.waitForFunction(() => !document.querySelector("#detail-feedback")?.textContent?.includes("推进中"));
     };
     await open();
-    assert.equal(await page.locator("#task-progress-select > button").isDisabled(), true);
+    assert.equal(await page.locator("#task-progress-select > button").isEnabled(), true, "super admins can correct test stages separately from normal advancement");
     await advance("test-ready");
     await advance("test-running");
     for (const next of ["pre-release-running", "install-running", "pending-signature"]) {
@@ -57,25 +57,17 @@ test("browser walks three platforms through every stage, refreshes the frozen re
       }
       await advance(next);
     }
-    await page.waitForFunction(() => document.querySelector("#task-report-entry")?.textContent?.includes("查看并签发"));
+    await page.waitForFunction(() => document.querySelector("#task-report-entry")?.textContent?.includes("查看测试报告"));
     const report = (await f.reports.findLatestReport(task.id))!;
     assert.equal(report.model.platformResults.length, 3);
     await page.reload({ waitUntil: "networkidle" });
     await page.locator("[data-task-open]").first().click();
-    await page.locator("#task-report-entry").click();
-    await page.locator("#sign-test-report:enabled").click();
-    await page.getByRole("button", { name: "确认签发", exact: true }).click();
-    await page.waitForFunction(() => document.querySelector("#sign-test-report")?.textContent === "你已签发");
-    actor = "admin";
-    await context.setExtraHTTPHeaders({ "x-test-actor": actor });
-    await open();
-    assert.equal(await page.locator("#advance-stage").isDisabled(), true);
-    await page.locator("#task-report-entry").click();
-    await page.locator("#sign-test-report:enabled").click();
-    await page.getByRole("button", { name: "确认签发", exact: true }).click();
-    await page.locator("#report-seal").waitFor();
-    await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "返回任务", exact: true }).click();
+    const [reportPage] = await Promise.all([context.waitForEvent("page"), page.locator("#task-report-entry").click()]);
+    await reportPage.locator("#sign-test-report:enabled").click();
+    await reportPage.getByRole("button", { name: "确认签发", exact: true }).click();
+    await reportPage.locator("#report-conclusion .rd-seal").waitFor();
+    await reportPage.close();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await page.waitForFunction(() => document.querySelector("#advance-stage")?.textContent === "确认已上线");
     await mkdir(".artifacts/release-chain", { recursive: true });
     await page.screenshot({ path: ".artifacts/release-chain/pending-release.png" });
@@ -83,7 +75,7 @@ test("browser walks three platforms through every stage, refreshes the frozen re
     assert.equal((await f.read(task.id)).releaseState, "launched");
     await page.screenshot({ path: ".artifacts/release-chain/online.png" });
     assert.equal(await page.locator("#advance-stage").isDisabled(), true);
-    assert.equal((await f.reports.findLatestReport(task.id))?.signatures?.length, 2);
+    assert.equal((await f.reports.findLatestReport(task.id))?.signatures?.length, 1);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await f.close(); }
 });

@@ -36,7 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async login(username, password) {
       const result = await requestJson<{ user: AuthUser; permissions: string[]; groups: string[] }>("/api/v1/auth/login", { method: "POST", body: JSON.stringify({ username, password }) });
       const returnTo = new URLSearchParams(location.search).get("returnTo");
-      if (!result.user.passwordChangeRequired && returnTo && (returnTo.startsWith("/reports/qa") || returnTo.startsWith("/weekly-reports")) && !returnTo.startsWith("//")) {
+      if (!result.user.passwordChangeRequired && returnTo && (returnTo.startsWith("/reports/qa") || returnTo.startsWith("/weekly-reports") || /^\/api\/v1\/test-reports\/[A-Za-z0-9_-]{8,128}\/page$/.test(returnTo)) && !returnTo.startsWith("//")) {
         // Navigate before publishing the session so the workspace never flashes
         // between the login form and the report the user originally requested.
         window.location.replace(returnTo);

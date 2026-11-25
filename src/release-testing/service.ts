@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { canonicalProjectGroup } from "./catalog.js";
 import { PROJECT_LOGO_CONFIG } from "./project-logos.js";
 import { REGRESSION_SCOPE_MAX_LENGTH } from "./project-regression.js";
-import { supportsProgressStatus, TASK_TYPES, WORKFLOW_STAGES, type CompatibilitySystem, type DeliveryProject, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type TaskAttachment, type TaskAttachmentCategory, type TaskType, type WorkflowBoard, type WorkflowProgress, type WorkflowProgressStatus, type TestPriority, type PersonnelRole, type TestPersonnel, type PlatformSubmission, type PlatformTesting, type RequirementContent, type RequirementSourceKind } from "./types.js";
+import { isCorrectableProgress, supportsProgressStatus, TASK_TYPES, WORKFLOW_STAGES, type CompatibilitySystem, type DeliveryProject, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type TaskAttachment, type TaskAttachmentCategory, type TaskType, type WorkflowBoard, type WorkflowProgress, type WorkflowProgressStatus, type TestPriority, type PersonnelRole, type TestPersonnel, type PlatformSubmission, type PlatformTesting, type RequirementContent, type RequirementSourceKind } from "./types.js";
 import type { DingTalkContactCandidate, DingTalkDirectorySnapshot, DingTalkDirectorySyncProgress } from "../integrations/dingtalk-contact-mcp.js";
 
 const PROGRESS_IDS = WORKFLOW_STAGES.map(stage => stage.id);
@@ -69,7 +69,7 @@ function advanceProgress(progress: ProgressLike, input: { note?: string }): void
   if (supportsProgressStatus(progress.currentProgress) && progress.progressStatus === "paused") throw new ReleaseTestingValidationError("当前任务已暂停，请先恢复任务");
   if (supportsProgressStatus(progress.currentProgress) && progress.progressStatus !== "completed") throw new ReleaseTestingValidationError("当前阶段尚未完成，请先标记为已完成");
   if (progress.currentProgress === "release-flow") {
-    if (progress.releaseState !== "pending-release") throw new ReleaseTestingValidationError("测试报告尚未完成管理员和超管签发");
+    if (progress.releaseState !== "pending-release") throw new ReleaseTestingValidationError("测试报告尚未完成管理员或超管签发");
     const current = progress.checkpoints["release-flow"] ?? progress.checkpoints[progress.currentProgress];
     current.note = input.note?.trim() || current.note;
     current.decidedAt = new Date().toISOString();
@@ -440,7 +440,7 @@ export class ReleaseTestingService {
   }
 
   async updateCandidate(id: string, input: CandidateUpdate): Promise<ReleaseCandidate> {
-    if (Object.keys(input).some(key => !CANDIDATE_UPDATE_FIELDS.some(field => field === key))) throw new ReleaseTestingValidationError("任务更新包含不支持的字段；阶段只能由总览推进");
+    if (Object.keys(input).some(key => !CANDIDATE_UPDATE_FIELDS.some(field => field === key))) throw new ReleaseTestingValidationError("任务更新包含不支持的字段；请使用总览推进或超管阶段调整");
     return this.repository.withCandidateLock(id, repository => new ReleaseTestingService(repository, this.options).updateCandidateLocked(id, input));
   }
 
@@ -511,6 +511,53 @@ export class ReleaseTestingService {
   async advanceCandidate(id: string, input: { expectedUpdatedAt: string; note?: string }): Promise<ReleaseCandidate> {
     if (Object.keys(input).some(key => key !== "expectedUpdatedAt" && key !== "note")) throw new ReleaseTestingValidationError("推进请求包含不支持的字段；请由总览统一推进");
     return this.repository.withCandidateLock(id, repository => new ReleaseTestingService(repository, this.options).advanceCandidateLocked(id, input));
+  }
+
+  async correctCandidateStage(id: string, input: { expectedUpdatedAt: string; targetId: string; progress: unknown; reason: string }, actor: { id: string; displayName?: string; roles: readonly string[] }): Promise<ReleaseCandidate> {
+    if (!actor.roles.includes("super_admin")) throw new ReleaseTestingValidationError("只有超级管理员可以调整平台阶段");
+    if (Object.keys(input).some(key => !["expectedUpdatedAt", "targetId", "progress", "reason"].includes(key))) throw new ReleaseTestingValidationError("阶段调整包含不支持的字段");
+    const next = input.progress;
+    if (!isCorrectableProgress(next)) throw new ReleaseTestingValidationError("只能选择测试阶段，待签发、待发布和已上线须由发布流程推进");
+    if (typeof input.reason !== "string" || !input.reason.trim() || input.reason.trim().length > 500) throw new ReleaseTestingValidationError("请填写调整原因，最多 500 字");
+    return this.repository.withCandidateLock(id, async repository => {
+      const candidate = await repository.findCandidate(id);
+      if (!candidate) throw new ReleaseTestingNotFoundError(id);
+      if (input.expectedUpdatedAt !== candidate.updatedAt) throw new ReleaseTestingValidationError("任务已被更新，请重新读取后调整阶段");
+      if (!candidate.linkedTargets.includes(input.targetId)) throw new ReleaseTestingValidationError("该平台不属于当前测试任务");
+      if (candidate.linkedTargets.some(targetId => !candidate.targetProgress?.[targetId])) throw new ReleaseTestingValidationError("任务平台进度数据不完整，请先检查任务");
+      const progress = candidate.targetProgress![input.targetId]!;
+      if (progress.currentProgress === next) throw new ReleaseTestingValidationError("所选平台已经处于该阶段");
+      const before = structuredClone(progress);
+      const timestamp = now();
+      const nextIndex = PROGRESS_IDS.indexOf(next);
+      const invalidatedReleaseTargetIds = candidate.linkedTargets.filter(targetId => candidate.targetProgress![targetId]!.releaseState === "pending-release");
+      // Preserve real earlier completions; a forced jump never fabricates a passed test.
+      for (const [index, stage] of PROGRESS_IDS.entries()) {
+        const checkpoint = progress.checkpoints[stage];
+        if (index < nextIndex && checkpoint?.status === "passed") continue;
+        progress.checkpoints[stage] = {
+          ...(checkpoint?.owner ? { owner: checkpoint.owner } : {}),
+          evidenceCount: checkpoint?.evidenceCount ?? 0,
+          status: index < nextIndex ? "skipped" : index === nextIndex ? "in-progress" : "pending",
+        };
+      }
+      progress.currentProgress = next;
+      delete progress.releaseState;
+      progress.progressStatus = "in-progress";
+      progress.progressPercent = 0;
+      progress.blockers = [];
+      progress.updatedAt = timestamp;
+      // One report covers the task. Revoke pending release eligibility on all signed platforms.
+      invalidatePendingRelease(candidate, timestamp);
+      candidate.stageCorrections = [...(candidate.stageCorrections ?? []), {
+        id: randomUUID(), targetId: input.targetId, before, progress: next, reason: input.reason.trim(),
+        actor: { id: actor.id, displayName: actor.displayName?.trim() || actor.id }, createdAt: timestamp, invalidatedReleaseTargetIds,
+      }];
+      aggregatePlatformProgress(candidate);
+      candidate.updatedAt = timestamp;
+      await repository.saveCandidate(candidate);
+      return candidate;
+    });
   }
 
   private async advanceCandidateLocked(id: string, input: { expectedUpdatedAt: string; note?: string }): Promise<ReleaseCandidate> {

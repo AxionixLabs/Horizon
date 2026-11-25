@@ -77,6 +77,13 @@ export type WorkflowProgress =
 /** The single task-level flow after internal testing. */
 export type ReleaseFlowState = "pending-signature" | "pending-release" | "launched";
 
+export const CORRECTABLE_PROGRESS_IDS = ["to-submit", "test-ready", "test-running", "pre-release-running", "install-running"] as const;
+export type CorrectableProgress = typeof CORRECTABLE_PROGRESS_IDS[number];
+
+export function isCorrectableProgress(value: unknown): value is CorrectableProgress {
+  return CORRECTABLE_PROGRESS_IDS.some(progress => progress === value);
+}
+
 export type WorkflowProgressStatus = "in-progress" | "blocked" | "paused" | "completed";
 
 export function supportsProgressStatus(progress: WorkflowProgress): boolean {
@@ -159,6 +166,17 @@ export interface PlatformProgress {
   updatedAt: string;
 }
 
+export interface StageCorrection {
+  id: string;
+  targetId: string;
+  before: PlatformProgress;
+  progress: CorrectableProgress;
+  reason: string;
+  actor: { id: string; displayName: string };
+  createdAt: string;
+  invalidatedReleaseTargetIds: string[];
+}
+
 export type RequirementSourceKind = "zentao" | "text" | "attachment" | "chat" | "oral" | "none";
 
 export interface RequirementContent {
@@ -223,6 +241,8 @@ export interface ReleaseCandidate {
   evidenceCount: number;
   coverage: { done: number; total: number };
   targetProgress?: Record<string, PlatformProgress>;
+  /** Append-only corrections also invalidate report snapshots, even after returning to the same stage. */
+  stageCorrections?: StageCorrection[];
   updatedAt: string;
   createdAt: string;
 }

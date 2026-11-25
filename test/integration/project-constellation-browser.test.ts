@@ -1,3 +1,4 @@
+import { createTestReportsModule } from "../../src/test-reports/module.js";
 import { prepareTaskStage, updatePlatformStatuses } from "../helpers/release-testing-fixture.js";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -28,7 +29,7 @@ describe("project constellation", { skip: !executablePath }, () => {
         await service.createCandidate({ projectId: project.id, title: `${project.name}连接回归`, owner: "负责人", linkedTargets: project.targets });
       }
     }
-    const app = createRelayApplication([createManagementUiModule(), createReleaseTestingModule(repository)]);
+    const app = createRelayApplication([createManagementUiModule(), createReleaseTestingModule(repository), createTestReportsModule({ releaseRepository: repository })]);
     await app.initialize();
     const server = createRelayHttpServer({ releaseId: "constellation-test", access: { trustedWebhookIps: [] }, notificationQueue: { driver: "inline" } }, app);
     const base = await listenForBrowser(server);

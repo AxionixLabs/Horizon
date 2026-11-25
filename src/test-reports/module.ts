@@ -7,7 +7,8 @@ import { defaultRuleSets } from "./rules.js";
 import { InMemoryTestReportRepository } from "./repository.js";
 import { renderTestReportPage, TEST_REPORT_CSP } from "./page.js";
 import { TestReportNotFoundError, TestReportService, TestReportSourceError, TestReportValidationError, type TestReportZentaoSource } from "./service.js";
-import type { ReportRuleSet, TestReportRepository } from "./types.js";
+import type { ReportBugReviewInput, ReportRuleSet, TestReportRepository } from "./types.js";
+import { hasPermission } from "../security/types.js";
 import { createTestReportExporter, ReportExportError, reportExportFormat, type TestReportExporter } from "./export.js";
 
 type Json = Record<string, unknown>;
@@ -88,12 +89,15 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
           handle: async request => { try { return { status: 200, body: await service.getLatestReport(text(request.url.searchParams.get("candidateId"), "candidateId")) ?? null }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.generate", method: "POST", access: "authenticated", requiredPermissions: ["report:generate"], bodyParser: jsonParser(), match: exactPath("/api/v1/test-reports"),
           handle: async request => { try { const value = object(request.body); const report = await service.generate(text(value.candidateId, "candidateId"), typeof value.ruleSetId === "string" ? value.ruleSetId : undefined); return { status: 201, body: report }; } catch (error) { return errorResponse(error); } } }),
-        http.register({ id: "reports.test.sign", method: "POST", access: "authenticated", requiredPermissions: ["report:sign"], match: matchSign,
-          handle: async (request, params) => { try { return { status: 200, body: await service.sign(params.id!, request.principal!) }; } catch (error) { return errorResponse(error); } } }),
+        http.register({ id: "reports.test.sign", method: "POST", access: "authenticated", requiredPermissions: ["report:sign"], bodyParser: jsonParser(4096), match: matchSign,
+          handle: async (request, params) => { try { const value = object(request.body); if (!Number.isSafeInteger(value.expectedReviewRevision)) throw new TestReportValidationError("请提供当前报告评估版本"); return { status: 200, body: await service.sign(params.id!, request.principal!, value.expectedReviewRevision as number) }; } catch (error) { return errorResponse(error); } } }),
+        http.register({ id: "reports.test.review-bug", method: "PUT", access: "authenticated", requiredPermissions: ["report:sign"], bodyParser: jsonParser(16384),
+          match: pathname => { const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/bugs\/(\d+)\/review$/.exec(pathname); return match ? { id: match[1]!, bugId: match[2]! } : undefined; },
+          handle: async (request, params) => { try { const value = object(request.body); return { status: 200, body: await service.reviewBug(params.id!, Number(params.bugId), { decision: value.decision as ReportBugReviewInput["decision"], reason: value.reason as string, expectedRevision: value.expectedRevision as number, invalidateSignature: value.invalidateSignature === true }, request.principal!) }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.get", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: (pathname) => matchId("/api/v1/test-reports/", pathname),
           handle: async (_request, params) => { try { return { status: 200, body: await service.getReport(params.id!) }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.page", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: pathname => { const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/page$/.exec(pathname); return match?.[1] ? { id: match[1] } : undefined; },
-          handle: async (_request, params) => { try { return { status: 200, contentType: "text/html" as const, contentSecurityPolicy: TEST_REPORT_CSP, body: renderTestReportPage(await service.getReport(params.id!)) }; } catch (error) { return errorResponse(error); } } }),
+          handle: async (request, params) => { try { return { status: 200, contentType: "text/html" as const, contentSecurityPolicy: TEST_REPORT_CSP, body: renderTestReportPage(await service.getReport(params.id!), { canSign: hasPermission(request.principal, "report:sign"), canGenerate: hasPermission(request.principal, "report:generate") }) }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.download", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: matchDownload,
           handle: async (request, params) => {
             try {
