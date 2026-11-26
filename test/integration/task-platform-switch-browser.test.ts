@@ -45,6 +45,7 @@ test("inline platform selection protects drafts and uploads, stays selected afte
     assert.equal(await page.getByRole("tab").count(), 5);
     await mkdir(".artifacts/platform-inline", { recursive: true });
     await page.screenshot({ path: ".artifacts/platform-inline/unselected.png" });
+    await select("android").click();
     for (const width of [1440, 768, 620, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       await page.locator("#detail-execute-tab").click();

@@ -289,13 +289,13 @@ export function TaskDetail({ board, store, taskId, onClose }: Props) {
   const advanceDisabled = !canProgress || busy || reportUnsaved || Boolean(advancement.reason);
   const advanceTitle = !canProgress ? canEdit ? "提测确认和上线由管理员操作；任务主责可推进至待签发并生成报告" : "只有管理员和当前任务主责可以推进" : reportUnsaved ? "请先保存修改并处理待上传附件" : advancement.reason ?? `仅推进 ${activeTarget ? platformLabel(activeTarget.platform) : "当前平台"}`;
   const nextStage = board.stages[board.stages.findIndex(stage => stage.id === activeProgress?.currentProgress) + 1];
-  const platformSelector = <DetailPlatformEntries board={board} task={task} targets={taskTargets} selectedId={activeTargetId} compact={view !== "execute"} disabled={busy} onSelect={selectPlatform} />;
+  const platformSelector = <DetailPlatformEntries targets={taskTargets} selectedId={activeTargetId} disabled={busy} onSelect={selectPlatform} />;
   const platformPrompt = <DetailPlatformPrompt onReload={platformRemoved && reportUnsaved ? () => void discardRemovedPlatformDraft() : undefined} />;
   const advanceLabel = releaseWaiting ? "待签发" : releaseReady ? "确认已上线" : releaseLaunched ? "已上线" : nextStage?.id === "release-flow" ? "推进至待签发" : `推进至${nextStage?.shortLabel ?? "下一阶段"}`;
-  return <><Dialog id="evidence-modal" titleId="evidence-title" className="evidence-dialog" backdropClassName="evidence-modal" initialFocus={closeRef} returnFocus={returnFocus.current} onClose={() => void close()}>
+  return <><Dialog id="evidence-modal" titleId="evidence-title" className={`evidence-dialog${activeProgress ? " has-platform-progress" : ""}`} backdropClassName="evidence-modal" initialFocus={closeRef} returnFocus={returnFocus.current} onClose={() => void close()}>
     <TaskDetailHeader task={task} project={project}
       reportEntry={reportEntry} busy={busy} closeRef={closeRef} onClose={() => void close()} onReports={() => { setView("execute"); requestAnimationFrame(() => document.getElementById("task-report-overview")?.scrollIntoView({ block: "nearest" })); }} />
-    {activeProgress ? <TaskDetailRoute stages={board.stages} progress={activeProgress} /> : <div className="detail-overview-intro">选择平台后查看阶段与进度</div>}
+    {activeProgress && <TaskDetailRoute stages={board.stages} progress={activeProgress} />}
     <DetailNavigation active={view} counts={{ requirement: requirementAttachments.length, files: activeTargetId ? submissionAttachments.length : 0, plan: activeTargetId ? testingAttachments.length : 0, records: records.length }} onChange={setView} />
     <div className="detail-content" id="stream-body" data-view={view}>
       <DetailPage view="execute" active={view} platformSelector={platformSelector}>

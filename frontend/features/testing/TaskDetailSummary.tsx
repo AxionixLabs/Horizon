@@ -1,11 +1,9 @@
-import type { ReleaseCandidate, SoftwareTarget, TaskAssignees, TestPersonnel, WorkflowBoard } from "../../../src/release-testing/types.js";
-import { supportsProgressStatus } from "../../../src/release-testing/types.js";
+import type { ReleaseCandidate, SoftwareTarget, TaskAssignees, TestPersonnel } from "../../../src/release-testing/types.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
 import { Select, type SelectOption } from "../../shared/Select.js";
 import { PersonSelect } from "../../shared/PersonSelect.js";
 import { ProgressControl } from "./ProgressControl.js";
-import { taskProgressLabel } from "./board-model.js";
 import { TASK_PERSON_LABELS } from "./task-labels.js";
 import { DetailSection } from "./TaskDetailLayout.js";
 import type { Draft } from "./task-detail-model.js";
@@ -43,20 +41,15 @@ export function DetailPeopleEditor({ personnel, value, disabled, onChange }: {
   </div>;
 }
 
-export function DetailPlatformEntries({ board, task, targets, selectedId, compact = false, disabled, onSelect }: {
-  board: WorkflowBoard;
-  task: ReleaseCandidate;
+export function DetailPlatformEntries({ targets, selectedId, disabled, onSelect }: {
   targets: SoftwareTarget[];
   selectedId: string;
-  compact?: boolean;
   disabled: boolean;
   onSelect: (id: string) => void;
 }) {
-  return <div className={`detail-platform-entries${compact ? " is-compact" : ""}`} role="group" aria-label="选择操作平台">{targets.map(target => <button type="button" className="detail-platform-entry" key={target.id}
+  return <div className="detail-platform-entries" role="group" aria-label="选择操作平台">{targets.map(target => <button type="button" className="detail-platform-entry" key={target.id}
     data-detail-platform={target.id} aria-pressed={selectedId === target.id} disabled={disabled} onClick={() => onSelect(target.id)}>
     <PlatformIcon platform={target.platform} /><strong>{platformLabel(target.platform)}</strong>
-    <span className="detail-platform-stage">{task.targetProgress?.[target.id] ? taskProgressLabel(board, task.targetProgress[target.id]!) : "—"}</span>
-    <span className="detail-platform-percent">{supportsProgressStatus(task.targetProgress?.[target.id]?.currentProgress ?? "to-submit") ? `${task.targetProgress?.[target.id]?.progressPercent ?? 0}%` : "—"}</span>
   </button>)}</div>;
 }
 
