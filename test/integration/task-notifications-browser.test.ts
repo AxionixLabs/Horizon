@@ -37,10 +37,12 @@ it("previews without sending, removes real recipients, edits content and keeps t
     await page.getByRole("button", { name: "登录", exact: true }).click();
     await page.locator("#evidence-modal").waitFor();
     assert.deepEqual(await page.locator(".task-platform-chip .platform-chip-copy > strong").allTextContents(), ["Android", "iOS"]);
-    for (const [tab, platforms] of [["execute", "任务平台进度"], ["files", "提测平台"], ["plan", "测试平台"]]) {
+    assert.deepEqual(await page.locator(".detail-platform-entry > strong").allTextContents(), ["Android", "iOS"]);
+    assert.equal(await page.locator("#advance-stage").count(), 0);
+    await page.locator('[data-detail-open-platform="android"]').click();
+    for (const [tab, platforms] of [["files", "提测平台"], ["plan", "测试平台"]]) {
       await page.locator(`#detail-${tab}-tab`).click();
-      assert.deepEqual(await page.getByRole("tablist", { name: platforms, exact: true }).locator("button > span:last-of-type").allTextContents(), ["Android", "iOS"]);
-      assert.match(await page.getByRole("tablist", { name: platforms, exact: true }).getByRole("tab", { selected: true }).innerText(), /Android/);
+      assert.deepEqual(await page.getByRole("tablist", { name: platforms, exact: true }).locator("button > span:last-of-type").allTextContents(), ["Android"]);
     }
     await page.locator("#detail-execute-tab").click();
     await page.getByRole("spinbutton", { name: "进度比例" }).fill("80");

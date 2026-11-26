@@ -7,7 +7,7 @@ import { taskNotificationText } from "../../src/release-testing/notification-mod
 import { taskNotificationFixture } from "../helpers/task-notification-fixture.js";
 import type { PlatformProgress } from "../../src/release-testing/types.js";
 
-it("defaults notification platforms to all active stages, not just the earliest stage", async () => {
+it("defaults to every task platform in configured order across mixed stages, including waiting and launched", async () => {
   const f = await taskNotificationFixture();
   try {
     await f.tasks.saveTargets([
@@ -35,30 +35,30 @@ it("defaults notification platforms to all active stages, not just the earliest 
     candidate.targetProgress!.ios!.currentProgress = "release-flow";
     candidate.targetProgress!.ios!.releaseState = "launched";
     await f.repository.saveCandidate(candidate);
-    assert.deepEqual((await f.service.preview(f.task.id)).selectedPlatformIds, ["macos", "windows"]);
+    assert.deepEqual((await f.service.preview(f.task.id)).selectedPlatformIds, ["android", "ios", "macos", "windows"]);
   } finally { await f.delivery.close(); }
 });
 
-it("includes paused/completed testing and unsigned/signed release stages, while keeping an empty range empty", async () => {
+it("selects all task platforms by default at every workflow stage without sending", async () => {
   const f = await taskNotificationFixture();
-  const states: [Partial<PlatformProgress>, boolean][] = [
-    [{ currentProgress: "to-submit" }, false],
-    [{ currentProgress: "test-ready" }, true],
-    [{ currentProgress: "test-running", progressStatus: "paused" }, true],
-    [{ currentProgress: "pre-release-running", progressStatus: "blocked" }, true],
-    [{ currentProgress: "install-running", progressStatus: "completed" }, true],
-    [{ currentProgress: "release-flow", releaseState: "pending-signature" }, true],
-    [{ currentProgress: "release-flow", releaseState: "pending-release" }, true],
-    [{ currentProgress: "release-flow", releaseState: "launched" }, false],
+  const states: Partial<PlatformProgress>[] = [
+    { currentProgress: "to-submit" },
+    { currentProgress: "test-ready" },
+    { currentProgress: "test-running", progressStatus: "paused" },
+    { currentProgress: "pre-release-running", progressStatus: "blocked" },
+    { currentProgress: "install-running", progressStatus: "completed" },
+    { currentProgress: "release-flow", releaseState: "pending-signature" },
+    { currentProgress: "release-flow", releaseState: "pending-release" },
+    { currentProgress: "release-flow", releaseState: "launched" },
   ];
   try {
-    for (const [state, selected] of states) {
+    for (const state of states) {
       const candidate = (await f.repository.findCandidate(f.task.id))!;
       for (const progress of Object.values(candidate.targetProgress!)) Object.assign(progress, state);
       await f.repository.saveCandidate(candidate);
       const preview = await f.service.preview(f.task.id);
-      assert.deepEqual(preview.selectedPlatformIds, selected ? ["android", "ios"] : [], JSON.stringify(state));
-      assert.equal(preview.platforms.length, 2, "excluded defaults remain available for manual selection");
+      assert.deepEqual(preview.selectedPlatformIds, ["android", "ios"], JSON.stringify(state));
+      assert.equal(preview.platforms.length, 2);
     }
     assert.equal(f.messages.length, 0);
   } finally { await f.delivery.close(); }
@@ -78,8 +78,8 @@ it("notifies stage completion, next environments and release readiness from the 
   try {
     const partial = await send(["android"]);
     assert.match(partial.body, /Android · 测试环境已完成 · 100%/);
-    assert.match(partial.body, /当前阶段的所有平台都完成后才能整体推进/);
-    assert.doesNotMatch(partial.body, /可推进至|可发布/);
+    assert.match(partial.body, /可推进至预发环境/);
+    assert.doesNotMatch(partial.body, /等待其他平台|可发布/);
     assert.equal((partial.message.markdown.match(/^---$/gm) ?? []).length, 2);
     assert.deepEqual(partial.message.atUserIds, ["dd-owner", "dd-support", "dd-related"]);
 
@@ -130,15 +130,15 @@ it("keeps blocked, paused, mixed and incomplete platform states out of ready-to-
     const blocked = await f.service.preview(f.task.id);
     assert.equal(blocked.platforms[1]!.summary, "测试环境待修复");
     assert.match(blocked.platforms[1]!.guidance!, /暂无法推进/);
-    assert.match(blocked.platforms[0]!.guidance!, /待修复项/);
+    assert.equal((await f.service.preview(f.task.id)).platforms[0]!.guidance, "可推进至预发环境");
     await f.tasks.updateCandidate(f.task.id, { targetId: "ios", progressStatus: "paused", blockers: ["插入需求"] });
     const paused = await f.service.preview(f.task.id);
     assert.equal(paused.platforms[1]!.summary, "测试环境已暂停");
     assert.match(paused.platforms[1]!.guidance!, /恢复测试/);
-    assert.match(paused.platforms[0]!.guidance!, /已暂停/);
+    assert.equal((await f.service.preview(f.task.id)).platforms[0]!.guidance, "可推进至预发环境");
     await f.tasks.updateCandidate(f.task.id, { targetId: "ios", progressStatus: "completed" });
-    assert.match((await f.service.preview(f.task.id)).platforms[1]!.guidance!, /仍有阻塞说明/);
-    assert.match((await f.service.preview(f.task.id)).platforms[0]!.guidance!, /仍有阻塞说明/);
+    assert.match((await f.service.preview(f.task.id)).platforms[1]!.guidance!, /阻塞说明/);
+    assert.equal((await f.service.preview(f.task.id)).platforms[0]!.guidance, "可推进至预发环境");
 
     const mixed = (await f.repository.findCandidate(f.task.id))!;
     mixed.targetProgress!.ios!.currentProgress = "pre-release-running";
@@ -147,14 +147,14 @@ it("keeps blocked, paused, mixed and incomplete platform states out of ready-to-
     const ahead = await f.service.preview(f.task.id);
     assert.equal(ahead.platforms[0]!.guidance, "可推进至预发环境");
     assert.equal(ahead.platforms[1]!.summary, "预发环境已完成");
-    assert.equal(ahead.platforms[1]!.guidance, "等待其他平台完成前序阶段");
+    assert.equal(ahead.platforms[1]!.guidance, "可推进至内测");
     mixed.targetProgress!.ios!.currentProgress = "release-flow";
     mixed.targetProgress!.ios!.releaseState = "pending-release";
     await f.repository.saveCandidate(mixed);
-    assert.equal((await f.service.preview(f.task.id)).platforms[1]!.guidance, "等待其他平台完成发布前流程");
+    assert.equal((await f.service.preview(f.task.id)).platforms[1]!.guidance, "测试通过，可发布");
     delete mixed.targetProgress!.ios;
     await f.repository.saveCandidate(mixed);
-    assert.match((await f.service.preview(f.task.id)).platforms[0]!.guidance!, /数据不完整/);
+    assert.equal((await f.service.preview(f.task.id)).platforms[0]!.guidance, "可推进至预发环境");
     assert.equal(f.messages.length, 0);
   } finally { await f.delivery.close(); }
 });

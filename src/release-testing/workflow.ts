@@ -1,6 +1,24 @@
 import { supportsProgressStatus, WORKFLOW_STAGES, type PlatformProgress, type ReleaseCandidate } from "./types.js";
 
 type Progress = PlatformProgress | ReleaseCandidate;
+
+/** A platform's gate never depends on the stage or status of its siblings. */
+export function platformAdvanceState(candidate: ReleaseCandidate, targetId: string) {
+  const progress = candidate.targetProgress?.[targetId];
+  let reason: string | undefined;
+  if (!targetId || !candidate.linkedTargets.includes(targetId)) reason = "请指定任务内需要推进的平台";
+  else if (!progress || rank(progress) < 0) reason = "当前平台进度数据无效，请重新读取";
+  else if (progress.currentProgress === "release-flow") {
+    if (progress.releaseState === "launched") reason = "当前平台已上线";
+    else if (progress.releaseState !== "pending-release") reason = "当前平台的测试报告尚未完成签发";
+  } else if (supportsProgressStatus(progress.currentProgress)) {
+    if (progress.progressStatus === "blocked") reason = "请先处理当前平台的待修复项";
+    else if (progress.progressStatus === "paused") reason = "当前平台已暂停，请先恢复";
+    else if (progress.progressStatus !== "completed") reason = "当前平台阶段尚未完成，请先标记为已完成";
+    else if (progress.blockers.length) reason = "请先清除当前平台的阻塞说明";
+  }
+  return { progress, reason };
+}
 const releaseStates = ["pending-signature", "pending-release", "launched"] as const;
 
 function rank(progress: Progress): number {
@@ -10,7 +28,7 @@ function rank(progress: Progress): number {
   return release < 0 ? -1 : stage * 3 + release;
 }
 
-/** Derive the overview from the earliest stage; later platforms wait without being rewound. */
+/** Derive the overview from the earliest stage; a read-only projection for statistics. */
 export function aggregatePlatformProgress(candidate: ReleaseCandidate): void {
   const entries = candidate.linkedTargets.flatMap(id => candidate.targetProgress?.[id] ?? []);
   if (!entries.length) return;
@@ -28,29 +46,4 @@ export function aggregatePlatformProgress(candidate: ReleaseCandidate): void {
   candidate.checkpoints = structuredClone(first.checkpoints);
   candidate.blockers = [...new Set(current.flatMap(progress => progress.blockers))];
   candidate.coverage = { done: entries.reduce((sum, progress) => sum + WORKFLOW_STAGES.filter(stage => progress.checkpoints[stage.id]?.status === "passed").length, 0), total: entries.length * WORKFLOW_STAGES.length };
-}
-
-/** Both the UI and the write path use the same advancement gate. */
-export function workflowAdvanceState(candidate: ReleaseCandidate) {
-  const platforms = candidate.linkedTargets.flatMap(targetId => {
-    const progress = candidate.targetProgress?.[targetId];
-    return progress ? [{ targetId, progress }] : [];
-  });
-  const entries = platforms;
-  const earliest = Math.min(...entries.map(entry => rank(entry.progress)));
-  const current = entries.filter(entry => rank(entry.progress) === earliest);
-  const progress = current[0]?.progress ?? candidate;
-  let reason: string | undefined;
-  if (!candidate.linkedTargets.length) reason = "请先配置适配平台";
-  else if (platforms.length !== candidate.linkedTargets.length) reason = "任务平台进度数据不完整，请先刷新任务";
-  else if (entries.some(entry => rank(entry.progress) < 0)) reason = "任务阶段数据无效，请先检查平台进度";
-  else if (progress.currentProgress === "release-flow") {
-    if (progress.releaseState === "launched") reason = "任务已上线";
-    else if (progress.releaseState !== "pending-release") reason = "测试报告尚未完成管理员或超管签发";
-  } else if (supportsProgressStatus(progress.currentProgress)) {
-    if (current.some(entry => entry.progress.progressStatus === "blocked")) reason = "请先处理当前阶段所有平台的待修复项";
-    else if (current.some(entry => entry.progress.progressStatus === "paused")) reason = "请先恢复当前阶段所有已暂停的平台";
-    else if (current.some(entry => entry.progress.progressStatus !== "completed")) reason = "当前阶段的所有平台都完成后才能整体推进";
-  }
-  return { current, progress: progress.currentProgress, releaseState: progress.releaseState, reason };
 }

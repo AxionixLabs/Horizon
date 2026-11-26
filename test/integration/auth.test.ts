@@ -140,7 +140,7 @@ it("enforces the role matrix on real management routes and revokes group access 
     const member = await login("member", passwords.member!), admin = await login("admin", passwords.admin!);
     const taskPath = base + `/api/v1/management/tasks/${task.id}`;
     const patch = (cookie: string, body: Record<string, unknown>) => call(taskPath, { method: "PATCH", headers: { cookie }, body: JSON.stringify({ targetId: "app-neewer-home-ios", ...body }) });
-    const advance = async (cookie: string) => call(taskPath + "/advance", { method: "POST", headers: { cookie }, body: JSON.stringify({ expectedUpdatedAt: (await repository.findCandidate(task.id))!.updatedAt }) });
+    const advance = async (cookie: string) => call(taskPath + "/advance", { method: "POST", headers: { cookie }, body: JSON.stringify({ targetId: task.linkedTargets[0], expectedUpdatedAt: (await repository.findCandidate(task.id))!.updatedAt }) });
     assert.equal((await call(taskPath, { method: "PATCH", body: "invalid" })).status, 401);
     assert.equal((await call(taskPath, { method: "PATCH", headers: { cookie: member }, body: "invalid" })).status, 400);
     for (const cookie of [root, admin]) {

@@ -41,7 +41,7 @@ async function fixture() {
     }
     if (!await fulfillFrontend(route)) await route.continue();
   });
-  const openTask = async () => { await page.goto(`${f.base}/management#tasks`, { waitUntil: "networkidle" }); if (!await page.locator("#evidence-modal").isVisible()) await page.locator("[data-task-open]").first().click(); };
+  const openTask = async () => { await page.goto(`${f.base}/management#tasks`, { waitUntil: "networkidle" }); if (!await page.locator("#evidence-modal").isVisible()) await page.locator('[data-platform-focus="home-android"]').click(); };
   return { ...f, task, browser, context, page, flags, errors, openTask, async cleanup() { await browser.close(); await f.close(); } };
 }
 
@@ -51,8 +51,9 @@ test("task opens a complete HTML report in a new tab; drafts and attachment sele
     await f.openTask();
     f.setSourceFailure(true);
     await f.page.locator("#advance-stage").click();
+    await f.page.locator("#task-report-entry:enabled").click();
     await f.page.waitForFunction(() => document.querySelector("#task-report-entry")?.textContent?.includes("重试生成"));
-    assert.equal((await f.read(f.task.id)).releaseState, "pending-signature");
+    assert.equal((await f.read(f.task.id)).targetProgress!["home-android"]!.releaseState, "pending-signature");
     f.setSourceFailure(false); f.flags.loseGenerate = true;
     await f.page.locator("#task-report-entry").click();
     await f.page.locator("a#task-report-entry").waitFor();
@@ -179,7 +180,7 @@ test("standalone report persists assessment, handles lost responses, signs inlin
     await page.locator('input[name="invalidateSignature"]').check();
     await page.getByRole("button", { name: "保存评估", exact: true }).click();
     await page.locator(".rd-review-dialog").waitFor({ state: "hidden" });
-    assert.equal((await f.read(f.task.id)).releaseState, "pending-signature");
+    assert.equal((await f.read(f.task.id)).targetProgress!["home-android"]!.releaseState, "pending-signature");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('[data-review-bug="1001"]').click();
     await page.screenshot({ path: ".artifacts/report-page/standalone-mobile-review.png" });
@@ -300,7 +301,7 @@ test("signature gesture uses stored branding, stays still on narrow screens, can
     assert.equal(f.flags.signPosts, 1);
     assert.equal(await dialog.getAttribute("data-sign-state"), "idle");
     assert.deepEqual(await dialog.boundingBox(), baseline);
-    assert.equal((await f.read(f.task.id)).releaseState, "pending-signature");
+    assert.equal((await f.read(f.task.id)).targetProgress!["home-android"]!.releaseState, "pending-signature");
     await page.screenshot({ path: ".artifacts/report-signing/failed-320.png" });
     await holdReportSignature(page);
     await page.locator('.rd-sign-dialog[data-sign-state="done"]').waitFor();

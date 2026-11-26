@@ -118,23 +118,16 @@ export function ProjectConstellation({ board, selectedId, selectProject }: Props
   }, [nodes, draw]);
   const selectedAll = selectedId === ALL_PROJECTS_ID && board.projects.length > 0;
   const focused = nodes.find(node => node.project.id === hoveredId) ?? (selectedAll ? undefined : nodes.find(node => node.project.id === selectedId));
-  const inspectorTasks = focused?.tasks ?? (selectedAll ? board.candidates : []);
-  const inspectorBlocked = inspectorTasks.filter(task => task.progressStatus === "blocked").length;
-  const inspectorPaused = inspectorTasks.filter(task => task.progressStatus === "paused").length;
-  const inspectorActive = inspectorTasks.filter(task => !(task.currentProgress === "release-flow" && task.releaseState === "launched")).length;
   const project = projector(orbit.angle);
   const plot = nodes.map(node => ({ ...node, position: project(node.point) }));
   const center = project({ x: 0, y: 0, z: 0 });
 
   return <section className="project-constellation" ref={root} aria-label="项目星图" onPointerLeave={() => setHoveredId("")}>
-    <div className="constellation-heading">
-      <span>项目星图 <small>{nodes.length} 个项目</small></span>
-      <div className="constellation-controls">
-        <button type="button" onClick={orbit.toggle} disabled={!nodes.length} aria-label={orbit.playing ? "暂停星图旋转" : "开启星图旋转"} title={orbit.playing ? "暂停旋转" : "自动旋转"}>
-          <svg viewBox="0 0 18 18" aria-hidden="true">{orbit.playing ? <path d="M6 4v10M12 4v10" /> : <path d="m6 4 7 5-7 5Z" />}</svg>
-        </button>
-        <button type="button" onClick={orbit.reset} disabled={!nodes.length} aria-label="重置星图视角" title="重置视角"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 7a6 6 0 1 1 0 5M4 3v4h4" /></svg></button>
-      </div>
+    <div className="constellation-controls">
+      <button type="button" onClick={orbit.toggle} disabled={!nodes.length} aria-label={orbit.playing ? "暂停星图旋转" : "开启星图旋转"} title={orbit.playing ? "暂停旋转" : "自动旋转"}>
+        <svg viewBox="0 0 18 18" aria-hidden="true">{orbit.playing ? <path d="M6 4v10M12 4v10" /> : <path d="m6 4 7 5-7 5Z" />}</svg>
+      </button>
+      <button type="button" onClick={orbit.reset} disabled={!nodes.length} aria-label="重置星图视角" title="重置视角"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 7a6 6 0 1 1 0 5M4 3v4h4" /></svg></button>
     </div>
     <div className="constellation-body">
       <div className={`constellation-scene${orbit.dragging ? " is-dragging" : ""}`} tabIndex={nodes.length ? 0 : undefined} role="group" aria-label="旋转项目星图，拖动或使用方向键调整视角，Home 键复位"
@@ -158,29 +151,17 @@ export function ProjectConstellation({ board, selectedId, selectProject }: Props
             })}
           </g>)}
         </svg>
-        {board.projects.length > 0 && <button type="button" className={`constellation-all-node${selectedAll ? " is-selected" : ""}`} style={{ transform: nodeTransform(center, frame.current?.width ?? 320, frame.current?.height ?? 216), zIndex: 110 }} aria-label={`全部任务，${board.candidates.length} 项任务`} aria-pressed={selectedAll} onClick={() => { selectProject(ALL_PROJECTS_ID); setHoveredId(""); }}>
+        {board.projects.length > 0 && <button type="button" className={`constellation-all-node${selectedAll ? " is-selected" : ""}`} style={{ transform: nodeTransform(center, frame.current?.width ?? 320, frame.current?.height ?? 216), zIndex: 110 }} title="全部任务" aria-label={`全部任务，${board.candidates.length} 项任务`} aria-pressed={selectedAll} onClick={() => { selectProject(ALL_PROJECTS_ID); setHoveredId(""); }}>
           <span className="constellation-sun" aria-hidden="true"><span /></span>
         </button>}
         {plot.map(({ project, tasks, blocked, paused, position }) => <button type="button" key={project.id} className={`constellation-node${focused?.project.id === project.id ? " is-focused" : ""}${tasks.length ? " has-tasks" : ""}${blocked ? " is-blocked" : ""}${paused ? " is-paused" : ""}`}
           style={{ transform: nodeTransform(position, frame.current?.width ?? 320, frame.current?.height ?? 216), zIndex: Math.round(position.depth + 100) }}
-          aria-label={`${project.name}，${tasks.length} 项任务${blocked ? `，${blocked} 项阻塞` : ""}${paused ? `，${paused} 项已暂停` : ""}，查看项目`} aria-pressed={selectedId === project.id} data-constellation-project={project.id}
+          title={project.name} aria-label={`${project.name}，${tasks.length} 项任务${blocked ? `，${blocked} 项阻塞` : ""}${paused ? `，${paused} 项已暂停` : ""}，查看项目`} aria-pressed={selectedId === project.id} data-constellation-project={project.id}
           onPointerEnter={event => { setHoveredId(project.id); if (event.pointerType !== "touch") orbit.setHovering(true); }} onPointerLeave={() => { setHoveredId(""); orbit.setHovering(false); }} onFocus={() => setHoveredId(project.id)} onBlur={() => setHoveredId("")} onClick={() => { selectProject(project.id); setHoveredId(""); }}>
           <ProjectLogo project={project} />
           {tasks.length > 24 && <span className="constellation-overflow">+{tasks.length - 24}</span>}
         </button>)}
         {!nodes.length && <span className="constellation-empty">等待第一个项目</span>}
-      </div>
-      <div className="constellation-inspector">
-        <span className="constellation-caption">{hoveredId ? "正在探索" : selectedAll ? "全部项目" : focused ? "当前项目" : "尚未配置"}</span>
-        <strong className="constellation-name" title={focused?.project.name ?? (selectedAll ? "全部任务" : undefined)}>{focused?.project.name ?? (selectedAll ? "全部任务" : "你的工作星图")}</strong>
-        {focused || selectedAll ? <>
-          <div className="constellation-task-count"><strong>{inspectorTasks.length}</strong><span>项任务</span></div>
-          <span className={`constellation-status${inspectorBlocked ? " is-blocked" : inspectorPaused ? " is-paused" : ""}`}>{inspectorBlocked ? `${inspectorBlocked} 项阻塞 · 需要关注` : inspectorPaused ? `${inspectorPaused} 项已暂停 · 等待恢复` : inspectorActive ? `${inspectorActive} 项测试中` : inspectorTasks.length ? "任务均已上线" : "等待新任务加入"}</span>
-          <button type="button" className="constellation-open" onClick={() => {
-            selectProject(focused?.project.id ?? ALL_PROJECTS_ID);
-            document.getElementById("project-workspace-title")?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-          }}>{focused ? "查看项目" : "查看全部任务"} <span aria-hidden="true">↗</span></button>
-        </> : <p className="constellation-no-projects">配置项目后<br />在这里建立任务连接</p>}
       </div>
     </div>
   </section>;

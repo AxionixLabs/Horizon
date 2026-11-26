@@ -3,7 +3,7 @@ import type { DomainEvent } from "../events/types.js";
 import type { NotificationTaskRepository } from "../notifications/repository.js";
 import type { NotificationTaskRecord } from "../notifications/types.js";
 import { supportsProgressStatus, type ReleaseTestingRepository } from "./types.js";
-import { aggregatePlatformProgress, workflowAdvanceState } from "./workflow.js";
+import { aggregatePlatformProgress, platformAdvanceState } from "./workflow.js";
 import { notificationStageText } from "./notification-workflow.js";
 import { orderedTargetIds, platformLabel } from "./catalog.js";
 import { taskNotificationText, taskNotificationTextIssue, type TaskNotificationContent, type TaskNotificationDraft, type TaskNotificationInput, type TaskNotificationPreview, type TaskNotificationReceipt } from "./notification-model.js";
@@ -37,9 +37,6 @@ export class TaskNotificationService {
     const task = structuredClone(await this.repository.findCandidate(id));
     if (!task) throw new TaskNotificationError("任务不存在", 404);
     aggregatePlatformProgress(task);
-    const advancement = workflowAdvanceState(task);
-    const guidanceReason = advancement.reason ?? (advancement.current.some(entry => supportsProgressStatus(entry.progress.currentProgress) && entry.progress.blockers.length)
-      ? "当前阶段仍有阻塞说明，请确认解决后再推进" : undefined);
     const [projects, targets, personnel] = await Promise.all([this.repository.listProjects(), this.repository.listTargets(), this.repository.listPersonnel()]);
     const project = projects.find(item => item.id === task.projectId);
     if (!project) throw new TaskNotificationError("项目不存在", 404);
@@ -71,17 +68,11 @@ export class TaskNotificationService {
       const target = targets.find(item => item.id === targetId), progress = task.targetProgress?.[targetId] ?? task;
       const statusApplies = supportsProgressStatus(progress.currentProgress);
       return { id: targetId, platform: target?.platform, label: target ? platformLabel(target.platform) : "任务整体",
-        ...notificationStageText(progress, { current: advancement.current.some(entry => entry.targetId === (targetId || undefined)), reason: guidanceReason }),
+        ...notificationStageText(progress, { reason: platformAdvanceState(task, targetId).reason }),
         ...(statusApplies ? { status: labels[progress.progressStatus], percent: progress.progressPercent ?? (progress.progressStatus === "completed" ? 100 : 0) } : {}),
         blockers: statusApplies ? progress.blockers : [] };
     });
-    // Include every platform in the testing/release workflow, even when their
-    // stages differ. Waiting for submission and already launched are opt-in.
-    const selectedPlatformIds = platforms.filter(platform => {
-      const progress = platform.id ? task.targetProgress?.[platform.id] : task;
-      return progress && (progress.currentProgress === "test-ready" || supportsProgressStatus(progress.currentProgress)
-        || (progress.currentProgress === "release-flow" && (progress.releaseState === "pending-signature" || progress.releaseState === "pending-release")));
-    }).map(platform => platform.id);
+    const selectedPlatformIds = platforms.map(platform => platform.id);
     const url = new URL(this.config.publicUrl ?? "http://localhost/management");
     url.searchParams.set("task", id); url.hash = "tasks";
     const defaultNote = task.plannedCompletionDate ? `预计完成：${task.plannedCompletionDate}` : "";

@@ -5,7 +5,7 @@ import type { ReleaseCandidate } from "../../../src/release-testing/types.js";
 import type { TestReport } from "../../../src/test-reports/types.js";
 
 /** Task entries only generate and link to reports; review and signing live in the HTML document. */
-export function useTaskReport(task: ReleaseCandidate | undefined, active: boolean) {
+export function useTaskReport(task: ReleaseCandidate | undefined, active: boolean, targetId: string) {
   const { permissions } = useAuth();
   const canRead = permissions.includes("report:read"), canGenerate = permissions.includes("report:generate");
   const [report, setReport] = useState<TestReport | null>(null);
@@ -15,12 +15,12 @@ export function useTaskReport(task: ReleaseCandidate | undefined, active: boolea
   const [generationFailed, setGenerationFailed] = useState(false);
   const pending = useRef(false), revision = useRef(0);
   const taskId = task?.id;
-  const scope = `task:${taskId ?? ""}`;
+  const scope = `task:${taskId ?? ""}:platform:${targetId}`;
   const currentScope = useRef(scope);
   currentScope.current = scope;
   const hasLoaded = useRef(false);
   const failed = useRef(false);
-  const endpoint = taskId ? `/api/v1/test-reports?candidateId=${encodeURIComponent(taskId)}` : undefined;
+  const endpoint = taskId && targetId ? `/api/v1/test-reports?candidateId=${encodeURIComponent(taskId)}&targetId=${encodeURIComponent(targetId)}` : undefined;
   const reload = useCallback(async () => {
     if (!endpoint || !canRead || pending.current) return;
     const request = ++revision.current;
@@ -61,7 +61,7 @@ export function useTaskReport(task: ReleaseCandidate | undefined, active: boolea
     revision.current++; setLoading(false); setOperation("generate"); setError("");
     try {
       const next = await requestJson<TestReport>("/api/v1/test-reports", {
-        method: "POST", body: JSON.stringify({ candidateId: id }),
+        method: "POST", body: JSON.stringify({ candidateId: id, targetIds: [targetId] }),
       }, 60000);
       if (currentScope.current !== scope) return;
       setReport(next); setReadError(""); setGenerationFailed(false);
@@ -69,10 +69,10 @@ export function useTaskReport(task: ReleaseCandidate | undefined, active: boolea
     } catch (cause) {
       // Reconcile a lost response by reading this operation, never replay it.
       try {
-        const saved = await requestJson<TestReport | null>(`/api/v1/test-reports?candidateId=${encodeURIComponent(id)}`);
+        const saved = await requestJson<TestReport | null>(`/api/v1/test-reports?candidateId=${encodeURIComponent(id)}&targetId=${encodeURIComponent(targetId)}`);
         if (currentScope.current !== scope) return;
         setReport(saved);
-        if (saved && !saved.signingBlockedReason) {
+        if (saved && !saved.signingBlockedReason && saved.targetIds?.length === 1 && saved.targetIds[0] === targetId) {
           setReadError(""); setGenerationFailed(false); return saved;
         }
       } catch {
@@ -86,12 +86,13 @@ export function useTaskReport(task: ReleaseCandidate | undefined, active: boolea
     } finally { pending.current = false; setOperation(undefined); }
   };
 
-  const eligible = task?.currentProgress === "release-flow" && task.releaseState === "pending-signature";
+  const progress = task?.targetProgress?.[targetId];
+  const eligible = progress?.currentProgress === "release-flow" && progress.releaseState === "pending-signature";
   const signed = report?.approvalState === "signed";
   const approvalLabel = report?.signingBlockedReason ? eligible ? "需要更新报告" : "历史报告" : signed ? "已签发" : "待签发";
   const entryLabel = operation === "generate" ? "正在生成…" : readError ? "报告读取失败"
-    : report ? "查看测试报告" : eligible && canGenerate ? generationFailed ? "重试生成" : "生成测试报告" : "测试报告";
+    : report ? "查看测试报告" : eligible && canGenerate ? generationFailed ? "重试生成" : "生成本平台报告" : "测试报告";
   return { report, loading, operation, error: readError || error, loadFailed: Boolean(readError), canRead, canGenerate, eligible, approvalLabel, entryLabel, entryActionable: eligible && canGenerate && !report,
-    reload, generate: async () => canGenerate && taskId ? generate(taskId) : undefined,
+    reload, generate: async () => canGenerate && taskId && targetId ? generate(taskId) : undefined,
   };
 }

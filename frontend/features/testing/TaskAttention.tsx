@@ -9,11 +9,9 @@ export function TaskAttention({ board, openTask }: { board: WorkflowBoard; openT
   const tasks = useMemo(() => board.candidates.filter(task => task.progressStatus === "blocked" || task.progressStatus === "paused").sort((left, right) => left.priority.localeCompare(right.priority)), [board.candidates]);
   const pages = Math.ceil(tasks.length / PAGE_SIZE);
   const current = Math.min(page, Math.max(0, pages - 1));
-  const footer = <div className="hero-footer"><div><strong id="hero-active">{board.metrics.activeCandidates}</strong>测试中</div><div><strong id="hero-evidence">{board.evidence.length}</strong>份证据</div>{!tasks.length && <div><strong id="hero-blocked">{board.metrics.blockedCandidates}</strong>项阻塞</div>}</div>;
 
   if (!tasks.length) return <div className="hero-copy">
     <div><div className="eyebrow">测试工作台 / 证据总览</div><h1>每个版本<br /><em>都要有证据</em></h1><p>按项目归组查看任务，进入详情后再处理阶段、适配平台和执行记录。</p></div>
-    {footer}
   </div>;
 
   return <div className="hero-copy hero-attention">
@@ -27,10 +25,10 @@ export function TaskAttention({ board, openTask }: { board: WorkflowBoard; openT
         <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M5 13 13 5M5 5h8v8" /></svg>
       </button>)}
     </div>
-    <div className="attention-footer">{footer}{pages > 1 && <div className="attention-pager" aria-label="注意事项翻页">
+    {pages > 1 && <div className="attention-footer"><div className="attention-pager" aria-label="注意事项翻页">
       <span aria-live="polite">{current + 1} / {pages}</span>
       <button type="button" aria-label="上一页注意事项" disabled={current === 0} onClick={() => setPage(current - 1)}><svg viewBox="0 0 18 18" aria-hidden="true"><path d="m11 5-4 4 4 4" /></svg></button>
       <button type="button" aria-label="下一页注意事项" disabled={current === pages - 1} onClick={() => setPage(current + 1)}><svg viewBox="0 0 18 18" aria-hidden="true"><path d="m7 5 4 4-4 4" /></svg></button>
-    </div>}</div>
+    </div></div>}
   </div>;
 }

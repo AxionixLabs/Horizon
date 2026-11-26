@@ -65,11 +65,11 @@ test("report generation and a single signature serialize, reject stale snapshots
   const root = { id: "root", displayName: "超管", roles: ["super_admin"] as const };
   await assert.rejects(service.sign(first!.id, { ...admin, roles: ["member"] }), /只有管理员/);
   await service.sign(first!.id, admin);
-  await assert.rejects(service.generate(task.id), /所有平台完成内测/);
+  await assert.rejects(service.generate(task.id), /所选平台须完成内测/);
   const frozen = await service.getReport(first!.id);
   assert.equal(frozen.id, first!.id);
   assert.equal(frozen.signatures?.length, 1);
-  await assert.rejects(service.sign(first!.id, { ...admin, roles: ["super_admin"] }), /不在待签发/);
+  await assert.rejects(service.sign(first!.id, { ...admin, roles: ["super_admin"] }), /已签发/);
   await tasks.updateCandidate(task.id, { requirement: { source: "text", summary: "签名后变更的范围" } });
   assert.match((await service.getLatestReport(task.id))!.signingBlockedReason!, /重新生成报告/);
   await assert.rejects(service.sign(first!.id, root), /重新生成报告/);
@@ -235,7 +235,7 @@ test("release-flow reports await signature and a source failure preserves the ta
   await assert.rejects(reports.getLatestReport("missing-task"), /was not found/);
 });
 
-test("a single signature move the task to pending release and only the overview can mark it online", async () => {
+test("a signature authorizes covered platforms and each platform confirms launch", async () => {
   const repository = new InMemoryReleaseTestingRepository();
   await seedReleaseTargets(repository);
   const tasks = new ReleaseTestingService(repository);
@@ -249,8 +249,8 @@ test("a single signature move the task to pending release and only the overview 
   const afterAdmin = await reports.sign(report.id, admin);
   assert.equal(afterAdmin.approvalState, "signed");
   assert.equal((await repository.findCandidate(candidate.id))?.releaseState, "pending-release");
-  await assert.rejects(() => reports.sign(report.id, { ...admin, id: "admin-2", username: "admin-2" }), /不在待签发/);
-  await assert.rejects(reports.sign(report.id, superAdmin), /不在待签发/);
+  await assert.rejects(() => reports.sign(report.id, { ...admin, id: "admin-2", username: "admin-2" }), /已签发/);
+  await assert.rejects(reports.sign(report.id, superAdmin), /已签发/);
   const signed = await reports.getReport(report.id);
   assert.equal(signed.approvalState, "signed");
   assert.equal(signed.signatures?.length, 1);
@@ -259,10 +259,10 @@ test("a single signature move the task to pending release and only the overview 
   assert.equal(launched.currentProgress, "release-flow");
   assert.equal(launched.releaseState, "launched");
   assert.equal(launched.progressStatus, "completed");
-  await assert.rejects(() => advanceTask(tasks, candidate.id, {}), /任务已上线/);
+  await assert.rejects(() => advanceTask(tasks, candidate.id, {}), /已上线/);
 });
 
-test("combined reports wait for lagging platforms and signing preserves platforms already awaiting release or online", async () => {
+test("scoped reports preserve platforms already awaiting release or online", async () => {
   for (const aheadState of ["pending-release", "launched"] as const) {
     const repository = new InMemoryReleaseTestingRepository();
     await seedReleaseTargets(repository);
@@ -277,11 +277,11 @@ test("combined reports wait for lagging platforms and signing preserves platform
     await repository.saveCandidate(mixed);
     const onlineBefore = structuredClone(mixed.targetProgress![ios]);
     const reports = new TestReportService(new InMemoryTestReportRepository(), repository, { baseUrl: "https://zentao.test/", async bugs() { return []; } });
-    await assert.rejects(reports.generate(candidate.id), /所有平台完成内测/);
+    await assert.rejects(reports.generate(candidate.id), /所选平台须完成内测/);
     await advanceTask(tasks, candidate.id, {});
-    const report = await reports.generate(candidate.id);
-    assert.deepEqual(report.model.platformResults.map(platform => platform.status), ["completed", "completed"]);
-    assert.deepEqual(report.model.platformResults.map(platform => platform.platform), ["android", "ios"]);
+    const report = await reports.generate(candidate.id, undefined, [android]);
+    assert.deepEqual(report.model.platformResults.map(platform => platform.status), ["completed"]);
+    assert.deepEqual(report.model.platformResults.map(platform => platform.platform), ["android"]);
     await reports.sign(report.id, { id: "admin", displayName: "管理员", roles: ["admin"] });
     const signed = (await repository.findCandidate(candidate.id))!;
     assert.equal(signed.releaseState, "pending-release");
@@ -335,7 +335,7 @@ test("report renderers and HTTP routes expose one frozen report", async () => {
   assert.equal(rules.status, 200);
   const latest = () => app.http.resolve("GET", "/api/v1/test-reports")!.handle({ method: "GET", url: new URL(`http://localhost/api/v1/test-reports?candidateId=${candidate.id}`), headers: {}, body: undefined });
   assert.equal((await latest()).body, null);
-  const generated = await app.http.resolve("POST", "/api/v1/test-reports")!.handle({ method: "POST", url: new URL("http://localhost/api/v1/test-reports"), headers: {}, body: { candidateId: candidate.id } });
+  const generated = await app.http.resolve("POST", "/api/v1/test-reports")!.handle({ method: "POST", url: new URL("http://localhost/api/v1/test-reports"), headers: {}, body: { candidateId: candidate.id, targetIds: candidate.linkedTargets } });
   assert.equal(generated.status, 201);
   const report = generated.body as Awaited<ReturnType<TestReportService["generate"]>>;
   assert.equal(((await latest()).body as typeof report).id, report.id);

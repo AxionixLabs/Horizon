@@ -1,6 +1,6 @@
 import { normalizeAssignees } from "./task-assignees.js";
-import { aggregatePlatformProgress, workflowAdvanceState } from "./workflow.js";
-import { taskContentFingerprint } from "./task-approval.js";
+import { aggregatePlatformProgress, platformAdvanceState } from "./workflow.js";
+import { scopedTaskFingerprint } from "./task-approval.js";
 import { randomUUID } from "node:crypto";
 import { canonicalProjectGroup } from "./catalog.js";
 import { PROJECT_LOGO_CONFIG } from "./project-logos.js";
@@ -23,11 +23,12 @@ function platformProgressFrom(candidate: Pick<ReleaseCandidate, "currentProgress
   return { currentProgress: candidate.currentProgress, ...(candidate.releaseState ? { releaseState: candidate.releaseState } : {}), progressStatus: candidate.progressStatus, progressPercent: candidate.progressPercent ?? (candidate.progressStatus === "completed" ? 100 : 0), checkpoints: structuredClone(candidate.checkpoints), blockers: [...candidate.blockers], evidenceCount: candidate.evidenceCount, updatedAt: candidate.updatedAt };
 }
 
-function invalidatePendingRelease(candidate: ReleaseCandidate, timestamp: string): void {
-  const entries = candidate.linkedTargets.flatMap(id => candidate.targetProgress?.[id] ?? []);
+function invalidatePendingRelease(candidate: ReleaseCandidate, timestamp: string, targetIds = candidate.linkedTargets): void {
+  const entries = targetIds.flatMap(id => candidate.targetProgress?.[id] ?? []);
   for (const progress of entries) {
     if (progress.currentProgress !== "release-flow" || progress.releaseState !== "pending-release") continue;
     progress.releaseState = "pending-signature";
+    delete progress.releaseReportId;
     progress.progressStatus = "in-progress"; progress.progressPercent = 0; progress.updatedAt = timestamp;
     progress.checkpoints["release-flow"].status = "in-progress";
     delete progress.checkpoints["release-flow"].decidedAt;
@@ -440,7 +441,7 @@ export class ReleaseTestingService {
   }
 
   async updateCandidate(id: string, input: CandidateUpdate): Promise<ReleaseCandidate> {
-    if (Object.keys(input).some(key => !CANDIDATE_UPDATE_FIELDS.some(field => field === key))) throw new ReleaseTestingValidationError("任务更新包含不支持的字段；请使用总览推进或超管阶段调整");
+    if (Object.keys(input).some(key => !CANDIDATE_UPDATE_FIELDS.some(field => field === key))) throw new ReleaseTestingValidationError("任务更新包含不支持的字段；请在平台详情内推进或使用超管阶段调整");
     return this.repository.withCandidateLock(id, repository => new ReleaseTestingService(repository, this.options).updateCandidateLocked(id, input));
   }
 
@@ -449,7 +450,7 @@ export class ReleaseTestingService {
     if (!candidate) throw new ReleaseTestingNotFoundError(id);
     if (input.expectedUpdatedAt !== undefined && input.expectedUpdatedAt !== candidate.updatedAt) throw new ReleaseTestingValidationError("任务已被更新，请重新打开任务后操作");
     aggregatePlatformProgress(candidate);
-    const beforeContent = taskContentFingerprint(candidate);
+    const beforeContent = new Map(candidate.linkedTargets.map(id => [id, scopedTaskFingerprint(candidate, [id], false)]));
     const previousTargets = new Set(candidate.linkedTargets);
     if (input.title !== undefined && !input.title.trim()) throw new ReleaseTestingValidationError("测试任务标题不能为空");
     if (input.owner !== undefined && !input.owner.trim()) throw new ReleaseTestingValidationError("测试主责不能为空");
@@ -501,15 +502,15 @@ export class ReleaseTestingService {
       applyProgressChange(progress, input);
       progress.updatedAt = timestamp;
     }
-    if (beforeContent !== taskContentFingerprint(candidate)) invalidatePendingRelease(candidate, timestamp);
+    invalidatePendingRelease(candidate, timestamp, candidate.linkedTargets.filter(id => beforeContent.has(id) && beforeContent.get(id) !== scopedTaskFingerprint(candidate, [id], false)));
     aggregatePlatformProgress(candidate);
     candidate.updatedAt = timestamp;
     await this.repository.saveCandidate(candidate);
     return candidate;
   }
 
-  async advanceCandidate(id: string, input: { expectedUpdatedAt: string; note?: string }): Promise<ReleaseCandidate> {
-    if (Object.keys(input).some(key => key !== "expectedUpdatedAt" && key !== "note")) throw new ReleaseTestingValidationError("推进请求包含不支持的字段；请由总览统一推进");
+  async advanceCandidate(id: string, input: { expectedUpdatedAt: string; targetId: string; note?: string }): Promise<ReleaseCandidate> {
+    if (Object.keys(input).some(key => !["expectedUpdatedAt", "targetId", "note"].includes(key))) throw new ReleaseTestingValidationError("推进请求包含不支持的字段；请在平台详情内推进");
     return this.repository.withCandidateLock(id, repository => new ReleaseTestingService(repository, this.options).advanceCandidateLocked(id, input));
   }
 
@@ -530,7 +531,7 @@ export class ReleaseTestingService {
       const before = structuredClone(progress);
       const timestamp = now();
       const nextIndex = PROGRESS_IDS.indexOf(next);
-      const invalidatedReleaseTargetIds = candidate.linkedTargets.filter(targetId => candidate.targetProgress![targetId]!.releaseState === "pending-release");
+      const invalidatedReleaseTargetIds = progress.releaseState === "pending-release" ? [input.targetId] : [];
       // Preserve real earlier completions; a forced jump never fabricates a passed test.
       for (const [index, stage] of PROGRESS_IDS.entries()) {
         const checkpoint = progress.checkpoints[stage];
@@ -543,12 +544,12 @@ export class ReleaseTestingService {
       }
       progress.currentProgress = next;
       delete progress.releaseState;
+      delete progress.releaseReportId;
       progress.progressStatus = "in-progress";
       progress.progressPercent = 0;
       progress.blockers = [];
       progress.updatedAt = timestamp;
-      // One report covers the task. Revoke pending release eligibility on all signed platforms.
-      invalidatePendingRelease(candidate, timestamp);
+      // A stage correction only revokes the selected platform's approval.
       candidate.stageCorrections = [...(candidate.stageCorrections ?? []), {
         id: randomUUID(), targetId: input.targetId, before, progress: next, reason: input.reason.trim(),
         actor: { id: actor.id, displayName: actor.displayName?.trim() || actor.id }, createdAt: timestamp, invalidatedReleaseTargetIds,
@@ -560,18 +561,16 @@ export class ReleaseTestingService {
     });
   }
 
-  private async advanceCandidateLocked(id: string, input: { expectedUpdatedAt: string; note?: string }): Promise<ReleaseCandidate> {
+  private async advanceCandidateLocked(id: string, input: { expectedUpdatedAt: string; targetId: string; note?: string }): Promise<ReleaseCandidate> {
     const candidate = await this.repository.findCandidate(id);
     if (!candidate) throw new ReleaseTestingNotFoundError(id);
     if (input.expectedUpdatedAt !== candidate.updatedAt) throw new ReleaseTestingValidationError("任务已被更新，请重新打开任务后推进");
     aggregatePlatformProgress(candidate);
-    const advancement = workflowAdvanceState(candidate);
+    const advancement = platformAdvanceState(candidate, input.targetId);
     if (advancement.reason) throw new ReleaseTestingValidationError(advancement.reason);
-    const timestamp = now();
-    for (const { progress } of advancement.current) {
-      advanceProgress(progress, input);
-      progress.updatedAt = timestamp;
-    }
+    const timestamp = new Date(Math.max(Date.now(), Date.parse(candidate.updatedAt) + 1)).toISOString();
+    advanceProgress(advancement.progress!, input);
+    advancement.progress!.updatedAt = timestamp;
     aggregatePlatformProgress(candidate);
     candidate.updatedAt = timestamp;
     await this.repository.saveCandidate(candidate);
@@ -654,6 +653,22 @@ export class ReleaseTestingService {
   async addAttachment(id: string, input: Omit<TaskAttachment, "id" | "candidateId" | "createdAt" | "category" | "targetId">, category: TaskAttachmentCategory = "submission", targetId?: string): Promise<ReleaseCandidate> {
     return this.repository.withCandidateLock(id, repository => new ReleaseTestingService(repository, this.options).addAttachmentLocked(id, input, category, targetId));
   }
-  private async addAttachmentLocked(id: string, input: Omit<TaskAttachment, "id" | "candidateId" | "createdAt" | "category" | "targetId">, category: TaskAttachmentCategory = "submission", targetId?: string): Promise<ReleaseCandidate> { const candidate = await this.repository.findCandidate(id); if (!candidate) throw new ReleaseTestingNotFoundError(id); if (category !== "requirement" && category !== "submission" && category !== "testing") throw new ReleaseTestingValidationError("附件归属页面无效"); if (targetId && !candidate.linkedTargets.includes(targetId)) throw new ReleaseTestingValidationError("附件平台必须属于当前任务"); const timestamp = now(); const attachmentId = randomUUID(); await this.repository.saveAttachment({ ...input, id: attachmentId, candidateId: id, createdAt: timestamp, category, ...(targetId ? { targetId } : {}) }); if (category === "submission") candidate.submissionAttachmentId = attachmentId; candidate.attachmentRevision = attachmentId; invalidatePendingRelease(candidate, timestamp); aggregatePlatformProgress(candidate); candidate.updatedAt = timestamp; await this.repository.saveCandidate(candidate); return candidate; }
+  private async addAttachmentLocked(id: string, input: Omit<TaskAttachment, "id" | "candidateId" | "createdAt" | "category" | "targetId">, category: TaskAttachmentCategory = "submission", targetId?: string): Promise<ReleaseCandidate> {
+    const candidate = await this.repository.findCandidate(id);
+    if (!candidate) throw new ReleaseTestingNotFoundError(id);
+    if (category !== "requirement" && category !== "submission" && category !== "testing") throw new ReleaseTestingValidationError("附件归属页面无效");
+    if (targetId && !candidate.linkedTargets.includes(targetId)) throw new ReleaseTestingValidationError("附件平台必须属于当前任务");
+    const timestamp = now(), attachmentId = randomUUID();
+    await this.repository.saveAttachment({ ...input, id: attachmentId, candidateId: id, createdAt: timestamp, category, ...(targetId ? { targetId } : {}) });
+    if (category === "submission") candidate.submissionAttachmentId = attachmentId;
+    candidate.attachmentRevision = attachmentId;
+    const shared = category === "requirement" || !targetId;
+    candidate.attachmentRevisions = { ...candidate.attachmentRevisions, [shared ? "*" : targetId]: attachmentId };
+    invalidatePendingRelease(candidate, timestamp, shared ? candidate.linkedTargets : [targetId]);
+    aggregatePlatformProgress(candidate);
+    candidate.updatedAt = timestamp;
+    await this.repository.saveCandidate(candidate);
+    return candidate;
+  }
   async readAttachment(id: string): Promise<TaskAttachment> { const attachment = await this.repository.readAttachment(id); if (!attachment) throw new ReleaseTestingNotFoundError(id); return attachment; }
 }

@@ -48,12 +48,13 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     const advances: string[] = [];
     const uploadedNames: string[] = [];
     const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, locale: "zh-CN", reducedMotion: "reduce" });
-    const page = await context.newPage();
+    const page = await context.newPage(); page.setDefaultTimeout(8000);
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     await context.route("**/*", async route => {
       const request = route.request();
       const path = new URL(request.url()).pathname;
+      if (path === "/api/v1/test-reports") return route.fulfill({ json: null });
       if (await fulfillAuthenticatedFrontend(route)) return;
       if (path === "/api/v1/management/board") return route.fulfill({ status: flags.failRead ? 503 : 200, json: flags.failRead ? { error: "列表暂不可用" } : board });
       if (path === "/api/v1/management/tasks" && request.method() === "POST") {
@@ -109,9 +110,15 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       return route.fulfill({ status: 404, json: { error: "未配置的测试请求" } });
     });
     await page.goto("http://127.0.0.1/management#tasks", { waitUntil: "networkidle" });
-    await page.locator("[data-task-open]").first().click();
+    await page.locator('[data-platform-focus="studio-ios"]').click();
     await page.locator("#evidence-modal").waitFor({ state: "visible" });
     return { page, context, board, repository, service, flags, writes, creations, advances, uploadedNames, errors };
+  }
+
+  async function switchPlatform(page: Page, platform: string, view = "plan") {
+    await page.getByRole("button", { name: "返回任务总览", exact: true }).click();
+    await page.locator(`[data-detail-open-platform="studio-${platform}"]`).click();
+    await page.locator(`#detail-${view}-tab`).click();
   }
 
   async function refresh(page: Page) {
@@ -129,6 +136,148 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     });
   }
 
+  it("aligns every work page and attachment control without moving the dialog or footer", async () => {
+    const { page, context, errors } = await fixture();
+    try {
+      for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(viewport);
+        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        const frame = await stableFrame(page);
+        let heading: unknown;
+        let upload: unknown;
+        for (const view of ["execute", "requirement", "files", "plan", "records"]) {
+          await page.locator(`#detail-${view}-tab`).click();
+          assert.equal(await page.locator(".detail-page:visible").count(), 1);
+          const geometry = await page.locator(".detail-page-heading:visible").evaluate(element => {
+            const content = document.querySelector("#stream-body")!.getBoundingClientRect();
+            const title = element.querySelector("h3")!.getBoundingClientRect();
+            const line = element.getBoundingClientRect();
+            return { x: title.x - content.x, y: title.y - content.y, height: title.height, line: line.bottom - content.y, width: line.width };
+          });
+          heading ??= geometry;
+          assert.deepEqual(geometry, heading, `${view} must use the same heading geometry`);
+          assert.deepEqual(await stableFrame(page), frame);
+          if (view !== "execute") {
+            const bounds = await page.locator(".detail-page:visible").evaluate(element => ({
+              scrollBottom: element.querySelector(".detail-page-scroll")!.getBoundingClientRect().bottom,
+              pagerTop: element.querySelector(".detail-pager")!.getBoundingClientRect().top,
+            }));
+            assert.ok(bounds.scrollBottom <= bounds.pagerTop, "pagination must have its own space outside the scrolling form");
+          }
+          if (view === "requirement" || view === "files" || view === "plan") {
+            const controls = await page.locator(".detail-page:visible").evaluate(element => {
+              const fields = element.querySelector(".detail-page-fields")!.getBoundingClientRect();
+              const heading = element.querySelector(".detail-attachment-head")!.getBoundingClientRect();
+              const button = element.querySelector(".detail-upload > button")!.getBoundingClientRect();
+              const input = element.querySelector("textarea")!.getBoundingClientRect();
+              return { gap: heading.top - fields.bottom, width: button.width, height: button.height, textareaHeight: input.height };
+            });
+            upload ??= controls;
+            assert.deepEqual(controls, upload, `${view} must use the same attachment spacing and control sizes`);
+          }
+          await page.locator(".detail-page-scroll:visible").evaluate(element => element.scrollTop = element.scrollHeight);
+        }
+      }
+      await page.locator("#detail-execute-tab").click();
+      for (const view of ["requirement", "files", "plan", "records", "execute"]) {
+        await page.keyboard.press("ArrowRight");
+        assert.equal(await page.locator(`#detail-${view}-tab`).getAttribute("aria-selected"), "true");
+        assert.equal(await page.locator(".detail-page:visible").getAttribute("aria-labelledby"), `detail-${view}-tab`);
+      }
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
+  it("keeps actions and submission fields stationary while editing and saving at narrow widths", async () => {
+    const { page, context, errors } = await fixture();
+    const positions = () => page.locator(".detail-footer, .detail-footer-actions > *").evaluateAll(elements => elements.map(element => {
+      const rect = element.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    }));
+    try {
+      for (const width of [1440, 520, 390, 320]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.locator("#detail-requirement-tab").click();
+        const initial = await positions();
+        await page.locator("#requirement-summary").fill(`编辑状态布局复核 ${width}`);
+        assert.deepEqual(await positions(), initial, `editing must not move actions at ${width}`);
+        await page.locator("#save-state").click();
+        await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
+        assert.deepEqual(await positions(), initial, `saving must not move actions at ${width}`);
+        await page.locator("#detail-files-tab").click();
+        const focus = await page.locator("#submission-focus").boundingBox();
+        await page.locator("#submission-download-url").fill("https://www.pgyer.com/layout-review");
+        assert.deepEqual(await page.locator("#submission-focus").boundingBox(), focus, "a download URL must not insert a block above the test focus");
+        await page.locator("#submission-download-url").fill("");
+      }
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
+  it("keeps navigation counts and platform stage labels from shifting nearby controls", async () => {
+    const { page, context, board, errors } = await fixture();
+    try {
+      const source = board.attachments[0]!;
+      board.attachments = Array.from({ length: 99 }, (_, index) => ({ ...source, id: `count-${index}` }));
+      await refresh(page);
+      const positions = (selector: string) => page.locator(selector).evaluateAll(elements => elements.map(element => {
+        const rect = element.getBoundingClientRect();
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+      }));
+      const tabs = await positions(".detail-tabs > button");
+      const platforms = await positions(".detail-scope-identity");
+      board.attachments.push({ ...source, id: "count-100" });
+      board.candidates[0]!.targetProgress!["studio-ios"]!.currentProgress = "to-submit";
+      await refresh(page);
+      assert.equal(await page.locator("#detail-file-count").textContent(), "100");
+      assert.deepEqual(await positions(".detail-tabs > button"), tabs, "three-digit counts must not move the navigation");
+      assert.deepEqual(await positions(".detail-scope-identity"), platforms, "stage text length must not move adjacent platforms");
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
+  it("keeps all evidence rows reachable on short screens", async () => {
+    const { page, context, errors } = await fixture();
+    try {
+      for (const viewport of [{ width: 390, height: 667 }, { width: 1366, height: 600 }]) {
+        await page.setViewportSize(viewport);
+        await page.locator("#detail-records-tab").click();
+        const scroll = page.locator("#detail-record-panel .detail-page-scroll");
+        await scroll.evaluate(element => element.scrollTop = element.scrollHeight);
+        const area = await scroll.boundingBox();
+        const row = await page.locator("#detail-records .detail-record").last().boundingBox();
+        assert.ok(area && row && row.y >= area.y && row.y + row.height <= area.y + area.height, `last evidence row must be accessible at ${viewport.width}×${viewport.height}`);
+        const list = await page.locator("#detail-records").evaluate(element => ({ available: element.clientHeight, content: element.scrollHeight }));
+        assert.ok(list.content <= list.available + 1, "the evidence list must not clip rows inside a hidden overflow container");
+      }
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
+  it("keeps attachment pagination independent and recovers when a refreshed list shrinks", async () => {
+    const { page, context, board, errors } = await fixture();
+    try {
+      const source = [...board.attachments];
+      board.attachments.push(...source.map(file => ({ ...file, id: `requirement-${file.id}`, fileName: `需求-${file.fileName}`, category: "requirement" as const })));
+      board.attachments.push(...source.map(file => ({ ...file, id: `plan-${file.id}`, fileName: `方案-${file.fileName}`, category: "testing" as const })));
+      await refresh(page);
+      for (const [view, list] of [["requirement", "requirement-files"], ["files", "files"], ["plan", "plan"]]) {
+        await page.locator(`#detail-${view}-tab`).click();
+        assert.match(await page.locator(`#detail-${list} .detail-record a`).first().textContent() ?? "", /提测单-1.pdf$/);
+        await page.locator(`[data-detail-list="${list}"][data-detail-page="1"]`).click();
+        assert.match(await page.locator(`#detail-${list} .detail-record a`).first().textContent() ?? "", /提测单-7.pdf$/);
+      }
+      await page.locator("#detail-requirement-tab").click();
+      assert.match(await page.locator("#detail-requirement-files .detail-record a").first().textContent() ?? "", /提测单-7.pdf$/);
+      board.attachments = board.attachments.filter(file => file.category !== "requirement" || file.id === "requirement-file-0");
+      await refresh(page);
+      assert.equal(await page.locator("#detail-requirement-files .detail-record").count(), 1);
+      assert.equal(await page.locator('[data-detail-list="requirement-files"][data-detail-page="-1"]').isDisabled(), true);
+      assert.equal(await page.locator('[data-detail-list="requirement-files"][data-detail-page="1"]').isDisabled(), true);
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
   it("hides compatibility for unconfigured platforms without hiding their test plan or attachments", async () => {
     const { page, context, board, errors } = await fixture();
     try {
@@ -136,20 +285,20 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       const panel = page.locator("#detail-plan-panel");
       assert.equal(await panel.getByRole("region", { name: "兼容矩阵", exact: true }).count(), 1);
       for (const name of ["Server", "AI"]) {
-        await panel.getByRole("tab", { name, exact: true }).click();
+        await switchPlatform(page, name.toLowerCase());
         assert.equal(await panel.locator(".detail-compatibility").count(), 0);
         assert.equal(await page.locator("#testing-content").isVisible(), true);
         assert.equal(await page.locator("#test-plan-attachment").count(), 1);
         assert.doesNotMatch(await panel.innerText(), /兼容矩阵|没有可用的官方兼容版本|0 项已选/);
       }
-      await panel.getByRole("tab", { name: "Server", exact: true }).click();
+      await switchPlatform(page, "server");
       mkdirSync(".artifacts/compatibility-visibility", { recursive: true });
       for (const width of [1366, 390]) {
         await page.setViewportSize({ width, height: 900 });
         assert.equal(await page.locator(".evidence-dialog").evaluate(el => el.scrollWidth <= el.clientWidth), true);
         await page.screenshot({ path: `.artifacts/compatibility-visibility/plan-server-${width}.png` });
       }
-      await panel.getByRole("tab", { name: "iOS", exact: true }).click();
+      await switchPlatform(page, "ios");
       assert.equal(await panel.locator(".detail-compatibility-option").count(), 6);
       board.compatibilityMatrix!.find(system => system.id === "ios")!.versions = [];
       await refresh(page);
@@ -158,50 +307,30 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     } finally { await context.close(); }
   });
 
-  it("lets the overview advance completed lagging platforms while an online platform stays online", async () => {
+  it("distinguishes overview from platform detail and never advances a sibling", async () => {
     const { page, context, board, repository, service, advances, errors } = await fixture();
     try {
       const task = await prepareTaskStage(service, board.candidates[0]!.id, { linkedTargets: ["studio-android", "studio-ios"], progress: "test-running" });
       const online = task.targetProgress!["studio-ios"]!;
-      online.currentProgress = "release-flow";
-      online.releaseState = "launched";
-      online.progressStatus = "completed";
-      online.progressPercent = 100;
-      for (const checkpoint of Object.values(online.checkpoints)) checkpoint.status = "passed";
-      await repository.saveCandidate(task);
-      board.candidates = (await service.board()).candidates;
-      await refresh(page);
-      await page.locator("#detail-execute-tab").click();
+      online.currentProgress = "release-flow"; online.releaseState = "launched"; online.progressStatus = "completed";
+      await repository.saveCandidate(task); board.candidates = (await service.board()).candidates; await refresh(page);
+      await page.getByRole("button", { name: "返回任务总览", exact: true }).click();
+      assert.equal(await page.locator("#advance-stage, #detail-route, #task-progress, #detail-overall-progress").count(), 0);
+      const frame = await stableFrame(page);
+      assert.equal(await page.locator(".detail-platform-entry").count(), 2);
+      await page.locator('[data-detail-open-platform="studio-android"]').click();
+      assert.deepEqual(await stableFrame(page), frame);
+      assert.match(await page.locator(".detail-scope-identity").innerText(), /Android · 平台详情/);
       assert.equal(await page.locator("#advance-stage").isDisabled(), true);
-      assert.match(await page.locator("#advance-stage").getAttribute("title") ?? "", /所有平台都完成/);
-      assert.match(await page.locator("#detail-overall-progress").innerText(), /测试环境[\s\S]*所有平台都完成/);
-      const platforms = page.getByRole("tablist", { name: "任务平台进度", exact: true });
-      await platforms.getByRole("tab", { name: /Android/ }).click();
-      await page.getByRole("spinbutton", { name: "进度比例" }).fill("100");
-      await page.locator("#save-state").click();
+      await page.getByRole("spinbutton", { name: "进度比例" }).fill("100"); await page.locator("#save-state").click();
       await page.locator("#advance-stage:enabled").waitFor();
-      assert.match(await page.locator("#detail-overall-progress").innerText(), /测试环境[\s\S]*Android[\s\S]*其他平台保持不动/);
-      await platforms.getByRole("tab", { name: /iOS/ }).click();
-      assert.equal(await page.locator("#task-progress-select .custom-select-trigger").innerText(), "已上线");
-      assert.match(await page.locator("#detail-route [aria-current=step]").innerText(), /已上线/);
-      assert.equal(await page.locator("#advance-stage").isEnabled(), true);
-      const before = await stableFrame(page);
-      mkdirSync(".artifacts/mixed-platform-progress", { recursive: true });
-      await page.locator("#notice").waitFor({ state: "hidden" });
-      await page.screenshot({ path: ".artifacts/mixed-platform-progress/desktop.png" });
-      const onlineBefore = structuredClone(board.candidates[0]!.targetProgress!["studio-ios"]);
+      const sibling = structuredClone(board.candidates[0]!.targetProgress!["studio-ios"]);
       await page.locator("#advance-stage").click();
-      await page.waitForFunction(() => document.querySelector("#detail-overall-progress strong")?.textContent === "预发环境");
-      assert.equal(advances.length, 1);
-      assert.equal(board.candidates[0]!.targetProgress!["studio-android"]!.currentProgress, "pre-release-running");
-      assert.deepEqual(board.candidates[0]!.targetProgress!["studio-ios"], onlineBefore);
-      assert.equal(await platforms.getByRole("tab", { name: /iOS/ }).getAttribute("aria-selected"), "true");
+      await page.waitForFunction(() => document.querySelector<HTMLInputElement>("#task-progress")?.value === "pre-release-running");
+      assert.equal(advances.length, 1); assert.deepEqual(board.candidates[0]!.targetProgress!["studio-ios"], sibling);
+      await switchPlatform(page, "ios", "execute");
       assert.equal(await page.locator("#advance-stage").isDisabled(), true);
-      assert.deepEqual(await stableFrame(page), before);
-      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务已整体推进至下一阶段");
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.locator("#notice").waitFor({ state: "hidden" });
-      await page.screenshot({ path: ".artifacts/mixed-platform-progress/mobile.png" });
+      assert.match(await page.locator("#detail-route [aria-current=step]").innerText(), /已上线/);
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });
@@ -218,9 +347,9 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#advance-stage").isDisabled(), false);
       assert.equal(await page.locator("#task-progress-status-select .custom-select-trigger").isDisabled(), true);
       await page.locator("#advance-stage").click();
-       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务已整体推进至下一阶段");
+       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("当前平台已推进至下一阶段"));
        assert.equal(board.candidates[0]?.targetProgress?.["studio-ios"]?.currentProgress, "test-ready");
-       assert.equal(board.candidates[0]?.targetProgress?.["studio-android"]?.currentProgress, "test-ready");
+       assert.equal(board.candidates[0]?.targetProgress?.["studio-android"]?.currentProgress, "to-submit");
       await resetToSubmit();
       const stageOptions = await page.locator("#task-progress-select [role=option]").allTextContents();
        assert.deepEqual(stageOptions, ["待提测", "待测试", "测试环境", "预发环境", "内测", "待签发"]);
@@ -253,16 +382,16 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="ios-17"]').check();
       assert.equal(await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="ios-17"]').isChecked(), true);
       await page.locator("#save-state").click();
-      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
-      await page.locator('#detail-plan-panel .detail-target-switcher [role="tab"]').filter({ hasText: "Android" }).first().click();
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
+      await switchPlatform(page, "android");
       assert.match(await page.locator("#detail-plan-panel [data-compatibility-platform]").textContent() ?? "", /Android/);
       assert.equal(await page.locator('#detail-plan-panel [data-compatibility-target="studio-android"] .detail-compatibility-option').count(), 8);
       await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="android-16"]').check();
       await page.locator("#save-state").click();
-      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
       assert.equal(await page.locator('#detail-plan-panel .detail-target-switcher [role="tab"].is-active').textContent(), "Android");
       assert.match(await page.locator("#detail-plan-panel [data-compatibility-platform]").textContent() ?? "", /Android/);
-      await page.locator('#detail-plan-panel .detail-target-switcher [role="tab"]').filter({ hasText: "iOS" }).click();
+      await switchPlatform(page, "ios");
       assert.equal(await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="ios-17"]').isChecked(), true);
       const savedTesting = writes.at(-1)?.testing as Record<string, { compatibilityVersionIds?: string[] }>;
       assert.deepEqual(savedTesting["studio-ios"]?.compatibilityVersionIds, ["ios-17"]);
@@ -285,7 +414,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
         { name: "回归用例.xmind", mimeType: "application/octet-stream", buffer: Buffer.from("cases") },
       ]);
       await page.locator("#upload-test-plan").click();
-      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "测试附件已上传（2 个）");
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("测试附件已上传（2 个）"));
       assert.equal(await page.locator("#detail-plan-count").textContent(), "2");
       assert.deepEqual(uploadedNames, ["测试计划.xlsx", "回归用例.xmind"]);
 
@@ -304,14 +433,13 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
   it("preserves scoped platform choices, drafts, focus and pending files through refresh and failed saves", async () => {
     const { page, context, flags, writes, uploadedNames, errors } = await fixture();
     try {
-      assert.equal(await page.locator("#detail-apps input:checked").count(), 9);
+      assert.equal(await page.locator("#detail-apps").count(), 0);
       assert.equal(await page.locator('#detail-apps input[value="other-project"]').count(), 0);
       const frame = await stableFrame(page);
       await page.locator("#task-progress-status-select .custom-select-trigger").click();
       await page.locator('#task-progress-status-select [data-value="blocked"]').click();
       await page.locator("#task-blockers").fill("网络中断；等待设备");
       await page.locator("#task-blockers").evaluate(element => { element.dataset.mountMarker = "original"; });
-      await page.locator('#detail-apps input[value="studio-ios"]').uncheck();
       await page.locator('[data-detail-tab="files"]').click();
       assert.equal(await page.locator("#detail-file-name").textContent(), "选择附件");
       assert.equal(await page.locator("#task-attachment").getAttribute("aria-label"), "选择附件，可一次选择多个文件");
@@ -325,28 +453,28 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#task-blockers").inputValue(), "网络中断；等待设备");
       assert.equal(await page.locator("#task-blockers").getAttribute("data-mount-marker"), "original");
       assert.equal(await page.evaluate(() => document.activeElement?.id), "task-blockers");
-      assert.equal(await page.locator("#detail-apps input:checked").count(), 8);
+      assert.equal(await page.locator("#detail-apps").count(), 0);
       assert.deepEqual(await page.locator("#task-attachment").evaluate((input: HTMLInputElement) => [...(input.files || [])].map(file => file.name)), ["draft.pdf", "notes.pdf"]);
       assert.equal(await page.locator("#advance-stage").isDisabled(), true);
       flags.failWrite = true;
       await page.locator("#save-state").click();
-      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "保存失败，请重试");
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("保存失败，请重试"));
       assert.equal(await page.locator("#save-state").isEnabled(), true);
       assert.equal(await page.locator("#task-blockers").inputValue(), "网络中断；等待设备");
       flags.failWrite = false;
       await page.locator("#save-state").click();
-      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
       assert.equal(writes.length, 2);
       assert.deepEqual(writes[1]?.blockers, ["网络中断", "等待设备"]);
       assert.equal(writes[1]?.progressStatus, "blocked");
-      assert.equal((writes[1]?.linkedTargets as string[]).length, 8);
+      assert.equal((writes[1]?.linkedTargets as string[]).length, 9);
       assert.equal(await page.locator("#save-state").isDisabled(), true);
       assert.equal(await page.locator("#task-attachment").evaluate((input: HTMLInputElement) => input.files?.[0]?.name), "draft.pdf");
       assert.deepEqual(await stableFrame(page), frame);
       await page.locator('[data-detail-tab="files"]').click();
       await page.locator("#upload-attachment").click();
-      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "提测内容已上传（2 个）");
-      assert.equal(await page.locator("#detail-file-count").textContent(), "2");
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("提测内容已上传（2 个）"));
+      assert.equal(await page.locator("#detail-file-count").textContent(), "19");
       assert.deepEqual(uploadedNames, ["draft.pdf", "notes.pdf"]);
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
@@ -370,13 +498,13 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
           const titles: string[] = [];
           let pagerTop: number | undefined;
           while (true) {
-            const dimensions = await page.locator("#stream-body").evaluate(element => ({ height: element.clientHeight, content: element.scrollHeight, width: element.clientWidth, contentWidth: element.scrollWidth }));
-            if (kind === "records") assert.ok(dimensions.content <= dimensions.height + 1, JSON.stringify({ viewport, kind, dimensions }));
+            const dimensions = await page.locator(".detail-page-scroll:visible").evaluate(element => ({ height: element.clientHeight, content: element.scrollHeight, width: element.clientWidth, contentWidth: element.scrollWidth }));
+            if (kind === "records") await page.locator(".detail-page-scroll:visible").evaluate(el => el.scrollTop = el.scrollHeight);
             assert.ok(dimensions.contentWidth <= dimensions.width + 1);
             const pager = await previous.locator("..").boundingBox();
             assert.ok(pager);
             pagerTop ??= pager.y;
-            assert.equal(pager.y, pagerTop, "pagination must not move between pages");
+            assert.equal(pager.y, pagerTop, `pagination must not move between pages: ${JSON.stringify({ viewport, kind, dimensions })}`);
             if (kind === "records") {
               const bottomGap = frame.footerTop - pager.y - pager.height;
               assert.ok(bottomGap >= 12 && bottomGap <= 17, JSON.stringify({ viewport, kind, bottomGap }));
@@ -417,20 +545,20 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await planned.fill("2026-11-27");
       await actual.fill("2026-11-25");
       await page.locator("#save-state").click();
-      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
-      await plan.getByRole("tab", { name: "Android", exact: true }).click();
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
+      await switchPlatform(page, "android");
       assert.equal(await planned.inputValue(), "");
       assert.equal(await actual.inputValue(), "");
       await planned.fill("2026-11-28");
       await actual.fill("2026-11-29");
       flags.failWrite = true;
       await page.locator("#save-state").click();
-      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "保存失败，请重试");
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("保存失败，请重试"));
       assert.equal(await planned.inputValue(), "2026-11-28");
       assert.equal(await actual.inputValue(), "2026-11-29");
       flags.failWrite = false;
       await page.locator("#save-state").click();
-      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
       assert.equal(await plan.getByRole("tab", { name: "Android", exact: true }).getAttribute("aria-selected"), "true");
       assert.equal(board.candidates[0]!.testing?.["studio-android"]?.plannedCompletionDate, "2026-11-28");
       assert.equal(board.candidates[0]!.testing?.["studio-android"]?.actualCompletionDate, "2026-11-29");
@@ -438,7 +566,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.deepEqual(await stableFrame(page), frame);
 
       await page.locator("#close-evidence").click();
-      await page.locator("[data-task-open]").first().click();
+      await page.locator('[data-platform-focus="studio-ios"]').click();
       await page.locator('[data-detail-tab="plan"]').click();
       assert.equal(await planned.inputValue(), "2026-11-27");
       assert.equal(await actual.inputValue(), "2026-11-25");
@@ -459,48 +587,31 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await planned.fill("");
       await actual.fill("");
       await page.locator("#save-state").click();
-      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
       assert.equal(await plan.getByRole("tab", { name: "iOS", exact: true }).getAttribute("aria-selected"), "true");
       assert.equal(await planned.inputValue(), "");
       assert.equal(await actual.inputValue(), "");
       assert.equal(board.candidates[0]!.testing?.["studio-ios"]?.plannedCompletionDate, undefined);
       assert.equal(board.candidates[0]!.testing?.["studio-ios"]?.actualCompletionDate, undefined);
-      await plan.getByRole("tab", { name: "Android", exact: true }).click();
+      await switchPlatform(page, "android");
       assert.equal(await planned.inputValue(), "2026-11-28");
       assert.equal(await actual.inputValue(), "2026-11-29");
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });
 
-  it("keeps platform status edits local and advances the task only after every platform is complete", async () => {
-    const { page, context, board, service, writes, errors } = await fixture();
+  it("keeps platform completion independent of unfinished peers", async () => {
+    const { page, context, board, writes, errors } = await fixture();
     try {
-      const task = board.candidates[0]!;
-      const [firstTarget, secondTarget] = task.linkedTargets;
-      assert.ok(firstTarget && secondTarget);
-      const siblingBefore = task.targetProgress?.[secondTarget]?.currentProgress;
       await page.locator("#task-progress-status-select .custom-select-trigger").click();
       await page.locator('#task-progress-status-select [data-value="completed"]').click();
-      await page.locator("#save-state").click();
-      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
-      assert.equal(writes.at(-1)?.targetId, firstTarget);
-      assert.equal(board.candidates[0]!.targetProgress?.[firstTarget]?.progressStatus, "completed");
-      assert.equal(board.candidates[0]!.targetProgress?.[secondTarget]?.progressStatus, "in-progress");
-      assert.equal(board.candidates[0]!.currentProgress, siblingBefore);
-      const secondPlatform = page.locator('.detail-summary-target-switcher [role="tab"]').nth(1);
-      await secondPlatform.click();
-      assert.equal(await page.locator("#task-progress").inputValue(), siblingBefore);
+      await page.locator("#save-state").click(); await page.locator("#advance-stage:enabled").waitFor();
+      assert.equal(writes.at(-1)?.targetId, "studio-ios");
+      assert.equal(board.candidates[0]!.targetProgress!["studio-android"]!.progressStatus, "in-progress");
+      await switchPlatform(page, "android", "execute");
       assert.equal(await page.locator("#advance-stage").isDisabled(), true);
-      await page.locator("#task-progress-status-select .custom-select-trigger").click();
-      await page.locator('#task-progress-status-select [data-value="completed"]').click();
-      await page.locator("#save-state").click();
-      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
-      assert.equal(await page.locator("#advance-stage").isDisabled(), true);
-      board.candidates = [await updatePlatformStatuses(service, board.candidates[0]!.id, { progressStatus: "completed" })];
-      await refresh(page);
-      assert.equal(await page.locator("#advance-stage").isDisabled(), false);
-      assert.equal(board.candidates[0]!.targetProgress?.[firstTarget]?.progressStatus, "completed");
-      assert.equal(board.candidates[0]!.targetProgress?.[secondTarget]?.progressStatus, "completed");
+      await switchPlatform(page, "ios", "execute");
+      assert.equal(await page.locator("#advance-stage").isEnabled(), true);
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });
@@ -534,16 +645,16 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await page.locator("#task-progress-status-select > button").click();
       await page.locator('#task-progress-status-options [data-value="completed"]').click();
       await page.locator("#save-state").click();
-      await page.locator("#advance-stage:disabled").waitFor();
+      await page.locator("#advance-stage:enabled").waitFor();
       board.candidates = [await updatePlatformStatuses(service, board.candidates[0]!.id, { progressStatus: "completed" })];
       await refresh(page);
       await page.locator("#advance-stage:enabled").waitFor();
       const frame = await stableFrame(page);
       await page.locator("#advance-stage").click();
-      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务已整体推进至下一阶段");
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("当前平台已推进至下一阶段"));
       assert.equal(advances.length, 1);
       assert.equal(board.candidates[0]?.targetProgress?.["studio-ios"]?.currentProgress, "pre-release-running");
-      assert.equal(board.candidates[0]?.targetProgress?.["studio-android"]?.currentProgress, "pre-release-running");
+      assert.equal(board.candidates[0]?.targetProgress?.["studio-android"]?.currentProgress, "test-running");
       assert.equal(await page.locator("#task-progress").inputValue(), "pre-release-running");
       board.candidates[0]!.title = '多平台回归 <img src=x onerror="alert(1)"> ' + "设备连接验证".repeat(12);
       await refresh(page);
@@ -556,9 +667,9 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator('[data-detail-tab="requirement"]').getAttribute("aria-selected"), "true");
       assert.equal(await page.locator("#detail-requirement .detail-attachment-head h3").textContent(), "附件上传");
       await page.keyboard.press("ArrowRight");
-      assert.equal(await page.locator('[data-detail-tab="records"]').getAttribute("aria-selected"), "true");
-      await page.keyboard.press("ArrowRight");
       assert.equal(await page.locator('[data-detail-tab="files"]').getAttribute("aria-selected"), "true");
+      await page.keyboard.press("ArrowRight");
+      assert.equal(await page.locator('[data-detail-tab="plan"]').getAttribute("aria-selected"), "true");
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });
@@ -592,7 +703,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator(".personnel-menu:popover-open").count(), 0);
       flags.failCreate = true;
       await page.locator('#candidate-form button[type="submit"]').click();
-      await page.waitForFunction(() => document.querySelector("#notice .notice-message")?.textContent === "创建暂时失败");
+      await page.waitForFunction(() => document.querySelector("#notice .notice-message")?.textContent?.endsWith("创建暂时失败"));
       assert.equal(await page.locator("#candidate-title").inputValue(), "人员选择回归");
       assert.equal(await page.locator("#candidate-supports-value").textContent(), "林悦、陈晨");
       flags.failCreate = false;

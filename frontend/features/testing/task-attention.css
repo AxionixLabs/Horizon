@@ -14,7 +14,7 @@
 .attention-task-copy > small { margin-top: 2px; color: var(--nav-muted); font-size: 11px; line-height: 1.4; }
 .attention-task > svg, .attention-pager svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .attention-task > svg { color: var(--nav-muted); }
-.attention-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.attention-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: auto; }
 .attention-pager { display: flex; align-items: center; gap: 4px; }
 .attention-pager > span { margin-right: 4px; color: var(--nav-muted); font: 11px/1 ui-monospace, monospace; }
 .attention-pager button { display: grid; place-items: center; width: 28px; height: 28px; padding: 4px; border: 1px solid #ffffff24; border-radius: 6px; background: transparent; color: #edf2ee; cursor: pointer; }

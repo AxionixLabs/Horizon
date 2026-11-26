@@ -75,15 +75,15 @@ function dateField(value: unknown, name: string): string | undefined {
 
 function validateTaskUpdate(value: Json, capability = false): void {
   if (Object.keys(value).some(key => !(capability && key === "id") && !CANDIDATE_UPDATE_FIELDS.some(field => field === key))) {
-    throw new ReleaseTestingValidationError("任务更新包含不支持的字段；请使用总览推进或超管阶段调整");
+    throw new ReleaseTestingValidationError("任务更新包含不支持的字段；请在平台详情内推进或使用超管阶段调整");
   }
 }
 
 function advanceInput(value: Json, capability = false) {
-  if (Object.keys(value).some(key => !["expectedUpdatedAt", "note", ...(capability ? ["id"] : [])].includes(key))) {
-    throw new ReleaseTestingValidationError("推进请求包含不支持的字段；请由总览统一推进");
+  if (Object.keys(value).some(key => !["expectedUpdatedAt", "targetId", "note", ...(capability ? ["id"] : [])].includes(key))) {
+    throw new ReleaseTestingValidationError("推进请求包含不支持的字段；请在平台详情内推进");
   }
-  return { expectedUpdatedAt: string(value.expectedUpdatedAt, "expectedUpdatedAt"), note: optionalText(value.note, "note") };
+  return { expectedUpdatedAt: string(value.expectedUpdatedAt, "expectedUpdatedAt"), targetId: string(value.targetId, "targetId"), note: optionalText(value.note, "note") };
 }
 
 function taskInput(body: unknown) {
@@ -275,13 +275,13 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
       cleanups.push(capabilities.register({ name: "test-management.personnel.refresh", description: "Refresh one configured person's DingTalk profile.", access: "action", inputSchema: { type: "object", required: ["id"], additionalProperties: false, properties: { id: { type: "string" }, rootDepartment: { type: "string" } } }, execute: input => { const value = object(input, "personnel refresh"); return service.refreshPersonnel(string(value.id, "id"), typeof value.rootDepartment === "string" ? value.rootDepartment : undefined); } }));
       cleanups.push(capabilities.register({ name: "test-management.personnel.create", description: "Add a personnel record after resolving a unique DingTalk user ID.", access: "action", inputSchema: { type: "object", required: ["name"], additionalProperties: false, properties: { name: { type: "string" }, role: { type: "string", enum: ["tester", "developer"] }, userId: { type: "string" }, department: { type: "string" }, position: { type: "string" }, jobNumber: { type: "string" } } }, execute: input => { const value = object(input, "personnel"); const role = value.role === undefined ? undefined : value.role === "tester" || value.role === "developer" ? value.role : (() => { throw new ReleaseTestingValidationError("人员类型无效"); })(); return service.createPersonnel({ name: string(value.name, "name"), ...(role ? { role } : {}), ...(value.userId === undefined ? {} : { userId: string(value.userId, "userId") }), ...(value.department === undefined ? {} : { department: optionalText(value.department, "department") }), ...(value.position === undefined ? {} : { position: optionalText(value.position, "position") }), ...(value.jobNumber === undefined ? {} : { jobNumber: optionalText(value.jobNumber, "jobNumber") }) }); } }));
       cleanups.push(capabilities.register({ name: "test-management.personnel.delete", description: "Delete configured test personnel.", access: "action", inputSchema: { type: "object", required: ["id"], additionalProperties: false }, execute: input => { const value = object(input, "personnel"); return service.deletePersonnel(string(value.id, "id")); } }));
-      cleanups.push(capabilities.register({ name: "test-management.task.advance", description: "Advance the current test progress.", access: "action", inputSchema: { type: "object", required: ["id", "expectedUpdatedAt"], additionalProperties: false, properties: { id: { type: "string" }, expectedUpdatedAt: { type: "string" }, note: { type: "string" } } }, execute: input => { const value = object(input, "advance"); return service.advanceCandidate(string(value.id, "id"), advanceInput(value, true)); } }));
+      cleanups.push(capabilities.register({ name: "test-management.task.advance", description: "Advance one explicitly selected platform after its completion gate passes.", access: "action", inputSchema: { type: "object", required: ["id", "expectedUpdatedAt", "targetId"], additionalProperties: false, properties: { id: { type: "string" }, targetId: { type: "string" }, expectedUpdatedAt: { type: "string" }, note: { type: "string" } } }, execute: input => { const value = object(input, "advance"); return service.advanceCandidate(string(value.id, "id"), advanceInput(value, true)); } }));
       cleanups.push(capabilities.register({ name: "test-management.project.reorder", description: "Persist the display order of project sets.", access: "action", inputSchema: { type: "object", required: ["ids"], additionalProperties: false }, execute: input => { const value = object(input, "project order"); const ids = list(value.ids, "ids"); if (!ids) throw new ReleaseTestingValidationError("ids is required"); return service.reorderProjects(ids); } }));
       cleanups.push(capabilities.register({ name: "test-management.task.reorder", description: "Persist the display order of tasks within a project set.", access: "action", inputSchema: { type: "object", required: ["projectId", "ids"], additionalProperties: false }, execute: input => { const value = object(input, "task order"); const ids = list(value.ids, "ids"); if (!ids) throw new ReleaseTestingValidationError("ids is required"); return service.reorderCandidates(string(value.projectId, "projectId"), ids); } }));
       cleanups.push(capabilities.register({ name: "test-management.compatibility.toggle", description: "Enable or disable an official compatibility system or version.", access: "action", inputSchema: { type: "object", required: ["systemId", "enabled"], additionalProperties: false, properties: { systemId: { type: "string" }, versionId: { type: "string" }, enabled: { type: "boolean" } } }, execute: input => { const value = object(input, "compatibility"); if (typeof value.enabled !== "boolean") throw new ReleaseTestingValidationError("enabled is required"); return service.setCompatibilityEnabled(string(value.systemId, "systemId"), value.versionId === undefined ? undefined : string(value.versionId, "versionId"), value.enabled); } }));
       cleanups.push(capabilities.register({
         name: "test-management.task.update",
-        description: "Update task content or the status of one platform. Stages advance only from the task overview.",
+        description: "Update task content or the status of one platform. Stages advance only within an explicitly selected platform.",
         access: "action",
         inputSchema: { type: "object", required: ["id"], additionalProperties: false, properties: {
           id: { type: "string" }, expectedUpdatedAt: { type: "string" }, title: { type: "string" }, owner: { type: "string" }, taskType: { type: "string", enum: [...TASK_TYPES] },

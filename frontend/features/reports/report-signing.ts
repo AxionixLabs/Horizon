@@ -49,7 +49,7 @@ export function mountReportSigning(dialog: HTMLDialogElement, confirm: () => Pro
       const result = await confirm();
       if (result.signature) {
         receipt.textContent = `${result.signature.displayName} · 已签发`;
-        setState("done"); live.textContent = "签发成功，任务已进入待发布";
+        setState("done"); live.textContent = "签发成功，本报告覆盖的平台已进入待发布";
       } else {
         progress(0); setState("idle"); message(result.error || blocked || "签发未完成，请重新确认后长按重试");
       }

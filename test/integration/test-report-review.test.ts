@@ -98,7 +98,7 @@ test("revoking an assessment keeps existing online platforms intact and races sa
     candidate.targetProgress![first]!.releaseState = "launched";
     candidate.targetProgress![first]!.progressStatus = "completed";
     await f.repository.saveCandidate(candidate);
-    const report = await f.generate(f.task.id);
+    const report = await f.generate(f.task.id, 201, "root", candidate.linkedTargets.slice(1));
     await f.service.sign(report.id, flowActor("admin"));
     const input = { decision: "not-fixing" as const, reason: "允许遗留", expectedRevision: 0, invalidateSignature: true };
     await f.service.reviewBug(report.id, 1001, input, flowActor("root"));
@@ -109,13 +109,13 @@ test("revoking an assessment keeps existing online platforms intact and races sa
     await f.service.sign(report.id, flowActor("root"), 1);
     const current = await f.read(f.task.id);
     const responses = await Promise.all([
-      f.raw(`/api/v1/management/tasks/${f.task.id}/advance`, "POST", { expectedUpdatedAt: current.updatedAt }),
+      f.raw(`/api/v1/management/tasks/${f.task.id}/advance`, "POST", { targetId: current.linkedTargets[1], expectedUpdatedAt: current.updatedAt }),
       f.raw(`/api/v1/test-reports/${report.id}/bugs/1001/review`, "PUT", { ...input, expectedRevision: 1, reason: "更新风险" }),
     ]);
     assert.equal(responses.filter(response => response.status === 200).length, 1);
     assert.ok(responses.every(response => [200, 400, 409].includes(response.status)));
     const saved = await f.read(f.task.id), latest = await f.service.getReport(report.id);
     assert.equal(saved.targetProgress![first]!.releaseState, "launched");
-    assert.equal(latest.approvalState, saved.releaseState === "launched" ? "signed" : "pending-signature");
+    assert.equal(latest.approvalState, saved.targetProgress![current.linkedTargets[1]!]!.releaseState === "launched" ? "signed" : "pending-signature");
   } finally { await f.close(); }
 });

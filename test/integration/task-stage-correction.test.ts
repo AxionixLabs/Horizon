@@ -4,7 +4,7 @@ import { releaseFlowHttp, flowActor, flowTargets } from "../helpers/release-flow
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { CORRECTABLE_PROGRESS_IDS, type ReleaseCandidate } from "../../src/release-testing/types.js";
 import { GROUP_PERMISSION_KEYS, hasPermission } from "../../src/security/types.js";
-import { taskSnapshotFingerprint } from "../../src/release-testing/task-approval.js";
+import { scopedTaskFingerprint } from "../../src/release-testing/task-approval.js";
 
 it("restricts stage corrections to super admins and rejects release stages and stale writes", async () => {
   const f = await releaseFlowHttp();
@@ -99,19 +99,19 @@ it("invalidates signed reports after rollback and requires a new report before r
     await f.sign(report.id, "root");
     task = await f.read(task.id);
     assert.equal(task.releaseState, "pending-release");
-    const signedFingerprint = taskSnapshotFingerprint(task);
+    const signedFingerprint = scopedTaskFingerprint(task, task.linkedTargets);
     const beforeCorrection = task.targetProgress![flowTargets[0]!]!;
     task = await service.correctCandidateStage(task.id, { expectedUpdatedAt: task.updatedAt, targetId: flowTargets[0]!, progress: "test-running", reason: "发现遗漏，回退重测" }, flowActor());
-    assert.notEqual(taskSnapshotFingerprint(task), signedFingerprint);
+    assert.notEqual(scopedTaskFingerprint(task, task.linkedTargets), signedFingerprint);
     assert.equal(task.currentProgress, "test-running");
     assert.equal(task.releaseState, undefined);
     assert.deepEqual(JSON.parse(JSON.stringify(task.stageCorrections!.at(-1)!.before)), beforeCorrection);
-    assert.deepEqual(task.stageCorrections!.at(-1)!.invalidatedReleaseTargetIds, flowTargets);
-    for (const targetId of flowTargets.slice(1)) assert.equal(task.targetProgress![targetId]!.releaseState, "pending-signature");
+    assert.deepEqual(task.stageCorrections!.at(-1)!.invalidatedReleaseTargetIds, [flowTargets[0]]);
+    for (const targetId of flowTargets.slice(1)) assert.equal(task.targetProgress![targetId]!.releaseState, "pending-release");
     await f.advance(task.id, 400);
     await f.sign(report.id, "root", 400);
     const historical = await f.json<{ signingBlockedReason?: string; signatures: unknown[] }>(`/api/v1/test-reports/${report.id}`);
-    assert.match(historical.signingBlockedReason!, /历史快照/);
+    assert.match(historical.signingBlockedReason!, /尚未完成内测/);
     assert.equal(historical.signatures.length, 1);
     for (let stage = 0; stage < 3; stage++) {
       await f.update(task.id, { targetId: flowTargets[0], progressStatus: "completed" });
@@ -119,7 +119,7 @@ it("invalidates signed reports after rollback and requires a new report before r
     }
     assert.equal(task.releaseState, "pending-signature");
     await f.sign(report.id, "root", 400);
-    const replacement = await f.generate(task.id);
+    const replacement = await f.generate(task.id, 201, "root", [flowTargets[0]!]);
     assert.notEqual(replacement.id, report.id);
     await f.sign(replacement.id, "admin");
     task = await f.advance(task.id);

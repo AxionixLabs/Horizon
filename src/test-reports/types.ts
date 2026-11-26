@@ -136,6 +136,8 @@ export interface TestReport {
   templateId: string;
   generatedAt: string;
   sourceFingerprint: string;
+  /** Explicit frozen platform scope. Older unscoped reports are read-only. */
+  targetIds?: string[];
   taskSnapshotFingerprint?: string;
   /** Read-time eligibility; never part of the frozen report content. */
   signingBlockedReason?: string;
@@ -167,6 +169,7 @@ export interface ReportCompatibilitySystem {
 
 /** Retain only ordering and deletion audit, never the deleted snapshot content. */
 export interface DeletedTestReport {
+  targetIds?: string[];
   id: string;
   candidateId: string;
   projectId: string;
@@ -217,7 +220,7 @@ export interface TestReportRepository {
   saveRuleSet(ruleSet: ReportRuleSet): Promise<void>;
   listReports(query: TestReportListQuery): Promise<TestReportList>;
   findReport(id: string): Promise<TestReport | undefined>;
-  findLatestReport(candidateId: string): Promise<TestReport | undefined>;
+  findLatestReport(candidateId: string, targetId?: string): Promise<TestReport | undefined>;
   latestReportTime(candidateId: string): Promise<string | undefined>;
   deleteReport(record: DeletedTestReport): Promise<void>;
   findReportBySource(candidateId: string, ruleSetId: string, sourceFingerprint: string): Promise<TestReport | undefined>;

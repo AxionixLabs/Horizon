@@ -236,9 +236,9 @@ describe("test management task API", () => {
       assert.deepEqual(clearedTask.testing?.android, updatedTask.testing?.android);
       assert.equal(clearedTask.currentProgress, "to-submit");
 
-      const advancedResponse = await fetch(`${base}/api/v1/management/tasks/${created.id}/advance`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ expectedUpdatedAt: clearedTask.updatedAt }) });
+      const advancedResponse = await fetch(`${base}/api/v1/management/tasks/${created.id}/advance`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ targetId: clearedTask.linkedTargets[0], expectedUpdatedAt: clearedTask.updatedAt }) });
       assert.equal(advancedResponse.status, 400);
-      assert.match((await advancedResponse.json()).error, /配置适配平台/);
+      assert.match((await advancedResponse.json()).error, /targetId is required/);
 
       const boardResponse = await fetch(`${base}/api/v1/management/board`);
       const board = await boardResponse.json() as { attachments: Array<{ id: string; fileName: string; size: number }> };

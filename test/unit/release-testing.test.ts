@@ -212,7 +212,7 @@ describe("test management platform", () => {
     await assert.rejects(() => advanceTask(service, task.id, {}), /测试报告尚未完成/);
   });
 
-  it("requires the task overview to control platform stages", async () => {
+  it("advances only the explicit platform and refuses direct stage patches", async () => {
     const repository = new InMemoryReleaseTestingRepository();
     await seedReleaseTargets(repository);
     const service = new ReleaseTestingService(repository);
@@ -221,11 +221,11 @@ describe("test management platform", () => {
     const [targetId, sibling] = task.linkedTargets;
     assert(targetId && sibling);
     for (const stage of [...WORKFLOW_STAGES].filter(stage => stage.selectable)) {
-      await assert.rejects(service.updateCandidate(task.id, Object.assign({ targetId }, { progress: stage.id })), /总览推进/);
+      await assert.rejects(service.updateCandidate(task.id, Object.assign({ targetId }, { progress: stage.id })), /平台详情/);
     }
-    await assert.rejects(advanceTask(service, task.id, Object.assign({ note: "" }, { targetId })), /总览统一推进/);
+    await advanceTask(service, task.id, { targetId });
     const unchanged = (await repository.findCandidate(task.id))!;
-    assert.equal(unchanged.targetProgress?.[targetId]?.currentProgress, "to-submit");
+    assert.equal(unchanged.targetProgress?.[targetId]?.currentProgress, "test-ready");
     assert.equal(unchanged.targetProgress?.[sibling]?.currentProgress, "to-submit");
     assert.equal(WORKFLOW_STAGES.find(stage => stage.id === "release-flow")?.selectable, false);
   });
@@ -258,7 +258,7 @@ describe("test management platform", () => {
     assert.deepEqual(await repository.findCandidate(task.id), before);
     assert.equal(before!.targetProgress![sibling]!.progressPercent, 0);
     await service.updateCandidate(task.id, { targetId, progressStatus: "completed", blockers: [] });
-    await assert.rejects(() => advanceTask(service, task.id, {}), /所有平台都完成/);
+    await advanceTask(service, task.id, { targetId });
     await service.updateCandidate(task.id, { targetId: sibling, progressStatus: "completed" });
     const advanced = await advanceTask(service, task.id, {});
     assert.equal(advanced.targetProgress![targetId]!.progressPercent, 0);
@@ -267,7 +267,7 @@ describe("test management platform", () => {
     assert.equal((await update({ progressPercent: 80 })).progressStatus, "in-progress");
   });
 
-  it("同步整体推进后的平台进度并完成已上线阶段", async () => {
+  it("sequential fixture advances preserve platform state projection", async () => {
     const repository = new InMemoryReleaseTestingRepository();
     await seedReleaseTargets(repository);
     const service = new ReleaseTestingService(repository);
@@ -287,7 +287,7 @@ describe("test management platform", () => {
     }
   });
 
-  it("requires all platforms to finish internal testing before entering the release flow", async () => {
+  it("allows a completed platform to enter release flow while its sibling is unfinished", async () => {
     const repository = new InMemoryReleaseTestingRepository();
     await seedReleaseTargets(repository);
     const service = new ReleaseTestingService(repository);
@@ -297,7 +297,7 @@ describe("test management platform", () => {
     await assert.rejects(advanceTask(service, task.id, {}), /待修复/);
     await updatePlatformStatuses(service, task.id, { progressStatus: "in-progress" });
     await service.updateCandidate(task.id, { targetId: task.linkedTargets[0]!, progressStatus: "completed" });
-    await assert.rejects(advanceTask(service, task.id, {}), /所有平台都完成/);
+    await advanceTask(service, task.id, { targetId: task.linkedTargets[0]! });
     await service.updateCandidate(task.id, { targetId: task.linkedTargets[1]!, progressStatus: "completed" });
     const first = await advanceTask(service, task.id, {});
     assert.equal(first.currentProgress, "release-flow");
@@ -331,7 +331,7 @@ describe("test management platform", () => {
       assert.equal(board.candidates[0]!.targetProgress![ios]!.checkpoints["release-flow"].evidenceCount, 2);
       assert.equal(board.candidates[0]!.targetProgress![ios]!.checkpoints["release-flow"].note, "上线记录");
       assert.equal((await repository.findCandidate(task.id))!.targetProgress![ios]!.currentProgress, storedStage, "reading does not rewrite stored tasks");
-      await assert.rejects(advanceTask(service, task.id, {}), /所有平台都完成/);
+      await assert.rejects(advanceTask(service, task.id, {}), /当前平台阶段尚未完成/);
       for (const next of ["pre-release-running", "install-running", "release-flow"] as const) {
         const completed = await service.updateCandidate(task.id, { targetId: android, progressStatus: "completed" });
         const launchedBefore = structuredClone(completed.targetProgress![ios]);
@@ -347,7 +347,7 @@ describe("test management platform", () => {
     }
   });
 
-  it("waits for unfinished peers and only applies blockers when their stage becomes current", async () => {
+  it("keeps sibling blockers isolated and refuses missing platform data", async () => {
     const repository = new InMemoryReleaseTestingRepository();
     await seedReleaseTargets(repository);
     const service = new ReleaseTestingService(repository);
@@ -366,11 +366,11 @@ describe("test management platform", () => {
     assert.equal(advanced.currentProgress, "pre-release-running");
     assert.equal(advanced.progressStatus, "blocked");
     assert.deepEqual(advanced.targetProgress![ios], mixed.targetProgress![ios]);
-    await assert.rejects(advanceTask(service, task.id, {}), /待修复/);
+    await assert.rejects(advanceTask(service, task.id, { targetId: ios }), /待修复/);
     assert.deepEqual(await repository.findCandidate(task.id), advanced);
     delete advanced.targetProgress![ios];
     await repository.saveCandidate(advanced);
-    await assert.rejects(advanceTask(service, task.id, {}), /数据不完整/);
+    await assert.rejects(advanceTask(service, task.id, { targetId: ios }), /数据无效/);
   });
 
   it("keeps a blocked state attached to the current progress until it is resolved", async () => {
@@ -469,7 +469,7 @@ describe("test management platform", () => {
     assert.deepEqual(rebuilt.projects.slice(0, 2).map(project => project.name), ["Neewer Studio", "Neewer Home"]);
   });
 
-  it("advances all selected platforms together", async () => {
+  it("supports explicit sequential platform advances", async () => {
     const repository = new InMemoryReleaseTestingRepository();
     await seedReleaseTargets(repository);
     const service = new ReleaseTestingService(repository);
@@ -483,7 +483,7 @@ describe("test management platform", () => {
     assert.equal(advanced.targetProgress?.[firstTarget]?.currentProgress, "test-ready");
     assert.equal(advanced.targetProgress?.[secondTarget]?.currentProgress, "test-ready");
     assert.equal(advanced.currentProgress, "test-ready");
-    await assert.rejects(() => advanceTask(service, task.id, Object.assign({ note: "" }, { targetId: "unknown-target" })), /总览统一推进/);
+    await assert.rejects(() => advanceTask(service, task.id, Object.assign({ note: "" }, { targetId: "unknown-target" })), /请指定任务内/);
   });
 
   it("updates one platform progress without changing the sibling or overall bottleneck", async () => {
@@ -494,7 +494,7 @@ describe("test management platform", () => {
     const task = await service.createCandidate({ projectId: project.id, title: "平台状态隔离", owner: "tester" });
     const [firstTarget, secondTarget] = task.linkedTargets;
     assert.ok(firstTarget && secondTarget);
-    await assert.rejects(() => service.updateCandidate(task.id, Object.assign({ targetId: firstTarget }, { progress: "test-running" })), /总览推进/);
+    await assert.rejects(() => service.updateCandidate(task.id, Object.assign({ targetId: firstTarget }, { progress: "test-running" })), /平台详情/);
     const updated = await prepareTaskStage(service, task.id, { progress: "test-running" });
     assert.equal(updated.targetProgress?.[firstTarget]?.currentProgress, "test-running");
     assert.equal(updated.targetProgress?.[firstTarget]?.progressStatus, "in-progress");

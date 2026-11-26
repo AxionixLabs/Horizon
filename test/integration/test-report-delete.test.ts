@@ -75,7 +75,7 @@ test("deleting a signed latest report revokes only its unlaunched approval and r
     task.targetProgress![online!]!.progressStatus = "completed";
     task.targetProgress![previouslyApproved!]!.releaseState = "pending-release";
     await f.repository.saveCandidate(task);
-    const fresh = await f.generate(task.id), signed = await f.sign(fresh.id, "admin");
+    const fresh = await f.generate(task.id, 201, "root", [task.linkedTargets[2]!]), signed = await f.sign(fresh.id, "admin");
     assert.deepEqual(signed.signedTargetIds, [task.linkedTargets[2]]);
     const before = await f.read(task.id), deleteReport = f.reports.deleteReport.bind(f.reports);
     f.reports.deleteReport = async () => { throw new Error("storage unavailable"); };
@@ -90,7 +90,7 @@ test("deleting a signed latest report revokes only its unlaunched approval and r
     assert.equal(after.targetProgress![task.linkedTargets[2]!]!.releaseState, "pending-signature");
     assert.equal(after.releaseState, "pending-signature");
     await f.advance(task.id, 400);
-    const replacement = await f.generate(task.id); await f.sign(replacement.id, "admin"); await f.advance(task.id);
+    const replacement = await f.generate(task.id, 201, "root", [task.linkedTargets[2]!]); await f.sign(replacement.id, "admin"); await f.advance(task.id);
     assert.equal((await f.read(task.id)).releaseState, "launched");
   } finally { await f.close(); }
 });
@@ -122,7 +122,7 @@ test("delete races with signature and launch under the task lock without leaving
       const fresh = await f.generate(f.task.id); await f.sign(fresh.id, "admin");
     }
     const signed = (await f.reports.findLatestReport(f.task.id))!, task = await f.read(f.task.id);
-    const [deletion, launch] = await Promise.all([f.remove(signed), f.raw(`/api/v1/management/tasks/${task.id}/advance`, "POST", { expectedUpdatedAt: task.updatedAt })]);
+    const [deletion, launch] = await Promise.all([f.remove(signed), f.raw(`/api/v1/management/tasks/${task.id}/advance`, "POST", { targetId: task.linkedTargets[0], expectedUpdatedAt: task.updatedAt })]);
     assert.equal(deletion.status, 204);
     assert.ok([200, 400].includes(launch.status));
     assert.ok(["pending-signature", "launched"].includes((await f.read(task.id)).releaseState!));

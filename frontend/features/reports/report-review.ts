@@ -32,7 +32,7 @@ export function mountReportReview(root: HTMLElement): void {
     const revision = signRevision;
     const saved = await mutate(`${endpoint}/sign`, "POST", { expectedReviewRevision: revision }, value => value.approvalState === "signed" && value.signatures?.at(-1)?.reviewRevision === revision);
     const signature = saved ? report.signatures?.at(-1) : undefined;
-    if (signature) { say("签发成功，任务已进入待发布"); return { signature }; }
+    if (signature) { say("签发成功，本报告覆盖的平台已进入待发布"); return { signature }; }
     return { error: feedback.textContent || "签发未完成，请重新确认后长按重试" };
   });
   const updateControls = () => {
@@ -132,16 +132,17 @@ export function mountReportReview(root: HTMLElement): void {
     }
     if (event.target.closest("[data-report-regenerate]") && report && canGenerate && !busy && readable) {
       const candidateId = report.candidateId;
+      const targetIds = report.targetIds ?? report.model.platformResults.map(platform => platform.targetId);
       busy = true; generation++; updateControls();
       void (async () => {
         try {
-          const next = await requestJson<TestReport>("/api/v1/test-reports", { method: "POST", body: JSON.stringify({ candidateId }) }, 60000);
+          const next = await requestJson<TestReport>("/api/v1/test-reports", { method: "POST", body: JSON.stringify({ candidateId, targetIds }) }, 60000);
           location.assign(`/api/v1/test-reports/${encodeURIComponent(next.id)}/page`);
         } catch (error) {
           // Generation may have committed even when its response was lost.
           try {
-            const latest = await requestJson<TestReport | null>(`/api/v1/test-reports?candidateId=${encodeURIComponent(candidateId)}`);
-            if (latest && !latest.signingBlockedReason) { location.assign(`/api/v1/test-reports/${encodeURIComponent(latest.id)}/page`); return; }
+            const latest = await requestJson<TestReport | null>(`/api/v1/test-reports?candidateId=${encodeURIComponent(candidateId)}&targetId=${encodeURIComponent(targetIds[0] ?? "")}`);
+            if (latest && !latest.signingBlockedReason && JSON.stringify([...(latest.targetIds ?? [])].sort()) === JSON.stringify([...targetIds].sort())) { location.assign(`/api/v1/test-reports/${encodeURIComponent(latest.id)}/page`); return; }
           } catch { readable = false; }
           say(error instanceof Error ? error.message : "生成失败");
         } finally { busy = false; updateControls(); }

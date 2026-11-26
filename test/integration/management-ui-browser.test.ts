@@ -141,6 +141,11 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       assert.equal(await page.locator('[data-platform-filter="ios"]').getAttribute("aria-pressed"), "true");
       await page.locator("[data-task-open]").first().click();
       await page.locator("#evidence-modal").waitFor({ state: "visible" });
+      assert.equal(await page.locator('[data-detail-platform-context="home-ios"]').count(), 0);
+      assert.match(await page.locator(".detail-scope-identity").innerText(), /任务总览/);
+      assert.equal(await page.locator("#advance-stage").count(), 0);
+      await page.locator("#close-evidence").click();
+      await page.locator('.task-card [data-platform-focus="home-ios"]').first().click();
       assert.equal(await page.locator('[data-detail-platform-context="home-ios"]').count(), 1);
       assert.equal(await page.locator('[data-detail-target="home-android"]').count(), 0);
       await page.screenshot({ path: ".artifacts/task-detail-ios-scope.png", fullPage: true });

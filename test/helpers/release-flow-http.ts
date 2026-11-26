@@ -11,6 +11,7 @@ import { rolePermissions } from "../../src/security/types.js";
 import type { ReleaseCandidate, WorkflowBoard } from "../../src/release-testing/types.js";
 import type { TestReport } from "../../src/test-reports/types.js";
 import type { ZentaoBug } from "../../src/reporting/zentao.js";
+import { fixtureStage } from "./release-testing-fixture.js";
 import { listenForBrowser } from "./browser-server.js";
 
 export const flowTargets = ["home-android", "home-ios", "home-server"];
@@ -48,8 +49,17 @@ export async function releaseFlowHttp(sourceBugs: ZentaoBug[] = []) {
   };
   const create = (targets = flowTargets, title = "发布全链路验收") => json<ReleaseCandidate>("/api/v1/management/tasks", "POST", { projectId: project.id, title, owner: "负责人", linkedTargets: targets }, "root", 201);
   const update = (id: string, body: unknown, actor = "root", status = 200) => json<ReleaseCandidate>(`/api/v1/management/tasks/${id}`, "PATCH", body, actor, status);
-  const advance = async (id: string, status = 200, actor = "root") => json<ReleaseCandidate>(`/api/v1/management/tasks/${id}/advance`, "POST", { expectedUpdatedAt: (await read(id)).updatedAt }, actor, status);
-  const generate = (id: string, status = 201, actor = "root") => json<TestReport>("/api/v1/test-reports", "POST", { candidateId: id }, actor, status);
+  const advance = async (id: string, status = 200, actor = "root", targetId?: string) => {
+    const task = await read(id);
+    const targets = targetId ? [targetId] : fixtureStage(task).current.map(value => value.targetId);
+    let result = task;
+    for (const target of (targets.length ? targets : [""])) {
+      result = await json<ReleaseCandidate>(`/api/v1/management/tasks/${id}/advance`, "POST", { targetId: target, expectedUpdatedAt: (await read(id)).updatedAt }, actor, status);
+      if (status !== 200) break;
+    }
+    return result;
+  };
+  const generate = async (id: string, status = 201, actor = "root", targetIds?: string[]) => json<TestReport>("/api/v1/test-reports", "POST", { candidateId: id, targetIds: targetIds ?? (await read(id)).linkedTargets }, actor, status);
   const sign = (id: string, actor: string, status = 200) => json<TestReport>(`/api/v1/test-reports/${id}/sign`, "POST", { expectedReviewRevision: 0 }, actor, status);
   return { base, repository, reports, project, json, raw, read, create, update, advance, generate, sign, setSourceFailure: (value: boolean) => { sourceFails = value; }, async close() { await app.dispose(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); } };
 }

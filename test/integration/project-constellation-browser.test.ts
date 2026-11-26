@@ -51,7 +51,7 @@ describe("project constellation", { skip: !executablePath }, () => {
       assert.equal(await page.locator(".signal-map").count(), 0);
       assert.equal(await page.locator("#project-workspace-title button > span:not([aria-hidden])").innerText(), "全部任务");
       assert.equal(await page.locator('.project-switcher-item[aria-pressed="true"]').getAttribute("data-project-id"), "__all_projects__");
-      assert.equal(await page.locator(".constellation-task-count strong").innerText(), String(board.candidates.length));
+      assert.equal(await page.locator(".constellation-inspector, .constellation-heading, .hero-footer").count(), 0);
       assert.equal(await page.locator(".task-card").count(), board.candidates.length);
       assert.equal(await page.locator(".constellation-all-node").count(), 1);
       assert.equal(await page.locator(".constellation-sun").count(), 1);
@@ -62,17 +62,17 @@ describe("project constellation", { skip: !executablePath }, () => {
       const node = page.locator(`[data-constellation-project="${destination.id}"]`);
       const center = (await node.boundingBox())!;
       await page.mouse.move(center.x + center.width / 2, center.y + center.height / 2);
-      assert.equal(await page.locator(".constellation-name").innerText(), destination.name);
-      assert.equal(await page.locator(".constellation-task-count strong").innerText(), "1");
+      assert.equal(await node.getAttribute("title"), destination.name);
+      assert.match(await node.getAttribute("aria-label") ?? "", /1 项任务/);
       await node.click();
       assert.equal(await page.locator("#project-workspace-title button > span:not([aria-hidden])").innerText(), destination.name);
       assert.equal(await node.getAttribute("aria-pressed"), "true");
       await service.createCandidate({ projectId: destination.id, title: "新加入的任务", owner: "负责人", linkedTargets: destination.targets });
       await page.locator("#refresh").click();
-      await page.waitForFunction(() => document.querySelector(".constellation-task-count strong")?.textContent === "2");
+      await page.waitForFunction(id => document.querySelector(`[data-constellation-project="${id}"]`)?.getAttribute("aria-label")?.includes("2 项任务"), destination.id);
       assert.equal(await page.locator(".constellation-satellite").count(), 3);
-      await page.locator(".constellation-open").click();
-      assert.equal(await page.locator("#project-workspace-title button > span:not([aria-hidden])").innerText(), destination.name);
+      await page.locator(".constellation-all-node").click();
+      assert.equal(await page.locator("#project-workspace-title button > span:not([aria-hidden])").innerText(), "全部任务");
       assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
   });
@@ -131,7 +131,7 @@ describe("project constellation", { skip: !executablePath }, () => {
         assert.equal(await path.getAttribute("d"), start);
       };
       await moving();
-      await page.locator(".constellation-heading").hover();
+      await page.locator(".constellation-controls").hover();
       await moving();
       const node = page.locator(".constellation-node").first();
       const center = (await node.boundingBox())!;
@@ -292,8 +292,9 @@ describe("project constellation", { skip: !executablePath }, () => {
       for (const width of [1024, 768, 390, 320]) {
         await page.setViewportSize({ width, height: 900 });
         const panel = (await page.locator(".project-constellation").boundingBox())!;
-        const inspector = (await page.locator(".constellation-inspector").boundingBox())!;
-        assert.ok(inspector.x >= panel.x && inspector.x + inspector.width <= panel.x + panel.width + 1, `inspector stays inside panel at ${width}px`);
+        const scene = (await page.locator(".constellation-scene").boundingBox())!;
+        assert.ok(scene.x >= panel.x && scene.x + scene.width <= panel.x + panel.width + 1, `scene stays inside panel at ${width}px`);
+        assert.ok(Math.abs(scene.x + scene.width / 2 - panel.x - panel.width / 2) <= 1, `scene stays centered at ${width}px`);
         assert.ok(panel.x >= 0 && panel.x + panel.width <= width, `panel fits at ${width}px`);
       }
       assert.deepEqual(f.errors, []);

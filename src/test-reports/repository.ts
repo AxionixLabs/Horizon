@@ -57,10 +57,11 @@ export class InMemoryTestReportRepository implements TestReportRepository {
 
   async listReports(query: TestReportListQuery): Promise<TestReportList> {
     const sorted = [...this.reports.values()].sort((left, right) => right.generatedAt.localeCompare(left.generatedAt) || right.id.localeCompare(left.id));
-    const latest = new Set<string>(), projects = new Map<string, string>();
+    const projects = new Map<string, string>();
     const entries = sorted.flatMap(report => {
-      const isLatest = !latest.has(report.candidateId);
-      latest.add(report.candidateId);
+      const isLatest = report.targetIds?.length
+        ? report.targetIds.some(targetId => this.latestRecord(report.candidateId, targetId)?.id === report.id)
+        : this.latestRecord(report.candidateId)?.id === report.id;
       if ("deletedAt" in report) return [];
       if (!projects.has(report.projectId)) projects.set(report.projectId, report.projectName);
       return [summarizeReport(report, isLatest)];
@@ -75,13 +76,13 @@ export class InMemoryTestReportRepository implements TestReportRepository {
       projects: [...projects].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)) };
   }
 
-  async findLatestReport(candidateId: string): Promise<TestReport | undefined> {
-    const value = snapshot(this.latestRecord(candidateId));
+  async findLatestReport(candidateId: string, targetId?: string): Promise<TestReport | undefined> {
+    const value = snapshot(this.latestRecord(candidateId, targetId));
     return value ? structuredClone(value) : undefined;
   }
 
-  private latestRecord(candidateId: string): ReportRecord | undefined {
-    return [...this.reports.values()].filter(report => report.candidateId === candidateId)
+  private latestRecord(candidateId: string, targetId?: string): ReportRecord | undefined {
+    return [...this.reports.values()].filter(report => report.candidateId === candidateId && (!targetId || !report.targetIds || report.targetIds.includes(targetId)))
       .sort((left, right) => right.generatedAt.localeCompare(left.generatedAt) || right.id.localeCompare(left.id))[0];
   }
 
@@ -155,9 +156,9 @@ export class PostgresTestReportRepository implements TestReportRepository {
     [report.id, report.candidateId, report.projectId, report.status, JSON.stringify(report), report.generatedAt]);
   }
 
-  async findLatestReport(candidateId: string): Promise<TestReport | undefined> {
+  async findLatestReport(candidateId: string, targetId?: string): Promise<TestReport | undefined> {
     const result = await this.database.query<JsonRow<ReportRecord>>(`SELECT data FROM test_report_runs
-      WHERE candidate_id = $1 ORDER BY generated_at DESC, id DESC LIMIT 1`, [candidateId]);
+      WHERE candidate_id = $1 AND ($2::text IS NULL OR NOT (data ? 'targetIds') OR data->'targetIds' ? $2) ORDER BY generated_at DESC, id DESC LIMIT 1`, [candidateId, targetId ?? null]);
     return snapshot(result.rows[0]?.data);
   }
 
@@ -177,15 +178,23 @@ export class PostgresTestReportRepository implements TestReportRepository {
     const result = await this.database.query<{
       total: number; page: number; records: Array<{ report: TestReport; isLatest: boolean }>; projects: TestReportList["projects"];
     }>(`WITH ranked AS (
-      SELECT id, candidate_id, project_id, generated_at, data,
-        row_number() OVER (PARTITION BY candidate_id ORDER BY generated_at DESC, id DESC) AS version_rank
-      FROM test_report_runs
+      SELECT current.id, current.candidate_id, current.project_id, current.generated_at, current.data,
+        EXISTS (
+          SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_array_length(coalesce(current.data->'targetIds', '[]'::jsonb)) > 0
+            THEN current.data->'targetIds' ELSE '["*"]'::jsonb END) AS scope(target_id)
+          WHERE NOT EXISTS (
+            SELECT 1 FROM test_report_runs newer WHERE newer.candidate_id = current.candidate_id
+              AND (newer.generated_at, newer.id) > (current.generated_at, current.id)
+              AND (scope.target_id = '*' OR NOT (newer.data ? 'targetIds') OR newer.data->'targetIds' ? scope.target_id)
+          )
+        ) AS is_latest
+      FROM test_report_runs current
     ), filtered AS (
       SELECT * FROM ranked WHERE ($1 = '' OR strpos(lower(concat_ws(' ', id, data->>'projectName',
         data#>>'{model,document,reportTitle}', data#>>'{model,document,taskTitle}', data#>>'{model,document,owner}')), lower($1)) > 0)
         AND ($2 = '' OR project_id = $2)
         AND ($3 = 'all' OR coalesce(data->>'approvalState', 'pending-signature') = $3)
-        AND ($4 = 'all' OR version_rank = 1)
+        AND ($4 = 'all' OR is_latest)
         AND NOT (data ? 'deletedAt')
     ), totals AS (SELECT count(*)::integer AS total FROM filtered),
     pagination AS (SELECT total, least($5::integer, greatest(1, ceil(total::numeric / $6::integer)::integer)) AS page FROM totals),
@@ -194,7 +203,7 @@ export class PostgresTestReportRepository implements TestReportRepository {
     projects AS (SELECT DISTINCT ON (project_id) project_id AS id, data->>'projectName' AS name
       FROM ranked WHERE NOT (data ? 'deletedAt') ORDER BY project_id, generated_at DESC, ranked.id DESC)
     SELECT total, page,
-      coalesce((SELECT jsonb_agg(jsonb_build_object('report', data, 'isLatest', version_rank = 1)
+      coalesce((SELECT jsonb_agg(jsonb_build_object('report', data, 'isLatest', is_latest)
         ORDER BY generated_at DESC, id DESC) FROM paged), '[]'::jsonb) AS records,
       coalesce((SELECT jsonb_agg(jsonb_build_object('id', id, 'name', name) ORDER BY name, id) FROM projects), '[]'::jsonb) AS projects
     FROM pagination`, [query.query, query.projectId, query.approval, query.versions, query.page, query.pageSize]);

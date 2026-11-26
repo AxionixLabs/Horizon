@@ -64,7 +64,7 @@ test("a platform added to a launched task starts at submission without rewinding
   assert.equal(next.currentProgress, "to-submit");
   assert.equal(next.targetProgress?.[f.targets[1]!]!.currentProgress, "to-submit");
   assert.deepEqual(next.targetProgress?.[f.targets[0]!], online.targetProgress?.[f.targets[0]!]);
-  await assert.rejects(f.reports.generate(f.task.id), /所有平台完成内测/);
+  await assert.rejects(f.reports.generate(f.task.id), /所选平台须完成内测/);
 });
 
 test("report generation rejects disabled and unrelated project rules", async () => {

@@ -16,17 +16,23 @@ function fingerprint(value: unknown): string {
   return createHash("sha256").update(stable(normalized), "utf8").digest("hex");
 }
 
-/** Ordering and write timestamps do not change the facts an approver reviewed. */
-export function taskSnapshotFingerprint(candidate: ReleaseCandidate): string {
-  const { sortOrder: _order, ...snapshot } = candidate;
-  // Overview checkpoints are a projection of the earliest platform. Switching
-  // display order must not change the facts frozen from every platform below.
-  const derived = new Set(["currentProgress", "releaseState", "progressStatus", "progressPercent", "checkpoints", "blockers", "coverage"]);
-  return fingerprint(Object.fromEntries(Object.entries(snapshot).filter(([key]) => !derived.has(key))));
+/** Freeze common task facts plus exactly the platforms covered by a report. */
+export function scopedTaskFacts(candidate: ReleaseCandidate, targetIds: string[], includeProgress = true) {
+  const ids = [...new Set(targetIds)].sort();
+  return {
+    id: candidate.id, projectId: candidate.projectId, title: candidate.title, taskType: candidate.taskType,
+    priority: candidate.priority, owner: candidate.owner, testSupports: candidate.testSupports, developers: candidate.developers,
+    assignees: candidate.assignees, requirement: candidate.requirement,
+    plannedSubmitDate: candidate.plannedSubmitDate, plannedCompletionDate: candidate.plannedCompletionDate, actualCompletionDate: candidate.actualCompletionDate,
+    sharedAttachments: candidate.attachmentRevisions?.["*"],
+    platforms: ids.map(targetId => ({ targetId, linked: candidate.linkedTargets.includes(targetId),
+      submission: candidate.submissions?.[targetId], testing: candidate.testing?.[targetId],
+      attachments: candidate.attachmentRevisions?.[targetId],
+      ...(includeProgress ? { progress: candidate.targetProgress?.[targetId], corrections: candidate.stageCorrections?.filter(item => item.targetId === targetId) } : {}),
+    })),
+  };
 }
 
-/** Content edits invalidate pending release approval; ordinary progress updates do not rewind other platforms. */
-export function taskContentFingerprint(candidate: ReleaseCandidate): string {
-  const workflow = new Set(["sortOrder", "updatedAt", "currentProgress", "releaseState", "progressStatus", "progressPercent", "checkpoints", "blockers", "evidenceCount", "coverage", "targetProgress"]);
-  return fingerprint(Object.fromEntries(Object.entries(candidate).filter(([key]) => !workflow.has(key))));
+export function scopedTaskFingerprint(candidate: ReleaseCandidate, targetIds: string[], includeProgress = true): string {
+  return fingerprint(scopedTaskFacts(candidate, targetIds, includeProgress));
 }

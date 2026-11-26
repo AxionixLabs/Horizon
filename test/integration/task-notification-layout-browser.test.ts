@@ -90,10 +90,15 @@ it("keeps recipient controls, anchored menus and footer actions stationary as th
       await page.locator("#preview-task-notification").click();
       await page.getByRole("button", { name: "发送通知 · 3 人", exact: true }).waitFor();
       const platforms = page.locator(".task-notification-platforms");
-      assert.equal(await platforms.locator('[aria-pressed="true"]').count(), 0, "waiting/launched defaults stay empty on every open");
-      assert.equal(await page.getByRole("button", { name: "发送通知 · 3 人", exact: true }).isDisabled(), true);
+      assert.equal(await platforms.locator('[aria-pressed="true"]').count(), 2, "every open selects waiting and launched platforms by default");
+      assert.match(await page.getByLabel("通知正文", { exact: true }).inputValue(), /Android · 待提测[\s\S]*iOS · 已上线/);
+      assert.equal(await page.getByRole("button", { name: "发送通知 · 3 人", exact: true }).isEnabled(), true);
       await platforms.getByRole("button", { name: "Android", exact: true }).click();
-      assert.equal(await page.getByRole("button", { name: "发送通知 · 3 人", exact: true }).isEnabled(), true, "an excluded platform can still be selected manually");
+      await platforms.getByRole("button", { name: "iOS", exact: true }).click();
+      await page.getByRole("button", { name: "重新读取任务", exact: true }).click();
+      await page.locator(".task-notification-note-actions button:first-child:enabled").waitFor();
+      assert.equal(await platforms.locator('[aria-pressed="true"]').count(), 0, "refresh preserves an explicitly cleared selection");
+      assert.equal(await page.getByRole("button", { name: "发送通知 · 3 人", exact: true }).isDisabled(), true);
       await page.getByRole("button", { name: "关闭通知预览", exact: true }).click();
     }
     assert.equal(f.messages.length, 0, "layout checks never send notifications");

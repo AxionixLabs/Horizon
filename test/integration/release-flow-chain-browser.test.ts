@@ -9,73 +9,86 @@ import { fulfillFrontend } from "../helpers/frontend-route.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/chromium"].find(existsSync);
 
-test("browser walks three platforms through every stage, refreshes the frozen report, signs once and confirms online", { skip: !executablePath }, async () => {
+test("browser separates overview and platform work, generates one two-platform report and launches each independently", { skip: !executablePath }, async () => {
   const f = await releaseFlowHttp();
   const task = await f.create();
   const browser = await chromium.launch({ executablePath, headless: true });
   try {
     const context = await browser.newContext({ viewport: { width: 1366, height: 900 }, reducedMotion: "reduce" });
-    const page = await context.newPage();
-    const errors: string[] = [];
+    const page = await context.newPage(); page.setDefaultTimeout(12000);
+    const errors: string[] = []; let generates = 0;
     page.on("pageerror", error => errors.push(error.message));
-    let actor = "root";
-    await context.setExtraHTTPHeaders({ "x-test-actor": actor });
+    await context.setExtraHTTPHeaders({ "x-test-actor": "root" });
     await context.route("**/*", async route => {
-      if (new URL(route.request().url()).pathname === "/api/v1/auth/me") {
-        const user = flowActor(actor);
-        return route.fulfill({ json: { user, permissions: user.permissions, groups: [] } });
-      }
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/api/v1/auth/me") { const user = flowActor(); return route.fulfill({ json: { user, permissions: user.permissions, groups: [] } }); }
+      if (path === "/api/v1/test-reports" && route.request().method() === "POST") generates++;
       if (!await fulfillFrontend(route)) await route.continue();
     });
-    const open = async () => {
-      await page.goto(`${f.base}/management#tasks`, { waitUntil: "networkidle" });
-      await page.reload({ waitUntil: "networkidle" });
-      await page.locator("[data-task-open]").first().click();
-      await page.locator("#detail-execute-tab").click();
-    };
-    const advance = async (next: string) => {
+    await page.goto(`${f.base}/management#tasks`, { waitUntil: "networkidle" });
+    assert.equal(await page.locator(".task-card-foot, .task-card .thread-status").count(), 0);
+    await page.locator("[data-task-open]").first().click();
+    assert.equal(await page.locator("#advance-stage, #detail-route, #task-progress").count(), 0);
+    assert.match(await page.locator(".detail-scope-identity").innerText(), /任务总览/);
+    await mkdir(".artifacts/platform-workflow", { recursive: true });
+    await page.screenshot({ path: ".artifacts/platform-workflow/overview.png" });
+    const frame = () => page.locator(".evidence-dialog, .detail-footer").evaluateAll(nodes => nodes.map(node => { const { x, y, width, height } = node.getBoundingClientRect(); return { x, y, width, height }; }));
+    const initial = await frame();
+    const advance = async (targetId: string, next: string) => {
       const [response] = await Promise.all([page.waitForResponse(response => response.url().endsWith("/advance")), page.locator("#advance-stage:enabled").click()]);
-      assert.equal(response.status(), 200);
-      const saved = await response.json();
-      assert.equal(saved.releaseState ?? saved.currentProgress, next);
+      assert.equal(response.status(), 200); assert.equal(response.request().postDataJSON().targetId, targetId);
+      const saved = await response.json(); assert.equal(saved.targetProgress[targetId].releaseState ?? saved.targetProgress[targetId].currentProgress, next);
       await page.waitForFunction(() => !document.querySelector("#detail-feedback")?.textContent?.includes("推进中"));
     };
-    await open();
-    assert.equal(await page.locator("#task-progress-select > button").isEnabled(), true, "super admins can correct test stages separately from normal advancement");
-    await advance("test-ready");
-    await advance("test-running");
-    for (const next of ["pre-release-running", "install-running", "pending-signature"]) {
-      for (let index = 0; index < 3; index++) {
-        await page.locator(".detail-summary-target-switcher button").nth(index).click();
+    for (const targetId of ["home-android", "home-ios"]) {
+      await page.locator(`[data-detail-open-platform="${targetId}"]`).click();
+      assert.deepEqual(await frame(), initial);
+      await advance(targetId, "test-ready"); await advance(targetId, "test-running");
+      for (const next of ["pre-release-running", "install-running", "pending-signature"]) {
         assert.equal(await page.locator("#advance-stage").isDisabled(), true);
         await page.locator("#task-progress-status-select > button").click();
         await page.getByRole("option", { name: "已完成", exact: true }).click();
-        const [response] = await Promise.all([page.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/tasks/${task.id}`)), page.locator("#save-state").click()]);
-        assert.equal(response.status(), 200);
-        assert.equal(Object.hasOwn(response.request().postDataJSON(), "progress"), false);
-        await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
-        assert.equal(await page.locator("#advance-stage").isDisabled(), index !== 2);
+        await page.locator("#save-state").click(); await page.locator("#advance-stage:enabled").waitFor();
+        await advance(targetId, next);
       }
-      await advance(next);
+      assert.equal(generates, 0, "stage advancement must not prematurely create individual reports");
+      await page.screenshot({ path: `.artifacts/platform-workflow/${targetId}.png` });
+      await page.getByRole("button", { name: "返回任务总览", exact: true }).click();
     }
-    await page.waitForFunction(() => document.querySelector("#task-report-entry")?.textContent?.includes("查看测试报告"));
+    const reportSection = page.getByRole("region", { name: "任务报告汇总", exact: true });
+    assert.equal(await reportSection.getByRole("checkbox").count(), 2, "unfinished Server is not eligible");
+    assert.equal(await page.locator("#generate-scoped-report").isDisabled(), true);
+    await reportSection.getByLabel("Android", { exact: true }).check();
+    await reportSection.getByLabel("iOS", { exact: true }).check();
+    const beforeGeneration = await frame();
+    await page.locator("#generate-scoped-report").click();
+    await reportSection.getByRole("link").waitFor();
+    assert.deepEqual(await frame(), beforeGeneration);
+    assert.equal(generates, 1);
     const report = (await f.reports.findLatestReport(task.id))!;
-    assert.equal(report.model.platformResults.length, 3);
-    await page.reload({ waitUntil: "networkidle" });
-    await page.locator("[data-task-open]").first().click();
-    const [reportPage] = await Promise.all([context.waitForEvent("page"), page.locator("#task-report-entry").click()]);
-    await reportPage.locator("#sign-test-report:enabled").click();
-    await holdReportSignature(reportPage);
-    await reportPage.locator("#report-conclusion .rd-seal").waitFor();
-    await reportPage.close();
+    assert.deepEqual(report.targetIds, ["home-android", "home-ios"]);
+    assert.equal(report.model.platformResults.length, 2);
+    for (const width of [1366, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const theme of ["paper", "blueprint", "ocean", "amber"]) {
+        await page.evaluate(value => document.documentElement.dataset.theme = value, theme);
+        assert.equal(await page.locator(".evidence-dialog").evaluate(el => el.scrollWidth <= el.clientWidth), true, `${width}/${theme}`);
+        assert.equal(await page.locator(".detail-footer").evaluate(el => el.scrollWidth <= el.clientWidth), true);
+      }
+      await page.screenshot({ path: `.artifacts/platform-workflow/report-scope-${width}.png` });
+    }
+    await page.setViewportSize({ width: 1366, height: 900 });
+    const [reportPage] = await Promise.all([context.waitForEvent("page"), reportSection.getByRole("link").click()]);
+    await reportPage.locator("#sign-test-report:enabled").click(); await holdReportSignature(reportPage);
+    await reportPage.locator("#report-conclusion .rd-seal").waitFor(); await reportPage.close();
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await page.waitForFunction(() => document.querySelector("#advance-stage")?.textContent === "确认已上线");
-    await mkdir(".artifacts/release-chain", { recursive: true });
-    await page.screenshot({ path: ".artifacts/release-chain/pending-release.png" });
-    await advance("launched");
-    assert.equal((await f.read(task.id)).releaseState, "launched");
-    await page.screenshot({ path: ".artifacts/release-chain/online.png" });
-    assert.equal(await page.locator("#advance-stage").isDisabled(), true);
+    for (const targetId of ["home-ios", "home-android"]) {
+      await page.locator(`[data-detail-open-platform="${targetId}"]`).click();
+      await page.waitForFunction(() => document.querySelector("#advance-stage")?.textContent === "确认已上线");
+      await advance(targetId, "launched");
+      await page.getByRole("button", { name: "返回任务总览", exact: true }).click();
+    }
+    assert.equal((await f.read(task.id)).targetProgress!["home-server"]!.currentProgress, "to-submit");
     assert.equal((await f.reports.findLatestReport(task.id))?.signatures?.length, 1);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await f.close(); }

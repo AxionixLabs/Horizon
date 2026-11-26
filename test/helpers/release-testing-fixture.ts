@@ -2,7 +2,15 @@ import type { InMemoryReleaseTestingRepository } from "../../src/release-testing
 import type { SoftwareTarget } from "../../src/release-testing/types.js";
 import { supportsProgressStatus, WORKFLOW_STAGES, type ReleaseCandidate, type WorkflowProgress } from "../../src/release-testing/types.js";
 import type { ReleaseTestingService } from "../../src/release-testing/service.js";
-import { workflowAdvanceState } from "../../src/release-testing/workflow.js";
+import { aggregatePlatformProgress } from "../../src/release-testing/workflow.js";
+/** Select one fixture setup round; this is never an application advancement gate. */
+export function fixtureStage(task: ReleaseCandidate) {
+  const copy = structuredClone(task); aggregatePlatformProgress(copy);
+  return { progress: copy.currentProgress, current: copy.linkedTargets.flatMap(targetId => {
+    const progress = copy.targetProgress?.[targetId];
+    return progress?.currentProgress === copy.currentProgress && progress.releaseState === copy.releaseState ? [{ targetId }] : [];
+  }) };
+}
 
 export const RELEASE_TEST_TARGETS: SoftwareTarget[] = [
   { id: "app-neewer-home-android", name: "Neewer Home", kind: "app", platform: "android", enabled: true },
@@ -22,9 +30,14 @@ export async function readTask(service: ReleaseTestingService, id: string): Prom
   return task;
 }
 
-export async function advanceTask(service: ReleaseTestingService, id: string, input: { note?: string } = {}): Promise<ReleaseCandidate> {
+export async function advanceTask(service: ReleaseTestingService, id: string, input: { note?: string; targetId?: string } = {}): Promise<ReleaseCandidate> {
   const task = await readTask(service, id);
-  return service.advanceCandidate(id, { ...input, expectedUpdatedAt: task.updatedAt });
+  if (input.targetId) return service.advanceCandidate(id, { ...input, targetId: input.targetId, expectedUpdatedAt: task.updatedAt });
+  // Fixture convenience: each production operation still advances exactly one explicit platform.
+  const targets = fixtureStage(task).current.map(value => value.targetId);
+  if (!targets.length) return service.advanceCandidate(id, { ...input, targetId: "", expectedUpdatedAt: task.updatedAt });
+  for (const targetId of targets) await service.advanceCandidate(id, { ...input, targetId, expectedUpdatedAt: (await readTask(service, id)).updatedAt });
+  return readTask(service, id);
 }
 
 /** Fixture convenience only: the application has no bulk status update operation. */
@@ -41,7 +54,7 @@ export async function prepareTaskStage(service: ReleaseTestingService, id: strin
   if (Object.keys(content).length) await service.updateCandidate(id, content);
   let task = await readTask(service, id);
   for (let step = 0; task.currentProgress !== progress && step < WORKFLOW_STAGES.length; step++) {
-    const advancing = workflowAdvanceState(task);
+    const advancing = fixtureStage(task);
     if (supportsProgressStatus(advancing.progress)) {
       for (const { targetId } of advancing.current) await service.updateCandidate(id, { targetId, progressStatus: "completed", blockers: [] });
     }

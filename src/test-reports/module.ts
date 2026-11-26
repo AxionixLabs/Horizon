@@ -42,6 +42,11 @@ function matchDownload(pathname: string): Record<string, string> | undefined {
   return match?.[1] ? { id: match[1] } : undefined;
 }
 
+function reportTargets(value: unknown): string[] {
+  if (!Array.isArray(value) || !value.length || value.some(id => typeof id !== "string" || !id.trim()) || new Set(value).size !== value.length) throw new TestReportValidationError("请选择报告覆盖的平台，平台不能为空或重复");
+  return value as string[];
+}
+
 function matchSign(pathname: string): Record<string, string> | undefined {
   const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/sign$/.exec(pathname);
   return match?.[1] ? { id: match[1] } : undefined;
@@ -84,8 +89,8 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
         capabilities.register({ name: "reports.test.list-rules", description: "List configurable test report rule sets.", access: "read",
           inputSchema: { type: "object", additionalProperties: false }, execute: () => service.listRuleSets() }),
         capabilities.register({ name: "reports.test.generate", description: "Generate a frozen HTML-first test report.", access: "action",
-          inputSchema: { type: "object", properties: { candidateId: { type: "string" }, ruleSetId: { type: "string" } }, required: ["candidateId"], additionalProperties: false },
-          execute: async input => { const value = object(input); return service.generate(text(value.candidateId, "candidateId"), typeof value.ruleSetId === "string" ? value.ruleSetId : undefined); } }),
+          inputSchema: { type: "object", properties: { candidateId: { type: "string" }, ruleSetId: { type: "string" }, targetIds: { type: "array", items: { type: "string" }, minItems: 1, uniqueItems: true } }, required: ["candidateId", "targetIds"], additionalProperties: false },
+          execute: async input => { const value = object(input); return service.generate(text(value.candidateId, "candidateId"), typeof value.ruleSetId === "string" ? value.ruleSetId : undefined, reportTargets(value.targetIds)); } }),
         http.register({ id: "reports.test.rules", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: exactPath("/api/v1/test-reports/rules"), handle: async () => ({ status: 200, body: await service.listRuleSets() }) }),
         http.register({ id: "reports.test.list", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: exactPath("/api/v1/test-reports/list"),
           handle: async request => {
@@ -93,9 +98,9 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
             catch (error) { return error instanceof TestReportValidationError ? errorResponse(error) : { status: 500, body: { error: "报告列表暂时无法读取，请重试" } }; }
           } }),
         http.register({ id: "reports.test.latest", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: exactPath("/api/v1/test-reports"),
-          handle: async request => { try { return { status: 200, body: await service.getLatestReport(text(request.url.searchParams.get("candidateId"), "candidateId")) ?? null }; } catch (error) { return errorResponse(error); } } }),
+          handle: async request => { try { return { status: 200, body: await service.getLatestReport(text(request.url.searchParams.get("candidateId"), "candidateId"), request.url.searchParams.get("targetId") || undefined) ?? null }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.generate", method: "POST", access: "authenticated", requiredPermissions: ["report:generate"], bodyParser: jsonParser(), match: exactPath("/api/v1/test-reports"),
-          handle: async request => { try { const value = object(request.body); const report = await service.generate(text(value.candidateId, "candidateId"), typeof value.ruleSetId === "string" ? value.ruleSetId : undefined); return { status: 201, body: report }; } catch (error) { return errorResponse(error); } } }),
+          handle: async request => { try { const value = object(request.body); const report = await service.generate(text(value.candidateId, "candidateId"), typeof value.ruleSetId === "string" ? value.ruleSetId : undefined, reportTargets(value.targetIds)); return { status: 201, body: report }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.sign", method: "POST", access: "authenticated", requiredPermissions: ["report:sign"], bodyParser: jsonParser(4096), match: matchSign,
           handle: async (request, params) => { try { const value = object(request.body); if (!Number.isSafeInteger(value.expectedReviewRevision)) throw new TestReportValidationError("请提供当前报告评估版本"); return { status: 200, body: await service.sign(params.id!, request.principal!, value.expectedReviewRevision as number) }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.review-bug", method: "PUT", access: "authenticated", requiredPermissions: ["report:sign"], bodyParser: jsonParser(16384),

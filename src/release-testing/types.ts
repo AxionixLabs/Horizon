@@ -156,6 +156,8 @@ export interface StageCheckpoint {
 }
 
 export interface PlatformProgress {
+  /** The signed report authorizing this platform's release. */
+  releaseReportId?: string;
   currentProgress: WorkflowProgress;
   releaseState?: ReleaseFlowState;
   progressStatus: WorkflowProgressStatus;
@@ -228,6 +230,8 @@ export interface ReleaseCandidate {
   testing?: Record<string, PlatformTesting>;
   submissionAttachmentId?: string;
   attachmentRevision?: string;
+  /** Shared attachments use '*'; platform attachments only invalidate their own scope. */
+  attachmentRevisions?: Record<string, string>;
   linkedApps: string[];
   linkedTargets: string[];
   sortOrder?: number;

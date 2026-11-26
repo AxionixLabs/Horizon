@@ -1,0 +1,57 @@
+import type { EvidenceRecord, PlatformProgress, PlatformSubmission, PlatformTesting, ReleaseCandidate, RequirementContent, WorkflowBoard, WorkflowProgress, WorkflowProgressStatus } from "../../../src/release-testing/types.js";
+import { WORKFLOW_PROGRESS_LABELS } from "../../../src/release-testing/types.js";
+import { taskProgressLabel } from "./board-model.js";
+
+export interface Draft {
+  progress: WorkflowProgress;
+  progressStatus: WorkflowProgressStatus;
+  progressPercent: number;
+  blockers: string;
+  linkedTargets: string[];
+}
+
+export type Library = "records" | "files" | "plan" | "requirement";
+export type View = "execute" | Library;
+export type DetailRecord = { kind: EvidenceRecord["kind"] | "stage" | "current-stage" | "correction"; title: string; meta: string; date?: string };
+
+export function contentFingerprint(value: { requirement: RequirementContent; submissions: Record<string, PlatformSubmission>; testing: Record<string, PlatformTesting> }) {
+  return JSON.stringify(value);
+}
+
+export const pageSizes = { records: 7, files: 6 } as const;
+
+export function dateLabel(value?: string) {
+  if (!value || !Number.isFinite(Date.parse(value))) return "";
+  return new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(value));
+}
+
+export function requirementForEditor(value?: RequirementContent): RequirementContent {
+  const summary = value?.summary?.trim() ?? "";
+  const sourceUrl = value?.sourceUrl?.trim() ?? "";
+  const content = summary && sourceUrl && !summary.includes(sourceUrl) ? `${summary}\n${sourceUrl}` : summary || sourceUrl;
+  return { source: "text", ...(content ? { summary: content } : {}), ...(value?.updatedAt ? { updatedAt: value.updatedAt } : {}) };
+}
+
+export function draftFor(task: ReleaseCandidate, targetId = ""): Draft {
+  const progress = targetId ? task.targetProgress?.[targetId] ?? task : task;
+  return { progress: progress.currentProgress, progressStatus: progress.progressStatus, progressPercent: progress.progressPercent ?? (progress.progressStatus === "completed" ? 100 : 0), blockers: progress.blockers.join("；"), linkedTargets: [...task.linkedTargets] };
+}
+
+export function fingerprint(draft: Draft) {
+  return JSON.stringify({ ...draft, linkedTargets: [...draft.linkedTargets].sort() });
+}
+
+export function recordsFor(board: WorkflowBoard, task: ReleaseCandidate, platformProgress: Pick<ReleaseCandidate, "currentProgress" | "checkpoints"> | PlatformProgress = task, targetId = ""): DetailRecord[] {
+  const stages: DetailRecord[] = board.stages.filter(stage => stage.selectable !== false && (platformProgress.checkpoints[stage.id]?.status === "passed" || stage.id === platformProgress.currentProgress)).reverse().map(stage => ({
+    kind: stage.id === platformProgress.currentProgress ? "current-stage" as const : "stage" as const,
+    title: stage.label,
+    meta: stage.id === platformProgress.currentProgress ? "当前阶段" : "阶段已完成",
+    date: platformProgress.checkpoints[stage.id]?.decidedAt,
+  }));
+  const corrections: DetailRecord[] = (task.stageCorrections ?? []).filter(value => value.targetId === targetId).reverse().map(value => ({
+    kind: "correction", title: `阶段调整：${taskProgressLabel(board, value.before)} → ${WORKFLOW_PROGRESS_LABELS[value.progress]}`,
+    meta: `${value.actor.displayName} · ${value.reason}`, date: value.createdAt,
+  }));
+  return corrections.concat(stages, board.evidence.filter(value => value.candidateId === task.id).map(value => ({ kind: value.kind, title: value.title, meta: `${board.stages.find(stage => stage.id === value.stage)?.label ?? value.stage} · 证据`, date: value.createdAt })));
+}
+
