@@ -1,4 +1,6 @@
-import type { TestReport } from "./types.js";
+import type { ReportSigner, TestReport } from "./types.js";
+import { PROJECT_LOGO_CONFIG } from "../release-testing/project-logos.js";
+import { platformLabel } from "../release-testing/catalog.js";
 import { reportStatusLabel, reportRegressionText } from "./presentation.js";
 import { groupReportCompatibility, compatibilityTable } from "./compatibility.js";
 
@@ -32,6 +34,9 @@ const iconPaths = {
   up: '<path d="M12 20V4m-6 6 6-6 6 6"/>',
   previous: '<path d="M19 12H5m5-5-5 5 5 5"/>',
   close: '<path d="m6 6 12 12M6 18 18 6"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  fingerprint: '<path d="M8 16c.5-2 .5-4 .5-5a3.5 3.5 0 0 1 7 0c0 4-.5 7-2 10M5 15c.5-1.5.5-3 .5-4a6.5 6.5 0 0 1 13 0c0 2 0 3.5-.5 5M2.5 11a9.5 9.5 0 0 1 19 0M12 11c0 5-1 8-2 10M4 18l-1 2m14-1-1 3"/>',
 };
 const icon = (name: keyof typeof iconPaths) => `<svg class="rd-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[name]}</svg>`;
 
@@ -42,6 +47,34 @@ export interface ReportDocumentOptions {
   preview?: boolean;
   canSign?: boolean;
   canGenerate?: boolean;
+  projectLogoDataUrl?: string;
+  signer?: ReportSigner;
+}
+
+function renderReportSigning(report: TestReport, options: ReportDocumentOptions): string {
+  const h = reportHtml, doc = report.model.document;
+  const logo = options.projectLogoDataUrl && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(options.projectLogoDataUrl) ? options.projectLogoDataUrl : PROJECT_LOGO_CONFIG.generic;
+  const signer = options.signer, name = signer?.displayName?.trim() || signer?.username?.trim() || "当前账号";
+  const role = signer?.roles.includes("super_admin") ? "超管" : signer?.roles.includes("admin") ? "管理员" : "成员";
+  const platformIds = [...new Set(report.model.platformResults.map(target => target.platform))];
+  const labels = platformIds.map(platformLabel).sort((a, b) => b.length - a.length);
+  const platforms = platformIds.map(platform => {
+    const label = platformLabel(platform);
+    // Match the longest label so Android Tablet versions cannot be assigned to Android.
+    const versions = doc.clientVersions.filter(value => labels.find(item => value.startsWith(`${item} `)) === label).map(value => value.slice(label.length + 1));
+    const version = [...new Set(versions)].join(" / ") || "未提供版本";
+    return `<div class="rd-sign-platform"><img data-sign-platform="${h(platform)}" alt="" width="24" height="24"><span><small>${h(label)}</small><strong>${h(version)}</strong></span></div>`;
+  }).join("");
+  return `<dialog class="rd-sign-dialog" aria-labelledby="report-sign-title" data-sign-state="idle"><form data-sign-form>
+<header class="rd-sign-header"><h2 id="report-sign-title">${icon("document")}签发报告</h2><button type="button" class="rd-control rd-icon-only" data-sign-close aria-label="关闭签发确认">${icon("close")}</button></header>
+<div class="rd-sign-body"><div class="rd-sign-paper-stack"><section class="rd-sign-paper" aria-label="本次签发的报告">
+<p class="rd-sign-type">${h(doc.testType)} · 测试报告</p><div class="rd-sign-project"><img class="rd-sign-project-logo" src="${h(logo)}" alt="" width="36" height="36"><h3>${h(doc.projectName)}</h3></div>
+<p class="rd-sign-task">${h(doc.taskTitle)}</p><div class="rd-sign-platforms" aria-label="签发平台与版本">${platforms}</div>
+<div class="rd-sign-record"><div class="rd-sign-record-copy"><span>报告指纹</span><code title="${h(report.fingerprint)}">${h(report.fingerprint.slice(0, 12).match(/.{1,4}/g)?.join(" · ") || report.fingerprint)}</code><small data-sign-summary></small><span class="rd-sign-receipt" data-sign-receipt></span></div>
+<div class="rd-sign-orbit" aria-hidden="true"><svg class="rd-sign-ring" viewBox="0 0 100 100"><circle class="rd-sign-track" cx="50" cy="50" r="44"/><circle class="rd-sign-progress" cx="50" cy="50" r="44" pathLength="100"/></svg><div class="rd-sign-ring-center"><div class="rd-sign-ring-icons"><span class="rd-sign-print">${icon("fingerprint")}</span><span class="rd-sign-check">${icon("check")}</span></div><span data-sign-state-label>等待签发</span></div></div></div>
+</section></div><div class="rd-sign-person-slot"><div class="rd-sign-person"><span class="rd-sign-avatar">${icon("user")}</span><div class="rd-sign-person-name"><strong>${h(name)}</strong><small>${role}</small></div><span class="rd-sign-person-note">签发后进入待发布</span></div><p data-sign-error role="alert"></p></div>
+<button type="button" class="rd-sign-hold" data-sign-hold aria-label="按住三秒签发报告，提前松开取消" disabled>${icon("fingerprint")}<span data-sign-button-label>长按 3 秒，确认签发</span><span data-sign-counter aria-hidden="true">3.0 s</span></button><p class="rd-sign-live" data-sign-live role="status" aria-live="polite"></p></div>
+</form></dialog>`;
 }
 
 export function renderReportApproval(report: TestReport): string {
@@ -86,7 +119,7 @@ export function renderTestReportDocument(report: TestReport, options: ReportDocu
   const chapterCount = hasScope ? 7 : 6;
   const readingTools = `<div class="rd-reading-tools" data-report-enhancement><div class="rd-reading-status"><span>阅读位置</span><span data-report-read-label>0%</span></div><div class="rd-reading-meter" role="progressbar" aria-label="报告阅读位置" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-report-read-meter><span data-report-read-bar></span></div><div class="rd-chapter-controls"><button type="button" class="rd-control rd-icon-only" data-report-step="-1" aria-label="上一节" disabled>${icon("previous")}</button><span data-report-chapter-count>1 / ${chapterCount}</span><button type="button" class="rd-control rd-icon-only" data-report-step="1" aria-label="下一节">${icon("arrow")}</button></div></div>`;
   const bugDialog = `<dialog class="rd-bug-dialog" aria-labelledby="report-bug-dialog-title"><header><div><p>遗留缺陷 · 冻结快照</p><h2 id="report-bug-dialog-title" data-report-bug-id></h2></div><button type="button" class="rd-control rd-icon-only" data-report-action="close-bug" aria-label="关闭缺陷详情" autofocus>${icon("close")}</button></header><p class="rd-bug-full-title" data-report-bug-title></p><dl><div><dt>优先级</dt><dd data-report-bug-priority></dd></div><div><dt>负责人</dt><dd data-report-bug-owner></dd></div><div><dt>禅道状态</dt><dd data-report-bug-status></dd></div></dl><footer><span>内容来自报告生成时的快照</span><a class="rd-control rd-primary" data-report-bug-source target="_blank" rel="noreferrer">在禅道查看 ${icon("external")}</a></footer></dialog>`;
-  const reviewDialog = options.standalone && !options.preview ? `<dialog class="rd-bug-dialog rd-review-dialog" aria-labelledby="report-review-title"><form data-review-form><header><div><p data-review-bug-number></p><h2 id="report-review-title">报告评估</h2></div><button type="button" class="rd-control rd-icon-only" data-review-close aria-label="关闭评估">${icon("close")}</button></header><p class="rd-bug-full-title" data-review-title></p><label class="rd-review-field">评估结论<select name="decision"><option value="not-fixing">评估不解</option><option value="unreviewed">取消评估标记</option></select></label><label class="rd-review-field">评估原因<textarea name="reason" maxlength="2000" rows="4" placeholder="说明暂不解决的原因及风险"></textarea></label><p data-review-credit></p><label class="rd-review-confirm" hidden><input type="checkbox" name="invalidateSignature">撤销当前签发，保存后重新签发</label><p data-review-error role="alert"></p><footer><span>仅记录在本报告，不修改禅道</span><button type="submit" class="rd-control rd-primary" disabled>保存评估</button></footer></form></dialog><dialog class="rd-bug-dialog rd-sign-dialog" aria-labelledby="report-sign-title"><form data-sign-form><header><h2 id="report-sign-title">签发报告</h2><button type="button" class="rd-control rd-icon-only" data-sign-close aria-label="关闭签发确认">${icon("close")}</button></header><p>确认当前报告及 BUG 评估。签发后进入待发布，已上线仍需单独确认。</p><p data-sign-summary></p><p data-sign-error role="alert"></p><footer><button type="button" class="rd-control" data-sign-close>取消</button><button type="submit" class="rd-control rd-primary">确认签发</button></footer></form></dialog>` : "";
+  const reviewDialog = options.standalone && !options.preview ? `<dialog class="rd-bug-dialog rd-review-dialog" aria-labelledby="report-review-title"><form data-review-form><header><div><p data-review-bug-number></p><h2 id="report-review-title">报告评估</h2></div><button type="button" class="rd-control rd-icon-only" data-review-close aria-label="关闭评估">${icon("close")}</button></header><p class="rd-bug-full-title" data-review-title></p><label class="rd-review-field">评估结论<select name="decision"><option value="not-fixing">评估不解</option><option value="unreviewed">取消评估标记</option></select></label><label class="rd-review-field">评估原因<textarea name="reason" maxlength="2000" rows="4" placeholder="说明暂不解决的原因及风险"></textarea></label><p data-review-credit></p><label class="rd-review-confirm" hidden><input type="checkbox" name="invalidateSignature">撤销当前签发，保存后重新签发</label><p data-review-error role="alert"></p><footer><span>仅记录在本报告，不修改禅道</span><button type="submit" class="rd-control rd-primary" disabled>保存评估</button></footer></form></dialog>${renderReportSigning(report, options)}` : "";
   const generatedAt = date(report.generatedAt);
   const chapters = [["conclusion", "一、", "测试结论"], ["risk", "二、", "风险及预警"], ["version", "三、", "版本内容"], ["scope", "四、", "回归范围"], ["bugs", "五、", "遗留缺陷"], ["compatibility", "六、", "兼容性测试"]] as const;
   const visibleChapters = chapters.filter(([key]) => key !== "scope" || hasScope).map(([key, , label], index) => [key, `${["一", "二", "三", "四", "五", "六"][index]}、`, label] as const);

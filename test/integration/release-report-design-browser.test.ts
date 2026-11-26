@@ -31,7 +31,7 @@ test("report reader themes, navigation, copy, printing and responsive layout wor
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
-    page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+    page.on("console", message => { if (message.type() === "error") errors.push(`${message.text()} (${message.location().url})`); });
     const path = `${base}/api/v1/test-reports/${releaseReport.id}/page`;
     await page.goto(path, { waitUntil: "networkidle" });
     const navigation = page.getByRole("navigation", { name: "报告目录" });

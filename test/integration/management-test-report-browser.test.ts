@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import test from "node:test";
 import { chromium } from "playwright-core";
 import { flowActor, releaseFlowHttp } from "../helpers/release-flow-http.js";
 import { prepareTaskStage } from "../helpers/release-testing-fixture.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { fulfillFrontend } from "../helpers/frontend-route.js";
+import { holdReportSignature, finishReportSignature } from "../helpers/report-signing-browser.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/chromium"].find(existsSync);
 async function fixture() {
@@ -94,10 +95,13 @@ test("standalone report persists assessment, handles lost responses, signs inlin
     await page.locator("#sign-test-report").click();
     f.flags.loseSign = true;
     await page.locator("[data-sign-form]").evaluate(form => { (form as HTMLFormElement).requestSubmit(); (form as HTMLFormElement).requestSubmit(); });
+    assert.equal(f.flags.signPosts, 0); // submitting the form cannot bypass the hold
+    await holdReportSignature(page);
     await page.locator("#report-conclusion .rd-seal").waitFor();
     assert.equal(f.flags.signPosts, 1);
     assert.equal((await f.read(f.task.id)).releaseState, "pending-release");
-    assert.equal(await page.locator(".rd-sign-dialog").isVisible(), false);
+    assert.equal(await page.locator(".rd-sign-dialog").isVisible(), true);
+    await finishReportSignature(page);
     await page.locator("[data-report-approval]").scrollIntoViewIfNeeded();
     await page.screenshot({ path: ".artifacts/report-page/standalone-signed.png" });
     await page.locator('[data-review-bug="1001"]').click();
@@ -114,8 +118,9 @@ test("standalone report persists assessment, handles lost responses, signs inlin
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.getByRole("button", { name: "关闭评估", exact: true }).click();
     await page.locator("#sign-test-report").click();
-    await page.getByRole("button", { name: "确认签发", exact: true }).click();
+    await holdReportSignature(page);
     await page.locator(".rd-seal").waitFor();
+    await finishReportSignature(page);
     await page.screenshot({ path: ".artifacts/report-page/standalone-mobile-signed.png" });
     await f.advance(f.task.id);
     await page.reload(); await page.locator('[data-review-bug="1001"]').click();
@@ -158,6 +163,84 @@ test("old snapshots, read failures and concurrent evaluations cannot be signed o
     assert.equal(await page.locator("#sign-test-report").isDisabled(), true);
     await page.locator('[data-review-bug="1001"]').click();
     assert.equal(await page.getByRole("button", { name: "保存评估", exact: true }).isDisabled(), true);
+    assert.deepEqual(f.errors, []);
+  } finally { await f.cleanup(); }
+});
+
+test("signature gesture uses stored branding, stays still on narrow screens, cancels safely, and retries only after a new hold", { skip: !executablePath }, async () => {
+  const f = await fixture(), { page } = f;
+  try {
+    const project = (await f.repository.listProjects()).find(item => item.id === f.project.id)!;
+    project.logoDataUrl = `data:image/png;base64,${(await readFile("frontend/assets/neewer.png")).toString("base64")}`;
+    await f.repository.saveProject(project);
+    await f.update(f.task.id, { submissions: Object.fromEntries(f.task.linkedTargets.map(id => [id, { version: "V2.6.0" }])) });
+    await f.advance(f.task.id); const report = await f.generate(f.task.id);
+    await page.goto(`${f.base}/api/v1/test-reports/${report.id}/page`);
+    await page.locator("#sign-test-report:enabled").click();
+    const dialog = page.locator(".rd-sign-dialog"), hold = page.locator("[data-sign-hold]");
+    assert.equal(await page.locator(".rd-sign-project-logo").getAttribute("src"), project.logoDataUrl);
+    assert.equal(await page.locator(".rd-sign-task").innerText(), f.task.title);
+    assert.equal(await page.locator(".rd-sign-platform").count(), 3);
+    assert.equal(await page.locator(".rd-sign-platform strong").first().innerText(), "V2.6.0");
+    assert.doesNotMatch(await dialog.innerText(), /任务名称/);
+    await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>(".rd-sign-dialog img")].every(img => img.complete && img.naturalWidth > 0));
+    await mkdir(".artifacts/report-signing", { recursive: true });
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.evaluate(dark => document.body.dataset.theme = dark ? "dark" : "light", width === 390);
+      if (width === 320) await page.locator(".rd-sign-project h3").evaluate(el => { el.textContent = "Neewer Home 智能灯光与多设备协同控制平台"; });
+      await hold.hover();
+      const before = await dialog.boundingBox();
+      await page.mouse.down(); await page.waitForTimeout(350);
+      assert.equal(await dialog.getAttribute("data-sign-state"), "holding");
+      assert.deepEqual(await dialog.boundingBox(), before);
+      const layout = await dialog.evaluate(el => {
+        const title = el.querySelector(".rd-sign-project")!.getBoundingClientRect(), ring = el.querySelector(".rd-sign-orbit")!.getBoundingClientRect();
+        const button = el.querySelector("[data-sign-hold]")!.getBoundingClientRect(), label = el.querySelector("[data-sign-button-label]")!.getBoundingClientRect();
+        return { noOverlap: title.bottom < ring.top, centered: Math.abs(button.x + button.width / 2 - label.x - label.width / 2) < .1, noOverflow: el.scrollWidth <= el.clientWidth };
+      });
+      assert.deepEqual(layout, { noOverlap: true, centered: true, noOverflow: true });
+      await page.screenshot({ path: `.artifacts/report-signing/hold-${width}.png` });
+      await page.mouse.up();
+      assert.equal(await dialog.getAttribute("data-sign-state"), "idle");
+      assert.equal(f.flags.signPosts, 0);
+    }
+    await hold.focus(); await page.keyboard.down("Space"); await page.waitForTimeout(100);
+    await page.keyboard.press("Escape"); await page.keyboard.up("Space");
+    assert.equal(await dialog.isVisible(), false);
+    assert.equal(f.flags.signPosts, 0);
+    await page.locator("#sign-test-report").click();
+    await hold.focus(); await page.keyboard.down("Enter");
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await page.keyboard.up("Enter");
+    assert.equal(await dialog.getAttribute("data-sign-state"), "idle");
+    await hold.dispatchEvent("pointerdown", { pointerId: 4, pointerType: "touch", button: 0, isPrimary: true });
+    assert.equal(await dialog.getAttribute("data-sign-state"), "holding");
+    await hold.dispatchEvent("pointermove", { pointerId: 4, pointerType: "touch", clientX: -1, clientY: -1 });
+    assert.equal(await dialog.getAttribute("data-sign-state"), "idle");
+    assert.equal(f.flags.signPosts, 0);
+    await f.json(`/api/v1/test-reports/${report.id}/bugs/1001/review`, "PUT", { decision: "not-fixing", reason: "另一窗口完成评估", expectedRevision: 0 });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.waitForFunction(() => document.querySelector("[data-sign-error]")?.textContent?.includes("评估已变化"));
+    assert.equal(await hold.isDisabled(), true);
+    await page.getByRole("button", { name: "关闭签发确认", exact: true }).click();
+    await page.locator("#sign-test-report").click();
+    const baseline = await dialog.boundingBox();
+    f.flags.failSign = true;
+    await holdReportSignature(page);
+    await page.waitForFunction(() => document.querySelector("[data-sign-error]")?.textContent === "签发结果暂不可用");
+    assert.equal(f.flags.signPosts, 1);
+    assert.equal(await dialog.getAttribute("data-sign-state"), "idle");
+    assert.deepEqual(await dialog.boundingBox(), baseline);
+    assert.equal((await f.read(f.task.id)).releaseState, "pending-signature");
+    await page.screenshot({ path: ".artifacts/report-signing/failed-320.png" });
+    await holdReportSignature(page);
+    await page.locator('.rd-sign-dialog[data-sign-state="done"]').waitFor();
+    assert.equal(f.flags.signPosts, 2);
+    assert.match(await page.locator("[data-sign-receipt]").innerText(), /root · 已签发/);
+    assert.deepEqual(await dialog.boundingBox(), baseline);
+    await page.screenshot({ path: ".artifacts/report-signing/signed-320.png" });
+    await finishReportSignature(page);
     assert.deepEqual(f.errors, []);
   } finally { await f.cleanup(); }
 });

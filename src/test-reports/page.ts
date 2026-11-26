@@ -1,13 +1,15 @@
 import type { TestReport } from "./types.js";
+import { PROJECT_LOGO_CONFIG } from "../release-testing/project-logos.js";
 import { reportStatusLabel as statusLabel, reportRegressionText } from "./presentation.js";
 import { reportHtml, renderTestReportDocument, type ReportDocumentOptions } from "./document.js";
 import { groupReportCompatibility, compatibilityTable } from "./compatibility.js";
 
-export const TEST_REPORT_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+export const TEST_REPORT_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 export function renderTestReportPage(report: TestReport, options: ReportDocumentOptions = {}): string {
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${reportHtml(report.model.document.reportTitle)} · ${reportHtml(report.model.document.taskTitle)}</title>
+<link rel="icon" href="${PROJECT_LOGO_CONFIG.generic}">
 <link rel="stylesheet" href="/management/release-report.css"><script type="module" src="/management/release-report.js"></script>
 </head><body class="rd-document release-report" data-standalone-report data-report-id="${reportHtml(report.id)}" data-can-sign="${Boolean(options.canSign)}" data-can-generate="${Boolean(options.canGenerate)}"${options.preview ? ' data-preview="true"' : ""}>${renderTestReportDocument(report, { ...options, standalone: true })}</body></html>`;
 }

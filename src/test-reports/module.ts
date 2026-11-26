@@ -97,7 +97,16 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
         http.register({ id: "reports.test.get", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: (pathname) => matchId("/api/v1/test-reports/", pathname),
           handle: async (_request, params) => { try { return { status: 200, body: await service.getReport(params.id!) }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.page", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: pathname => { const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/page$/.exec(pathname); return match?.[1] ? { id: match[1] } : undefined; },
-          handle: async (request, params) => { try { return { status: 200, contentType: "text/html" as const, contentSecurityPolicy: TEST_REPORT_CSP, body: renderTestReportPage(await service.getReport(params.id!), { canSign: hasPermission(request.principal, "report:sign"), canGenerate: hasPermission(request.principal, "report:generate") }) }; } catch (error) { return errorResponse(error); } } }),
+          handle: async (request, params) => {
+            try {
+              const report = await service.getReport(params.id!);
+              const project = (await options.releaseRepository.listProjects()).find(item => item.id === report.projectId);
+              return { status: 200, contentType: "text/html" as const, contentSecurityPolicy: TEST_REPORT_CSP, body: renderTestReportPage(report, {
+                canSign: hasPermission(request.principal, "report:sign"), canGenerate: hasPermission(request.principal, "report:generate"),
+                ...(project ? { projectLogoDataUrl: project.logoDataUrl } : {}), ...(request.principal ? { signer: request.principal } : {}),
+              }) };
+            } catch (error) { return errorResponse(error); }
+          } }),
         http.register({ id: "reports.test.download", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: matchDownload,
           handle: async (request, params) => {
             try {

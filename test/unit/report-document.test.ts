@@ -31,6 +31,24 @@ test("the priority chart uses frozen BUG counts and keeps unclassified values se
   assert.doesNotMatch(document, />P0<\/span>/);
 });
 
+test("signature branding uses frozen versions without mixing Android and tablets or repeating platforms", () => {
+  const report = structuredClone(releaseReport);
+  const result = { progress: "install-running", status: "completed" } as const;
+  report.model.platformResults = [
+    { ...result, targetId: "tablet", platform: "android-tablet", name: "平板" },
+    { ...result, targetId: "phone", platform: "android", name: "手机" },
+    { ...result, targetId: "phone-beta", platform: "android", name: "内部分发" },
+    { ...result, targetId: "ios", platform: "ios", name: "iOS" },
+  ];
+  report.model.document.clientVersions = ["Android Tablet V3.0", "Android V2.0", "Android V2.1"];
+  const document = renderTestReportDocument(report, { standalone: true, projectLogoDataUrl: "javascript:alert(1)" });
+  assert.match(document, /data-sign-platform="android-tablet"[^>]*><span><small>Android Tablet<\/small><strong>V3.0<\/strong>/);
+  assert.match(document, /data-sign-platform="android"[^>]*><span><small>Android<\/small><strong>V2.0 \/ V2.1<\/strong>/);
+  assert.match(document, /data-sign-platform="ios"[^>]*><span><small>iOS<\/small><strong>未提供版本<\/strong>/);
+  assert.equal(document.match(/data-sign-platform="android"/g)?.length, 1);
+  assert.doesNotMatch(document, /src="javascript:/);
+});
+
 test("compatibility grouping follows configured platforms, keeps empty platforms and never guesses from device names", () => {
   const model = structuredClone(releaseReport.model);
   model.platformResults = [

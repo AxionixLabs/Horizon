@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { holdReportSignature } from "../helpers/report-signing-browser.js";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright-core";
@@ -64,7 +65,7 @@ test("browser walks three platforms through every stage, refreshes the frozen re
     await page.locator("[data-task-open]").first().click();
     const [reportPage] = await Promise.all([context.waitForEvent("page"), page.locator("#task-report-entry").click()]);
     await reportPage.locator("#sign-test-report:enabled").click();
-    await reportPage.getByRole("button", { name: "确认签发", exact: true }).click();
+    await holdReportSignature(reportPage);
     await reportPage.locator("#report-conclusion .rd-seal").waitFor();
     await reportPage.close();
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
