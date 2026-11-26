@@ -69,8 +69,9 @@ export function TaskNotificationDialog({ taskId, onClose }: { taskId: string; on
   const message = content ? taskNotificationText(content) : undefined;
   const textIssue = message ? [taskNotificationTextIssue("title", message.title), taskNotificationTextIssue("body", message.body)].filter(Boolean).join("；") : "";
   const validMessage = !!message && !textIssue;
+  const canSend = preview?.canSend === true;
   const send = async () => {
-    if (locked.current || !preview || !content || !platforms.length || !validMessage || receipt) return;
+    if (!canSend || locked.current || !preview || !content || !platforms.length || !validMessage || receipt) return;
     locked.current = true; setBusy(true); setSubmitted(true); setError("");
     try {
       const result = await requestJson<TaskNotificationReceipt>(endpoint + "/send", { method: "POST", body: JSON.stringify({ requestId: requestId.current, revision: preview.revision, platformIds: content.platforms.map(platform => platform.id), personIds: atAll ? [] : people, atAll, note: content.note, draft }) });
@@ -81,7 +82,7 @@ export function TaskNotificationDialog({ taskId, onClose }: { taskId: string; on
     } finally { locked.current = false; setBusy(false); }
   };
   const retry = async (record: TaskNotificationReceipt) => {
-    if (locked.current) return;
+    if (!canSend || locked.current) return;
     locked.current = true; setBusy(true); setError("");
     try {
       const result = await requestJson<TaskNotificationReceipt>(endpoint + "/retry", { method: "POST", body: JSON.stringify({ id: record.id }) });
@@ -89,7 +90,7 @@ export function TaskNotificationDialog({ taskId, onClose }: { taskId: string; on
     } catch (cause) { setError(cause instanceof Error ? cause.message : "重试失败，请重新读取记录"); }
     finally { locked.current = false; setBusy(false); }
   };
-  const frozen = busy || submitted;
+  const frozen = busy || submitted || !canSend;
   const selectPeople = (values: string[]) => {
     if (!atAll && values.includes(ALL_PEOPLE)) { setAtAll(true); setPeople([]); }
     else { setAtAll(false); setPeople(values.filter(id => id !== ALL_PEOPLE)); }
@@ -108,10 +109,10 @@ export function TaskNotificationDialog({ taskId, onClose }: { taskId: string; on
       <section className="task-notification-editor" aria-label="通知设置">
         {preview && content ? <><fieldset disabled={frozen}><legend>通知平台</legend><div className="task-notification-platforms">{preview.platforms.map(platform => <button type="button" key={platform.id} aria-pressed={platforms.includes(platform.id)} onClick={() => setPlatforms(current => current.includes(platform.id) ? current.filter(id => id !== platform.id) : [...current, platform.id])}><PlatformIcon platform={platform.platform ?? "custom"} /><span>{platform.label}</span></button>)}</div></fieldset>
           <PersonSelect id="task-notification-people" label="通知人员" multiple removableTags value={atAll ? [ALL_PEOPLE] : people} onChange={selectPeople} disabled={frozen} selectionSummary={atAll ? "已选 @所有人" : undefined} placeholder="不 @ 任何人，点击添加" options={[{ value: ALL_PEOPLE, label: "@所有人", description: "清空个人名单，提醒群内所有人" }, ...preview.people.map(person => ({ value: person.id, label: person.name, description: [person.roles.join("、"), person.description].filter(Boolean).join(" · ") }))]} />
-          <p className="task-notification-hint">点击 + 添加人员，姓名右侧 × 可移除；清空后不 @ 任何人。</p>
+          {canSend && <p className="task-notification-hint">点击 + 添加人员，姓名右侧 × 可移除；清空后不 @ 任何人。</p>}
           {!!preview.unresolvedPeople.length && <p className="task-notification-hint">待确认人员：{preview.unresolvedPeople.join("、")}。存在重名、停用或钉钉身份未关联，请核对后选择。</p>}
-          <div className="task-notification-note-actions"><button className="btn" type="button" disabled={frozen} onClick={() => void refresh("facts")}>重新读取任务</button><button className="btn" type="button" disabled={frozen} onClick={() => setDraft(undefined)}>恢复模板</button></div>
-          <p className="task-notification-hint">点击消息气泡内的标题或正文直接编辑，仅影响本次通知，不修改任务数据。</p>
+          <div className="task-notification-note-actions"><button className="btn" type="button" disabled={busy || submitted} onClick={() => void refresh("facts")}>重新读取任务</button>{canSend && <button className="btn" type="button" disabled={frozen} onClick={() => setDraft(undefined)}>恢复模板</button>}</div>
+          {canSend && <p className="task-notification-hint">点击消息气泡内的标题或正文直接编辑，仅影响本次通知，不修改任务数据。</p>}
           {draft?.body !== undefined && <p className="task-notification-hint">正文已手动编辑；调整平台后请核对内容，或恢复模板重新生成。</p>}
           {!preview.enabled && <p className="task-notification-warning">机器人尚未启用，可预览，暂不能发送。</p>}
         </> : <div><p className="task-notification-hint">{busy ? "正在读取任务与通知人员…" : "暂未读取到通知内容"}</p>{!busy && <button className="btn" type="button" onClick={() => void refresh("initial")}>重新读取通知</button>}</div>}
@@ -119,8 +120,8 @@ export function TaskNotificationDialog({ taskId, onClose }: { taskId: string; on
       <section className="task-notification-preview" aria-label="消息预览">{content && <TaskNotificationMessage content={content} sender={preview!.destination} time={previewTime.current} readOnly={frozen} onChange={setDraft} />}</section>
     </div>
     <section id="task-notification-page-history" className="task-notification-history-page" role="tabpanel" aria-labelledby="task-notification-tab-history" hidden={page !== "history"} aria-busy={busy}>
-      <TaskNotificationHistory records={history} busy={busy} onReload={() => void refresh("history")} onRetry={record => void retry(record)} />
+      <TaskNotificationHistory records={history} busy={busy} onReload={() => void refresh("history")} onRetry={canSend ? record => void retry(record) : undefined} />
     </section>
-    <footer className="task-notification-footer"><p role="status" data-error={!!error || (page === "preview" && !!textIssue)}>{error || (page === "history" ? "展开记录可查看当次发送内容和提醒范围" : receipt ? statusLabels[receipt.status] : textIssue || "确认名单和内容后发送")}</p><div><button type="button" className="btn" disabled={busy} onClick={onClose}>{page === "history" || receipt ? "关闭" : "暂不发送"}</button>{page === "history" ? <button type="button" className="btn primary" onClick={() => setPage("preview")}>返回预览</button> : <button type="button" className="btn primary" disabled={busy || !!receipt || !preview?.enabled || !content || !platforms.length || !validMessage} aria-busy={busy && submitted} onClick={() => void send()}>{receipt ? statusLabels[receipt.status] : sendLabel}</button>}</div></footer>
+    <footer className="task-notification-footer"><p role="status" data-error={!!error || (page === "preview" && !!textIssue)}>{error || (page === "history" ? "展开记录可查看当次发送内容和提醒范围" : receipt ? statusLabels[receipt.status] : preview && !canSend ? "仅管理员和任务主责可以发送通知" : textIssue || "确认名单和内容后发送")}</p><div><button type="button" className="btn" disabled={busy} onClick={onClose}>{!canSend || page === "history" || receipt ? "关闭" : "暂不发送"}</button>{page === "history" ? <button type="button" className="btn primary" onClick={() => setPage("preview")}>返回预览</button> : <button type="button" className="btn primary" disabled={!canSend || busy || !!receipt || !preview?.enabled || !content || !platforms.length || !validMessage} title={!canSend ? "仅管理员和任务主责可以发送通知" : undefined} aria-busy={busy && submitted} onClick={() => void send()}>{receipt ? statusLabels[receipt.status] : sendLabel}</button>}</div></footer>
   </Dialog>, document.body);
 }

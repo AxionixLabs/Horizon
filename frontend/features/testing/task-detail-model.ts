@@ -1,4 +1,4 @@
-import type { EvidenceRecord, PlatformProgress, PlatformSubmission, PlatformTesting, ReleaseCandidate, RequirementContent, WorkflowBoard, WorkflowProgress, WorkflowProgressStatus } from "../../../src/release-testing/types.js";
+import type { EvidenceRecord, PlatformProgress, PlatformSubmission, PlatformTesting, ReleaseCandidate, RequirementContent, TaskAssignees, WorkflowBoard, WorkflowProgress, WorkflowProgressStatus } from "../../../src/release-testing/types.js";
 import { WORKFLOW_PROGRESS_LABELS } from "../../../src/release-testing/types.js";
 import { taskProgressLabel } from "./board-model.js";
 
@@ -8,6 +8,7 @@ export interface Draft {
   progressPercent: number;
   blockers: string;
   linkedTargets: string[];
+  assignees?: TaskAssignees;
 }
 
 export type Library = "records" | "files" | "plan" | "requirement";
@@ -34,7 +35,8 @@ export function requirementForEditor(value?: RequirementContent): RequirementCon
 
 export function draftFor(task: ReleaseCandidate, targetId = ""): Draft {
   const progress = targetId ? task.targetProgress?.[targetId] ?? task : task;
-  return { progress: progress.currentProgress, progressStatus: progress.progressStatus, progressPercent: progress.progressPercent ?? (progress.progressStatus === "completed" ? 100 : 0), blockers: progress.blockers.join("；"), linkedTargets: [...task.linkedTargets] };
+  return { progress: progress.currentProgress, progressStatus: progress.progressStatus, progressPercent: progress.progressPercent ?? (progress.progressStatus === "completed" ? 100 : 0), blockers: progress.blockers.join("；"), linkedTargets: [...task.linkedTargets],
+    ...(task.assignees ? { assignees: { ...task.assignees, supportIds: [...task.assignees.supportIds], relatedIds: [...task.assignees.relatedIds] } } : {}) };
 }
 
 export function fingerprint(draft: Draft) {

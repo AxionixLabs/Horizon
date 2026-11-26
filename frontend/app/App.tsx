@@ -58,6 +58,7 @@ function PlatformApp() {
   if (auth.loading) return <div className="platform-loading" role="status">正在验证登录状态…</div>;
   const can = (module: typeof current) => !module.permission || auth.permissions.includes(module.permission);
   const locked = !can(current);
+  const canCreateTask = auth.permissions.includes("task:create");
   return <PageBoundary><div id="app-shell" className={`platform-shell ${collapsed ? "is-collapsed" : ""}`} data-view={page}>
     <a className="platform-skip" href="#platform-content" onClick={event => { event.preventDefault(); document.getElementById("platform-content")?.focus(); }}>跳转到内容</a>
     <aside className="platform-sidebar" aria-label="平台导航">
@@ -68,7 +69,16 @@ function PlatformApp() {
       <div className="platform-sidebar-foot"><span className="platform-connection-dot" /><span>统一工作空间</span></div>
     </aside>
     <main className="platform-main" id="platform-content" tabIndex={-1}>
-      <header className="platform-topbar"><div className="platform-breadcrumb"><span>RelayHub</span><span aria-hidden="true">/</span><strong>{current.title}</strong></div><div className="platform-toolbar"><div className="platform-task-actions" hidden={locked || !["tasks", "settings"].includes(page) || !board}><button className="btn" id="refresh" disabled={loading} data-loading={loading || undefined} aria-busy={loading || undefined} aria-label={loading ? "正在刷新任务列表" : "刷新任务列表"} title={loading ? "正在刷新任务列表" : "刷新任务列表"} onClick={() => void refresh()}>刷新</button><button className="btn primary" id="new-candidate" disabled={!auth.permissions.includes("task:create")} title={auth.permissions.includes("task:create") ? undefined : "仅管理员可新建任务"} onClick={() => { if (!auth.permissions.includes("task:create")) { notify("当前账号没有新建任务权限。", true); return; } if (!board?.projects.length) notify("需要新建项目。", true); else setNewTaskOpen(true); }}>新建任务</button></div><div className="platform-personal-actions"><ThemePicker /><AccountMenu onChangePassword={() => setPasswordOpen(true)} /></div></div></header>
+      <header className="platform-topbar">
+        <div className="platform-breadcrumb"><span>RelayHub</span><span aria-hidden="true">/</span><strong>{current.title}</strong></div>
+        <div className="platform-toolbar">
+          <div className="platform-task-actions" hidden={locked || !["tasks", "settings"].includes(page) || !board}>
+            <button className="btn" id="refresh" disabled={loading} data-loading={loading || undefined} aria-busy={loading || undefined} aria-label={loading ? "正在刷新任务列表" : "刷新任务列表"} title={loading ? "正在刷新任务列表" : "刷新任务列表"} onClick={() => void refresh()}>刷新</button>
+            {canCreateTask && <button className="btn primary" id="new-candidate" onClick={() => { if (!board?.projects.length) notify("需要新建项目。", true); else setNewTaskOpen(true); }}>新建任务</button>}
+          </div>
+          <div className="platform-personal-actions"><ThemePicker /><AccountMenu onChangePassword={() => setPasswordOpen(true)} /></div>
+        </div>
+      </header>
       {["home", "tasks", "settings"].includes(page) && <>{error && !board && <div className="platform-error" role="alert"><h1>暂时无法读取工作空间</h1><p>{error}</p><button className="platform-button" onClick={() => void store.refresh().catch(() => {})}>重试</button></div>}{!board && !error && <div className="platform-loading" role="status">正在读取业务数据…</div>}</>}
       {locked ? <PermissionLocked title={`${current.title}暂不可用`} /> : <>{board && <><div hidden={page !== "home"}><HomePage board={board} modulePaths={modulePaths} /></div>{(visited.has("tasks") || visited.has("settings")) && <Suspense fallback={<div className="platform-loading" role="status">正在载入业务视图…</div>}><TestingWorkspace board={board} view={page} store={store} newTaskOpen={newTaskOpen} closeNewTask={() => setNewTaskOpen(false)} /></Suspense>}</>}
       {visited.has("weekly") && auth.permissions.includes("weekly-report:read") && <div hidden={page !== "weekly"}><Suspense fallback={<p role="status">正在载入周报…</p>}><WeeklyPage active={page === "weekly"} /></Suspense></div>}

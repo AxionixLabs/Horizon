@@ -10,6 +10,11 @@ import { fulfillFrontend } from "../helpers/frontend-route.js";
 import { holdReportSignature, finishReportSignature } from "../helpers/report-signing-browser.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/chromium"].find(existsSync);
+function deferredAction() {
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
+  return { promise, resolve };
+}
 async function fixture() {
   const f = await releaseFlowHttp([{ id: 1001, product: 18, title: "弱网恢复后灯效显示延迟", priority: 2, severity: 2, status: "active", resolution: "", owner: "开发一", openedAt: Date.now() }]);
   const task = await f.create(undefined, "Home V2.6.0 · 设备连接与灯效回归");
@@ -18,7 +23,8 @@ async function fixture() {
   const browser = await chromium.launch({ executablePath, headless: true });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
   const page = await context.newPage(); page.setDefaultTimeout(12000);
-  const flags = { actor: "root", loseGenerate: false, loseSign: false, failSign: false, failRead: false, signPosts: 0, generatePosts: 0, reviewPosts: 0, loseReview: false };
+  const flags = { actor: "root", loseGenerate: false, loseSign: false, failSign: false, failRead: false, signPosts: 0, generatePosts: 0, reviewPosts: 0, loseReview: false, generateGate: undefined as Promise<void> | undefined,
+    returnPosts: 0, failReturn: false, loseReturn: false, returnGate: undefined as Promise<void> | undefined };
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await context.setExtraHTTPHeaders({ "x-test-actor": "root" });
@@ -31,8 +37,16 @@ async function fixture() {
       if (flags.loseReview) { flags.loseReview = false; const response = await route.fetch(); assert.ok(response.ok()); return route.abort("failed"); }
     }
     if (method === "POST" && path.startsWith("/api/v1/test-reports")) {
+      if (path.endsWith("/return")) {
+        flags.returnPosts++;
+        if (flags.returnGate) await flags.returnGate;
+        if (flags.failReturn) { flags.failReturn = false; return route.fulfill({ status: 503, json: { error: "打回暂未完成，请重试" } }); }
+        if (flags.loseReturn) { flags.loseReturn = false; const response = await route.fetch(); assert.ok(response.ok()); return route.abort("failed"); }
+        return route.continue();
+      }
       const signing = path.endsWith("/sign");
       if (signing) flags.signPosts++; else flags.generatePosts++;
+      if (!signing && flags.generateGate) await flags.generateGate;
       if (signing && flags.failSign) { flags.failSign = false; return route.fulfill({ status: 503, json: { error: "签发结果暂不可用" } }); }
       if (signing ? flags.loseSign : flags.loseGenerate) {
         if (signing) flags.loseSign = false; else flags.loseGenerate = false;
@@ -51,16 +65,23 @@ test("task opens a complete HTML report in a new tab; drafts and attachment sele
     await f.openTask();
     f.setSourceFailure(true);
     await f.page.locator("#advance-stage").click();
+    assert.equal(await f.page.locator("#task-report-entry").count(), 0, "platform details have no report entry");
+    await f.page.getByRole("button", { name: "返回任务总览", exact: true }).click();
     await f.page.locator("#task-report-entry:enabled").click();
-    await f.page.waitForFunction(() => document.querySelector("#task-report-entry")?.textContent?.includes("重试生成"));
+    await f.page.locator(".task-report-scope-options").getByLabel("Android", { exact: true }).check();
+    await f.page.locator("#generate-scoped-report").click();
+    await f.page.getByRole("button", { name: "重试生成", exact: true }).waitFor();
     assert.equal((await f.read(f.task.id)).targetProgress!["home-android"]!.releaseState, "pending-signature");
     f.setSourceFailure(false); f.flags.loseGenerate = true;
-    await f.page.locator("#task-report-entry").click();
-    await f.page.locator("a#task-report-entry").waitFor();
+    await f.page.locator("#generate-scoped-report").click();
+    await f.page.locator(".task-report-overview-list a").waitFor();
+    assert.equal(f.flags.generatePosts, 2, "a lost response is recovered without replaying generation");
     await f.page.locator('[data-detail-tab="requirement"]').click();
     await f.page.locator("#requirement-summary").fill("保留当前尚未保存的需求草稿");
     await f.page.locator('#evidence-modal input[type="file"]').last().setInputFiles({ name: "draft.txt", mimeType: "text/plain", buffer: Buffer.from("attachment draft") });
-    const [reportPage] = await Promise.all([f.context.waitForEvent("page"), f.page.locator("#task-report-entry").click()]);
+    await f.page.locator("#task-report-entry").click();
+    assert.equal(await f.page.locator("#generate-scoped-report").isDisabled(), true, "unsaved drafts block generation but allow reading");
+    const [reportPage] = await Promise.all([f.context.waitForEvent("page"), f.page.locator(".task-report-overview-list a").click()]);
     await reportPage.waitForLoadState("networkidle");
     assert.match(reportPage.url(), /\/api\/v1\/test-reports\/[^/]+\/page$/);
     assert.equal(await reportPage.locator("#app-shell, #evidence-modal, iframe").count(), 0);
@@ -69,75 +90,130 @@ test("task opens a complete HTML report in a new tab; drafts and attachment sele
     assert.equal(await f.page.locator('#evidence-modal input[type="file"]').last().evaluate(node => (node as HTMLInputElement).files?.length), 1);
     assert.equal(await f.page.locator("#evidence-modal").isVisible(), true);
     await reportPage.close();
-    assert.equal(await f.page.locator('[data-detail-tab="requirement"]').getAttribute("aria-selected"), "true");
+    assert.equal(await f.page.locator('[data-detail-tab="execute"]').getAttribute("aria-selected"), "true");
     assert.deepEqual(f.errors, []);
   } finally { await f.cleanup(); }
 });
 
-test("pending signature offers a stable, permission-aware report action and aligns the report status text", { skip: !executablePath }, async () => {
+test("overview report shortcut reflects permissions, readiness and existing reports without shifting the header", { skip: !executablePath }, async () => {
+  const f = await fixture(), { page } = f;
+  const openOverview = async () => { await f.openTask(); await page.getByRole("button", { name: "返回任务总览", exact: true }).click(); };
+  try {
+    await openOverview();
+    const entry = page.getByRole("button", { name: "测试报告", exact: true });
+    await page.locator('.task-report-overview[aria-busy="false"]').waitFor();
+    assert.equal(await page.getByRole("button", { name: /刷新报告状态|重新读取报告/ }).count(), 0, "overview uses page refresh and automatic synchronization");
+    assert.equal(await entry.isDisabled(), true);
+    assert.equal(await entry.evaluate(node => getComputedStyle(node).cursor), "not-allowed");
+    assert.equal(await page.locator(".task-report-entry-arrow").count(), 0);
+    const bounds = await entry.boundingBox();
+    const disabledColor = await entry.evaluate(node => getComputedStyle(node).borderColor);
+    await entry.hover();
+    assert.equal(await entry.evaluate(node => getComputedStyle(node).borderColor), disabledColor, "disabled shortcut has no active hover style");
+    await page.locator("#detail-requirement-tab").click();
+    await entry.evaluate(node => (node as HTMLButtonElement).click());
+    assert.equal(await page.locator("#detail-requirement-tab").getAttribute("aria-selected"), "true", "disabled shortcut cannot navigate");
+
+    await f.advance(f.task.id);
+    await page.reload(); await openOverview();
+    await page.locator("#task-report-entry:enabled").waitFor();
+    assert.deepEqual(await entry.boundingBox(), bounds, "availability cannot resize the header action");
+    await page.locator("#detail-requirement-tab").click(); await entry.click();
+    assert.equal(await page.locator("#detail-execute-tab").getAttribute("aria-selected"), "true");
+    assert.equal(await page.locator("#generate-scoped-report").isVisible(), true);
+
+    f.flags.actor = "member";
+    await page.reload(); await openOverview();
+    await page.locator('.task-report-overview[aria-busy="false"]').waitFor();
+    assert.equal(await entry.isDisabled(), true, "read permission alone does not enable generation when no report exists");
+    await f.generate(f.task.id);
+    await page.reload(); await openOverview();
+    await page.locator("#task-report-entry:enabled").waitFor();
+    assert.equal(await page.locator("#generate-scoped-report").count(), 0);
+    assert.equal(await page.locator(".task-report-overview-list a").count(), 1, "members can navigate to existing reports");
+    const report = (await f.reports.findLatestReport(f.task.id))!;
+    await f.sign(report.id, "root");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.locator(".task-report-overview-list").getByText("已签发", { exact: true }).waitFor();
+    assert.deepEqual(f.errors, []);
+  } finally { await f.cleanup(); }
+});
+
+test("overview keeps generation, retries and print animations in stable controls", { skip: !executablePath }, async () => {
   const f = await fixture(), { page } = f;
   try {
     await f.advance(f.task.id);
     await f.openTask();
-    const action = page.locator("#advance-stage");
-    await page.getByRole("button", { name: "生成报告", exact: true }).waitFor();
-    assert.equal(f.flags.generatePosts, 0, "opening a reminder never generates a report");
-    await page.locator('[data-detail-tab="requirement"]').click();
-    await page.locator("#requirement-summary").fill("尚未保存的需求");
-    assert.equal(await action.isDisabled(), true, "generation cannot omit unsaved drafts");
-    await page.reload();
-    await f.openTask();
+    assert.equal(await page.locator("#task-report-entry, #generate-scoped-report").count(), 0);
+    assert.equal(await page.locator("#advance-stage").innerText(), "待签发");
+    assert.equal(await page.locator("#advance-stage").isDisabled(), true);
+    await page.getByRole("button", { name: "返回任务总览", exact: true }).click();
+    await page.locator("#task-report-entry:enabled").click();
+    const action = page.locator("#generate-scoped-report");
+    await page.locator('.task-report-overview[aria-busy="false"]').waitFor();
+    assert.equal(await action.isDisabled(), true, "a scope must be selected explicitly");
+    assert.equal(await action.evaluate(el => getComputedStyle(el).cursor), "not-allowed");
+    await action.evaluate(el => (el as HTMLButtonElement).click());
+    assert.equal(f.flags.generatePosts, 0);
+    await page.locator(".task-report-scope-options").getByLabel("Android", { exact: true }).check();
     f.flags.failRead = true;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await page.getByRole("button", { name: "重新读取报告", exact: true }).waitFor();
     f.flags.failRead = false;
     await action.click();
-    await page.getByRole("button", { name: "生成报告", exact: true }).waitFor();
-    assert.equal(await action.isEnabled(), true);
-    assert.equal(f.flags.generatePosts, 0, "read errors offer a read retry, never regeneration");
-    await mkdir(".artifacts/report-reminder", { recursive: true });
+    await page.getByRole("button", { name: "生成测试报告", exact: true }).waitFor();
+    assert.equal(f.flags.generatePosts, 0, "read retries never generate a report");
+    await mkdir(".artifacts/report-overview", { recursive: true });
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 });
+      await action.scrollIntoViewIfNeeded();
       for (const theme of ["blueprint", "paper", "ocean", "amber"]) {
         await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
-        assert.equal(await action.evaluate(el => el.scrollWidth > el.clientWidth + 1), false, `${theme}/${width}: reminder fits`);
-        assert.equal(await page.locator(".detail-footer").evaluate(el => el.scrollWidth > el.clientWidth + 1), false);
+        assert.equal(await action.evaluate(el => {
+          const bounds = el.getBoundingClientRect();
+          return [...el.children].every(child => { const rect = child.getBoundingClientRect(); return rect.left >= bounds.left && rect.right <= bounds.right; });
+        }), true, `${theme}/${width}: icon and label fit inside the button`);
+        assert.equal(await page.locator(".evidence-dialog").evaluate(el => el.scrollWidth > el.clientWidth + 1), false);
       }
-      const before = await action.boundingBox();
       await page.emulateMedia({ reducedMotion: "no-preference" });
-      await page.waitForFunction(() => getComputedStyle(document.querySelector("#advance-stage")!, "::after").animationName === "report-action-marker");
-      const motion = await action.evaluate(el => ({ button: getComputedStyle(el).animationName, marker: getComputedStyle(el, "::after").animationName }));
-      assert.deepEqual(motion, { button: "none", marker: "report-action-marker" });
-      assert.deepEqual(await action.boundingBox(), before, "animation never moves the button");
+      const motion = await action.evaluate(el => ({ button: getComputedStyle(el).animationName, paper: getComputedStyle(el.querySelector("svg")!).animationName }));
+      assert.deepEqual(motion, { button: "report-ready-beat", paper: "report-ready-paper" });
+      assert.equal(await page.locator(".task-report-entry-arrow").count(), 0);
       await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.waitForFunction(() => getComputedStyle(document.querySelector("#advance-stage")!, "::after").animationName === "none");
-      assert.equal(await action.evaluate(el => getComputedStyle(el, "::after").animationName), "none");
-      await page.screenshot({ path: `.artifacts/report-reminder/generate-${width}.png` });
+      assert.equal(await action.evaluate(el => getComputedStyle(el).animationName), "none");
+      await page.screenshot({ path: `.artifacts/report-overview/ready-${width}.png` });
     }
-    const bounds = await action.boundingBox();
-    await action.click();
-    await page.getByRole("link", { name: "前往签发", exact: true }).waitFor();
-    assert.equal(f.flags.generatePosts, 1);
-    assert.deepEqual(await action.boundingBox(), bounds, "generate-to-sign changes neither size nor position");
-    const textBounds = await page.locator("#task-report-entry > span, #task-report-entry > small").evaluateAll(nodes => nodes.map(node => {
-      const range = document.createRange(); range.selectNodeContents(node); const { y, height } = range.getBoundingClientRect(); return { y, height };
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await action.scrollIntoViewIfNeeded();
+    const geometry = () => page.locator(".evidence-dialog, .detail-header, .detail-footer, #generate-scoped-report, .task-report-feedback").evaluateAll(nodes => nodes.map(el => {
+      const { x, y, width, height } = el.getBoundingClientRect(); return { x, y, width, height };
     }));
-    assert.equal(textBounds.length, 2);
-    assert.deepEqual(textBounds[0], textBounds[1], "report link and approval label share the same text baseline");
-    assert.equal(await action.getAttribute("target"), "_blank");
-    await page.screenshot({ path: ".artifacts/report-reminder/sign-320.png" });
+    const before = await geometry();
+    const gate = deferredAction(); f.flags.generateGate = gate.promise;
+    f.setSourceFailure(true);
+    await action.click();
+    await page.locator('#generate-scoped-report[aria-busy="true"]').waitFor();
+    assert.deepEqual(await geometry(), before, "generation keeps all controls in place");
+    assert.equal(await action.evaluate(el => getComputedStyle(el).cursor), "not-allowed");
+    await action.evaluate(el => (el as HTMLButtonElement).click());
+    gate.resolve(); f.flags.generateGate = undefined;
+    await page.getByRole("button", { name: "重试生成", exact: true }).waitFor();
+    assert.deepEqual(await geometry(), before, "failure feedback does not move the button");
+    assert.equal(f.flags.generatePosts, 1, "disabled buttons cannot submit again");
+    await page.screenshot({ path: ".artifacts/report-overview/retry-desktop.png" });
+    f.setSourceFailure(false);
+    await action.click();
+    await page.locator(".task-report-overview-list a").waitFor();
+    assert.deepEqual(await geometry(), before, "success does not resize the report controls");
+    assert.equal(f.flags.generatePosts, 2);
+    assert.match(await page.locator(".task-report-overview-list a").innerText(), /前往签发/);
+    await page.screenshot({ path: ".artifacts/report-overview/generated-desktop.png" });
     await f.update(f.task.id, { requirement: { source: "text", summary: "报告生成后更新的需求" } });
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await page.getByRole("button", { name: "重新生成报告", exact: true }).waitFor();
+    await page.locator(".task-report-overview-list").getByText("需复核", { exact: true }).waitFor();
     await action.click();
-    await page.getByRole("link", { name: "前往签发", exact: true }).waitFor();
-    assert.equal(f.flags.generatePosts, 2, "outdated reports can be explicitly regenerated");
-    f.flags.actor = "member"; await f.context.setExtraHTTPHeaders({ "x-test-actor": "member" });
-    await page.reload();
-    await f.openTask();
-    await page.locator("a#advance-stage").waitFor();
-    assert.equal(await action.innerText(), "查看报告");
-    assert.equal(await action.evaluate(el => el.classList.contains("is-actionable")), false, "read-only viewers are not asked to sign");
+    await page.locator(".task-report-overview-list").getByText("前往签发", { exact: true }).waitFor();
+    assert.equal(f.flags.generatePosts, 3, "outdated reports can be explicitly regenerated from the overview");
     assert.deepEqual(f.errors, []);
   } finally { await f.cleanup(); }
 });
@@ -310,6 +386,86 @@ test("signature gesture uses stored branding, stays still on narrow screens, can
     assert.deepEqual(await dialog.boundingBox(), baseline);
     await page.screenshot({ path: ".artifacts/report-signing/signed-320.png" });
     await finishReportSignature(page);
+    assert.deepEqual(f.errors, []);
+  } finally { await f.cleanup(); }
+});
+
+
+test("report review keeps stable space, returns with a reason and retains versions through overview revision", { skip: !executablePath }, async () => {
+  const f = await fixture(), { page, flags } = f;
+  try {
+    await f.advance(f.task.id); const first = await f.generate(f.task.id);
+    await page.goto(`${f.base}/api/v1/test-reports/${first.id}/page`);
+    const action = page.locator("[data-report-return]");
+    await action.filter({ visible: true }).waitFor();
+    await page.locator("[data-report-return]:enabled").waitFor();
+    const dialog = page.locator(".rd-return-dialog");
+    const submit = dialog.getByRole("button", { name: "确认打回", exact: true });
+    await mkdir(".artifacts/report-revisions", { recursive: true });
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 1000 });
+      for (const theme of ["light", "dark"]) {
+        await page.getByRole("button", { name: theme === "light" ? "亮色模式" : "暗色模式" }).click();
+        await action.scrollIntoViewIfNeeded();
+        assert.equal(await page.locator("[data-report-approval]").evaluate(el => el.scrollWidth <= el.clientWidth), true);
+        await page.screenshot({ path: `.artifacts/report-revisions/workbench-${width}-${theme}.png` });
+        await action.click();
+        assert.equal(await submit.isDisabled(), true);
+        assert.equal(await submit.evaluate(el => getComputedStyle(el).cursor), "not-allowed");
+        assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+        assert.equal(await dialog.evaluate(el => {
+          const bounds = el.getBoundingClientRect(), footer = el.querySelector("footer")!.getBoundingClientRect();
+          return footer.bottom <= bounds.bottom - 20;
+        }), true, "dialog actions preserve their bottom padding");
+        await page.screenshot({ path: `.artifacts/report-revisions/return-${width}-${theme}.png` });
+        await dialog.getByRole("button", { name: "取消", exact: true }).click();
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await action.scrollIntoViewIfNeeded();
+    const geometry = () => page.locator("[data-report-approval], .rd-feedback-row, #report-risk").evaluateAll(nodes => nodes.map(el => {
+      const { x, y, width, height } = el.getBoundingClientRect(); return { x, y, width, height };
+    }));
+    const before = await geometry();
+    await action.click();
+    const dialogBefore = await dialog.boundingBox();
+    const reason = "补充弱网恢复证据 <img src=x onerror=alert(1)>";
+    await dialog.locator("textarea").fill(reason);
+    const gate = deferredAction(); flags.returnGate = gate.promise; flags.failReturn = true;
+    await submit.click();
+    await page.waitForFunction(() => (document.querySelector('[data-return-form] button[type="submit"]') as HTMLButtonElement).disabled);
+    assert.deepEqual(await dialog.boundingBox(), dialogBefore);
+    gate.resolve(); flags.returnGate = undefined;
+    await page.locator("[data-return-error]").getByText("打回暂未完成，请重试", { exact: true }).waitFor();
+    assert.deepEqual(await dialog.boundingBox(), dialogBefore);
+    assert.equal(await dialog.locator("textarea").inputValue(), reason);
+    flags.loseReturn = true;
+    await submit.click(); await dialog.waitFor({ state: "hidden" });
+    assert.equal(flags.returnPosts, 2, "a lost response is reconciled without repeating the return");
+    assert.equal(await action.isDisabled(), true);
+    assert.equal(await page.locator("#sign-test-report").isDisabled(), true);
+    assert.deepEqual(await geometry(), before, "returning a report does not shift the review area or later chapters");
+    assert.equal(await page.locator(".rd-signoff-summary img").count(), 0, "return reasons are escaped");
+    await page.screenshot({ path: ".artifacts/report-revisions/returned-desktop.png" });
+    await page.locator("[data-report-versions]").click();
+    await page.locator(".rd-version-record blockquote").waitFor();
+    assert.match(await page.locator(".rd-version-record").innerText(), /已打回/);
+    assert.equal(await page.locator(".rd-version-record blockquote img").count(), 0);
+    await page.getByRole("button", { name: "关闭版本记录", exact: true }).click();
+    const [taskPage] = await Promise.all([f.context.waitForEvent("page"), page.locator("[data-report-revise]").click()]);
+    await taskPage.locator("#task-report-entry:enabled").click();
+    for (const checkbox of await taskPage.locator(".task-report-scope-options input").all()) await checkbox.check();
+    await taskPage.locator("#generate-scoped-report").click();
+    await taskPage.locator(".task-report-overview-list").getByText("前往签发", { exact: true }).waitFor();
+    const next = (await f.reports.findLatestReport(f.task.id))!;
+    assert.equal(next.version, 2);
+    assert.equal(page.url(), `${f.base}/api/v1/test-reports/${first.id}/page`, "new snapshots never silently replace the document being read");
+    await taskPage.close(); await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await page.getByRole("link", { name: "打开最新报告", exact: true }).waitFor();
+    await page.locator("[data-report-versions]").click();
+    await page.waitForFunction(() => document.querySelectorAll(".rd-version-record").length === 2);
+    await page.screenshot({ path: ".artifacts/report-revisions/version-history.png" });
+    assert.match(await page.locator(".rd-version-record").last().innerText(), /补充弱网恢复证据/);
     assert.deepEqual(f.errors, []);
   } finally { await f.cleanup(); }
 });

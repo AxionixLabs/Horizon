@@ -469,7 +469,11 @@ describe("integrated management platform", { skip: !executablePath }, () => {
         box(".platform-toolbar"),
         box("#refresh"),
         box("#new-candidate"),
+        box(".platform-theme > button"),
+        box(".platform-account-trigger"),
       ]);
+      assert.ok(before.slice(2).every(value => value.height === 44 && value.y === before[2]!.y), "toolbar controls share one height and vertical alignment");
+      assert.equal(before[2]!.width, before[3]!.width, "refresh and create-task actions have equal widths");
       const gate = new Promise<void>(resolve => { release = resolve; });
       await page.route("**/api/v1/management/board", async route => {
         await gate;
@@ -482,6 +486,8 @@ describe("integrated management platform", { skip: !executablePath }, () => {
         box(".platform-toolbar"),
         box("#refresh"),
         box("#new-candidate"),
+        box(".platform-theme > button"),
+        box(".platform-account-trigger"),
       ]);
       assert.deepEqual(during, before, "refreshing must not move or resize the task toolbar");
       release?.();

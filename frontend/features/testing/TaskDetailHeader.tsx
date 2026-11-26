@@ -4,47 +4,37 @@ import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { PlatformIcon, ProjectLogo } from "../../shared/BrandIcon.js";
 import { Icon } from "../../shared/Icon.js";
 import { dateLabel } from "./task-detail-model.js";
-import type { useTaskReport } from "./use-task-report.js";
+import { TaskReportAction, type ReportEntryState } from "./TaskReportAction.js";
 
-export function TaskDetailHeader({ task, project, target, report, busy, closeRef, onClose, onGenerate, onOverview, onReports }: {
+export function TaskDetailHeader({ task, project, target, reportEntry, busy, closeRef, onClose, onOverview, onReports }: {
   task: ReleaseCandidate;
   project?: DeliveryProject;
   target?: SoftwareTarget;
-  report: ReturnType<typeof useTaskReport>;
+  reportEntry: ReportEntryState;
   busy: boolean;
   closeRef: Ref<HTMLButtonElement>;
   onClose: () => void;
-  onGenerate: () => void;
   onOverview: () => void;
   onReports: () => void;
 }) {
-  const actionable = report.entryActionable && !busy && !report.loading && !report.loadFailed;
+  const projectName = project?.name ?? task.projectId;
+  const scopeLabel = target ? `${platformLabel(target.platform)} · 平台详情` : "任务总览";
   return <header className="detail-header">
     <div className="detail-heading-copy">
-      <div className="detail-context">
-        {project && <ProjectLogo project={project} />}
-        <span>{project?.name ?? task.projectId} · {task.taskType} · {task.priority}</span>
-      </div>
       <div className={`detail-scope-identity${target ? " is-platform" : ""}`} data-detail-platform-context={target?.id}>
-        {target ? <PlatformIcon platform={target.platform} /> : <Icon name="tasks" />}
-        <strong>{target ? `${platformLabel(target.platform)} · 平台详情` : "任务总览"}</strong>
-        {target ? <button type="button" disabled={busy} onClick={onOverview}>返回任务总览</button> : <span>{task.linkedTargets.length} 个平台</span>}
+        <span className="detail-scope-icon" aria-hidden="true">{target ? <PlatformIcon platform={target.platform} /> : project ? <ProjectLogo project={project} /> : <Icon name="tasks" />}</span>
+        {target ? <button className="detail-project-link" type="button" aria-label="返回任务总览" title={`${projectName} · 返回任务总览`} disabled={busy} onClick={onOverview}>{projectName}</button> : <span className="detail-project-name" title={projectName}>{projectName}</span>}
+        <span className="detail-scope-separator" aria-hidden="true">/</span>
+        <span className="detail-scope-label" title={scopeLabel}>{scopeLabel}</span>
       </div>
       <h2 id="evidence-title" title={task.title}>{task.title}</h2>
-      <div className="detail-dates"><span>创建于 {dateLabel(task.createdAt)}</span><span>更新于 {dateLabel(task.updatedAt)}</span></div>
+      <div className="detail-meta">
+        <span className="detail-task-meta">{task.taskType} · {task.priority}{!target && ` · ${task.linkedTargets.length} 个平台`}</span>
+        <div className="detail-dates"><span>创建于 {dateLabel(task.createdAt)}</span><span>更新于 {dateLabel(task.updatedAt)}</span></div>
+      </div>
     </div>
-    {!target ? <button id="task-report-entry" className="task-report-entry" type="button" onClick={onReports}><Icon name="report" /><span>报告汇总</span></button> : report.report && report.canRead
-      ? <a id="task-report-entry" className="task-report-entry" href={`/api/v1/test-reports/${encodeURIComponent(report.report.id)}/page`}
-        target="_blank" rel="noopener noreferrer" aria-label="查看测试报告（新标签页）">
-        <Icon name="report" /><span>查看测试报告</span><small>{report.approvalLabel}</small>
-      </a>
-      : <button id="task-report-entry" className={`task-report-entry${actionable ? " is-actionable" : ""}`} type="button"
-        disabled={!report.canGenerate || !report.eligible || busy || report.loading} aria-busy={report.operation === "generate"}
-        title={report.error || report.entryLabel} onClick={onGenerate}>
-        <span className="task-report-print" aria-hidden="true"><Icon name="report" /></span>
-        <span>{report.entryLabel}</span>
-        <span className="task-report-entry-arrow" aria-hidden="true"><Icon name="arrow" /></span>
-      </button>}
+    {!target && <TaskReportAction id="task-report-entry" label="测试报告" disabled={busy || !reportEntry.available}
+      actionable={reportEntry.actionable} title={!reportEntry.available ? "暂无可查看或生成的报告" : "选择报告平台，生成或查看测试报告"} onClick={onReports} />}
     <button className="detail-close" id="close-evidence" ref={closeRef} type="button" aria-label="关闭任务详情" onClick={onClose}>
       <span aria-hidden="true">×</span>
     </button>

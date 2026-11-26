@@ -17,11 +17,12 @@ test("independent HTTP lifecycle supports one report for multiple selected platf
           for (const stage of WORKFLOW_STAGES.slice(0, -1)) {
             const before = await f.read(id);
             if (supportsProgressStatus(stage.id)) {
+              await f.update(id, { targetId, progressStatus: "completed" }, "member", 403);
               for (const progressStatus of ["in-progress", "blocked", "paused"] as const) {
-                await f.update(id, { targetId, progressStatus, blockers: progressStatus === "paused" ? ["等待资源"] : [] }, "member");
+                await f.update(id, { targetId, progressStatus, blockers: progressStatus === "paused" ? ["等待资源"] : [] }, "admin");
                 await f.advance(id, 400, "root", targetId);
               }
-              await f.update(id, { targetId, progressStatus: "completed", blockers: [] }, "member");
+              await f.update(id, { targetId, progressStatus: "completed", blockers: [] }, "admin");
             }
             const after = await f.advance(id, 200, "root", targetId);
             for (const other of targets.filter(value => value !== targetId)) assert.deepEqual(after.targetProgress![other], before.targetProgress![other]);

@@ -52,9 +52,11 @@ async function accountAction(page: Page, name: string) {
   await page.getByRole("menuitem", { name, exact: true }).click();
 }
 
-it("lets members edit per-platform percentages while only administrators can advance platforms", { skip: !executablePath }, async () => {
+it("lets the bound task owner edit per-platform percentages and advance completed platforms", { skip: !executablePath }, async () => {
   const f = await fixture();
   try {
+    await f.accounts.saveUser({ ...f.member, personnelUserId: "dd-zhang" });
+    await f.tasks.updateCandidate(f.task.id, { assignees: { ownerId: "zhang", supportIds: [], relatedIds: [] } });
     await prepareTaskStage(f.tasks, f.task.id, { progress: "test-running" });
     await f.page.goto(f.base + "/management#tasks", { waitUntil: "networkidle" });
     await login(f.page, "member");
@@ -81,7 +83,7 @@ it("lets members edit per-platform percentages while only administrators can adv
     await number.fill("80");
     assert.equal(await slider.inputValue(), "80");
     const saved = await save();
-    assert.deepEqual(Object.keys(saved).sort(), ["blockers", "expectedUpdatedAt", "progressPercent", "progressStatus", "targetId"]);
+    assert.deepEqual(Object.keys(saved).sort(), ["blockers", "expectedUpdatedAt", "progressPercent", "progressStatus", "requirement", "submissions", "targetId", "testing"]);
     assert.equal((await f.repository.findCandidate(f.task.id))!.targetProgress!["home-ios"]!.progressPercent, 80);
     await f.page.getByRole("button", { name: "返回任务总览", exact: true }).click();
     await f.page.locator('[data-detail-open-platform="home-android"]').click();
@@ -103,7 +105,7 @@ it("lets members edit per-platform percentages while only administrators can adv
     await status.click(); await f.page.getByRole("option", { name: "已完成", exact: true }).click();
     assert.equal(await number.inputValue(), "100");
     await save();
-    assert.equal(await f.page.locator("#advance-stage").isDisabled(), true);
+    assert.equal(await f.page.locator("#advance-stage").isEnabled(), true);
     await status.click(); await f.page.getByRole("option", { name: "已暂停", exact: true }).click();
     assert.equal(await number.inputValue(), "99");
     assert.equal(await blockers.isVisible(), true);
@@ -245,7 +247,7 @@ it("uses real login cookies, locks member controls and clears the workspace acro
     assert.equal(await f.page.locator("#app-shell").count(), 0);
     await login(f.page, "member");
     await f.page.locator("[data-task-open]").first().waitFor();
-    assert.equal(await f.page.locator("#new-candidate").isDisabled(), true);
+    assert.equal(await f.page.locator("#new-candidate").count(), 0, "members must not see the create-task entry");
     assert.equal(await f.page.locator('.platform-sidebar a[href="#settings"].is-locked').count(), 1);
     assert.equal(await f.page.locator('.platform-sidebar a[href="#weekly"].is-locked').count(), 1);
     assert.equal(await f.page.locator('.task-sort-handle[draggable="true"]').count(), 0);

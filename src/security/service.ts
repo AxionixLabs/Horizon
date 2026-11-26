@@ -86,7 +86,7 @@ export class SecurityService implements RequestAuthenticator {
       if (RESTRICTED_ROLE_PERMISSIONS.has(permission) && !user.roles.some(role => role === "admin" || role === "super_admin")) continue;
       granted.add(permission);
     }
-    return { kind: "user", id: user.id, username: user.username, displayName: user.displayName,
+    return { kind: "user", id: user.id, username: user.username, displayName: user.displayName, ...(user.personnelUserId ? { personnelUserId: user.personnelUserId } : {}),
       roles: user.roles, groups: groups.map(group => group.id), permissions: user.passwordChangeRequired ? [] : [...granted], passwordChangeRequired: user.passwordChangeRequired };
   }
 

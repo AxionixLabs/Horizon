@@ -1,5 +1,9 @@
 import { WORKFLOW_PROGRESS_LABELS } from "../release-testing/types.js";
-import type { ReportBug, TestReportModel } from "./types.js";
+import type { ReportBug, TestReportModel, TestReportApprovalState } from "./types.js";
+
+export function reportApprovalLabel(state: TestReportApprovalState | undefined): string {
+  return state === "returned" ? "已打回" : state === "signed" ? "已签发" : "待签发";
+}
 
 /** Display order is shared by every format without changing the frozen report or its fingerprint. */
 export function sortedReportBugs(bugs: readonly ReportBug[]): ReportBug[] {

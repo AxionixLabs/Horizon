@@ -220,7 +220,7 @@ it("validates notification configuration and explicit personnel associations", a
   await assert.rejects(f.service.preview("missing"), /任务不存在/);
 });
 
-it("requires an authenticated administrator for preview, sending, retry and history and validates HTTP input", async () => {
+it("allows authenticated preview and history but reserves sending and retry for task operators", async () => {
   const f = await taskNotificationFixture();
   const security = new SecurityService(loadAuthConfig({ AUTH_BOOTSTRAP_USERNAME: "root", AUTH_BOOTSTRAP_PASSWORD: "test-password-123" }));
   const app = createRelayApplication([createSecurityModule(security), createTaskNotificationModule(f.repository, f.notifications, f.config)]).setAuthenticator(security);
@@ -235,7 +235,11 @@ it("requires an authenticated administrator for preview, sending, retry and hist
   try {
     assert.equal((await fetch(path + "/preview")).status, 401);
     const member = await login("member"), admin = await login("root");
-    for (const action of ["preview", "history", "send", "retry"]) assert.equal((await fetch(path + "/" + action, { method: ["send", "retry"].includes(action) ? "POST" : "GET", headers: { cookie: member } })).status, 403);
+    const readonlyPreview = await fetch(path + "/preview", { headers: { cookie: member } });
+    assert.equal(readonlyPreview.status, 200);
+    assert.equal((await readonlyPreview.json() as { canSend: boolean }).canSend, false);
+    assert.equal((await fetch(path + "/history", { headers: { cookie: member } })).status, 200);
+    for (const action of ["send", "retry"]) assert.equal((await fetch(path + "/" + action, { method: "POST", headers: { cookie: member, "content-type": "application/json" }, body: "{}" })).status, 403);
     const headers = { cookie: admin, "content-type": "application/json" };
     const preview = await fetch(path + "/preview", { headers }).then(r => r.json()) as { revision: string };
     for (const body of ["{", "null", JSON.stringify({}), JSON.stringify({ ...input(preview.revision), personIds: [1] })]) assert.equal((await fetch(path + "/send", { method: "POST", headers, body })).status, 400);

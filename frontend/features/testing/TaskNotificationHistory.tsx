@@ -2,7 +2,7 @@ import { taskNotificationAudience, taskNotificationText, type TaskNotificationRe
 
 export const notificationStatusLabels: Record<string, string> = { pending: "等待入队", queued: "已入队，等待发送", processing: "发送中", retrying: "正在重试", sent: "已发送", skipped: "已跳过", failed: "发送失败", enqueue_failed: "入队失败", cancelled: "已取消" };
 
-export function TaskNotificationHistory({ records, busy, onReload, onRetry }: { records: TaskNotificationReceipt[]; busy: boolean; onReload: () => void; onRetry: (record: TaskNotificationReceipt) => void }) {
+export function TaskNotificationHistory({ records, busy, onReload, onRetry }: { records: TaskNotificationReceipt[]; busy: boolean; onReload: () => void; onRetry?: (record: TaskNotificationReceipt) => void }) {
   return <>
     <div className="task-notification-history-toolbar">
       <div><h3>发送记录</h3><p>最多展示当前任务最近 20 条通知，可展开查看完整内容。</p></div>
@@ -22,7 +22,7 @@ export function TaskNotificationHistory({ records, busy, onReload, onRetry }: { 
         </summary>
         <div className="task-notification-record-content">
           <p>{text.body}</p>
-          {["failed", "enqueue_failed"].includes(record.status) && <button type="button" className="btn" disabled={busy} onClick={() => onRetry(record)}>重试原消息</button>}
+          {onRetry && ["failed", "enqueue_failed"].includes(record.status) && <button type="button" className="btn" disabled={busy} onClick={() => onRetry(record)}>重试原消息</button>}
         </div>
       </details>;
     })}</div> : <div className="task-notification-history-empty"><h3>暂无通知记录</h3><p>确认预览并发送后，可在这里查看消息内容和投递结果。</p></div>}

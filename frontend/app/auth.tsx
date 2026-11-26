@@ -4,7 +4,7 @@ import { Icon } from "../shared/Icon.js";
 import securityIcon from "../assets/security.png";
 import { ChangePasswordDialog } from "./ChangePasswordDialog.js";
 
-export interface AuthUser { id: string; username: string; displayName: string; roles: readonly string[]; passwordChangeRequired?: boolean; }
+export interface AuthUser { id: string; username: string; displayName: string; roles: readonly string[]; personnelUserId?: string; passwordChangeRequired?: boolean; }
 interface AuthSnapshot { loading: boolean; error?: string; user?: AuthUser; permissions: readonly string[]; groups: readonly string[]; }
 interface AuthContextValue extends AuthSnapshot {
   login(username: string, password: string): Promise<void>;

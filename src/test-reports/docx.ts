@@ -1,6 +1,6 @@
 import { AlignmentType, BorderStyle, Document, Footer, HeadingLevel, Packer, PageNumber, Paragraph, Table, TableCell, TableLayoutType, TableRow, TextRun, VerticalAlign, WidthType } from "docx";
 import { groupReportCompatibility, compatibilityTable } from "./compatibility.js";
-import { reportStatusLabel, reportRegressionText, sortedReportBugs } from "./presentation.js";
+import { reportStatusLabel, reportRegressionText, sortedReportBugs, reportApprovalLabel } from "./presentation.js";
 import type { TestReport } from "./types.js";
 
 const pageWidth = 9638;
@@ -61,7 +61,8 @@ export async function renderTestReportDocx(report: TestReport): Promise<Buffer> 
     ...(compatibilityGroups.length ? [paragraph("兼容清单仅表示测试范围，实际验证结果以执行证据为准。")] : []),
     ...(model.dataQualityWarnings.length ? [heading("数据范围与限制"), ...model.dataQualityWarnings.map(value => paragraph(value))] : []),
     heading("报告评估与签发"),
-    paragraph(`签发状态：${report.approvalState === "signed" ? "已签发" : "待签发"} · 评估版本 ${report.reviewRevision ?? 0}`),
+    paragraph(`签发状态：${reportApprovalLabel(report.approvalState)} · 报告版本 ${report.version ?? "未编号"} · 评估版本 ${report.reviewRevision ?? 0}`),
+    ...(report.returnReview ? [paragraph(`打回原因：${report.returnReview.reason}`), paragraph(`打回人：${report.returnReview.displayName} · ${report.returnReview.returnedAt}`)] : []),
     ...(report.bugReviews ?? []).map(review => paragraph(`#${review.bugId} · 评估不解：${review.reason}（${review.displayName} · ${review.reviewedAt}）`)),
     ...(report.signatures ?? []).map(signature => paragraph(`签发人：${signature.displayName} · ${signature.signedAt} · 评估版本 ${signature.reviewRevision ?? 0}`)),
     paragraph("报告评估不修改禅道状态。"),

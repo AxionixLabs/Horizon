@@ -20,6 +20,8 @@ export interface TaskNotificationPlatform {
   blockers: string[];
 }
 export interface TaskNotificationPreview {
+  /** Current user's task-specific permission, supplied by the authenticated HTTP endpoint. */
+  canSend?: boolean;
   taskId: string;
   revision: string;
   enabled: boolean;

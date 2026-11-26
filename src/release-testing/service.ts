@@ -1,4 +1,5 @@
 import { normalizeAssignees } from "./task-assignees.js";
+import { canAdvanceTaskStage, isTaskAdministrator, requireTaskOperator, TaskAccessDeniedError, type TaskActor } from "./task-permissions.js";
 import { aggregatePlatformProgress, platformAdvanceState } from "./workflow.js";
 import { scopedTaskFingerprint } from "./task-approval.js";
 import { randomUUID } from "node:crypto";
@@ -440,9 +441,16 @@ export class ReleaseTestingService {
     candidate.targetProgress = Object.fromEntries(normalizedTargets.map(targetId => [targetId, platformProgressFrom(candidate)])); await this.repository.saveCandidate(candidate); return candidate;
   }
 
-  async updateCandidate(id: string, input: CandidateUpdate): Promise<ReleaseCandidate> {
+  async updateCandidate(id: string, input: CandidateUpdate, actor?: TaskActor): Promise<ReleaseCandidate> {
     if (Object.keys(input).some(key => !CANDIDATE_UPDATE_FIELDS.some(field => field === key))) throw new ReleaseTestingValidationError("任务更新包含不支持的字段；请在平台详情内推进或使用超管阶段调整");
-    return this.repository.withCandidateLock(id, repository => new ReleaseTestingService(repository, this.options).updateCandidateLocked(id, input));
+    return this.repository.withCandidateLock(id, async repository => {
+      if (actor) {
+        await requireTaskOperator(repository, id, actor);
+        if (!isTaskAdministrator(actor) && input.linkedTargets !== undefined) throw new TaskAccessDeniedError("只有管理员可以修改适配平台");
+        if (!isTaskAdministrator(actor) && [input.owner, input.assignees, input.testSupports, input.developers].some(value => value !== undefined)) throw new TaskAccessDeniedError("只有管理员可以修改任务人员");
+      }
+      return new ReleaseTestingService(repository, this.options).updateCandidateLocked(id, input);
+    });
   }
 
   private async updateCandidateLocked(id: string, input: CandidateUpdate): Promise<ReleaseCandidate> {
@@ -509,9 +517,16 @@ export class ReleaseTestingService {
     return candidate;
   }
 
-  async advanceCandidate(id: string, input: { expectedUpdatedAt: string; targetId: string; note?: string }): Promise<ReleaseCandidate> {
+  async advanceCandidate(id: string, input: { expectedUpdatedAt: string; targetId: string; note?: string }, actor?: TaskActor): Promise<ReleaseCandidate> {
     if (Object.keys(input).some(key => !["expectedUpdatedAt", "targetId", "note"].includes(key))) throw new ReleaseTestingValidationError("推进请求包含不支持的字段；请在平台详情内推进");
-    return this.repository.withCandidateLock(id, repository => new ReleaseTestingService(repository, this.options).advanceCandidateLocked(id, input));
+    return this.repository.withCandidateLock(id, async repository => {
+      if (actor) {
+        await requireTaskOperator(repository, id, actor);
+        const task = await repository.findCandidate(id);
+        if (!canAdvanceTaskStage(actor, task?.targetProgress?.[input.targetId]?.currentProgress)) throw new TaskAccessDeniedError("任务主责仅可从待测试推进至待签发；提测确认和上线由管理员操作");
+      }
+      return new ReleaseTestingService(repository, this.options).advanceCandidateLocked(id, input);
+    });
   }
 
   async correctCandidateStage(id: string, input: { expectedUpdatedAt: string; targetId: string; progress: unknown; reason: string }, actor: { id: string; displayName?: string; roles: readonly string[] }): Promise<ReleaseCandidate> {
@@ -650,8 +665,11 @@ export class ReleaseTestingService {
     return (await this.repository.listCandidates()).filter(candidate => candidate.projectId === projectId);
   }
   private validateOrder(ids: string[], expected: string[], label: string): void { if (ids.length !== expected.length || new Set(ids).size !== ids.length || ids.some(id => !expected.includes(id))) { const subject = label === "任务排序" ? "任务" : "项目集"; throw new ReleaseTestingValidationError(label + "必须包含当前全部" + subject + "且不能重复"); } }
-  async addAttachment(id: string, input: Omit<TaskAttachment, "id" | "candidateId" | "createdAt" | "category" | "targetId">, category: TaskAttachmentCategory = "submission", targetId?: string): Promise<ReleaseCandidate> {
-    return this.repository.withCandidateLock(id, repository => new ReleaseTestingService(repository, this.options).addAttachmentLocked(id, input, category, targetId));
+  async addAttachment(id: string, input: Omit<TaskAttachment, "id" | "candidateId" | "createdAt" | "category" | "targetId">, category: TaskAttachmentCategory = "submission", targetId?: string, actor?: TaskActor): Promise<ReleaseCandidate> {
+    return this.repository.withCandidateLock(id, async repository => {
+      if (actor) await requireTaskOperator(repository, id, actor);
+      return new ReleaseTestingService(repository, this.options).addAttachmentLocked(id, input, category, targetId);
+    });
   }
   private async addAttachmentLocked(id: string, input: Omit<TaskAttachment, "id" | "candidateId" | "createdAt" | "category" | "targetId">, category: TaskAttachmentCategory = "submission", targetId?: string): Promise<ReleaseCandidate> {
     const candidate = await this.repository.findCandidate(id);

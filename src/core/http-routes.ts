@@ -3,6 +3,7 @@ export interface ApiPrincipal {
   id: string;
   username?: string;
   displayName?: string;
+  personnelUserId?: string;
   roles: readonly string[];
   groups: readonly string[];
   permissions: readonly string[];

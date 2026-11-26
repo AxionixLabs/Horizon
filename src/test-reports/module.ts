@@ -9,6 +9,7 @@ import { renderTestReportPage, TEST_REPORT_CSP } from "./page.js";
 import { TestReportConflictError, TestReportForbiddenError, TestReportNotFoundError, TestReportService, TestReportSourceError, TestReportValidationError, type TestReportZentaoSource } from "./service.js";
 import type { ReportBugReviewInput, ReportRuleSet, TestReportRepository } from "./types.js";
 import { hasPermission } from "../security/types.js";
+import { canOperateStoredTask, TaskAccessDeniedError } from "../release-testing/task-permissions.js";
 import { createTestReportExporter, ReportExportError, reportExportFormat, type TestReportExporter } from "./export.js";
 
 type Json = Record<string, unknown>;
@@ -57,6 +58,7 @@ function bytes(value: Buffer): AsyncIterable<Uint8Array> {
 }
 
 function errorResponse(error: unknown): ApiResponse {
+  if (error instanceof TaskAccessDeniedError) return { status: 403, body: { error: error.message } };
   if (error instanceof TestReportForbiddenError) return { status: 403, body: { error: error.message } };
   if (error instanceof TestReportConflictError) return { status: 409, body: { error: error.message } };
   if (error instanceof TestReportNotFoundError) return { status: 404, body: { error: error.message } };
@@ -99,13 +101,19 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
           } }),
         http.register({ id: "reports.test.latest", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: exactPath("/api/v1/test-reports"),
           handle: async request => { try { return { status: 200, body: await service.getLatestReport(text(request.url.searchParams.get("candidateId"), "candidateId"), request.url.searchParams.get("targetId") || undefined) ?? null }; } catch (error) { return errorResponse(error); } } }),
-        http.register({ id: "reports.test.generate", method: "POST", access: "authenticated", requiredPermissions: ["report:generate"], bodyParser: jsonParser(), match: exactPath("/api/v1/test-reports"),
-          handle: async request => { try { const value = object(request.body); const report = await service.generate(text(value.candidateId, "candidateId"), typeof value.ruleSetId === "string" ? value.ruleSetId : undefined, reportTargets(value.targetIds)); return { status: 201, body: report }; } catch (error) { return errorResponse(error); } } }),
+        http.register({ id: "reports.test.generate", method: "POST", access: "authenticated", requiredPermissions: ["management:read"], bodyParser: jsonParser(), match: exactPath("/api/v1/test-reports"),
+          handle: async request => { try { const value = object(request.body); const report = await service.generate(text(value.candidateId, "candidateId"), typeof value.ruleSetId === "string" ? value.ruleSetId : undefined, reportTargets(value.targetIds), request.principal!); return { status: 201, body: report }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.sign", method: "POST", access: "authenticated", requiredPermissions: ["report:sign"], bodyParser: jsonParser(4096), match: matchSign,
           handle: async (request, params) => { try { const value = object(request.body); if (!Number.isSafeInteger(value.expectedReviewRevision)) throw new TestReportValidationError("请提供当前报告评估版本"); return { status: 200, body: await service.sign(params.id!, request.principal!, value.expectedReviewRevision as number) }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.review-bug", method: "PUT", access: "authenticated", requiredPermissions: ["report:sign"], bodyParser: jsonParser(16384),
           match: pathname => { const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/bugs\/(\d+)\/review$/.exec(pathname); return match ? { id: match[1]!, bugId: match[2]! } : undefined; },
           handle: async (request, params) => { try { const value = object(request.body); return { status: 200, body: await service.reviewBug(params.id!, Number(params.bugId), { decision: value.decision as ReportBugReviewInput["decision"], reason: value.reason as string, expectedRevision: value.expectedRevision as number, invalidateSignature: value.invalidateSignature === true }, request.principal!) }; } catch (error) { return errorResponse(error); } } }),
+        http.register({ id: "reports.test.return", method: "POST", access: "authenticated", requiredPermissions: ["report:sign"], bodyParser: jsonParser(16384),
+          match: pathname => { const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/return$/.exec(pathname); return match ? { id: match[1]! } : undefined; },
+          handle: async (request, params) => { try { const value = object(request.body); return { status: 200, body: await service.returnForRevision(params.id!, value.reason, value.expectedReviewRevision as number, request.principal!) }; } catch (error) { return errorResponse(error); } } }),
+        http.register({ id: "reports.test.versions", method: "GET", access: "authenticated", requiredPermissions: ["report:read"],
+          match: pathname => { const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/versions$/.exec(pathname); return match ? { id: match[1]! } : undefined; },
+          handle: async (_request, params) => { try { return { status: 200, body: await service.getVersions(params.id!) }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.get", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: (pathname) => matchId("/api/v1/test-reports/", pathname),
           handle: async (_request, params) => { try { return { status: 200, body: await service.getReport(params.id!) }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.delete", method: "DELETE", access: "authenticated", requiredPermissions: ["report:delete"], bodyParser: jsonParser(4096), match: pathname => matchId("/api/v1/test-reports/", pathname),
@@ -119,7 +127,7 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
               const report = await service.getReport(params.id!);
               const project = (await options.releaseRepository.listProjects()).find(item => item.id === report.projectId);
               return { status: 200, contentType: "text/html" as const, contentSecurityPolicy: TEST_REPORT_CSP, body: renderTestReportPage(report, {
-                canSign: hasPermission(request.principal, "report:sign"), canGenerate: hasPermission(request.principal, "report:generate"),
+                canSign: hasPermission(request.principal, "report:sign"), canGenerate: await canOperateStoredTask(options.releaseRepository, report.candidateId, request.principal!),
                 ...(project ? { projectLogoDataUrl: project.logoDataUrl } : {}), ...(request.principal ? { signer: request.principal } : {}),
               }) };
             } catch (error) { return errorResponse(error); }

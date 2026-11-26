@@ -1,7 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import type { SoftwareTarget, TaskAttachmentSummary } from "../../../src/release-testing/types.js";
-import { platformLabel } from "../../../src/release-testing/catalog.js";
-import { PlatformIcon } from "../../shared/BrandIcon.js";
+import type { TaskAttachmentSummary } from "../../../src/release-testing/types.js";
 import { FilePicker } from "../../shared/FilePicker.js";
 import { DetailList, DetailPager } from "./TaskDetailList.js";
 import type { View } from "./task-detail-model.js";
@@ -69,29 +67,11 @@ export function DetailPage({ view, active, children, footer }: { view: View; act
   </section>;
 }
 
-export function DetailPlatforms({ targets, activeId, label, onChange, status }: {
-  targets: SoftwareTarget[];
-  activeId: string;
-  label: string;
-  onChange: (targetId: string) => void;
-  status?: (target: SoftwareTarget) => string;
-}) {
-  if (!targets.length) return null;
-  return <div className={`detail-target-switcher${status ? " detail-summary-target-switcher" : ""}`} role="tablist" aria-label={label}>
-    {targets.map(target => <button
-      type="button"
-      key={target.id}
-      className={activeId === target.id ? "is-active" : ""}
-      role="tab"
-      aria-selected={activeId === target.id}
-      title={target.name}
-      onClick={() => onChange(target.id)}
-    >
-      <PlatformIcon platform={target.platform} />
-      <span>{platformLabel(target.platform)}</span>
-      {status && <small>{status(target)}</small>}
-    </button>)}
-  </div>;
+export function DetailSection({ title, className = "", id, label = title, busy, children }: { title: string; className?: string; id?: string; label?: string; busy?: boolean; children: ReactNode }) {
+  return <section className={`detail-section ${className}`} id={id} aria-label={label} aria-busy={busy}>
+    <div className="detail-section-head"><h3>{title}</h3></div>
+    {children}
+  </section>;
 }
 
 export function DetailTextField({ id, label, value, placeholder, disabled, onChange }: {
@@ -130,23 +110,26 @@ export function DetailInput({ id, label, value, placeholder, type = "text", disa
 
 const attachmentTypes = {
   requirement: {
+    view: "requirement" as const,
     inputId: "requirement-attachment", summaryId: "requirement-file-name", buttonId: "upload-requirement", listId: "requirement-files",
     ariaLabel: "选择需求材料，可一次选择多个文件", pageLabel: "需求材料", emptyTitle: "还没有需求材料",
     accept: ".doc,.docx,.pdf,.xlsx,.xls,.zip,.png,.jpg,.jpeg,.webp,.mp4",
   },
   submission: {
+    view: "files" as const,
     inputId: "task-attachment", summaryId: "detail-file-name", buttonId: "upload-attachment", listId: "files",
     ariaLabel: "选择附件，可一次选择多个文件", pageLabel: "提测内容", emptyTitle: "还没有提测附件",
     accept: ".doc,.docx,.pdf,.xlsx,.xls,.zip,.png,.jpg,.jpeg",
   },
   plan: {
+    view: "plan" as const,
     inputId: "test-plan-attachment", summaryId: "detail-plan-file-name", buttonId: "upload-test-plan", listId: "plan",
     ariaLabel: "选择附件，可一次选择多个文件", pageLabel: "测试附件", emptyTitle: "还没有测试附件",
     accept: ".doc,.docx,.pdf,.xlsx,.xls,.csv,.xmind,.png,.jpg,.jpeg",
   },
 };
 
-export function DetailAttachments({ kind, selectedFiles, items, page, disabled, onFiles, onUpload }: {
+interface AttachmentPageProps {
   kind: keyof typeof attachmentTypes;
   selectedFiles: File[];
   items: TaskAttachmentSummary[];
@@ -154,7 +137,18 @@ export function DetailAttachments({ kind, selectedFiles, items, page, disabled, 
   disabled: boolean;
   onFiles: (files: File[]) => void;
   onUpload: () => void;
-}) {
+}
+
+export function DetailAttachmentPage({ active, onPage, children, ...attachments }: AttachmentPageProps & { active: View; onPage: (page: number) => void; children: ReactNode }) {
+  const config = attachmentTypes[attachments.kind];
+  return <DetailPage view={config.view} active={active} footer={<DetailPager kind="files" listId={config.listId} ariaLabel={config.pageLabel}
+    count={attachments.items.length} page={attachments.page} onPage={onPage} />}>
+    {children}
+    <DetailAttachments {...attachments} />
+  </DetailPage>;
+}
+
+function DetailAttachments({ kind, selectedFiles, items, page, disabled, onFiles, onUpload }: AttachmentPageProps) {
   const config = attachmentTypes[kind];
   return <>
     <div className="detail-library-head detail-attachment-head"><h3>附件上传</h3><small>可选，可一次选择多个文件</small></div>
@@ -165,14 +159,4 @@ export function DetailAttachments({ kind, selectedFiles, items, page, disabled, 
     </div>
     <DetailList kind="files" listId={config.listId} items={items} page={page} emptyTitle={config.emptyTitle} />
   </>;
-}
-
-export function DetailAttachmentPager({ kind, count, page, onPage }: {
-  kind: keyof typeof attachmentTypes;
-  count: number;
-  page: number;
-  onPage: (page: number) => void;
-}) {
-  const config = attachmentTypes[kind];
-  return <DetailPager kind="files" listId={config.listId} ariaLabel={config.pageLabel} count={count} page={page} onPage={onPage} />;
 }

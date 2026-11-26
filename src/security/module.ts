@@ -41,7 +41,7 @@ export function createSecurityModule(service: SecurityService): RelayModule {
       const cleanups = [
         http.register({ id: "auth.me", method: "GET", match: exactPath("/api/v1/auth/me"), handle: request => ({
           status: 200, headers: noCache, body: request.principal ? {
-            user: { id: request.principal.id, username: request.principal.username, displayName: request.principal.displayName, roles: request.principal.roles, passwordChangeRequired: request.principal.passwordChangeRequired === true },
+            user: { id: request.principal.id, username: request.principal.username, displayName: request.principal.displayName, roles: request.principal.roles, ...(request.principal.personnelUserId ? { personnelUserId: request.principal.personnelUserId } : {}), passwordChangeRequired: request.principal.passwordChangeRequired === true },
             permissions: request.principal.permissions, groups: request.principal.groups,
           } : { user: null, permissions: [], groups: [] },
         }) }),

@@ -14,7 +14,7 @@ export function summarizeReport(report: TestReport, isLatest: boolean): TestRepo
     id: report.id, candidateId: report.candidateId, projectId: report.projectId, projectName: report.projectName,
     reportTitle: report.model.document.reportTitle, taskTitle: report.model.document.taskTitle, owner: report.model.document.owner,
     platforms: [...new Set(report.model.platformResults.map(result => result.platform))], generatedAt: report.generatedAt,
-    approvalState: report.approvalState === "signed" ? "signed" : "pending-signature",
+    approvalState: report.approvalState ?? "pending-signature",
     ...(report.signedAt ? { signedAt: report.signedAt } : {}),
     signers: (report.signatures ?? []).map(signature => signature.displayName), reviewCount: report.bugReviews?.length ?? 0, isLatest,
     deletionVersion: reportDeletionVersion(report),

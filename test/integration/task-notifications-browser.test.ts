@@ -40,12 +40,19 @@ it("previews without sending, removes real recipients, edits content and keeps t
     assert.deepEqual(await page.locator(".detail-platform-entry > strong").allTextContents(), ["Android", "iOS"]);
     assert.equal(await page.locator("#advance-stage").count(), 0);
     await page.locator('[data-detail-open-platform="android"]').click();
-    for (const [tab, platforms] of [["files", "提测平台"], ["plan", "测试平台"]]) {
+    for (const tab of ["files", "plan"]) {
       await page.locator(`#detail-${tab}-tab`).click();
-      assert.deepEqual(await page.getByRole("tablist", { name: platforms, exact: true }).locator("button > span:last-of-type").allTextContents(), ["Android"]);
+      assert.equal(await page.locator('.detail-scope-identity[data-detail-platform-context="android"]').count(), 1);
+      assert.equal(await page.locator(".detail-target-switcher").count(), 0, "platform identity is stated once in the common header");
+      assert.equal(await page.locator("#preview-task-notification").count(), 0);
     }
     await page.locator("#detail-execute-tab").click();
     await page.getByRole("spinbutton", { name: "进度比例" }).fill("80");
+    const [saved] = await Promise.all([page.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/tasks/${f.task.id}`)), page.locator("#save-state").click()]);
+    assert.equal(saved.status(), 200);
+    await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
+    assert.equal(await page.locator("#preview-task-notification").count(), 0);
+    await page.getByRole("button", { name: "返回任务总览", exact: true }).click();
     await page.locator("#preview-task-notification").click();
     await page.locator("#task-notification-dialog").waitFor();
     await page.getByRole("button", { name: "发送通知 · 3 人", exact: true }).waitFor();

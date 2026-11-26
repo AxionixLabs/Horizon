@@ -1,17 +1,20 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { ReleaseTestingRepository, ReleaseCandidate, SoftwareTarget, PlatformProgress } from "../release-testing/types.js";
 import { orderedTargetIds, TARGET_PLATFORM_IDS } from "../release-testing/catalog.js";
+import { requireTaskOperator, type TaskActor } from "../release-testing/task-permissions.js";
 import { aggregatePlatformProgress } from "../release-testing/workflow.js";
 import { scopedTaskFingerprint as taskFingerprint, scopedTaskFacts } from "../release-testing/task-approval.js";
 import { taskReportSources } from "./task-sources.js";
 import { reportDeletionVersion } from "./report-list.js";
 import type { ZentaoBug } from "../reporting/zentao.js";
-import type { ReportBug, ReportBugReviewInput, ReportRuleSet, ReportPlatformResult, TestReport, TestReportList, TestReportListQuery, TestReportModel, TestReportRepository, RegressionScopeRule, ReportSigner } from "./types.js";
+import type { ReportBug, ReportBugReviewInput, ReportRuleSet, ReportPlatformResult, TestReport, TestReportList, TestReportListQuery, TestReportModel, TestReportRepository, RegressionScopeRule, ReportSigner, ReportVersionEntry } from "./types.js";
 
 export interface TestReportZentaoSource {
   baseUrl: string;
   bugs(productId: number): Promise<ZentaoBug[]>;
 }
+
+type ReportGenerator = TaskActor & Partial<Pick<ReportSigner, "id" | "username" | "displayName">>;
 
 export class TestReportNotFoundError extends Error {
   constructor(id: string) { super(`test report '${id}' was not found`); this.name = "TestReportNotFoundError"; }
@@ -47,6 +50,7 @@ function scopeIssue(report: TestReport, candidate: ReleaseCandidate): string | u
 }
 
 function signingBlock(report: TestReport, candidate: ReleaseCandidate): string | undefined {
+  if (report.approvalState === "returned") return "报告已打回修订，请在任务总览修订并生成新版报告";
   const issue = scopeIssue(report, candidate);
   if (issue) return issue;
   if (report.approvalState === "signed") {
@@ -141,11 +145,14 @@ export class TestReportService {
     return value;
   }
 
-  async generate(candidateId: string, ruleSetId?: string, targetIds?: string[]): Promise<TestReport> {
-    return this.repository.withTaskLock(candidateId, this.releaseRepository, (reports, tasks) => new TestReportService(reports, tasks, this.zentao).generateLocked(candidateId, ruleSetId, targetIds));
+  async generate(candidateId: string, ruleSetId?: string, targetIds?: string[], actor?: ReportGenerator): Promise<TestReport> {
+    return this.repository.withTaskLock(candidateId, this.releaseRepository, async (reports, tasks) => {
+      if (actor) await requireTaskOperator(tasks, candidateId, actor);
+      return new TestReportService(reports, tasks, this.zentao).generateLocked(candidateId, ruleSetId, targetIds, actor);
+    });
   }
 
-  private async generateLocked(candidateId: string, ruleSetId?: string, requestedTargets?: string[]): Promise<TestReport> {
+  private async generateLocked(candidateId: string, ruleSetId?: string, requestedTargets?: string[], actor?: ReportGenerator): Promise<TestReport> {
     const candidate = await this.releaseRepository.findCandidate(candidateId);
     if (!candidate) throw new TestReportNotFoundError(candidateId);
     const targetIds = requestedTargets ?? candidate.linkedTargets;
@@ -203,7 +210,12 @@ export class TestReportService {
         "报告签发记录与内容指纹将作为本次报告的审计依据。",
       ],
     };
-    const report: TestReport = { id: randomUUID(), candidateId, projectId: project.id, projectName: project.name, ruleSetId: ruleSet.id,
+    const records = await this.repository.listTaskReportRecords(candidateId);
+    const predecessors = await Promise.all(scopeIds.map(targetId => this.repository.findLatestReport(candidateId, targetId)));
+    const report: TestReport = { id: randomUUID(), version: records.length + 1,
+      generatedBy: actor?.displayName?.trim() || actor?.username?.trim() || actor?.id || "系统",
+      supersedesReportIds: [...new Set(predecessors.flatMap(value => value ? [value.id] : []))],
+      candidateId, projectId: project.id, projectName: project.name, ruleSetId: ruleSet.id,
       templateId: ruleSet.templateId, generatedAt, sourceFingerprint: inputFingerprint, targetIds: scopeIds, taskSnapshotFingerprint: taskFingerprint(candidate, scopeIds), status: "ready", approvalState: "pending-signature", signatures: [], reviewRevision: 0, bugReviews: [], reviewHistory: [], fingerprint: fingerprint(model), model };
     await this.repository.saveReport(report);
     return report;
@@ -255,6 +267,46 @@ export class TestReportService {
     const report = await this.repository.findReport(reportId);
     if (!report) throw new TestReportNotFoundError(reportId);
     return this.repository.withTaskLock(report.candidateId, this.releaseRepository, (reports, tasks) => new TestReportService(reports, tasks, this.zentao).reviewBugLocked(reportId, bugId, input, actor));
+  }
+
+  async returnForRevision(reportId: string, reason: unknown, expectedRevision: number, actor: ReportSigner): Promise<TestReport> {
+    if (!actor.roles.some(role => role === "admin" || role === "super_admin")) throw new TestReportValidationError("只有管理员或超管可以打回报告");
+    if (typeof reason !== "string" || !reason.trim() || reason.trim().length > 2000) throw new TestReportValidationError("请填写打回原因，最多 2000 字");
+    const existing = await this.repository.findReport(reportId);
+    if (!existing) throw new TestReportNotFoundError(reportId);
+    return this.repository.withTaskLock(existing.candidateId, this.releaseRepository, async (reports, tasks) => {
+      const service = new TestReportService(reports, tasks, this.zentao);
+      const report = await reports.findReport(reportId);
+      if (!report) throw new TestReportNotFoundError(reportId);
+      const task = await tasks.findCandidate(report.candidateId);
+      if (!task) throw new TestReportNotFoundError(report.candidateId);
+      if (await service.replacement(report)) throw new TestReportValidationError("这份报告已被更新，请打开最新报告");
+      const blocked = signingBlock(report, task);
+      if (blocked) throw new TestReportValidationError(blocked);
+      service.checkReviewRevision(report, expectedRevision);
+      report.approvalState = "returned";
+      report.reviewRevision = (report.reviewRevision ?? 0) + 1;
+      report.returnReview = { reason: reason.trim(), userId: actor.id, displayName: actor.displayName?.trim() || actor.username?.trim() || actor.id,
+        returnedAt: now(), revision: report.reviewRevision };
+      await reports.saveReport(report);
+      return service.withSigningStatus(report);
+    });
+  }
+
+  async getVersions(reportId: string): Promise<ReportVersionEntry[]> {
+    const report = await this.repository.findReport(reportId);
+    if (!report) throw new TestReportNotFoundError(reportId);
+    const records = await this.repository.listTaskReportRecords(report.candidateId);
+    const newest = new Map<string, string>();
+    for (const record of records) for (const target of record.targetIds ?? []) if (!newest.has(target)) newest.set(target, record.id);
+    return records.map(record => ({ id: record.id, version: record.version, generatedAt: record.generatedAt,
+      ...("deletedAt" in record ? { platforms: [], signers: [], deletedAt: record.deletedAt, isCurrent: false } : {
+        generatedBy: record.generatedBy, platforms: record.model.platformResults.map(platform => platform.platform),
+        approvalState: record.approvalState ?? "pending-signature", returnReview: record.returnReview,
+        signers: (record.signatures ?? []).map(signature => signature.displayName),
+        isCurrent: Boolean(record.targetIds?.length && record.targetIds.every(target => newest.get(target) === record.id)),
+      }),
+    }));
   }
 
   private checkReviewRevision(report: TestReport, revision: number): void {
@@ -362,7 +414,7 @@ export class TestReportService {
       }
       // Keep a content-free marker so a previous signed report can never become current again.
       await reports.deleteReport({ id, candidateId: report.candidateId, projectId: report.projectId,
-        generatedAt: report.generatedAt, targetIds: report.targetIds, deletedAt, deletedBy: actor.id });
+        version: report.version, generatedAt: report.generatedAt, targetIds: report.targetIds, deletedAt, deletedBy: actor.id });
     });
   }
 
@@ -380,7 +432,7 @@ export class TestReportService {
       return number;
     };
     const approval = input.approval ?? "all", versions = input.versions ?? "latest";
-    if (approval !== "all" && approval !== "signed" && approval !== "pending-signature") throw new TestReportValidationError("签发状态无效");
+    if (approval !== "all" && approval !== "signed" && approval !== "pending-signature" && approval !== "returned") throw new TestReportValidationError("签发状态无效");
     if (versions !== "all" && versions !== "latest") throw new TestReportValidationError("报告版本范围无效");
     return this.repository.listReports({ query: text(input.query, 200), projectId: text(input.projectId, 128), approval, versions,
       page: integer(input.page, 1, 1_000_000), pageSize: integer(input.pageSize, 7, 50) });

@@ -113,7 +113,7 @@ it("enforces the role matrix on real management routes and revokes group access 
   const tasks = new ReleaseTestingService(repository);
   await seedReleaseTargets(repository);
   const project = await tasks.createProject({ name: "权限项目", owner: "测试", targets: ["app-neewer-home-ios"] });
-  const task = await tasks.createCandidate({ projectId: project.id, title: "受保护任务", owner: "主责", linkedTargets: ["app-neewer-home-ios"] });
+  const task = await tasks.createCandidate({ projectId: project.id, title: "受保护任务", owner: "主责", assignees: { ownerId: "member", supportIds: [], relatedIds: [] }, linkedTargets: ["app-neewer-home-ios"] });
   await repository.saveAttachment({ id: "attachment", candidateId: task.id, fileName: "proof.txt", mediaType: "text/plain", size: 4, data: Buffer.from("test"), createdAt: new Date().toISOString() });
   const app = createRelayApplication([createSecurityModule(security), createReleaseTestingModule(repository)]).setAuthenticator(security);
   app.http.register({ id: "weekly-fixture", access: "authenticated", requiredPermissions: ["weekly-report:read"], method: "GET", match: exactPath("/weekly-fixture"), handle: () => ({ status: 200, body: { ok: true } }) });
@@ -174,13 +174,12 @@ it("enforces the role matrix on real management routes and revokes group access 
     assert.equal(completed.body.progressStatus, "completed");
     assert.equal((await patch(member, { progressPercent: 20, progressStatus: "completed" })).status, 400);
     const before = await repository.findCandidate(task.id);
-    for (const forbidden of [{ progress: "release-flow" }, { progress: "test-running", progressStatus: "completed" }, { title: "被改写" }, { owner: "他人" }, { linkedTargets: [] }, { requirement: { source: "text", summary: "改写" } }, { testing: {} }]) {
+    for (const forbidden of [{ progress: "release-flow" }, { progress: "test-running", progressStatus: "completed" }, { owner: "他人" }, { linkedTargets: [] }, { assignees: { ownerId: "admin", supportIds: [], relatedIds: [] } }]) {
       assert.equal((await patch(member, forbidden)).status, "progress" in forbidden ? 400 : 403);
     }
     assert.deepEqual(await repository.findCandidate(task.id), before);
     const checks = [
       ["POST", "/api/v1/management/tasks"], ["DELETE", "/api/v1/management/tasks/task-1"],
-      ["POST", "/api/v1/management/tasks/task-1/advance"],
       ["GET", "/api/v1/management/personnel"], ["PATCH", "/api/v1/management/targets"],
       ["GET", "/api/v1/auth/groups"], ["POST", "/api/v1/auth/users"],
     ] as const;

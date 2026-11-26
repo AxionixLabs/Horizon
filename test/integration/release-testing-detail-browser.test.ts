@@ -214,6 +214,47 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     } finally { await context.close(); }
   });
 
+  it("uses one aligned identity row for overview and platforms with stable header geometry", async () => {
+    const { page, context, errors } = await fixture();
+    mkdirSync(".artifacts/detail-layout", { recursive: true });
+    try {
+      for (const width of [1440, 390, 320]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.getByRole("button", { name: "返回任务总览", exact: true }).click();
+        const frame = await stableFrame(page);
+        const check = async () => {
+          const geometry = await page.locator(".detail-header").evaluate(header => {
+            const identity = header.querySelector(".detail-scope-identity")!;
+            const slot = identity.querySelector(".detail-scope-icon")!.getBoundingClientRect();
+            const icon = identity.querySelector(".detail-scope-icon > *")!.getBoundingClientRect();
+            const title = header.querySelector("h2")!.getBoundingClientRect();
+            const meta = header.querySelector(".detail-meta")!.getBoundingClientRect();
+            return { slot: { x: slot.x, y: slot.y, width: slot.width, height: slot.height },
+              iconCentered: Math.abs(slot.x + slot.width / 2 - icon.x - icon.width / 2) < 1 && Math.abs(slot.y + slot.height / 2 - icon.y - icon.height / 2) < 1,
+              titleX: title.x, metaX: meta.x, overflow: identity.scrollWidth > identity.clientWidth || header.scrollWidth > header.clientWidth };
+          });
+          assert.equal(geometry.iconCentered, true);
+          assert.equal(geometry.overflow, false, `header fits at ${width}`);
+          assert.equal(geometry.slot.x, geometry.titleX);
+          assert.equal(geometry.titleX, geometry.metaX);
+          assert.equal(await page.locator(".detail-header .project-logo, .detail-header .platform-icon").count(), 1);
+          return geometry.slot;
+        };
+        const identity = await check();
+        if (width === 1440) await page.screenshot({ path: ".artifacts/detail-layout/overview.png" });
+        for (const platform of ["ios", "android-tablet", "harmonyos"]) {
+          await page.locator(`[data-detail-open-platform="studio-${platform}"]`).click();
+          assert.deepEqual(await check(), identity, "switching scope retains icon position and size");
+          assert.deepEqual(await stableFrame(page), frame);
+          if (platform === "ios" && width !== 390) await page.screenshot({ path: `.artifacts/detail-layout/platform-${width}.png` });
+          await page.getByRole("button", { name: "返回任务总览", exact: true }).click();
+        }
+        await page.locator('[data-detail-open-platform="studio-ios"]').click();
+      }
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
   it("keeps navigation counts and platform stage labels from shifting nearby controls", async () => {
     const { page, context, board, errors } = await fixture();
     try {
@@ -389,7 +430,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="android-16"]').check();
       await page.locator("#save-state").click();
       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
-      assert.equal(await page.locator('#detail-plan-panel .detail-target-switcher [role="tab"].is-active').textContent(), "Android");
+      assert.match(await page.locator('.detail-scope-identity[data-detail-platform-context="studio-android"]').innerText(), /Android/);
       assert.match(await page.locator("#detail-plan-panel [data-compatibility-platform]").textContent() ?? "", /Android/);
       await switchPlatform(page, "ios");
       assert.equal(await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="ios-17"]').isChecked(), true);
@@ -559,7 +600,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       flags.failWrite = false;
       await page.locator("#save-state").click();
       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
-      assert.equal(await plan.getByRole("tab", { name: "Android", exact: true }).getAttribute("aria-selected"), "true");
+      assert.equal(await page.locator('.detail-scope-identity[data-detail-platform-context="studio-android"]').count(), 1);
       assert.equal(board.candidates[0]!.testing?.["studio-android"]?.plannedCompletionDate, "2026-11-28");
       assert.equal(board.candidates[0]!.testing?.["studio-android"]?.actualCompletionDate, "2026-11-29");
       assert.equal(board.candidates[0]!.currentProgress, initialProgress);
@@ -588,7 +629,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await actual.fill("");
       await page.locator("#save-state").click();
       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
-      assert.equal(await plan.getByRole("tab", { name: "iOS", exact: true }).getAttribute("aria-selected"), "true");
+      assert.equal(await page.locator('.detail-scope-identity[data-detail-platform-context="studio-ios"]').count(), 1);
       assert.equal(await planned.inputValue(), "");
       assert.equal(await actual.inputValue(), "");
       assert.equal(board.candidates[0]!.testing?.["studio-ios"]?.plannedCompletionDate, undefined);

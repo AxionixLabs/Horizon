@@ -30,6 +30,7 @@ test("browser separates overview and platform work, generates one two-platform r
     await page.locator("[data-task-open]").first().click();
     assert.equal(await page.locator("#advance-stage, #detail-route, #task-progress").count(), 0);
     assert.match(await page.locator(".detail-scope-identity").innerText(), /任务总览/);
+    assert.equal(await page.getByRole("button", { name: "测试报告", exact: true }).isDisabled(), true, "no report or eligible platform means the summary shortcut is disabled");
     await mkdir(".artifacts/platform-workflow", { recursive: true });
     await page.screenshot({ path: ".artifacts/platform-workflow/overview.png" });
     const frame = () => page.locator(".evidence-dialog, .detail-footer").evaluateAll(nodes => nodes.map(node => { const { x, y, width, height } = node.getBoundingClientRect(); return { x, y, width, height }; }));
@@ -52,10 +53,13 @@ test("browser separates overview and platform work, generates one two-platform r
         await advance(targetId, next);
       }
       assert.equal(generates, 0, "stage advancement must not prematurely create individual reports");
+      assert.equal(await page.locator("#task-report-entry, #generate-scoped-report").count(), 0, "reports are only available in the overview");
+      assert.equal(await page.locator("#advance-stage").isDisabled(), true);
       await page.screenshot({ path: `.artifacts/platform-workflow/${targetId}.png` });
       await page.getByRole("button", { name: "返回任务总览", exact: true }).click();
+      await page.locator("#task-report-entry:enabled").waitFor();
     }
-    const reportSection = page.getByRole("region", { name: "任务报告汇总", exact: true });
+    const reportSection = page.getByRole("region", { name: "任务测试报告", exact: true });
     assert.equal(await reportSection.getByRole("checkbox").count(), 2, "unfinished Server is not eligible");
     assert.equal(await page.locator("#generate-scoped-report").isDisabled(), true);
     await reportSection.getByLabel("Android", { exact: true }).check();

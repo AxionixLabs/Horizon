@@ -4,7 +4,28 @@ import type { ApiPrincipal } from "../core/http-routes.js";
 import type { ReleaseTestingRepository } from "../release-testing/types.js";
 
 export type TestReportStatus = "ready" | "blocked";
-export type TestReportApprovalState = "pending-signature" | "signed";
+export type TestReportApprovalState = "pending-signature" | "signed" | "returned";
+
+export interface ReportReturnReview {
+  reason: string;
+  userId: string;
+  displayName: string;
+  returnedAt: string;
+  revision: number;
+}
+
+export interface ReportVersionEntry {
+  id: string;
+  version?: number;
+  generatedAt: string;
+  generatedBy?: string;
+  platforms: TargetPlatformId[];
+  approvalState?: TestReportApprovalState;
+  returnReview?: ReportReturnReview;
+  signers: string[];
+  isCurrent: boolean;
+  deletedAt?: string;
+}
 export type TestReportConclusion = "pending" | "allowed-with-changes" | "blocked";
 
 export interface TestReportSignature {
@@ -129,6 +150,10 @@ export interface TestReportModel {
 
 export interface TestReport {
   id: string;
+  version?: number;
+  generatedBy?: string;
+  supersedesReportIds?: string[];
+  returnReview?: ReportReturnReview;
   candidateId: string;
   projectId: string;
   projectName: string;
@@ -169,6 +194,7 @@ export interface ReportCompatibilitySystem {
 
 /** Retain only ordering and deletion audit, never the deleted snapshot content. */
 export interface DeletedTestReport {
+  version?: number;
   targetIds?: string[];
   id: string;
   candidateId: string;
@@ -222,6 +248,7 @@ export interface TestReportRepository {
   findReport(id: string): Promise<TestReport | undefined>;
   findLatestReport(candidateId: string, targetId?: string): Promise<TestReport | undefined>;
   latestReportTime(candidateId: string): Promise<string | undefined>;
+  listTaskReportRecords(candidateId: string): Promise<Array<TestReport | DeletedTestReport>>;
   deleteReport(record: DeletedTestReport): Promise<void>;
   findReportBySource(candidateId: string, ruleSetId: string, sourceFingerprint: string): Promise<TestReport | undefined>;
   saveReport(report: TestReport): Promise<void>;

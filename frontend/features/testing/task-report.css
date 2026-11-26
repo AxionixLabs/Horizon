@@ -1,14 +1,13 @@
 /* Fixed task entry; the report itself has an independent reading page. */
-#evidence-modal .detail-header { grid-template-columns: minmax(0,1fr) 232px 36px; gap: 12px; }
-#evidence-modal .task-report-entry { position: relative; isolation: isolate; display: flex; align-items: center; justify-content: center; gap: 8px; width: 232px; height: 36px; padding: 0 12px; border: 1px solid var(--detail-line); border-radius: 8px; color: var(--detail-secondary); background: var(--panel); font-size: 12px; white-space: nowrap; }
-#evidence-modal .task-report-entry:hover { border-color: var(--action); }
+#evidence-modal .task-report-entry { position: relative; isolation: isolate; box-sizing: border-box; display: flex; flex: none; align-items: center; justify-content: center; gap: 8px; width: 232px; max-width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--detail-line); border-radius: 8px; color: var(--detail-secondary); background: var(--panel); font-size: 12px; white-space: nowrap; }
+#evidence-modal .task-report-entry:hover:not(:disabled) { border-color: var(--action); }
+#evidence-modal .task-report-entry:disabled { color: var(--detail-muted); background: var(--detail-surface); border-color: var(--detail-line); cursor: not-allowed; pointer-events: auto; opacity: .55; }
 #evidence-modal .task-report-entry svg { width: 18px; height: 18px; flex: none; }
 #evidence-modal .task-report-entry small { font: inherit; }
 #evidence-modal .task-report-entry:focus-visible { outline: 2px solid var(--action); outline-offset: 4px; }
 #evidence-modal .task-report-print { position: relative; display: grid; place-items: center; width: 24px; height: 24px; flex: none; }
 #evidence-modal .task-report-print::after { content: ""; position: absolute; bottom: 1px; left: 4px; width: 16px; height: 3px; border: 1px solid currentColor; border-top: 0; border-radius: 0 0 2px 2px; opacity: .65; }
-#evidence-modal .task-report-entry-arrow { display: grid; place-items: center; width: 22px; height: 22px; margin-left: 4px; border: 1px solid currentColor; border-radius: 50%; opacity: .75; }
-#evidence-modal .task-report-entry-arrow svg { width: 13px; height: 13px; }
+#evidence-modal .task-report-entry-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* A report coming off the press: one short double beat, then a quiet pause.
    Only painted layers move; the header's grid tracks stay fixed. */
 #evidence-modal .task-report-entry.is-actionable:not(:disabled) { color: var(--action-ink); background: var(--action); border-color: var(--action); font-weight: 600; box-shadow: 0 3px 0 color-mix(in srgb,var(--action) 24%,transparent); animation: report-ready-beat 4.8s ease-in-out infinite; }
@@ -19,7 +18,7 @@
 #evidence-modal .task-report-entry.is-actionable:is(:hover,:focus-visible)::before,
 #evidence-modal .task-report-entry.is-actionable:is(:hover,:focus-visible)::after,
 #evidence-modal .task-report-entry.is-actionable:is(:hover,:focus-visible) .task-report-print svg { animation-play-state: paused; }
-#evidence-modal .task-report-entry[aria-busy="true"] { color: var(--action); border-color: var(--action); background: var(--accent-pale); opacity: 1; cursor: wait; transition: none; }
+#evidence-modal .task-report-entry[aria-busy="true"] { color: var(--action); border-color: var(--action); background: var(--accent-pale); opacity: 1; transition: none; }
 @keyframes report-ready-beat {
   0%, 7%, 19%, 31%, 100% { transform: scale(1); }
   12% { transform: scale(1.025); }
@@ -62,7 +61,7 @@
   #evidence-modal .task-report-entry.is-actionable:not(:disabled)::after { animation: none; opacity: 0; }
 }
 @media(max-width:900px) {
-  #evidence-modal .detail-header { grid-template-columns: minmax(0,1fr) 36px; padding: 12px 16px; }
-  #evidence-modal .detail-close { grid-column: 2; grid-row: 1; }
-  #evidence-modal .task-report-entry { grid-column: 1 / -1; grid-row: 2; width: 100%; height: 40px; }
+  #evidence-modal .detail-header .task-report-entry { grid-column: 1 / -1; grid-row: 2; width: 100%; height: 40px; }
+  #evidence-modal .task-report-overview fieldset { flex-direction: column; align-items: stretch; }
+  #evidence-modal .task-report-overview .task-report-entry { width: 100%; height: 40px; }
 }

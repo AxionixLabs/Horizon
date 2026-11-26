@@ -88,6 +88,11 @@ export class InMemoryTestReportRepository implements TestReportRepository {
 
   async latestReportTime(candidateId: string): Promise<string | undefined> { return this.latestRecord(candidateId)?.generatedAt; }
 
+  async listTaskReportRecords(candidateId: string): Promise<ReportRecord[]> {
+    return structuredClone([...this.reports.values()].filter(report => report.candidateId === candidateId)
+      .sort((a, b) => b.generatedAt.localeCompare(a.generatedAt) || b.id.localeCompare(a.id)));
+  }
+
   async deleteReport(record: DeletedTestReport): Promise<void> {
     this.reports.set(record.id, structuredClone(record));
   }
@@ -166,6 +171,11 @@ export class PostgresTestReportRepository implements TestReportRepository {
     const result = await this.database.query<{ generatedAt: string }>(`SELECT data->>'generatedAt' AS "generatedAt" FROM test_report_runs
       WHERE candidate_id = $1 ORDER BY generated_at DESC, id DESC LIMIT 1`, [candidateId]);
     return result.rows[0]?.generatedAt;
+  }
+
+  async listTaskReportRecords(candidateId: string): Promise<ReportRecord[]> {
+    const result = await this.database.query<JsonRow<ReportRecord>>("SELECT data FROM test_report_runs WHERE candidate_id = $1 ORDER BY generated_at DESC, id DESC", [candidateId]);
+    return result.rows.map(row => row.data);
   }
 
   async deleteReport(record: DeletedTestReport): Promise<void> {

@@ -41,15 +41,16 @@
 .platform-breadcrumb { display: flex; gap: 12px; align-items: center; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .platform-breadcrumb strong { color: var(--ink); font-size: 14px; font-weight: 500; }
 .platform-toolbar, .platform-task-actions, .platform-personal-actions { display: flex; align-items: center; gap: 8px; }
-.platform-toolbar { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; max-width: 100%; }
+.platform-toolbar { --platform-control-height: 44px; --platform-control-radius: 8px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; max-width: 100%; }
 .platform-task-actions, .platform-personal-actions { flex-shrink: 0; }
 .platform-button, .platform-primary { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font-family: inherit; font-size: 13px; font-weight: 500; line-height: 20px; cursor: pointer; }
 .platform-primary { color: var(--action-ink); background: var(--action); border-color: var(--action); white-space: nowrap; }
 .platform-button:hover { background: var(--mist); }
 .platform-primary:hover { background: var(--action-hover); }
 .platform-button:focus-visible, .platform-primary:focus-visible, .platform-module-card:focus-visible, .platform-home a:focus-visible, .platform-theme button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
-.platform-task-actions .btn { min-height: 40px; font-size: 13px; border-radius: 8px; }
-.platform-task-actions #refresh { position: relative; min-width: 76px; white-space: nowrap; }
+.platform-task-actions .btn, .platform-personal-actions .platform-theme > .platform-button { height: var(--platform-control-height); min-height: var(--platform-control-height); border-radius: var(--platform-control-radius); padding: 0 16px; font-size: 13px; font-weight: 500; line-height: 20px; white-space: nowrap; }
+.platform-task-actions .btn { display: inline-flex; align-items: center; justify-content: center; min-width: 88px; }
+.platform-task-actions #refresh { position: relative; }
 .platform-task-actions #refresh[data-loading="true"] { color: transparent; }
 .platform-task-actions #refresh[data-loading="true"]::after { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink); content: "刷新中…"; }
 .platform-skip { position: fixed; top: -80px; left: 16px; padding: 12px 16px; background: var(--panel); color: var(--ink); z-index: 200; }
