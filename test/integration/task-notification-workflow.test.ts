@@ -5,8 +5,9 @@ import { randomUUID } from "node:crypto";
 import { it } from "node:test";
 import { taskNotificationText } from "../../src/release-testing/notification-model.js";
 import { taskNotificationFixture } from "../helpers/task-notification-fixture.js";
+import type { PlatformProgress } from "../../src/release-testing/types.js";
 
-it("defaults notification platforms to the current workflow range", async () => {
+it("defaults notification platforms to all active stages, not just the earliest stage", async () => {
   const f = await taskNotificationFixture();
   try {
     await f.tasks.saveTargets([
@@ -29,7 +30,37 @@ it("defaults notification platforms to the current workflow range", async () => 
     await f.repository.saveCandidate(candidate);
     const preview = await f.service.preview(f.task.id);
     assert.deepEqual(preview.platforms.map(platform => platform.id), ["android", "ios", "macos", "windows"]);
-    assert.deepEqual(preview.selectedPlatformIds, ["macos", "windows"]);
+    assert.deepEqual(preview.selectedPlatformIds, ["android", "ios", "macos", "windows"]);
+    candidate.targetProgress!.android!.currentProgress = "to-submit";
+    candidate.targetProgress!.ios!.currentProgress = "release-flow";
+    candidate.targetProgress!.ios!.releaseState = "launched";
+    await f.repository.saveCandidate(candidate);
+    assert.deepEqual((await f.service.preview(f.task.id)).selectedPlatformIds, ["macos", "windows"]);
+  } finally { await f.delivery.close(); }
+});
+
+it("includes paused/completed testing and unsigned/signed release stages, while keeping an empty range empty", async () => {
+  const f = await taskNotificationFixture();
+  const states: [Partial<PlatformProgress>, boolean][] = [
+    [{ currentProgress: "to-submit" }, false],
+    [{ currentProgress: "test-ready" }, true],
+    [{ currentProgress: "test-running", progressStatus: "paused" }, true],
+    [{ currentProgress: "pre-release-running", progressStatus: "blocked" }, true],
+    [{ currentProgress: "install-running", progressStatus: "completed" }, true],
+    [{ currentProgress: "release-flow", releaseState: "pending-signature" }, true],
+    [{ currentProgress: "release-flow", releaseState: "pending-release" }, true],
+    [{ currentProgress: "release-flow", releaseState: "launched" }, false],
+  ];
+  try {
+    for (const [state, selected] of states) {
+      const candidate = (await f.repository.findCandidate(f.task.id))!;
+      for (const progress of Object.values(candidate.targetProgress!)) Object.assign(progress, state);
+      await f.repository.saveCandidate(candidate);
+      const preview = await f.service.preview(f.task.id);
+      assert.deepEqual(preview.selectedPlatformIds, selected ? ["android", "ios"] : [], JSON.stringify(state));
+      assert.equal(preview.platforms.length, 2, "excluded defaults remain available for manual selection");
+    }
+    assert.equal(f.messages.length, 0);
   } finally { await f.delivery.close(); }
 });
 

@@ -85,6 +85,11 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
           inputSchema: { type: "object", properties: { candidateId: { type: "string" }, ruleSetId: { type: "string" } }, required: ["candidateId"], additionalProperties: false },
           execute: async input => { const value = object(input); return service.generate(text(value.candidateId, "candidateId"), typeof value.ruleSetId === "string" ? value.ruleSetId : undefined); } }),
         http.register({ id: "reports.test.rules", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: exactPath("/api/v1/test-reports/rules"), handle: async () => ({ status: 200, body: await service.listRuleSets() }) }),
+        http.register({ id: "reports.test.list", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: exactPath("/api/v1/test-reports/list"),
+          handle: async request => {
+            try { const params = request.url.searchParams; return { status: 200, body: await service.listReports({ query: params.get("q"), projectId: params.get("project"), approval: params.get("approval"), versions: params.get("versions"), page: params.get("page"), pageSize: params.get("pageSize") }) }; }
+            catch (error) { return error instanceof TestReportValidationError ? errorResponse(error) : { status: 500, body: { error: "报告列表暂时无法读取，请重试" } }; }
+          } }),
         http.register({ id: "reports.test.latest", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: exactPath("/api/v1/test-reports"),
           handle: async request => { try { return { status: 200, body: await service.getLatestReport(text(request.url.searchParams.get("candidateId"), "candidateId")) ?? null }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.generate", method: "POST", access: "authenticated", requiredPermissions: ["report:generate"], bodyParser: jsonParser(), match: exactPath("/api/v1/test-reports"),

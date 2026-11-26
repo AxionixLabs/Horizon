@@ -482,16 +482,16 @@
 html:has(> .rd-document) { scrollbar-gutter: stable; background: #f7f7f4; color-scheme: light; }
 html:has(> .rd-document[data-theme="dark"]) { background: #141716; color-scheme: dark; }
 html:has(.rd-sign-dialog[open]) { overflow: hidden; }
-.rd-document .rd-sign-dialog { --sign-progress: 0; position: fixed; inset: 0; margin: auto; width: min(580px,calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--bg); color: var(--ink); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; box-shadow: 0 24px 80px #00000024; }
+.rd-document .rd-sign-dialog { --sign-progress: 0; position: fixed; inset: 0; margin: auto; width: min(680px,calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--bg); color: var(--ink); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; box-shadow: 0 24px 80px #00000024; }
 .rd-document .rd-sign-dialog::backdrop { background: #0b120fb8; }
-.rd-document .rd-sign-header { min-height: 72px; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); }
+.rd-document .rd-sign-header { min-height: 72px; padding: 14px 32px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); }
 .rd-document .rd-sign-header h2 { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; }
 .rd-document .rd-sign-header .rd-control { border-color: transparent; }
-.rd-document .rd-sign-body { padding: 24px; }
+.rd-document .rd-sign-body { padding: 32px; }
 .rd-document .rd-sign-paper-stack { position: relative; padding: 0 8px 8px; margin-bottom: 22px; }
 .rd-document .rd-sign-paper-stack::before,.rd-document .rd-sign-paper-stack::after { content: ""; position: absolute; inset: 12px 14px 0; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); pointer-events: none; }
 .rd-document .rd-sign-paper-stack::after { inset: 6px 11px 4px; }
-.rd-document .rd-sign-paper { position: relative; z-index: 1; min-width: 0; padding: 24px 28px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
+.rd-document .rd-sign-paper { position: relative; z-index: 1; min-width: 0; padding: 32px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
 .rd-document .rd-sign-type { color: var(--accent); font-size: 11px; }
 .rd-document .rd-sign-project { display: flex; align-items: center; gap: 12px; min-width: 0; margin-top: 16px; }
 .rd-document .rd-sign-project-logo { display: block; width: 36px; height: 36px; flex: none; object-fit: contain; border-radius: 8px; }

@@ -141,7 +141,7 @@ test("report reader themes, navigation, copy, printing and responsive layout wor
     await page.emulateMedia({ media: "screen" });
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`${base}/management#reports?id=${releaseReport.id}`, { waitUntil: "networkidle" });
-    const openReport = page.getByRole("link", { name: "打开报告（新标签页）", exact: true });
+    const openReport = page.getByRole("link", { name: `打开报告（新标签页）：${releaseReport.model.document.taskTitle}`, exact: true });
     await openReport.waitFor();
     assert.equal(await page.locator(".rd-paper").count(), 0);
     assert.equal(await openReport.getAttribute("target"), "_blank");

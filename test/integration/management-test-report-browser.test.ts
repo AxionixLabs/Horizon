@@ -73,6 +73,74 @@ test("task opens a complete HTML report in a new tab; drafts and attachment sele
   } finally { await f.cleanup(); }
 });
 
+test("pending signature offers a stable, permission-aware report action and aligns the report status text", { skip: !executablePath }, async () => {
+  const f = await fixture(), { page } = f;
+  try {
+    await f.advance(f.task.id);
+    await f.openTask();
+    const action = page.locator("#advance-stage");
+    await page.getByRole("button", { name: "生成报告", exact: true }).waitFor();
+    assert.equal(f.flags.generatePosts, 0, "opening a reminder never generates a report");
+    await page.locator('[data-detail-tab="requirement"]').click();
+    await page.locator("#requirement-summary").fill("尚未保存的需求");
+    assert.equal(await action.isDisabled(), true, "generation cannot omit unsaved drafts");
+    await page.reload();
+    await f.openTask();
+    f.flags.failRead = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.getByRole("button", { name: "重新读取报告", exact: true }).waitFor();
+    f.flags.failRead = false;
+    await action.click();
+    await page.getByRole("button", { name: "生成报告", exact: true }).waitFor();
+    assert.equal(await action.isEnabled(), true);
+    assert.equal(f.flags.generatePosts, 0, "read errors offer a read retry, never regeneration");
+    await mkdir(".artifacts/report-reminder", { recursive: true });
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 1000 });
+      for (const theme of ["blueprint", "paper", "ocean", "amber"]) {
+        await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+        assert.equal(await action.evaluate(el => el.scrollWidth > el.clientWidth + 1), false, `${theme}/${width}: reminder fits`);
+        assert.equal(await page.locator(".detail-footer").evaluate(el => el.scrollWidth > el.clientWidth + 1), false);
+      }
+      const before = await action.boundingBox();
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.waitForFunction(() => getComputedStyle(document.querySelector("#advance-stage")!, "::after").animationName === "report-action-marker");
+      const motion = await action.evaluate(el => ({ button: getComputedStyle(el).animationName, marker: getComputedStyle(el, "::after").animationName }));
+      assert.deepEqual(motion, { button: "none", marker: "report-action-marker" });
+      assert.deepEqual(await action.boundingBox(), before, "animation never moves the button");
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.waitForFunction(() => getComputedStyle(document.querySelector("#advance-stage")!, "::after").animationName === "none");
+      assert.equal(await action.evaluate(el => getComputedStyle(el, "::after").animationName), "none");
+      await page.screenshot({ path: `.artifacts/report-reminder/generate-${width}.png` });
+    }
+    const bounds = await action.boundingBox();
+    await action.click();
+    await page.getByRole("link", { name: "前往签发", exact: true }).waitFor();
+    assert.equal(f.flags.generatePosts, 1);
+    assert.deepEqual(await action.boundingBox(), bounds, "generate-to-sign changes neither size nor position");
+    const textBounds = await page.locator("#task-report-entry > span, #task-report-entry > small").evaluateAll(nodes => nodes.map(node => {
+      const range = document.createRange(); range.selectNodeContents(node); const { y, height } = range.getBoundingClientRect(); return { y, height };
+    }));
+    assert.equal(textBounds.length, 2);
+    assert.deepEqual(textBounds[0], textBounds[1], "report link and approval label share the same text baseline");
+    assert.equal(await action.getAttribute("target"), "_blank");
+    await page.screenshot({ path: ".artifacts/report-reminder/sign-320.png" });
+    await f.update(f.task.id, { requirement: { source: "text", summary: "报告生成后更新的需求" } });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.getByRole("button", { name: "重新生成报告", exact: true }).waitFor();
+    await action.click();
+    await page.getByRole("link", { name: "前往签发", exact: true }).waitFor();
+    assert.equal(f.flags.generatePosts, 2, "outdated reports can be explicitly regenerated");
+    f.flags.actor = "member"; await f.context.setExtraHTTPHeaders({ "x-test-actor": "member" });
+    await page.reload();
+    await f.openTask();
+    await page.locator("a#advance-stage").waitFor();
+    assert.equal(await action.innerText(), "查看报告");
+    assert.equal(await action.evaluate(el => el.classList.contains("is-actionable")), false, "read-only viewers are not asked to sign");
+    assert.deepEqual(f.errors, []);
+  } finally { await f.cleanup(); }
+});
+
 test("standalone report persists assessment, handles lost responses, signs inline, and revokes approval on edits", { skip: !executablePath }, async () => {
   const f = await fixture();
   const { page } = f;

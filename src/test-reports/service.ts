@@ -5,7 +5,7 @@ import { aggregatePlatformProgress } from "../release-testing/workflow.js";
 import { taskSnapshotFingerprint as taskFingerprint } from "../release-testing/task-approval.js";
 import { taskReportSources } from "./task-sources.js";
 import type { ZentaoBug } from "../reporting/zentao.js";
-import type { ReportBug, ReportBugReviewInput, ReportRuleSet, ReportPlatformResult, TestReport, TestReportModel, TestReportRepository, RegressionScopeRule, ReportSigner } from "./types.js";
+import type { ReportBug, ReportBugReviewInput, ReportRuleSet, ReportPlatformResult, TestReport, TestReportList, TestReportListQuery, TestReportModel, TestReportRepository, RegressionScopeRule, ReportSigner } from "./types.js";
 
 export interface TestReportZentaoSource {
   baseUrl: string;
@@ -313,6 +313,26 @@ export class TestReportService {
     const report = await this.repository.findReport(id);
     if (!report) throw new TestReportNotFoundError(id);
     return this.withSigningStatus(report);
+  }
+
+  async listReports(input: Partial<Record<keyof TestReportListQuery, unknown>> = {}): Promise<TestReportList> {
+    const text = (value: unknown, max: number) => {
+      if (value === undefined || value === null) return "";
+      if (typeof value !== "string" || value.trim().length > max) throw new TestReportValidationError("报告筛选条件无效");
+      return value.trim();
+    };
+    const integer = (value: unknown, fallback: number, max: number) => {
+      if (value === undefined || value === null) return fallback;
+      if ((typeof value !== "number" && typeof value !== "string") || !/^\d+$/.test(String(value))) throw new TestReportValidationError("报告页码无效");
+      const number = Number(value);
+      if (!Number.isSafeInteger(number) || number < 1 || number > max) throw new TestReportValidationError("报告页码超出范围");
+      return number;
+    };
+    const approval = input.approval ?? "all", versions = input.versions ?? "latest";
+    if (approval !== "all" && approval !== "signed" && approval !== "pending-signature") throw new TestReportValidationError("签发状态无效");
+    if (versions !== "all" && versions !== "latest") throw new TestReportValidationError("报告版本范围无效");
+    return this.repository.listReports({ query: text(input.query, 200), projectId: text(input.projectId, 128), approval, versions,
+      page: integer(input.page, 1, 1_000_000), pageSize: integer(input.pageSize, 7, 50) });
   }
 
   private validateCompatibilityPlatforms(ruleSet: ReportRuleSet): void {

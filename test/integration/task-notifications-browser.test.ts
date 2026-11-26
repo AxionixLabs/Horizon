@@ -19,6 +19,9 @@ const executablePath = [chromium.executablePath(), "C:/Program Files/Google/Chro
 it("previews without sending, removes real recipients, edits content and keeps the modal usable across widths", { skip: !executablePath, timeout: 60_000 }, async () => {
   const f = await taskNotificationFixture();
   await f.tasks.updateCandidate(f.task.id, { linkedTargets: ["ios", "android"] });
+  const mixed = (await f.repository.findCandidate(f.task.id))!;
+  mixed.targetProgress!.ios!.currentProgress = "pre-release-running";
+  await f.repository.saveCandidate(mixed);
   const security = new SecurityService(loadAuthConfig({ AUTH_BOOTSTRAP_USERNAME: "root", AUTH_BOOTSTRAP_PASSWORD: "test-password-123" }));
   const app = createRelayApplication([createSecurityModule(security), createManagementUiModule(), createReleaseTestingModule(f.repository), createTaskNotificationModule(f.repository, f.notifications, f.config)]).setAuthenticator(security);
   app.capabilities.register({ name: "notifications.tasks.retry", access: "action", description: "Retry through the test delivery queue", inputSchema: {}, execute: input => f.delivery.retry((input as { id: string }).id) });
@@ -60,6 +63,9 @@ it("previews without sending, removes real recipients, edits content and keeps t
     });
     await android.click();
     assert.equal(await android.getAttribute("aria-pressed"), "false");
+    await page.getByRole("button", { name: "重新读取任务", exact: true }).click();
+    await page.locator(".task-notification-note-actions button:first-child:enabled").waitFor();
+    assert.equal(await android.getAttribute("aria-pressed"), "false", "refresh preserves manual exclusions");
     assert.equal(await page.getByRole("button", { name: "发送通知 · 3 人", exact: true }).isEnabled(), true);
     await android.focus(); await page.keyboard.press("Space");
     assert.equal(await android.getAttribute("aria-pressed"), "true");

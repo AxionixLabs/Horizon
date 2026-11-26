@@ -1,5 +1,16 @@
 import { WORKFLOW_PROGRESS_LABELS } from "../release-testing/types.js";
-import type { TestReportModel } from "./types.js";
+import type { ReportBug, TestReportModel } from "./types.js";
+
+/** Display order is shared by every format without changing the frozen report or its fingerprint. */
+export function sortedReportBugs(bugs: readonly ReportBug[]): ReportBug[] {
+  const priority = (bug: ReportBug) => [1, 2, 3, 4].includes(bug.priority) ? bug.priority : 5;
+  const openedAt = (bug: ReportBug) => {
+    const timestamp = Date.parse(bug.openedAt);
+    return Number.isFinite(timestamp) ? timestamp : -Infinity;
+  };
+  return [...bugs].sort((left, right) => priority(left) - priority(right)
+    || openedAt(right) - openedAt(left) || right.id - left.id);
+}
 
 export function reportRegressionText(model: TestReportModel): string {
   return model.regressionScopeText ?? model.regressionScope.map(item => `${item.module}：${item.points}`).join("\n\n");

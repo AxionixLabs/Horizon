@@ -165,11 +165,46 @@ export interface ReportCompatibilitySystem {
   version: string;
 }
 
+export interface TestReportListQuery {
+  query: string;
+  projectId: string;
+  approval: "all" | TestReportApprovalState;
+  versions: "latest" | "all";
+  page: number;
+  pageSize: number;
+}
+
+export interface TestReportSummary {
+  id: string;
+  candidateId: string;
+  projectId: string;
+  projectName: string;
+  reportTitle: string;
+  taskTitle: string;
+  owner: string;
+  platforms: TargetPlatformId[];
+  generatedAt: string;
+  approvalState: TestReportApprovalState;
+  signedAt?: string;
+  signers: string[];
+  reviewCount: number;
+  isLatest: boolean;
+}
+
+export interface TestReportList {
+  items: TestReportSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+  projects: Array<{ id: string; name: string }>;
+}
+
 export interface TestReportRepository {
   withTaskLock<T>(candidateId: string, tasks: ReleaseTestingRepository, run: (reports: TestReportRepository, tasks: ReleaseTestingRepository) => Promise<T>): Promise<T>;
   listRuleSets(): Promise<ReportRuleSet[]>;
   findRuleSet(id: string): Promise<ReportRuleSet | undefined>;
   saveRuleSet(ruleSet: ReportRuleSet): Promise<void>;
+  listReports(query: TestReportListQuery): Promise<TestReportList>;
   findReport(id: string): Promise<TestReport | undefined>;
   findLatestReport(candidateId: string): Promise<TestReport | undefined>;
   findReportBySource(candidateId: string, ruleSetId: string, sourceFingerprint: string): Promise<TestReport | undefined>;

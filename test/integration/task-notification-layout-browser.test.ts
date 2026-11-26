@@ -80,6 +80,22 @@ it("keeps recipient controls, anchored menus and footer actions stationary as th
       assert.equal(await trigger.evaluate(element => element === document.activeElement), true);
       assert.equal(await page.getByRole("button", { name: "发送通知", exact: true }).isEnabled(), true);
     }
+    await page.getByRole("button", { name: "关闭通知预览", exact: true }).click();
+    const candidate = (await f.repository.findCandidate(f.task.id))!;
+    candidate.targetProgress!.android!.currentProgress = "to-submit";
+    candidate.targetProgress!.ios!.currentProgress = "release-flow";
+    candidate.targetProgress!.ios!.releaseState = "launched";
+    await f.repository.saveCandidate(candidate);
+    for (let index = 0; index < 2; index++) {
+      await page.locator("#preview-task-notification").click();
+      await page.getByRole("button", { name: "发送通知 · 3 人", exact: true }).waitFor();
+      const platforms = page.locator(".task-notification-platforms");
+      assert.equal(await platforms.locator('[aria-pressed="true"]').count(), 0, "waiting/launched defaults stay empty on every open");
+      assert.equal(await page.getByRole("button", { name: "发送通知 · 3 人", exact: true }).isDisabled(), true);
+      await platforms.getByRole("button", { name: "Android", exact: true }).click();
+      assert.equal(await page.getByRole("button", { name: "发送通知 · 3 人", exact: true }).isEnabled(), true, "an excluded platform can still be selected manually");
+      await page.getByRole("button", { name: "关闭通知预览", exact: true }).click();
+    }
     assert.equal(f.messages.length, 0, "layout checks never send notifications");
   } finally {
     await browser.close(); server.closeAllConnections();

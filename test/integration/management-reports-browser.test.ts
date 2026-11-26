@@ -7,6 +7,7 @@ import { fulfillAuthenticatedFrontend } from "../helpers/frontend-route.js";
 import { qaRecentView, releaseReport, weeklyConnectionId, weeklyPreview } from "../helpers/report-ui-fixture.js";
 import { renderQaPage } from "../../src/reporting/page.js";
 import { renderTestReportPage } from "../../src/test-reports/page.js";
+import { summarizeReport } from "../../src/test-reports/report-list.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/chromium"].find(existsSync);
 const output = ".artifacts/frontend-reports-after-2026-11-21";
@@ -43,6 +44,7 @@ describe("integrated weekly and frozen reports", { skip: !executablePath }, () =
         return route.fulfill({ status: flags.failQa ? 503 : 200, json: flags.failQa ? { error: "QA history unavailable" } : view });
       }
       if (path === `/api/v1/test-reports/${releaseReport.id}`) return route.fulfill({ json: releaseReport });
+      if (path === "/api/v1/test-reports/list") return route.fulfill({ json: { items: [summarizeReport(releaseReport, true)], total: 1, page: 1, pageSize: 7, projects: [{ id: releaseReport.projectId, name: releaseReport.projectName }] } });
       if (path === `/api/v1/test-reports/${releaseReport.id}/page`) return route.fulfill({ contentType: "text/html", body: renderTestReportPage(releaseReport) });
       if (path === "/reports/qa") return route.fulfill({ contentType: "text/html", body: renderQaPage(await qaRecentView(), true) });
       return route.fulfill({ status: 404, json: { error: "isolated fixture: route unavailable" } });
@@ -325,9 +327,9 @@ describe("integrated weekly and frozen reports", { skip: !executablePath }, () =
     const f = await fixture(`reports?id=${releaseReport.id}`);
     try {
       const { page, calls } = f;
-      await page.getByRole("heading", { name: "NEEWER Home 测试报告", exact: true }).waitFor();
+      await page.getByRole("heading", { name: releaseReport.model.document.taskTitle, exact: true }).waitFor();
       assert.equal(await page.locator(".rd-document").count(), 0);
-      const link = page.getByRole("link", { name: "打开报告（新标签页）", exact: true });
+      const link = page.getByRole("link", { name: `打开报告（新标签页）：${releaseReport.model.document.taskTitle}`, exact: true });
       assert.equal(await link.getAttribute("target"), "_blank");
       await page.goto(`http://127.0.0.1/api/v1/test-reports/${releaseReport.id}/page`);
       await page.getByRole("navigation", { name: "报告目录" }).getByRole("link", { name: "遗留缺陷", exact: true }).click();

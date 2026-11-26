@@ -13,7 +13,7 @@ import "./task-notification.css";
 
 const ALL_PEOPLE = "task-notification:all";
 const pages = [{ id: "preview", label: "通知预览" }, { id: "history", label: "最近通知" }] as const;
-export function TaskNotificationDialog({ taskId, targetId, onClose }: { taskId: string; targetId: string; onClose: () => void }) {
+export function TaskNotificationDialog({ taskId, onClose }: { taskId: string; onClose: () => void }) {
   const { user } = useAuth();
   const [preview, setPreview] = useState<TaskNotificationPreview>();
   const [people, setPeople] = useState<string[]>([]), [platforms, setPlatforms] = useState<string[]>([]);
@@ -41,7 +41,7 @@ export function TaskNotificationDialog({ taskId, targetId, onClose }: { taskId: 
       setPreview(value);
       setPeople(current => mode === "initial" ? value.selectedPersonIds : current.filter(id => value.people.some(person => person.id === id)));
       setPlatforms(current => mode === "initial"
-        ? (value.selectedPlatformIds?.length ? value.selectedPlatformIds : [value.platforms.find(platform => platform.id === targetId)?.id ?? value.platforms[0]?.id ?? ""])
+        ? value.selectedPlatformIds
         : current.filter(id => value.platforms.some(platform => platform.id === id)));
       if (mode === "initial") { setDraft(undefined); setAtAll(false); }
       setSubmitted(false); setReceipt(undefined); requestId.current = createClientUuid();

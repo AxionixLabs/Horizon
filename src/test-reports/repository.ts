@@ -1,6 +1,7 @@
 import type { SqlExecutor } from "../storage/database.js";
 import { defaultRuleSets } from "./rules.js";
-import type { ReportRuleSet, TestReport, TestReportRepository } from "./types.js";
+import type { ReportRuleSet, TestReport, TestReportList, TestReportListQuery, TestReportRepository } from "./types.js";
+import { summarizeReport } from "./report-list.js";
 import type { ReleaseTestingRepository } from "../release-testing/types.js";
 import { PostgresReleaseTestingRepository } from "../release-testing/repository.js";
 
@@ -48,6 +49,25 @@ export class InMemoryTestReportRepository implements TestReportRepository {
     const value = [...this.reports.values()].find(report => report.candidateId === candidateId
       && report.ruleSetId === ruleSetId && report.sourceFingerprint === sourceFingerprint);
     return value ? structuredClone(value) : undefined;
+  }
+
+  async listReports(query: TestReportListQuery): Promise<TestReportList> {
+    const sorted = [...this.reports.values()].sort((left, right) => right.generatedAt.localeCompare(left.generatedAt) || right.id.localeCompare(left.id));
+    const latest = new Set<string>(), projects = new Map<string, string>();
+    const entries = sorted.map(report => {
+      const isLatest = !latest.has(report.candidateId);
+      latest.add(report.candidateId);
+      if (!projects.has(report.projectId)) projects.set(report.projectId, report.projectName);
+      return summarizeReport(report, isLatest);
+    });
+    const needle = query.query.toLowerCase();
+    const filtered = entries.filter(item => (query.versions === "all" || item.isLatest)
+      && (!query.projectId || item.projectId === query.projectId)
+      && (query.approval === "all" || item.approvalState === query.approval)
+      && [item.id, item.projectName, item.reportTitle, item.taskTitle, item.owner].join(" ").toLowerCase().includes(needle));
+    const page = Math.min(query.page, Math.max(1, Math.ceil(filtered.length / query.pageSize)));
+    return { items: filtered.slice((page - 1) * query.pageSize, page * query.pageSize), total: filtered.length, page, pageSize: query.pageSize,
+      projects: [...projects].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)) };
   }
 
   async findLatestReport(candidateId: string): Promise<TestReport | undefined> {
@@ -122,5 +142,36 @@ export class PostgresTestReportRepository implements TestReportRepository {
     const result = await this.database.query<JsonRow<TestReport>>(`SELECT data FROM test_report_runs
       WHERE candidate_id = $1 ORDER BY generated_at DESC, id DESC LIMIT 1`, [candidateId]);
     return result.rows[0]?.data;
+  }
+
+  async listReports(query: TestReportListQuery): Promise<TestReportList> {
+    // One statement gives counts, version identity and rows from the same snapshot.
+    // Rank before filtering: an old signed report must never masquerade as latest.
+    const result = await this.database.query<{
+      total: number; page: number; records: Array<{ report: TestReport; isLatest: boolean }>; projects: TestReportList["projects"];
+    }>(`WITH ranked AS (
+      SELECT id, candidate_id, project_id, generated_at, data,
+        row_number() OVER (PARTITION BY candidate_id ORDER BY generated_at DESC, id DESC) AS version_rank
+      FROM test_report_runs
+    ), filtered AS (
+      SELECT * FROM ranked WHERE ($1 = '' OR strpos(lower(concat_ws(' ', id, data->>'projectName',
+        data#>>'{model,document,reportTitle}', data#>>'{model,document,taskTitle}', data#>>'{model,document,owner}')), lower($1)) > 0)
+        AND ($2 = '' OR project_id = $2)
+        AND ($3 = 'all' OR coalesce(data->>'approvalState', 'pending-signature') = $3)
+        AND ($4 = 'all' OR version_rank = 1)
+    ), totals AS (SELECT count(*)::integer AS total FROM filtered),
+    pagination AS (SELECT total, least($5::integer, greatest(1, ceil(total::numeric / $6::integer)::integer)) AS page FROM totals),
+    paged AS (SELECT * FROM filtered ORDER BY generated_at DESC, id DESC
+      LIMIT $6::integer OFFSET (SELECT (page - 1) * $6::integer FROM pagination)),
+    projects AS (SELECT DISTINCT ON (project_id) project_id AS id, data->>'projectName' AS name
+      FROM ranked ORDER BY project_id, generated_at DESC, ranked.id DESC)
+    SELECT total, page,
+      coalesce((SELECT jsonb_agg(jsonb_build_object('report', data, 'isLatest', version_rank = 1)
+        ORDER BY generated_at DESC, id DESC) FROM paged), '[]'::jsonb) AS records,
+      coalesce((SELECT jsonb_agg(jsonb_build_object('id', id, 'name', name) ORDER BY name, id) FROM projects), '[]'::jsonb) AS projects
+    FROM pagination`, [query.query, query.projectId, query.approval, query.versions, query.page, query.pageSize]);
+    const row = result.rows[0]!;
+    return { items: row.records.map(item => summarizeReport(item.report, item.isLatest)), total: row.total, page: row.page,
+      pageSize: query.pageSize, projects: row.projects };
   }
 }
