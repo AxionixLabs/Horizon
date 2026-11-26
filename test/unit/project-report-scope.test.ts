@@ -92,5 +92,21 @@ test("matrix resolution flags unavailable selections without inventing tested de
   const platforms = [{ targetId: "ios", platform: "ios", name: "iOS", progress: "install-running", status: "completed" }, { targetId: "android", platform: "android", name: "Android", progress: "install-running", status: "completed" }] as Parameters<typeof taskReportSources>[1];
   const data = taskReportSources(task, platforms, [{ id: "ios", label: "iOS", enabled: false, category: "mobile", sortOrder: 0, targetPlatforms: ["ios"], versions: [{ id: "ios-26", label: "26", enabled: true, sortOrder: 0 }] }]);
   assert.equal(data.systems.length, 1);
-  assert.match(data.warnings.join("\n"), /已停用/); assert.match(data.warnings.join("\n"), /无法在当前矩阵中解析/); assert.match(data.warnings.join("\n"), /尚未选择/);
+  assert.match(data.warnings.join("\n"), /已停用/); assert.match(data.warnings.join("\n"), /无法在当前矩阵中解析/); assert.doesNotMatch(data.warnings.join("\n"), /尚未选择/);
+});
+
+test("unconfigured platforms do not produce missing compatibility warnings, while configured unselected systems do", () => {
+  const platforms: Parameters<typeof taskReportSources>[1] = [
+    { targetId: "ios", platform: "ios", name: "iOS", progress: "test-running", status: "in-progress" },
+    { targetId: "server", platform: "server", name: "Server", progress: "test-running", status: "in-progress" },
+    { targetId: "ai", platform: "ai", name: "AI", progress: "test-running", status: "in-progress" },
+  ];
+  const matrix: Parameters<typeof taskReportSources>[2] = [
+    { id: "ios", label: "iOS", enabled: true, category: "mobile", sortOrder: 0, targetPlatforms: ["ios"], versions: [{ id: "ios-26", label: "26", enabled: true, sortOrder: 0 }] },
+    { id: "ai", label: "AI", enabled: true, category: "desktop", sortOrder: 1, targetPlatforms: ["ai"], versions: [] },
+  ];
+  const data = taskReportSources({ submissions: { ios: { version: "1" }, server: { version: "2" }, ai: { version: "3" } } }, platforms, matrix);
+  assert.deepEqual(data.warnings, ["iOS 测试方案尚未选择兼容系统。"]);
+  assert.deepEqual(data.clientVersions, ["iOS 1", "Server 2", "AI 3"]);
+  assert.deepEqual(data.systems, []);
 });

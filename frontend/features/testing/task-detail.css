@@ -164,7 +164,6 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-compatibility-option input:focus-visible + .detail-compatibility-logo { outline: 2px solid var(--blue); outline-offset: 2px; }
 #evidence-modal .detail-compatibility-logo { display: grid; place-items: center; flex: 0 0 24px; width: 24px; height: 24px; overflow: hidden; border: 1px solid var(--detail-line); border-radius: 6px; background: var(--detail-surface); color: var(--detail-muted); font-size: 9px; line-height: 1; text-align: center; }
 #evidence-modal .detail-compatibility-logo img { display: block; width: 22px; height: 22px; object-fit: cover; border-radius: 5px; }
-#evidence-modal .detail-compatibility-empty { margin: 0; color: var(--detail-muted); font-size: 11px; }
 #evidence-modal .detail-target-switcher { display: flex; gap: 7px; overflow: auto; margin: -2px 0 16px; padding: 2px 0 4px; scrollbar-width: thin; }
 #evidence-modal .detail-target-switcher button { display: inline-flex; align-items: center; flex: none; gap: 7px; min-height: 34px; padding: 6px 10px; border: 1px solid var(--detail-line); border-radius: 8px; background: var(--panel); color: var(--detail-secondary); font-size: 12px; }
 #evidence-modal .detail-target-switcher button:hover { background: var(--detail-surface); }

@@ -3,17 +3,15 @@ import type { CompatibilitySystem, CompatibilityVersion, WorkflowBoard } from ".
 import { requestJson } from "../../shared/api.js";
 import { useFeedback } from "../../shared/FeedbackProvider.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
+import { compatibilityVersionIconUrl } from "../../shared/compatibility-assets.js";
 import type { BoardStore } from "../testing/board-store.js";
 import { SettingsSection } from "./SettingsSection.js";
 import "./compatibility-settings.css";
 
 const categoryLabels: Record<CompatibilitySystem["category"], string> = { mobile: "移动端", tablet: "平板端", desktop: "桌面端" };
 const categoryOrder: CompatibilitySystem["category"][] = ["mobile", "tablet", "desktop"];
-const compatibilityAssets = import.meta.glob<string>("../../assets/compatibility/*", { eager: true, query: "?url", import: "default" });
-
 function versionAsset(system: CompatibilitySystem, version: CompatibilityVersion) {
-  const slug = version.label.trim().toLocaleLowerCase().replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "version";
-  return compatibilityAssets[`../../assets/compatibility/${system.id}-${slug}.png`];
+  return compatibilityVersionIconUrl(system.id, version.label);
 }
 
 function enabledCount(system: CompatibilitySystem) {

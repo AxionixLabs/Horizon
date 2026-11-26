@@ -1,11 +1,15 @@
 import type { SqlExecutor } from "../storage/database.js";
 import { defaultRuleSets } from "./rules.js";
-import type { ReportRuleSet, TestReport, TestReportList, TestReportListQuery, TestReportRepository } from "./types.js";
+import type { DeletedTestReport, ReportRuleSet, TestReport, TestReportList, TestReportListQuery, TestReportRepository } from "./types.js";
 import { summarizeReport } from "./report-list.js";
 import type { ReleaseTestingRepository } from "../release-testing/types.js";
 import { PostgresReleaseTestingRepository } from "../release-testing/repository.js";
 
 interface JsonRow<T> { data: T }
+type ReportRecord = TestReport | DeletedTestReport;
+function snapshot(record: ReportRecord | undefined): TestReport | undefined {
+  return record && !("deletedAt" in record) ? record : undefined;
+}
 
 export class InMemoryTestReportRepository implements TestReportRepository {
   withTaskLock<T>(candidateId: string, tasks: ReleaseTestingRepository, run: (reports: TestReportRepository, tasks: ReleaseTestingRepository) => Promise<T>): Promise<T> {
@@ -20,7 +24,7 @@ export class InMemoryTestReportRepository implements TestReportRepository {
     });
   }
   private readonly ruleSets = new Map<string, ReportRuleSet>();
-  private readonly reports = new Map<string, TestReport>();
+  private readonly reports = new Map<string, ReportRecord>();
 
   constructor(ruleSets: ReportRuleSet[] = defaultRuleSets()) {
     for (const ruleSet of ruleSets) this.ruleSets.set(ruleSet.id, structuredClone(ruleSet));
@@ -41,12 +45,12 @@ export class InMemoryTestReportRepository implements TestReportRepository {
   }
 
   async findReport(id: string): Promise<TestReport | undefined> {
-    const value = this.reports.get(id);
+    const value = snapshot(this.reports.get(id));
     return value ? structuredClone(value) : undefined;
   }
 
   async findReportBySource(candidateId: string, ruleSetId: string, sourceFingerprint: string): Promise<TestReport | undefined> {
-    const value = [...this.reports.values()].find(report => report.candidateId === candidateId
+    const value = [...this.reports.values()].map(snapshot).find(report => report && report.candidateId === candidateId
       && report.ruleSetId === ruleSetId && report.sourceFingerprint === sourceFingerprint);
     return value ? structuredClone(value) : undefined;
   }
@@ -54,11 +58,12 @@ export class InMemoryTestReportRepository implements TestReportRepository {
   async listReports(query: TestReportListQuery): Promise<TestReportList> {
     const sorted = [...this.reports.values()].sort((left, right) => right.generatedAt.localeCompare(left.generatedAt) || right.id.localeCompare(left.id));
     const latest = new Set<string>(), projects = new Map<string, string>();
-    const entries = sorted.map(report => {
+    const entries = sorted.flatMap(report => {
       const isLatest = !latest.has(report.candidateId);
       latest.add(report.candidateId);
+      if ("deletedAt" in report) return [];
       if (!projects.has(report.projectId)) projects.set(report.projectId, report.projectName);
-      return summarizeReport(report, isLatest);
+      return [summarizeReport(report, isLatest)];
     });
     const needle = query.query.toLowerCase();
     const filtered = entries.filter(item => (query.versions === "all" || item.isLatest)
@@ -71,9 +76,19 @@ export class InMemoryTestReportRepository implements TestReportRepository {
   }
 
   async findLatestReport(candidateId: string): Promise<TestReport | undefined> {
-    const value = [...this.reports.values()].filter(report => report.candidateId === candidateId)
-      .sort((left, right) => right.generatedAt.localeCompare(left.generatedAt) || right.id.localeCompare(left.id))[0];
+    const value = snapshot(this.latestRecord(candidateId));
     return value ? structuredClone(value) : undefined;
+  }
+
+  private latestRecord(candidateId: string): ReportRecord | undefined {
+    return [...this.reports.values()].filter(report => report.candidateId === candidateId)
+      .sort((left, right) => right.generatedAt.localeCompare(left.generatedAt) || right.id.localeCompare(left.id))[0];
+  }
+
+  async latestReportTime(candidateId: string): Promise<string | undefined> { return this.latestRecord(candidateId)?.generatedAt; }
+
+  async deleteReport(record: DeletedTestReport): Promise<void> {
+    this.reports.set(record.id, structuredClone(record));
   }
 
   async saveReport(report: TestReport): Promise<void> {
@@ -90,6 +105,8 @@ export class PostgresTestReportRepository implements TestReportRepository {
       await client.query("BEGIN");
       try {
         await client.query("SELECT id FROM release_testing_candidates WHERE id = $1 FOR UPDATE", [candidateId]);
+        // Also serialize changes to reports whose original task has been removed.
+        await client.query("SELECT id FROM test_report_runs WHERE candidate_id = $1 ORDER BY id FOR UPDATE", [candidateId]);
         const result = await run(new PostgresTestReportRepository(client), new PostgresReleaseTestingRepository(client));
         await client.query("COMMIT");
         return result;
@@ -119,8 +136,8 @@ export class PostgresTestReportRepository implements TestReportRepository {
   }
 
   async findReport(id: string): Promise<TestReport | undefined> {
-    const result = await this.database.query<JsonRow<TestReport>>("SELECT data FROM test_report_runs WHERE id = $1", [id]);
-    return result.rows[0]?.data;
+    const result = await this.database.query<JsonRow<ReportRecord>>("SELECT data FROM test_report_runs WHERE id = $1", [id]);
+    return snapshot(result.rows[0]?.data);
   }
 
   async findReportBySource(candidateId: string, ruleSetId: string, sourceFingerprint: string): Promise<TestReport | undefined> {
@@ -139,9 +156,19 @@ export class PostgresTestReportRepository implements TestReportRepository {
   }
 
   async findLatestReport(candidateId: string): Promise<TestReport | undefined> {
-    const result = await this.database.query<JsonRow<TestReport>>(`SELECT data FROM test_report_runs
+    const result = await this.database.query<JsonRow<ReportRecord>>(`SELECT data FROM test_report_runs
       WHERE candidate_id = $1 ORDER BY generated_at DESC, id DESC LIMIT 1`, [candidateId]);
-    return result.rows[0]?.data;
+    return snapshot(result.rows[0]?.data);
+  }
+
+  async latestReportTime(candidateId: string): Promise<string | undefined> {
+    const result = await this.database.query<{ generatedAt: string }>(`SELECT data->>'generatedAt' AS "generatedAt" FROM test_report_runs
+      WHERE candidate_id = $1 ORDER BY generated_at DESC, id DESC LIMIT 1`, [candidateId]);
+    return result.rows[0]?.generatedAt;
+  }
+
+  async deleteReport(record: DeletedTestReport): Promise<void> {
+    await this.database.query("UPDATE test_report_runs SET data = $2::jsonb WHERE id = $1", [record.id, JSON.stringify(record)]);
   }
 
   async listReports(query: TestReportListQuery): Promise<TestReportList> {
@@ -159,12 +186,13 @@ export class PostgresTestReportRepository implements TestReportRepository {
         AND ($2 = '' OR project_id = $2)
         AND ($3 = 'all' OR coalesce(data->>'approvalState', 'pending-signature') = $3)
         AND ($4 = 'all' OR version_rank = 1)
+        AND NOT (data ? 'deletedAt')
     ), totals AS (SELECT count(*)::integer AS total FROM filtered),
     pagination AS (SELECT total, least($5::integer, greatest(1, ceil(total::numeric / $6::integer)::integer)) AS page FROM totals),
     paged AS (SELECT * FROM filtered ORDER BY generated_at DESC, id DESC
       LIMIT $6::integer OFFSET (SELECT (page - 1) * $6::integer FROM pagination)),
     projects AS (SELECT DISTINCT ON (project_id) project_id AS id, data->>'projectName' AS name
-      FROM ranked ORDER BY project_id, generated_at DESC, ranked.id DESC)
+      FROM ranked WHERE NOT (data ? 'deletedAt') ORDER BY project_id, generated_at DESC, ranked.id DESC)
     SELECT total, page,
       coalesce((SELECT jsonb_agg(jsonb_build_object('report', data, 'isLatest', version_rank = 1)
         ORDER BY generated_at DESC, id DESC) FROM paged), '[]'::jsonb) AS records,

@@ -6,7 +6,7 @@ import type { ReleaseTestingRepository } from "../release-testing/types.js";
 import { defaultRuleSets } from "./rules.js";
 import { InMemoryTestReportRepository } from "./repository.js";
 import { renderTestReportPage, TEST_REPORT_CSP } from "./page.js";
-import { TestReportNotFoundError, TestReportService, TestReportSourceError, TestReportValidationError, type TestReportZentaoSource } from "./service.js";
+import { TestReportConflictError, TestReportForbiddenError, TestReportNotFoundError, TestReportService, TestReportSourceError, TestReportValidationError, type TestReportZentaoSource } from "./service.js";
 import type { ReportBugReviewInput, ReportRuleSet, TestReportRepository } from "./types.js";
 import { hasPermission } from "../security/types.js";
 import { createTestReportExporter, ReportExportError, reportExportFormat, type TestReportExporter } from "./export.js";
@@ -52,6 +52,8 @@ function bytes(value: Buffer): AsyncIterable<Uint8Array> {
 }
 
 function errorResponse(error: unknown): ApiResponse {
+  if (error instanceof TestReportForbiddenError) return { status: 403, body: { error: error.message } };
+  if (error instanceof TestReportConflictError) return { status: 409, body: { error: error.message } };
   if (error instanceof TestReportNotFoundError) return { status: 404, body: { error: error.message } };
   if (error instanceof TestReportValidationError) return { status: 400, body: { error: error.message } };
   if (error instanceof TestReportSourceError) return { status: 503, body: { error: error.message } };
@@ -101,6 +103,11 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
           handle: async (request, params) => { try { const value = object(request.body); return { status: 200, body: await service.reviewBug(params.id!, Number(params.bugId), { decision: value.decision as ReportBugReviewInput["decision"], reason: value.reason as string, expectedRevision: value.expectedRevision as number, invalidateSignature: value.invalidateSignature === true }, request.principal!) }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.get", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: (pathname) => matchId("/api/v1/test-reports/", pathname),
           handle: async (_request, params) => { try { return { status: 200, body: await service.getReport(params.id!) }; } catch (error) { return errorResponse(error); } } }),
+        http.register({ id: "reports.test.delete", method: "DELETE", access: "authenticated", requiredPermissions: ["report:delete"], bodyParser: jsonParser(4096), match: pathname => matchId("/api/v1/test-reports/", pathname),
+          handle: async (request, params) => {
+            try { await service.deleteReport(params.id!, object(request.body).expectedVersion, request.principal!); return { status: 204, body: null }; }
+            catch (error) { return error instanceof TestReportNotFoundError || error instanceof TestReportValidationError || error instanceof TestReportConflictError || error instanceof TestReportForbiddenError ? errorResponse(error) : { status: 500, body: { error: "报告删除失败，请刷新确认后重试" } }; }
+          } }),
         http.register({ id: "reports.test.page", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: pathname => { const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/page$/.exec(pathname); return match?.[1] ? { id: match[1] } : undefined; },
           handle: async (request, params) => {
             try {

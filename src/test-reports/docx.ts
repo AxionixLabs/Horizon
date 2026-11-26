@@ -29,6 +29,7 @@ function table(headers: string[], rows: string[][], widths: number[]): Table {
 export async function renderTestReportDocx(report: TestReport): Promise<Buffer> {
   const model = report.model, doc = model.document;
   const scope = reportRegressionText(model).trim();
+  const compatibilityGroups = groupReportCompatibility(model);
   const people = (names: string[]) => names.join("、") || "未配置";
   const children: Array<Paragraph | Table> = [
     new Paragraph({ text: doc.reportTitle, heading: HeadingLevel.TITLE }),
@@ -50,14 +51,14 @@ export async function renderTestReportDocx(report: TestReport): Promise<Buffer> 
     ...(scope ? [heading("四、通用回归测试范围"), ...scope.split("\n").map(line => paragraph(line))] : []),
     heading(`${scope ? "五" : "四"}、遗留缺陷`),
     ...(model.bugs.length ? [table(["编号", "问题描述", "优先级", "负责人", "状态"], sortedReportBugs(model.bugs).map(bug => [`#${bug.id}`, bug.title, [1, 2, 3, 4].includes(bug.priority) ? `P${bug.priority}` : "未分级", bug.owner || "未分配", reportStatusLabel(bug.status)]), [850, 5338, 850, 1700, 900])] : [paragraph("无遗留缺陷")]),
-    heading(`${scope ? "六" : "五"}、兼容性与适配`),
-    ...groupReportCompatibility(model).flatMap(group => {
+    ...(compatibilityGroups.length ? [heading(`${scope ? "六" : "五"}、兼容性与适配`)] : []),
+    ...compatibilityGroups.flatMap(group => {
       const data = compatibilityTable(group);
       return [heading(`${group.label} · ${data.summary}`, HeadingLevel.HEADING_2),
         paragraph(group.targets.map(target => `${target.name}：${reportStatusLabel(target.progress)}${target.status === "blocked" ? " · 阻塞" : ""}`).join("；")),
         ...(data.rows.length ? [table(data.headers, data.rows, group.systems ? [4819, 4819] : [1800, 5038, 2800])] : [paragraph(data.empty)])];
     }),
-    paragraph("兼容清单仅表示测试范围，实际验证结果以执行证据为准。"),
+    ...(compatibilityGroups.length ? [paragraph("兼容清单仅表示测试范围，实际验证结果以执行证据为准。")] : []),
     ...(model.dataQualityWarnings.length ? [heading("数据范围与限制"), ...model.dataQualityWarnings.map(value => paragraph(value))] : []),
     heading("报告评估与签发"),
     paragraph(`签发状态：${report.approvalState === "signed" ? "已签发" : "待签发"} · 评估版本 ${report.reviewRevision ?? 0}`),

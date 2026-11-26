@@ -10,7 +10,8 @@ export function taskReportSources(candidate: Pick<ReleaseCandidate, "submissions
     if (version) clientVersions.push(`${platformLabel(target.platform)} ${version}`);
     else warnings.push(`${platformLabel(target.platform)} 尚未填写提测版本号。`);
     const selected = [...new Set(candidate.testing?.[target.targetId]?.compatibilityVersionIds ?? [])];
-    if (!selected.length) warnings.push(`${platformLabel(target.platform)} 测试方案尚未选择兼容系统。`);
+    const configured = matrix.some(system => system.enabled && system.targetPlatforms.includes(target.platform) && system.versions.some(version => version.enabled));
+    if (configured && !selected.length) warnings.push(`${platformLabel(target.platform)} 测试方案尚未选择兼容系统。`);
     for (const id of selected) {
       const system = matrix.find(item => item.targetPlatforms.includes(target.platform) && item.versions.some(version => version.id === id));
       const version = system?.versions.find(item => item.id === id);

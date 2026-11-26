@@ -165,6 +165,16 @@ export interface ReportCompatibilitySystem {
   version: string;
 }
 
+/** Retain only ordering and deletion audit, never the deleted snapshot content. */
+export interface DeletedTestReport {
+  id: string;
+  candidateId: string;
+  projectId: string;
+  generatedAt: string;
+  deletedAt: string;
+  deletedBy: string;
+}
+
 export interface TestReportListQuery {
   query: string;
   projectId: string;
@@ -189,6 +199,7 @@ export interface TestReportSummary {
   signers: string[];
   reviewCount: number;
   isLatest: boolean;
+  deletionVersion: string;
 }
 
 export interface TestReportList {
@@ -207,6 +218,8 @@ export interface TestReportRepository {
   listReports(query: TestReportListQuery): Promise<TestReportList>;
   findReport(id: string): Promise<TestReport | undefined>;
   findLatestReport(candidateId: string): Promise<TestReport | undefined>;
+  latestReportTime(candidateId: string): Promise<string | undefined>;
+  deleteReport(record: DeletedTestReport): Promise<void>;
   findReportBySource(candidateId: string, ruleSetId: string, sourceFingerprint: string): Promise<TestReport | undefined>;
   saveReport(report: TestReport): Promise<void>;
 }

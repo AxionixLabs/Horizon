@@ -27,7 +27,7 @@ export function groupReportCompatibility(model: TestReportModel): ReportCompatib
     const group = groups.get(system.platform);
     if (group && !group.systems?.some(item => item.versionId === system.versionId)) group.systems?.push(system);
   }
-  return [...groups.values()];
+  return [...groups.values()].filter(group => (group.systems?.length ?? group.devices.length) > 0);
 }
 
 /** Shared table schema for HTML, Word and Markdown; older frozen reports retain device columns. */

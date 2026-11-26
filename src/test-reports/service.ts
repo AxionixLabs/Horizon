@@ -4,6 +4,7 @@ import { orderedTargetIds, TARGET_PLATFORM_IDS } from "../release-testing/catalo
 import { aggregatePlatformProgress } from "../release-testing/workflow.js";
 import { taskSnapshotFingerprint as taskFingerprint } from "../release-testing/task-approval.js";
 import { taskReportSources } from "./task-sources.js";
+import { reportDeletionVersion } from "./report-list.js";
 import type { ZentaoBug } from "../reporting/zentao.js";
 import type { ReportBug, ReportBugReviewInput, ReportRuleSet, ReportPlatformResult, TestReport, TestReportList, TestReportListQuery, TestReportModel, TestReportRepository, RegressionScopeRule, ReportSigner } from "./types.js";
 
@@ -44,6 +45,14 @@ function signingBlock(report: TestReport, candidate: ReleaseCandidate): string |
   if (!report.taskSnapshotFingerprint) return "报告缺少任务校验信息，请重新生成后签发";
   if (report.taskSnapshotFingerprint !== taskFingerprint(candidate)) return "任务内容或平台已变化，请重新生成报告后签发";
   if (fingerprint(report.model) !== report.fingerprint) return "报告内容校验失败，请重新生成报告";
+}
+
+export class TestReportForbiddenError extends Error {
+  constructor() { super("仅超级管理员可以删除报告快照"); this.name = "TestReportForbiddenError"; }
+}
+
+export class TestReportConflictError extends Error {
+  constructor() { super("报告已被评估或签发，请刷新列表后重新确认删除"); this.name = "TestReportConflictError"; }
 }
 
 function reviewBlock(report: TestReport, candidate: ReleaseCandidate): string | undefined {
@@ -160,7 +169,8 @@ export class TestReportService {
     const inputFingerprint = sourceFingerprint(ruleSet, candidate, unresolved, targets, scope, sources);
     if (latest?.ruleSetId === ruleSet.id && latest.sourceFingerprint === inputFingerprint && !signingBlock(latest, candidate)) return latest;
     const requirements = candidate.requirement?.summary?.trim();
-    const generatedAt = new Date(Math.max(Date.now(), latest ? Date.parse(latest.generatedAt) + 1 : 0)).toISOString();
+    const latestTime = await this.repository.latestReportTime(candidateId);
+    const generatedAt = new Date(Math.max(Date.now(), latestTime ? Date.parse(latestTime) + 1 : 0)).toISOString();
     const model: TestReportModel = {
       document: { projectName: project.name, taskTitle: candidate.title, reportTitle: `${project.name} 测试报告`, testType: candidate.taskType,
         clientVersions: sources.clientVersions, owner: candidate.owner, testSupports: [...candidate.testSupports], developers: [...candidate.developers],
@@ -295,6 +305,10 @@ export class TestReportService {
     if (!candidate) { report.signingBlockedReason = report.reviewBlockedReason = "原任务已删除，此报告仅供查阅"; return report; }
     aggregatePlatformProgress(candidate);
     const latest = await this.repository.findLatestReport(candidate.id);
+    if (!latest) {
+      report.signingBlockedReason = report.reviewBlockedReason = "最新报告已删除，此报告仅供查阅，请重新生成报告";
+      return report;
+    }
     const reviewReason = latest && latest.id !== report.id ? "这份报告已被更新，请打开最新报告" : reviewBlock(report, candidate);
     if (reviewReason) report.reviewBlockedReason = reviewReason;
     if (latest && latest.id !== report.id) {
@@ -313,6 +327,36 @@ export class TestReportService {
     const report = await this.repository.findReport(id);
     if (!report) throw new TestReportNotFoundError(id);
     return this.withSigningStatus(report);
+  }
+
+  async deleteReport(id: string, expectedVersion: unknown, actor: ReportSigner): Promise<void> {
+    if (!actor.roles.includes("super_admin")) throw new TestReportForbiddenError();
+    if (typeof expectedVersion !== "string" || !/^[a-f0-9]{64}$/.test(expectedVersion)) throw new TestReportValidationError("请提供当前报告版本后确认删除");
+    const existing = await this.repository.findReport(id);
+    if (!existing) throw new TestReportNotFoundError(id);
+    await this.repository.withTaskLock(existing.candidateId, this.releaseRepository, async (reports, tasks) => {
+      const report = await reports.findReport(id);
+      if (!report) throw new TestReportNotFoundError(id);
+      if (reportDeletionVersion(report) !== expectedVersion) throw new TestReportConflictError();
+      const deletedAt = now();
+      if (report.approvalState === "signed" && (await reports.findLatestReport(report.candidateId))?.id === id) {
+        const task = await tasks.findCandidate(report.candidateId);
+        let changed = false;
+        for (const targetId of report.signedTargetIds ?? []) {
+          if (!task?.linkedTargets.includes(targetId)) continue;
+          const progress = task.targetProgress?.[targetId];
+          if (progress?.currentProgress === "release-flow" && progress.releaseState === "pending-release") {
+            progress.releaseState = "pending-signature";
+            progress.updatedAt = deletedAt;
+            changed = true;
+          }
+        }
+        if (task && changed) { aggregatePlatformProgress(task); task.updatedAt = deletedAt; await tasks.saveCandidate(task); }
+      }
+      // Keep a content-free marker so a previous signed report can never become current again.
+      await reports.deleteReport({ id, candidateId: report.candidateId, projectId: report.projectId,
+        generatedAt: report.generatedAt, deletedAt, deletedBy: actor.id });
+    });
   }
 
   async listReports(input: Partial<Record<keyof TestReportListQuery, unknown>> = {}): Promise<TestReportList> {

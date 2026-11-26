@@ -129,6 +129,35 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     });
   }
 
+  it("hides compatibility for unconfigured platforms without hiding their test plan or attachments", async () => {
+    const { page, context, board, errors } = await fixture();
+    try {
+      await page.locator('[data-detail-tab="plan"]').click();
+      const panel = page.locator("#detail-plan-panel");
+      assert.equal(await panel.getByRole("region", { name: "兼容矩阵", exact: true }).count(), 1);
+      for (const name of ["Server", "AI"]) {
+        await panel.getByRole("tab", { name, exact: true }).click();
+        assert.equal(await panel.locator(".detail-compatibility").count(), 0);
+        assert.equal(await page.locator("#testing-content").isVisible(), true);
+        assert.equal(await page.locator("#test-plan-attachment").count(), 1);
+        assert.doesNotMatch(await panel.innerText(), /兼容矩阵|没有可用的官方兼容版本|0 项已选/);
+      }
+      await panel.getByRole("tab", { name: "Server", exact: true }).click();
+      mkdirSync(".artifacts/compatibility-visibility", { recursive: true });
+      for (const width of [1366, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        assert.equal(await page.locator(".evidence-dialog").evaluate(el => el.scrollWidth <= el.clientWidth), true);
+        await page.screenshot({ path: `.artifacts/compatibility-visibility/plan-server-${width}.png` });
+      }
+      await panel.getByRole("tab", { name: "iOS", exact: true }).click();
+      assert.equal(await panel.locator(".detail-compatibility-option").count(), 6);
+      board.compatibilityMatrix!.find(system => system.id === "ios")!.versions = [];
+      await refresh(page);
+      assert.equal(await panel.locator(".detail-compatibility").count(), 0);
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
   it("lets the overview advance completed lagging platforms while an online platform stays online", async () => {
     const { page, context, board, repository, service, advances, errors } = await fixture();
     try {

@@ -19,6 +19,9 @@ test("report reader themes, navigation, copy, printing and responsive layout wor
   const releaseRepository = new InMemoryReleaseTestingRepository();
   const repository = new InMemoryTestReportRepository();
   const report = structuredClone(releaseReport);
+  const projectLogo = `data:image/png;base64,${(await readFile("frontend/assets/neewer.png")).toString("base64")}`;
+  await releaseRepository.saveProject({ id: report.projectId, name: report.projectName, owner: "", apps: [], targets: [], logoDataUrl: projectLogo, status: "active", createdAt: report.generatedAt, updatedAt: report.generatedAt });
+  report.model.compatibilitySystems = report.model.platformResults.flatMap(target => (target.platform === "ios" ? ["15", "16", "17", "18", "26", "27"] : ["10", "11", "12", "13", "14", "15", "16", "17"]).map(version => ({ targetId: target.targetId, platform: target.platform, systemId: target.platform, versionId: `${target.platform}-${version}`, system: target.name, version })));
   report.model.bugs.push({ ...report.model.bugs[0]!, id: 9002, priority: 2, title: "设备离线后重新连接的状态同步存在延迟，长标题应保持单行并可打开完整详情" }, { ...report.model.bugs[0]!, id: 9003, priority: 0, title: "尚未分级的缺陷" });
   await repository.saveReport(report);
   const app = createRelayApplication([createManagementUiModule(), createReleaseTestingModule(releaseRepository), createTestReportsModule({ releaseRepository, repository })]);
@@ -34,6 +37,34 @@ test("report reader themes, navigation, copy, printing and responsive layout wor
     page.on("console", message => { if (message.type() === "error") errors.push(`${message.text()} (${message.location().url})`); });
     const path = `${base}/api/v1/test-reports/${releaseReport.id}/page`;
     await page.goto(path, { waitUntil: "networkidle" });
+    assert.equal(await page.locator(".rd-project-logo").getAttribute("src"), projectLogo);
+    assert.equal(await page.locator(".rd-system-card").count(), 14);
+    assert.equal(await page.locator(".rd-system-list img").evaluateAll(images => images.every(img => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0 && !img.hidden)), true);
+    assert.equal(await page.locator(".rd-platform-logo img").evaluateAll(images => images.every(img => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0 && !img.hidden)), true);
+    assert.match(await page.locator('[data-report-system-logo="ios"][data-report-system-version="26"]').getAttribute("src") ?? "", /ios-26-/);
+    assert.equal(await page.locator("#report-compatibility table").count(), 0);
+    await mkdir(".artifacts/report-branding", { recursive: true });
+    const heading = page.locator(".rd-project-heading h1");
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await heading.evaluate(node => { node.textContent = "Neewer Home 长项目名称与多设备协同测试平台"; });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      const logo = await page.locator(".rd-project-logo").boundingBox(), name = await heading.boundingBox();
+      assert.ok(logo && name && logo.x + logo.width <= name.x && Math.abs(logo.y + logo.height / 2 - name.y - name.height / 2) < 1);
+      await heading.evaluate((node, title) => { node.textContent = title; }, report.projectName);
+      if (width === 320) continue;
+      await page.screenshot({ path: `.artifacts/report-branding/cover-${width}.png` });
+      await page.locator("#report-compatibility").scrollIntoViewIfNeeded();
+      const first = await page.locator(".rd-system-card").nth(0).boundingBox(), second = await page.locator(".rd-system-card").nth(1).boundingBox();
+      assert.ok(first && second && Math.abs(first.y - second.y) < 1 && first.x + first.width < second.x, "system versions should flow horizontally");
+      await page.locator("#report-compatibility").screenshot({ path: `.artifacts/report-branding/compatibility-${width}.png` });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.getByRole("button", { name: "暗色模式", exact: true }).click();
+    await page.locator("#report-compatibility").screenshot({ path: ".artifacts/report-branding/compatibility-dark.png" });
+    await page.getByRole("button", { name: "亮色模式", exact: true }).click();
+    await page.evaluate(() => window.scrollTo(0, 0));
     const navigation = page.getByRole("navigation", { name: "报告目录" });
     for (const width of [2048, 1440, 1024]) {
       await page.setViewportSize({ width, height: 1000 });

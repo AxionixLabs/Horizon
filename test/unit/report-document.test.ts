@@ -3,6 +3,8 @@ import test from "node:test";
 import { renderTestReportDocument } from "../../src/test-reports/document.js";
 import { releaseReport } from "../helpers/report-ui-fixture.js";
 import { groupReportCompatibility } from "../../src/test-reports/compatibility.js";
+import { renderTestReportMarkdown } from "../../src/test-reports/page.js";
+import { PROJECT_LOGO_CONFIG } from "../../src/release-testing/project-logos.js";
 
 test("the shared report document escapes source text and rejects executable BUG links", () => {
   const report = structuredClone(releaseReport);
@@ -31,6 +33,18 @@ test("the priority chart uses frozen BUG counts and keeps unclassified values se
   assert.doesNotMatch(document, />P0<\/span>/);
 });
 
+test("the report cover and signing confirmation use the configured project logo with a safe fallback", () => {
+  const logo = "data:image/png;base64,cHJvamVjdA==";
+  const html = renderTestReportDocument(releaseReport, { standalone: true, projectLogoDataUrl: logo });
+  assert.ok(html.includes(`<img class="rd-project-logo" src="${logo}"`));
+  assert.ok(html.includes(`<img class="rd-sign-project-logo" src="${logo}"`));
+  for (const source of [undefined, 'data:image/svg+xml;base64,PHN2Zy8+', 'x" onerror="alert(1)']) {
+    const fallback = renderTestReportDocument(releaseReport, { ...(source ? { projectLogoDataUrl: source } : {}) });
+    assert.ok(fallback.includes(`<img class="rd-project-logo" src="${PROJECT_LOGO_CONFIG.generic}"`));
+    assert.doesNotMatch(fallback, /onerror=|data:image\/svg/);
+  }
+});
+
 test("signature branding uses frozen versions without mixing Android and tablets or repeating platforms", () => {
   const report = structuredClone(releaseReport);
   const result = { progress: "install-running", status: "completed" } as const;
@@ -49,7 +63,7 @@ test("signature branding uses frozen versions without mixing Android and tablets
   assert.doesNotMatch(document, /src="javascript:/);
 });
 
-test("compatibility grouping follows configured platforms, keeps empty platforms and never guesses from device names", () => {
+test("compatibility grouping follows configured platforms, hides empty platforms and never guesses from device names", () => {
   const model = structuredClone(releaseReport.model);
   model.platformResults = [
     { targetId: "tablet", platform: "android-tablet", name: "平板", progress: "install-running", status: "completed" },
@@ -64,11 +78,30 @@ test("compatibility grouping follows configured platforms, keeps empty platforms
     { platform: "ios", deviceType: "设备", model: "已停用机型", systemVersion: "系统 4", enabled: false },
   ];
   const groups = groupReportCompatibility(model);
-  assert.deepEqual(groups.map(group => group.platform), ["android-tablet", "ios", "windows"]);
-  assert.deepEqual(groups.map(group => group.devices.length), [1, 1, 0]);
+  assert.deepEqual(groups.map(group => group.platform), ["android-tablet", "ios"]);
+  assert.deepEqual(groups.map(group => group.devices.length), [1, 1]);
   assert.equal(groups[1]!.devices[0]!.model, "Android 名称的测试设备");
   assert.equal(groups[1]!.targets.length, 2);
   const document = renderTestReportDocument({ ...releaseReport, model });
-  assert.match(document, /该平台尚未配置兼容机型/);
-  assert.doesNotMatch(document, /未选平台设备|已停用机型/);
+  assert.doesNotMatch(document, /该平台尚未配置兼容机型|data-report-platform="windows"|未选平台设备|已停用机型/);
+});
+
+test("report compatibility omits empty system groups and removes the chapter and navigation when none are selected", () => {
+  const report = structuredClone(releaseReport), model = report.model;
+  model.platformResults.push({ targetId: "server", platform: "server", name: "Server", progress: "install-running", status: "completed" });
+  model.compatibilitySystems = [{ targetId: "home-ios", platform: "ios", systemId: "ios", versionId: "ios-26", system: "iOS", version: "26" }];
+  assert.deepEqual(groupReportCompatibility(model).map(group => group.platform), ["ios"]);
+  let html = renderTestReportDocument(report), markdown = renderTestReportMarkdown(report);
+  assert.match(html, /data-report-platform="ios"/);
+  assert.match(html, /data-report-platform-logo="ios"/);
+  assert.match(html, /data-report-system-logo="ios" data-report-system-version="26"/);
+  assert.doesNotMatch(html, /data-report-platform="(?:android|server)"|0 个系统版本/);
+  assert.doesNotMatch(markdown, /### (?:Android|Server)/);
+  model.compatibilitySystems = [];
+  html = renderTestReportDocument(report); markdown = renderTestReportMarkdown(report);
+  assert.doesNotMatch(html, /report-compatibility|兼容性测试|兼容性与适配|<span>兼容系统<\/span>|<span>兼容平台<\/span>/);
+  assert.match(html, /data-report-chapter-count>1 \/ 6</);
+  assert.doesNotMatch(markdown, /兼容性与适配|### (?:iOS|Android|Server)/);
+  assert.match(html, /数据范围与限制/);
+  assert.match(markdown, /数据范围与校验说明/);
 });
