@@ -358,9 +358,12 @@ export class ZentaoBugSubmissionService {
   async retry(submissionId: string, input: unknown): Promise<LogSubmissionResult | undefined> {
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new InvalidLogSubmission("body");
     const value = input as Record<string, unknown>;
-    if (Object.keys(value).some(key => !["requestId", "token"].includes(key))) throw new InvalidLogSubmission("body");
+    if (Object.keys(value).some(key => !["requestId", "token", "assignedTo"].includes(key))) throw new InvalidLogSubmission("body");
     if (typeof value.requestId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(value.requestId)) throw new InvalidLogSubmission("requestId");
     if (typeof value.token !== "string" || !value.token.trim() || value.token.length > 8192 || /[\r\n\u0000]/.test(value.token)) throw new InvalidLogSubmission("token");
+    const assignedTo = value.assignedTo === undefined ? undefined : value.assignedTo;
+    if (assignedTo !== undefined && (typeof assignedTo !== "string" || !assignedTo.trim()
+      || assignedTo.length > 100 || /[\r\n\u0000]/.test(assignedTo))) throw new InvalidLogSubmission("assignedTo");
     for (let retries = 0; retries < 12; retries++) {
       const record = await this.repository.read(submissionId);
       if (!record) return undefined;
@@ -372,8 +375,12 @@ export class ZentaoBugSubmissionService {
       if (record.status !== "failed" || !record.failure?.retryable || (record.retryCount ?? 0) >= 3) {
         throw new LogSubmissionDecisionConflict(submissionId, "not_confirmable");
       }
-      const operation = record.creationKey ? "reconcile" : currentAttempt(record)?.operation ?? "analyze";
-      const next = this.tasks.prepare({ ...record, retryCount: (record.retryCount ?? 0) + 1 }, operation,
+      const assignmentRecovery = record.failure.code === "invalid_submission_field" && record.failure.field === "assignedTo";
+      if (assignmentRecovery && assignedTo === undefined) throw new InvalidLogSubmission("assignedTo");
+      const operation = assignmentRecovery ? "reanalyze"
+        : record.creationKey ? "reconcile" : currentAttempt(record)?.operation ?? "analyze";
+      const recovered = assignmentRecovery ? { ...record, source: { ...record.source, assignedTo } } : record;
+      const next = this.tasks.prepare({ ...recovered, retryCount: (record.retryCount ?? 0) + 1 }, operation,
         this.tasks.retryPayload(record, value.token), value.requestId, "retry");
       if (await this.repository.compareAndSwap(next, record.version ?? 0)) {
         this.tasks.kick();

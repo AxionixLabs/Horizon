@@ -393,6 +393,7 @@ describe("ZenTao log submissions", () => {
 
   it("requires an assignee only when the analyzed submission creates a ZenTao BUG", async () => {
     let created = false;
+    let analyses = 0;
     const client: ZentaoBugsClient = {
       bugViewUrl(id) { return `https://zentao.example/bug-view-${id}.html`; },
       async resolveCurrentUser() { return { account: "tester", name: "测试员" }; },
@@ -403,7 +404,7 @@ describe("ZenTao log submissions", () => {
       async attachFiles() { return []; },
     };
     const service = new ZentaoBugSubmissionService(new InMemoryLogSubmissionRepository(),
-      { analyze: async () => analysis }, client);
+      { analyze: async () => { analyses++; return analyses === 1 ? analysis : { ...analysis, assignedTo: "tester" }; } }, client);
     const withoutAssignee = { ...input, submissionId: "creation-without-assignee" } as Record<string, unknown>;
     delete withoutAssignee.assignedTo;
 
@@ -415,7 +416,19 @@ describe("ZenTao log submissions", () => {
     }), { field: "assignedTo" });
     const failed = await service.read("creation-without-assignee");
     assert.equal(failed?.failure?.field, "assignedTo");
-    assert.equal(created, false);
+    assert.equal(failed?.failure?.retryable, true);
+    await assert.rejects(service.retry("creation-without-assignee", { requestId: "missing-assignee-1", token: "token" }), { field: "assignedTo" });
+    await service.retry("creation-without-assignee", { requestId: "missing-assignee-2", token: "token", assignedTo: "tester" });
+    const reanalyzed = await until(service, "analyzed", "creation-without-assignee");
+    assert.equal(reanalyzed.analysis?.assignedTo, "tester");
+    assert.equal(reanalyzed.attempts?.at(-1)?.operation, "reanalyze");
+    assert.equal(analyses, 2);
+    const confirmed = await service.confirm("creation-without-assignee", {
+      action: "create_bug", requestId: "confirm-after-assignee", analysisRevision: reanalyzed.analysisRevision,
+      token: "token",
+    });
+    assert.equal(confirmed?.outcome?.action, "create_bug");
+    assert.equal(created, true);
     await service.close();
   });
 

@@ -36,7 +36,8 @@ export function classifySubmissionFailure(error: unknown, stage: LogSubmissionFa
       : { stage, code: "dingtalk_notification_failed", message: "DingTalk notification failed", retryable: true };
   }
   if (stage === "creation" && error instanceof InvalidLogSubmission) {
-    return { stage, code: "invalid_submission_field", message: error.message, retryable: false, field: error.field };
+    return { stage, code: "invalid_submission_field", message: error.message,
+      retryable: error.field === "assignedTo", field: error.field };
   }
   return stage === "creation"
     ? { stage, code: "zentao_bug_creation_failed", message: "ZenTao BUG creation failed", retryable: true }

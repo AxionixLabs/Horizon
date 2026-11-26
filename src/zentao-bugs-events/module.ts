@@ -109,7 +109,8 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
         capabilities.register({ name: "zentao-bugs-events.submissions.retry", access: "action",
           description: "Retry a failed submission once per request ID, retaining each execution attempt.",
           inputSchema: { type: "object", required: ["submissionId", "requestId", "token"], additionalProperties: false,
-            properties: { submissionId: { type: "string" }, requestId: { type: "string" }, token: { type: "string" } } },
+            properties: { submissionId: { type: "string" }, requestId: { type: "string" }, token: { type: "string" },
+              assignedTo: { type: "string", minLength: 1, maxLength: 100 } } },
           async execute(input) {
             if (!input || typeof input !== "object" || Array.isArray(input)) throw new InvalidLogSubmission("body");
             const { submissionId, ...request } = input as Record<string, unknown>;
