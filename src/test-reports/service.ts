@@ -1,11 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { ReleaseTestingRepository, ReleaseCandidate, SoftwareTarget, PlatformProgress } from "../release-testing/types.js";
 import { orderedTargetIds, TARGET_PLATFORM_IDS } from "../release-testing/catalog.js";
-import { requireTaskOperator, type TaskActor } from "../release-testing/task-permissions.js";
+import { canOperateStoredTask, requireTaskOperator, type TaskActor } from "../release-testing/task-permissions.js";
+import type { DeletedTestReport, ReportTaskWorkspace } from "./types.js";
 import { aggregatePlatformProgress } from "../release-testing/workflow.js";
 import { scopedTaskFingerprint as taskFingerprint, scopedTaskFacts } from "../release-testing/task-approval.js";
 import { taskReportSources } from "./task-sources.js";
 import { reportDeletionVersion } from "./report-list.js";
+import { editableReportContent, parseReportContent, reportSourceBugs } from "./content.js";
 import type { ZentaoBug } from "../reporting/zentao.js";
 import type { ReportBug, ReportBugReviewInput, ReportRuleSet, ReportPlatformResult, TestReport, TestReportList, TestReportListQuery, TestReportModel, TestReportRepository, RegressionScopeRule, ReportSigner, ReportVersionEntry } from "./types.js";
 
@@ -196,7 +198,7 @@ export class TestReportService {
         clientVersions: sources.clientVersions, owner: candidate.owner, testSupports: [...candidate.testSupports], developers: [...candidate.developers],
         generatedAt, templateId: ruleSet.templateId, ruleSetId: ruleSet.id, ruleSetVersion: ruleSet.version },
       conclusion: { status: "pending", unresolvedBugCount: unresolved.length,
-        reviewText: `本报告覆盖的平台已完成内测，当前禅道未解决 BUG ${unresolved.length} 条。发布结论待风险复核与签发确认。`, gateReasons: [] },
+        reviewText: "本报告覆盖的平台已完成内测。测试结果、遗留缺陷及兼容范围详见正文。", gateReasons: [] },
       risks: ["AI 风险评估尚未接入，请结合本次禅道未解决 BUG 清单人工复核风险。"],
       versionContents: requirements ? [{ title: requirements, source: "requirements" }] : [], regressionScope: [], regressionScopeText: scope,
       bugs: unresolved.map(bug => reportBug(bug, this.zentao!.baseUrl)),
@@ -269,6 +271,45 @@ export class TestReportService {
     return this.repository.withTaskLock(report.candidateId, this.releaseRepository, (reports, tasks) => new TestReportService(reports, tasks, this.zentao).reviewBugLocked(reportId, bugId, input, actor));
   }
 
+  async updateContent(reportId: string, input: unknown, actor: ReportSigner & TaskActor): Promise<TestReport> {
+    const content = parseReportContent(input);
+    const existing = await this.repository.findReport(reportId);
+    if (!existing) throw new TestReportNotFoundError(reportId);
+    return this.repository.withTaskLock(existing.candidateId, this.releaseRepository, async (reports, tasks) => {
+      await requireTaskOperator(tasks, existing.candidateId, actor);
+      const service = new TestReportService(reports, tasks, this.zentao);
+      const report = await reports.findReport(reportId), task = await tasks.findCandidate(existing.candidateId);
+      if (!report || !task) throw new TestReportNotFoundError(reportId);
+      if (await service.replacement(report)) throw new TestReportValidationError("这份报告已有新版，请打开最新报告修正");
+      const blocked = signingBlock(report, task);
+      if (blocked) throw new TestReportValidationError(blocked);
+      service.checkReviewRevision(report, content.expectedRevision);
+      const sourceBugs = reportSourceBugs(report);
+      if (content.bugIds.some(id => !sourceBugs.some(bug => bug.id === id))) throw new TestReportValidationError("只能选择本报告生成时采集的遗留缺陷");
+      const before = editableReportContent(report), { expectedRevision: _revision, ...after } = content;
+      const labels: Record<keyof typeof before, string> = { reportTitle: "报告标题", conclusion: "测试结论", risks: "风险及预警", versionContents: "版本内容", regressionScopeText: "通用回归范围", bugIds: "遗留缺陷" };
+      const fields = (Object.keys(labels) as Array<keyof typeof before>).filter(key => stable(before[key]) !== stable(after[key])).map(key => labels[key]);
+      if (!fields.length) return service.withSigningStatus(report);
+      const revision = (report.reviewRevision ?? 0) + 1;
+      report.contentHistory = [...(report.contentHistory ?? []), { revision, editedAt: now(), userId: actor.id,
+        displayName: actor.displayName?.trim() || actor.username?.trim() || actor.id, fields,
+        removedBugIds: before.bugIds.filter(id => !content.bugIds.includes(id)), restoredBugIds: content.bugIds.filter(id => !before.bugIds.includes(id)),
+        previousFingerprint: report.fingerprint, previousModel: structuredClone(report.model) }];
+      report.model.document.reportTitle = content.reportTitle;
+      report.model.conclusion.reviewText = content.conclusion;
+      report.model.risks = content.risks;
+      report.model.versionContents = content.versionContents.map(item => ({ ...item,
+        source: report.model.versionContents.find(previous => previous.title === item.title && (previous.conclusion ?? "") === item.conclusion)?.source ?? "manual" }));
+      report.model.regressionScopeText = content.regressionScopeText;
+      report.model.bugs = sourceBugs.filter(bug => content.bugIds.includes(bug.id));
+      report.model.conclusion.unresolvedBugCount = report.model.bugs.length;
+      report.reviewRevision = revision;
+      report.fingerprint = fingerprint(report.model);
+      await reports.saveReport(report);
+      return service.withSigningStatus(report);
+    });
+  }
+
   async returnForRevision(reportId: string, reason: unknown, expectedRevision: number, actor: ReportSigner): Promise<TestReport> {
     if (!actor.roles.some(role => role === "admin" || role === "super_admin")) throw new TestReportValidationError("只有管理员或超管可以打回报告");
     if (typeof reason !== "string" || !reason.trim() || reason.trim().length > 2000) throw new TestReportValidationError("请填写打回原因，最多 2000 字");
@@ -296,12 +337,16 @@ export class TestReportService {
   async getVersions(reportId: string): Promise<ReportVersionEntry[]> {
     const report = await this.repository.findReport(reportId);
     if (!report) throw new TestReportNotFoundError(reportId);
-    const records = await this.repository.listTaskReportRecords(report.candidateId);
+    return this.taskVersions(await this.repository.listTaskReportRecords(report.candidateId));
+  }
+
+  private taskVersions(records: Array<TestReport | DeletedTestReport>): ReportVersionEntry[] {
     const newest = new Map<string, string>();
     for (const record of records) for (const target of record.targetIds ?? []) if (!newest.has(target)) newest.set(target, record.id);
     return records.map(record => ({ id: record.id, version: record.version, generatedAt: record.generatedAt,
       ...("deletedAt" in record ? { platforms: [], signers: [], deletedAt: record.deletedAt, isCurrent: false } : {
         generatedBy: record.generatedBy, platforms: record.model.platformResults.map(platform => platform.platform),
+        corrections: record.contentHistory?.map(({ previousModel: _model, ...entry }) => entry),
         approvalState: record.approvalState ?? "pending-signature", returnReview: record.returnReview,
         signers: (record.signatures ?? []).map(signature => signature.displayName),
         isCurrent: Boolean(record.targetIds?.length && record.targetIds.every(target => newest.get(target) === record.id)),
@@ -309,8 +354,30 @@ export class TestReportService {
     }));
   }
 
+  async getWorkspace(candidateId: string, actor: TaskActor): Promise<ReportTaskWorkspace> {
+    const task = await this.releaseRepository.findCandidate(candidateId);
+    if (!task) throw new TestReportNotFoundError(candidateId);
+    const [projects, targets, records, canGenerate] = await Promise.all([
+      this.releaseRepository.listProjects(), this.releaseRepository.listTargets(), this.repository.listTaskReportRecords(candidateId),
+      canOperateStoredTask(this.releaseRepository, candidateId, actor),
+    ]);
+    const project = projects.find(item => item.id === task.projectId);
+    const recordsById = new Map(records.map(record => [record.id, record]));
+    const reports = await Promise.all(this.taskVersions(records).map(async ({ id, version, generatedAt, platforms, approvalState, isCurrent, deletedAt }) => {
+      const record = recordsById.get(id)!;
+      const report = "deletedAt" in record ? undefined : isCurrent ? await this.withSigningStatus(record) : record;
+      return { id, version, generatedAt, platforms, approvalState, isCurrent, deletedAt,
+        targetIds: report?.targetIds ?? [], blockedReason: !isCurrent ? "报告已替换，仅供查阅" : report?.signingBlockedReason };
+    }));
+    return { candidateId, title: task.title, projectName: project?.name ?? task.projectId, projectLogoDataUrl: project?.logoDataUrl, canGenerate,
+      targets: orderedTargetIds(task.linkedTargets, targets).flatMap(id => {
+        const target = targets.find(item => item.id === id);
+        return target ? [{ id, platform: target.platform, ready: task.targetProgress?.[id]?.currentProgress === "release-flow" && task.targetProgress[id]!.releaseState === "pending-signature" }] : [];
+      }), reports };
+  }
+
   private checkReviewRevision(report: TestReport, revision: number): void {
-    if (!Number.isSafeInteger(revision) || revision < 0 || revision !== (report.reviewRevision ?? 0)) throw new TestReportValidationError("报告评估已变化，请重新读取后确认");
+    if (!Number.isSafeInteger(revision) || revision < 0 || revision !== (report.reviewRevision ?? 0)) throw new TestReportValidationError("报告内容或状态已变化，请重新读取后确认");
   }
 
   private async reviewBugLocked(reportId: string, bugId: number, input: ReportBugReviewInput, actor: ReportSigner): Promise<TestReport> {

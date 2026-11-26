@@ -30,7 +30,7 @@ test("browser switches platforms in place from the first platform, generates one
     await page.locator("[data-task-open]").first().click();
     assert.equal(await page.locator("#advance-stage, #detail-route, #task-progress").count(), 3);
     assert.equal(await page.locator('[data-detail-platform][aria-pressed=true]').getAttribute("data-detail-platform"), "home-android");
-    assert.match(await page.locator(".detail-scope-identity").innerText(), /任务总览/);
+    assert.match(await page.locator(".detail-context").innerText(), /Neewer Home/);
     assert.equal(await page.getByRole("button", { name: "测试报告", exact: true }).isDisabled(), true, "no report or eligible platform means the summary shortcut is disabled");
     await mkdir(".artifacts/platform-workflow", { recursive: true });
     await page.screenshot({ path: ".artifacts/platform-workflow/overview.png" });
@@ -54,20 +54,19 @@ test("browser switches platforms in place from the first platform, generates one
         await advance(targetId, next);
       }
       assert.equal(generates, 0, "stage advancement must not prematurely create individual reports");
-      assert.equal(await page.locator("#task-report-entry, #generate-scoped-report").count(), 2, "report controls remain task-wide and independent of the selected platform");
+      assert.equal(await page.locator("#task-report-entry").count(), 1, "the report entry remains task-wide and independent of the selected platform");
       assert.equal(await page.locator("#advance-stage").isDisabled(), true);
       await page.screenshot({ path: `.artifacts/platform-workflow/${targetId}.png` });
       await page.locator("#detail-execute-tab").click();
       await page.locator("#task-report-entry:enabled").waitFor();
     }
-    const reportSection = page.getByRole("region", { name: "任务测试报告", exact: true });
-    assert.equal(await reportSection.getByRole("checkbox").count(), 2, "unfinished Server is not eligible");
-    assert.equal(await page.locator("#generate-scoped-report").isDisabled(), true);
-    await reportSection.getByLabel("Android", { exact: true }).check();
-    await reportSection.getByLabel("iOS", { exact: true }).check();
     const beforeGeneration = await frame();
-    await page.locator("#generate-scoped-report").click();
-    await reportSection.getByRole("link").waitFor();
+    const [reportPage] = await Promise.all([context.waitForEvent("page"), page.locator("#task-report-entry:enabled").click()]);
+    await reportPage.locator(".rw-generate:enabled").waitFor();
+    assert.equal(await reportPage.locator(".rw-targets input:checked").count(), 2, "unfinished Server is not eligible");
+    assert.equal(await reportPage.locator('input[value="home-server"]').isDisabled(), true);
+    await reportPage.locator(".rw-generate").click();
+    await reportPage.locator("#sign-test-report:enabled").waitFor();
     assert.deepEqual(await frame(), beforeGeneration);
     assert.equal(generates, 1);
     const report = (await f.reports.findLatestReport(task.id))!;
@@ -83,7 +82,6 @@ test("browser switches platforms in place from the first platform, generates one
       await page.screenshot({ path: `.artifacts/platform-workflow/report-scope-${width}.png` });
     }
     await page.setViewportSize({ width: 1366, height: 900 });
-    const [reportPage] = await Promise.all([context.waitForEvent("page"), reportSection.getByRole("link").click()]);
     await reportPage.locator("#sign-test-report:enabled").click(); await holdReportSignature(reportPage);
     await reportPage.locator("#report-conclusion .rd-seal").waitFor(); await reportPage.close();
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));

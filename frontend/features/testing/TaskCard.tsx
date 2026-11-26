@@ -14,7 +14,7 @@ interface Props {
   selected: boolean;
   order: BoardOrder;
   focusPlatform?: string;
-  openTask: (id: string) => void;
+  openTask: (id: string, targetId?: string) => void;
 }
 
 export function TaskCard({ board, task, selected, order, focusPlatform, openTask }: Props) {
@@ -37,7 +37,7 @@ export function TaskCard({ board, task, selected, order, focusPlatform, openTask
       <div className="task-platform-chips">{targets.length ? targets.map(target => {
         const progress = task.targetProgress?.[target.id] ?? task;
         const percent = projectStats(board, [{ ...task, checkpoints: progress.checkpoints }]).progress;
-        return <button type="button" key={target.id} className={`task-platform-chip ${progressClass(board, progress.currentProgress, progress.progressStatus)}`} data-platform-focus={target.id} aria-label={`查看 ${platformLabel(target.platform)}`} title={`打开任务 · ${platformLabel(target.platform)}`} onClick={() => openTask(task.id)}>
+        return <button type="button" key={target.id} className={`task-platform-chip ${progressClass(board, progress.currentProgress, progress.progressStatus)}`} data-platform-focus={target.id} aria-label={`查看 ${platformLabel(target.platform)}`} title={`打开任务 · ${platformLabel(target.platform)}`} onClick={() => openTask(task.id, target.id)}>
           <span className="platform-chip-mark" aria-hidden="true"><PlatformIcon platform={target.platform} /></span><span className="platform-chip-copy"><strong>{platformLabel(target.platform)}</strong><small>{taskProgressLabel(board, progress)}</small><span aria-hidden="true">›</span></span><span className="platform-chip-bar"><i style={{ "--platform-progress": `${percent}%` } as CSSProperties} /></span>
         </button>;
       }) : <span className="task-platform-empty">未选择适配平台</span>}</div>

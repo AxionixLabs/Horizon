@@ -138,8 +138,12 @@ it("lets the bound task owner edit per-platform percentages and advance complete
       await number.scrollIntoViewIfNeeded();
       const boxes = await f.page.locator("#task-progress-select > button, #task-progress-status-select > button, .detail-percent-control").evaluateAll(nodes => nodes.map(node => { const box = node.getBoundingClientRect(); return { x: box.x, y: box.y, right: box.right, height: box.height }; }));
       assert(boxes.every(box => box.x >= 0 && box.right <= width));
-      assert.equal(boxes[0]!.y, boxes[1]!.y);
-      if (width === 1440) assert.equal(boxes[1]!.y, boxes[2]!.y);
+      if (width === 1440) {
+        assert.equal(boxes[0]!.y, boxes[1]!.y); assert.equal(boxes[1]!.y, boxes[2]!.y);
+      } else {
+        assert(boxes.every(box => box.x === boxes[0]!.x && box.right === boxes[0]!.right), "stacked mobile controls share their left and right edges");
+        assert(boxes[0]!.y < boxes[1]!.y && boxes[1]!.y < boxes[2]!.y, "mobile controls follow the single-column summary layout");
+      }
       assert(boxes.every(box => box.height === 40));
       const rangeBox = await slider.boundingBox(), numberBox = await number.boundingBox();
       assert(rangeBox && numberBox);

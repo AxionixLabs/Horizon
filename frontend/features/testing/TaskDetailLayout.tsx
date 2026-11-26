@@ -10,15 +10,17 @@ const pages = {
   files: { id: "detail-file-panel", label: "提测内容", title: "提测内容", countId: "detail-file-count" },
   plan: { id: "detail-plan-panel", label: "测试方案", title: "测试方案", countId: "detail-plan-count" },
   records: { id: "detail-record-panel", label: "阶段证据", title: "阶段证据", countId: "detail-record-count" },
+  settings: { id: "detail-settings-panel", label: "通用设置", title: "通用设置", countId: "" },
 } satisfies Record<View, { id: string; label: string; title: string; countId: string }>;
 const pageOrder = Object.keys(pages) as View[];
 
-export function DetailNavigation({ active, counts, onChange }: {
+export function DetailNavigation({ active, counts, showSettings = false, onChange }: {
   active: View;
   counts: Partial<Record<View, number>>;
+  showSettings?: boolean;
   onChange: (view: View) => void;
 }) {
-  const visiblePages = pageOrder;
+  const visiblePages = pageOrder.filter(view => view !== "settings" || showSettings);
   return <div className="detail-tabs" role="tablist" aria-label="任务详情导航">
     {visiblePages.map((view, index) => <button
       key={view}

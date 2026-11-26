@@ -8,7 +8,7 @@ export async function fulfillFrontend(route: Route): Promise<boolean> {
     await route.fulfill({ contentType: "text/html; charset=utf-8", body: await readFile("dist/frontend/index.html", "utf8"), headers: { "content-security-policy": MANAGEMENT_CSP } });
     return true;
   }
-  if (path === "/management/report-document.css" || path === "/management/qa-report.css") {
+  if (path === "/management/report-document.css" || path === "/management/qa-report.css" || path === "/management/report-workspace.css") {
     await route.fulfill({ contentType: "text/css", body: await readFile(`dist/frontend/${path.split("/").at(-1)!}`) });
     return true;
   }

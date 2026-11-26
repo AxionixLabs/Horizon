@@ -30,9 +30,9 @@ test("BUG assessment persists separately, invalidates one signature atomically, 
     assert.equal(reviewed.model.bugs[0]?.status, "active");
     assert.equal((await f.generate(f.task.id)).id, f.report.id);
     assert.equal((await f.service.getReport(f.report.id)).bugReviews?.length, 1);
-    assert.match(renderTestReportPage(reviewed), /&lt;script&gt;/);
+    assert.doesNotMatch(renderTestReportPage(reviewed), /报告评估|评估不解/);
     assert.doesNotMatch(renderTestReportPage(reviewed), /<script>alert/);
-    assert.match(renderTestReportMarkdown(reviewed), /1001 · 评估不解/);
+    assert.doesNotMatch(renderTestReportMarkdown(reviewed), /1001 · 评估不解/);
     await f.sign(f.report.id, "root", 400); // stale revision cannot sign the new assessment
     const signed = await f.service.sign(f.report.id, flowActor("root"), 1);
     assert.equal(signed.signatures?.length, 1);
@@ -75,7 +75,7 @@ test("assessment rejects unauthorized, invalid, missing and obsolete input; conc
     await f.review(body, 400, "admin", 9999);
     const result = await Promise.allSettled([f.service.reviewBug(f.report.id, 1001, { ...body, decision: "not-fixing" }, flowActor("admin")), f.service.reviewBug(f.report.id, 1001, { ...body, decision: "not-fixing", reason: "其他窗口的评估" }, flowActor("root"))]);
     assert.equal(result.filter(item => item.status === "fulfilled").length, 1);
-    await assert.rejects(f.service.sign(f.report.id, flowActor("root"), 0), /评估已变化/);
+    await assert.rejects(f.service.sign(f.report.id, flowActor("root"), 0), /内容或状态已变化/);
     await assert.rejects(f.service.reviewBug("missing-report", 1, { ...body, decision: "not-fixing" }, flowActor("root")), /not found/);
     await assert.rejects(f.service.reviewBug(f.report.id, 1, { ...body, decision: "not-fixing" }, flowActor("member")), /管理员/);
     await f.update(f.task.id, { title: "内容更新" });

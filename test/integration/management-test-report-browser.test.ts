@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
 import test from "node:test";
 import { chromium } from "playwright-core";
+import { editableReportContent } from "../../src/test-reports/content.js";
 import { flowActor, releaseFlowHttp } from "../helpers/release-flow-http.js";
 import { prepareTaskStage } from "../helpers/release-testing-fixture.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
@@ -23,7 +24,7 @@ async function fixture() {
   const browser = await chromium.launch({ executablePath, headless: true });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
   const page = await context.newPage(); page.setDefaultTimeout(12000);
-  const flags = { actor: "root", loseGenerate: false, loseSign: false, failSign: false, failRead: false, signPosts: 0, generatePosts: 0, reviewPosts: 0, loseReview: false, generateGate: undefined as Promise<void> | undefined,
+  const flags = { actor: "root", loseGenerate: false, loseSign: false, failSign: false, failRead: false, signPosts: 0, generatePosts: 0, contentPosts: 0, loseContent: false, failContent: false, generateGate: undefined as Promise<void> | undefined,
     returnPosts: 0, failReturn: false, loseReturn: false, returnGate: undefined as Promise<void> | undefined };
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -32,9 +33,10 @@ async function fixture() {
     const path = new URL(route.request().url()).pathname, method = route.request().method();
     if (path === "/api/v1/auth/me") { const user = flowActor(flags.actor); return route.fulfill({ json: { user, permissions: user.permissions, groups: [] } }); }
     if (flags.failRead && method === "GET" && path.startsWith("/api/v1/test-reports") && !path.endsWith("/page")) return route.fulfill({ status: 503, json: { error: "报告暂时无法读取" } });
-    if (method === "PUT" && path.endsWith("/review")) {
-      flags.reviewPosts++;
-      if (flags.loseReview) { flags.loseReview = false; const response = await route.fetch(); assert.ok(response.ok()); return route.abort("failed"); }
+    if (method === "PATCH" && path.endsWith("/content")) {
+      flags.contentPosts++;
+      if (flags.failContent) { flags.failContent = false; return route.fulfill({ status: 503, json: { error: "正文保存暂未完成，请重试" } }); }
+      if (flags.loseContent) { flags.loseContent = false; const response = await route.fetch(); assert.ok(response.ok()); return route.abort("failed"); }
     }
     if (method === "POST" && path.startsWith("/api/v1/test-reports")) {
       if (path.endsWith("/return")) {
@@ -59,238 +61,251 @@ async function fixture() {
   return { ...f, task, browser, context, page, flags, errors, openTask, async cleanup() { await browser.close(); await f.close(); } };
 }
 
-test("task opens a complete HTML report in a new tab; drafts and attachment selections stay in the task", { skip: !executablePath }, async () => {
+test("task opens its report workspace without disturbing drafts, attachments or the active tab", { skip: !executablePath }, async () => {
   const f = await fixture();
   try {
+    await f.advance(f.task.id); await f.generate(f.task.id);
     await f.openTask();
-    f.setSourceFailure(true);
-    await f.page.locator("#advance-stage").click();
-    assert.equal(await f.page.locator("#task-report-entry").count(), 1, "report entry stays task-wide while a platform is selected");
-    await f.page.locator("#detail-execute-tab").click();
-    await f.page.locator("#task-report-entry:enabled").click();
-    await f.page.locator(".task-report-scope-options").getByLabel("Android", { exact: true }).check();
-    await f.page.locator("#generate-scoped-report").click();
-    await f.page.getByRole("button", { name: "重试生成", exact: true }).waitFor();
-    assert.equal((await f.read(f.task.id)).targetProgress!["home-android"]!.releaseState, "pending-signature");
-    f.setSourceFailure(false); f.flags.loseGenerate = true;
-    await f.page.locator("#generate-scoped-report").click();
-    await f.page.locator(".task-report-overview-list a").waitFor();
-    assert.equal(f.flags.generatePosts, 2, "a lost response is recovered without replaying generation");
+    assert.equal(await f.page.locator("#task-report-overview").count(), 0);
     await f.page.locator('[data-detail-tab="requirement"]').click();
     await f.page.locator("#requirement-summary").fill("保留当前尚未保存的需求草稿");
     await f.page.locator('#evidence-modal input[type="file"]').last().setInputFiles({ name: "draft.txt", mimeType: "text/plain", buffer: Buffer.from("attachment draft") });
-    await f.page.locator("#task-report-entry").click();
-    assert.equal(await f.page.locator("#generate-scoped-report").isDisabled(), true, "unsaved drafts block generation but allow reading");
-    const [reportPage] = await Promise.all([f.context.waitForEvent("page"), f.page.locator(".task-report-overview-list a").click()]);
-    await reportPage.waitForLoadState("networkidle");
-    assert.match(reportPage.url(), /\/api\/v1\/test-reports\/[^/]+\/page$/);
-    assert.equal(await reportPage.locator("#app-shell, #evidence-modal, iframe").count(), 0);
-    await reportPage.locator("#report-conclusion #sign-test-report:enabled").waitFor();
+    const before = await f.page.locator(".detail-header").boundingBox();
+    const [reader] = await Promise.all([f.context.waitForEvent("page"), f.page.locator("#task-report-entry:enabled").click()]);
+    await reader.waitForLoadState("networkidle");
+    assert.match(reader.url(), /test-reports\/workspace\?candidateId=/);
+    assert.equal(await reader.locator("#app-shell, #evidence-modal, iframe").count(), 0);
+    assert.equal(await reader.locator(".rw-generate").isDisabled(), true);
+    assert.match(await reader.locator(".rw-feedback").innerText(), /未保存/);
+    await reader.locator("#sign-test-report:enabled").waitFor();
     assert.equal(await f.page.locator("#requirement-summary").inputValue(), "保留当前尚未保存的需求草稿");
     assert.equal(await f.page.locator('#evidence-modal input[type="file"]').last().evaluate(node => (node as HTMLInputElement).files?.length), 1);
-    assert.equal(await f.page.locator("#evidence-modal").isVisible(), true);
-    await reportPage.close();
-    assert.equal(await f.page.locator('[data-detail-tab="execute"]').getAttribute("aria-selected"), "true");
-    assert.deepEqual(f.errors, []);
+    assert.equal(await f.page.locator('[data-detail-tab="requirement"]').getAttribute("aria-selected"), "true");
+    assert.deepEqual(await f.page.locator(".detail-header").boundingBox(), before);
+    await reader.close(); assert.deepEqual(f.errors, []);
   } finally { await f.cleanup(); }
 });
 
-test("overview report shortcut reflects permissions, readiness and existing reports without shifting the header", { skip: !executablePath }, async () => {
-  const f = await fixture(), { page } = f;
-  const openOverview = async () => { await f.openTask(); await page.locator("#detail-execute-tab").click(); };
-  try {
-    await openOverview();
-    const entry = page.getByRole("button", { name: "测试报告", exact: true });
-    await page.locator('.task-report-overview[aria-busy="false"]').waitFor();
-    assert.equal(await page.getByRole("button", { name: /刷新报告状态|重新读取报告/ }).count(), 0, "overview uses page refresh and automatic synchronization");
-    assert.equal(await entry.isDisabled(), true);
-    assert.equal(await entry.evaluate(node => getComputedStyle(node).cursor), "not-allowed");
-    assert.equal(await page.locator(".task-report-entry-arrow").count(), 0);
-    const bounds = await entry.boundingBox();
-    const disabledColor = await entry.evaluate(node => getComputedStyle(node).borderColor);
-    await entry.hover();
-    assert.equal(await entry.evaluate(node => getComputedStyle(node).borderColor), disabledColor, "disabled shortcut has no active hover style");
-    await page.locator("#detail-requirement-tab").click();
-    await entry.evaluate(node => (node as HTMLButtonElement).click());
-    assert.equal(await page.locator("#detail-requirement-tab").getAttribute("aria-selected"), "true", "disabled shortcut cannot navigate");
-
-    await f.advance(f.task.id);
-    await page.reload(); await openOverview();
-    await page.locator("#task-report-entry:enabled").waitFor();
-    assert.deepEqual(await entry.boundingBox(), bounds, "availability cannot resize the header action");
-    await page.locator("#detail-requirement-tab").click(); await entry.click();
-    assert.equal(await page.locator("#detail-execute-tab").getAttribute("aria-selected"), "true");
-    assert.equal(await page.locator("#generate-scoped-report").isVisible(), true);
-
-    f.flags.actor = "member";
-    await page.reload(); await openOverview();
-    await page.locator('.task-report-overview[aria-busy="false"]').waitFor();
-    assert.equal(await entry.isDisabled(), true, "read permission alone does not enable generation when no report exists");
-    await f.generate(f.task.id);
-    await page.reload(); await openOverview();
-    await page.locator("#task-report-entry:enabled").waitFor();
-    assert.equal(await page.locator("#generate-scoped-report").count(), 0);
-    assert.equal(await page.locator(".task-report-overview-list a").count(), 1, "members can navigate to existing reports");
-    const report = (await f.reports.findLatestReport(f.task.id))!;
-    await f.sign(report.id, "root");
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await page.locator(".task-report-overview-list").getByText("已签发", { exact: true }).waitFor();
-    assert.deepEqual(f.errors, []);
-  } finally { await f.cleanup(); }
-});
-
-test("overview keeps generation, retries and print animations in stable controls", { skip: !executablePath }, async () => {
+test("report entry reflects readiness and read-only permissions while retaining its geometry", { skip: !executablePath }, async () => {
   const f = await fixture(), { page } = f;
   try {
-    await f.advance(f.task.id);
     await f.openTask();
-    assert.equal(await page.locator("#task-report-entry, #generate-scoped-report").count(), 2);
-    assert.match(await page.locator("#advance-stage").innerText(), /待签发$/);
-    assert.equal(await page.locator("#advance-stage").isDisabled(), true);
-    await page.locator("#detail-execute-tab").click();
-    await page.locator("#task-report-entry:enabled").click();
-    const action = page.locator("#generate-scoped-report");
-    await page.locator('.task-report-overview[aria-busy="false"]').waitFor();
-    assert.equal(await action.isDisabled(), true, "a scope must be selected explicitly");
-    assert.equal(await action.evaluate(el => getComputedStyle(el).cursor), "not-allowed");
-    await action.evaluate(el => (el as HTMLButtonElement).click());
-    assert.equal(f.flags.generatePosts, 0);
-    await page.locator(".task-report-scope-options").getByLabel("Android", { exact: true }).check();
-    f.flags.failRead = true;
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await page.getByRole("button", { name: "重新读取报告", exact: true }).waitFor();
-    f.flags.failRead = false;
-    await action.click();
-    await page.getByRole("button", { name: "生成测试报告", exact: true }).waitFor();
-    assert.equal(f.flags.generatePosts, 0, "read retries never generate a report");
-    await mkdir(".artifacts/report-overview", { recursive: true });
-    for (const width of [1440, 390, 320]) {
-      await page.setViewportSize({ width, height: 1000 });
-      await action.scrollIntoViewIfNeeded();
-      for (const theme of ["blueprint", "paper", "ocean", "amber"]) {
-        await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
-        assert.equal(await action.evaluate(el => {
-          const bounds = el.getBoundingClientRect();
-          return [...el.children].every(child => { const rect = child.getBoundingClientRect(); return rect.left >= bounds.left && rect.right <= bounds.right; });
-        }), true, `${theme}/${width}: icon and label fit inside the button`);
-        assert.equal(await page.locator(".evidence-dialog").evaluate(el => el.scrollWidth > el.clientWidth + 1), false);
-      }
-      await page.emulateMedia({ reducedMotion: "no-preference" });
-      const motion = await action.evaluate(el => ({ button: getComputedStyle(el).animationName, paper: getComputedStyle(el.querySelector("svg")!).animationName }));
-      assert.deepEqual(motion, { button: "report-ready-beat", paper: "report-ready-paper" });
-      assert.equal(await page.locator(".task-report-entry-arrow").count(), 0);
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      assert.equal(await action.evaluate(el => getComputedStyle(el).animationName), "none");
-      await page.screenshot({ path: `.artifacts/report-overview/ready-${width}.png` });
-    }
-    await page.setViewportSize({ width: 1440, height: 1000 });
-    await action.scrollIntoViewIfNeeded();
-    const geometry = () => page.locator(".evidence-dialog, .detail-header, .detail-footer, #generate-scoped-report, .task-report-feedback").evaluateAll(nodes => nodes.map(el => {
+    const entry = page.locator("#task-report-entry");
+    assert.equal(await entry.isDisabled(), true);
+    const bounds = await entry.boundingBox();
+    await f.advance(f.task.id); await page.reload(); await f.openTask();
+    await page.locator("#task-report-entry:enabled").waitFor();
+    assert.deepEqual(await entry.boundingBox(), bounds);
+    f.flags.actor = "member"; await f.context.setExtraHTTPHeaders({ "x-test-actor": "member" });
+    await page.reload(); await f.openTask();
+    assert.equal(await entry.isDisabled(), true);
+    await f.generate(f.task.id); await page.reload(); await f.openTask();
+    const [reader] = await Promise.all([f.context.waitForEvent("page"), page.locator("#task-report-entry:enabled").click()]);
+    await reader.waitForLoadState("networkidle");
+    assert.equal(await reader.locator(".rw-generate").isDisabled(), true);
+    assert.equal(await reader.locator("#sign-test-report").isDisabled(), true);
+    assert.equal(await reader.locator(".rw-history-list a").count(), 1);
+    assert.deepEqual(f.errors, []);
+  } finally { await f.cleanup(); }
+});
+
+test("workspace generates a multi-platform report once, keeps history and stable responsive controls", { skip: !executablePath }, async () => {
+  const f = await fixture(), { page } = f;
+  try {
+    await f.advance(f.task.id);
+    await page.goto(`${f.base}/api/v1/test-reports/workspace?candidateId=${f.task.id}`);
+    await page.locator(".rw-generate:enabled").waitFor();
+    const action = page.locator(".rw-generate");
+    assert.equal(await page.locator('.rw-targets input:checked').count(), 3, "all eligible platforms are selected initially");
+    for (const input of await page.locator(".rw-targets input").all()) await input.uncheck();
+    assert.equal(await action.isDisabled(), true);
+    await page.locator("[data-workspace-generate]").evaluate(form => (form as HTMLFormElement).requestSubmit());
+    assert.equal(f.flags.generatePosts, 0, "empty scope cannot submit");
+    await page.locator('input[value="home-android"]').check(); await page.locator('input[value="home-ios"]').check();
+    const geometry = () => page.locator(".rw-controls, .rw-generate, .rw-feedback, .rd-reading-layout").evaluateAll(nodes => nodes.map(el => {
       const { x, y, width, height } = el.getBoundingClientRect(); return { x, y, width, height };
     }));
     const before = await geometry();
-    const gate = deferredAction(); f.flags.generateGate = gate.promise;
-    f.setSourceFailure(true);
-    await action.click();
-    await page.locator('#generate-scoped-report[aria-busy="true"]').waitFor();
-    assert.deepEqual(await geometry(), before, "generation keeps all controls in place");
-    assert.equal(await action.evaluate(el => getComputedStyle(el).cursor), "not-allowed");
-    await action.evaluate(el => (el as HTMLButtonElement).click());
+    const gate = deferredAction(); f.flags.generateGate = gate.promise; f.setSourceFailure(true);
+    await action.click(); await page.locator('.rw-generate[aria-busy="true"]').waitFor();
+    assert.deepEqual(await geometry(), before);
+    await page.locator("[data-workspace-generate]").evaluate(form => (form as HTMLFormElement).requestSubmit());
     gate.resolve(); f.flags.generateGate = undefined;
-    await page.getByRole("button", { name: "重试生成", exact: true }).waitFor();
-    assert.deepEqual(await geometry(), before, "failure feedback does not move the button");
-    assert.equal(f.flags.generatePosts, 1, "disabled buttons cannot submit again");
-    await page.screenshot({ path: ".artifacts/report-overview/retry-desktop.png" });
-    f.setSourceFailure(false);
-    await action.click();
-    await page.locator(".task-report-overview-list a").waitFor();
-    assert.deepEqual(await geometry(), before, "success does not resize the report controls");
-    assert.equal(f.flags.generatePosts, 2);
-    assert.match(await page.locator(".task-report-overview-list a").innerText(), /前往签发/);
-    await page.screenshot({ path: ".artifacts/report-overview/generated-desktop.png" });
-    await f.update(f.task.id, { requirement: { source: "text", summary: "报告生成后更新的需求" } });
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await page.locator(".task-report-overview-list").getByText("需复核", { exact: true }).waitFor();
-    await action.click();
-    await page.locator(".task-report-overview-list").getByText("前往签发", { exact: true }).waitFor();
-    assert.equal(f.flags.generatePosts, 3, "outdated reports can be explicitly regenerated from the overview");
+    await page.locator('.rw-feedback[data-error="true"]').waitFor();
+    assert.deepEqual(await geometry(), before, "errors cannot move the controls");
+    assert.equal(f.flags.generatePosts, 1);
+    f.setSourceFailure(false); f.flags.loseGenerate = true;
+    await action.click(); await page.locator("#sign-test-report:enabled").waitFor();
+    assert.equal(f.flags.generatePosts, 2, "lost POST response is recovered by reading, never replayed");
+    const first = (await f.reports.findLatestReport(f.task.id))!;
+    assert.deepEqual(first.targetIds?.slice().sort(), ["home-android", "home-ios"]);
+    await f.update(f.task.id, { requirement: { source: "text", summary: "更新后的多平台回归范围" } });
+    await page.locator('input[value="home-server"]').uncheck();
+    await action.click(); await page.waitForFunction(() => document.querySelectorAll(".rw-history-list a").length === 2);
+    const second = (await f.reports.findLatestReport(f.task.id))!;
+    assert.notEqual(second.id, first.id);
+    assert.match(await page.locator(`[data-history-id="${first.id}"]`).innerText(), /已替换/);
+    await mkdir(".artifacts/report-workspace", { recursive: true });
+    for (const width of [1440, 1024, 768, 735, 620, 390, 320]) {
+      await page.setViewportSize({ width, height: 1000 });
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(value => document.body.dataset.theme = value, theme);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `no horizontal page overflow at ${width}/${theme}`);
+        assert.equal(await action.evaluate(el => { const rect = el.getBoundingClientRect(); return rect.left >= 0 && rect.right <= innerWidth && rect.height === 40; }), true);
+        await page.screenshot({ path: `.artifacts/report-workspace/generated-${width}-${theme}.png` });
+      }
+      const toggle = page.locator(".rw-history [data-report-menu]");
+      if (await toggle.isVisible()) {
+        assert.equal(await toggle.evaluate(el => { const row = el.getBoundingClientRect(), parent = el.closest("aside")!.getBoundingClientRect(); return row.top >= parent.top && row.bottom <= parent.bottom; }), true, "history toggle stays within its navigation row");
+        const rect = await page.locator(".rd-reading-content").boundingBox();
+        await toggle.click();
+        assert.deepEqual(await page.locator(".rd-reading-content").boundingBox(), rect, "history menu overlays rather than moving the report");
+        assert.equal(await page.locator("[data-workspace-history]").isVisible(), true);
+        await toggle.click();
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.locator(`[data-history-id="${first.id}"] a`).click();
+    await page.waitForLoadState("networkidle");
+    assert.equal(await page.locator("#sign-test-report").isDisabled(), true, "replaced report is read-only");
+    assert.equal(await page.locator("[data-report-edit]").isDisabled(), true);
+    await page.locator(`[data-history-id="${second.id}"] a`).click();
+    await page.locator("[data-report-edit]:enabled").click();
+    await page.locator('[name="conclusion"]').fill("工作页内修正后的结论");
+    await page.getByRole("button", { name: "保存修正", exact: true }).click();
+    await page.locator(".rd-editor-dialog").waitFor({ state: "hidden" });
+    assert.equal(await page.locator(".rw-history-list a").count(), 2, "content refresh retains the workspace history");
+    assert.match(await page.locator(".rd-conclusion-body").innerText(), /工作页内修正后的结论/);
+    await page.locator("#sign-test-report").click(); await holdReportSignature(page); await finishReportSignature(page);
+    await page.locator(`[data-history-id="${second.id}"]`).getByText("已签发", { exact: true }).waitFor();
+    assert.equal(await page.locator('input[value="home-android"]').isDisabled(), true);
+    assert.equal(await page.locator('input[value="home-ios"]').isDisabled(), true);
+    assert.equal(await page.locator('input[value="home-server"]').isDisabled(), false, "uncovered platform remains available");
     assert.deepEqual(f.errors, []);
   } finally { await f.cleanup(); }
 });
 
-test("standalone report persists assessment, handles lost responses, signs inline, and revokes approval on edits", { skip: !executablePath }, async () => {
-  const f = await fixture();
-  const { page } = f;
+test("workspace bounds a long history and long titles without stretching the document or moving it when navigation opens", { skip: !executablePath }, async () => {
+  const f = await fixture(), { page } = f;
   try {
+    await f.update(f.task.id, { title: "跨平台回归与兼容验证".repeat(10) });
+    await f.advance(f.task.id);
+    const first = await f.generate(f.task.id);
+    for (let version = 2; version <= 36; version++) await f.reports.saveReport({ ...structuredClone(first), id: `history-fixture-${version}`, version, generatedAt: new Date(Date.parse(first.generatedAt) + version * 1000).toISOString() });
+    await page.goto(`${f.base}/api/v1/test-reports/workspace?candidateId=${f.task.id}`);
+    await page.locator(".rw-generate:enabled").waitFor();
+    assert.equal(await page.locator(".rw-history-list a").count(), 36);
+    assert.equal(await page.locator(".rw-history .rd-sidebar-inner").evaluate(el => el.scrollHeight > el.clientHeight && el.clientHeight < innerHeight), true);
+    await page.locator(".rw-history-list a").last().scrollIntoViewIfNeeded();
+    assert.equal(await page.evaluate(() => scrollY), 0, "scrolling historical versions stays inside its own column");
+    await page.setViewportSize({ width: 320, height: 740 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    const toggle = page.locator(".rw-history [data-report-menu]");
+    await toggle.scrollIntoViewIfNeeded();
+    const rect = await page.locator(".rd-reading-content").boundingBox();
+    await toggle.click();
+    assert.deepEqual(await page.locator(".rd-reading-content").boundingBox(), rect);
+    assert.equal(await page.locator("[data-workspace-history]").evaluate(el => el.clientHeight <= innerHeight / 2 && el.scrollHeight > el.clientHeight), true);
+    await page.keyboard.press("Escape");
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    assert.deepEqual(f.errors, []);
+  } finally { await f.cleanup(); }
+});
+
+test("standalone corrections persist BUG exclusions, recover lost responses, keep geometry and sign the corrected content", { skip: !executablePath }, async () => {
+  const f = await fixture(), { page } = f;
+  try {
+    const project = (await f.repository.listProjects())[0]!;
+    project.logoDataUrl = `data:image/png;base64,${(await readFile("frontend/assets/neewer.png")).toString("base64")}`;
+    await f.repository.saveProject(project);
     await f.advance(f.task.id); const report = await f.generate(f.task.id);
     await page.goto(`${f.base}/api/v1/test-reports/${report.id}/page`);
-    await page.locator("#sign-test-report:enabled").waitFor();
-    await mkdir(".artifacts/report-page", { recursive: true });
-    await page.screenshot({ path: ".artifacts/report-page/standalone-desktop.png" });
-    await page.locator('[data-review-bug="1001"]').click();
-    await page.locator('textarea[name="reason"]').fill("非主链路，下一版本优化");
-    f.flags.loseReview = true;
-    await page.locator("[data-review-form]").evaluate(form => { (form as HTMLFormElement).requestSubmit(); (form as HTMLFormElement).requestSubmit(); });
-    await page.locator(".rd-review-dialog").waitFor({ state: "hidden" });
-    assert.equal(f.flags.reviewPosts, 1);
-    assert.match(await page.locator('[data-assessment="1001"]').innerText(), /评估不解.*非主链路/s);
-    await page.reload();
-    await page.locator("#sign-test-report:enabled").waitFor();
-    assert.match(await page.locator('[data-assessment="1001"]').innerText(), /root/);
-    await page.locator("#sign-test-report").click();
-    f.flags.loseSign = true;
-    await page.locator("[data-sign-form]").evaluate(form => { (form as HTMLFormElement).requestSubmit(); (form as HTMLFormElement).requestSubmit(); });
-    assert.equal(f.flags.signPosts, 0); // submitting the form cannot bypass the hold
-    await holdReportSignature(page);
-    await page.locator("#report-conclusion .rd-seal").waitFor();
+    await page.locator("[data-report-edit]:enabled").waitFor();
+    assert.equal(await page.locator('link[rel="icon"]').getAttribute("href"), project.logoDataUrl);
+    assert.equal(await page.locator("[data-assessment], [data-review-bug]").count(), 0);
+    await page.locator("[data-report-edit]").click();
+    const editor = page.locator(".rd-editor-dialog"), save = editor.getByRole("button", { name: "保存修正", exact: true });
+    await page.locator('[name="reportTitle"]').fill("设备连接回归 · 修正后报告");
+    await page.locator('[name="conclusion"]').fill("全部目标已验证，保留已确认的风险说明。");
+    await page.locator('[name="risks"]').fill("关注弱网恢复");
+    await page.locator('[name="regressionScopeText"]').fill("登录、连接设备与灯光控制");
+    await page.getByRole("button", { name: "新增内容", exact: true }).click();
+    await page.locator(".rd-editor-version").last().locator("textarea").fill("灯光控制功能");
+    await page.locator(".rd-editor-version").last().locator("input").fill("验证通过");
+    await page.getByRole("button", { name: "删除缺陷 #1001", exact: true }).click();
+    assert.equal(await page.locator("[data-content-bug-count]").innerText(), "保留 0 / 1 项");
+    await mkdir(".artifacts/report-content", { recursive: true });
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(value => document.body.dataset.theme = value, theme);
+        assert.equal(await editor.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+        assert.equal(await editor.evaluate(el => {
+          const rect = el.getBoundingClientRect(), footer = el.querySelector("footer")!.getBoundingClientRect();
+          return rect.left >= 0 && rect.right <= innerWidth && footer.bottom <= rect.bottom && footer.top >= rect.top;
+        }), true);
+        await page.screenshot({ path: `.artifacts/report-content/editor-${width}-${theme}.png` });
+      }
+    }
+    const bounds = await editor.boundingBox(), footer = await editor.locator("footer").boundingBox();
+    f.flags.failContent = true; await save.click();
+    await page.locator("[data-content-error]").getByText("正文保存暂未完成，请重试", { exact: true }).waitFor();
+    assert.deepEqual(await editor.boundingBox(), bounds); assert.deepEqual(await editor.locator("footer").boundingBox(), footer);
+    assert.equal(await page.locator('[name="conclusion"]').inputValue(), "全部目标已验证，保留已确认的风险说明。");
+    f.flags.loseContent = true;
+    await page.locator("[data-content-form]").evaluate(form => { (form as HTMLFormElement).requestSubmit(); (form as HTMLFormElement).requestSubmit(); });
+    await editor.waitFor({ state: "hidden" });
+    assert.equal(f.flags.contentPosts, 2, "failed save and explicit retry only; lost response is never replayed");
+    assert.equal(await page.locator("[data-report-ring-count]").innerText(), "0");
+    assert.equal(await page.locator('[data-report-bug="1001"]').count(), 0);
+    assert.match(await page.title(), /修正后报告/);
+    assert.equal((await f.read(f.task.id)).releaseState, "pending-signature");
+    await page.reload(); await page.locator("[data-report-edit-bugs]:enabled").click();
+    await page.getByRole("button", { name: "恢复缺陷 #1001", exact: true }).click();
+    await save.click(); await editor.waitFor({ state: "hidden" });
+    assert.equal(await page.locator("[data-report-ring-count]").innerText(), "1");
+    await page.locator("[data-report-edit]").click(); f.flags.loseContent = true;
+    await save.click(); await editor.waitFor({ state: "hidden" });
+    assert.equal(f.flags.contentPosts, 4, "a no-op save with a lost response also reconciles without replay");
+    assert.equal((await f.reports.findReport(report.id))?.contentHistory?.length, 2);
+    await page.locator('[data-report-bug="1001"]').click();
+    assert.match(await page.locator("[data-report-bug-title]").innerText(), /弱网恢复/);
+    await page.getByRole("button", { name: "关闭缺陷详情" }).click();
+    await page.locator("[data-report-versions]").click();
+    await page.locator(".rd-version-record blockquote").first().waitFor();
+    assert.match(await page.locator(".rd-version-record").innerText(), /删除缺陷：#1001/);
+    assert.match(await page.locator(".rd-version-record").innerText(), /恢复缺陷：#1001/);
+    await page.getByRole("button", { name: "关闭版本记录" }).click();
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.locator("#sign-test-report").click(); f.flags.loseSign = true;
+    await page.locator("[data-sign-form]").evaluate(form => { (form as HTMLFormElement).requestSubmit(); });
+    assert.equal(f.flags.signPosts, 0);
+    await holdReportSignature(page); await page.locator(".rd-seal").waitFor(); await finishReportSignature(page);
     assert.equal(f.flags.signPosts, 1);
     assert.equal((await f.read(f.task.id)).releaseState, "pending-release");
-    assert.equal(await page.locator(".rd-sign-dialog").isVisible(), true);
-    await finishReportSignature(page);
-    await page.locator("[data-report-approval]").scrollIntoViewIfNeeded();
-    await page.screenshot({ path: ".artifacts/report-page/standalone-signed.png" });
-    await page.locator('[data-review-bug="1001"]').click();
-    await page.locator('textarea[name="reason"]').fill("调整风险说明");
-    await page.getByRole("button", { name: "保存评估", exact: true }).click();
-    assert.equal(f.flags.reviewPosts, 1); // required explicit invalidation confirmation
-    await page.locator('input[name="invalidateSignature"]').check();
-    await page.getByRole("button", { name: "保存评估", exact: true }).click();
-    await page.locator(".rd-review-dialog").waitFor({ state: "hidden" });
-    assert.equal((await f.read(f.task.id)).targetProgress!["home-android"]!.releaseState, "pending-signature");
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.locator('[data-review-bug="1001"]').click();
-    await page.screenshot({ path: ".artifacts/report-page/standalone-mobile-review.png" });
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    await page.getByRole("button", { name: "关闭评估", exact: true }).click();
-    await page.locator("#sign-test-report").click();
-    await holdReportSignature(page);
-    await page.locator(".rd-seal").waitFor();
-    await finishReportSignature(page);
-    await page.screenshot({ path: ".artifacts/report-page/standalone-mobile-signed.png" });
-    await f.advance(f.task.id);
-    await page.reload(); await page.locator('[data-review-bug="1001"]').click();
-    await page.waitForFunction(() => (document.querySelector('[data-review-form] button[type="submit"]') as HTMLButtonElement)?.disabled);
-    assert.match(await page.locator("[data-review-error]").innerText(), /已上线/);
+    assert.equal(await page.locator("[data-report-edit]").isDisabled(), true);
+    assert.equal(await page.locator("[data-report-edit-bugs]").isDisabled(), true);
+    await page.screenshot({ path: ".artifacts/report-content/corrected-report.png" });
     assert.deepEqual(f.errors, []);
   } finally { await f.cleanup(); }
 });
 
-test("old snapshots, read failures and concurrent evaluations cannot be signed or overwrite current decisions", { skip: !executablePath }, async () => {
+test("old snapshots, read failures and concurrent corrections cannot be signed or overwrite unsaved drafts", { skip: !executablePath }, async () => {
   const f = await fixture();
   const { page, flags } = f;
   try {
     await f.advance(f.task.id); const report = await f.generate(f.task.id);
     const link = `${f.base}/api/v1/test-reports/${report.id}/page`;
     await page.goto(link); await page.locator("#sign-test-report:enabled").waitFor();
-    await page.locator('[data-review-bug="1001"]').click();
-    await page.locator('textarea[name="reason"]').fill("当前窗口未保存的评估");
-    await f.json(`/api/v1/test-reports/${report.id}/bugs/1001/review`, "PUT", { decision: "not-fixing", reason: "另一个窗口已保存", expectedRevision: 0 });
-    await page.getByRole("button", { name: "保存评估", exact: true }).click();
-    await page.getByRole("button", { name: "保存评估", exact: true }).isDisabled();
-    await page.waitForFunction(() => document.querySelector("[data-review-error]")?.textContent?.includes("变化") || document.querySelector("[data-review-error]")?.textContent?.includes("更新"));
-    assert.equal(await page.locator('textarea[name="reason"]').inputValue(), "当前窗口未保存的评估");
+    await page.locator("[data-report-edit]:enabled").click();
+    await page.locator('textarea[name="conclusion"]').fill("当前窗口未保存的正文");
+    await f.json(`/api/v1/test-reports/${report.id}/content`, "PATCH", { ...editableReportContent(report), conclusion: "另一个窗口已保存", expectedRevision: 0 });
+    await page.getByRole("button", { name: "保存修正", exact: true }).click();
+    await page.getByRole("button", { name: "保存修正", exact: true }).isDisabled();
+    await page.waitForFunction(() => document.querySelector("[data-content-error]")?.textContent?.includes("变化") || document.querySelector("[data-content-error]")?.textContent?.includes("更新"));
+    assert.equal(await page.locator('textarea[name="conclusion"]').inputValue(), "当前窗口未保存的正文");
     page.once("dialog", dialog => dialog.accept());
-    await page.getByRole("button", { name: "关闭评估", exact: true }).click();
+    await page.getByRole("button", { name: "关闭正文编辑", exact: true }).click();
     flags.failRead = true; await page.evaluate(() => dispatchEvent(new Event("focus")));
     await page.locator("[data-report-reload]").waitFor();
     assert.equal(await page.locator("#sign-test-report").isDisabled(), true);
@@ -306,8 +321,7 @@ test("old snapshots, read failures and concurrent evaluations cannot be signed o
     flags.actor = "member"; await f.context.setExtraHTTPHeaders({ "x-test-actor": "member" });
     await page.reload();
     assert.equal(await page.locator("#sign-test-report").isDisabled(), true);
-    await page.locator('[data-review-bug="1001"]').click();
-    assert.equal(await page.getByRole("button", { name: "保存评估", exact: true }).isDisabled(), true);
+    assert.equal(await page.locator("[data-report-edit]").isDisabled(), true);
     assert.deepEqual(f.errors, []);
   } finally { await f.cleanup(); }
 });
@@ -364,9 +378,9 @@ test("signature gesture uses stored branding, stays still on narrow screens, can
     await hold.dispatchEvent("pointermove", { pointerId: 4, pointerType: "touch", clientX: -1, clientY: -1 });
     assert.equal(await dialog.getAttribute("data-sign-state"), "idle");
     assert.equal(f.flags.signPosts, 0);
-    await f.json(`/api/v1/test-reports/${report.id}/bugs/1001/review`, "PUT", { decision: "not-fixing", reason: "另一窗口完成评估", expectedRevision: 0 });
+    await f.json(`/api/v1/test-reports/${report.id}/content`, "PATCH", { ...editableReportContent(report), conclusion: "另一窗口修正结论", expectedRevision: 0 });
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await page.waitForFunction(() => document.querySelector("[data-sign-error]")?.textContent?.includes("评估已变化"));
+    await page.waitForFunction(() => document.querySelector("[data-sign-error]")?.textContent?.includes("正文或状态已变化"));
     assert.equal(await hold.isDisabled(), true);
     await page.getByRole("button", { name: "关闭签发确认", exact: true }).click();
     await page.locator("#sign-test-report").click();
@@ -453,10 +467,10 @@ test("report review keeps stable space, returns with a reason and retains versio
     assert.equal(await page.locator(".rd-version-record blockquote img").count(), 0);
     await page.getByRole("button", { name: "关闭版本记录", exact: true }).click();
     const [taskPage] = await Promise.all([f.context.waitForEvent("page"), page.locator("[data-report-revise]").click()]);
-    await taskPage.locator("#task-report-entry:enabled").click();
-    for (const checkbox of await taskPage.locator(".task-report-scope-options input").all()) await checkbox.check();
-    await taskPage.locator("#generate-scoped-report").click();
-    await taskPage.locator(".task-report-overview-list").getByText("前往签发", { exact: true }).waitFor();
+    const [workspacePage] = await Promise.all([f.context.waitForEvent("page"), taskPage.locator("#task-report-entry:enabled").click()]);
+    await workspacePage.locator(".rw-generate:enabled").click();
+    await workspacePage.locator("#sign-test-report:enabled").waitFor();
+    await workspacePage.close();
     const next = (await f.reports.findLatestReport(f.task.id))!;
     assert.equal(next.version, 2);
     assert.equal(page.url(), `${f.base}/api/v1/test-reports/${first.id}/page`, "new snapshots never silently replace the document being read");

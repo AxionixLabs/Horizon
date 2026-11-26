@@ -36,10 +36,16 @@ describe("React platform settings", { skip: !executablePath }, () => {
     const errors: string[] = [], writes: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     page.on("request", request => { if (request.method() !== "GET") writes.push(request.method() + " " + new URL(request.url()).pathname); });
+    try {
     await page.goto(base + "/management#settings", { waitUntil: "networkidle" });
     await page.locator("#settings-platform > summary").click();
     // The native toggle event persists expansion asynchronously; callers may reload immediately.
     await page.waitForFunction(() => localStorage.getItem("relayhub.settings.section.v2.platform") === "expanded");
+    } catch (error) {
+      await context.close(); server.closeAllConnections();
+      await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose();
+      throw error;
+    }
     return { page, base, context, service, errors, writes, async close() { await context.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };
   }
 

@@ -25,6 +25,45 @@ export interface ReportVersionEntry {
   signers: string[];
   isCurrent: boolean;
   deletedAt?: string;
+  corrections?: Array<Omit<ReportContentChange, "previousModel">>;
+}
+
+export interface ReportTaskWorkspace {
+  candidateId: string;
+  title: string;
+  projectName: string;
+  projectLogoDataUrl?: string;
+  canGenerate: boolean;
+  targets: Array<{ id: string; platform: TargetPlatformId; ready: boolean }>;
+  reports: Array<Pick<ReportVersionEntry, "id" | "version" | "generatedAt" | "platforms" | "approvalState" | "isCurrent" | "deletedAt"> & {
+    targetIds: string[];
+    blockedReason?: string;
+  }>;
+}
+
+export interface ReportContentFields {
+  reportTitle: string;
+  conclusion: string;
+  risks: string[];
+  versionContents: Array<{ title: string; conclusion: string }>;
+  regressionScopeText: string;
+  bugIds: number[];
+}
+
+export interface ReportContentInput extends ReportContentFields {
+  expectedRevision: number;
+}
+
+export interface ReportContentChange {
+  revision: number;
+  editedAt: string;
+  userId: string;
+  displayName: string;
+  fields: string[];
+  removedBugIds: number[];
+  restoredBugIds: number[];
+  previousFingerprint: string;
+  previousModel: TestReportModel;
 }
 export type TestReportConclusion = "pending" | "allowed-with-changes" | "blocked";
 
@@ -155,6 +194,7 @@ export interface TestReport {
   supersedesReportIds?: string[];
   returnReview?: ReportReturnReview;
   candidateId: string;
+  contentHistory?: ReportContentChange[];
   projectId: string;
   projectName: string;
   ruleSetId: string;

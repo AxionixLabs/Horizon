@@ -34,20 +34,34 @@ test("inline platform selection defaults to the first platform, protects drafts 
     const open = async () => { await page.locator("[data-task-open]").first().click(); await page.locator("#evidence-modal").waitFor(); };
     const select = (id: string) => page.locator(`[data-detail-platform="home-${id}"]`);
     const selected = () => page.locator("[data-detail-platform][aria-pressed=true]").getAttribute("data-detail-platform");
+    const openPlatformSettings = async () => { await page.locator("#detail-settings-tab").click(); await page.locator("#detail-settings-panel").waitFor(); };
     const save = async () => {
       const [response] = await Promise.all([page.waitForResponse(r => r.url().endsWith(taskPath) && r.request().method() === "PATCH"), page.locator("#save-state").click()]);
       assert.equal(response.status(), 200);
       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
       return response.request().postDataJSON();
     };
+    await page.locator('[data-platform-focus="home-ios"]').first().click();
+    await page.locator("#evidence-modal").waitFor();
+    assert.equal(await selected(), "home-ios", "opening from a platform entry focuses that platform");
+    await page.locator("#close-evidence").click();
     await open();
+    await openPlatformSettings();
+    await page.locator("#detail-execute-tab").click();
     assert.equal(await selected(), "home-android");
+    assert.equal(await page.locator("#detail-execution .detail-platform-field").count(), 0, "platform adjustment is outside the summary page");
+    assert.equal(await page.locator("#detail-settings-tab").count(), 1);
+    assert.equal(await page.getByRole("heading", { name: "平台执行", exact: true }).count(), 0);
     assert.equal(await page.locator("#advance-stage").isEnabled(), true);
     assert.equal(await page.locator("#save-state").isDisabled(), true, "default selection must not create an unsaved change");
+    const selectedBackground = await select("android").evaluate(element => getComputedStyle(element).backgroundColor);
+    const unselectedBackground = await select("ios").evaluate(element => getComputedStyle(element).backgroundColor);
+    assert.notEqual(selectedBackground, unselectedBackground, "the selected platform remains visually emphasized");
+    assert.equal(unselectedBackground, "rgba(0, 0, 0, 0)", "unselected platforms do not carry a background fill");
     await select("ios").click();
     await page.locator("#close-evidence").click(); await open();
     assert.equal(await selected(), "home-android", "reopening starts at the first configured platform");
-    assert.equal(await page.getByRole("tab").count(), 5);
+    assert.equal(await page.getByRole("tab").count(), 6);
     await mkdir(".artifacts/platform-inline", { recursive: true });
     await page.screenshot({ path: ".artifacts/platform-inline/default-selection.png" });
     await select("android").click();
@@ -62,7 +76,19 @@ test("inline platform selection defaults to the first platform, protects drafts 
         await select(id).click();
         assert.equal(await selected(), `home-${id}`);
         assert.deepEqual(await frame(), before, `${width}: selecting ${id} keeps the frame stable`);
-        assert.equal(await page.locator("#advance-stage .platform-icon").count(), 1);
+        const peopleGap = await page.locator("#detail-execution").evaluate(panel => {
+          const progress = panel.querySelector(".detail-progress-section")!.getBoundingClientRect();
+          const people = panel.querySelector("#detail-people")!.getBoundingClientRect();
+          return people.top - progress.bottom;
+        });
+        assert.equal(peopleGap, 16, `${width}: ${id} leaves only the normal section gap before people`);
+        const columns = await page.locator(".detail-summary-fields").evaluate(panel =>
+          [".detail-fields > *", ".detail-people > *"].map(selector => [...panel.querySelectorAll(selector)].map(node => {
+            const { x, width } = node.getBoundingClientRect(); return { x, width };
+          })));
+        assert.deepEqual(columns[0], columns[1], `${width}: progress and people share the same column edges`);
+        assert.equal(await page.locator("#advance-stage .platform-icon").getAttribute("src"), await select(id).locator(".platform-icon").getAttribute("src"));
+        assert.equal(await page.locator("#advance-stage").innerText(), "推进至待测试");
         assert.equal(await page.locator(".detail-footer").evaluate(el => el.scrollWidth <= el.clientWidth), true, `${width}: footer fits`);
       }
       for (const view of ["requirement", "files", "plan", "records", "execute"]) {
@@ -138,9 +164,14 @@ test("inline platform selection defaults to the first platform, protects drafts 
     assert.equal(await page.locator("[data-detail-platform][aria-pressed=true]").count(), 0, "re-adding a removed platform does not restore selection");
     await select("ios").click();
     await page.locator("#detail-execute-tab").click();
-    await page.locator('[data-detail-target="home-ios"]').uncheck(); await save();
+    await openPlatformSettings();
+    await page.locator('[data-detail-target="home-ios"]').uncheck();
+    await save();
     assert.equal(await page.locator("[data-detail-platform][aria-pressed=true], #advance-stage").count(), 0, "removing the active platform clears selection");
-    await page.locator('[data-detail-target="home-android"]').uncheck(); await save();
+    await openPlatformSettings();
+    await page.locator('[data-detail-target="home-android"]').uncheck();
+    await save();
+    await page.locator("#detail-execute-tab").click();
     assert.equal(await page.locator("[data-detail-platform]").count(), 1);
     await page.locator("#close-evidence").click(); await open();
     assert.equal(await selected(), "home-server", "a one-platform task opens with its platform selected");

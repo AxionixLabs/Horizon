@@ -17,20 +17,15 @@ export function TaskDetailHeader({ task, project, reportEntry, busy, closeRef, o
   const projectName = project?.name ?? task.projectId;
   return <header className="detail-header">
     <div className="detail-heading-copy">
-      <div className="detail-scope-identity">
-        <span className="detail-scope-icon" aria-hidden="true">{project ? <ProjectLogo project={project} /> : <Icon name="tasks" />}</span>
-        <span className="detail-project-name" title={projectName}>{projectName}</span>
-        <span className="detail-scope-separator" aria-hidden="true">/</span>
-        <span className="detail-scope-label">任务总览</span>
+      <div className="detail-context">
+        {project ? <ProjectLogo project={project} /> : <Icon name="tasks" />}
+        <span title={`${projectName} · ${task.taskType} · ${task.priority}`}>{projectName} · {task.taskType} · {task.priority}</span>
       </div>
       <h2 id="evidence-title" title={task.title}>{task.title}</h2>
-      <div className="detail-meta">
-        <span className="detail-task-meta">{task.taskType} · {task.priority} · {task.linkedTargets.length} 个平台</span>
-        <div className="detail-dates"><span>创建于 {dateLabel(task.createdAt)}</span><span>更新于 {dateLabel(task.updatedAt)}</span></div>
-      </div>
+      <div className="detail-dates"><span>创建于 {dateLabel(task.createdAt)}</span><span>更新于 {dateLabel(task.updatedAt)}</span></div>
     </div>
     <TaskReportAction id="task-report-entry" label="测试报告" disabled={busy || !reportEntry.available}
-      actionable={reportEntry.actionable} title={!reportEntry.available ? "暂无可查看或生成的报告" : "选择报告平台，生成或查看测试报告"} onClick={onReports} />
+      actionable={reportEntry.actionable} title={!reportEntry.available ? "暂无可查看或生成的报告" : "在新标签页打开报告工作页"} onClick={onReports} />
     <button className="detail-close" id="close-evidence" ref={closeRef} type="button" aria-label="关闭任务详情" onClick={onClose}>
       <span aria-hidden="true">×</span>
     </button>

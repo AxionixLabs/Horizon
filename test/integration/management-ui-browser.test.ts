@@ -142,14 +142,13 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.locator("[data-task-open]").first().click();
       await page.locator("#evidence-modal").waitFor({ state: "visible" });
       assert.equal(await page.locator('[data-detail-platform][aria-pressed=true]').getAttribute("data-detail-platform"), await page.locator('[data-detail-platform]').first().getAttribute("data-detail-platform"));
-      assert.match(await page.locator(".detail-scope-identity").innerText(), /任务总览/);
+      assert.match(await page.locator(".detail-context").innerText(), /Neewer Home · .+ · P[0-3]/);
       assert.equal(await page.locator("#advance-stage").count(), 1);
       await page.locator("#close-evidence").click();
       await page.locator('.task-card [data-platform-focus="home-ios"]').first().click();
-      assert.equal(await page.locator('[data-detail-platform][aria-pressed=true]').getAttribute("data-detail-platform"), await page.locator('[data-detail-platform]').first().getAttribute("data-detail-platform"));
-      await page.locator('[data-detail-platform="home-ios"]').click();
+      assert.equal(await page.locator('[data-detail-platform][aria-pressed=true]').getAttribute("data-detail-platform"), "home-ios");
       assert.equal(await page.locator('[data-detail-platform-context="home-ios"]').count(), 1);
-      assert.match(await page.locator('#advance-stage').innerText(), /iOS/);
+      assert.match(await page.locator('#advance-stage').getAttribute("aria-label") ?? "", /iOS/);
       await page.screenshot({ path: ".artifacts/task-detail-ios-scope.png", fullPage: true });
       await page.locator("#close-evidence").click();
       await page.locator('[data-platform-filter="all"]').click();

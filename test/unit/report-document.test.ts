@@ -3,7 +3,7 @@ import test from "node:test";
 import { renderTestReportDocument } from "../../src/test-reports/document.js";
 import { releaseReport } from "../helpers/report-ui-fixture.js";
 import { groupReportCompatibility } from "../../src/test-reports/compatibility.js";
-import { renderTestReportMarkdown } from "../../src/test-reports/page.js";
+import { renderTestReportPage, renderTestReportMarkdown } from "../../src/test-reports/page.js";
 import { PROJECT_LOGO_CONFIG } from "../../src/release-testing/project-logos.js";
 
 test("the shared report document escapes source text and rejects executable BUG links", () => {
@@ -36,12 +36,14 @@ test("the priority chart uses frozen BUG counts and keeps unclassified values se
 test("the report cover and signing confirmation use the configured project logo with a safe fallback", () => {
   const logo = "data:image/png;base64,cHJvamVjdA==";
   const html = renderTestReportDocument(releaseReport, { standalone: true, projectLogoDataUrl: logo });
+  assert.ok(renderTestReportPage(releaseReport, { projectLogoDataUrl: logo }).includes(`<link rel="icon" href="${logo}">`));
   assert.ok(html.includes(`<img class="rd-project-logo" src="${logo}"`));
   assert.ok(html.includes(`<img class="rd-sign-project-logo" src="${logo}"`));
   for (const source of [undefined, 'data:image/svg+xml;base64,PHN2Zy8+', 'x" onerror="alert(1)']) {
     const fallback = renderTestReportDocument(releaseReport, { ...(source ? { projectLogoDataUrl: source } : {}) });
     assert.ok(fallback.includes(`<img class="rd-project-logo" src="${PROJECT_LOGO_CONFIG.generic}"`));
     assert.doesNotMatch(fallback, /onerror=|data:image\/svg/);
+    assert.ok(renderTestReportPage(releaseReport, { projectLogoDataUrl: source }).includes(`<link rel="icon" href="${PROJECT_LOGO_CONFIG.generic}">`));
   }
 });
 

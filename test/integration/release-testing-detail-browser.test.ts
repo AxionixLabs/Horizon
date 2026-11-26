@@ -179,7 +179,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
         }
       }
       await page.locator("#detail-execute-tab").click();
-      for (const view of ["requirement", "files", "plan", "records", "execute"]) {
+      for (const view of ["requirement", "files", "plan", "records", "settings", "execute"]) {
         await page.keyboard.press("ArrowRight");
         assert.equal(await page.locator(`#detail-${view}-tab`).getAttribute("aria-selected"), "true");
         assert.equal(await page.locator(".detail-page:visible").getAttribute("aria-labelledby"), `detail-${view}-tab`);
@@ -225,11 +225,11 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
         const frame = await stableFrame(page);
         const check = async () => {
           const geometry = await page.locator(".detail-header").evaluate(header => {
-            const identity = header.querySelector(".detail-scope-identity")!;
-            const slot = identity.querySelector(".detail-scope-icon")!.getBoundingClientRect();
-            const icon = identity.querySelector(".detail-scope-icon > *")!.getBoundingClientRect();
+            const identity = header.querySelector(".detail-context")!;
+            const slot = identity.querySelector(".project-logo")!.getBoundingClientRect();
+            const icon = identity.querySelector(".project-logo")!.getBoundingClientRect();
             const title = header.querySelector("h2")!.getBoundingClientRect();
-            const meta = header.querySelector(".detail-meta")!.getBoundingClientRect();
+            const meta = header.querySelector(".detail-dates")!.getBoundingClientRect();
             return { slot: { x: slot.x, y: slot.y, width: slot.width, height: slot.height },
               iconCentered: Math.abs(slot.x + slot.width / 2 - icon.x - icon.width / 2) < 1 && Math.abs(slot.y + slot.height / 2 - icon.y - icon.height / 2) < 1,
               titleX: title.x, metaX: meta.x, overflow: identity.scrollWidth > identity.clientWidth || header.scrollWidth > header.clientWidth };

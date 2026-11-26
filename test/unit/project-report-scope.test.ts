@@ -82,7 +82,8 @@ for (const projectName of ["Neewer Home", "Neewer Studio"]) test(`${projectName}
   assert.equal((await reports.getReport(report.id)).model.regressionScopeText, scope);
   await tasks.updateProject(project.id, { regressionScope: "" });
   const cleared = await reports.generate(task.id);
-  assert.doesNotMatch(renderTestReportPage(cleared), /report-scope|回归范围|未配置通用/);
+  // The hidden editor allows adding a scope; the published document still omits an empty scope.
+  assert.doesNotMatch(renderTestReportPage(cleared).split("</main>")[0]!, /report-scope|回归范围|未配置通用/);
   assert.doesNotMatch(renderTestReportMarkdown(cleared), /通用回归/);
   assert.ok((await renderTestReportDocx(cleared)).length > 1000);
 });

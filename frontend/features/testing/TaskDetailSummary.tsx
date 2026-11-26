@@ -5,7 +5,6 @@ import { Select, type SelectOption } from "../../shared/Select.js";
 import { PersonSelect } from "../../shared/PersonSelect.js";
 import { ProgressControl } from "./ProgressControl.js";
 import { TASK_PERSON_LABELS } from "./task-labels.js";
-import { DetailSection } from "./TaskDetailLayout.js";
 import type { Draft } from "./task-detail-model.js";
 
 export function DetailPeople({ task }: { task: ReleaseCandidate }) {
@@ -89,7 +88,7 @@ export function DetailProgressFields({ draft, progressOptions, statusEnabled, sh
     { value: "in-progress", label: "测试中" }, { value: "blocked", label: "待修复" },
     { value: "paused", label: "已暂停" }, { value: "completed", label: "已完成" },
   ];
-  return <DetailSection title="平台执行" className="detail-progress-section">
+  return <section className="detail-progress-section" aria-label="平台进度设置">
     <div className="detail-fields">
       <Select id="task-progress" label="平台进度" options={progressOptions} value={draft.progress} onChange={onStage} disabled={!canCorrect} />
       <Select id="task-progress-status" label="平台状态" options={statusOptions} value={statusEnabled ? draft.progressStatus : ""}
@@ -104,5 +103,5 @@ export function DetailProgressFields({ draft, progressOptions, statusEnabled, sh
         placeholder="有阻塞时填写，多个原因用分号隔开" autoComplete="off" disabled={!canStatus || !statusEnabled}
         onChange={event => onChange({ blockers: event.target.value })} />
     </label>
-  </DetailSection>;
+  </section>;
 }
