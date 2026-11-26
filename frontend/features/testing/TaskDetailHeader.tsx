@@ -1,40 +1,36 @@
 import type { Ref } from "react";
-import type { DeliveryProject, PlatformProgress, ReleaseCandidate, SoftwareTarget, WorkflowBoard } from "../../../src/release-testing/types.js";
-import { platformLabel } from "../../../src/release-testing/catalog.js";
-import { PlatformIcon, ProjectLogo } from "../../shared/BrandIcon.js";
+import type { DeliveryProject, PlatformProgress, ReleaseCandidate, WorkflowBoard } from "../../../src/release-testing/types.js";
+import { ProjectLogo } from "../../shared/BrandIcon.js";
 import { Icon } from "../../shared/Icon.js";
 import { dateLabel } from "./task-detail-model.js";
 import { TaskReportAction, type ReportEntryState } from "./TaskReportAction.js";
 
-export function TaskDetailHeader({ task, project, target, reportEntry, busy, closeRef, onClose, onOverview, onReports }: {
+export function TaskDetailHeader({ task, project, reportEntry, busy, closeRef, onClose, onReports }: {
   task: ReleaseCandidate;
   project?: DeliveryProject;
-  target?: SoftwareTarget;
   reportEntry: ReportEntryState;
   busy: boolean;
   closeRef: Ref<HTMLButtonElement>;
   onClose: () => void;
-  onOverview: () => void;
   onReports: () => void;
 }) {
   const projectName = project?.name ?? task.projectId;
-  const scopeLabel = target ? `${platformLabel(target.platform)} · 平台详情` : "任务总览";
   return <header className="detail-header">
     <div className="detail-heading-copy">
-      <div className={`detail-scope-identity${target ? " is-platform" : ""}`} data-detail-platform-context={target?.id}>
-        <span className="detail-scope-icon" aria-hidden="true">{target ? <PlatformIcon platform={target.platform} /> : project ? <ProjectLogo project={project} /> : <Icon name="tasks" />}</span>
-        {target ? <button className="detail-project-link" type="button" aria-label="返回任务总览" title={`${projectName} · 返回任务总览`} disabled={busy} onClick={onOverview}>{projectName}</button> : <span className="detail-project-name" title={projectName}>{projectName}</span>}
+      <div className="detail-scope-identity">
+        <span className="detail-scope-icon" aria-hidden="true">{project ? <ProjectLogo project={project} /> : <Icon name="tasks" />}</span>
+        <span className="detail-project-name" title={projectName}>{projectName}</span>
         <span className="detail-scope-separator" aria-hidden="true">/</span>
-        <span className="detail-scope-label" title={scopeLabel}>{scopeLabel}</span>
+        <span className="detail-scope-label">任务总览</span>
       </div>
       <h2 id="evidence-title" title={task.title}>{task.title}</h2>
       <div className="detail-meta">
-        <span className="detail-task-meta">{task.taskType} · {task.priority}{!target && ` · ${task.linkedTargets.length} 个平台`}</span>
+        <span className="detail-task-meta">{task.taskType} · {task.priority} · {task.linkedTargets.length} 个平台</span>
         <div className="detail-dates"><span>创建于 {dateLabel(task.createdAt)}</span><span>更新于 {dateLabel(task.updatedAt)}</span></div>
       </div>
     </div>
-    {!target && <TaskReportAction id="task-report-entry" label="测试报告" disabled={busy || !reportEntry.available}
-      actionable={reportEntry.actionable} title={!reportEntry.available ? "暂无可查看或生成的报告" : "选择报告平台，生成或查看测试报告"} onClick={onReports} />}
+    <TaskReportAction id="task-report-entry" label="测试报告" disabled={busy || !reportEntry.available}
+      actionable={reportEntry.actionable} title={!reportEntry.available ? "暂无可查看或生成的报告" : "选择报告平台，生成或查看测试报告"} onClick={onReports} />
     <button className="detail-close" id="close-evidence" ref={closeRef} type="button" aria-label="关闭任务详情" onClick={onClose}>
       <span aria-hidden="true">×</span>
     </button>

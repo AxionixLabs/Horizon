@@ -7,6 +7,7 @@ import { isCorrectableProgress, supportsProgressStatus } from "../../../src/rele
 import { platformAdvanceState } from "../../../src/release-testing/workflow.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { Dialog } from "../../shared/Dialog.js";
+import { PlatformIcon } from "../../shared/BrandIcon.js";
 import { requestJson } from "../../shared/api.js";
 import type { SelectOption } from "../../shared/Select.js";
 import { useFeedback } from "../../shared/FeedbackProvider.js";
@@ -17,7 +18,7 @@ import { TaskReportOverview } from "./TaskReportOverview.js";
 import { StageCorrectionDialog, type StageCorrectionSelection } from "./StageCorrectionDialog.js";
 import { contentFingerprint, draftFor, fingerprint, recordsFor, requirementForEditor, type Draft, type Library, type View } from "./task-detail-model.js";
 import { DetailAttachmentPage, DetailNavigation, DetailPage } from "./TaskDetailLayout.js";
-import { DetailPeople, DetailPeopleEditor, DetailPlatformEntries, DetailPlatformSelection, DetailProgressFields } from "./TaskDetailSummary.js";
+import { DetailPeople, DetailPeopleEditor, DetailPlatformEntries, DetailPlatformPrompt, DetailPlatformSelection, DetailProgressFields } from "./TaskDetailSummary.js";
 import { TaskDetailFooter } from "./TaskDetailFooter.js";
 import { TaskDetailHeader, TaskDetailRoute } from "./TaskDetailHeader.js";
 import { DetailList, DetailPager } from "./TaskDetailList.js";
@@ -29,17 +30,17 @@ interface Props {
   board: WorkflowBoard;
   store: BoardStore;
   taskId: string;
-  focusedTarget?: string;
   onClose: () => void;
 }
 
-export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }: Props) {
+export function TaskDetail({ board, store, taskId, onClose }: Props) {
   const feedback = useFeedback();
   const { permissions, user } = useAuth();
   const task = board.candidates.find(value => value.id === taskId);
   const canEdit = canOperateTask(user, task, board.personnel ?? []);
   const canConfigurePlatforms = isTaskAdministrator(user);
   const canConfigurePeople = isTaskAdministrator(user);
+  const canDelete = Boolean(user?.roles.includes("super_admin") && permissions.includes("task:delete"));
   const canCorrectStage = Boolean(user?.roles.includes("super_admin") && permissions.includes("task:stage:correct"));
   const [stageCorrection, setStageCorrection] = useState<StageCorrectionSelection>();
   const canStatus = canEdit;
@@ -48,28 +49,26 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
   const canUpload = canEdit;
   const closeRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(document.activeElement instanceof HTMLElement ? document.activeElement : null);
-  const initialTargetId = focusedTarget || (task ? targetsForTask(board, task)[0]?.id : "") || "";
-  const [draft, setDraft] = useState<Draft | undefined>(() => task ? draftFor(task, initialTargetId) : undefined);
-  const [baseline, setBaseline] = useState(() => task ? fingerprint(draftFor(task, initialTargetId)) : "");
+  const [draft, setDraft] = useState<Draft | undefined>(() => task ? draftFor(task) : undefined);
+  const [baseline, setBaseline] = useState(() => task ? fingerprint(draftFor(task)) : "");
   const draftRevision = useRef(task?.updatedAt);
   const [requirement, setRequirement] = useState<RequirementContent>(() => requirementForEditor(task?.requirement));
   const [submissions, setSubmissions] = useState<Record<string, PlatformSubmission>>(() => task?.submissions ?? {});
   const [testing, setTesting] = useState<Record<string, PlatformTesting>>(() => task?.testing ?? {});
   const [contentBaseline, setContentBaseline] = useState(() => contentFingerprint({ requirement: requirementForEditor(task?.requirement), submissions: task?.submissions ?? {}, testing: task?.testing ?? {} }));
   const [view, setView] = useState<View>("execute");
-  const [pageTargetId, setPageTargetId] = useState(initialTargetId);
-  const lastTaskId = useRef<string | undefined>(undefined);
+  const [selectedTargetId, setSelectedTargetId] = useState("");
+  const [platformRemoved, setPlatformRemoved] = useState(false);
+  const activeTargetId = task?.linkedTargets.includes(selectedTargetId) ? selectedTargetId : "";
   const [pages, setPages] = useState<Record<Library, number>>({ records: 0, files: 0, plan: 0, requirement: 0 });
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [planFiles, setPlanFiles] = useState<File[]>([]);
   const [requirementFiles, setRequirementFiles] = useState<File[]>([]);
   const [notificationOpen, setNotificationOpen] = useState(false);
-  const [scopeTargetId, setScopeTargetId] = useState(focusedTarget);
-  const targetScope = scopeTargetId && task?.linkedTargets.includes(scopeTargetId) ? scopeTargetId : "";
   const [reportEntry, setReportEntry] = useState<ReportEntryState>({ available: false, actionable: false });
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const [message, setMessage] = useState("修改后保存任务状态");
+  const [message, setMessage] = useState("请选择平台后操作进度");
   const [messageKind, setMessageKind] = useState<"" | "error">("");
   const dirty = Boolean(draft && (fingerprint(draft) !== baseline || contentFingerprint({ requirement, submissions, testing }) !== contentBaseline));
   const reportUnsaved = dirty || Boolean(selectedFiles.length || planFiles.length || requirementFiles.length);
@@ -87,7 +86,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
 
   useLayoutEffect(() => {
     if (!task || dirty || busy) return;
-    const next = draftFor(task, pageTargetId);
+    const next = draftFor(task, activeTargetId);
     draftRevision.current = task.updatedAt;
     setDraft(next);
     setBaseline(fingerprint(next));
@@ -98,38 +97,32 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
     setSubmissions(nextSubmissions);
     setTesting(nextTesting);
     setContentBaseline(contentFingerprint({ requirement: nextRequirement, submissions: nextSubmissions, testing: nextTesting }));
-  }, [task, dirty, busy, pageTargetId]);
+  }, [task, dirty, busy, activeTargetId]);
+  // 平台被移除后清空选择；重新加入也必须由用户再次选择。
   useEffect(() => {
-    setView("execute");
-  }, [task?.id]);
-  // 保存会刷新任务对象和 linkedTargets 数组；只有切换任务时才初始化平台页。
-  useEffect(() => {
-    if (!task?.id || task.id === lastTaskId.current) return;
-    lastTaskId.current = task.id;
-    setPageTargetId(current => {
-      if (focusedTarget && task.linkedTargets.includes(focusedTarget)) return focusedTarget;
-      return task.linkedTargets.includes(current) ? current : initialTargetId;
-    });
-  }, [focusedTarget, task?.id]);
+    if (selectedTargetId && !activeTargetId) {
+      setSelectedTargetId("");
+      setPlatformRemoved(true);
+      setMessage("所选平台已移除，请重新选择");
+    }
+  }, [selectedTargetId, activeTargetId]);
 
   const project = task ? board.projects.find(value => value.id === task.projectId) : undefined;
-  const selectedTargetSet = new Set(draft?.linkedTargets ?? []);
   const allowedTargetIds = new Set(project?.targets ?? []);
   // The summary can edit the full project platform list; execution pages only use platforms selected on this task.
-  const targets = board.targets.filter(target => ((target.enabled && allowedTargetIds.has(target.id)) || Boolean(task?.linkedTargets.includes(target.id))) && (!targetScope || target.id === targetScope));
-  const taskTargets = targets.filter(target => selectedTargetSet.has(target.id));
+  const targets = board.targets.filter(target => (target.enabled && allowedTargetIds.has(target.id)) || Boolean(task?.linkedTargets.includes(target.id)));
+  const taskTargets = task ? targetsForTask(board, task) : [];
   const files = board.attachments.filter(value => value.candidateId === taskId);
   const requirementAttachments = files.filter(value => value.category === "requirement");
-  const progressOptions: SelectOption[] = board.stages.map(stage => ({ value: stage.id, label: taskProgressLabel(board, { currentProgress: stage.id, releaseState: task?.targetProgress?.[pageTargetId]?.releaseState ?? task?.releaseState }), disabled: !isCorrectableProgress(stage.id) }));
-  const statusEnabled = Boolean(task?.targetProgress?.[pageTargetId] && draft && supportsProgressStatus(draft.progress));
+  const progressOptions: SelectOption[] = board.stages.map(stage => ({ value: stage.id, label: taskProgressLabel(board, { currentProgress: stage.id, releaseState: task?.targetProgress?.[activeTargetId]?.releaseState }), disabled: !isCorrectableProgress(stage.id) }));
+  const statusEnabled = Boolean(task?.targetProgress?.[activeTargetId] && draft && supportsProgressStatus(draft.progress));
   const showBlockers = Boolean(draft?.blockers.trim()) || (statusEnabled && (draft?.progressStatus === "paused" || draft?.progressStatus === "blocked"));
 
   const updateDraft = (change: Partial<Draft>) => setDraft(value => value ? { ...value, ...change } : value);
-  const activeTarget = taskTargets.find(target => target.id === pageTargetId) ?? taskTargets.find(target => target.id === targetScope) ?? taskTargets[0];
-  const activeTargetId = activeTarget?.id ?? "";
-  const activeProgress = task ? task.targetProgress?.[activeTargetId] ?? task : undefined;
+  const activeTarget = taskTargets.find(target => target.id === activeTargetId);
+  const activeProgress = task?.targetProgress?.[activeTargetId];
   const canProgress = canEdit && canAdvanceTaskStage(user, activeProgress?.currentProgress);
-  const records = task ? recordsFor(board, task, activeProgress ?? task, activeTargetId) : [];
+  const records = task && activeProgress ? recordsFor(board, task, activeProgress, activeTargetId) : [];
   const targetAttachment = (value: TaskAttachmentSummary) => !value.targetId || value.targetId === activeTargetId;
   const submissionAttachments = files.filter(value => value.category === "submission" && targetAttachment(value));
   const testingAttachments = files.filter(value => value.category === "testing" && targetAttachment(value));
@@ -154,21 +147,17 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
     updateTesting({ compatibilityVersionIds: [...next] });
   };
   const setFeedback = (value: string, error = false) => { setMessage(value); setMessageKind(error ? "error" : ""); };
-  const scopeViews = useRef(new Map<string, View>());
-  const scopeScrolls = useRef(new Map<string, number>());
-  const switchScope = (targetId: string) => {
-    if (busy) return;
-    if (reportUnsaved) { setFeedback("请先保存修改，并上传或移除待上传附件，再切换范围", true); return; }
-    scopeViews.current.set(targetScope, view);
-    scopeScrolls.current.set(targetScope, document.querySelector(".detail-page:not([hidden]) .detail-page-scroll")?.scrollTop ?? 0);
-    setScopeTargetId(targetId);
-    if (targetId) setPageTargetId(targetId);
-    setView(scopeViews.current.get(targetId) ?? "execute");
+  const selectPlatform = (targetId: string) => {
+    if (!task || busy || busyRef.current || targetId === activeTargetId || !task.linkedTargets.includes(targetId)) return;
+    if (reportUnsaved) { setFeedback("请先保存修改，并上传或移除待上传附件，再切换平台", true); return; }
+    const next = draftFor(task, targetId);
+    draftRevision.current = task.updatedAt;
+    setDraft(next); setBaseline(fingerprint(next));
+    setSelectedTargetId(targetId);
+    setPlatformRemoved(false);
+    setPages(value => ({ ...value, records: 0, files: 0, plan: 0 }));
+    setFeedback("修改后点击保存，仅更新当前平台进度");
   };
-  useLayoutEffect(() => {
-    const body = document.querySelector(".detail-page:not([hidden]) .detail-page-scroll");
-    if (body) body.scrollTop = scopeScrolls.current.get(targetScope) ?? 0;
-  }, [targetScope]);
   const refreshAfter = async (success: string) => {
     try { await store.refresh(); setFeedback(success); }
     catch { setFeedback(`${success}，列表刷新失败，请稍后刷新`, true); }
@@ -191,12 +180,12 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
     if (!canSave || !task || !draft || busy || busyRef.current || !dirty) return;
     const peopleChanged = canConfigurePeople && JSON.stringify(draft.assignees) !== JSON.stringify(task.assignees);
     if (peopleChanged && !draft.assignees?.ownerId) { setFeedback("请选择任务主责", true); document.querySelector<HTMLButtonElement>("#detail-owner-select .custom-select-trigger")?.focus(); return; }
-    if (targetScope && statusEnabled && draft.progressStatus === "paused" && !draft.blockers.trim()) { setFeedback("暂停状态必须填写阻塞说明", true); return; }
+    if (activeTargetId && statusEnabled && draft.progressStatus === "paused" && !draft.blockers.trim()) { setFeedback("暂停状态必须填写阻塞说明", true); return; }
     busyRef.current = true; setBusy(true); setFeedback("保存中…");
     try {
       const targetIdForSave = activeTargetId && draft.linkedTargets.includes(activeTargetId) ? activeTargetId : undefined;
-      const canSaveStatus = Boolean(targetScope) && canStatus && statusEnabled && Boolean(targetIdForSave);
-      const updated = await requestJson<ReleaseCandidate>(`/api/v1/management/tasks/${encodeURIComponent(task.id)}`, { method: "PATCH", body: JSON.stringify({ targetId: targetScope || undefined,
+      const canSaveStatus = canStatus && statusEnabled && Boolean(targetIdForSave);
+      const updated = await requestJson<ReleaseCandidate>(`/api/v1/management/tasks/${encodeURIComponent(task.id)}`, { method: "PATCH", body: JSON.stringify({ targetId: targetIdForSave,
         expectedUpdatedAt: draftRevision.current,
         ...(canSaveStatus ? { progressStatus: draft.progressStatus, progressPercent: draft.progressPercent, blockers: draft.blockers.split(/[；;\n]/).map(value => value.trim()).filter(Boolean) } : {}),
         ...(canConfigurePlatforms ? { linkedTargets: draft.linkedTargets } : {}),
@@ -219,7 +208,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
   };
 
   const deleteTask = async () => {
-    if (!task || busy || busyRef.current || !permissions.includes("task:delete")) return;
+    if (!task || busy || busyRef.current || !canDelete) return;
     if (!await feedback.confirm("删除任务", `确定删除“${task.title}”？任务的附件和阶段记录也将删除，已生成的报告快照保留。`, "删除任务")) return;
     busyRef.current = true; setBusy(true);
     try {
@@ -231,16 +220,16 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
   };
 
   const advance = async () => {
-    if (!canProgress || !task || !targetScope || busy || busyRef.current || reportUnsaved || platformAdvanceState(task, targetScope).reason) return;
+    if (!canProgress || !task || !activeTargetId || busy || busyRef.current || reportUnsaved || platformAdvanceState(task, activeTargetId).reason) return;
     busyRef.current = true; setBusy(true); setFeedback("推进中…");
     try {
-      const updated = await requestJson<ReleaseCandidate>(`/api/v1/management/tasks/${encodeURIComponent(task.id)}/advance`, { method: "POST", body: JSON.stringify({ expectedUpdatedAt: task.updatedAt, targetId: targetScope }) });
+      const updated = await requestJson<ReleaseCandidate>(`/api/v1/management/tasks/${encodeURIComponent(task.id)}/advance`, { method: "POST", body: JSON.stringify({ expectedUpdatedAt: task.updatedAt, targetId: activeTargetId }) });
       const next = draftFor(updated, activeTargetId);
       setDraft(next); setBaseline(fingerprint(next));
       store.updateBoard(value => ({ ...value, candidates: value.candidates.map(candidate => candidate.id === updated.id ? updated : candidate) }));
-      if (updated.targetProgress?.[targetScope]?.currentProgress === "release-flow" && updated.targetProgress[targetScope]!.releaseState === "pending-signature") {
-        await refreshAfter("当前平台已进入待签发，请返回任务总览选择平台并生成测试报告");
-      } else if (updated.targetProgress?.[targetScope]?.releaseState === "launched") {
+      if (updated.targetProgress?.[activeTargetId]?.currentProgress === "release-flow" && updated.targetProgress[activeTargetId]!.releaseState === "pending-signature") {
+        await refreshAfter("当前平台已进入待签发，可通过上方测试报告入口生成报告");
+      } else if (updated.targetProgress?.[activeTargetId]?.releaseState === "launched") {
         await refreshAfter("当前平台已确认上线");
       } else {
         await refreshAfter("当前平台已推进至下一阶段");
@@ -251,7 +240,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
 
   const upload = async (kind: "submission" | "plan" | "requirement") => {
     const queue = kind === "plan" ? planFiles : kind === "requirement" ? requirementFiles : selectedFiles;
-    if (!canUpload || !task || busy || busyRef.current) return;
+    if (!canUpload || !task || busy || busyRef.current || (kind !== "requirement" && !activeTargetId)) return;
     if (!queue.length) { setFeedback("请先选择附件", true); return; }
     busyRef.current = true; setBusy(true); setFeedback("上传中…");
     let completed = 0;
@@ -277,62 +266,77 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
     onClose();
   };
 
+  const discardRemovedPlatformDraft = async () => {
+    if (!task || busy || !await feedback.confirm("重新载入任务？", "所选平台已被移除。放弃本地未保存的修改和未上传附件，载入当前任务内容。", "放弃并重新载入")) return;
+    const next = draftFor(task);
+    const nextRequirement = requirementForEditor(task.requirement);
+    const nextSubmissions = task.submissions ?? {};
+    const nextTesting = task.testing ?? {};
+    draftRevision.current = task.updatedAt;
+    setDraft(next); setBaseline(fingerprint(next));
+    setRequirement(nextRequirement); setSubmissions(nextSubmissions); setTesting(nextTesting);
+    setContentBaseline(contentFingerprint({ requirement: nextRequirement, submissions: nextSubmissions, testing: nextTesting }));
+    setSelectedFiles([]); setPlanFiles([]); setRequirementFiles([]);
+    setPlatformRemoved(false); setFeedback("已载入当前任务，请重新选择平台");
+  };
+
   if (!task || !draft) return null;
   const updatePage = (kind: Library, page: number) => setPages(value => ({ ...value, [kind]: page }));
   const releaseWaiting = activeProgress?.currentProgress === "release-flow" && activeProgress.releaseState === "pending-signature";
   const releaseReady = activeProgress?.currentProgress === "release-flow" && activeProgress.releaseState === "pending-release";
   const releaseLaunched = activeProgress?.currentProgress === "release-flow" && activeProgress.releaseState === "launched";
-  const advancement = platformAdvanceState(task, targetScope);
+  const advancement = platformAdvanceState(task, activeTargetId);
   const advanceDisabled = !canProgress || busy || reportUnsaved || Boolean(advancement.reason);
   const advanceTitle = !canProgress ? canEdit ? "提测确认和上线由管理员操作；任务主责可推进至待签发并生成报告" : "只有管理员和当前任务主责可以推进" : reportUnsaved ? "请先保存修改并处理待上传附件" : advancement.reason ?? `仅推进 ${activeTarget ? platformLabel(activeTarget.platform) : "当前平台"}`;
   const nextStage = board.stages[board.stages.findIndex(stage => stage.id === activeProgress?.currentProgress) + 1];
+  const platformSelector = <DetailPlatformEntries board={board} task={task} targets={taskTargets} selectedId={activeTargetId} compact={view !== "execute"} disabled={busy} onSelect={selectPlatform} />;
+  const platformPrompt = <DetailPlatformPrompt onReload={platformRemoved && reportUnsaved ? () => void discardRemovedPlatformDraft() : undefined} />;
+  const advanceLabel = releaseWaiting ? "待签发" : releaseReady ? "确认已上线" : releaseLaunched ? "已上线" : nextStage?.id === "release-flow" ? "推进至待签发" : `推进至${nextStage?.shortLabel ?? "下一阶段"}`;
   return <><Dialog id="evidence-modal" titleId="evidence-title" className="evidence-dialog" backdropClassName="evidence-modal" initialFocus={closeRef} returnFocus={returnFocus.current} onClose={() => void close()}>
-    <TaskDetailHeader task={task} project={project} target={targetScope ? activeTarget : undefined}
-      reportEntry={reportEntry} busy={busy} closeRef={closeRef} onClose={() => void close()} onOverview={() => switchScope("")} onReports={() => { setView("execute"); requestAnimationFrame(() => document.getElementById("task-report-overview")?.scrollIntoView({ block: "nearest" })); }} />
-    {targetScope ? <TaskDetailRoute stages={board.stages} progress={activeProgress ?? task} /> : <div className="detail-overview-intro"><strong>各平台独立推进</strong><span>选择平台查看内容、管理进度；任务共用信息在此维护</span></div>}
-    <DetailNavigation overview={!targetScope} active={view} counts={{ requirement: requirementAttachments.length, files: submissionAttachments.length, plan: testingAttachments.length, records: records.length }} onChange={setView} />
+    <TaskDetailHeader task={task} project={project}
+      reportEntry={reportEntry} busy={busy} closeRef={closeRef} onClose={() => void close()} onReports={() => { setView("execute"); requestAnimationFrame(() => document.getElementById("task-report-overview")?.scrollIntoView({ block: "nearest" })); }} />
+    {activeProgress ? <TaskDetailRoute stages={board.stages} progress={activeProgress} /> : <div className="detail-overview-intro">选择平台后查看阶段与进度</div>}
+    <DetailNavigation active={view} counts={{ requirement: requirementAttachments.length, files: activeTargetId ? submissionAttachments.length : 0, plan: activeTargetId ? testingAttachments.length : 0, records: records.length }} onChange={setView} />
     <div className="detail-content" id="stream-body" data-view={view}>
-      <DetailPage view="execute" active={view}>
-        {!targetScope && <DetailPlatformEntries board={board} task={task} targets={taskTargets} disabled={busy} onOpen={switchScope} />}
-        {canConfigurePeople && !targetScope ? <DetailPeopleEditor personnel={board.personnel ?? []} value={draft.assignees} disabled={busy}
+      <DetailPage view="execute" active={view} platformSelector={platformSelector}>
+        <div className="detail-execution-slot" data-detail-platform-context={activeTargetId || undefined}>
+          {activeTarget && activeProgress ? <DetailProgressFields draft={draft} progressOptions={progressOptions} statusEnabled={statusEnabled} showBlockers={showBlockers}
+            canCorrect={canCorrectStage && !busy} canStatus={canStatus && !busy && activeProgress.currentProgress !== "release-flow"}
+            onStage={selectStage} onChange={updateDraft} /> : platformPrompt}
+        </div>
+        {canConfigurePeople ? <DetailPeopleEditor personnel={board.personnel ?? []} value={draft.assignees} disabled={busy}
           onChange={assignees => updateDraft({ assignees })} /> : <DetailPeople task={task} />}
-        {targetScope ? <DetailProgressFields draft={draft} progressOptions={progressOptions} statusEnabled={statusEnabled} showBlockers={showBlockers}
-          canCorrect={canCorrectStage && !busy && Boolean(activeTargetId)} canStatus={canStatus && !busy && activeProgress?.currentProgress !== "release-flow"}
-          onStage={selectStage} onChange={updateDraft} />
-          : <DetailPlatformSelection targets={targets} selectedIds={draft.linkedTargets} disabled={!canConfigurePlatforms || busy} onChange={linkedTargets => updateDraft({ linkedTargets })} />}
-        {!targetScope && <TaskReportOverview key={task.id} task={task} targets={targetsForTask(board, task)} canGenerate={canGenerateReport} disabled={busy || reportUnsaved} unsaved={reportUnsaved} onBusy={setBusy} onRefresh={() => store.refresh()} onEntryChange={setReportEntry} />}
+        {canConfigurePlatforms && <DetailPlatformSelection targets={targets} selectedIds={draft.linkedTargets} disabled={busy} onChange={linkedTargets => updateDraft({ linkedTargets })} />}
+        <TaskReportOverview key={task.id} task={task} targets={taskTargets} canGenerate={canGenerateReport} disabled={busy || reportUnsaved} unsaved={reportUnsaved} onBusy={setBusy} onRefresh={() => store.refresh()} onEntryChange={setReportEntry} />
       </DetailPage>
       <DetailAttachmentPage kind="requirement" active={view} items={requirementAttachments} page={pages.requirement} onPage={page => updatePage("requirement", page)}
         selectedFiles={requirementFiles} disabled={!canUpload || busy} onFiles={setRequirementFiles} onUpload={() => void upload("requirement")}>
         <RequirementFields value={requirement.summary ?? ""} disabled={!canEdit || busy}
           onChange={summary => setRequirement({ source: "text", summary, updatedAt: new Date().toISOString() })} />
       </DetailAttachmentPage>
-      {targetScope && <><DetailAttachmentPage kind="submission" active={view} items={submissionAttachments} page={pages.files} onPage={page => updatePage("files", page)}
+      {activeTarget ? <><DetailAttachmentPage kind="submission" active={view} platformSelector={platformSelector} items={submissionAttachments} page={pages.files} onPage={page => updatePage("files", page)}
         selectedFiles={selectedFiles} disabled={!canUpload || busy} onFiles={setSelectedFiles} onUpload={() => void upload("submission")}>
         <SubmissionFields value={activeSubmission} disabled={!canEdit || busy || !activeTargetId} onChange={updateSubmission} />
       </DetailAttachmentPage>
-      <DetailAttachmentPage kind="plan" active={view} items={testingAttachments} page={pages.plan} onPage={page => updatePage("plan", page)}
+      <DetailAttachmentPage kind="plan" active={view} platformSelector={platformSelector} items={testingAttachments} page={pages.plan} onPage={page => updatePage("plan", page)}
         selectedFiles={planFiles} disabled={!canUpload || busy} onFiles={setPlanFiles} onUpload={() => void upload("plan")}>
         <TestingFields value={activeTesting} disabled={!canEdit || busy || !activeTargetId}
           systems={compatibilitySystems} target={activeTarget} onChange={updateTesting} onToggleVersion={toggleCompatibilityVersion} />
       </DetailAttachmentPage>
-      <DetailPage view="records" active={view} footer={<DetailPager kind="records" count={records.length}
+      <DetailPage view="records" active={view} platformSelector={platformSelector} footer={<DetailPager kind="records" count={records.length}
         page={pages.records} onPage={page => updatePage("records", page)} />}>
         <DetailList kind="records" listId="records" items={records} page={pages.records}
           emptyTitle="还没有阶段证据记录" />
-      </DetailPage></>}
+      </DetailPage></> : (["files", "plan", "records"] as const).map(pageView => <DetailPage key={pageView} view={pageView} active={view} platformSelector={platformSelector}>{platformPrompt}</DetailPage>)}
     </div>
-    <TaskDetailFooter message={targetScope && activeTarget ? `${platformLabel(activeTarget.platform)} · ${message}` : message} error={messageKind === "error"}
-      busy={busy} dirty={dirty} canSave={canSave} canNotify={!targetScope && permissions.includes("management:read")} canDelete={permissions.includes("task:delete")}
-      saveLabel={view === "requirement" ? "保存共用需求" : targetScope ? "保存当前平台" : "保存任务"}
+    <TaskDetailFooter message={activeTarget ? `${platformLabel(activeTarget.platform)} · ${message}` : message} error={messageKind === "error"}
+      busy={busy} dirty={dirty} canSave={canSave} canNotify={view === "execute" && permissions.includes("management:read")} canDelete={canDelete}
       onSave={() => void save()} onNotify={() => { if (dirty) void save(true); else setNotificationOpen(true); }} onDelete={() => void deleteTask()}
-      progressAction={targetScope ? releaseWaiting
-        ? <button className="detail-button" id="advance-stage" type="button" disabled title="请返回任务总览生成、查看和签发报告">待签发</button>
-        : <button className="detail-button" id="advance-stage" type="button" disabled={advanceDisabled} title={advanceTitle} onClick={() => void advance()}>
-          {releaseReady ? "确认已上线" : releaseLaunched ? "已上线" : nextStage?.id === "release-flow" ? "推进至待签发" : `推进至${nextStage?.shortLabel ?? "下一阶段"}`}
+      progressAction={activeTarget && view === "execute" ? <button className="detail-button" id="advance-stage" type="button" disabled={advanceDisabled || releaseWaiting} title={releaseWaiting ? "通过上方测试报告入口生成、查看和签发报告" : advanceTitle} onClick={() => void advance()}>
+          <PlatformIcon platform={activeTarget.platform} /><span><strong>{platformLabel(activeTarget.platform)}</strong><span>{advanceLabel}</span></span>
         </button> : undefined} />
   </Dialog>
     {stageCorrection && <StageCorrectionDialog selection={stageCorrection} onSaved={stageCorrected} onClose={() => setStageCorrection(undefined)} />}
-    {notificationOpen && !targetScope && <TaskNotificationDialog taskId={taskId} onClose={() => setNotificationOpen(false)} />}
+    {notificationOpen && <TaskNotificationDialog taskId={taskId} onClose={() => setNotificationOpen(false)} />}
   </>;
 }

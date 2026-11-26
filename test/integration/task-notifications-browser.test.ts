@@ -39,10 +39,10 @@ it("previews without sending, removes real recipients, edits content and keeps t
     assert.deepEqual(await page.locator(".task-platform-chip .platform-chip-copy > strong").allTextContents(), ["Android", "iOS"]);
     assert.deepEqual(await page.locator(".detail-platform-entry > strong").allTextContents(), ["Android", "iOS"]);
     assert.equal(await page.locator("#advance-stage").count(), 0);
-    await page.locator('[data-detail-open-platform="android"]').click();
+    await page.locator('[data-detail-platform="android"]').click();
     for (const tab of ["files", "plan"]) {
       await page.locator(`#detail-${tab}-tab`).click();
-      assert.equal(await page.locator('.detail-scope-identity[data-detail-platform-context="android"]').count(), 1);
+      assert.equal(await page.locator('[data-detail-platform="android"][aria-pressed="true"]').count(), 1);
       assert.equal(await page.locator(".detail-target-switcher").count(), 0, "platform identity is stated once in the common header");
       assert.equal(await page.locator("#preview-task-notification").count(), 0);
     }
@@ -51,8 +51,8 @@ it("previews without sending, removes real recipients, edits content and keeps t
     const [saved] = await Promise.all([page.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/tasks/${f.task.id}`)), page.locator("#save-state").click()]);
     assert.equal(saved.status(), 200);
     await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
-    assert.equal(await page.locator("#preview-task-notification").count(), 0);
-    await page.getByRole("button", { name: "返回任务总览", exact: true }).click();
+    assert.equal(await page.locator("#preview-task-notification").count(), 1);
+    await page.locator("#detail-execute-tab").click();
     await page.locator("#preview-task-notification").click();
     await page.locator("#task-notification-dialog").waitFor();
     await page.getByRole("button", { name: "发送通知 · 3 人", exact: true }).waitFor();

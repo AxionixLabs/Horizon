@@ -16,7 +16,7 @@ interface Props {
   board: WorkflowBoard;
   store: BoardStore;
   selectedId: string;
-  openTask: (id: string, targetId?: string) => void;
+  openTask: (id: string) => void;
   notify: (message: string, error?: boolean) => void;
 }
 
@@ -37,10 +37,10 @@ export function TaskBoard({ board, store, selectedId, openTask, notify }: Props)
   const visibleItems = activePlatformFilter ? items.filter(task => targetsForTask(board, task).some(target => target.platform === activePlatformFilter)) : items;
   const stats = projectStats(board, visibleItems);
   const order = useBoardOrder(store, notify);
-  const inspect = (id: string, targetId?: string) => {
+  const inspect = (id: string) => {
     const task = board.candidates.find(task => task.id === id);
     if (!task) return;
-    openTask(id, targetId);
+    openTask(id);
   };
   const selectProject = (id: string) => { setProjectId(id); setPlatformFilter(""); };
   const platformTaskCount = (platform: string) => items.filter(task => targetsForTask(board, task).some(target => target.platform === platform)).length;

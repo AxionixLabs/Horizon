@@ -9,7 +9,7 @@ import { fulfillFrontend } from "../helpers/frontend-route.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/chromium"].find(existsSync);
 
-test("browser separates overview and platform work, generates one two-platform report and launches each independently", { skip: !executablePath }, async () => {
+test("browser switches platforms in place without a default selection, generates one two-platform report and launches each independently", { skip: !executablePath }, async () => {
   const f = await releaseFlowHttp();
   const task = await f.create();
   const browser = await chromium.launch({ executablePath, headless: true });
@@ -42,7 +42,7 @@ test("browser separates overview and platform work, generates one two-platform r
       await page.waitForFunction(() => !document.querySelector("#detail-feedback")?.textContent?.includes("推进中"));
     };
     for (const targetId of ["home-android", "home-ios"]) {
-      await page.locator(`[data-detail-open-platform="${targetId}"]`).click();
+      await page.locator(`[data-detail-platform="${targetId}"]`).click();
       assert.deepEqual(await frame(), initial);
       await advance(targetId, "test-ready"); await advance(targetId, "test-running");
       for (const next of ["pre-release-running", "install-running", "pending-signature"]) {
@@ -53,10 +53,10 @@ test("browser separates overview and platform work, generates one two-platform r
         await advance(targetId, next);
       }
       assert.equal(generates, 0, "stage advancement must not prematurely create individual reports");
-      assert.equal(await page.locator("#task-report-entry, #generate-scoped-report").count(), 0, "reports are only available in the overview");
+      assert.equal(await page.locator("#task-report-entry, #generate-scoped-report").count(), 2, "report controls remain task-wide and independent of the selected platform");
       assert.equal(await page.locator("#advance-stage").isDisabled(), true);
       await page.screenshot({ path: `.artifacts/platform-workflow/${targetId}.png` });
-      await page.getByRole("button", { name: "返回任务总览", exact: true }).click();
+      await page.locator("#detail-execute-tab").click();
       await page.locator("#task-report-entry:enabled").waitFor();
     }
     const reportSection = page.getByRole("region", { name: "任务测试报告", exact: true });
@@ -87,10 +87,10 @@ test("browser separates overview and platform work, generates one two-platform r
     await reportPage.locator("#report-conclusion .rd-seal").waitFor(); await reportPage.close();
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     for (const targetId of ["home-ios", "home-android"]) {
-      await page.locator(`[data-detail-open-platform="${targetId}"]`).click();
-      await page.waitForFunction(() => document.querySelector("#advance-stage")?.textContent === "确认已上线");
+      await page.locator(`[data-detail-platform="${targetId}"]`).click();
+      await page.waitForFunction(() => document.querySelector("#advance-stage")?.textContent?.endsWith("确认已上线"));
       await advance(targetId, "launched");
-      await page.getByRole("button", { name: "返回任务总览", exact: true }).click();
+      await page.locator("#detail-execute-tab").click();
     }
     assert.equal((await f.read(task.id)).targetProgress!["home-server"]!.currentProgress, "to-submit");
     assert.equal((await f.reports.findLatestReport(task.id))?.signatures?.length, 1);

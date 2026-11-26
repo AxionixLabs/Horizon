@@ -58,6 +58,7 @@ it("edits task people only in the administrator overview and keeps pickers and f
       await page.setViewportSize({ width, height: 1000 });
       await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
       await page.locator(".detail-page:not([hidden]) .detail-page-scroll").evaluate(node => { node.scrollTop = 0; });
+      await page.locator(".detail-people-editor").scrollIntoViewIfNeeded();
       const before = await bounds();
       const triggers = before.slice(1, 4);
       await page.screenshot({ path: `.artifacts/task-people/bounds-${width}.png` });
@@ -101,7 +102,7 @@ it("edits task people only in the administrator overview and keeps pickers and f
       await login(page, username); await open();
       assert.equal(await page.locator(".detail-people-editor").count(), 0);
       assert.match(await page.locator("#detail-people").innerText(), /林泽/);
-      assert.equal(await page.locator("[data-detail-target]").first().isDisabled(), true);
+      assert.equal(await page.locator("[data-detail-target]").count(), 0);
       await page.locator("#preview-task-notification").click();
       await page.locator("#task-notification-dialog").waitFor();
       await page.getByLabel("通知正文", { exact: true }).waitFor();
@@ -109,8 +110,8 @@ it("edits task people only in the administrator overview and keeps pickers and f
       await send.waitFor(); assert.equal(await send.isEnabled(), canEdit);
       assert.equal(await page.getByLabel("通知正文", { exact: true }).getAttribute("readonly") !== null, !canEdit);
       await page.getByRole("button", { name: "关闭通知预览", exact: true }).click();
-      await page.locator('[data-detail-open-platform="android"]').click();
-      assert.equal(await page.locator("#preview-task-notification").count(), 0);
+      await page.locator('[data-detail-platform="android"]').click();
+      assert.equal(await page.locator("#preview-task-notification").count(), 1);
       assert.equal(await page.locator("#task-progress-status-select > button").isEnabled(), canEdit);
       assert.equal(await page.locator("#advance-stage").isEnabled(), canEdit);
       await page.locator(".detail-close").click();

@@ -37,7 +37,13 @@ describe("security roles and groups", () => {
     const login = await service.login("admin", "admin-password");
     assert.equal(service.authorize(login.principal, { access: "admin" }), undefined);
     assert.equal(login.principal.permissions.includes("task:progress:write"), true);
+    assert.equal(login.principal.permissions.includes("task:delete"), false);
+    assert.equal(hasPermission({ ...login.principal, permissions: ["task:delete"] }, "task:delete"), false, "stale or injected grants cannot let an administrator delete tasks");
+    const timestamp = new Date().toISOString();
+    await repository.saveGroup({ id: "old-delete-grant", name: "old grant", description: "", permissions: ["task:delete"], memberIds: [admin.id], createdAt: timestamp, updatedAt: timestamp });
     const cookie = login.cookie.split(";", 1)[0]!;
+    const refreshed = await service.authenticate({ method: "GET", url: new URL("http://localhost"), headers: { cookie } });
+    assert.equal(refreshed?.permissions.includes("task:delete"), false, "persisted group grants must not restore task deletion");
     assert.match((await service.logout({ headers: { cookie } }))!, /Max-Age=0/);
     assert.equal(await service.authenticate({ method: "GET", url: new URL("http://localhost"), headers: { cookie } }), undefined);
   });
@@ -106,7 +112,7 @@ it("validates group data and rejects role-administration delegation", async () =
   await service.createGroup("另一组", "", []);
   await assert.rejects(service.updateGroup(group.id, { name: "另一组" }), /已存在/);
   await assert.rejects(service.updateGroup(group.id, { memberIds: ["missing"] }), /成员不存在/);
-  for (const permissions of [["identity:manage"], ["group:manage"], ["unknown"]]) await assert.rejects(service.updateGroup(group.id, { permissions }), /不可由分组/);
+  for (const permissions of [["identity:manage"], ["group:manage"], ["task:delete"], ["unknown"]]) await assert.rejects(service.updateGroup(group.id, { permissions }), /不可由分组/);
   await assert.rejects(service.updateGroup("missing", {}), /不存在/);
   await service.deleteGroup(group.id);
   await assert.rejects(service.deleteGroup(group.id), /不存在/);

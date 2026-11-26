@@ -110,14 +110,14 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       return route.fulfill({ status: 404, json: { error: "未配置的测试请求" } });
     });
     await page.goto("http://127.0.0.1/management#tasks", { waitUntil: "networkidle" });
-    await page.locator('[data-platform-focus="studio-ios"]').click();
+    await page.locator('[data-platform-focus="studio-ios"]').click();    await page.locator('[data-detail-platform="studio-ios"]').click();
     await page.locator("#evidence-modal").waitFor({ state: "visible" });
     return { page, context, board, repository, service, flags, writes, creations, advances, uploadedNames, errors };
   }
 
   async function switchPlatform(page: Page, platform: string, view = "plan") {
-    await page.getByRole("button", { name: "返回任务总览", exact: true }).click();
-    await page.locator(`[data-detail-open-platform="studio-${platform}"]`).click();
+    await page.locator("#detail-execute-tab").click();
+    await page.locator(`[data-detail-platform="studio-${platform}"]`).click();
     await page.locator(`#detail-${view}-tab`).click();
   }
 
@@ -205,6 +205,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
         await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
         assert.deepEqual(await positions(), initial, `saving must not move actions at ${width}`);
         await page.locator("#detail-files-tab").click();
+        await page.locator("#submission-download-url").scrollIntoViewIfNeeded();
         const focus = await page.locator("#submission-focus").boundingBox();
         await page.locator("#submission-download-url").fill("https://www.pgyer.com/layout-review");
         assert.deepEqual(await page.locator("#submission-focus").boundingBox(), focus, "a download URL must not insert a block above the test focus");
@@ -220,7 +221,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     try {
       for (const width of [1440, 390, 320]) {
         await page.setViewportSize({ width, height: 900 });
-        await page.getByRole("button", { name: "返回任务总览", exact: true }).click();
+        await page.locator("#detail-execute-tab").click();
         const frame = await stableFrame(page);
         const check = async () => {
           const geometry = await page.locator(".detail-header").evaluate(header => {
@@ -243,13 +244,13 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
         const identity = await check();
         if (width === 1440) await page.screenshot({ path: ".artifacts/detail-layout/overview.png" });
         for (const platform of ["ios", "android-tablet", "harmonyos"]) {
-          await page.locator(`[data-detail-open-platform="studio-${platform}"]`).click();
+          await page.locator(`[data-detail-platform="studio-${platform}"]`).click();
           assert.deepEqual(await check(), identity, "switching scope retains icon position and size");
           assert.deepEqual(await stableFrame(page), frame);
           if (platform === "ios" && width !== 390) await page.screenshot({ path: `.artifacts/detail-layout/platform-${width}.png` });
-          await page.getByRole("button", { name: "返回任务总览", exact: true }).click();
+          await page.locator("#detail-execute-tab").click();
         }
-        await page.locator('[data-detail-open-platform="studio-ios"]').click();
+        await page.locator('[data-detail-platform="studio-ios"]').click();
       }
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
@@ -348,20 +349,21 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     } finally { await context.close(); }
   });
 
-  it("distinguishes overview from platform detail and never advances a sibling", async () => {
+  it("selects a platform within the task and never advances a sibling", async () => {
     const { page, context, board, repository, service, advances, errors } = await fixture();
     try {
       const task = await prepareTaskStage(service, board.candidates[0]!.id, { linkedTargets: ["studio-android", "studio-ios"], progress: "test-running" });
       const online = task.targetProgress!["studio-ios"]!;
       online.currentProgress = "release-flow"; online.releaseState = "launched"; online.progressStatus = "completed";
       await repository.saveCandidate(task); board.candidates = (await service.board()).candidates; await refresh(page);
-      await page.getByRole("button", { name: "返回任务总览", exact: true }).click();
+      await page.locator("#close-evidence").click();
+      await page.locator("[data-task-open]").first().click();
       assert.equal(await page.locator("#advance-stage, #detail-route, #task-progress, #detail-overall-progress").count(), 0);
       const frame = await stableFrame(page);
       assert.equal(await page.locator(".detail-platform-entry").count(), 2);
-      await page.locator('[data-detail-open-platform="studio-android"]').click();
+      await page.locator('[data-detail-platform="studio-android"]').click();
       assert.deepEqual(await stableFrame(page), frame);
-      assert.match(await page.locator(".detail-scope-identity").innerText(), /Android · 平台详情/);
+      assert.match(await page.locator('[data-detail-platform][aria-pressed=true]').innerText(), /Android/);
       assert.equal(await page.locator("#advance-stage").isDisabled(), true);
       await page.getByRole("spinbutton", { name: "进度比例" }).fill("100"); await page.locator("#save-state").click();
       await page.locator("#advance-stage:enabled").waitFor();
@@ -430,7 +432,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="android-16"]').check();
       await page.locator("#save-state").click();
       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
-      assert.match(await page.locator('.detail-scope-identity[data-detail-platform-context="studio-android"]').innerText(), /Android/);
+      assert.match(await page.locator('[data-detail-platform="studio-android"][aria-pressed="true"]').innerText(), /Android/);
       assert.match(await page.locator("#detail-plan-panel [data-compatibility-platform]").textContent() ?? "", /Android/);
       await switchPlatform(page, "ios");
       assert.equal(await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="ios-17"]').isChecked(), true);
@@ -474,7 +476,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
   it("preserves scoped platform choices, drafts, focus and pending files through refresh and failed saves", async () => {
     const { page, context, flags, writes, uploadedNames, errors } = await fixture();
     try {
-      assert.equal(await page.locator("#detail-apps").count(), 0);
+      assert.equal(await page.locator("#detail-apps").count(), 1);
       assert.equal(await page.locator('#detail-apps input[value="other-project"]').count(), 0);
       const frame = await stableFrame(page);
       await page.locator("#task-progress-status-select .custom-select-trigger").click();
@@ -494,7 +496,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#task-blockers").inputValue(), "网络中断；等待设备");
       assert.equal(await page.locator("#task-blockers").getAttribute("data-mount-marker"), "original");
       assert.equal(await page.evaluate(() => document.activeElement?.id), "task-blockers");
-      assert.equal(await page.locator("#detail-apps").count(), 0);
+      assert.equal(await page.locator("#detail-apps").count(), 1);
       assert.deepEqual(await page.locator("#task-attachment").evaluate((input: HTMLInputElement) => [...(input.files || [])].map(file => file.name)), ["draft.pdf", "notes.pdf"]);
       assert.equal(await page.locator("#advance-stage").isDisabled(), true);
       flags.failWrite = true;
@@ -600,14 +602,14 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       flags.failWrite = false;
       await page.locator("#save-state").click();
       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
-      assert.equal(await page.locator('.detail-scope-identity[data-detail-platform-context="studio-android"]').count(), 1);
+      assert.equal(await page.locator('[data-detail-platform="studio-android"][aria-pressed="true"]').count(), 1);
       assert.equal(board.candidates[0]!.testing?.["studio-android"]?.plannedCompletionDate, "2026-11-28");
       assert.equal(board.candidates[0]!.testing?.["studio-android"]?.actualCompletionDate, "2026-11-29");
       assert.equal(board.candidates[0]!.currentProgress, initialProgress);
       assert.deepEqual(await stableFrame(page), frame);
 
       await page.locator("#close-evidence").click();
-      await page.locator('[data-platform-focus="studio-ios"]').click();
+      await page.locator('[data-platform-focus="studio-ios"]').click();      await page.locator('[data-detail-platform="studio-ios"]').click();
       await page.locator('[data-detail-tab="plan"]').click();
       assert.equal(await planned.inputValue(), "2026-11-27");
       assert.equal(await actual.inputValue(), "2026-11-25");
@@ -629,7 +631,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await actual.fill("");
       await page.locator("#save-state").click();
       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
-      assert.equal(await page.locator('.detail-scope-identity[data-detail-platform-context="studio-ios"]').count(), 1);
+      assert.equal(await page.locator('[data-detail-platform="studio-ios"][aria-pressed="true"]').count(), 1);
       assert.equal(await planned.inputValue(), "");
       assert.equal(await actual.inputValue(), "");
       assert.equal(board.candidates[0]!.testing?.["studio-ios"]?.plannedCompletionDate, undefined);

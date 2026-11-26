@@ -52,6 +52,25 @@ async function accountAction(page: Page, name: string) {
   await page.getByRole("menuitem", { name, exact: true }).click();
 }
 
+it("shows task deletion only to super administrators in both overview and platform details", { skip: !executablePath }, async () => {
+  const f = await fixture();
+  try {
+    await f.page.goto(f.base + "/management#tasks");
+    for (const username of ["admin", "root"]) {
+      await login(f.page, username);
+      await f.page.locator("[data-task-open]").first().click();
+      await f.page.locator("#evidence-modal").waitFor();
+      const remove = f.page.getByRole("button", { name: "删除任务", exact: true });
+      assert.equal(await remove.count(), username === "root" ? 1 : 0);
+      await f.page.locator('[data-detail-platform="home-ios"]').click();
+      assert.equal(await remove.count(), username === "root" ? 1 : 0);
+      await f.page.locator(".detail-close").click();
+      await accountAction(f.page, "退出登录");
+    }
+    assert(await f.repository.findCandidate(f.task.id));
+  } finally { await f.close(); }
+});
+
 it("lets the bound task owner edit per-platform percentages and advance completed platforms", { skip: !executablePath }, async () => {
   const f = await fixture();
   try {
@@ -60,7 +79,7 @@ it("lets the bound task owner edit per-platform percentages and advance complete
     await prepareTaskStage(f.tasks, f.task.id, { progress: "test-running" });
     await f.page.goto(f.base + "/management#tasks", { waitUntil: "networkidle" });
     await login(f.page, "member");
-    await f.page.locator('[data-platform-focus="home-ios"]').click();
+    await f.page.locator('[data-platform-focus="home-ios"]').click();    await f.page.locator('[data-detail-platform="home-ios"]').click();
     const stage = f.page.locator("#task-progress-select > button"), status = f.page.locator("#task-progress-status-select > button");
     const number = f.page.getByRole("spinbutton", { name: "进度比例" }), slider = f.page.getByRole("slider", { name: "拖动进度比例" });
     const save = async () => {
@@ -85,11 +104,11 @@ it("lets the bound task owner edit per-platform percentages and advance complete
     const saved = await save();
     assert.deepEqual(Object.keys(saved).sort(), ["blockers", "expectedUpdatedAt", "progressPercent", "progressStatus", "requirement", "submissions", "targetId", "testing"]);
     assert.equal((await f.repository.findCandidate(f.task.id))!.targetProgress!["home-ios"]!.progressPercent, 80);
-    await f.page.getByRole("button", { name: "返回任务总览", exact: true }).click();
-    await f.page.locator('[data-detail-open-platform="home-android"]').click();
+    await f.page.locator("#detail-execute-tab").click();
+    await f.page.locator('[data-detail-platform="home-android"]').click();
     assert.equal(await number.inputValue(), "0");
-    await f.page.getByRole("button", { name: "返回任务总览", exact: true }).click();
-    await f.page.locator('[data-detail-open-platform="home-ios"]').click();
+    await f.page.locator("#detail-execute-tab").click();
+    await f.page.locator('[data-detail-platform="home-ios"]').click();
     assert.equal(await number.inputValue(), "80");
     const bounds = await slider.boundingBox(); assert(bounds);
     await f.page.mouse.move(bounds.x + 7 + (bounds.width - 14) * .8, bounds.y + bounds.height / 2);
@@ -135,11 +154,11 @@ it("lets the bound task owner edit per-platform percentages and advance complete
     assert.equal(await blockers.inputValue(), "支援插入需求", "resuming testing must retain the explanation");
     assert.equal(await blockers.isVisible(), true);
     await save();
-    await f.page.getByRole("button", { name: "返回任务总览", exact: true }).click();
-    await f.page.locator('[data-detail-open-platform="home-android"]').click();
+    await f.page.locator("#detail-execute-tab").click();
+    await f.page.locator('[data-detail-platform="home-android"]').click();
     assert.equal(await blockers.isVisible(), false, "explanations stay scoped to the selected platform");
-    await f.page.getByRole("button", { name: "返回任务总览", exact: true }).click();
-    await f.page.locator('[data-detail-open-platform="home-ios"]').click();
+    await f.page.locator("#detail-execute-tab").click();
+    await f.page.locator('[data-detail-platform="home-ios"]').click();
     assert.equal(await blockers.inputValue(), "支援插入需求");
     await status.click(); await f.page.getByRole("option", { name: "已完成", exact: true }).click();
     assert.equal(await blockers.isVisible(), true);
@@ -151,7 +170,7 @@ it("lets the bound task owner edit per-platform percentages and advance complete
     await f.page.locator(".detail-close").click();
     await accountAction(f.page, "退出登录");
     await login(f.page, "admin");
-    await f.page.locator('[data-platform-focus="home-ios"]').click();
+    await f.page.locator('[data-platform-focus="home-ios"]').click();    await f.page.locator('[data-detail-platform="home-ios"]').click();
     assert.equal(await stage.isEnabled(), false);
     assert.equal(await status.isEnabled(), true);
     assert.equal(await blockers.isVisible(), false, "explicitly cleared explanations remain hidden after reopening");
@@ -251,7 +270,7 @@ it("uses real login cookies, locks member controls and clears the workspace acro
     assert.equal(await f.page.locator('.platform-sidebar a[href="#settings"].is-locked').count(), 1);
     assert.equal(await f.page.locator('.platform-sidebar a[href="#weekly"].is-locked').count(), 1);
     assert.equal(await f.page.locator('.task-sort-handle[draggable="true"]').count(), 0);
-    await f.page.locator('[data-platform-focus="home-ios"]').click();
+    await f.page.locator('[data-platform-focus="home-ios"]').click();    await f.page.locator('[data-detail-platform="home-ios"]').click();
     assert.equal(await f.page.locator("#task-progress-select > button").isDisabled(), true);
     assert.equal(await f.page.getByRole("button", { name: "删除任务", exact: true }).count(), 0);
     await f.page.locator(".detail-close").click();
@@ -459,7 +478,7 @@ it("copies newly created credentials over plain HTTP inside the account dialog",
     await result.getByRole("button", { name: "完成", exact: true }).click();
     await f.page.locator("#personnel-manage-dialog").waitFor({ state: "detached" });
     assert.equal(await f.page.locator("#app-shell").evaluate(node => node instanceof HTMLElement && node.inert), false);
-    await f.page.locator('[data-platform-focus="home-ios"]').click();
+    await f.page.locator('[data-platform-focus="home-ios"]').click();    await f.page.locator('[data-detail-platform="home-ios"]').click();
     await f.page.locator(".detail-close").click();
   } finally { await f.close(); }
 });
@@ -649,7 +668,7 @@ it("lets only super admins correct testing stages, including waiting stages, wit
     await f.page.route("**/api/v1/test-reports?*", route => route.fulfill({ json: null }));
     await f.page.goto(f.base + "/management#tasks", { waitUntil: "networkidle" });
     await login(f.page, "root");
-    await f.page.locator('[data-platform-focus="home-ios"]').click();
+    await f.page.locator('[data-platform-focus="home-ios"]').click();    await f.page.locator('[data-detail-platform="home-ios"]').click();
     const select = f.page.locator("#task-progress-select > button");
     assert.equal(await select.isEnabled(), true);
     await select.click();
@@ -704,7 +723,7 @@ it("lets only super admins correct testing stages, including waiting stages, wit
     await accountAction(f.page, "退出登录");
     for (const username of ["admin", "member"]) {
       await login(f.page, username);
-      await f.page.locator('[data-platform-focus="home-ios"]').click();
+      await f.page.locator('[data-platform-focus="home-ios"]').click();      await f.page.locator('[data-detail-platform="home-ios"]').click();
       assert.equal(await select.isDisabled(), true);
       await f.page.locator(".detail-close").click();
       await accountAction(f.page, "退出登录");

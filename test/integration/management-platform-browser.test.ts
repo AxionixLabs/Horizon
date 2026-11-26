@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
-import { chromium, type Browser } from "playwright-core";
+import { chromium, type Browser, type Page } from "playwright-core";
 import { createRelayApplication } from "../../src/application.js";
 import { createRelayServer } from "../helpers/authenticated-server.js";
 import { createManagementUiModule } from "../../src/management-ui/module.js";
@@ -17,6 +17,12 @@ describe("React platform settings", { skip: !executablePath }, () => {
   let browser: Browser;
   before(async () => { browser = await chromium.launch({ headless: true, executablePath }); });
   after(async () => { await browser?.close(); });
+  async function resizeViewport(page: Page, viewport: { width: number; height: number }) {
+    await page.setViewportSize(viewport);
+    // Chromium can update viewport dimensions before media queries and dvh.
+    // Let a full rendering frame finish before measuring responsive layouts.
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  }
   async function fixture(width = 1440) {
     const repository = new InMemoryReleaseTestingRepository(), service = new ReleaseTestingService(repository);
     await service.saveTargets([
@@ -32,6 +38,8 @@ describe("React platform settings", { skip: !executablePath }, () => {
     page.on("request", request => { if (request.method() !== "GET") writes.push(request.method() + " " + new URL(request.url()).pathname); });
     await page.goto(base + "/management#settings", { waitUntil: "networkidle" });
     await page.locator("#settings-platform > summary").click();
+    // The native toggle event persists expansion asynchronously; callers may reload immediately.
+    await page.waitForFunction(() => localStorage.getItem("relayhub.settings.section.v2.platform") === "expanded");
     return { page, base, context, service, errors, writes, async close() { await context.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };
   }
 
@@ -63,7 +71,7 @@ describe("React platform settings", { skip: !executablePath }, () => {
       await page.getByText("保存测试失败", { exact: true }).waitFor();
       assert.equal(await content.inputValue(), long);
       for (const width of [1440, 390]) {
-        await page.setViewportSize({ width, height: 850 });
+        await resizeViewport(page, { width, height: 850 });
         const box = await page.locator("#regression-scope-modal").boundingBox();
         assert.ok(box && box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 850);
         assert.equal(await page.locator("#regression-scope-modal").evaluate(node => node.scrollWidth <= node.clientWidth), true);
@@ -86,7 +94,7 @@ describe("React platform settings", { skip: !executablePath }, () => {
       await f.service.renameProject((await f.service.board()).projects[1]!.id, "Neewer Control Center 非常长的项目名称用于检查窄屏布局");
       await f.page.reload({ waitUntil: "networkidle" });
       for (const width of [1440, 1024, 768, 720, 560, 390, 320]) {
-        await f.page.setViewportSize({ width, height: 900 });
+        await resizeViewport(f.page, { width, height: 900 });
         const cards = await f.page.locator(".target-group-head").evaluateAll(headers => headers.map(header => {
           const bounds = header.getBoundingClientRect();
           return [...header.querySelectorAll<HTMLElement>(".target-group-actions button")].map(button => {
@@ -99,7 +107,7 @@ describe("React platform settings", { skip: !executablePath }, () => {
           assert.ok(button.x >= button.left && button.right <= button.end, `button clipped at ${width}`);
           assert.equal(button.overflow, false, `button content overflow at ${width}`);
           assert.equal(button.y, buttons[0]!.y, `button row alignment at ${width}`);
-          assert.equal(button.height, 32); assert.ok(button.iconOffset <= 1);
+          assert.equal(button.height, 32, `button height at ${width}`); assert.ok(button.iconOffset <= 1);
         }
       }
       assert.deepEqual(f.errors, []);
@@ -164,9 +172,7 @@ describe("React platform settings", { skip: !executablePath }, () => {
       assert.ok(releaseSave); releaseSave(); await page.getByText("稍后重试保存", { exact: true }).waitFor();
       assert.equal(await editor.inputValue(), draft);
       for (const viewport of [{ width: 390, height: 850 }, { width: 768, height: 420 }, { width: 320, height: 480 }]) {
-        await page.setViewportSize(viewport);
-        // Read all rectangles in the same rendered frame after the viewport resize.
-        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+        await resizeViewport(page, viewport);
         const { bounds, actions, close } = await page.locator(".regression-scope-dialog").evaluate(el => ({
           bounds: el.getBoundingClientRect().toJSON(),
           actions: el.querySelector(".regression-scope-actions")!.getBoundingClientRect().toJSON(),
@@ -176,7 +182,7 @@ describe("React platform settings", { skip: !executablePath }, () => {
         assert.ok(close.y >= bounds.y && close.y + close.height < bounds.y + bounds.height, JSON.stringify({ viewport, bounds, close }));
         assert.equal(await page.locator(".regression-scope-dialog").evaluate(el => el.scrollWidth <= el.clientWidth), true);
       }
-      await page.setViewportSize({ width: 1440, height: 1000 });
+      await resizeViewport(page, { width: 1440, height: 1000 });
       const editorBox = (await editor.boundingBox())!;
       await page.mouse.move(editorBox.x + 30, editorBox.y + 30); await page.mouse.down(); await page.mouse.move(2, 2); await page.mouse.up();
       assert.equal(await page.locator("#confirm").count(), 0, "dragging from the editor onto the backdrop must not dismiss it");

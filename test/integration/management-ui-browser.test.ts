@@ -146,8 +146,10 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#advance-stage").count(), 0);
       await page.locator("#close-evidence").click();
       await page.locator('.task-card [data-platform-focus="home-ios"]').first().click();
+      assert.equal(await page.locator('[data-detail-platform][aria-pressed=true]').count(), 0);
+      await page.locator('[data-detail-platform="home-ios"]').click();
       assert.equal(await page.locator('[data-detail-platform-context="home-ios"]').count(), 1);
-      assert.equal(await page.locator('[data-detail-target="home-android"]').count(), 0);
+      assert.match(await page.locator('#advance-stage').innerText(), /iOS/);
       await page.screenshot({ path: ".artifacts/task-detail-ios-scope.png", fullPage: true });
       await page.locator("#close-evidence").click();
       await page.locator('[data-platform-filter="all"]').click();

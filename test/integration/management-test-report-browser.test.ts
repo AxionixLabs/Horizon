@@ -55,7 +55,7 @@ async function fixture() {
     }
     if (!await fulfillFrontend(route)) await route.continue();
   });
-  const openTask = async () => { await page.goto(`${f.base}/management#tasks`, { waitUntil: "networkidle" }); if (!await page.locator("#evidence-modal").isVisible()) await page.locator('[data-platform-focus="home-android"]').click(); };
+  const openTask = async () => { await page.goto(`${f.base}/management#tasks`, { waitUntil: "networkidle" }); if (!await page.locator("#evidence-modal").isVisible()) await page.locator('[data-platform-focus="home-android"]').click(); await page.locator('[data-detail-platform="home-android"]').click(); };
   return { ...f, task, browser, context, page, flags, errors, openTask, async cleanup() { await browser.close(); await f.close(); } };
 }
 
@@ -65,8 +65,8 @@ test("task opens a complete HTML report in a new tab; drafts and attachment sele
     await f.openTask();
     f.setSourceFailure(true);
     await f.page.locator("#advance-stage").click();
-    assert.equal(await f.page.locator("#task-report-entry").count(), 0, "platform details have no report entry");
-    await f.page.getByRole("button", { name: "返回任务总览", exact: true }).click();
+    assert.equal(await f.page.locator("#task-report-entry").count(), 1, "report entry stays task-wide while a platform is selected");
+    await f.page.locator("#detail-execute-tab").click();
     await f.page.locator("#task-report-entry:enabled").click();
     await f.page.locator(".task-report-scope-options").getByLabel("Android", { exact: true }).check();
     await f.page.locator("#generate-scoped-report").click();
@@ -97,7 +97,7 @@ test("task opens a complete HTML report in a new tab; drafts and attachment sele
 
 test("overview report shortcut reflects permissions, readiness and existing reports without shifting the header", { skip: !executablePath }, async () => {
   const f = await fixture(), { page } = f;
-  const openOverview = async () => { await f.openTask(); await page.getByRole("button", { name: "返回任务总览", exact: true }).click(); };
+  const openOverview = async () => { await f.openTask(); await page.locator("#detail-execute-tab").click(); };
   try {
     await openOverview();
     const entry = page.getByRole("button", { name: "测试报告", exact: true });
@@ -144,10 +144,10 @@ test("overview keeps generation, retries and print animations in stable controls
   try {
     await f.advance(f.task.id);
     await f.openTask();
-    assert.equal(await page.locator("#task-report-entry, #generate-scoped-report").count(), 0);
-    assert.equal(await page.locator("#advance-stage").innerText(), "待签发");
+    assert.equal(await page.locator("#task-report-entry, #generate-scoped-report").count(), 2);
+    assert.match(await page.locator("#advance-stage").innerText(), /待签发$/);
     assert.equal(await page.locator("#advance-stage").isDisabled(), true);
-    await page.getByRole("button", { name: "返回任务总览", exact: true }).click();
+    await page.locator("#detail-execute-tab").click();
     await page.locator("#task-report-entry:enabled").click();
     const action = page.locator("#generate-scoped-report");
     await page.locator('.task-report-overview[aria-busy="false"]').waitFor();

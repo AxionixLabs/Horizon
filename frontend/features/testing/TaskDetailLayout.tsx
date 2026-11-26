@@ -13,13 +13,12 @@ const pages = {
 } satisfies Record<View, { id: string; label: string; title: string; countId: string }>;
 const pageOrder = Object.keys(pages) as View[];
 
-export function DetailNavigation({ active, counts, onChange, overview = false }: {
+export function DetailNavigation({ active, counts, onChange }: {
   active: View;
   counts: Partial<Record<View, number>>;
   onChange: (view: View) => void;
-  overview?: boolean;
 }) {
-  const visiblePages = overview ? pageOrder.filter(view => view === "execute" || view === "requirement") : pageOrder;
+  const visiblePages = pageOrder;
   return <div className="detail-tabs" role="tablist" aria-label="任务详情导航">
     {visiblePages.map((view, index) => <button
       key={view}
@@ -44,7 +43,7 @@ export function DetailNavigation({ active, counts, onChange, overview = false }:
   </div>;
 }
 
-export function DetailPage({ view, active, children, footer }: { view: View; active: View; children: ReactNode; footer?: ReactNode }) {
+export function DetailPage({ view, active, children, footer, platformSelector }: { view: View; active: View; children: ReactNode; footer?: ReactNode; platformSelector?: ReactNode }) {
   const page = pages[view];
   const scrollRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -61,6 +60,7 @@ export function DetailPage({ view, active, children, footer }: { view: View; act
   >
     <div className="detail-page-scroll" ref={scrollRef}>
       <div className="detail-page-heading"><h3>{page.title}</h3></div>
+      {active === view && platformSelector}
       {children}
     </div>
     {footer && <div className="detail-page-footer">{footer}</div>}
@@ -139,9 +139,9 @@ interface AttachmentPageProps {
   onUpload: () => void;
 }
 
-export function DetailAttachmentPage({ active, onPage, children, ...attachments }: AttachmentPageProps & { active: View; onPage: (page: number) => void; children: ReactNode }) {
+export function DetailAttachmentPage({ active, onPage, children, platformSelector, ...attachments }: AttachmentPageProps & { active: View; onPage: (page: number) => void; children: ReactNode; platformSelector?: ReactNode }) {
   const config = attachmentTypes[attachments.kind];
-  return <DetailPage view={config.view} active={active} footer={<DetailPager kind="files" listId={config.listId} ariaLabel={config.pageLabel}
+  return <DetailPage view={config.view} active={active} platformSelector={platformSelector} footer={<DetailPager kind="files" listId={config.listId} ariaLabel={config.pageLabel}
     count={attachments.items.length} page={attachments.page} onPage={onPage} />}>
     {children}
     <DetailAttachments {...attachments} />

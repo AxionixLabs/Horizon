@@ -1,4 +1,5 @@
 import type { ReleaseCandidate, SoftwareTarget, TaskAssignees, TestPersonnel, WorkflowBoard } from "../../../src/release-testing/types.js";
+import { supportsProgressStatus } from "../../../src/release-testing/types.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
 import { Select, type SelectOption } from "../../shared/Select.js";
@@ -42,18 +43,25 @@ export function DetailPeopleEditor({ personnel, value, disabled, onChange }: {
   </div>;
 }
 
-export function DetailPlatformEntries({ board, task, targets, disabled, onOpen }: {
+export function DetailPlatformEntries({ board, task, targets, selectedId, compact = false, disabled, onSelect }: {
   board: WorkflowBoard;
   task: ReleaseCandidate;
   targets: SoftwareTarget[];
+  selectedId: string;
+  compact?: boolean;
   disabled: boolean;
-  onOpen: (id: string) => void;
+  onSelect: (id: string) => void;
 }) {
-  return <div className="detail-platform-entries" aria-label="平台详情入口">{targets.map(target => <button type="button" className="detail-platform-entry" key={target.id}
-    data-detail-open-platform={target.id} disabled={disabled} onClick={() => onOpen(target.id)}>
+  return <div className={`detail-platform-entries${compact ? " is-compact" : ""}`} role="group" aria-label="选择操作平台">{targets.map(target => <button type="button" className="detail-platform-entry" key={target.id}
+    data-detail-platform={target.id} aria-pressed={selectedId === target.id} disabled={disabled} onClick={() => onSelect(target.id)}>
     <PlatformIcon platform={target.platform} /><strong>{platformLabel(target.platform)}</strong>
-    <span>{taskProgressLabel(board, task.targetProgress?.[target.id] ?? task)}</span><span aria-hidden="true">›</span>
+    <span className="detail-platform-stage">{task.targetProgress?.[target.id] ? taskProgressLabel(board, task.targetProgress[target.id]!) : "—"}</span>
+    <span className="detail-platform-percent">{supportsProgressStatus(task.targetProgress?.[target.id]?.currentProgress ?? "to-submit") ? `${task.targetProgress?.[target.id]?.progressPercent ?? 0}%` : "—"}</span>
   </button>)}</div>;
+}
+
+export function DetailPlatformPrompt({ onReload }: { onReload?: () => void }) {
+  return <div className="detail-platform-prompt">{onReload ? <div><p>平台已移除，未保存内容仍保留在本页</p><button className="detail-button" type="button" onClick={onReload}>重新载入任务</button></div> : "请选择上方平台"}</div>;
 }
 
 export function DetailPlatformSelection({ targets, selectedIds, disabled, onChange }: {

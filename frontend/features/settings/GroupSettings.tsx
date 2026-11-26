@@ -10,7 +10,7 @@ import "./group-settings.css";
 
 type Group = { id: string; name: string; description: string; permissions: string[]; memberIds: string[] };
 const permissionLabels: Record<string, string> = {
-  "management:read": "任务查看", "task:create": "新建任务（管理员）", "task:delete": "删除任务（管理员）",
+  "management:read": "任务查看", "task:create": "新建任务（管理员）", "task:delete": "删除任务（仅超级管理员）",
   "task:progress:write": "任务推进（管理员）", "task:status:write": "测试进度状态", "task:assignees:write": "任务人员（管理员）",
   "task:content:write": "任务内容编辑", "task:evidence:upload": "附件上传", "task:reorder": "任务排序",
   "project:manage": "项目管理（管理员）", "settings:read": "设置访问（管理员）", "settings:write": "设置编辑（管理员）",

@@ -227,10 +227,13 @@ it("enforces the role matrix on real management routes and revokes group access 
     assert.equal((await call(groupPath, { method: "DELETE", headers: { cookie: root } })).status, 204);
     assert.equal((await call(base + "/weekly-fixture", { headers: { cookie: member } })).status, 403);
     assert.equal((await call(base + `/api/v1/management/tasks/${task.id}`, { method: "DELETE", headers: { cookie: member } })).status, 403);
-    assert.equal((await call(base + `/api/v1/management/tasks/${task.id}`, { method: "DELETE", headers: { cookie: admin } })).status, 200);
+    assert.equal((await call(base + `/api/v1/management/tasks/${task.id}`, { method: "DELETE", headers: { cookie: admin } })).status, 403);
+    assert(await repository.findCandidate(task.id));
+    assert(await repository.readAttachment("attachment"));
+    assert.equal((await call(base + `/api/v1/management/tasks/${task.id}`, { method: "DELETE", headers: { cookie: root } })).status, 200);
     assert.equal(await repository.findCandidate(task.id), undefined);
     assert.equal(await repository.readAttachment("attachment"), undefined);
-    assert.equal((await call(base + `/api/v1/management/tasks/${task.id}`, { method: "DELETE", headers: { cookie: admin } })).status, 404);
+    assert.equal((await call(base + `/api/v1/management/tasks/${task.id}`, { method: "DELETE", headers: { cookie: root } })).status, 404);
     const rootId = (await call(base + "/api/v1/auth/me", { headers: { cookie: root } })).body.user.id;
     assert.equal((await call(base + `/api/v1/auth/users/${rootId}/roles`, { method: "PATCH", headers: { cookie: root }, body: JSON.stringify({ roles: ["member"] }) })).status, 400);
     assert.equal((await call(base + `/api/v1/auth/users/${userIds.admin}/roles`, { method: "PATCH", headers: { cookie: root }, body: JSON.stringify({ roles: ["member"] }) })).status, 200);

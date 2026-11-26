@@ -18,7 +18,7 @@ export const RESTRICTED_ROLE_PERMISSIONS = new Set<PermissionKey>([
 
 const memberPermissions: readonly PermissionKey[] = ["management:read", "report:read", "task:status:write"];
 const adminPermissions: readonly PermissionKey[] = [
-  ...memberPermissions, "task:create", "task:delete", "task:progress:write", "task:assignees:write", "task:reorder", "task:content:write", "task:evidence:upload",
+  ...memberPermissions, "task:create", "task:progress:write", "task:assignees:write", "task:reorder", "task:content:write", "task:evidence:upload",
   "project:manage", "settings:read", "settings:write", "report:generate", "report:sign", "report:rules:write", "notification:manage",
 ];
 
@@ -32,14 +32,14 @@ export function rolePermissions(roles: readonly string[]): PermissionKey[] {
 
 export function hasPermission(principal: ApiPrincipal | undefined, permission: string): boolean {
   if (!principal) return false;
-  if (["identity:manage", "group:manage", "task:stage:correct", "report:delete"].includes(permission) && !principal.roles.includes("super_admin")) return false;
+  if (["identity:manage", "group:manage", "task:stage:correct", "task:delete", "report:delete"].includes(permission) && !principal.roles.includes("super_admin")) return false;
   if (RESTRICTED_ROLE_PERMISSIONS.has(permission as PermissionKey)
     && !principal.roles.some(role => role === "admin" || role === "super_admin")) return false;
   return principal.permissions.includes(permission);
 }
 
-/** Role administration and exceptional stage corrections cannot be delegated through a group. */
-export const GROUP_PERMISSION_KEYS = PERMISSION_KEYS.filter(value => !["identity:manage", "group:manage", "task:stage:correct", "report:delete"].includes(value));
+/** Super-administrator operations cannot be delegated through a group. */
+export const GROUP_PERMISSION_KEYS = PERMISSION_KEYS.filter(value => !["identity:manage", "group:manage", "task:stage:correct", "task:delete", "report:delete"].includes(value));
 
 export function isRole(value: unknown): value is RoleKey {
   return typeof value === "string" && (ROLE_KEYS as readonly string[]).includes(value);
