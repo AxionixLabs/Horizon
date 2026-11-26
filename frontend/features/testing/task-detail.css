@@ -240,9 +240,18 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-scope-separator { flex: none; color: var(--detail-muted); }
 #evidence-modal .detail-scope-label { flex-shrink: 0; color: var(--detail-ink); font-weight: 500; white-space: nowrap; }
 #evidence-modal .detail-platform-entries { display: grid; flex: none; grid-template-columns: repeat(auto-fit,minmax(116px,1fr)); gap: 8px; margin-bottom: 16px; }
-#evidence-modal .detail-platform-entry { display: flex; align-items: center; gap: 6px; height: 36px; min-width: 0; padding: 6px 8px; border: 1px solid var(--detail-line); border-radius: 8px; background: var(--panel); color: var(--detail-ink); text-align: left; }
-#evidence-modal .detail-platform-entry:hover:not(:disabled) { border-color: var(--accent); background: var(--detail-surface); }
-#evidence-modal .detail-platform-entry[aria-pressed=true] { border-color: var(--accent); background: var(--accent-pale); box-shadow: inset 0 0 0 1px var(--accent); }
+#evidence-modal .detail-platform-entry { --platform-tone: #73818b; --platform-selection: color-mix(in srgb,var(--platform-tone) 70%,var(--detail-ink)); display: flex; align-items: center; gap: 6px; height: 36px; min-width: 0; padding: 6px 8px; border: 1px solid color-mix(in srgb,var(--platform-tone) 24%,var(--detail-line)); border-radius: 8px; background: color-mix(in srgb,var(--platform-tone) 10%,var(--panel)); color: var(--detail-ink); text-align: left; }
+#evidence-modal .detail-platform-entry[data-platform-kind=ios] { --platform-tone: #5b7ace; }
+#evidence-modal .detail-platform-entry[data-platform-kind=ipados] { --platform-tone: #7762ba; }
+#evidence-modal .detail-platform-entry[data-platform-kind=android] { --platform-tone: #2d985b; }
+#evidence-modal .detail-platform-entry[data-platform-kind=android-tablet] { --platform-tone: #278777; }
+#evidence-modal .detail-platform-entry[data-platform-kind=macos] { --platform-tone: #7d8598; }
+#evidence-modal .detail-platform-entry[data-platform-kind=windows] { --platform-tone: #008db8; }
+#evidence-modal .detail-platform-entry[data-platform-kind=harmonyos] { --platform-tone: #bf6e63; }
+#evidence-modal .detail-platform-entry[data-platform-kind=server] { --platform-tone: #4f7f93; }
+#evidence-modal .detail-platform-entry[data-platform-kind=ai] { --platform-tone: #b78c32; }
+#evidence-modal .detail-platform-entry:hover:not(:disabled) { border-color: var(--platform-selection); background: color-mix(in srgb,var(--platform-tone) 16%,var(--panel)); }
+#evidence-modal .detail-platform-entry[aria-pressed=true] { border-color: var(--platform-selection); background: color-mix(in srgb,var(--platform-tone) 20%,var(--panel)); box-shadow: inset 0 0 0 1px var(--platform-selection); }
 #evidence-modal .detail-platform-entry .platform-icon { width: 18px; height: 18px; flex: none; }
 #evidence-modal .detail-platform-entry strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 #evidence-modal .detail-platform-prompt { display: grid; place-items: center; min-height: 160px; border: 1px dashed var(--detail-line); border-radius: 8px; color: var(--detail-muted); font-size: 13px; }

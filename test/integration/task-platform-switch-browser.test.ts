@@ -8,7 +8,7 @@ import { fulfillFrontend } from "../helpers/frontend-route.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "/usr/bin/chromium"].find(existsSync);
 
-test("inline platform selection protects drafts and uploads, stays selected after writes, and clears on removal or reopen", { skip: !executablePath }, async () => {
+test("inline platform selection defaults to the first platform, protects drafts and uploads, and stays selected after writes", { skip: !executablePath }, async () => {
   const f = await releaseFlowHttp();
   const task = await f.create();
   const browser = await chromium.launch({ executablePath, headless: true });
@@ -41,10 +41,15 @@ test("inline platform selection protects drafts and uploads, stays selected afte
       return response.request().postDataJSON();
     };
     await open();
-    assert.equal(await page.locator("[data-detail-platform][aria-pressed=true], #advance-stage, #task-progress").count(), 0);
+    assert.equal(await selected(), "home-android");
+    assert.equal(await page.locator("#advance-stage").isEnabled(), true);
+    assert.equal(await page.locator("#save-state").isDisabled(), true, "default selection must not create an unsaved change");
+    await select("ios").click();
+    await page.locator("#close-evidence").click(); await open();
+    assert.equal(await selected(), "home-android", "reopening starts at the first configured platform");
     assert.equal(await page.getByRole("tab").count(), 5);
     await mkdir(".artifacts/platform-inline", { recursive: true });
-    await page.screenshot({ path: ".artifacts/platform-inline/unselected.png" });
+    await page.screenshot({ path: ".artifacts/platform-inline/default-selection.png" });
     await select("android").click();
     for (const width of [1440, 768, 620, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
@@ -65,6 +70,11 @@ test("inline platform selection protects drafts and uploads, stays selected afte
         assert.deepEqual(await frame(), before, `${width}: switching to ${view} keeps the frame stable`);
       }
       await page.screenshot({ path: `.artifacts/platform-inline/selected-${width}.png` });
+      if (width === 1440 || width === 390) {
+        await page.evaluate(() => { document.documentElement.dataset.theme = "ocean"; });
+        await page.screenshot({ path: `.artifacts/platform-inline/platform-tones-dark-${width}.png` });
+        await page.evaluate(() => { document.documentElement.dataset.theme = "blueprint"; });
+      }
     }
     await page.setViewportSize({ width: 1440, height: 900 });
     await select("android").click(); await page.locator("#detail-plan-tab").click();
@@ -133,10 +143,10 @@ test("inline platform selection protects drafts and uploads, stays selected afte
     await page.locator('[data-detail-target="home-android"]').uncheck(); await save();
     assert.equal(await page.locator("[data-detail-platform]").count(), 1);
     await page.locator("#close-evidence").click(); await open();
-    assert.equal(await page.locator("[data-detail-platform][aria-pressed=true], #advance-stage").count(), 0, "even a one-platform task needs explicit selection after reopening");
+    assert.equal(await selected(), "home-server", "a one-platform task opens with its platform selected");
     await select("server").click(); assert.equal(await page.locator("#advance-stage").isEnabled(), true);
     await page.locator("#close-evidence").click(); await open();
-    assert.equal(await page.locator("[data-detail-platform][aria-pressed=true], #advance-stage").count(), 0);
+    assert.equal(await selected(), "home-server");
     assert.deepEqual(errors, []);
   } finally { releaseSave?.(); await browser.close(); await f.close(); }
 });

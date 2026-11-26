@@ -358,7 +358,8 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await repository.saveCandidate(task); board.candidates = (await service.board()).candidates; await refresh(page);
       await page.locator("#close-evidence").click();
       await page.locator("[data-task-open]").first().click();
-      assert.equal(await page.locator("#advance-stage, #detail-route, #task-progress, #detail-overall-progress").count(), 0);
+      assert.equal(await page.locator("#advance-stage, #detail-route, #task-progress").count(), 3);
+      assert.equal(await page.locator("#detail-overall-progress").count(), 0);
       const frame = await stableFrame(page);
       assert.equal(await page.locator(".detail-platform-entry").count(), 2);
       await page.locator('[data-detail-platform="studio-android"]').click();

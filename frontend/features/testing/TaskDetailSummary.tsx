@@ -48,7 +48,7 @@ export function DetailPlatformEntries({ targets, selectedId, disabled, onSelect 
   onSelect: (id: string) => void;
 }) {
   return <div className="detail-platform-entries" role="group" aria-label="选择操作平台">{targets.map(target => <button type="button" className="detail-platform-entry" key={target.id}
-    data-detail-platform={target.id} aria-pressed={selectedId === target.id} disabled={disabled} onClick={() => onSelect(target.id)}>
+    data-detail-platform={target.id} data-platform-kind={target.platform} aria-pressed={selectedId === target.id} disabled={disabled} onClick={() => onSelect(target.id)}>
     <PlatformIcon platform={target.platform} /><strong>{platformLabel(target.platform)}</strong>
   </button>)}</div>;
 }

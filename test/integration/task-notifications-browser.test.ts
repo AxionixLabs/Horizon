@@ -38,7 +38,7 @@ it("previews without sending, removes real recipients, edits content and keeps t
     await page.locator("#evidence-modal").waitFor();
     assert.deepEqual(await page.locator(".task-platform-chip .platform-chip-copy > strong").allTextContents(), ["Android", "iOS"]);
     assert.deepEqual(await page.locator(".detail-platform-entry > strong").allTextContents(), ["Android", "iOS"]);
-    assert.equal(await page.locator("#advance-stage").count(), 0);
+    assert.equal(await page.locator("#advance-stage").count(), 1);
     await page.locator('[data-detail-platform="android"]').click();
     for (const tab of ["files", "plan"]) {
       await page.locator(`#detail-${tab}-tab`).click();

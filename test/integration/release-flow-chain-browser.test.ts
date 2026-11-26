@@ -9,7 +9,7 @@ import { fulfillFrontend } from "../helpers/frontend-route.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/chromium"].find(existsSync);
 
-test("browser switches platforms in place without a default selection, generates one two-platform report and launches each independently", { skip: !executablePath }, async () => {
+test("browser switches platforms in place from the first platform, generates one two-platform report and launches each independently", { skip: !executablePath }, async () => {
   const f = await releaseFlowHttp();
   const task = await f.create();
   const browser = await chromium.launch({ executablePath, headless: true });
@@ -28,7 +28,8 @@ test("browser switches platforms in place without a default selection, generates
     await page.goto(`${f.base}/management#tasks`, { waitUntil: "networkidle" });
     assert.equal(await page.locator(".task-card-foot, .task-card .thread-status").count(), 0);
     await page.locator("[data-task-open]").first().click();
-    assert.equal(await page.locator("#advance-stage, #detail-route, #task-progress").count(), 0);
+    assert.equal(await page.locator("#advance-stage, #detail-route, #task-progress").count(), 3);
+    assert.equal(await page.locator('[data-detail-platform][aria-pressed=true]').getAttribute("data-detail-platform"), "home-android");
     assert.match(await page.locator(".detail-scope-identity").innerText(), /任务总览/);
     assert.equal(await page.getByRole("button", { name: "测试报告", exact: true }).isDisabled(), true, "no report or eligible platform means the summary shortcut is disabled");
     await mkdir(".artifacts/platform-workflow", { recursive: true });

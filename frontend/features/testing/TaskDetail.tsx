@@ -37,6 +37,7 @@ export function TaskDetail({ board, store, taskId, onClose }: Props) {
   const feedback = useFeedback();
   const { permissions, user } = useAuth();
   const task = board.candidates.find(value => value.id === taskId);
+  const taskTargets = task ? targetsForTask(board, task) : [];
   const canEdit = canOperateTask(user, task, board.personnel ?? []);
   const canConfigurePlatforms = isTaskAdministrator(user);
   const canConfigurePeople = isTaskAdministrator(user);
@@ -49,15 +50,15 @@ export function TaskDetail({ board, store, taskId, onClose }: Props) {
   const canUpload = canEdit;
   const closeRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(document.activeElement instanceof HTMLElement ? document.activeElement : null);
-  const [draft, setDraft] = useState<Draft | undefined>(() => task ? draftFor(task) : undefined);
-  const [baseline, setBaseline] = useState(() => task ? fingerprint(draftFor(task)) : "");
+  const [selectedTargetId, setSelectedTargetId] = useState(() => taskTargets[0]?.id ?? "");
+  const [draft, setDraft] = useState<Draft | undefined>(() => task ? draftFor(task, selectedTargetId) : undefined);
+  const [baseline, setBaseline] = useState(() => task ? fingerprint(draftFor(task, selectedTargetId)) : "");
   const draftRevision = useRef(task?.updatedAt);
   const [requirement, setRequirement] = useState<RequirementContent>(() => requirementForEditor(task?.requirement));
   const [submissions, setSubmissions] = useState<Record<string, PlatformSubmission>>(() => task?.submissions ?? {});
   const [testing, setTesting] = useState<Record<string, PlatformTesting>>(() => task?.testing ?? {});
   const [contentBaseline, setContentBaseline] = useState(() => contentFingerprint({ requirement: requirementForEditor(task?.requirement), submissions: task?.submissions ?? {}, testing: task?.testing ?? {} }));
   const [view, setView] = useState<View>("execute");
-  const [selectedTargetId, setSelectedTargetId] = useState("");
   const [platformRemoved, setPlatformRemoved] = useState(false);
   const activeTargetId = task?.linkedTargets.includes(selectedTargetId) ? selectedTargetId : "";
   const [pages, setPages] = useState<Record<Library, number>>({ records: 0, files: 0, plan: 0, requirement: 0 });
@@ -68,7 +69,7 @@ export function TaskDetail({ board, store, taskId, onClose }: Props) {
   const [reportEntry, setReportEntry] = useState<ReportEntryState>({ available: false, actionable: false });
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const [message, setMessage] = useState("请选择平台后操作进度");
+  const [message, setMessage] = useState(selectedTargetId ? "修改后点击保存，仅更新当前平台进度" : "请选择平台后操作进度");
   const [messageKind, setMessageKind] = useState<"" | "error">("");
   const dirty = Boolean(draft && (fingerprint(draft) !== baseline || contentFingerprint({ requirement, submissions, testing }) !== contentBaseline));
   const reportUnsaved = dirty || Boolean(selectedFiles.length || planFiles.length || requirementFiles.length);
@@ -111,7 +112,6 @@ export function TaskDetail({ board, store, taskId, onClose }: Props) {
   const allowedTargetIds = new Set(project?.targets ?? []);
   // The summary can edit the full project platform list; execution pages only use platforms selected on this task.
   const targets = board.targets.filter(target => (target.enabled && allowedTargetIds.has(target.id)) || Boolean(task?.linkedTargets.includes(target.id)));
-  const taskTargets = task ? targetsForTask(board, task) : [];
   const files = board.attachments.filter(value => value.candidateId === taskId);
   const requirementAttachments = files.filter(value => value.category === "requirement");
   const progressOptions: SelectOption[] = board.stages.map(stage => ({ value: stage.id, label: taskProgressLabel(board, { currentProgress: stage.id, releaseState: task?.targetProgress?.[activeTargetId]?.releaseState }), disabled: !isCorrectableProgress(stage.id) }));
