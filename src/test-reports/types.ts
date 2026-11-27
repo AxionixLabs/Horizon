@@ -186,12 +186,10 @@ export interface TestReportModel {
   risks: string[];
   versionContents: ReportVersionContent[];
   requirementAttachments?: ReportRequirementAttachment[];
-  regressionScope: RegressionScopeRule[];
-  /** Freeform scope frozen from project settings. Absent only on older reports. */
-  regressionScopeText?: string;
-  compatibilitySystems?: ReportCompatibilitySystem[];
+  /** Freeform scope frozen from project settings. */
+  regressionScopeText: string;
+  compatibilitySystems: ReportCompatibilitySystem[];
   bugs: ReportBug[];
-  compatibilityTargets: CompatibilityRule[];
   platformResults: ReportPlatformResult[];
   dataQualityWarnings: string[];
 }
@@ -210,9 +208,9 @@ export interface TestReport {
   templateId: string;
   generatedAt: string;
   sourceFingerprint: string;
-  /** Explicit frozen platform scope. Older unscoped reports are read-only. */
-  targetIds?: string[];
-  taskSnapshotFingerprint?: string;
+  /** Explicit frozen platform scope. */
+  targetIds: string[];
+  taskSnapshotFingerprint: string;
   /** Read-time eligibility; never part of the frozen report content. */
   signingBlockedReason?: string;
   /** Read-time link to the replacement snapshot; never silently switch documents. */
@@ -244,7 +242,7 @@ export interface ReportCompatibilitySystem {
 /** Retain only ordering and deletion audit, never the deleted snapshot content. */
 export interface DeletedTestReport {
   version?: number;
-  targetIds?: string[];
+  targetIds: string[];
   id: string;
   candidateId: string;
   projectId: string;

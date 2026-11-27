@@ -59,10 +59,8 @@ export class InMemoryTestReportRepository implements TestReportRepository {
     const sorted = [...this.reports.values()].sort((left, right) => right.generatedAt.localeCompare(left.generatedAt) || right.id.localeCompare(left.id));
     const projects = new Map<string, string>();
     const entries = sorted.flatMap(report => {
-      const isLatest = report.targetIds?.length
-        ? report.targetIds.some(targetId => this.latestRecord(report.candidateId, targetId)?.id === report.id)
-        : this.latestRecord(report.candidateId)?.id === report.id;
       if ("deletedAt" in report) return [];
+      const isLatest = report.targetIds.some(targetId => this.latestRecord(report.candidateId, targetId)?.id === report.id);
       if (!projects.has(report.projectId)) projects.set(report.projectId, report.projectName);
       return [summarizeReport(report, isLatest)];
     });
@@ -82,7 +80,7 @@ export class InMemoryTestReportRepository implements TestReportRepository {
   }
 
   private latestRecord(candidateId: string, targetId?: string): ReportRecord | undefined {
-    return [...this.reports.values()].filter(report => report.candidateId === candidateId && (!targetId || !report.targetIds || report.targetIds.includes(targetId)))
+    return [...this.reports.values()].filter(report => report.candidateId === candidateId && (!targetId || report.targetIds.includes(targetId)))
       .sort((left, right) => right.generatedAt.localeCompare(left.generatedAt) || right.id.localeCompare(left.id))[0];
   }
 
@@ -163,7 +161,7 @@ export class PostgresTestReportRepository implements TestReportRepository {
 
   async findLatestReport(candidateId: string, targetId?: string): Promise<TestReport | undefined> {
     const result = await this.database.query<JsonRow<ReportRecord>>(`SELECT data FROM test_report_runs
-      WHERE candidate_id = $1 AND ($2::text IS NULL OR NOT (data ? 'targetIds') OR data->'targetIds' ? $2) ORDER BY generated_at DESC, id DESC LIMIT 1`, [candidateId, targetId ?? null]);
+      WHERE candidate_id = $1 AND ($2::text IS NULL OR data->'targetIds' ? $2) ORDER BY generated_at DESC, id DESC LIMIT 1`, [candidateId, targetId ?? null]);
     return snapshot(result.rows[0]?.data);
   }
 
@@ -190,12 +188,11 @@ export class PostgresTestReportRepository implements TestReportRepository {
     }>(`WITH ranked AS (
       SELECT current.id, current.candidate_id, current.project_id, current.generated_at, current.data,
         EXISTS (
-          SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_array_length(coalesce(current.data->'targetIds', '[]'::jsonb)) > 0
-            THEN current.data->'targetIds' ELSE '["*"]'::jsonb END) AS scope(target_id)
+          SELECT 1 FROM jsonb_array_elements_text(current.data->'targetIds') AS scope(target_id)
           WHERE NOT EXISTS (
             SELECT 1 FROM test_report_runs newer WHERE newer.candidate_id = current.candidate_id
               AND (newer.generated_at, newer.id) > (current.generated_at, current.id)
-              AND (scope.target_id = '*' OR NOT (newer.data ? 'targetIds') OR newer.data->'targetIds' ? scope.target_id)
+              AND newer.data->'targetIds' ? scope.target_id
           )
         ) AS is_latest
       FROM test_report_runs current

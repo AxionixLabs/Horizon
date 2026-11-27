@@ -46,7 +46,6 @@ function fingerprint(model: TestReportModel): string {
 }
 
 function scopeIssue(report: TestReport, candidate: ReleaseCandidate): string | undefined {
-  if (!report.targetIds?.length) return "旧报告缺少平台范围，请按平台重新生成报告";
   if (report.targetIds.some(id => !candidate.linkedTargets.includes(id) || !candidate.targetProgress?.[id])) return "报告覆盖的平台已移除或数据不完整";
   if (report.targetIds.some(id => candidate.targetProgress![id]!.currentProgress !== "release-flow")) return "报告覆盖的平台尚未完成内测";
 }
@@ -56,12 +55,11 @@ function signingBlock(report: TestReport, candidate: ReleaseCandidate): string |
   const issue = scopeIssue(report, candidate);
   if (issue) return issue;
   if (report.approvalState === "signed") {
-    if (report.targetIds!.some(id => !["pending-release", "launched"].includes(candidate.targetProgress![id]!.releaseState ?? "") || candidate.targetProgress![id]!.releaseReportId !== report.id)) return "报告覆盖的平台签发已失效，请重新生成报告";
+    if (report.targetIds.some(id => !["pending-release", "launched"].includes(candidate.targetProgress![id]!.releaseState ?? "") || candidate.targetProgress![id]!.releaseReportId !== report.id)) return "报告覆盖的平台签发已失效，请重新生成报告";
     return "报告已签发，无需重复签发";
   }
-  if (report.targetIds!.some(id => candidate.targetProgress![id]!.releaseState !== "pending-signature")) return "报告覆盖的平台不在待签发状态";
-  if (!report.taskSnapshotFingerprint) return "报告缺少任务校验信息，请重新生成后签发";
-  if (report.taskSnapshotFingerprint !== taskFingerprint(candidate, report.targetIds!)) return "任务共用内容或报告覆盖的平台已变化，请重新生成报告后签发";
+  if (report.targetIds.some(id => candidate.targetProgress![id]!.releaseState !== "pending-signature")) return "报告覆盖的平台不在待签发状态";
+  if (report.taskSnapshotFingerprint !== taskFingerprint(candidate, report.targetIds)) return "任务共用内容或报告覆盖的平台已变化，请重新生成报告后签发";
   if (fingerprint(report.model) !== report.fingerprint) return "报告内容校验失败，请重新生成报告";
 }
 
@@ -76,10 +74,10 @@ export class TestReportConflictError extends Error {
 function reviewBlock(report: TestReport, candidate: ReleaseCandidate): string | undefined {
   const issue = scopeIssue(report, candidate);
   if (issue) return issue;
-  if (report.targetIds!.some(id => candidate.targetProgress![id]!.releaseState === "launched")) return "报告覆盖的平台已上线，评估仅供查阅";
+  if (report.targetIds.some(id => candidate.targetProgress![id]!.releaseState === "launched")) return "报告覆盖的平台已上线，评估仅供查阅";
   if (report.approvalState !== "signed") return signingBlock(report, candidate);
-  if (report.targetIds!.some(id => candidate.targetProgress![id]!.releaseState !== "pending-release" || candidate.targetProgress![id]!.releaseReportId !== report.id)
-    || report.signedTaskSnapshotFingerprint !== taskFingerprint(candidate, report.targetIds!)) return "任务共用内容或报告覆盖的平台已变化，请重新生成报告";
+  if (report.targetIds.some(id => candidate.targetProgress![id]!.releaseState !== "pending-release" || candidate.targetProgress![id]!.releaseReportId !== report.id)
+    || report.signedTaskSnapshotFingerprint !== taskFingerprint(candidate, report.targetIds)) return "任务共用内容或报告覆盖的平台已变化，请重新生成报告";
   if (fingerprint(report.model) !== report.fingerprint) return "报告内容校验失败，请重新生成报告";
 }
 
@@ -207,14 +205,13 @@ export class TestReportService {
       conclusion: { status: "pending", unresolvedBugCount: unresolved.length,
         reviewText: "本报告覆盖的平台已完成内测。测试结果、遗留缺陷及兼容范围详见正文。", gateReasons: [] },
       risks: ["AI 风险评估尚未接入，请结合本次禅道未解决 BUG 清单人工复核风险。"],
-      versionContents: requirements ? [{ title: requirements, source: "requirements" }] : [], requirementAttachments, regressionScope: [], regressionScopeText: scope,
+      versionContents: requirements ? [{ title: requirements, source: "requirements" }] : [], requirementAttachments, regressionScopeText: scope,
       bugs: unresolved.map(bug => reportBug(bug, this.zentao!.baseUrl)),
-      compatibilityTargets: [], compatibilitySystems: sources.systems,
+      compatibilitySystems: sources.systems,
       platformResults: platforms, dataQualityWarnings: [
         ...sources.warnings,
         ...(!requirements && !requirementAttachments.length ? ["需求说明尚未填写，也未上传需求附件。"] : []),
         ...(scope.trim() ? ["通用回归范围来自项目配置，内容在生成时冻结。"] : []),
-        "兼容系统来自测试方案已选矩阵，仅表示测试范围，实际验证结果以执行证据为准。",
         "遗留缺陷按禅道产品查询，尚未按本次任务或版本筛选。",
         "报告签发记录与内容指纹将作为本次报告的审计依据。",
       ],
@@ -254,8 +251,8 @@ export class TestReportService {
     report.approvalState = "signed";
     report.signedAt = signatures.at(-1)!.signedAt;
     candidate.updatedAt = report.signedAt;
-    report.signedTargetIds = [...report.targetIds!];
-    for (const targetId of report.targetIds!) {
+    report.signedTargetIds = [...report.targetIds];
+    for (const targetId of report.targetIds) {
       const progress = candidate.targetProgress![targetId]!;
       progress.releaseState = "pending-release";
       progress.releaseReportId = report.id;
@@ -263,7 +260,7 @@ export class TestReportService {
       progress.updatedAt = candidate.updatedAt;
     }
     aggregatePlatformProgress(candidate);
-    report.signedTaskSnapshotFingerprint = taskFingerprint(candidate, report.targetIds!);
+    report.signedTaskSnapshotFingerprint = taskFingerprint(candidate, report.targetIds);
     await this.repository.saveReport(report);
     await this.releaseRepository.saveCandidate(candidate);
     return this.withSigningStatus(report);
@@ -350,7 +347,7 @@ export class TestReportService {
 
   private taskVersions(records: Array<TestReport | DeletedTestReport>): ReportVersionEntry[] {
     const newest = new Map<string, string>();
-    for (const record of records) for (const target of record.targetIds ?? []) if (!newest.has(target)) newest.set(target, record.id);
+    for (const record of records) for (const target of record.targetIds) if (!newest.has(target)) newest.set(target, record.id);
     return records.map(record => ({ id: record.id, version: record.version, generatedAt: record.generatedAt,
       ...("deletedAt" in record ? { platforms: [], signers: [], deletedAt: record.deletedAt, isCurrent: false } : {
         generatedBy: record.generatedBy, platforms: record.model.platformResults.map(platform => platform.platform),
@@ -358,7 +355,7 @@ export class TestReportService {
         approvalState: record.approvalState ?? "pending-signature", returnReview: record.returnReview,
         signingBlockedReason: record.signingBlockedReason, latestReportId: record.latestReportId, supersedesReportIds: record.supersedesReportIds,
         signers: (record.signatures ?? []).map(signature => signature.displayName),
-        isCurrent: Boolean(record.targetIds?.length && record.targetIds.every(target => newest.get(target) === record.id)),
+        isCurrent: record.targetIds.length > 0 && record.targetIds.every(target => newest.get(target) === record.id),
       }),
     }));
   }
@@ -414,7 +411,7 @@ export class TestReportService {
       }
       aggregatePlatformProgress(candidate);
       candidate.updatedAt = reviewedAt;
-      report.taskSnapshotFingerprint = taskFingerprint(candidate, report.targetIds!);
+      report.taskSnapshotFingerprint = taskFingerprint(candidate, report.targetIds);
       report.approvalState = "pending-signature";
       report.signatures = [];
       delete report.signedAt;
@@ -433,7 +430,7 @@ export class TestReportService {
 
   /** New snapshots supersede only overlapping platform scopes; tombstones never resurrect old approval. */
   private async replacement(report: TestReport): Promise<{ id?: string } | undefined> {
-    for (const targetId of report.targetIds ?? []) {
+    for (const targetId of report.targetIds) {
       const latest = await this.repository.findLatestReport(report.candidateId, targetId);
       if (!latest || latest.id !== report.id) return { id: latest?.id };
     }
@@ -451,7 +448,7 @@ export class TestReportService {
     }
     report.reviewBlockedReason = reviewBlock(report, candidate);
     report.signingBlockedReason = report.approvalState === "signed"
-      ? scopeIssue(report, candidate) ?? (report.targetIds!.some(id => !["pending-release", "launched"].includes(candidate.targetProgress![id]!.releaseState ?? "") || candidate.targetProgress![id]!.releaseReportId !== report.id) ? "报告覆盖的平台签发已失效，请重新生成报告" : undefined)
+      ? scopeIssue(report, candidate) ?? (report.targetIds.some(id => !["pending-release", "launched"].includes(candidate.targetProgress![id]!.releaseState ?? "") || candidate.targetProgress![id]!.releaseReportId !== report.id) ? "报告覆盖的平台签发已失效，请重新生成报告" : undefined)
       : signingBlock(report, candidate);
     if (!report.signingBlockedReason) delete report.signingBlockedReason;
     if (!report.reviewBlockedReason) delete report.reviewBlockedReason;

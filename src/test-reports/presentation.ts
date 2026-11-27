@@ -32,7 +32,7 @@ export function sortedReportBugs(bugs: readonly ReportBug[]): ReportBug[] {
 }
 
 export function reportRegressionText(model: TestReportModel): string {
-  return model.regressionScopeText ?? model.regressionScope.map(item => `${item.module}：${item.points}`).join("\n\n");
+  return model.regressionScopeText;
 }
 
 export function reportStatusLabel(value: string): string {

@@ -27,7 +27,7 @@ test("PostgreSQL deletes report content atomically, persists the version barrier
     await tasks.saveCandidate(before); await reports.saveReport(old); await reports.saveReport(signed);
     await assert.rejects(reports.withTaskLock(task.id, tasks, async (scopedReports, scopedTasks) => {
       await scopedTasks.saveCandidate({ ...before, title: "必须回滚" });
-      await scopedReports.deleteReport({ id: signed.id, candidateId: task.id, projectId: signed.projectId, generatedAt: signed.generatedAt, deletedAt: new Date().toISOString(), deletedBy: "root" });
+      await scopedReports.deleteReport({ id: signed.id, candidateId: task.id, projectId: signed.projectId, targetIds: signed.targetIds, generatedAt: signed.generatedAt, deletedAt: new Date().toISOString(), deletedBy: "root" });
       throw new Error("transaction aborted");
     }), /transaction aborted/);
     assert.deepEqual(await tasks.findCandidate(task.id), before);
@@ -44,7 +44,7 @@ test("PostgreSQL deletes report content atomically, persists the version barrier
     const history = await reloaded.listReports({ ...defaults, versions: "all" });
     assert.equal(history.total, 1); assert.equal(history.items[0]?.isLatest, false);
     const stored = (await client.query<{ data: Record<string, unknown> }>("SELECT data FROM test_report_runs WHERE id = $1", [signed.id])).rows[0]!.data;
-    assert.deepEqual(Object.keys(stored).sort(), ["id", "candidateId", "projectId", "generatedAt", "deletedAt", "deletedBy"].sort());
+    assert.deepEqual(Object.keys(stored).sort(), ["id", "version", "candidateId", "projectId", "targetIds", "generatedAt", "deletedAt", "deletedBy"].sort());
     // An orphan can still be deleted under the report-row lock.
     await client.query("DELETE FROM release_testing_candidates WHERE id = $1", [task.id]);
     await service.deleteReport(old.id, reportDeletionVersion(old), flowActor());

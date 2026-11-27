@@ -93,7 +93,7 @@ test("cover and signature branding keep every frozen platform, including missing
   assert.equal(empty.match(/data-report-version-platform=/g)?.length, 3);
 });
 
-test("compatibility grouping follows configured platforms, hides empty platforms and never guesses from device names", () => {
+test("compatibility grouping follows configured platforms and only renders the frozen system matrix", () => {
   const model = structuredClone(releaseReport.model);
   model.platformResults = [
     { targetId: "tablet", platform: "android-tablet", name: "平板", progress: "install-running", status: "completed" },
@@ -101,17 +101,12 @@ test("compatibility grouping follows configured platforms, hides empty platforms
     { targetId: "ios-second", platform: "ios", name: "iOS 内部分发", progress: "install-running", status: "completed" },
     { targetId: "windows", platform: "windows", name: "桌面", progress: "test-ready", status: "in-progress" },
   ];
-  model.compatibilityTargets = [
-    { platform: "ios", deviceType: "设备", model: "Android 名称的测试设备", systemVersion: "系统 1", enabled: true },
-    { platform: "android-tablet", deviceType: "设备", model: "Tablet", systemVersion: "系统 2", enabled: true },
-    { platform: "android", deviceType: "设备", model: "未选平台设备", systemVersion: "系统 3", enabled: true },
-    { platform: "ios", deviceType: "设备", model: "已停用机型", systemVersion: "系统 4", enabled: false },
-  ];
+  model.compatibilitySystems = [{ targetId: "ios", platform: "ios", systemId: "ios", versionId: "ios-26", system: "iOS", version: "26" }];
   const groups = groupReportCompatibility(model);
-  assert.deepEqual(groups.map(group => group.platform), ["android-tablet", "ios"]);
-  assert.deepEqual(groups.map(group => group.devices.length), [1, 1]);
-  assert.equal(groups[1]!.devices[0]!.model, "Android 名称的测试设备");
-  assert.equal(groups[1]!.targets.length, 2);
+  assert.deepEqual(groups.map(group => group.platform), ["ios"]);
+  assert.deepEqual(groups.map(group => group.systems.length), [1]);
+  assert.equal(groups[0]!.systems[0]!.version, "26");
+  assert.equal(groups[0]!.targets.length, 2);
   const document = renderTestReportDocument({ ...releaseReport, model });
   assert.doesNotMatch(document, /该平台尚未配置兼容机型|data-report-platform="windows"|未选平台设备|已停用机型/);
 });

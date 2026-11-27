@@ -112,7 +112,7 @@ export function mountReportEditor(root: HTMLElement, signal: AbortSignal, save: 
       insert(root.querySelector<HTMLElement>(".rd-conclusion-body > p")!, textarea("conclusion", "测试结论", content.conclusion, 10000, true));
       const riskEditor = insert(root.querySelector<HTMLElement>(".rd-risk-list")!, `<div data-content-risks>${content.risks.map(riskRow).join("")}</div><button type="button" class="rd-inline-add" data-content-add-risk aria-label="新增风险">${addIcon}<span>新增风险</span></button>`);
       risks = riskEditor.querySelector("[data-content-risks]")!;
-      const versionEditor = insert(root.querySelector<HTMLElement>(".rd-changes")!, `<div data-content-versions>${content.versionContents.map(row => versionRow(row.title)).join("")}</div><button type="button" class="rd-inline-add" data-content-add-version aria-label="新增内容">${addIcon}<span>新增内容</span></button>`);
+      const versionEditor = insert(root.querySelector<HTMLElement>(".rd-requirement-sources")!, `<div data-content-versions>${content.versionContents.map(row => versionRow(row.title)).join("")}</div><button type="button" class="rd-inline-add" data-content-add-version aria-label="新增内容">${addIcon}<span>新增内容</span></button>`);
       versions = versionEditor.querySelector("[data-content-versions]")!;
       versionCount = root.querySelector<HTMLElement>("#report-version .rd-chapter-heading > p")!;
       const originalCount = versionCount.textContent;

@@ -1,6 +1,6 @@
 import { AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header, HeadingLevel, LevelFormat, Packer, PageNumber, Paragraph, Table, TableCell, TableLayoutType, TableRow, TabStopType, TextRun, VerticalAlign, WidthType } from "docx";
 import type { IParagraphOptions, IParagraphStyleOptions, IRunOptions, ParagraphChild } from "docx";
-import { groupReportCompatibility, compatibilityTable } from "./compatibility.js";
+import { groupReportCompatibility } from "./compatibility.js";
 import { reportStatusLabel, reportRegressionText, sortedReportBugs, reportLifecycle } from "./presentation.js";
 import type { TestReport } from "./types.js";
 
@@ -143,14 +143,7 @@ export async function renderTestReportDocx(report: TestReport): Promise<Buffer> 
     ...(model.versionContents.length || model.requirementAttachments?.length ? [] : [paragraph("无版本内容", "ReportMeta")]),
     ...(scope ? [heading("四、通用回归测试范围"), ...prose(scope)] : []),
     ...(compatibilityGroups.length ? [heading(`${scope ? "五" : "四"}、兼容性与适配`)] : []),
-    ...(model.compatibilitySystems ? (compatibilityGroups.length ? [table(["平台", "任务进度", "系统及版本"], compatibilityRows, [1500, 1500, 6638])] : []) : compatibilityGroups.flatMap(group => {
-      const data = compatibilityTable(group);
-      return [heading(`${group.label}　${data.summary}`, true),
-        paragraph(group.targets.map(target => `${target.name}：${reportStatusLabel(target.progress)}${target.status === "blocked" ? " · 阻塞" : ""}`).join("；"), "ReportMeta", { keepNext: true }),
-        table(data.headers, data.rows, group.systems ? [3212, 6426] : [1800, 5038, 2800]),
-      ];
-    })),
-    ...(compatibilityGroups.length ? [paragraph("兼容清单仅表示测试范围，实际验证结果以执行证据为准。", "ReportMeta", { spacing: { before: 160, after: 140 } })] : []),
+    ...(compatibilityGroups.length ? [table(["平台", "任务进度", "系统及版本"], compatibilityRows, [1500, 1500, 6638])] : []),
     heading(`${["四", "五", "六"][Number(Boolean(scope)) + Number(compatibilityGroups.length > 0)]}、遗留缺陷`),
     ...(model.bugs.length ? [table(["编号", "问题描述", "优先级", "负责人", "状态"], sortedReportBugs(model.bugs).map(bug => [
       { text: `#${bug.id}`, link: bug.url }, bug.title, [1, 2, 3, 4].includes(bug.priority) ? `P${bug.priority}` : "未分级", bug.owner || "未分配", reportStatusLabel(bug.status),

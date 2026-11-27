@@ -58,6 +58,8 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.goto(base + "/management", { waitUntil: "networkidle" });
       assert.equal(await page.locator("#home-title").isVisible(), true);
       assert.equal(await page.locator(".platform-workbench").count(), 0);
+      assert.equal(await page.locator(".platform-module-card.module-settings").count(), 0);
+      assert.equal(await page.locator('.platform-home-note a[href="#settings"]').count(), 1);
       const toggle = page.getByRole("button", { name: "展开侧边栏" });
       await toggle.click();
       await page.locator('.platform-sidebar a[href="#tasks"]').click();

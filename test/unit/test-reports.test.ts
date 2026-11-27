@@ -294,7 +294,7 @@ test("scoped reports preserve platforms already awaiting release or online", asy
   }
 });
 
-test("report ignores legacy device defaults and rejects invalid rule platform input", async () => {
+test("report freezes the current system matrix and rejects invalid rule platform input", async () => {
   const repository = new InMemoryReleaseTestingRepository();
   await seedReleaseTargets(repository);
   const tasks = new ReleaseTestingService(repository);
@@ -305,8 +305,7 @@ test("report ignores legacy device defaults and rejects invalid rule platform in
   const reports = new TestReportService(new InMemoryTestReportRepository([rule]), repository, { baseUrl: "https://zentao.test/", async bugs() { return []; } });
   const report = await reports.generate(candidate.id);
   assert.deepEqual(report.model.platformResults.map(target => target.platform), ["android"]);
-  assert.equal(report.model.compatibilityTargets.length, 0);
-  assert.ok(report.model.compatibilityTargets.every(device => device.platform === "android"));
+  assert.ok(report.model.compatibilitySystems.every(system => system.platform === "android"));
   const frozen = structuredClone(report);
   rule.compatibilityTargets = [];
   await reports.saveRuleSet(rule);

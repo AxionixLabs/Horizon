@@ -151,8 +151,8 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-input-action { position: absolute; top: 8px; right: 6px; display: grid; place-items: center; width: 50px; height: 24px; border-left: 1px solid var(--detail-line); color: var(--green); font-size: 12px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 #evidence-modal .detail-input-action[aria-disabled=true] { color: var(--detail-muted); opacity: .55; cursor: default; text-decoration: none; }
 #evidence-modal .detail-build-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--detail-field-gap); }
-#evidence-modal .detail-compatibility { justify-self: start; width: fit-content; min-width: 0; max-width: 100%; margin: 0; padding: 8px 12px; border: 1px solid var(--detail-line); border-radius: 10px; background: var(--panel); }
-#evidence-modal .detail-compatibility-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+#evidence-modal .detail-compatibility { justify-self: stretch; width: 100%; box-sizing: border-box; min-width: 0; max-width: 100%; margin: 0; padding: 12px; border: 1px solid var(--detail-line); border-radius: 10px; background: var(--panel); }
+#evidence-modal .detail-compatibility-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 #evidence-modal .detail-compatibility-head h3 { font-size: 13px; }
 #evidence-modal .detail-compatibility-head > span { color: var(--detail-muted); font-size: 11px; }
 #evidence-modal .detail-compatibility-head > span { flex: none; white-space: nowrap; }

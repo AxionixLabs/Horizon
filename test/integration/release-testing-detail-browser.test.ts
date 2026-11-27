@@ -732,8 +732,8 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await page.screenshot({ path: ".artifacts/task-summary/dates-desktop.png" });
       await page.locator('[data-detail-tab="plan"]').click();
       const matrixBox = await page.getByRole("region", { name: "兼容矩阵" }).boundingBox();
-      const planBox = await page.locator("#detail-plan-panel").boundingBox();
-      assert.ok(matrixBox && planBox && matrixBox.width < planBox.width / 2, "icon-only matrix should not stretch across the page");
+      const fieldsBox = await page.locator("#detail-plan-panel .detail-page-fields").boundingBox();
+      assert.ok(matrixBox && fieldsBox && Math.abs(matrixBox.width - fieldsBox.width) < 1, "icon-only matrix keeps the previous full content width");
       await page.screenshot({ path: ".artifacts/task-summary/matrix-desktop.png" });
       await page.locator('[data-detail-tab="execute"]').click();
       await page.setViewportSize({ width: 390, height: 844 });
