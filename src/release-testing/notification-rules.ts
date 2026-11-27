@@ -1,5 +1,5 @@
 import type { NotificationRule, RenderedMessage } from "../notifications/types.js";
-import { taskNotificationLines, type TaskNotificationContent } from "./notification-model.js";
+import { taskNotificationActions, taskNotificationLines, type TaskNotificationContent } from "./notification-model.js";
 
 export const TASK_NOTIFICATION_RULE = "task-progress-notification";
 export const TASK_NOTIFICATION_CHANNEL = "dingtalk-zentao-test";
@@ -12,7 +12,7 @@ export function renderTaskNotification(content: TaskNotificationContent): Render
   return { title: `${content.project}｜任务进度通知`,
     markdown: [`### ${escape(lines[0]!)}`, "---", ...lines.slice(1).map(escape), ...(mentions ? ["---", mentions] : [])].join("\n\n"),
     atAll: content.atAll === true, atUserIds: ids,
-    actions: [{ title: "查看任务", url: content.taskUrl, openIn: "browser" }] };
+    actions: taskNotificationActions(content) };
 }
 
 export function taskNotificationRules(): NotificationRule[] {

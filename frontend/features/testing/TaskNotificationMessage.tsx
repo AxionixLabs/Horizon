@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import robotAvatar from "../../assets/task-robot.png";
-import { TASK_NOTIFICATION_TEXT_LIMITS, taskNotificationText, taskNotificationTextIssue, type TaskNotificationContent, type TaskNotificationDraft } from "../../../src/release-testing/notification-model.js";
+import { TASK_NOTIFICATION_TEXT_LIMITS, taskNotificationActions, taskNotificationText, taskNotificationTextIssue, type TaskNotificationContent, type TaskNotificationDraft } from "../../../src/release-testing/notification-model.js";
 
 function MessageText({ value, label, title, readOnly, onChange }: { value: string; label: string; title?: boolean; readOnly: boolean; onChange: (value: string) => void }) {
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -44,7 +44,7 @@ export function TaskNotificationMessage({ content, sender, time, readOnly, onCha
         <hr className="task-notification-divider" />
         <MessageText value={body} label="通知正文" readOnly={readOnly} onChange={value => onChange({ ...content.draft, body: value })} />
         {(content.atAll || !!content.recipients.length) && <><hr className="task-notification-divider" /><div className="task-notification-mentions">{content.atAll ? <span>@所有人</span> : content.recipients.map(person => <span key={person.userId}>@{person.name}</span>)}</div></>}
-        <span className="task-notification-link">查看任务</span>
+        <div className="task-notification-links">{taskNotificationActions(content).map(action => <a key={action.url} className="task-notification-link" href={action.url} target="_blank" rel="noopener noreferrer">{action.title}</a>)}</div>
       </article>
     </div>
   </div>;

@@ -1,5 +1,6 @@
 import type { CompatibilitySystem, SoftwareTarget } from "../../../src/release-testing/types.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
+import { orderedCompatibilityMatrix } from "../../../src/release-testing/compatibility.js";
 import { compatibilityVersionIconUrl } from "../../shared/compatibility-assets.js";
 
 export function DetailCompatibility({ systems, target, selectedIds, disabled, onToggle }: {
@@ -19,7 +20,7 @@ export function DetailCompatibility({ systems, target, selectedIds, disabled, on
       <span>当前平台</span><strong>{platformLabel(target.platform)}</strong><small>下方配置兼容系统版本</small>
     </div>
     <div className="detail-compatibility-groups">
-      {systems.map(system => <div className="detail-compatibility-group" key={system.id}>
+      {orderedCompatibilityMatrix(systems).map(system => <div className="detail-compatibility-group" key={system.id}>
         <div className="detail-compatibility-system"><strong>{system.label}</strong><small>{system.versions.filter(version => version.enabled).length} 个可用版本</small></div>
         <div className="detail-compatibility-options">
           {system.versions.map(version => {

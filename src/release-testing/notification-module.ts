@@ -1,14 +1,15 @@
 import type { RelayModule } from "../core/module.js";
 import { ApiRequestBodyError } from "../core/http-routes.js";
 import type { NotificationTaskRepository } from "../notifications/repository.js";
+import type { TestReportRepository } from "../test-reports/types.js";
 import type { ReleaseTestingRepository } from "./types.js";
 import { parseTaskNotificationDraft, TaskNotificationError, TaskNotificationService } from "./notification-service.js";
 import { canOperateStoredTask, requireTaskOperator, TaskAccessDeniedError } from "./task-permissions.js";
 
 export function createTaskNotificationModule(repository: ReleaseTestingRepository, notifications: NotificationTaskRepository,
-  config: { enabled: boolean; publicUrl?: string }): RelayModule {
+  config: { enabled: boolean; publicUrl?: string }, reports: Pick<TestReportRepository, "findReport">): RelayModule {
   return { name: "task-notifications", register({ http, events, capabilities }) {
-    const service = new TaskNotificationService(repository, notifications, event => events.publish(event), config);
+    const service = new TaskNotificationService(repository, notifications, event => events.publish(event), config, reports);
     const cleanups = (["preview", "send", "history", "retry"] as const).map(action => http.register({
       id: `task-notifications.${action}`, method: action === "send" || action === "retry" ? "POST" : "GET", access: "authenticated", requiredPermissions: ["management:read"],
       match: path => { const match = new RegExp(`^/api/v1/management/tasks/([^/]+)/notifications/${action}$`).exec(path); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; },

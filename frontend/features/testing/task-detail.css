@@ -238,3 +238,7 @@ body.task-detail-open { overflow: hidden; }
 @media (max-width:600px) {
   #evidence-modal .evidence-dialog { --detail-platform-columns: 2; }
 }
+
+#evidence-modal .detail-feedback-line { display:flex; align-items:center; gap:10px; min-width:0; height:20px; }
+#evidence-modal .detail-feedback-line .detail-feedback { min-width:0; }
+#evidence-modal .detail-reload-link { flex:none; border:0; padding:0; background:transparent; color:var(--accent); font:inherit; font-size:12px; line-height:20px; cursor:pointer; text-decoration:underline; }

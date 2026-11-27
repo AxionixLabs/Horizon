@@ -1,5 +1,5 @@
 import { useAuth } from "../../app/auth.js";
-import { useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { requestJson } from "../../shared/api.js";
 import { movedIds } from "./board-model.js";
 import type { BoardStore } from "./board-store.js";
@@ -18,16 +18,19 @@ export function useBoardOrder(store: BoardStore, notify: (message: string, error
   const [dragging, setDragging] = useState("");
   const [over, setOver] = useState("");
   const suppressClick = useRef(false);
+  const releaseDrag = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => releaseDrag.current?.(), []);
   const idsFor = (scope: Scope) => {
     const board = store.getSnapshot().board;
     return scope.kind === "projects" ? board?.projects.map(item => item.id) ?? [] : board?.candidates.filter(item => item.projectId === scope.projectId).map(item => item.id) ?? [];
   };
-  const reset = () => { drag.current = undefined; setDragging(""); setOver(""); };
+  const reset = () => { drag.current = undefined; setDragging(""); setOver(""); releaseDrag.current?.(); releaseDrag.current = undefined; };
   const move = async (scope: Scope, source: string, target: string) => {
     if (!allowed(scope) || busy.current) return;
     const ids = movedIds(idsFor(scope), source, target);
     if (!ids) return;
     busy.current = true;
+    const release = store.holdUpdates();
     setSaving(true);
     const label = scope.kind === "projects" ? "项目集" : "任务";
     try {
@@ -38,7 +41,7 @@ export function useBoardOrder(store: BoardStore, notify: (message: string, error
       let message = error instanceof Error ? error.message : "排序未完成，请刷新后重试。";
       try { await store.refresh(); } catch { message += "；列表暂未刷新，请检查连接。"; }
       notify(message, true);
-    } finally { busy.current = false; setSaving(false); }
+    } finally { busy.current = false; setSaving(false); release(); }
   };
   const bind = (scope: Scope, id: string) => ({
     draggable: allowed(scope) && !saving,
@@ -46,6 +49,7 @@ export function useBoardOrder(store: BoardStore, notify: (message: string, error
     onDragStart(event: DragEvent<HTMLElement>) {
       if (!allowed(scope) || busy.current) { event.preventDefault(); return; }
       drag.current = { scope, id };
+      releaseDrag.current?.(); releaseDrag.current = store.holdUpdates();
       suppressClick.current = true;
       setDragging(id);
       event.dataTransfer.setData("text/plain", id);

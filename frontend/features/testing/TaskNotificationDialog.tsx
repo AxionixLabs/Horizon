@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Dialog } from "../../shared/Dialog.js";
+import { Icon } from "../../shared/Icon.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
 import { PersonSelect } from "../../shared/PersonSelect.js";
 import { ApiError, requestJson } from "../../shared/api.js";
@@ -97,7 +98,7 @@ export function TaskNotificationDialog({ taskId, onClose }: { taskId: string; on
   };
   const sendLabel = atAll ? "发送通知 · @所有人" : content?.recipients.length ? `发送通知 · ${content.recipients.length} 人` : "发送通知";
   return createPortal(<Dialog id="task-notification-dialog" titleId="task-notification-title" className="task-notification-dialog" backdropClassName="task-notification-backdrop" onClose={() => { if (!locked.current) onClose(); }}>
-    <header className="task-notification-header"><div><p>{preview?.destination ?? "钉钉通知"}</p><h2 id="task-notification-title">任务通知</h2></div><button type="button" className="btn" aria-label="关闭通知预览" disabled={busy} onClick={onClose}>关闭</button></header>
+    <header className="task-notification-header"><div><h2 id="task-notification-title">任务通知</h2><span>{preview?.destination ?? "钉钉通知"}</span></div><button type="button" className="task-notification-close" aria-label="关闭通知预览" disabled={busy} onClick={onClose}><Icon name="close" /></button></header>
     <div className="task-notification-nav" role="tablist" aria-label="任务通知导航">{pages.map((item, index) => <button type="button" key={item.id} id={`task-notification-tab-${item.id}`} role="tab" aria-selected={page === item.id} aria-controls={`task-notification-page-${item.id}`} tabIndex={page === item.id ? 0 : -1} onClick={() => setPage(item.id)} onKeyDown={event => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
@@ -109,15 +110,13 @@ export function TaskNotificationDialog({ taskId, onClose }: { taskId: string; on
       <section className="task-notification-editor" aria-label="通知设置">
         {preview && content ? <><fieldset disabled={frozen}><legend>通知平台</legend><div className="task-notification-platforms">{preview.platforms.map(platform => <button type="button" key={platform.id} aria-pressed={platforms.includes(platform.id)} onClick={() => setPlatforms(current => current.includes(platform.id) ? current.filter(id => id !== platform.id) : [...current, platform.id])}><PlatformIcon platform={platform.platform ?? "custom"} /><span>{platform.label}</span></button>)}</div></fieldset>
           <PersonSelect id="task-notification-people" label="通知人员" multiple removableTags value={atAll ? [ALL_PEOPLE] : people} onChange={selectPeople} disabled={frozen} selectionSummary={atAll ? "已选 @所有人" : undefined} placeholder="不 @ 任何人，点击添加" options={[{ value: ALL_PEOPLE, label: "@所有人", description: "清空个人名单，提醒群内所有人" }, ...preview.people.map(person => ({ value: person.id, label: person.name, description: [person.roles.join("、"), person.description].filter(Boolean).join(" · ") }))]} />
-          {canSend && <p className="task-notification-hint">点击 + 添加人员，姓名右侧 × 可移除；清空后不 @ 任何人。</p>}
-          {!!preview.unresolvedPeople.length && <p className="task-notification-hint">待确认人员：{preview.unresolvedPeople.join("、")}。存在重名、停用或钉钉身份未关联，请核对后选择。</p>}
+          {!!preview.unresolvedPeople.length && <p className="task-notification-warning">人员待确认：{preview.unresolvedPeople.join("、")}</p>}
           <div className="task-notification-note-actions"><button className="btn" type="button" disabled={busy || submitted} onClick={() => void refresh("facts")}>重新读取任务</button>{canSend && <button className="btn" type="button" disabled={frozen} onClick={() => setDraft(undefined)}>恢复模板</button>}</div>
-          {canSend && <p className="task-notification-hint">点击消息气泡内的标题或正文直接编辑，仅影响本次通知，不修改任务数据。</p>}
-          {draft?.body !== undefined && <p className="task-notification-hint">正文已手动编辑；调整平台后请核对内容，或恢复模板重新生成。</p>}
+          <p className="task-notification-hint task-notification-template-hint">{draft?.body !== undefined ? "正文已手动编辑，切换平台后请核对或恢复模板。" : "按平台阶段自动生成；仅已完成且无阻塞时提示可推进。"}</p>
           {!preview.enabled && <p className="task-notification-warning">机器人尚未启用，可预览，暂不能发送。</p>}
         </> : <div><p className="task-notification-hint">{busy ? "正在读取任务与通知人员…" : "暂未读取到通知内容"}</p>{!busy && <button className="btn" type="button" onClick={() => void refresh("initial")}>重新读取通知</button>}</div>}
       </section>
-      <section className="task-notification-preview" aria-label="消息预览">{content && <TaskNotificationMessage content={content} sender={preview!.destination} time={previewTime.current} readOnly={frozen} onChange={setDraft} />}</section>
+      <section className="task-notification-preview" aria-label="消息预览"><div className="task-notification-preview-heading"><h3>消息预览</h3><span>{canSend ? "标题、正文可直接编辑" : "仅预览"}</span></div>{content && <TaskNotificationMessage content={content} sender={preview!.destination} time={previewTime.current} readOnly={frozen} onChange={setDraft} />}</section>
     </div>
     <section id="task-notification-page-history" className="task-notification-history-page" role="tabpanel" aria-labelledby="task-notification-tab-history" hidden={page !== "history"} aria-busy={busy}>
       <TaskNotificationHistory records={history} busy={busy} onReload={() => void refresh("history")} onRetry={canSend ? record => void retry(record) : undefined} />

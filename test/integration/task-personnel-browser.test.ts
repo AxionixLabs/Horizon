@@ -30,7 +30,7 @@ it("edits task people only in the administrator overview and keeps pickers and f
   const extra = ["林泽", "陈晨", "蒋芊", "丁伟柳", "张三", "李四", "王五", "跨平台质量保障负责人"].map((name, i) => ({ id: `extra-${i}`, userId: `dd-extra-${i}`, name, department: "智能信息化部 / App 组", position: "软件工程师", enabled: true, createdAt: now, updatedAt: now }));
   await f.repository.savePersonnel([...await f.repository.listPersonnel(), ...extra]);
   const security = new SecurityService(loadAuthConfig({ AUTH_BOOTSTRAP_USERNAME: "root", AUTH_BOOTSTRAP_PASSWORD: "test-password-123" }), undefined, () => f.repository.listPersonnel());
-  const app = createRelayApplication([createSecurityModule(security), createManagementUiModule(), createReleaseTestingModule(f.repository), createTaskNotificationModule(f.repository, f.notifications, f.config), createTestReportsModule({ releaseRepository: f.repository })]).setAuthenticator(security);
+  const app = createRelayApplication([createSecurityModule(security), createManagementUiModule(), createReleaseTestingModule(f.repository), createTaskNotificationModule(f.repository, f.notifications, f.config, f.reports), createTestReportsModule({ releaseRepository: f.repository })]).setAuthenticator(security);
   await app.initialize();
   for (const [username, personnelUserId] of [["previous", "dd-owner"], ["current", "dd-extra-0"]]) await security.repository.saveUser(newAuthUser({ username: username!, displayName: username!, personnelUserId, passwordHash: hashPassword("test-password-123"), roles: ["member"], active: true }));
   const server = createRelayHttpServer({ notificationQueue: { driver: "inline" } }, app);

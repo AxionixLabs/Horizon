@@ -22,7 +22,7 @@ async function fixture() {
   const f = await taskNotificationFixture();
   const security = new SecurityService(loadAuthConfig({ AUTH_BOOTSTRAP_USERNAME: "root", AUTH_BOOTSTRAP_PASSWORD: "test-password-123" }), undefined, () => f.repository.listPersonnel());
   const app = createRelayApplication([createSecurityModule(security), createReleaseTestingModule(f.repository),
-    createTaskNotificationModule(f.repository, f.notifications, f.config),
+    createTaskNotificationModule(f.repository, f.notifications, f.config, f.reports),
     createTestReportsModule({ releaseRepository: f.repository, zentao: { baseUrl: "https://zentao.test", bugs: async () => [] } }),
   ]).setAuthenticator(security);
   const remove = app.events.subscribe("task_notification", event => f.delivery.handle(event).then(() => undefined));

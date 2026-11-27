@@ -11,6 +11,7 @@ import type { ReleaseTestingConfig } from "./config.js";
 import type { ReleaseTestingServiceOptions } from "./service.js";
 import { hasPermission } from "../security/types.js";
 import { TaskAccessDeniedError } from "./task-permissions.js";
+import { observeReleaseRepository } from "./observable-repository.js";
 
 type Json = Record<string, unknown>;
 
@@ -192,6 +193,8 @@ function api(operation: () => Promise<unknown>, successStatus = 200): Promise<Ap
 export interface ReleaseTestingModuleOptions extends ReleaseTestingConfig, Pick<ReleaseTestingServiceOptions, "resolveDingTalkUserIds" | "resolveDingTalkUsers" | "syncDingTalkDirectory"> {}
 
 export function createReleaseTestingModule(repository: ReleaseTestingRepository = new InMemoryReleaseTestingRepository(), options: ReleaseTestingModuleOptions = {}): RelayModule {
+  const observable = observeReleaseRepository(repository);
+  repository = observable;
   const service = new ReleaseTestingService(repository, {
     resolveDingTalkUserIds: options.resolveDingTalkUserIds
       ?? (options.contactMcpUrl ? createDingTalkContactResolver(options.contactMcpUrl) : undefined),
@@ -204,6 +207,11 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
     name: "test-platform",
     register({ http, capabilities }) {
       const cleanups: Array<() => void> = [];
+      cleanups.push(() => observable.changes.close());
+      cleanups.push(http.register({ id: "test-management.events", method: "GET", access: "authenticated", requiredPermissions: ["management:read"],
+        match: pathname => pathname === "/api/v1/management/events" ? {} : undefined,
+        handle: request => ({ status: 200, contentType: "text/event-stream", body: observable.changes.stream(request.signal) }),
+      }));
       const registerManagement = (route: ApiRoute): (() => void) => {
         const readOnly = route.method === "GET";
         const requiredPermissions = route.id.includes("project")

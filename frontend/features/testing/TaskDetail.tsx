@@ -39,11 +39,15 @@ interface Props {
 export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }: Props) {
   const feedback = useFeedback();
   const { permissions, user } = useAuth();
-  const task = board.candidates.find(value => value.id === taskId);
+  const remoteTask = board.candidates.find(value => value.id === taskId);
+  const lastTask = useRef(remoteTask);
+  if (remoteTask) lastTask.current = remoteTask;
+  const task = remoteTask ?? lastTask.current;
+  const deleted = !remoteTask;
   const taskTargets = task ? targetsForTask(board, task) : [];
-  const canEdit = canOperateTask(user, task, board.personnel ?? []);
-  const canConfigure = isTaskAdministrator(user);
-  const canCorrectStage = Boolean(user?.roles.includes("super_admin") && permissions.includes("task:stage:correct"));
+  const canEdit = !deleted && canOperateTask(user, task, board.personnel ?? []);
+  const canConfigure = !deleted && isTaskAdministrator(user);
+  const canCorrectStage = Boolean(!deleted && user?.roles.includes("super_admin") && permissions.includes("task:stage:correct"));
   const [stageCorrection, setStageCorrection] = useState<StageCorrectionSelection>();
   const closeRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -56,7 +60,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
   const [fileQueues, setFileQueues] = useState<Record<AttachmentKind, File[]>>({ submission: [], plan: [], requirement: [] });
   const setFiles = (kind: AttachmentKind, files: File[]) => setFileQueues(value => ({ ...value, [kind]: files }));
   const [notificationOpen, setNotificationOpen] = useState(false);
-  const reportEntry = useTaskReportEntry(taskId, task?.updatedAt, () => store.refresh({ background: true }));
+  const reportEntry = useTaskReportEntry(taskId, task?.updatedAt);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const controlsBusy = busy && !saving;
@@ -65,6 +69,8 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
   const [message, setMessage] = useState(selectedTargetId ? "修改后点击保存，仅更新当前平台进度" : "请选择平台后操作进度");
   const [messageKind, setMessageKind] = useState<"" | "error">("");
   const hasUnsavedChanges = dirty || Object.values(fileQueues).some(files => files.length > 0);
+  const remoteChanged = !deleted && dirty && task?.updatedAt !== revision;
+  useLayoutEffect(() => busy ? store.holdUpdates() : undefined, [busy, store]);
 
   useEffect(() => {
     if (!hasUnsavedChanges) return;
@@ -214,6 +220,12 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
     setPlatformRemoved(false); setFeedback("已载入当前任务，请重新选择平台");
   };
 
+  const reloadRemote = async () => {
+    if (!task || busy || !await feedback.confirm("载入最新任务？", "此任务已有新的修改。载入后会放弃当前未保存内容和待上传附件。", "放弃并载入")) return;
+    loadTask(task, activeTargetId);
+    setFileQueues({ submission: [], plan: [], requirement: [] });
+    setFeedback("已载入最新任务");
+  };
   if (!task || !draft) return null;
   const updatePage = (kind: Library, page: number) => setPages(value => ({ ...value, [kind]: page }));
   const releaseWaiting = activeProgress?.currentProgress === "release-flow" && activeProgress.releaseState === "pending-signature";
@@ -264,9 +276,9 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
       </DetailPage>
       </> : (["files", "plan", "records"] as const).map(pageView => <DetailPage key={pageView} view={pageView} active={view} platformSelector={platformSelector}>{platformPrompt}</DetailPage>)}
     </div>
-    <TaskDetailFooter message={message} error={messageKind === "error"}
+    <TaskDetailFooter message={deleted ? "任务已被删除，当前内容仅保留供查看，无法再保存" : remoteChanged ? "此任务已有新修改，当前草稿已保留" : message} error={deleted || remoteChanged || messageKind === "error"} onReload={remoteChanged ? () => void reloadRemote() : undefined}
       platform={activeTarget ? platformLabel(activeTarget.platform) : undefined} stage={activeProgress ? taskProgressLabel(board, activeProgress) : undefined}
-      busy={busy} saving={saving} dirty={dirty} canSave={canEdit} canNotify={view === "execute" && permissions.includes("management:read")}
+      busy={busy} saving={saving} dirty={dirty} canSave={canEdit} canNotify={!deleted && view === "execute" && permissions.includes("management:read")}
       onSave={() => void save()} onNotify={() => { if (dirty) void save(true); else setNotificationOpen(true); }}
       progressAction={<button className="detail-button primary" id="advance-stage" type="button" aria-label={activeTarget ? `${platformLabel(activeTarget.platform)} · ${advanceLabel}` : advanceLabel} disabled={advanceDisabled || releaseWaiting} title={releaseWaiting ? "通过上方测试报告入口生成、查看和签发报告" : advanceTitle} onClick={() => void advance()}>
           {activeTarget && <PlatformIcon platform={activeTarget.platform} />}<span>{advanceLabel}</span>

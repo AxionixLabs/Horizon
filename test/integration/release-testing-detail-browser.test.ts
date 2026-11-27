@@ -574,8 +574,8 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
   it("preserves scoped platform choices, drafts, focus and pending files through refresh and failed saves", async () => {
     const { page, context, flags, writes, uploadedNames, errors } = await fixture();
     try {
-      assert.equal(await page.locator("#detail-apps").count(), 1);
-      assert.equal(await page.locator('#detail-apps input[value="other-project"]').count(), 0);
+      assert.equal(await page.locator("[data-detail-platform]:visible").count(), 9);
+      assert.equal(await page.locator('[data-detail-platform="other-project"]').count(), 0);
       const frame = await stableFrame(page);
       await page.locator("#task-progress-status-select .custom-select-trigger").click();
       await page.locator('#task-progress-status-select [data-value="blocked"]').click();
@@ -594,7 +594,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#task-blockers").inputValue(), "网络中断；等待设备");
       assert.equal(await page.locator("#task-blockers").getAttribute("data-mount-marker"), "original");
       assert.equal(await page.evaluate(() => document.activeElement?.id), "task-blockers");
-      assert.equal(await page.locator("#detail-apps").count(), 1);
+      assert.equal(await page.locator("[data-detail-platform]:visible").count(), 9);
       assert.deepEqual(await page.locator("#task-attachment").evaluate((input: HTMLInputElement) => [...(input.files || [])].map(file => file.name)), ["draft.pdf", "notes.pdf"]);
       assert.equal(await page.locator("#advance-stage").isDisabled(), true);
       flags.failWrite = true;
@@ -608,7 +608,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(writes.length, 2);
       assert.deepEqual(writes[1]?.blockers, ["网络中断", "等待设备"]);
       assert.equal(writes[1]?.progressStatus, "blocked");
-      assert.equal((writes[1]?.linkedTargets as string[]).length, 9);
+      assert.equal(writes[1]?.linkedTargets, undefined, "platform configuration is saved only from the separate settings dialog");
       assert.equal(await page.locator("#save-state").isDisabled(), true);
       assert.equal(await page.locator("#task-attachment").evaluate((input: HTMLInputElement) => input.files?.[0]?.name), "draft.pdf");
       assert.deepEqual(await stableFrame(page), frame);

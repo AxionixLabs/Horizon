@@ -25,7 +25,7 @@ export interface ApiResponse {
   status: number;
   body: unknown;
   headers?: Readonly<Record<string, string>>;
-  contentType?: "text/html" | "application/octet-stream";
+  contentType?: "text/html" | "application/octet-stream" | "text/event-stream";
   contentSecurityPolicy?: string;
 }
 

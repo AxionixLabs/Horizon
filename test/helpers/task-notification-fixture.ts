@@ -8,6 +8,7 @@ import { NotificationRuleEngine } from "../../src/notifications/rule-engine.js";
 import { taskNotificationRules, TASK_NOTIFICATION_CHANNEL } from "../../src/release-testing/notification-rules.js";
 import { TaskNotificationService } from "../../src/release-testing/notification-service.js";
 import type { RenderedMessage } from "../../src/notifications/types.js";
+import { InMemoryTestReportRepository } from "../../src/test-reports/repository.js";
 
 export async function taskNotificationFixture() {
   const repository = new InMemoryReleaseTestingRepository(), tasks = new ReleaseTestingService(repository);
@@ -33,6 +34,7 @@ export async function taskNotificationFixture() {
     } },
   ])), notifications);
   const config = { enabled: true, publicUrl: "http://relay.test/management" };
-  const service = new TaskNotificationService(repository, notifications, event => delivery.handle(event).then(() => undefined), config);
-  return { repository, tasks, task, notifications, messages, delivery, service, config, setFailure(value: boolean) { failure = value; } };
+  const reports = new InMemoryTestReportRepository();
+  const service = new TaskNotificationService(repository, notifications, event => delivery.handle(event).then(() => undefined), config, reports);
+  return { repository, reports, tasks, task, notifications, messages, delivery, service, config, setFailure(value: boolean) { failure = value; } };
 }

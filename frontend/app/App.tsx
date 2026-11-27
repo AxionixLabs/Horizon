@@ -7,6 +7,8 @@ const WeeklyPage = lazy(() => import("../features/weekly/WeeklyPage.js").then(mo
 const QaPage = lazy(() => import("../features/reports/QaPage.js").then(module => ({ default: module.QaPage })));
 const ReleaseReportPage = lazy(() => import("../features/reports/ReleaseReportPage.js").then(module => ({ default: module.ReleaseReportPage })));
 import { createBoardStore } from "../features/testing/board-store.js";
+import { useBoardSync } from "../features/testing/use-board-sync.js";
+import "./sync-status.css";
 import { Icon } from "../shared/Icon.js";
 import { modules, resolvePage } from "./modules.js";
 import { ThemePicker } from "./ThemePicker.js";
@@ -35,7 +37,9 @@ function PlatformApp() {
   const [store] = useState(createBoardStore);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
-  const { board, error, loading } = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const { board, error, loading, orderPending } = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const sync = useBoardSync(store, Boolean(auth.user && !auth.loading && auth.permissions.includes("management:read")));
+  const syncLabel = { connecting: "连接同步", live: "实时同步", polling: "自动同步", offline: "离线保留", paused: "同步暂停", retrying: "等待重连" }[sync];
   const refresh = async () => {
     if (store.getSnapshot().loading) return;
     try { await store.refresh(); notify("任务列表已刷新。"); }
@@ -46,11 +50,9 @@ function PlatformApp() {
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
-  useEffect(() => {
-    if (auth.loading || !auth.user) return;
-    void store.refresh().catch(() => {});
-    return () => store.dispose();
-  }, [store, auth.loading, auth.user]);
+  // AuthGate remounts this workspace when the account changes. Refreshing the
+  // same user's permissions must not clear the active store subscriptions.
+  useEffect(() => () => store.dispose(), [store]);
   useEffect(() => {
     document.title = `${modules.find(module => module.page === page)?.title} · RelayHub`;
   }, [page]);
@@ -72,6 +74,7 @@ function PlatformApp() {
       <header className="platform-topbar">
         <div className="platform-breadcrumb"><span>RelayHub</span><span aria-hidden="true">/</span><strong>{current.title}</strong></div>
         <div className="platform-toolbar">
+          <button className="platform-sync-status" type="button" data-state={orderPending ? "order" : sync} disabled={!orderPending || loading} title={orderPending ? "远端顺序已变更，点击应用最新排序" : `${syncLabel}：自动同步保留当前页面和未保存内容`} aria-label={orderPending ? "应用最新排序" : syncLabel} onClick={() => void refresh()}><i aria-hidden="true" /><span>{orderPending ? "应用新排序" : syncLabel}</span></button>
           <div className="platform-task-actions" hidden={locked || !["tasks", "settings"].includes(page) || !board}>
             <button className="btn" id="refresh" disabled={loading} data-loading={loading || undefined} aria-busy={loading || undefined} aria-label={loading ? "正在刷新任务列表" : "刷新任务列表"} title={loading ? "正在刷新任务列表" : "刷新任务列表"} onClick={() => void refresh()}>刷新</button>
             {canCreateTask && <button className="btn primary" id="new-candidate" onClick={() => { if (!board?.projects.length) notify("需要新建项目。", true); else setNewTaskOpen(true); }}>新建任务</button>}

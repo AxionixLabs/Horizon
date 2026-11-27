@@ -21,6 +21,12 @@ describe("React compatibility matrix settings", { skip: !executablePath }, () =>
   it("shows official version resources and supports enablement toggles without edit controls", async () => {
     const repository = new InMemoryReleaseTestingRepository();
     const service = new ReleaseTestingService(repository);
+    const matrix = await repository.listCompatibilityMatrix();
+    matrix.find(system => system.id === "android")!.versions.reverse();
+    await repository.saveCompatibilityMatrix(matrix);
+    await service.saveTargets([{ id: "android", name: "顺序验证", platform: "android", kind: "app", enabled: true }]);
+    const project = (await service.board()).projects[0]!;
+    await service.createCandidate({ projectId: project.id, title: "兼容版本顺序验证", owner: "测试人员", linkedTargets: ["android"] });
     const app = createRelayApplication([createManagementUiModule(), createReleaseTestingModule(repository)]);
     const server = createRelayServer(qaAppConfig, app);
     const base = await listenForBrowser(server);
@@ -33,6 +39,8 @@ describe("React compatibility matrix settings", { skip: !executablePath }, () =>
       await page.locator("#settings-compatibility > summary").click();
       const ios = page.locator('[data-compatibility-system="ios"]');
       await ios.waitFor();
+      const androidVersions = ["10", "11", "12", "13", "14", "15", "16", "17"];
+      assert.deepEqual(await page.locator('[data-compatibility-system="android"] [data-compatibility-version]').evaluateAll(nodes => nodes.map(node => node.getAttribute("data-compatibility-version"))), androidVersions);
       assert.equal(await ios.locator(".compatibility-version").count(), 6);
       assert.ok(await ios.locator(".compatibility-version-logo img").count() >= 4);
       await page.screenshot({ path: ".artifacts/compatibility-settings-desktop.png", fullPage: true });
@@ -68,6 +76,10 @@ describe("React compatibility matrix settings", { skip: !executablePath }, () =>
       await page.waitForTimeout(80);
       assert.equal((await service.listCompatibilityMatrix()).find(system => system.id === "ios")?.enabled, true);
 
+      await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
+      await page.locator('[data-platform-focus="android"]').click();
+      await page.locator('[data-detail-tab="plan"]').click();
+      assert.deepEqual(await page.locator('.detail-compatibility-option input').evaluateAll(nodes => nodes.map(node => node.getAttribute("data-version"))), androidVersions.map(version => `android-${version}`));
       assert.deepEqual(errors, []);
     } finally {
       await context.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose();

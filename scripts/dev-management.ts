@@ -1,5 +1,6 @@
 import { createTaskNotificationModule } from "../src/release-testing/notification-module.js";
 import { InMemoryNotificationTaskRepository } from "../src/notifications/repository.js";
+import { InMemoryTestReportRepository } from "../src/test-reports/repository.js";
 import { SecurityService } from "../src/security/service.js";
 import { createSecurityModule } from "../src/security/module.js";
 import { loadAuthConfig } from "../src/security/auth-config.js";
@@ -23,7 +24,7 @@ if (snapshotPath) {
   await repository.savePersonnel(board.personnel || []);
 }
 const security = new SecurityService(loadAuthConfig(), undefined, () => repository.listPersonnel());
-const app = createRelayApplication([createSecurityModule(security), createReleaseTestingModule(repository), createTaskNotificationModule(repository, new InMemoryNotificationTaskRepository(), { enabled: false })]).setAuthenticator(security);
+const app = createRelayApplication([createSecurityModule(security), createReleaseTestingModule(repository), createTaskNotificationModule(repository, new InMemoryNotificationTaskRepository(), { enabled: false }, new InMemoryTestReportRepository())]).setAuthenticator(security);
 await app.initialize();
 const backend = createRelayServer({ host: "127.0.0.1", port: 8787, dingTalkAccessToken: "", dingTalkSecret: "", timeoutMs: 1000,
   notificationQueue: { driver: "inline", name: "ui-preview", redisUrl: "redis://127.0.0.1", attempts: 1, backoffMs: 1, workerConcurrency: 1 },

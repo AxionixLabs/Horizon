@@ -23,12 +23,19 @@ export function cloneCompatibilityMatrix(matrix = DEFAULT_COMPATIBILITY_MATRIX):
   return structuredClone(matrix);
 }
 
+/** Use configured order everywhere without mutating stored settings or task selections. */
+export function orderedCompatibilityMatrix(matrix: CompatibilitySystem[]): CompatibilitySystem[] {
+  return [...matrix].sort((left, right) => left.sortOrder - right.sortOrder)
+    .map(system => ({ ...system, versions: [...system.versions].sort((left, right) => left.sortOrder - right.sortOrder) }));
+}
+
 /** Freeze defaults only for an unconfigured plan; [] is an intentional empty selection. */
 export function withDefaultCompatibility(testing: Record<string, PlatformTesting> | undefined, targets: SoftwareTarget[], matrix: CompatibilitySystem[]): Record<string, PlatformTesting> {
   const result = { ...testing };
+  const ordered = orderedCompatibilityMatrix(matrix);
   for (const target of targets) {
     if (result[target.id]?.compatibilityVersionIds !== undefined) continue;
-    const versionIds = matrix.filter(system => system.enabled && system.targetPlatforms.includes(target.platform))
+    const versionIds = ordered.filter(system => system.enabled && system.targetPlatforms.includes(target.platform))
       .flatMap(system => system.versions.filter(version => version.enabled).map(version => version.id));
     result[target.id] = { ...result[target.id], compatibilityVersionIds: [...new Set(versionIds)] };
   }

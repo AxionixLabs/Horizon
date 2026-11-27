@@ -19,7 +19,7 @@ const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 it("opens notifications, retries with the same request ID and adds platforms on an insecure HTTP origin", { skip: !executablePath, timeout: 40_000 }, async () => {
   const f = await taskNotificationFixture();
   const security = new SecurityService(loadAuthConfig({ AUTH_BOOTSTRAP_USERNAME: "root", AUTH_BOOTSTRAP_PASSWORD: "test-password-123" }));
-  const app = createRelayApplication([createSecurityModule(security), createManagementUiModule(), createReleaseTestingModule(f.repository), createTaskNotificationModule(f.repository, f.notifications, f.config)]).setAuthenticator(security);
+  const app = createRelayApplication([createSecurityModule(security), createManagementUiModule(), createReleaseTestingModule(f.repository), createTaskNotificationModule(f.repository, f.notifications, f.config, f.reports)]).setAuthenticator(security);
   app.events.subscribe("task_notification", event => f.delivery.handle(event).then(() => undefined));
   await app.initialize();
   const server = createRelayHttpServer({ notificationQueue: { driver: "inline" } }, app);

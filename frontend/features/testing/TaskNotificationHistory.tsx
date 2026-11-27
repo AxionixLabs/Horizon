@@ -1,4 +1,4 @@
-import { taskNotificationAudience, taskNotificationText, type TaskNotificationReceipt } from "../../../src/release-testing/notification-model.js";
+import { taskNotificationActions, taskNotificationAudience, taskNotificationText, type TaskNotificationReceipt } from "../../../src/release-testing/notification-model.js";
 
 export const notificationStatusLabels: Record<string, string> = { pending: "等待入队", queued: "已入队，等待发送", processing: "发送中", retrying: "正在重试", sent: "已发送", skipped: "已跳过", failed: "发送失败", enqueue_failed: "入队失败", cancelled: "已取消" };
 
@@ -22,6 +22,7 @@ export function TaskNotificationHistory({ records, busy, onReload, onRetry }: { 
         </summary>
         <div className="task-notification-record-content">
           <p>{text.body}</p>
+          <div className="task-notification-links">{taskNotificationActions(record.content).map(action => <a key={action.url} className="task-notification-link" href={action.url} target="_blank" rel="noopener noreferrer">{action.title}</a>)}</div>
           {onRetry && ["failed", "enqueue_failed"].includes(record.status) && <button type="button" className="btn" disabled={busy} onClick={() => onRetry(record)}>重试原消息</button>}
         </div>
       </details>;

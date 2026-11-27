@@ -26,6 +26,8 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
   useEffect(() => { if (!active) { setAdding(undefined); setLogoId(""); setScopeId(""); } }, [active]);
   const renameInput = useRef<HTMLInputElement>(null), cancelRename = useRef(false);
   const drag = useRef<{ scope: Scope; id: string } | null>(null), [dragging, setDragging] = useState(""), [over, setOver] = useState("");
+  const releaseDrag = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => releaseDrag.current?.(), []);
   const run = async (action: Action, message: string, confirmation?: [string, string, string]): Promise<boolean> => {
     if (locked.current) return false;
     locked.current = true;
@@ -76,13 +78,14 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
     }, `${scope.kind === "projects" ? "项目" : "平台"}顺序已保存。`);
   };
   const compatible = (scope: Scope) => drag.current?.scope.kind === scope.kind && (scope.kind === "projects" || drag.current.scope.kind === "platforms" && drag.current.scope.projectId === scope.projectId);
-  const stopDrag = () => { drag.current = null; setDragging(""); setOver(""); };
+  const stopDrag = () => { drag.current = null; setDragging(""); setOver(""); releaseDrag.current?.(); releaseDrag.current = undefined; };
   const bind = (scope: Scope, id: string) => ({
     draggable: !busy && !rename,
     "aria-grabbed": dragging === id,
     onDragStart(event: DragEvent<HTMLElement>) {
       event.stopPropagation();
       if (locked.current || rename || (event.target as HTMLElement).closest("input, .target-group-project-name, .target-group-logo, .target-group-add, .target-group-delete, .target-remove, .target-group-regression")) { event.preventDefault(); return; }
+      releaseDrag.current?.(); releaseDrag.current = store.holdUpdates();
       drag.current = { scope, id }; setDragging(id); event.dataTransfer.setData("text/plain", id); event.dataTransfer.effectAllowed = "move";
     },
     onDragOver(event: DragEvent<HTMLElement>) { event.stopPropagation(); if (!busy && compatible(scope)) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setOver(id); } },

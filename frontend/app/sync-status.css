@@ -1,0 +1,6 @@
+.platform-sync-status { display:inline-flex; align-items:center; justify-content:center; gap:7px; flex:0 0 104px; width:104px; height:34px; padding:0 8px; border:1px solid transparent; border-radius:8px; background:transparent; color:var(--muted); font:inherit; font-size:12px; white-space:nowrap; }
+.platform-sync-status:disabled { opacity:1; cursor:default; }
+.platform-sync-status i { width:6px; height:6px; flex:none; border-radius:50%; background:currentColor; }
+.platform-sync-status[data-state="live"] i { background:var(--success, #3f8b68); }
+.platform-sync-status[data-state="order"] { color:var(--accent); border-color:currentColor; cursor:pointer; }
+@media(max-width:700px) { .platform-sync-status { flex-basis:22px; width:22px; padding:0; } .platform-sync-status span { display:none; } }

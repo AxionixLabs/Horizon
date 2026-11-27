@@ -1,0 +1,40 @@
+import { InvalidationFeed } from "../core/invalidation-feed.js";
+import type { CompatibilitySystem, DeliveryProject, ReleaseCandidate, ReleaseTestingRepository, SoftwareTarget, TaskAttachment, TestPersonnel } from "./types.js";
+
+/** Decorates persistence, so HTTP, capabilities and report signing share the same commit boundary. */
+export class ObservableReleaseTestingRepository implements ReleaseTestingRepository {
+  constructor(private readonly source: ReleaseTestingRepository, readonly changes = new InvalidationFeed(),
+    private readonly changed: () => void = () => changes.invalidate()) {}
+
+  async withCandidateLock<T>(id: string, run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+    let dirty = false;
+    const result = await this.source.withCandidateLock(id, repository => run(new ObservableReleaseTestingRepository(repository, this.changes, () => { dirty = true; })));
+    if (dirty) this.changed();
+    return result;
+  }
+  listProjects() { return this.source.listProjects(); }
+  listCandidates() { return this.source.listCandidates(); }
+  findCandidate(id: string) { return this.source.findCandidate(id); }
+  listEvidence(candidateId?: string) { return this.source.listEvidence(candidateId); }
+  listAttachments(candidateId?: string) { return this.source.listAttachments(candidateId); }
+  readAttachment(id: string) { return this.source.readAttachment(id); }
+  listTargets() { return this.source.listTargets(); }
+  listCompatibilityMatrix() { return this.source.listCompatibilityMatrix(); }
+  listPersonnel() { return this.source.listPersonnel(); }
+  async saveProject(value: DeliveryProject) { await this.source.saveProject(value); this.changed(); }
+  async deleteProject(id: string) { await this.source.deleteProject(id); this.changed(); }
+  async saveCandidate(value: ReleaseCandidate) { await this.source.saveCandidate(value); this.changed(); }
+  async deleteCandidate(id: string) { await this.source.deleteCandidate(id); this.changed(); }
+  async saveAttachment(value: TaskAttachment) { await this.source.saveAttachment(value); this.changed(); }
+  async saveTargets(value: SoftwareTarget[]) { await this.source.saveTargets(value); this.changed(); }
+  async saveCompatibilityMatrix(value: CompatibilitySystem[]) { await this.source.saveCompatibilityMatrix(value); this.changed(); }
+  async savePersonnel(value: TestPersonnel[]) { await this.source.savePersonnel(value); this.changed(); }
+}
+
+const observed = new WeakMap<ReleaseTestingRepository, ObservableReleaseTestingRepository>();
+export function observeReleaseRepository(repository: ReleaseTestingRepository): ObservableReleaseTestingRepository {
+  if (repository instanceof ObservableReleaseTestingRepository) return repository;
+  let wrapper = observed.get(repository);
+  if (!wrapper) { wrapper = new ObservableReleaseTestingRepository(repository); observed.set(repository, wrapper); }
+  return wrapper;
+}

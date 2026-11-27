@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { CompatibilitySystem, CompatibilityVersion, WorkflowBoard } from "../../../src/release-testing/types.js";
+import { orderedCompatibilityMatrix } from "../../../src/release-testing/compatibility.js";
 import { requestJson } from "../../shared/api.js";
 import { useFeedback } from "../../shared/FeedbackProvider.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
@@ -26,9 +27,9 @@ function SystemLogo({ system }: { system: CompatibilitySystem }) {
 export function CompatibilitySettings({ board, store, active }: { board: WorkflowBoard; store: BoardStore; active: boolean }) {
   const { notify } = useFeedback();
   const [busyKey, setBusyKey] = useState<string | undefined>();
-  const matrix = board.compatibilityMatrix ?? [];
+  const matrix = useMemo(() => orderedCompatibilityMatrix(board.compatibilityMatrix ?? []), [board.compatibilityMatrix]);
   const grouped = useMemo(() => categoryOrder.map(category => ({
-    systems: matrix.filter(system => system.category === category).sort((a, b) => a.sortOrder - b.sortOrder),
+    systems: matrix.filter(system => system.category === category),
     category,
   })), [matrix]);
   const toggle = async (systemId: string, versionId: string | undefined, enabled: boolean) => {

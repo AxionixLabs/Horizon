@@ -23,7 +23,7 @@ it("keeps recipient controls, anchored menus and footer actions stationary as th
   }))]);
   await f.tasks.updateCandidate(f.task.id, { owner: "主责", testSupports: ["支撑"], developers: ["研发"] });
   const security = new SecurityService(loadAuthConfig({ AUTH_BOOTSTRAP_USERNAME: "root", AUTH_BOOTSTRAP_PASSWORD: "test-password-123" }));
-  const app = createRelayApplication([createSecurityModule(security), createManagementUiModule(), createReleaseTestingModule(f.repository), createTaskNotificationModule(f.repository, f.notifications, f.config)]).setAuthenticator(security);
+  const app = createRelayApplication([createSecurityModule(security), createManagementUiModule(), createReleaseTestingModule(f.repository), createTaskNotificationModule(f.repository, f.notifications, f.config, f.reports)]).setAuthenticator(security);
   await app.initialize();
   const server = createRelayHttpServer({ notificationQueue: { driver: "inline" } }, app);
   const base = await listenForBrowser(server);

@@ -34,6 +34,7 @@ import { createDingTalkMcpSessionModule } from "./dingtalk-mcp/module.js";
 import { createReleaseTestingModule } from "./release-testing/module.js";
 import { createTaskNotificationModule } from "./release-testing/notification-module.js";
 import { InMemoryReleaseTestingRepository, PostgresReleaseTestingRepository } from "./release-testing/repository.js";
+import { observeReleaseRepository } from "./release-testing/observable-repository.js";
 import { createConfiguredTestReportsModule } from "./test-reports/module.js";
 import { InMemoryTestReportRepository, PostgresTestReportRepository } from "./test-reports/repository.js";
 import { createReleaseArtifactModule } from "./release-artifacts/module.js";
@@ -59,7 +60,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
   const notificationRepository = database
     ? new PostgresNotificationTaskRepository(database) : new InMemoryNotificationTaskRepository();
   const testRunRepository = database ? new PostgresTestRunRepository(database) : new InMemoryTestRunRepository();
-  const releaseTestingRepository = database ? new PostgresReleaseTestingRepository(database) : new InMemoryReleaseTestingRepository();
+  const releaseTestingRepository = observeReleaseRepository(database ? new PostgresReleaseTestingRepository(database) : new InMemoryReleaseTestingRepository());
   const testReportRepository = database ? new PostgresTestReportRepository(database) : new InMemoryTestReportRepository();
   const securityService = new SecurityService(config.auth ?? loadAuthConfig({}),
     database ? new PostgresSecurityRepository(database) : new InMemorySecurityRepository(), () => releaseTestingRepository.listPersonnel());
@@ -85,7 +86,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createManagementUiModule(),
     createTestManagementModule(testRunRepository),
     createReleaseTestingModule(releaseTestingRepository, config.releaseTesting),
-    createTaskNotificationModule(releaseTestingRepository, notificationRepository, config.releaseTesting?.notifications ?? { enabled: false }),
+    createTaskNotificationModule(releaseTestingRepository, notificationRepository, config.releaseTesting?.notifications ?? { enabled: false }, testReportRepository),
     createConfiguredTestReportsModule(config, { repository: testReportRepository, releaseRepository: releaseTestingRepository }),
     createReleaseArtifactModule(config,
       database ? new PostgresReleaseArtifactRepository(database) : new InMemoryReleaseArtifactRepository(),

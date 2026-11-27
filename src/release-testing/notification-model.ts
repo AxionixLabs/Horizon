@@ -18,6 +18,7 @@ export interface TaskNotificationPlatform {
   status?: string;
   percent?: number;
   blockers: string[];
+  report?: { id: string; url: string };
 }
 export interface TaskNotificationPreview {
   /** Current user's task-specific permission, supplied by the authenticated HTTP endpoint. */
@@ -82,14 +83,26 @@ export function taskNotificationAudience(content: TaskNotificationContent): stri
   return content.atAll ? "所有人" : content.recipients.length ? content.recipients.map(person => `${person.name}（${person.roles.join("、") || "补充通知"}）`).join("、") : "不 @ 任何人";
 }
 
+/** The preview and delivered card use the same selected-platform report links. */
+export function taskNotificationActions(content: TaskNotificationContent) {
+  const reports = new Map<string, { url: string; labels: string[] }>();
+  for (const platform of content.platforms) {
+    if (!platform.report) continue;
+    const report = reports.get(platform.report.id) ?? { url: platform.report.url, labels: [] };
+    if (!report.labels.includes(platform.label)) report.labels.push(platform.label);
+    reports.set(platform.report.id, report);
+  }
+  return [{ title: "查看任务", url: content.taskUrl, openIn: "browser" as const },
+    ...[...reports.values()].map(report => ({ title: reports.size === 1 ? "查看测试报告" : `查看 ${report.labels.join(" / ")} 报告`, url: report.url, openIn: "browser" as const }))];
+}
+
 /** Editable text is shared by preview and delivery. */
 export function taskNotificationText(content: TaskNotificationContent): { title: string; body: string } {
-  const body = [`${content.project} · ${content.priority}`,
-    ...content.platforms.map(platform => [
-      `${platform.label} · ${platform.summary ?? `${platform.stage}${platform.status ? ` · ${platform.status}` : ""}`}${platform.percent === undefined ? "" : ` · ${platform.percent}%`}`,
-      ...(platform.guidance ? [platform.guidance] : []),
-      ...(platform.blockers.length ? [`阻塞说明：${platform.blockers.join("；")}`] : []),
-    ].join("\n")),
+  const platformLines = content.platforms.map(platform => [
+    `${platform.label} · ${platform.summary ?? `${platform.stage}${platform.status ? ` · ${platform.status}` : ""}`}${platform.percent === undefined ? "" : ` ${platform.percent}%`}${platform.guidance ? ` → ${platform.guidance}` : ""}`,
+    ...(platform.blockers.length ? [`阻塞说明：${platform.blockers.join("；")}`] : []),
+  ].join("\n")).join("\n");
+  const body = [`${content.project} · ${content.priority}`, ...(platformLines ? [platformLines] : []),
     ...(content.note.trim() ? [content.note.trim()] : [])].join("\n\n");
   return { title: content.draft?.title ?? content.title, body: content.draft?.body ?? body };
 }

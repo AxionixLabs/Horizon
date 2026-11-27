@@ -110,7 +110,7 @@ it("sends the edited snapshot with actual atUserIds, deduplicates repeated click
   assert.equal(results[0]!.content.sender, actor.name);
   assert.equal(f.messages[0]!.actions?.length, 1); assert.match(f.messages[0]!.actions![0]!.url, /task=/);
   assert.equal((await f.repository.findCandidate(f.task.id))!.testSupports.length, 2);
-  const restarted = new TaskNotificationService(f.repository, f.notifications, async () => { throw Error("must not republish"); }, f.config);
+  const restarted = new TaskNotificationService(f.repository, f.notifications, async () => { throw Error("must not republish"); }, f.config, f.reports);
   assert.equal((await restarted.send(f.task.id, data, actor)).status, "sent");
   await assert.rejects(restarted.send(f.task.id, { ...data, note: "changed" }, actor), /已确认/);
   assert.equal((await restarted.history(f.task.id)).length, 1); assert.equal((await restarted.history("another-task")).length, 0);
@@ -158,9 +158,9 @@ it("keeps failures inspectable without leaking upstream errors; retries frozen m
   const failed = await f.service.send(f.task.id, { ...data, requestId: randomUUID() }, actor);
   await f.tasks.updateCandidate(f.task.id, { title: "任务已修改" });
   await assert.rejects(f.service.retry(f.task.id, failed.id, id => f.delivery.retry(id)), /已变化/);
-  const unavailable = new TaskNotificationService(f.repository, f.notifications, async () => { throw Error("private"); }, f.config);
+  const unavailable = new TaskNotificationService(f.repository, f.notifications, async () => { throw Error("private"); }, f.config, f.reports);
   await assert.rejects(unavailable.send(f.task.id, input((await unavailable.preview(f.task.id)).revision), actor), /暂未入队/);
-  const disabled = new TaskNotificationService(f.repository, f.notifications, async () => {}, { enabled: false });
+  const disabled = new TaskNotificationService(f.repository, f.notifications, async () => {}, { enabled: false }, f.reports);
   await assert.rejects(disabled.send(f.task.id, data, actor), /尚未启用/);
   await assert.rejects(disabled.retry(f.task.id, failed.id, async () => {}), /尚未启用/);
 });
@@ -223,7 +223,7 @@ it("validates notification configuration and explicit personnel associations", a
 it("allows authenticated preview and history but reserves sending and retry for task operators", async () => {
   const f = await taskNotificationFixture();
   const security = new SecurityService(loadAuthConfig({ AUTH_BOOTSTRAP_USERNAME: "root", AUTH_BOOTSTRAP_PASSWORD: "test-password-123" }));
-  const app = createRelayApplication([createSecurityModule(security), createTaskNotificationModule(f.repository, f.notifications, f.config)]).setAuthenticator(security);
+  const app = createRelayApplication([createSecurityModule(security), createTaskNotificationModule(f.repository, f.notifications, f.config, f.reports)]).setAuthenticator(security);
   const remove = app.events.subscribe("task_notification", event => f.delivery.handle(event).then(() => undefined));
   await app.initialize();
   await security.repository.saveUser(newAuthUser({ username: "member", displayName: "member", passwordHash: hashPassword("test-password-123"), roles: ["member"], active: true }));

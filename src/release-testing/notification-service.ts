@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { DomainEvent } from "../events/types.js";
 import type { NotificationTaskRepository } from "../notifications/repository.js";
 import type { NotificationTaskRecord } from "../notifications/types.js";
+import type { TestReportRepository } from "../test-reports/types.js";
 import { supportsProgressStatus, type ReleaseTestingRepository } from "./types.js";
 import { aggregatePlatformProgress, platformAdvanceState } from "./workflow.js";
 import { notificationStageText } from "./notification-workflow.js";
@@ -31,7 +32,8 @@ interface Payload { content: TaskNotificationContent; confirmation: string; revi
 export class TaskNotificationService {
   private readonly inFlight = new Map<string, { confirmation: string; operation: Promise<TaskNotificationReceipt> }>();
   constructor(private readonly repository: ReleaseTestingRepository, private readonly notifications: NotificationTaskRepository,
-    private readonly publish: (event: DomainEvent) => Promise<void>, private readonly config: { enabled: boolean; publicUrl?: string }) {}
+    private readonly publish: (event: DomainEvent) => Promise<void>, private readonly config: { enabled: boolean; publicUrl?: string },
+    private readonly reports: Pick<TestReportRepository, "findReport">) {}
 
   async preview(id: string): Promise<TaskNotificationPreview> {
     const task = structuredClone(await this.repository.findCandidate(id));
@@ -64,16 +66,25 @@ export class TaskNotificationService {
     }));
     const selectedPersonIds = [...roles.keys()];
     const unresolvedPeople = [...unresolved];
+    const publicUrl = this.config.publicUrl ?? "http://localhost/management";
+    const reportIds = [...new Set(task.linkedTargets.flatMap(targetId => {
+      const progress = task.targetProgress?.[targetId];
+      return progress?.currentProgress === "release-flow" && ["pending-release", "launched"].includes(progress.releaseState ?? "") && progress.releaseReportId ? [progress.releaseReportId] : [];
+    }))];
+    const reports = new Map(await Promise.all(reportIds.map(async reportId => [reportId, await this.reports.findReport(reportId)] as const)));
     const platforms = (task.linkedTargets.length ? orderedTargetIds(task.linkedTargets, targets) : [""]).map(targetId => {
-      const target = targets.find(item => item.id === targetId), progress = task.targetProgress?.[targetId] ?? task;
-      const statusApplies = supportsProgressStatus(progress.currentProgress);
+      const target = targets.find(item => item.id === targetId), progress = task.targetProgress?.[targetId];
+      const statusApplies = progress && supportsProgressStatus(progress.currentProgress);
+      const report = progress?.currentProgress === "release-flow" && ["pending-release", "launched"].includes(progress.releaseState ?? "") ? reports.get(progress.releaseReportId ?? "") : undefined;
+      const signedReport = report?.approvalState === "signed" && report.candidateId === id && report.signedTargetIds?.includes(targetId);
       return { id: targetId, platform: target?.platform, label: target ? platformLabel(target.platform) : "任务整体",
         ...notificationStageText(progress, { reason: platformAdvanceState(task, targetId).reason }),
         ...(statusApplies ? { status: labels[progress.progressStatus], percent: progress.progressPercent ?? (progress.progressStatus === "completed" ? 100 : 0) } : {}),
-        blockers: statusApplies ? progress.blockers : [] };
+        blockers: statusApplies ? progress.blockers : [],
+        ...(signedReport ? { report: { id: report.id, url: new URL(`/api/v1/test-reports/${encodeURIComponent(report.id)}/page`, publicUrl).href } } : {}) };
     });
     const selectedPlatformIds = platforms.map(platform => platform.id);
-    const url = new URL(this.config.publicUrl ?? "http://localhost/management");
+    const url = new URL(publicUrl);
     url.searchParams.set("task", id); url.hash = "tasks";
     const defaultNote = task.plannedCompletionDate ? `预计完成：${task.plannedCompletionDate}` : "";
     const facts = { project: project.name, title: task.title, priority: task.priority, platforms, selectedPlatformIds, people, selectedPersonIds, unresolvedPeople, defaultNote, taskUrl: url.href };
@@ -132,6 +143,8 @@ export class TaskNotificationService {
     const message = taskNotificationText(content);
     const textIssue = taskNotificationTextIssue("title", message.title) ?? taskNotificationTextIssue("body", message.body);
     if (textIssue) throw new TaskNotificationError(textIssue);
+    // Store the exact approved text so later template changes cannot rewrite history.
+    content.draft = message;
     const event: DomainEvent<Payload> = { id: eventId, type: "task_notification", source: "api", occurredAt: new Date().toISOString(),
       repository: taskScope(id), actor: actor.id, dedupKey: eventId, payload: { content, confirmation, revision: preview.revision } };
     try { await this.publish(event); }

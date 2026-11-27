@@ -25,7 +25,7 @@ it("keeps the newest board and joins superseded reads instead of reverting saved
   reads[0]!.resolve(board(1)); // An adapter may ignore cancellation.
   assert.equal((await first).metrics.activeCandidates, 2);
   assert.equal(store.getSnapshot().board?.metrics.activeCandidates, 2);
-  assert.equal(changes, 3);
+  assert.equal(changes, 2, "identical loading snapshots do not notify subscribers twice");
   const failure = store.refresh();
   reads[2]!.reject(new Error("暂时离线"));
   await assert.rejects(failure, /暂时离线/);
@@ -66,6 +66,44 @@ it("keeps background refreshes visually quiet while retaining initial loading an
   assert.equal(store.getSnapshot().loading, false);
   assert.equal(store.getSnapshot().board?.metrics.activeCandidates, 2);
   store.dispose();
+});
+
+it("preserves identical entities and reading order until an explicit refresh applies remote ordering", async () => {
+  const initial = board();
+  initial.projects = ["a", "b"].map(id => ({ id, name: id, owner: "owner", logoDataUrl: "", status: "active", apps: [], targets: [], createdAt: "now", updatedAt: "now" }));
+  let remote = structuredClone(initial), calls = 0;
+  const store = createBoardStore(async () => { calls++; return structuredClone(remote); });
+  await store.refresh(); const before = store.getSnapshot().board!;
+  let notifications = 0; store.subscribe(() => { notifications++; });
+  await store.refresh({ background: true, automatic: true });
+  assert.equal(store.getSnapshot().board, before); assert.equal(notifications, 0);
+  remote.projects.reverse(); remote.projects[0]!.name = "renamed";
+  await store.refresh({ background: true, automatic: true });
+  assert.deepEqual(store.getSnapshot().board!.projects.map(project => project.id), ["a", "b"]);
+  assert.equal(store.getSnapshot().board!.projects[0], before.projects[0]);
+  assert.equal(store.getSnapshot().board!.projects[1]!.name, "renamed");
+  assert.equal(store.getSnapshot().orderPending, true);
+  const release = store.holdUpdates(), count = calls;
+  await store.refresh({ background: true, automatic: true }); assert.equal(calls, count);
+  release(); release(); assert.equal(store.isPaused(), false);
+  await store.refresh({ background: true });
+  assert.deepEqual(store.getSnapshot().board!.projects.map(project => project.id), ["b", "a"]);
+  assert.equal(store.getSnapshot().orderPending, false);
+  store.dispose();
+});
+
+it("joins automatic reads, defers an in-flight response during drag and ignores reads after logout", async () => {
+  const initial = deferred<WorkflowBoard>(), remote = deferred<WorkflowBoard>(), late = deferred<WorkflowBoard>();
+  const reads = [initial, remote, late]; let index = 0;
+  const store = createBoardStore(() => reads[index++]!.promise);
+  const first = store.refresh(); initial.resolve(board(1)); await first;
+  const refresh = store.refresh({ background: true, automatic: true });
+  assert.equal(store.refresh({ background: true, automatic: true }), refresh);
+  const release = store.holdUpdates(); remote.resolve(board(2)); await refresh;
+  assert.equal(store.getSnapshot().board!.metrics.activeCandidates, 1);
+  release(); const final = store.refresh(); store.dispose(); late.resolve(board(3));
+  await assert.rejects(final, (error: unknown) => error instanceof DOMException && error.name === "AbortError");
+  assert.equal(store.getSnapshot().board!.metrics.activeCandidates, 1);
 });
 
 it("moves complete unique ID sets without mutating the source or accepting foreign IDs", () => {

@@ -23,7 +23,7 @@ it("previews without sending, removes real recipients, edits content and keeps t
   mixed.targetProgress!.ios!.currentProgress = "pre-release-running";
   await f.repository.saveCandidate(mixed);
   const security = new SecurityService(loadAuthConfig({ AUTH_BOOTSTRAP_USERNAME: "root", AUTH_BOOTSTRAP_PASSWORD: "test-password-123" }));
-  const app = createRelayApplication([createSecurityModule(security), createManagementUiModule(), createReleaseTestingModule(f.repository), createTaskNotificationModule(f.repository, f.notifications, f.config)]).setAuthenticator(security);
+  const app = createRelayApplication([createSecurityModule(security), createManagementUiModule(), createReleaseTestingModule(f.repository), createTaskNotificationModule(f.repository, f.notifications, f.config, f.reports)]).setAuthenticator(security);
   app.capabilities.register({ name: "notifications.tasks.retry", access: "action", description: "Retry through the test delivery queue", inputSchema: {}, execute: input => f.delivery.retry((input as { id: string }).id) });
   app.events.subscribe("task_notification", event => f.delivery.handle(event).then(() => undefined));
   await app.initialize();
@@ -220,7 +220,7 @@ it("previews without sending, removes real recipients, edits content and keeps t
     assert.equal(await page.getByLabel("通知标题", { exact: true }).inputValue(), "预览期间更新的任务");
     const template = await page.getByLabel("通知正文", { exact: true }).inputValue();
     assert.match(template, /Android[\s\S]*iOS/);
-    assert.match(template, /测试环境进行中 · 80%\n完成本阶段测试后再推进/);
+    assert.match(template, /测试环境 · 进行中 80%/);
     await page.getByLabel("通知标题", { exact: true }).fill("");
     assert.equal(await page.getByRole("button", { name: "发送通知 · 1 人", exact: true }).isDisabled(), true);
     await page.getByLabel("通知标题", { exact: true }).fill("气泡内修改的通知标题");

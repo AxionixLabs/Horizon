@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import "./task-save-attention.css";
 
-export function TaskDetailFooter({ message, error, platform, stage, busy, saving, dirty, canSave, canNotify, progressAction, onSave, onNotify }: {
+export function TaskDetailFooter({ message, error, platform, stage, busy, saving, dirty, canSave, canNotify, progressAction, onSave, onNotify, onReload }: {
   message: string;
   error: boolean;
   platform?: string;
@@ -14,6 +14,7 @@ export function TaskDetailFooter({ message, error, platform, stage, busy, saving
   progressAction: ReactNode;
   onSave: () => void;
   onNotify: () => void;
+  onReload?: () => void;
 }) {
   return <footer className="detail-footer">
     <div className="detail-footer-context">
@@ -23,7 +24,7 @@ export function TaskDetailFooter({ message, error, platform, stage, busy, saving
         </p>
         {canNotify && <span className="detail-notify-slot" inert={busy}><button id="preview-task-notification" type="button" disabled={busy && !saving} onClick={onNotify}>{dirty ? "保存并预览通知" : "预览通知"}</button></span>}
       </div>
-      <p className="detail-feedback" id="detail-feedback" data-kind={error ? "error" : ""} role="status" aria-live="polite" title={message}>{message}</p>
+      <div className="detail-feedback-line"><p className="detail-feedback" id="detail-feedback" data-kind={error ? "error" : ""} role="status" aria-live="polite" title={message}>{message}</p>{onReload && <button type="button" disabled={busy} className="detail-reload-link" onClick={onReload}>载入最新</button>}</div>
     </div>
     <div className="detail-footer-actions">
       <button className={`detail-button${dirty && canSave && (!busy || saving) ? " save-needs-attention" : ""}`} id="save-state" type="button" disabled={!canSave || busy || !dirty} aria-busy={saving} title={dirty ? "有未保存的修改" : "保存"} onClick={onSave}>

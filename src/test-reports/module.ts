@@ -3,6 +3,7 @@ import { exactPath, type ApiResponse } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
 import { ZentaoClient } from "../reporting/zentao.js";
 import type { ReleaseTestingRepository } from "../release-testing/types.js";
+import { observeReleaseRepository } from "../release-testing/observable-repository.js";
 import { defaultRuleSets } from "./rules.js";
 import { InMemoryTestReportRepository } from "./repository.js";
 import { renderEmptyReportWorkspace, renderTestReportPage, TEST_REPORT_CSP } from "./page.js";
@@ -77,6 +78,7 @@ export interface TestReportsModuleOptions {
 }
 
 export function createTestReportsModule(options: TestReportsModuleOptions): RelayModule {
+  options = { ...options, releaseRepository: observeReleaseRepository(options.releaseRepository) };
   const repository: TestReportRepository = options.repository ?? new InMemoryTestReportRepository();
   const service = new TestReportService(repository, options.releaseRepository, options.zentao);
   const exporter = options.exporter ?? createTestReportExporter();

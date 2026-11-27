@@ -1,3 +1,5 @@
+import { beginWrite } from "./request-activity.js";
+
 /** Same-origin JSON transport shared by React and the remaining migration bridge.
  * Mutations are never retried automatically: a lost response may still mean saved. */
 export class ApiError extends Error {
@@ -20,6 +22,7 @@ export async function requestJson<T = unknown>(path: string, options: RequestIni
   const headers = new Headers(options.headers);
   headers.set("accept", "application/json");
   if (options.body != null && !(options.body instanceof FormData) && !headers.has("content-type")) headers.set("content-type", "application/json");
+  const endWrite = ["GET", "HEAD"].includes((options.method ?? "GET").toUpperCase()) ? undefined : beginWrite();
   try {
     const response = await fetch(path, { ...options, headers, signal, credentials: "same-origin" });
     if (response.status === 204) return undefined as T;
@@ -39,5 +42,5 @@ export async function requestJson<T = unknown>(path: string, options: RequestIni
     if (controller.signal.aborted) throw new ApiError("请求超时，请刷新确认操作结果后再试");
     if (error instanceof ApiError) throw error;
     throw new ApiError("连接中断，请检查网络后刷新确认操作结果");
-  } finally { clearTimeout(timeout); }
+  } finally { clearTimeout(timeout); endWrite?.(); }
 }

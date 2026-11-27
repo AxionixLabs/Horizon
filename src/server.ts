@@ -10,6 +10,7 @@ import { InvalidPipelineEventError, normalizePipelineFailure } from "./events/pi
 import { authorizeWebhook } from "./security/http.js";
 import { ApiRequestBodyError } from "./core/http-routes.js";
 import { rejectCrossOriginWrite } from "./security/module.js";
+import { eventStreamResponder } from "./http/event-stream.js";
 
 const MAX_BODY_BYTES = 1024 * 1024;
 // Push hooks include changed file paths even though notifications only use commit summaries.
@@ -143,7 +144,14 @@ export function createRelayHttpServer(config: Pick<Config, "releaseId" | "access
           signal: requestAbort.signal,
           ...(principal ? { principal } : {}),
         });
-        if (result.contentType === "text/html" && typeof result.body === "string") {
+        if (result.contentType === "text/event-stream" && byteStream(result.body)) {
+          await sendEvents(response, result.body as unknown as AsyncIterable<string>, async () => {
+            try {
+              const current = await authenticator?.authenticate({ method: request.method ?? "GET", url, headers: request.headers, remoteAddress: request.socket.remoteAddress });
+              return Boolean(authenticator && !authenticator.authorize(current, route));
+            } catch { return false; }
+          }, requestAbort.signal);
+        } else if (result.contentType === "text/html" && typeof result.body === "string") {
           response.writeHead(result.status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
             "x-content-type-options": "nosniff", "content-security-policy": result.contentSecurityPolicy
               ?? "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" });
@@ -249,5 +257,6 @@ export function createRelayHttpServer(config: Pick<Config, "releaseId" | "access
   server.requestTimeout = 120_000;
   server.headersTimeout = 15_000;
   server.keepAliveTimeout = 5_000;
+  const sendEvents = eventStreamResponder(server);
   return server;
 }
