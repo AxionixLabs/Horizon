@@ -78,11 +78,11 @@ test("inline platform selection defaults to the first platform, protects drafts 
         assert.equal(await selected(), `home-${id}`);
         assert.deepEqual(await frame(), before, `${width}: selecting ${id} keeps the frame stable`);
         const peopleGap = await page.locator("#detail-execution").evaluate(panel => {
-          const progress = panel.querySelector(".detail-progress-section")!.getBoundingClientRect();
-          const people = panel.querySelector("#detail-people")!.getBoundingClientRect();
+          const progress = panel.querySelector(".detail-execution-slot")!.getBoundingClientRect();
+          const people = panel.querySelector('[aria-label="任务全局人员"]')!.getBoundingClientRect();
           return people.top - progress.bottom;
         });
-        assert.equal(peopleGap, 16, `${width}: ${id} leaves only the normal section gap before people`);
+        assert.equal(peopleGap, 16, `${width}: ${id} keeps the normal gap between platform progress and global people`);
         const columns = await page.locator(".detail-summary-fields").evaluate(panel =>
           [".detail-fields > *", ".detail-people > *"].map(selector => [...panel.querySelectorAll(selector)].map(node => {
             const { x, width } = node.getBoundingClientRect(); return { x, width };

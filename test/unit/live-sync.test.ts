@@ -107,3 +107,49 @@ it("does not let change events or focus bypass failed-read backoff", async () =>
     await f.advance(5000); assert.equal(f.reads, 2);
   } finally { f.stop(); }
 });
+
+it("reads within 500ms when a stream connects without ever becoming ready", async () => {
+  const f = fixture(true);
+  try {
+    await f.advance(499); assert.equal(f.reads, 0);
+    await f.advance(1); assert.equal(f.reads, 1); assert.equal(f.states.at(-1), "polling");
+    await f.advance(60000); assert.ok(f.closes >= 1, "a silent stream must be replaced");
+  } finally { f.stop(); }
+});
+
+it("respects backoff when an SSE connection reopens but still recovers promptly after offline", async () => {
+  const f = fixture(true); f.fail(true); f.events.open(); await f.advance(0);
+  try {
+    await f.advance(1000); f.events.open(); await f.advance(1000);
+    assert.equal(f.reads, 1); assert.equal(f.states.at(-1), "retrying");
+    f.network(false); f.fail(false); f.network(true); await f.advance(0);
+    assert.equal(f.reads, 2);
+  } finally { f.stop(); }
+});
+
+it("keeps hourly background suspension free of polling and reconnects exactly once on resume", async () => {
+  const f = fixture(true); f.events.open(); await f.advance(0);
+  try {
+    f.visibility(false); await f.advance(3600000);
+    assert.equal(f.reads, 1); assert.equal(f.closes, 1); assert.equal(f.jobs.size, 0);
+    f.visibility(true); f.focus(); f.events.open(); await f.advance(0);
+    assert.equal(f.reads, 2); assert.equal(f.closes, 1);
+  } finally { f.stop(); }
+});
+
+it("does not revive timers or publish status when a pending read completes after disposal", async () => {
+  const f = fixture(true); f.block(); f.events.open(); await f.advance(0);
+  f.stop(); const stateCount = f.states.length;
+  f.unblock(); await Promise.resolve(); await Promise.resolve();
+  f.events.change(); f.events.error(); f.events.open(); await f.advance(3600000);
+  assert.equal(f.jobs.size, 0); assert.equal(f.states.length, stateCount); assert.equal(f.reads, 1); assert.equal(f.closes, 1);
+});
+
+it("keeps one scheduler and the 60-second safety poll throughout an hour of healthy heartbeats", async () => {
+  const f = fixture(true); f.events.open(); await f.advance(0);
+  try {
+    for (let i = 0; i < 360; i++) { await f.advance(10000); f.events.heartbeat(); }
+    assert.equal(f.reads, 61); assert.equal(f.closes, 0); assert.equal(f.jobs.size, 1);
+  } finally { f.stop(); }
+  assert.equal(f.jobs.size, 0);
+});

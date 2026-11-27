@@ -4,6 +4,7 @@ import { FilePicker } from "../../shared/FilePicker.js";
 import { DetailList, DetailPager } from "./TaskDetailList.js";
 import type { View } from "./task-detail-model.js";
 import { attachmentTypes, type AttachmentKind } from "./task-detail-attachments.js";
+import "./task-save-attention.css";
 
 const pages = {
   execute: { id: "detail-execution", label: "任务摘要", countId: "" },
@@ -128,7 +129,7 @@ function DetailAttachments({ kind, selectedFiles, items, page, disabled, onFiles
     <div className="detail-upload">
       <FilePicker id={config.inputId} summaryId={config.summaryId} ariaLabel={config.ariaLabel}
         multiple files={selectedFiles} accept={config.accept} disabled={disabled} onChange={onFiles} />
-      <button className="detail-button" id={config.buttonId} type="button" disabled={disabled || !selectedFiles.length} onClick={onUpload}>上传</button>
+      <button className={`detail-button${selectedFiles.length && !disabled ? " upload-needs-attention" : ""}`} id={config.buttonId} type="button" disabled={disabled || !selectedFiles.length} onClick={onUpload}>上传</button>
     </div>
     <DetailList kind="files" listId={config.listId} items={items} page={page} emptyTitle={config.emptyTitle} />
   </>;

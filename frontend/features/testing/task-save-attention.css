@@ -1,9 +1,11 @@
-/* The unsaved state changes paint only; action geometry never changes. */
+/* Pending saves and uploads share a paint-only reminder; action geometry never changes. */
 #evidence-modal #save-state.save-needs-attention,
+#evidence-modal .detail-upload > .upload-needs-attention,
 #task-settings-save.save-needs-attention { position: relative; isolation: isolate; overflow: visible; border-color: var(--action); background: var(--action); color: var(--action-ink); box-shadow: 0 0 0 2px color-mix(in srgb,var(--action) 24%,transparent); }
 #evidence-modal #save-state.save-needs-attention:hover,
+#evidence-modal .detail-upload > .upload-needs-attention:hover,
 #task-settings-save.save-needs-attention:hover { background: var(--action-hover); }
-.save-needs-attention::after { content: ""; position: absolute; inset: -4px; border: 2px solid var(--action); border-radius: 11px; opacity: .7; pointer-events: none; animation: task-save-attention 1.6s ease-out infinite; }
+.save-needs-attention::after, .upload-needs-attention::after { content: ""; position: absolute; inset: -4px; border: 2px solid var(--action); border-radius: 11px; opacity: .7; pointer-events: none; animation: task-save-attention 1.6s ease-out infinite; }
 .save-needs-attention[aria-busy=true]::after { display: none; }
 @keyframes task-save-attention { 0%,15% { transform: scale(1); opacity: .7; } 85%,100% { transform: scale(1.08,1.22); opacity: 0; } }
-@media (prefers-reduced-motion:reduce) { .save-needs-attention::after { animation: none; opacity: .5; } }
+@media (prefers-reduced-motion:reduce) { .save-needs-attention::after, .upload-needs-attention::after { animation: none; opacity: .5; } }

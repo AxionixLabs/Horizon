@@ -247,13 +247,15 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
     <div className="detail-content" id="stream-body" data-view={view} inert={busy}>
       <DetailPage view="execute" active={view} platformSelector={platformSelector}>
         <div className="detail-summary-fields">
-          <div className="detail-execution-slot" data-detail-platform-context={activeTargetId || undefined}>
+          <div className="detail-summary-group detail-execution-slot" data-detail-platform-context={activeTargetId || undefined} data-platform-kind={activeTarget?.platform}>
             {activeTarget && activeProgress ? <DetailProgressFields draft={draft} progressOptions={progressOptions} statusEnabled={statusEnabled} showBlockers={showBlockers}
               canCorrect={canCorrectStage && !controlsBusy} canStatus={canEdit && !controlsBusy && activeProgress.currentProgress !== "release-flow"}
               onStage={selectStage} onChange={updateDraft} /> : platformPrompt}
           </div>
-          {canConfigure ? <DetailPeopleEditor personnel={board.personnel ?? []} value={draft.assignees} disabled={controlsBusy}
-            onChange={assignees => updateDraft({ assignees })} /> : <DetailPeople task={task} />}
+          <section className="detail-summary-group" aria-label="任务全局人员">
+            {canConfigure ? <DetailPeopleEditor personnel={board.personnel ?? []} value={draft.assignees} disabled={controlsBusy}
+              onChange={assignees => updateDraft({ assignees })} /> : <DetailPeople task={task} />}
+          </section>
         </div>
       </DetailPage>
       <DetailAttachmentPage kind="requirement" active={view} items={requirementAttachments} page={pages.requirement} onPage={page => updatePage("requirement", page)}

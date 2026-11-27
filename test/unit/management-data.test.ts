@@ -128,6 +128,20 @@ it("discards an automatic response captured before an interaction that has alrea
   store.dispose();
 });
 
+it("releases nested interaction holds once and leaves an explicit refresh authoritative", async () => {
+  const response = deferred<WorkflowBoard>(); let reads = 0, ready = 0;
+  const store = createBoardStore(async () => ++reads === 1 ? board(1) : response.promise);
+  await store.refresh(); store.subscribeActivity(() => { ready++; });
+  const drag = store.holdUpdates(), save = store.holdUpdates();
+  const manual = store.refresh({ background: true });
+  await store.refresh({ background: true, automatic: true }); assert.equal(reads, 2);
+  drag(); drag(); assert.equal(store.isPaused(), true); assert.equal(ready, 0);
+  response.resolve(board(3)); await manual;
+  assert.equal(store.getSnapshot().board!.metrics.activeCandidates, 3);
+  save(); save(); assert.equal(store.isPaused(), false); assert.equal(ready, 1);
+  store.dispose();
+});
+
 it("protects confirmed writes from an older board response and keeps them when refresh fails", async () => {
   const initial = deferred<WorkflowBoard>(), stale = deferred<WorkflowBoard>(), failed = deferred<WorkflowBoard>();
   const reads = [initial, stale, failed];
