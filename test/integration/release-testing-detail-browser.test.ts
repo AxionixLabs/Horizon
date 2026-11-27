@@ -136,6 +136,90 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     });
   }
 
+  it("saves with only a spinner while keeping controls painted, blocking edits and preserving failed drafts", async () => {
+    const { page, context, flags, writes, errors } = await fixture();
+    let releaseWrite = () => {}, releaseRead = () => {};
+    let writeGate: Promise<void> | undefined, readGate: Promise<void> | undefined;
+    try {
+      await page.route("**/api/v1/management/tasks/*", async route => {
+        if (route.request().method() === "PATCH" && writeGate) await writeGate;
+        await route.fallback();
+      });
+      await page.route("**/api/v1/management/board", async route => {
+        if (readGate) await readGate;
+        await route.fallback();
+      });
+      const appearance = () => page.locator("#task-progress-select .custom-select-trigger, #task-progress-status-select .custom-select-trigger, #detail-owner-select .custom-select-trigger, #task-report-entry, .detail-platform-entry:visible, #preview-task-notification").evaluateAll(nodes => nodes.map(node => {
+        const style = getComputedStyle(node), rect = node.getBoundingClientRect();
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, color: style.color, background: style.backgroundColor, border: style.borderColor, opacity: style.opacity, disabled: node.matches(":disabled") };
+      }));
+      await page.getByRole("spinbutton", { name: "进度比例" }).fill("80");
+      const before = await appearance(), frame = await stableFrame(page);
+      const feedback = await page.locator("#detail-feedback").innerText();
+      const saveBox = await page.locator("#save-state").boundingBox();
+      for (const fail of [true, false]) {
+        flags.failWrite = fail;
+        writeGate = new Promise<void>(resolve => { releaseWrite = resolve; });
+        const count = writes.length;
+        await page.locator("#save-state").click();
+        await page.locator('#save-state[aria-busy="true"] .detail-save-spinner').waitFor();
+        assert.equal(await page.locator("#save-state").innerText(), "保存");
+        assert.deepEqual(await page.locator("#save-state").boundingBox(), saveBox);
+        assert.deepEqual(await appearance(), before, "unrelated controls must not dim during a save");
+        assert.deepEqual(await stableFrame(page), frame);
+        assert.equal(await page.locator("#stream-body").evaluate(el => el.hasAttribute("inert")), true);
+        assert.equal(await page.locator(".detail-tabs").evaluate(el => el.hasAttribute("inert")), true);
+        assert.equal(await page.locator(".detail-save-spinner").evaluate(el => getComputedStyle(el).animationIterationCount), "infinite");
+        if (fail) {
+          mkdirSync(".artifacts/task-save", { recursive: true });
+          await page.screenshot({ path: ".artifacts/task-save/saving.png" });
+        }
+        assert.doesNotMatch(await page.locator("#detail-feedback").innerText(), /保存中|处理中/);
+        if (fail) assert.equal(await page.locator("#detail-feedback").innerText(), feedback);
+        await page.locator("#save-state").evaluate(el => (el as HTMLButtonElement).click());
+        if (!fail) readGate = new Promise<void>(resolve => { releaseRead = resolve; });
+        const readStarted = !fail ? page.waitForRequest(request => request.url().endsWith("/api/v1/management/board")) : undefined;
+        releaseWrite(); writeGate = undefined;
+        if (fail) {
+          await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("保存失败，请重试"));
+          assert.equal(await page.getByRole("spinbutton", { name: "进度比例" }).inputValue(), "80");
+          assert.equal(await page.locator("#save-state").isEnabled(), true);
+        } else {
+          await readStarted;
+          assert.equal(await page.locator("#refresh").getAttribute("data-loading"), null, "post-save refresh stays in the background");
+          assert.deepEqual(await appearance(), before);
+          releaseRead(); readGate = undefined;
+          await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
+        }
+        await page.locator(".detail-save-spinner").waitFor({ state: "detached" });
+        assert.equal(writes.length, count + 1, "duplicate clicks cannot produce duplicate saves");
+        assert.equal(await page.locator("#stream-body").evaluate(el => el.hasAttribute("inert")), false);
+      }
+      assert.deepEqual(errors, []);
+    } finally { releaseWrite(); releaseRead(); await context.close(); }
+  });
+
+  it("preserves an explicitly cleared compatibility matrix across saves and reopening", async () => {
+    const { page, context, board, errors } = await fixture();
+    try {
+      await page.locator("#detail-plan-tab").click();
+      const options = page.locator("#detail-plan-panel .detail-compatibility-option input");
+      assert.equal(await options.count(), 6);
+      assert.equal(await page.locator("#detail-plan-panel .detail-compatibility-option input:checked").count(), 6);
+      for (const option of await options.all()) await option.uncheck();
+      await page.locator("#save-state").click();
+      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
+      assert.deepEqual(board.candidates[0]!.testing?.["studio-ios"]?.compatibilityVersionIds, []);
+      await page.locator("#close-evidence").click();
+      await page.locator('[data-platform-focus="studio-ios"]').click();
+      await page.locator("#detail-plan-tab").click();
+      assert.equal(await page.locator("#detail-plan-panel .detail-compatibility-option input:checked").count(), 0);
+      await switchPlatform(page, "android");
+      assert.equal(await page.locator("#detail-plan-panel .detail-compatibility-option input:checked").count(), 8);
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
   it("aligns every work page and attachment control without moving the dialog or footer", async () => {
     const { page, context, errors } = await fixture();
     mkdirSync(".artifacts/detail-cleanup", { recursive: true });
@@ -147,7 +231,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
         let heading: unknown;
         let upload: unknown;
         let platformGrid: unknown;
-        for (const view of ["execute", "requirement", "files", "plan", "records", "settings"]) {
+        for (const view of ["execute", "requirement", "files", "plan", "records"]) {
           await page.locator(`#detail-${view}-tab`).click();
           assert.equal(await page.locator(".detail-page:visible").count(), 1);
           const geometry = await page.locator(".detail-page-heading:visible").evaluate(element => {
@@ -185,16 +269,12 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
             assert.deepEqual(entries, platformGrid, `${view}: every platform grid shares the same geometry`);
             assert.equal(entries.filter(entry => entry.y === entries[0]?.y).length, viewport.width > 900 ? 6 : 2);
           }
-          if (view === "settings") {
-            const rows = await page.locator("#detail-settings-panel .detail-platform").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().y));
-            assert.equal(rows.filter(y => y === rows[0]).length, viewport.width > 900 ? 6 : 2);
-          }
           await page.screenshot({ path: `.artifacts/detail-cleanup/${view}-${viewport.width}.png` });
           await page.locator(".detail-page-scroll:visible").evaluate(element => element.scrollTop = element.scrollHeight);
         }
       }
       await page.locator("#detail-execute-tab").click();
-      for (const view of ["requirement", "files", "plan", "records", "settings", "execute"]) {
+      for (const view of ["requirement", "files", "plan", "records", "execute"]) {
         await page.keyboard.press("ArrowRight");
         assert.equal(await page.locator(`#detail-${view}-tab`).getAttribute("aria-selected"), "true");
         assert.equal(await page.locator(".detail-page:visible").getAttribute("aria-labelledby"), `detail-${view}-tab`);
@@ -438,14 +518,16 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(testingWidth, testingGridWidth);
       assert.match(await page.locator("#detail-plan-panel [data-compatibility-platform]").textContent() ?? "", /iOS/);
       assert.equal(await page.locator("#detail-plan-panel .detail-compatibility-option").count(), 6);
-      await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="ios-17"]').check();
+      assert.equal(await page.locator("#detail-plan-panel .detail-compatibility-option input:checked").count(), 6);
+      for (const input of await page.locator('#detail-plan-panel .detail-compatibility-option input:not([data-version="ios-17"])').all()) await input.uncheck();
       assert.equal(await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="ios-17"]').isChecked(), true);
       await page.locator("#save-state").click();
       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
       await switchPlatform(page, "android");
       assert.match(await page.locator("#detail-plan-panel [data-compatibility-platform]").textContent() ?? "", /Android/);
       assert.equal(await page.locator('#detail-plan-panel [data-compatibility-target="studio-android"] .detail-compatibility-option').count(), 8);
-      await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="android-16"]').check();
+      assert.equal(await page.locator("#detail-plan-panel .detail-compatibility-option input:checked").count(), 8);
+      for (const input of await page.locator('#detail-plan-panel .detail-compatibility-option input:not([data-version="android-16"])').all()) await input.uncheck();
       await page.locator("#save-state").click();
       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
       assert.match(await page.locator('[data-detail-platform="studio-android"][aria-pressed="true"]').innerText(), /Android/);

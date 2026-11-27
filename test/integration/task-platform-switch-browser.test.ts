@@ -38,7 +38,6 @@ test("inline platform selection defaults to the first platform, protects drafts 
     const open = async () => { await page.locator("[data-task-open]").first().click(); await page.locator("#evidence-modal").waitFor(); };
     const select = (id: string) => page.locator(`[data-detail-platform="home-${id}"]`);
     const selected = () => page.locator("[data-detail-platform][aria-pressed=true]").getAttribute("data-detail-platform");
-    const openPlatformSettings = async () => { await page.locator("#detail-settings-tab").click(); await page.locator("#detail-settings-panel").waitFor(); };
     const save = async () => {
       const [response] = await Promise.all([page.waitForResponse(r => r.url().endsWith(taskPath) && r.request().method() === "PATCH"), page.locator("#save-state").click()]);
       assert.equal(response.status(), 200);
@@ -50,11 +49,9 @@ test("inline platform selection defaults to the first platform, protects drafts 
     assert.equal(await selected(), "home-ios", "opening from a platform entry focuses that platform");
     await page.locator("#close-evidence").click();
     await open();
-    await openPlatformSettings();
-    await page.locator("#detail-execute-tab").click();
     assert.equal(await selected(), "home-android");
     assert.equal(await page.locator("#detail-execution .detail-platform-field").count(), 0, "platform adjustment is outside the summary page");
-    assert.equal(await page.locator("#detail-settings-tab").count(), 1);
+    assert.equal(await page.locator("#detail-settings-tab").count(), 0);
     assert.equal(await page.getByRole("heading", { name: "平台执行", exact: true }).count(), 0);
     assert.equal(await page.locator("#advance-stage").isEnabled(), true);
     assert.equal(await page.locator("#save-state").isDisabled(), true, "default selection must not create an unsaved change");
@@ -65,7 +62,7 @@ test("inline platform selection defaults to the first platform, protects drafts 
     await select("ios").click();
     await page.locator("#close-evidence").click(); await open();
     assert.equal(await selected(), "home-android", "reopening starts at the first configured platform");
-    assert.equal(await page.getByRole("tab").count(), 6);
+    assert.equal(await page.getByRole("tab").count(), 5);
     await mkdir(".artifacts/platform-inline", { recursive: true });
     await page.screenshot({ path: ".artifacts/platform-inline/default-selection.png" });
     await select("android").click();
@@ -121,7 +118,9 @@ test("inline platform selection defaults to the first platform, protects drafts 
     saveGate = new Promise(resolve => { releaseSave = resolve; });
     const pendingSave = save();
     await page.waitForRequest(r => r.url().endsWith(taskPath) && r.method() === "PATCH");
-    assert.equal(await select("ios").isDisabled(), true, "in-flight writes lock the platform selector");
+    assert.equal(await select("ios").evaluate(el => Boolean(el.closest("[inert]"))), true, "in-flight writes lock selection without dimming platforms");
+    await select("ios").evaluate(el => (el as HTMLButtonElement).click());
+    assert.equal(await selected(), "home-android");
     releaseSave!(); saveGate = undefined;
     assert.equal((await pendingSave).targetId, "home-android");
     assert.equal(await selected(), "home-android");
@@ -194,13 +193,15 @@ test("inline platform selection defaults to the first platform, protects drafts 
     assert.equal(await page.locator("[data-detail-platform][aria-pressed=true]").count(), 0, "re-adding a removed platform does not restore selection");
     await select("ios").click();
     await page.locator("#detail-execute-tab").click();
-    await openPlatformSettings();
-    await page.locator('[data-detail-target="home-ios"]').uncheck();
-    await save();
-    assert.equal(await page.locator("[data-detail-platform][aria-pressed=true], #advance-stage").count(), 0, "removing the active platform clears selection");
-    await openPlatformSettings();
-    await page.locator('[data-detail-target="home-android"]').uncheck();
-    await save();
+    await f.update(task.id, { linkedTargets: ["home-android", "home-server"] });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await select("ios").waitFor({ state: "detached" });
+    assert.equal(await page.locator("[data-detail-platform][aria-pressed=true]").count(), 0, "removing the active platform clears selection");
+    assert.equal(await page.locator("#advance-stage").isDisabled(), true);
+    assert.equal(await page.locator("#advance-stage").innerText(), "请先选择平台");
+    await f.update(task.id, { linkedTargets: ["home-server"] });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await select("android").waitFor({ state: "detached" });
     await page.locator("#detail-execute-tab").click();
     assert.equal(await page.locator("[data-detail-platform]").count(), 1);
     await page.locator("#close-evidence").click(); await open();

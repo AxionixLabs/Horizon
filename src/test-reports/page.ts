@@ -1,5 +1,5 @@
 import type { ReportTaskWorkspace, TestReport } from "./types.js";
-import { renderWorkspaceControls, renderWorkspaceSidebar } from "./workspace-view.js";
+import { renderWorkspaceControls, renderWorkspacePreparation } from "./workspace-view.js";
 import { reportStatusLabel as statusLabel, reportRegressionText, sortedReportBugs, reportApprovalLabel } from "./presentation.js";
 import { reportProjectLogo, reportHtml, renderReportToolbar, renderTestReportDocument, type ReportDocumentOptions } from "./document.js";
 import { groupReportCompatibility, compatibilityTable } from "./compatibility.js";
@@ -16,8 +16,8 @@ ${options.workspace ? '<link rel="stylesheet" href="/management/report-workspace
 }
 
 export function renderEmptyReportWorkspace(workspace: ReportTaskWorkspace, unsaved: boolean): string {
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>测试报告 · ${reportHtml(workspace.title)}</title><link rel="stylesheet" href="/management/release-report.css"><link rel="stylesheet" href="/management/report-workspace.css"><script type="module" src="/management/release-report.js"></script></head><body class="rd-document release-report rw-workspace" data-standalone-report data-workspace-task="${reportHtml(workspace.candidateId)}" data-workspace-unsaved="${unsaved}">
-${renderReportToolbar(undefined, { standalone: true })}${renderWorkspaceControls(workspace, unsaved)}<main class="rd-paper"><div class="rd-reading-layout">${renderWorkspaceSidebar(workspace, undefined, unsaved)}<div class="rd-reading-content rw-empty"><span class="rw-empty-number">01</span><h2>从一份报告开始</h2><p>选择待签发平台，生成包含版本内容、兼容范围和遗留缺陷的测试报告。</p><span>生成后可修正正文、签发和下载</span></div></div></main><div class="rd-live" role="status" aria-live="polite"></div></body></html>`;
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>测试报告 · ${reportHtml(workspace.title)}</title><link rel="icon" href="${reportHtml(reportProjectLogo(workspace))}"><link rel="stylesheet" href="/management/release-report.css"><link rel="stylesheet" href="/management/report-workspace.css"><script type="module" src="/management/release-report.js"></script></head><body class="rd-document release-report rw-workspace" data-standalone-report data-workspace-task="${reportHtml(workspace.candidateId)}" data-workspace-unsaved="${unsaved}">
+${renderReportToolbar(undefined, { standalone: true })}${renderWorkspaceControls(workspace, unsaved)}<main class="rd-paper"><div class="rd-reading-layout rw-preparation-layout">${renderWorkspacePreparation()}</div></main><div class="rd-live" role="status" aria-live="polite"></div></body></html>`;
 }
 
 export function renderTestReportMarkdown(report: TestReport): string {

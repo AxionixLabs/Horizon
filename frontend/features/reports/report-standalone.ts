@@ -16,8 +16,6 @@ if (root) {
     template.innerHTML = renderTestReportDocument(report, { standalone: true,
       projectLogoDataUrl: root.querySelector<HTMLImageElement>(".rd-project-logo")?.getAttribute("src") ?? undefined });
     const main = template.content.querySelector("main")!;
-    const history = root.querySelector(".rw-history");
-    if (history) main.querySelector(".rd-sidebar")!.replaceWith(history);
     cleanup(); root.querySelector("main")!.replaceWith(main);
     document.title = `${report.model.document.reportTitle} · ${report.model.document.taskTitle}`;
     mountReportBranding(root); cleanup = mountReportInteractions(root);

@@ -1,14 +1,4 @@
-/** Fixed shell: fields scroll independently of the save controls. */
+/** Editing stays in the document; only its save controls are fixed. */
 export function renderReportEditor(): string {
-  return `<dialog class="rd-editor-dialog" aria-labelledby="report-editor-title"><form data-content-form>
-<header><div><p>正文修正 · 保存后仍待签发</p><h2 id="report-editor-title">编辑报告</h2></div><button type="button" class="rd-control rd-icon-only" data-content-close aria-label="关闭正文编辑">×</button></header>
-<div class="rd-editor-body">
-<label class="rd-review-field">报告标题<input name="reportTitle" maxlength="300" required></label>
-<label class="rd-review-field">测试结论<textarea name="conclusion" maxlength="10000" rows="4" required></textarea></label>
-<label class="rd-review-field">风险及预警<span class="rd-field-help">每行一项；可删除不适用的说明</span><textarea name="risks" rows="4"></textarea></label>
-<section class="rd-editor-section"><div class="rd-editor-section-heading"><h3>本次版本内容</h3><button type="button" class="rd-control" data-content-add-version>新增内容</button></div><div data-content-versions></div></section>
-<label class="rd-review-field">通用回归范围<textarea name="regressionScopeText" maxlength="50000" rows="5"></textarea></label>
-<section class="rd-editor-section"><div class="rd-editor-section-heading"><h3>遗留缺陷</h3><span data-content-bug-count></span></div><p class="rd-field-help">删除仅对本报告生效，不修改禅道。误删的缺陷可以恢复。</p><div data-content-bugs></div></section>
-</div><footer><p data-content-error role="status" aria-live="polite"></p><div><button type="button" class="rd-control" data-content-close>取消</button><button type="submit" class="rd-control rd-primary">保存修正</button></div></footer>
-</form></dialog>`;
+  return `<div class="rd-edit-dock" hidden><p data-content-error role="alert" hidden></p><form id="report-content-form" data-content-form aria-label="保存报告修改"><p class="rd-edit-status" role="status" aria-live="polite"><span data-content-status>编辑中</span></p><div class="rd-edit-actions"><button type="button" class="rd-control rd-icon-only rd-edit-undo" data-content-undo aria-label="撤销最近删除" title="撤销最近删除" disabled><svg class="rd-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 4 3 9l5 5M3 9h11a6 6 0 0 1 0 12h-3"/></svg></button><button type="button" class="rd-control" data-content-close>取消</button><button type="button" class="rd-control rd-discard" data-content-discard hidden>放弃修改</button><button type="submit" class="rd-control rd-primary" aria-label="保存修改"><svg class="rd-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg><span data-content-save-label>保存</span></button></div></form></div>`;
 }

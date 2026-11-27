@@ -48,6 +48,26 @@ it("does not publish cancellation from an older request over a successful newer 
   store.dispose();
 });
 
+it("keeps background refreshes visually quiet while retaining initial loading and read errors", async () => {
+  const reads = [deferred<WorkflowBoard>(), deferred<WorkflowBoard>(), deferred<WorkflowBoard>()];
+  let index = 0;
+  const store = createBoardStore(() => reads[index++]!.promise);
+  const first = store.refresh({ background: true });
+  assert.equal(store.getSnapshot().loading, true);
+  reads[0]!.resolve(board(1)); await first;
+  const refresh = store.refresh({ background: true });
+  assert.equal(store.getSnapshot().loading, false);
+  assert.equal(store.getSnapshot().board?.metrics.activeCandidates, 1);
+  reads[1]!.resolve(board(2)); await refresh;
+  assert.equal(store.getSnapshot().board?.metrics.activeCandidates, 2);
+  const failed = store.refresh({ background: true });
+  reads[2]!.reject(new Error("刷新失败"));
+  await assert.rejects(failed, /刷新失败/);
+  assert.equal(store.getSnapshot().loading, false);
+  assert.equal(store.getSnapshot().board?.metrics.activeCandidates, 2);
+  store.dispose();
+});
+
 it("moves complete unique ID sets without mutating the source or accepting foreign IDs", () => {
   const ids = ["a", "b", "c"];
   assert.deepEqual(movedIds(ids, "c", "a"), ["c", "a", "b"]);

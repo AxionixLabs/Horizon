@@ -1,0 +1,40 @@
+.task-settings-backdrop { position: fixed; inset: 0; z-index: 75; display: grid; place-items: center; padding: 24px; background: rgba(14,23,31,.42); }
+.task-settings-dialog { display: grid; grid-template-rows: auto minmax(0,1fr) auto; width: min(1040px,100%); height: min(320px,calc(100dvh - 48px)); min-width: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); box-shadow: 0 8px 32px rgba(20,28,32,.16); overflow: hidden; }
+.task-settings-header { display: flex; align-items: center; gap: 16px; padding: 16px 24px; border-bottom: 1px solid var(--line); }
+.task-settings-header h2 { flex: none; margin: 0; font-size: 18px; line-height: 28px; font-weight: 600; }
+.task-settings-header > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.task-settings-header button { display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin-left: auto; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--muted); }
+.task-settings-header button:hover:not(:disabled) { color: var(--ink); background: var(--surface-alt); }
+.task-settings-header button svg { width: 16px; height: 16px; }
+.task-settings-content { padding: 20px 24px; overflow: auto; scrollbar-gutter: stable; }
+.task-settings-content fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.task-settings-content legend { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-bottom: 12px; padding: 0; color: var(--muted); font-size: 12px; }
+.task-settings-content legend small { font-size: inherit; }
+.task-settings-platforms { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 8px; }
+.task-settings-platform { position: relative; min-width: 0; }
+.task-settings-platform input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.task-settings-platform > span { display: grid; grid-template-columns: 18px minmax(0,1fr) 8px; align-items: center; gap: 8px; min-width: 0; height: 40px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--muted); cursor: pointer; }
+.task-settings-platform .platform-icon { flex: none; width: 18px; height: 18px; }
+.task-settings-platform strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; }
+.task-settings-platform > span::after { content: ""; flex: 0 0 8px; width: 8px; height: 8px; margin-left: auto; border: 1px solid var(--control-line); border-radius: 2px; }
+.task-settings-platform input:checked + span { color: var(--ink); border-color: var(--control-line); background: var(--surface-alt); }
+.task-settings-platform input:checked + span::after { background: var(--ink); border-color: var(--ink); box-shadow: inset 0 0 0 2px var(--panel); }
+.task-settings-platform input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
+.task-settings-platform input:disabled + span { cursor: not-allowed; opacity: .65; }
+.task-settings-empty { color: var(--muted); font-size: 13px; }
+.task-settings-footer { display: flex; align-items: center; gap: 8px; padding: 16px 24px; border-top: 1px solid var(--line); }
+.task-settings-footer p { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.task-settings-footer p[data-kind=error] { color: var(--red); }
+.task-settings-footer button { flex: none; width: 88px; height: 40px; justify-content: center; }
+@media (max-width:900px) { .task-settings-platforms { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (max-width:600px) {
+  .task-settings-backdrop { padding: 12px; }
+  .task-settings-dialog { height: min(440px,calc(100dvh - 24px)); }
+  .task-settings-header, .task-settings-footer { padding: 16px; }
+  .task-settings-content { padding: 16px; }
+  .task-settings-platforms { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+#task-settings-save { position: relative; }
+#task-settings-save[aria-busy=true] { opacity: 1; cursor: progress; }
+.task-settings-save-spinner { position: absolute; left: 10px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border: 2px solid color-mix(in srgb,currentColor 30%,transparent); border-top-color: currentColor; border-radius: 50%; animation: task-settings-save-spin .8s linear infinite; }
+@keyframes task-settings-save-spin { to { transform: rotate(360deg); } }

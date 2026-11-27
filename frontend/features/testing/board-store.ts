@@ -32,11 +32,11 @@ export function createBoardStore(read: typeof loadBoard = loadBoard) {
       pending = Promise.resolve(board);
       publish({ board, loading: false, error: "" });
     },
-    refresh(): Promise<WorkflowBoard> {
+    refresh(options: { background?: boolean } = {}): Promise<WorkflowBoard> {
       const current = ++generation;
       controller?.abort();
       controller = new AbortController();
-      publish({ ...snapshot, loading: true, error: "" });
+      publish({ ...snapshot, loading: !options.background || !snapshot.board, error: "" });
       pending = read(controller.signal).then(value => {
         if (current !== generation) return pending;
         publish({ board: value, loading: false, error: "" });

@@ -52,24 +52,6 @@ export function DetailPlatformPrompt({ onReload }: { onReload?: () => void }) {
   return <div className="detail-platform-prompt">{onReload ? <div><p>平台已移除，未保存内容仍保留在本页</p><button className="detail-button" type="button" onClick={onReload}>重新载入任务</button></div> : "请选择上方平台"}</div>;
 }
 
-export function DetailPlatformSelection({ targets, selectedIds, disabled, onChange }: {
-  targets: SoftwareTarget[];
-  selectedIds: string[];
-  disabled: boolean;
-  onChange: (ids: string[]) => void;
-}) {
-  return <fieldset className="detail-platform-field">
-    <legend>适配平台 <small id="detail-platform-count">{selectedIds.length} 个已选</small></legend>
-    <div className="detail-platforms" id="detail-apps">
-      {targets.length ? targets.map(target => <label className="detail-platform" key={target.id} title={`${target.name} · ${platformLabel(target.platform)}`}>
-        <input type="checkbox" data-detail-target={target.id} value={target.id} checked={selectedIds.includes(target.id)} disabled={disabled}
-          onChange={event => onChange(event.target.checked ? [...selectedIds, target.id] : selectedIds.filter(id => id !== target.id))} />
-        <span><PlatformIcon platform={target.platform} /><span className="detail-platform-name">{platformLabel(target.platform)}</span></span>
-      </label>) : <p className="detail-feedback">当前项目尚未配置适配平台</p>}
-    </div>
-  </fieldset>;
-}
-
 export function DetailProgressFields({ draft, progressOptions, statusEnabled, showBlockers, canCorrect, canStatus, onStage, onChange }: {
   draft: Draft;
   progressOptions: SelectOption[];

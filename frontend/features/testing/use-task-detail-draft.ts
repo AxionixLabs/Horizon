@@ -1,25 +1,26 @@
 import { useCallback, useLayoutEffect, useState } from "react";
-import type { PlatformSubmission, PlatformTesting, ReleaseCandidate } from "../../../src/release-testing/types.js";
+import type { CompatibilitySystem, PlatformSubmission, PlatformTesting, ReleaseCandidate, SoftwareTarget } from "../../../src/release-testing/types.js";
+import { withDefaultCompatibility } from "../../../src/release-testing/compatibility.js";
 import { contentFingerprint, draftFor, fingerprint, requirementForEditor, type Draft } from "./task-detail-model.js";
 
-function snapshotFor(task: ReleaseCandidate | undefined, targetId: string) {
+function snapshotFor(task: ReleaseCandidate | undefined, targetId: string, targets: SoftwareTarget[], matrix: CompatibilitySystem[] | undefined) {
   const draft = task ? draftFor(task, targetId) : undefined;
   const content = {
     requirement: requirementForEditor(task?.requirement),
     submissions: task?.submissions ?? {},
-    testing: task?.testing ?? {},
+    testing: withDefaultCompatibility(task?.testing, targets.filter(target => task?.linkedTargets.includes(target.id)), matrix ?? []),
   };
   return { draft, ...content, revision: task?.updatedAt,
     baseline: draft ? fingerprint(draft) + contentFingerprint(content) : "" };
 }
 
 /** Keep the editable fields, server revision and saved baseline in one snapshot. */
-export function useTaskDetailDraft(task: ReleaseCandidate | undefined, targetId: string, busy: boolean) {
-  const [editor, setEditor] = useState(() => snapshotFor(task, targetId));
+export function useTaskDetailDraft(task: ReleaseCandidate | undefined, targetId: string, busy: boolean, targets: SoftwareTarget[], matrix: CompatibilitySystem[] | undefined) {
+  const [editor, setEditor] = useState(() => snapshotFor(task, targetId, targets, matrix));
   const dirty = Boolean(editor.draft && fingerprint(editor.draft) + contentFingerprint(editor) !== editor.baseline);
   const loadTask = useCallback((value: ReleaseCandidate, selectedTargetId: string) => {
-    setEditor(snapshotFor(value, selectedTargetId));
-  }, []);
+    setEditor(snapshotFor(value, selectedTargetId, targets, matrix));
+  }, [targets, matrix]);
 
   useLayoutEffect(() => {
     if (task && !dirty && !busy) loadTask(task, targetId);

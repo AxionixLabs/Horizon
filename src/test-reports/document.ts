@@ -1,13 +1,12 @@
 import type { ReportSigner, TestReport, ReportVersionEntry } from "./types.js";
 import { renderReportEditor } from "./editor-document.js";
-import { PROJECT_LOGO_CONFIG } from "../release-testing/project-logos.js";
 import { platformLabel } from "../release-testing/catalog.js";
 import { reportStatusLabel, reportRegressionText, sortedReportBugs, reportApprovalLabel } from "./presentation.js";
 import { groupReportCompatibility, compatibilityTable } from "./compatibility.js";
 import type { ReportTaskWorkspace } from "./types.js";
-import { renderWorkspaceControls, renderWorkspaceSidebar } from "./workspace-view.js";
-import { reportHtml } from "./html.js";
-export { reportHtml } from "./html.js";
+import { renderWorkspaceControls } from "./workspace-view.js";
+import { reportHtml, reportProjectLogo } from "./html.js";
+export { reportHtml, reportProjectLogo } from "./html.js";
 
 /** Shared, escaped report markup for the React reader and standalone document. */
 
@@ -53,10 +52,6 @@ export interface ReportDocumentOptions {
   canGenerate?: boolean;
   projectLogoDataUrl?: string;
   signer?: ReportSigner;
-}
-
-export function reportProjectLogo(options: ReportDocumentOptions): string {
-  return options.projectLogoDataUrl && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(options.projectLogoDataUrl) ? options.projectLogoDataUrl : PROJECT_LOGO_CONFIG.generic;
 }
 
 function renderReportSigning(report: TestReport, options: ReportDocumentOptions): string {
@@ -152,13 +147,13 @@ export function renderTestReportDocument(report: TestReport, options: ReportDocu
   const nav = visibleChapters.map(([key, number, label], index) => `<a href="#report-${key}" data-report-nav="${key}" aria-label="${label}"${index ? "" : ' aria-current="location"'}><span>${number}</span>${label}</a>`).join("");
   const title = (number: string, text: string, detail: string) => `<header class="rd-chapter-heading"><h2><span>${number}、</span>${text}</h2><p>${detail}</p></header>`;
   return `${renderReportToolbar(report.id, options)}
-${options.workspace ? renderWorkspaceControls(options.workspace, Boolean(options.workspaceUnsaved)) : ""}
+${options.workspace ? renderWorkspaceControls(options.workspace, Boolean(options.workspaceUnsaved), report.id) : ""}
 <main class="rd-paper">
-<div class="rd-reading-layout">${options.workspace ? renderWorkspaceSidebar(options.workspace, report.id, options.workspaceUnsaved) : `<aside class="rd-sidebar"><div class="rd-sidebar-inner"><button class="rd-menu-toggle" type="button" data-report-menu aria-controls="report-navigation" aria-expanded="false">${icon("menu")}<span>目录</span><span data-report-current>测试结论</span>${icon("chevron")}</button><div class="rd-nav-panel" id="report-navigation"><div class="rd-nav-label">阅读目录</div><nav class="rd-toc" aria-label="报告目录">${nav}<a href="#report-fingerprint" data-report-nav="fingerprint" aria-label="报告归档">${icon("document")}报告归档</a></nav>${readingTools}<p class="rd-sidebar-note">生成后待签发<br>正文修正保留记录</p></div></div></aside>`}<div class="rd-reading-content">
+<div class="rd-reading-layout"><aside class="rd-sidebar"><div class="rd-sidebar-inner"><button class="rd-menu-toggle" type="button" data-report-menu aria-controls="report-navigation" aria-expanded="false">${icon("menu")}<span>目录</span><span data-report-current>测试结论</span>${icon("chevron")}</button><div class="rd-nav-panel" id="report-navigation"><div class="rd-nav-label">阅读目录</div><nav class="rd-toc" aria-label="报告目录">${nav}<a href="#report-fingerprint" data-report-nav="fingerprint" aria-label="报告归档">${icon("document")}报告归档</a></nav>${readingTools}<p class="rd-sidebar-note">生成后待签发<br>正文修正保留记录</p></div></div></aside><div class="rd-reading-content">
 <div class="rd-shell"><div class="rd-context">${options.preview ? `<div class="rd-demo"><b>演示报告</b><span>示例数据 · 未执行真实测试 · 不作为上线依据</span></div>` : `<span>${h(doc.testType)} / 测试报告</span>`}<span class="rd-archive-id">报告档案 <b>${h(report.id.slice(0, 8))}</b></span></div>
 <div class="rd-cover rd-hero"><div class="rd-cover-copy"><div class="rd-eyebrow">${h(doc.testType)} / 测试报告</div><div class="rd-project-heading"><img class="rd-project-logo" src="${h(reportProjectLogo(options))}" alt="" width="64" height="64"><h1>${h(doc.projectName)}</h1></div><h2 class="rd-cover-subtitle">${h(doc.reportTitle)}</h2><p class="rd-task">${h(doc.taskTitle)}</p>
 <div class="rd-versions">${doc.clientVersions.map(version => { const [name, ...number] = version.split(" "); return `<div class="rd-version">${icon("phone")}<span>${h(name)}</span><strong>${h(number.join(" "))}</strong></div>`; }).join("") || '<span class="rd-empty">版本未提供</span>'}</div>
-<a class="rd-start-reading" href="#report-conclusion" data-report-nav="conclusion">${options.preview ? "阅读测试结论" : "查看结论与签发"} ${icon("arrow")}</a>${hasScope || hasCompatibility ? `<div class="rd-scope-stats">${hasScope ? '<div class="rd-scope-stat"><strong>已配置</strong><span>回归范围</span></div>' : ""}${hasCompatibility ? `<div class="rd-scope-stat"><strong>${deviceCount}</strong><span>${matrixBased ? "兼容系统" : "配置机型"}</span></div><div class="rd-scope-stat"><strong>${groups.length}</strong><span>兼容平台</span></div>` : ""}</div>` : ""}</div>
+<a class="rd-start-reading" href="#report-conclusion" data-report-nav="conclusion">${options.preview ? "阅读测试结论" : "查看结论与签发"} ${icon("arrow")}</a>${hasCompatibility ? `<div class="rd-scope-stats"><div class="rd-scope-stat"><strong>${deviceCount}</strong><span>${matrixBased ? "兼容系统" : "配置机型"}</span></div><div class="rd-scope-stat"><strong>${groups.length}</strong><span>兼容平台</span></div></div>` : ""}</div>
 <section class="rd-verdict" aria-label="报告状态" data-verdict="${h(model.conclusion.status)}"><div class="rd-verdict-top"><h2>报告状态</h2><span class="rd-snapshot-mark">第 ${report.version ?? 1} 版</span></div><h3 data-report-verdict>${report.approvalState === "signed" ? "已签发 · 测试通过" : h(reportApprovalLabel(report.approvalState))}</h3><p class="rd-verdict-sub">${total ? `本报告包含 ${total} 项遗留缺陷` : "本报告无遗留缺陷"}</p>
 <figure class="rd-distribution" aria-label="遗留缺陷优先级分布"><div class="rd-ring"><svg viewBox="0 0 168 168" aria-hidden="true"><g class="rd-ring-ticks" fill="none" stroke="currentColor" stroke-width=".7">${ticks}</g><circle cx="84" cy="84" r="64" fill="none" stroke="#3a443b" stroke-width="10"/><circle class="rd-ring-guide" cx="84" cy="84" r="53" fill="none" stroke="currentColor" stroke-width=".5"/>${arcs}</svg><div class="rd-ring-center"><strong data-report-ring-count>${total}</strong><span data-report-ring-label>遗留缺陷</span></div></div><figcaption class="rd-legend">${priorities.map(item => `<button type="button" data-report-priority="${item.key}" data-report-priority-jump data-report-priority-label="${item.label}" data-report-priority-count="${item.count}" aria-label="查看${item.label}遗留缺陷，${item.count}项" aria-pressed="false"${item.count ? "" : " disabled"}><span><i style="--swatch:${item.color}"></i>${item.label}</span><strong>${item.count}</strong>${icon("arrow")}</button>`).join("")}</figcaption></figure><p class="rd-chart-hint" data-report-enhancement>选择优先级，查看对应缺陷</p><div class="rd-verdict-foot"><span>${options.preview ? "示例报告，未实际签发" : "签发后进入待发布"}</span><a href="#report-bugs" data-report-nav="bugs">查看缺陷 ${icon("arrow")}</a></div></section></div></div>
 

@@ -1,4 +1,5 @@
 import { normalizeAssignees } from "./task-assignees.js";
+import { withDefaultCompatibility } from "./compatibility.js";
 import { canAdvanceTaskStage, isTaskAdministrator, requireTaskOperator, TaskAccessDeniedError, type TaskActor } from "./task-permissions.js";
 import { aggregatePlatformProgress, platformAdvanceState } from "./workflow.js";
 import { scopedTaskFingerprint } from "./task-approval.js";
@@ -438,6 +439,7 @@ export class ReleaseTestingService {
     const timestamp = now();
     const candidate: ReleaseCandidate = { id: randomUUID(), projectId: project.id, title: input.title.trim(), owner: input.owner.trim(), taskType: validTaskType(input.taskType), testSupports: cleanPeople(input.testSupports), developers: cleanPeople(input.developers), priority: validPriority(input.priority), ...(plannedSubmitDate ? { plannedSubmitDate } : {}), ...(plannedCompletionDate ? { plannedCompletionDate } : {}), ...(actualCompletionDate ? { actualCompletionDate } : {}), linkedApps: targetNames(normalizedTargets, catalog), linkedTargets: normalizedTargets, currentProgress: "to-submit", progressStatus: "in-progress", progressPercent: 0, checkpoints: stageMap("to-submit"), blockers: [], evidenceCount: 0, coverage: { done: 0, total: 0 }, sortOrder: existingCandidates.length, updatedAt: timestamp, createdAt: timestamp };
     if (input.assignees !== undefined) Object.assign(candidate, await normalizeAssignees(input.assignees, await this.repository.listPersonnel()));
+    candidate.testing = withDefaultCompatibility(undefined, catalog.filter(target => normalizedTargets.includes(target.id)), await this.repository.listCompatibilityMatrix());
     candidate.targetProgress = Object.fromEntries(normalizedTargets.map(targetId => [targetId, platformProgressFrom(candidate)])); await this.repository.saveCandidate(candidate); return candidate;
   }
 
@@ -499,6 +501,10 @@ export class ReleaseTestingService {
           checkpoints: stageMap("to-submit"), blockers: [], evidenceCount: 0, updatedAt: timestamp,
         })];
       }));
+    }
+    if (input.testing !== undefined || input.linkedTargets !== undefined) {
+      const [catalog, matrix] = await Promise.all([this.repository.listTargets(), this.repository.listCompatibilityMatrix()]);
+      candidate.testing = withDefaultCompatibility(candidate.testing, catalog.filter(target => candidate.linkedTargets.includes(target.id)), matrix);
     }
     if (input.targetId !== undefined && !candidate.linkedTargets.includes(input.targetId)) throw new ReleaseTestingValidationError("该平台不属于当前测试任务");
 

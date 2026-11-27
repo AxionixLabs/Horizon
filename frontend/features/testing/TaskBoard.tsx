@@ -18,9 +18,12 @@ interface Props {
   selectedId: string;
   openTask: (id: string, targetId?: string) => void;
   notify: (message: string, error?: boolean) => void;
+  onSettings?: (id: string) => void;
+  onDelete?: (id: string) => void;
+  deletingId?: string;
 }
 
-export function TaskBoard({ board, store, selectedId, openTask, notify }: Props) {
+export function TaskBoard({ board, store, selectedId, openTask, notify, onSettings, onDelete, deletingId }: Props) {
   const [projectId, setProjectId] = useState(ALL_PROJECTS_ID);
   const [platformFilter, setPlatformFilter] = useState("");
   useEffect(() => {
@@ -56,7 +59,7 @@ export function TaskBoard({ board, store, selectedId, openTask, notify }: Props)
       <div className="threads">
         <div className="project-board">
           <section className="project-workspace"><div className="workspace-head"><div className="workspace-controls"><ProjectSwitcher board={board} project={project} selectedId={projectId} order={order} selectProject={selectProject} /><div className="platform-filter" role="group" aria-label="按适配平台筛选任务"><button type="button" className={`platform-filter-button${!activePlatformFilter ? " active" : ""}`} data-platform-filter="all" aria-pressed={!activePlatformFilter} onClick={() => setPlatformFilter("")}>全部 <small>{items.length}</small></button>{projectPlatforms.map(target => <button type="button" className={`platform-filter-button${activePlatformFilter === target.platform ? " active" : ""}`} key={target.platform} data-platform-filter={target.platform} aria-pressed={activePlatformFilter === target.platform} onClick={() => setPlatformFilter(target.platform)}><PlatformIcon platform={target.platform} /><span>{platformLabel(target.platform)}</span><small>{platformTaskCount(target.platform)}</small></button>)}</div></div><div className="workspace-summary" id="workspace-summary" hidden={!visibleItems.length} aria-label={project ? "项目集统计" : "全部项目统计"}>{[[visibleItems.length, "任务总数"], [stats.active, "测试中"], [stats.pending, "待处理"], [`${stats.progress}%`, "整体完成度"]].map(([value, label]) => <div className="workspace-stat" key={label}><strong>{value}</strong><span>{label}</span></div>)}</div></div>
-            <div className="thread-grid" id="thread-grid">{visibleItems.length ? <div className="task-card-grid">{visibleItems.map(task => <TaskCard key={task.id} board={board} task={task} selected={task.id === selectedId} order={order} focusPlatform={activePlatformFilter} openTask={inspect} />)}</div> : <div className="empty"><strong>{!hasProjects ? "还没有项目集" : activePlatformFilter ? `没有关联 ${platformLabel(activePlatformFilter)} 的任务` : "还没有任务"}</strong>{!hasProjects ? "先创建项目集，再建立测试任务。" : activePlatformFilter ? "切换到全部或其他平台查看任务。" : project ? "创建任务后，这里会展示任务卡片。" : "创建任务后，这里会展示全部项目的任务。"}</div>}</div>
+            <div className="thread-grid" id="thread-grid">{visibleItems.length ? <div className="task-card-grid">{visibleItems.map(task => <TaskCard key={task.id} board={board} task={task} selected={task.id === selectedId} order={order} focusPlatform={activePlatformFilter} openTask={inspect} onSettings={onSettings} onDelete={onDelete} deletingId={deletingId} />)}</div> : <div className="empty"><strong>{!hasProjects ? "还没有项目集" : activePlatformFilter ? `没有关联 ${platformLabel(activePlatformFilter)} 的任务` : "还没有任务"}</strong>{!hasProjects ? "先创建项目集，再建立测试任务。" : activePlatformFilter ? "切换到全部或其他平台查看任务。" : project ? "创建任务后，这里会展示任务卡片。" : "创建任务后，这里会展示全部项目的任务。"}</div>}</div>
           </section>
         </div>
       </div>

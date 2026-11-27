@@ -52,18 +52,34 @@ async function accountAction(page: Page, name: string) {
   await page.getByRole("menuitem", { name, exact: true }).click();
 }
 
-it("shows task deletion only to super administrators in both overview and platform details", { skip: !executablePath }, async () => {
+it("shows compact card settings to administrators and deletion only to super administrators", { skip: !executablePath }, async () => {
   const f = await fixture();
   try {
     await f.page.goto(f.base + "/management#tasks");
-    for (const username of ["admin", "root"]) {
+    await mkdir(".artifacts/task-card-actions", { recursive: true });
+    for (const username of ["admin", "root", "member"]) {
       await login(f.page, username);
-      await f.page.locator("[data-task-open]").first().click();
+      const card = f.page.locator(`[data-task-id="${f.task.id}"]`);
+      await card.waitFor();
+      assert.equal(await card.locator("[data-task-settings]").count(), username === "member" ? 0 : 1);
+      assert.equal(await card.locator("[data-task-delete]").count(), username === "root" ? 1 : 0);
+      assert.equal(await card.locator(".task-overview-link").count(), 0);
+      const actions = card.locator(".task-card-actions");
+      assert.equal(await actions.count(), username === "member" ? 0 : 1, "no empty action container for ordinary members");
+      if (username !== "member") {
+        const geometry = await actions.evaluate(element => {
+          const box = element.getBoundingClientRect();
+          const children = [...element.children].map(child => child.getBoundingClientRect());
+          return { width: box.width, gap: children.length === 2 ? children[1]!.left - children[0]!.right : 0, lastRight: box.right - children.at(-1)!.right };
+        });
+        assert.equal(geometry.width, username === "root" ? 60 : 28);
+        assert.equal(geometry.lastRight, 0, "actions align right without reserved slots");
+        assert.equal(geometry.gap, username === "root" ? 4 : 0);
+      }
+      await card.screenshot({ path: `.artifacts/task-card-actions/card-${username}.png` });
+      await card.locator("[data-task-open]").click();
       await f.page.locator("#evidence-modal").waitFor();
-      const remove = f.page.getByRole("button", { name: "删除任务", exact: true });
-      assert.equal(await remove.count(), username === "root" ? 1 : 0);
-      await f.page.locator('[data-detail-platform="home-ios"]').click();
-      assert.equal(await remove.count(), username === "root" ? 1 : 0);
+      assert.equal(await f.page.locator("#evidence-modal .detail-delete, #detail-settings-tab, #detail-more").count(), 0);
       await f.page.locator(".detail-close").click();
       await accountAction(f.page, "退出登录");
     }

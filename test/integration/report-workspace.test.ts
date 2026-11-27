@@ -57,6 +57,6 @@ test("workspace escapes task text and keeps initial empty layout usable", async 
     const html = await response.text();
     assert.match(html, /&lt;img/); assert.doesNotMatch(html, /<img src=x/);
     assert.match(html, /原任务有未保存/); assert.match(html, /rw-empty/);
-    assert.match(html, /fieldset disabled/);
+    assert.match(html, /<fieldset\b[^>]* disabled/);
   } finally { await f.close(); }
 });

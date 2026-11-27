@@ -7,12 +7,11 @@ export interface Draft {
   progressStatus: WorkflowProgressStatus;
   progressPercent: number;
   blockers: string;
-  linkedTargets: string[];
   assignees?: TaskAssignees;
 }
 
 export type Library = "records" | "files" | "plan" | "requirement";
-export type View = "execute" | Library | "settings";
+export type View = "execute" | Library;
 export type DetailRecord = { kind: EvidenceRecord["kind"] | "stage" | "current-stage" | "correction"; title: string; meta: string; date?: string };
 
 export function contentFingerprint({ requirement, submissions, testing }: { requirement: RequirementContent; submissions: Record<string, PlatformSubmission>; testing: Record<string, PlatformTesting> }) {
@@ -35,12 +34,12 @@ export function requirementForEditor(value?: RequirementContent): RequirementCon
 
 export function draftFor(task: ReleaseCandidate, targetId = ""): Draft {
   const progress = targetId ? task.targetProgress?.[targetId] ?? task : task;
-  return { progress: progress.currentProgress, progressStatus: progress.progressStatus, progressPercent: progress.progressPercent ?? (progress.progressStatus === "completed" ? 100 : 0), blockers: progress.blockers.join("；"), linkedTargets: [...task.linkedTargets],
+  return { progress: progress.currentProgress, progressStatus: progress.progressStatus, progressPercent: progress.progressPercent ?? (progress.progressStatus === "completed" ? 100 : 0), blockers: progress.blockers.join("；"),
     ...(task.assignees ? { assignees: { ...task.assignees, supportIds: [...task.assignees.supportIds], relatedIds: [...task.assignees.relatedIds] } } : {}) };
 }
 
 export function fingerprint(draft: Draft) {
-  return JSON.stringify({ ...draft, linkedTargets: [...draft.linkedTargets].sort() });
+  return JSON.stringify(draft);
 }
 
 export function recordsFor(board: WorkflowBoard, task: ReleaseCandidate, platformProgress: Pick<ReleaseCandidate, "currentProgress" | "checkpoints"> | PlatformProgress = task, targetId = ""): DetailRecord[] {

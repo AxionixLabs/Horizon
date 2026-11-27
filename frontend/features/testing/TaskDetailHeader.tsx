@@ -15,7 +15,7 @@ export function TaskDetailHeader({ task, project, reportEntry, busy, closeRef, o
   onReports: () => void;
 }) {
   const projectName = project?.name ?? task.projectId;
-  return <header className="detail-header">
+  return <header className="detail-header" inert={busy}>
     <div className="detail-heading-copy">
       <div className="detail-context">
         {project ? <ProjectLogo project={project} /> : <Icon name="tasks" />}
@@ -24,7 +24,7 @@ export function TaskDetailHeader({ task, project, reportEntry, busy, closeRef, o
       <h2 id="evidence-title" title={task.title}>{task.title}</h2>
       <div className="detail-dates"><span>创建于 {dateLabel(task.createdAt)}</span><span>更新于 {dateLabel(task.updatedAt)}</span></div>
     </div>
-    <TaskReportAction id="task-report-entry" label="测试报告" disabled={busy || !reportEntry.available}
+    <TaskReportAction id="task-report-entry" label="测试报告" disabled={!reportEntry.available}
       actionable={reportEntry.actionable} title={!reportEntry.available ? "暂无可查看或生成的报告" : "在新标签页打开报告工作页"} onClick={onReports} />
     <button className="detail-close" id="close-evidence" ref={closeRef} type="button" aria-label="关闭任务详情" onClick={onClose}>
       <span aria-hidden="true">×</span>

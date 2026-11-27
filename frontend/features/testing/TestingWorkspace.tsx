@@ -1,5 +1,5 @@
 import { useAuth } from "../../app/auth.js";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { WorkflowBoard } from "../../../src/release-testing/types.js";
 import type { PageId } from "../../app/modules.js";
@@ -8,6 +8,9 @@ import { TaskBoard } from "./TaskBoard.js";
 import { useFeedback } from "../../shared/FeedbackProvider.js";
 import { NewTaskDialog } from "./NewTaskDialog.js";
 import { TaskDetail } from "./TaskDetail.js";
+import { TaskSettingsDialog } from "./TaskSettingsDialog.js";
+import { isTaskAdministrator } from "../../../src/release-testing/task-permissions.js";
+import { requestJson } from "../../shared/api.js";
 import { PlatformSettings } from "../settings/PlatformSettings.js";
 import { PersonnelSettings } from "../settings/PersonnelSettings.js";
 import { CompatibilitySettings } from "../settings/CompatibilitySettings.js";
@@ -18,10 +21,33 @@ export function TestingWorkspace({ board, view, store, newTaskOpen, closeNewTask
   const { permissions, user } = useAuth();
   const [selectedId, setSelectedId] = useState("");
   const [focusedTargetId, setFocusedTargetId] = useState("");
+  const [settingsId, setSettingsId] = useState("");
+  const [deletingId, setDeletingId] = useState("");
+  const deleting = useRef(false);
   const [detailId, setDetailId] = useState(() => { const id = new URLSearchParams(location.search).get("task"); return board.candidates.some(task => task.id === id) ? id! : ""; });
-  const openTask = (id: string, targetId = "") => { setSelectedId(id); setFocusedTargetId(targetId); setDetailId(id); };
+  const openTask = (id: string, targetId = "") => { setSettingsId(""); setSelectedId(id); setFocusedTargetId(targetId); setDetailId(id); };
+  const openSettings = (id: string) => { setDetailId(""); setFocusedTargetId(""); setSettingsId(id); };
+  const canConfigure = isTaskAdministrator(user);
+  const canDelete = Boolean(user?.roles.includes("super_admin") && permissions.includes("task:delete"));
+  const settingsTask = board.candidates.find(task => task.id === settingsId);
+  const deleteTask = async (id: string) => {
+    const task = board.candidates.find(task => task.id === id);
+    if (!task || !canDelete || deleting.current) return;
+    deleting.current = true;
+    try {
+      if (!await feedback.confirm("删除任务", `确定删除“${task.title}”？任务的附件和阶段记录也将删除，已生成的报告快照保留。`, "删除任务")) return;
+      setDeletingId(id);
+      await requestJson(`/api/v1/management/tasks/${encodeURIComponent(id)}`, { method: "DELETE" });
+      store.updateBoard(value => ({ ...value, candidates: value.candidates.filter(item => item.id !== id), attachments: value.attachments.filter(item => item.candidateId !== id), evidence: value.evidence.filter(item => item.candidateId !== id) }));
+      setSelectedId(current => current === id ? "" : current);
+      setDetailId(current => current === id ? "" : current);
+      setSettingsId(current => current === id ? "" : current);
+      feedback.notify("任务已删除");
+    } catch (error) { feedback.notify(error instanceof Error ? error.message : "删除失败，请重试", true); }
+    finally { deleting.current = false; setDeletingId(""); }
+  };
   return <><div className="platform-workbench">
-    <div className="react-task-board" hidden={view !== "tasks"}><TaskBoard board={board} store={store} selectedId={selectedId} openTask={openTask} notify={feedback.notify} /></div>
+    <div className="react-task-board" hidden={view !== "tasks"}><TaskBoard board={board} store={store} selectedId={selectedId} openTask={openTask} notify={feedback.notify} onSettings={canConfigure ? openSettings : undefined} onDelete={canDelete ? id => void deleteTask(id) : undefined} deletingId={deletingId} /></div>
     {permissions.includes("settings:read") && <section id="settings-workspace" className="settings-workspace" hidden={view !== "settings"}><PlatformSettings board={board} store={store} active={view === "settings"} /><CompatibilitySettings board={board} store={store} active={view === "settings"} />{user?.roles.includes("super_admin") && permissions.includes("identity:manage") && <PersonnelSettings board={board} store={store} active={view === "settings"} />}</section>}
-  </div>{newTaskOpen && <NewTaskDialog board={board} store={store} onCreated={setSelectedId} onClose={closeNewTask} />}{detailId && createPortal(<div className="platform-overlays"><TaskDetail key={`${detailId}:${focusedTargetId}`} board={board} store={store} taskId={detailId} focusedTarget={focusedTargetId} onClose={() => { setDetailId(""); setFocusedTargetId(""); }} /></div>, document.body)}</>;
+  </div>{settingsTask && canConfigure && createPortal(<TaskSettingsDialog key={settingsTask.id} task={settingsTask} board={board} store={store} onClose={() => setSettingsId("")} />, document.body)}{newTaskOpen && <NewTaskDialog board={board} store={store} onCreated={setSelectedId} onClose={closeNewTask} />}{detailId && createPortal(<div className="platform-overlays"><TaskDetail key={`${detailId}:${focusedTargetId}`} board={board} store={store} taskId={detailId} focusedTarget={focusedTargetId} onClose={() => { setDetailId(""); setFocusedTargetId(""); }} /></div>, document.body)}</>;
 }

@@ -25,7 +25,7 @@ async function fixture() {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
   const page = await context.newPage(); page.setDefaultTimeout(12000);
   const flags = { actor: "root", loseGenerate: false, loseSign: false, failSign: false, failRead: false, signPosts: 0, generatePosts: 0, contentPosts: 0, loseContent: false, failContent: false, generateGate: undefined as Promise<void> | undefined,
-    returnPosts: 0, failReturn: false, loseReturn: false, returnGate: undefined as Promise<void> | undefined };
+    contentGate: undefined as Promise<void> | undefined, returnPosts: 0, failReturn: false, loseReturn: false, returnGate: undefined as Promise<void> | undefined };
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await context.setExtraHTTPHeaders({ "x-test-actor": "root" });
@@ -35,6 +35,7 @@ async function fixture() {
     if (flags.failRead && method === "GET" && path.startsWith("/api/v1/test-reports") && !path.endsWith("/page")) return route.fulfill({ status: 503, json: { error: "报告暂时无法读取" } });
     if (method === "PATCH" && path.endsWith("/content")) {
       flags.contentPosts++;
+      if (flags.contentGate) await flags.contentGate;
       if (flags.failContent) { flags.failContent = false; return route.fulfill({ status: 503, json: { error: "正文保存暂未完成，请重试" } }); }
       if (flags.loseContent) { flags.loseContent = false; const response = await route.fetch(); assert.ok(response.ok()); return route.abort("failed"); }
     }
@@ -117,11 +118,32 @@ test("workspace generates a multi-platform report once, keeps history and stable
     await page.locator(".rw-generate:enabled").waitFor();
     const action = page.locator(".rw-generate");
     assert.equal(await page.locator('.rw-targets input:checked').count(), 3, "all eligible platforms are selected initially");
+    await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>(".rw-platform-logo img")].every(img => img.complete && img.naturalWidth > 0));
+    await mkdir(".artifacts/report-preparation", { recursive: true });
+    for (const width of [1440, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(value => document.body.dataset.theme = value, theme);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        assert.equal(await action.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight), true, "generation stays within the first screen");
+        assert.equal(await page.locator(".rw-targets small").evaluateAll(nodes => nodes.every(el => el.getBoundingClientRect().height > 0)), true, "platform status remains visible on narrow screens");
+        assert.equal(await page.locator(".rw-context").evaluate(el => {
+          const title = el.querySelector("h1")!.getBoundingClientRect(), link = el.querySelector(".rw-history-trigger")!.getBoundingClientRect();
+          return title.right <= link.left || title.top >= link.bottom || title.bottom <= link.top;
+        }), true, "history navigation cannot overlap the task title");
+        await page.screenshot({ path: `.artifacts/report-preparation/final-${width}-${theme}.png`, fullPage: true });
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    const selectionBounds = await page.locator(".rw-generation-action").boundingBox();
     for (const input of await page.locator(".rw-targets input").all()) await input.uncheck();
     assert.equal(await action.isDisabled(), true);
+    assert.equal(await page.locator("[data-workspace-selection]").innerText(), "尚未选择平台");
+    assert.deepEqual(await page.locator(".rw-generation-action").boundingBox(), selectionBounds, "an empty selection does not move the generation action");
     await page.locator("[data-workspace-generate]").evaluate(form => (form as HTMLFormElement).requestSubmit());
     assert.equal(f.flags.generatePosts, 0, "empty scope cannot submit");
     await page.locator('input[value="home-android"]').check(); await page.locator('input[value="home-ios"]').check();
+    assert.match(await page.locator("[data-workspace-selection]").innerText(), /2\s*个平台.*1\s*份报告/s);
     const geometry = () => page.locator(".rw-controls, .rw-generate, .rw-feedback, .rd-reading-layout").evaluateAll(nodes => nodes.map(el => {
       const { x, y, width, height } = el.getBoundingClientRect(); return { x, y, width, height };
     }));
@@ -154,29 +176,47 @@ test("workspace generates a multi-platform report once, keeps history and stable
         assert.equal(await action.evaluate(el => { const rect = el.getBoundingClientRect(); return rect.left >= 0 && rect.right <= innerWidth && rect.height === 40; }), true);
         await page.screenshot({ path: `.artifacts/report-workspace/generated-${width}-${theme}.png` });
       }
-      const toggle = page.locator(".rw-history [data-report-menu]");
+      const toggle = page.locator(".rd-sidebar [data-report-menu]");
       if (await toggle.isVisible()) {
-        assert.equal(await toggle.evaluate(el => { const row = el.getBoundingClientRect(), parent = el.closest("aside")!.getBoundingClientRect(); return row.top >= parent.top && row.bottom <= parent.bottom; }), true, "history toggle stays within its navigation row");
+        await toggle.scrollIntoViewIfNeeded();
         const rect = await page.locator(".rd-reading-content").boundingBox();
         await toggle.click();
-        assert.deepEqual(await page.locator(".rd-reading-content").boundingBox(), rect, "history menu overlays rather than moving the report");
-        assert.equal(await page.locator("[data-workspace-history]").isVisible(), true);
-        await toggle.click();
+        assert.deepEqual(await page.locator(".rd-reading-content").boundingBox(), rect, "chapter menu does not move the report");
+        assert.equal(await page.getByRole("navigation", { name: "报告目录", exact: true }).isVisible(), true);
+        await page.keyboard.press("Escape");
+      } else {
+        assert.equal(await page.locator(".rd-sidebar").evaluate(el => el.getBoundingClientRect().right <= document.querySelector(".rd-reading-content")!.getBoundingClientRect().left), true, "chapters remain beside the report");
       }
+      await page.locator("[data-workspace-history-open]").scrollIntoViewIfNeeded();
+      const rect = await page.locator(".rd-reading-content").boundingBox();
+      await page.locator("[data-workspace-history-open]").click();
+      assert.deepEqual(await page.locator(".rd-reading-content").boundingBox(), rect, "history dialog does not move the report");
+      assert.equal(await page.locator("[data-workspace-history]").isVisible(), true);
+      await page.getByRole("button", { name: "关闭报告记录", exact: true }).click();
+      assert.equal(await page.locator("[data-workspace-history-open]").evaluate(el => el === document.activeElement), true);
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.locator(".rd-toc a[href='#report-risk']").click();
+    await page.waitForFunction(() => document.activeElement?.id === "report-risk");
+    assert.equal(await page.locator('.rd-toc [data-report-nav="risk"]').getAttribute("aria-current"), "location");
+    assert.doesNotMatch(await page.locator(".rd-scope-stats").allTextContents().then(values => values.join("")), /已配置|回归范围/);
+    await page.locator("[data-workspace-history-open]").click();
     await page.locator(`[data-history-id="${first.id}"] a`).click();
     await page.waitForLoadState("networkidle");
     assert.equal(await page.locator("#sign-test-report").isDisabled(), true, "replaced report is read-only");
     assert.equal(await page.locator("[data-report-edit]").isDisabled(), true);
+    await page.locator("[data-workspace-history-open]").click();
     await page.locator(`[data-history-id="${second.id}"] a`).click();
     await page.locator("[data-report-edit]:enabled").click();
+    assert.equal(await page.locator(".rw-generate").isDisabled(), true, "generation cannot discard an open inline edit");
     await page.locator('[name="conclusion"]').fill("工作页内修正后的结论");
-    await page.getByRole("button", { name: "保存修正", exact: true }).click();
-    await page.locator(".rd-editor-dialog").waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "保存修改", exact: true }).click();
+    await page.locator(".rd-edit-dock").waitFor({ state: "hidden" });
     assert.equal(await page.locator(".rw-history-list a").count(), 2, "content refresh retains the workspace history");
     assert.match(await page.locator(".rd-conclusion-body").innerText(), /工作页内修正后的结论/);
+    assert.equal(await page.getByRole("navigation", { name: "报告目录", exact: true }).isVisible(), true, "content refresh retains chapter navigation");
     await page.locator("#sign-test-report").click(); await holdReportSignature(page); await finishReportSignature(page);
+    await page.locator("[data-workspace-history-open]").click();
     await page.locator(`[data-history-id="${second.id}"]`).getByText("已签发", { exact: true }).waitFor();
     assert.equal(await page.locator('input[value="home-android"]').isDisabled(), true);
     assert.equal(await page.locator('input[value="home-ios"]').isDisabled(), true);
@@ -195,19 +235,27 @@ test("workspace bounds a long history and long titles without stretching the doc
     await page.goto(`${f.base}/api/v1/test-reports/workspace?candidateId=${f.task.id}`);
     await page.locator(".rw-generate:enabled").waitFor();
     assert.equal(await page.locator(".rw-history-list a").count(), 36);
-    assert.equal(await page.locator(".rw-history .rd-sidebar-inner").evaluate(el => el.scrollHeight > el.clientHeight && el.clientHeight < innerHeight), true);
-    await page.locator(".rw-history-list a").last().scrollIntoViewIfNeeded();
-    assert.equal(await page.evaluate(() => scrollY), 0, "scrolling historical versions stays inside its own column");
-    await page.setViewportSize({ width: 320, height: 740 });
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    const toggle = page.locator(".rw-history [data-report-menu]");
-    await toggle.scrollIntoViewIfNeeded();
-    const rect = await page.locator(".rd-reading-content").boundingBox();
-    await toggle.click();
-    assert.deepEqual(await page.locator(".rd-reading-content").boundingBox(), rect);
-    assert.equal(await page.locator("[data-workspace-history]").evaluate(el => el.clientHeight <= innerHeight / 2 && el.scrollHeight > el.clientHeight), true);
-    await page.keyboard.press("Escape");
-    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    for (const width of [1440, 320]) {
+      await page.setViewportSize({ width, height: 740 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      const trigger = page.locator("[data-workspace-history-open]");
+      await trigger.scrollIntoViewIfNeeded();
+      const rect = await page.locator(".rd-reading-content").boundingBox();
+      await trigger.click();
+      assert.deepEqual(await page.locator(".rd-reading-content").boundingBox(), rect);
+      assert.equal(await page.locator("[data-workspace-history]").evaluate(el => el.clientHeight < innerHeight && el.scrollHeight > el.clientHeight), true);
+      const scroll = await page.evaluate(() => scrollY);
+      await page.locator(".rw-history-list a").last().scrollIntoViewIfNeeded();
+      assert.equal(await page.evaluate(() => scrollY), scroll, "scrolling history stays inside the dialog");
+      assert.equal(await page.locator(".rw-history-dialog").evaluate(el => el.scrollWidth === el.clientWidth && el.scrollLeft === 0), true, "long task names cannot widen or horizontally scroll the dialog");
+      await page.screenshot({ path: `.artifacts/report-workspace/history-${width}.png` });
+      await page.keyboard.press("Escape");
+      assert.equal(await page.locator(".rw-history-dialog").isVisible(), false);
+      assert.equal(await trigger.evaluate(el => el === document.activeElement), true);
+    }
+    await page.locator("[data-workspace-history-open]").click();
+    await page.mouse.click(2, 2);
+    assert.equal(await page.locator(".rw-history-dialog").isVisible(), false, "clicking outside closes history");
     assert.deepEqual(f.errors, []);
   } finally { await f.cleanup(); }
 });
@@ -223,34 +271,81 @@ test("standalone corrections persist BUG exclusions, recover lost responses, kee
     await page.locator("[data-report-edit]:enabled").waitFor();
     assert.equal(await page.locator('link[rel="icon"]').getAttribute("href"), project.logoDataUrl);
     assert.equal(await page.locator("[data-assessment], [data-review-bug]").count(), 0);
+    await page.locator("[data-report-edit]").scrollIntoViewIfNeeded();
+    const conclusionTop = await page.locator("#report-conclusion").evaluate(el => el.getBoundingClientRect().top);
     await page.locator("[data-report-edit]").click();
-    const editor = page.locator(".rd-editor-dialog"), save = editor.getByRole("button", { name: "保存修正", exact: true });
+    assert.ok(Math.abs(await page.locator("#report-conclusion").evaluate(el => el.getBoundingClientRect().top) - conclusionTop) <= 1, "entering inline editing preserves the reading position within scroll rounding");
+    assert.equal(await page.locator('#report-conclusion textarea[name="conclusion"]').isVisible(), true);
+    assert.equal(await page.locator("dialog[open]").count(), 0, "editing stays inside the report");
+    assert.equal(await page.locator("#sign-test-report").isDisabled(), true);
+    const editor = page.locator(".rd-edit-dock"), save = editor.getByRole("button", { name: "保存修改", exact: true });
     await page.locator('[name="reportTitle"]').fill("设备连接回归 · 修正后报告");
     await page.locator('[name="conclusion"]').fill("全部目标已验证，保留已确认的风险说明。");
-    await page.locator('[name="risks"]').fill("关注弱网恢复");
+    await page.locator('[name="risk"]').first().fill("关注弱网恢复");
     await page.locator('[name="regressionScopeText"]').fill("登录、连接设备与灯光控制");
     await page.getByRole("button", { name: "新增内容", exact: true }).click();
     await page.locator(".rd-editor-version").last().locator("textarea").fill("灯光控制功能");
     await page.locator(".rd-editor-version").last().locator("input").fill("验证通过");
+    assert.equal(await page.locator("#report-version .rd-chapter-heading > p").innerText(), "2 项版本内容");
+    await page.getByRole("button", { name: "删除本项风险", exact: true }).first().click();
+    await page.getByRole("button", { name: "删除本项版本内容", exact: true }).last().click();
+    await page.getByRole("button", { name: "撤销最近删除", exact: true }).click();
+    assert.equal(await page.locator(".rd-editor-version").last().locator("textarea").inputValue(), "灯光控制功能");
+    assert.equal(await page.locator(".rd-editor-version").last().locator("input").inputValue(), "验证通过");
+    await page.getByRole("button", { name: "撤销最近删除", exact: true }).click();
+    assert.equal(await page.locator('[name="risk"]').first().inputValue(), "关注弱网恢复");
+    assert.equal(await page.getByRole("button", { name: "撤销最近删除", exact: true }).isDisabled(), true);
+    const cancelBounds = await editor.boundingBox();
+    await page.locator("[data-content-close]").click();
+    assert.equal(await page.locator("[data-content-discard]").isVisible(), true);
+    assert.deepEqual(await editor.boundingBox(), cancelBounds, "discard confirmation keeps the dock fixed");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("[data-content-discard]").isVisible(), false);
+    assert.equal(await page.locator('[name="conclusion"]').inputValue(), "全部目标已验证，保留已确认的风险说明。");
     await page.getByRole("button", { name: "删除缺陷 #1001", exact: true }).click();
-    assert.equal(await page.locator("[data-content-bug-count]").innerText(), "保留 0 / 1 项");
+    assert.equal(await page.locator("[data-content-bug-count]").innerText(), "0 / 1");
     await mkdir(".artifacts/report-content", { recursive: true });
+    await page.locator("#report-conclusion").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: ".artifacts/report-content/inline-conclusion.png" });
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       for (const theme of ["light", "dark"]) {
         await page.evaluate(value => document.body.dataset.theme = value, theme);
         assert.equal(await editor.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         assert.equal(await editor.evaluate(el => {
-          const rect = el.getBoundingClientRect(), footer = el.querySelector("footer")!.getBoundingClientRect();
-          return rect.left >= 0 && rect.right <= innerWidth && footer.bottom <= rect.bottom && footer.top >= rect.top;
+          const rect = el.getBoundingClientRect();
+          return rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
         }), true);
+        await page.waitForFunction(() => {
+          const dock = document.querySelector(".rd-edit-dock")!.getBoundingClientRect(), content = document.querySelector(".rd-reading-content")!.getBoundingClientRect();
+          return Math.abs(dock.left + dock.width / 2 - content.left - content.width / 2) < 1 && dock.height <= 72;
+        });
+        await page.locator("#report-risk").scrollIntoViewIfNeeded();
         await page.screenshot({ path: `.artifacts/report-content/editor-${width}-${theme}.png` });
       }
     }
-    const bounds = await editor.boundingBox(), footer = await editor.locator("footer").boundingBox();
-    f.flags.failContent = true; await save.click();
+    const bounds = await editor.boundingBox();
+    await page.locator("[data-content-close]").click();
+    assert.deepEqual(await editor.boundingBox(), bounds, "narrow-screen confirmation keeps the dock fixed");
+    await page.screenshot({ path: ".artifacts/report-content/confirm-320-dark.png" });
+    await page.getByRole("button", { name: "继续编辑", exact: true }).click();
+    const saveGate = deferredAction();
+    f.flags.failContent = true; f.flags.contentGate = saveGate.promise;
+    try {
+      await save.focus(); await page.keyboard.press("Control+s");
+      await page.waitForFunction(() => document.querySelector("[data-content-form]")?.getAttribute("aria-busy") === "true");
+      assert.deepEqual(await editor.boundingBox(), bounds, "saving never shifts the dock");
+      assert.equal(await save.evaluate(button => {
+        const rect = button.getBoundingClientRect();
+        return [...button.children].every(child => { const bounds = child.getBoundingClientRect(); return bounds.left >= rect.left + 8 && bounds.right <= rect.right - 8; });
+      }), true, "the loading label fits inside the narrow-screen save button");
+      assert.equal(await save.isDisabled(), true);
+      await page.screenshot({ path: ".artifacts/report-content/saving-320-dark.png" });
+    } finally { saveGate.resolve(); f.flags.contentGate = undefined; }
     await page.locator("[data-content-error]").getByText("正文保存暂未完成，请重试", { exact: true }).waitFor();
-    assert.deepEqual(await editor.boundingBox(), bounds); assert.deepEqual(await editor.locator("footer").boundingBox(), footer);
+    assert.deepEqual(await editor.boundingBox(), bounds);
+    await page.screenshot({ path: ".artifacts/report-content/failed-320-dark.png" });
     assert.equal(await page.locator('[name="conclusion"]').inputValue(), "全部目标已验证，保留已确认的风险说明。");
     f.flags.loseContent = true;
     await page.locator("[data-content-form]").evaluate(form => { (form as HTMLFormElement).requestSubmit(); (form as HTMLFormElement).requestSubmit(); });
@@ -300,12 +395,12 @@ test("old snapshots, read failures and concurrent corrections cannot be signed o
     await page.locator("[data-report-edit]:enabled").click();
     await page.locator('textarea[name="conclusion"]').fill("当前窗口未保存的正文");
     await f.json(`/api/v1/test-reports/${report.id}/content`, "PATCH", { ...editableReportContent(report), conclusion: "另一个窗口已保存", expectedRevision: 0 });
-    await page.getByRole("button", { name: "保存修正", exact: true }).click();
-    await page.getByRole("button", { name: "保存修正", exact: true }).isDisabled();
+    await page.getByRole("button", { name: "保存修改", exact: true }).click();
+    await page.getByRole("button", { name: "保存修改", exact: true }).isDisabled();
     await page.waitForFunction(() => document.querySelector("[data-content-error]")?.textContent?.includes("变化") || document.querySelector("[data-content-error]")?.textContent?.includes("更新"));
     assert.equal(await page.locator('textarea[name="conclusion"]').inputValue(), "当前窗口未保存的正文");
-    page.once("dialog", dialog => dialog.accept());
-    await page.getByRole("button", { name: "关闭正文编辑", exact: true }).click();
+    await page.locator("[data-content-close]").click();
+    await page.locator("[data-content-discard]").click();
     flags.failRead = true; await page.evaluate(() => dispatchEvent(new Event("focus")));
     await page.locator("[data-report-reload]").waitFor();
     assert.equal(await page.locator("#sign-test-report").isDisabled(), true);

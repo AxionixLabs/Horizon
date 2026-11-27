@@ -42,6 +42,34 @@ describe("test management platform", () => {
     assert.equal(updated.currentProgress, "to-submit");
   });
 
+  it("defaults new platform plans to enabled matching versions and preserves saved choices", async () => {
+    const repository = new InMemoryReleaseTestingRepository();
+    const service = new ReleaseTestingService(repository);
+    await service.saveTargets([
+      { id: "home-ios", name: "Home", kind: "app", platform: "ios", enabled: true },
+      { id: "home-android", name: "Home", kind: "app", platform: "android", enabled: true },
+      { id: "home-windows", name: "Home", kind: "pc", platform: "windows", enabled: true },
+      { id: "home-server", name: "Home", kind: "server", platform: "server", enabled: true },
+    ]);
+    await service.setCompatibilityEnabled("ios", "ios-17", false);
+    await service.setCompatibilityEnabled("windows", undefined, false);
+    const project = (await service.board()).projects.find(value => value.name === "Home")!;
+    const task = await service.createCandidate({ projectId: project.id, title: "全选兼容范围", owner: "主责", linkedTargets: ["home-ios", "home-windows", "home-server"] });
+    assert.deepEqual(task.testing?.["home-ios"]?.compatibilityVersionIds, ["ios-15", "ios-16", "ios-18", "ios-26", "ios-27"]);
+    assert.deepEqual(task.testing?.["home-windows"]?.compatibilityVersionIds, []);
+    assert.deepEqual(task.testing?.["home-server"]?.compatibilityVersionIds, []);
+    assert.equal(task.testing?.["home-android"], undefined);
+    const saved = await service.updateCandidate(task.id, { testing: { ...task.testing, "home-ios": { content: "有意清空", compatibilityVersionIds: [] } }, linkedTargets: project.targets });
+    assert.deepEqual(saved.testing?.["home-ios"]?.compatibilityVersionIds, []);
+    assert.deepEqual(saved.testing?.["home-android"]?.compatibilityVersionIds, ["android-10", "android-11", "android-12", "android-13", "android-14", "android-15", "android-16", "android-17"]);
+    await service.setCompatibilityEnabled("ios", "ios-17", true);
+    const reopened = (await service.board()).candidates.find(value => value.id === task.id)!;
+    assert.deepEqual(reopened.testing?.["home-ios"]?.compatibilityVersionIds, []);
+    const changed = await service.updateCandidate(task.id, { testing: { ...reopened.testing, "home-android": { compatibilityVersionIds: ["android-16"] } } });
+    assert.deepEqual(changed.testing?.["home-android"]?.compatibilityVersionIds, ["android-16"]);
+    assert.deepEqual(changed.testing?.["home-ios"], { content: "有意清空", compatibilityVersionIds: [] });
+  });
+
   it("uses project platforms only when omitted and preserves an explicitly empty selection", async () => {
     const repository = new InMemoryReleaseTestingRepository();
     const service = new ReleaseTestingService(repository);

@@ -12,7 +12,7 @@ export function DetailCompatibility({ systems, target, selectedIds, disabled, on
   if (!systems.length || !target) return null;
   return <section className="detail-compatibility" aria-label="兼容矩阵" data-compatibility-target={target.id}>
     <div className="detail-compatibility-head">
-      <div><h3>兼容矩阵</h3><small>选择当前平台需要验证的系统版本，可多选</small></div>
+      <div><h3>兼容矩阵</h3><small>默认全选当前平台可用版本，可取消无需验证的系统</small></div>
       <span>{selectedIds.size} 项已选</span>
     </div>
     <div className="detail-compatibility-platform" data-compatibility-platform={target.id}>

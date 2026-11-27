@@ -13,10 +13,7 @@
 #evidence-modal .task-report-entry.is-actionable:not(:disabled)::before { content: ""; position: absolute; inset: -4px; z-index: -1; border: 1px solid var(--action); border-radius: 11px; pointer-events: none; animation: report-ready-outline 4.8s ease-out infinite; }
 #evidence-modal .task-report-entry.is-actionable:not(:disabled)::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--action-ink); border-radius: inherit; pointer-events: none; animation: report-ready-print 4.8s ease-in-out infinite; }
 #evidence-modal .task-report-entry.is-actionable:not(:disabled) .task-report-print svg { animation: report-ready-paper 4.8s ease-in-out infinite; }
-#evidence-modal .task-report-entry.is-actionable:not(:disabled):is(:hover,:focus-visible) { animation-play-state: paused; background: var(--action-hover); }
-#evidence-modal .task-report-entry.is-actionable:is(:hover,:focus-visible)::before,
-#evidence-modal .task-report-entry.is-actionable:is(:hover,:focus-visible)::after,
-#evidence-modal .task-report-entry.is-actionable:is(:hover,:focus-visible) .task-report-print svg { animation-play-state: paused; }
+#evidence-modal .task-report-entry.is-actionable:not(:disabled):is(:hover,:focus-visible) { background: var(--action-hover); }
 #evidence-modal .task-report-entry[aria-busy="true"] { color: var(--action); border-color: var(--action); background: var(--accent-pale); opacity: 1; transition: none; }
 @keyframes report-ready-beat {
   0%, 7%, 19%, 31%, 100% { transform: scale(1); }
@@ -39,11 +36,18 @@
   13%, 21% { transform: translateY(-3px); }
   27% { transform: translateY(1px); }
 }
+@keyframes report-ready-signal {
+  0%, 100% { opacity: .18; }
+  50% { opacity: 1; }
+}
 @media (prefers-reduced-motion:reduce) {
   #evidence-modal .task-report-entry.is-actionable:not(:disabled),
   #evidence-modal .task-report-entry.is-actionable:not(:disabled) .task-report-print svg { animation: none; }
-  #evidence-modal .task-report-entry.is-actionable:not(:disabled)::before { animation: none; opacity: .35; }
-  #evidence-modal .task-report-entry.is-actionable:not(:disabled)::after { animation: none; opacity: 0; }
+  /* Keep pending work visible without scaling or translation. This local, slow
+     opacity cue must survive foundation.css's reduced-motion duration reset. */
+  #evidence-modal .task-report-entry.is-actionable:not(:disabled)::before,
+  #evidence-modal .task-report-entry.is-actionable:not(:disabled)::after { animation: report-ready-signal 2.8s ease-in-out infinite !important; transform: none; clip-path: none; }
+  #evidence-modal .task-report-entry.is-actionable:not(:disabled)::after { background: color-mix(in srgb,var(--action-ink) 12%,transparent); }
 }
 @media(max-width:900px) {
   #evidence-modal .detail-header .task-report-entry { grid-column: 1 / -1; grid-row: 2; width: 100%; height: 40px; }

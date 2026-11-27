@@ -180,7 +180,7 @@ test("Neewer Home report uses current task sources and unresolved ZenTao BUGs", 
   assert.deepEqual(report.model.document.clientVersions, []);
   assert.equal(report.model.versionContents.length, 0);
   assert.equal(report.model.regressionScopeText, "");
-  assert.deepEqual(report.model.compatibilitySystems, []);
+  assert.deepEqual(report.model.compatibilitySystems?.map(system => system.versionId), ["android-10", "android-11", "android-12", "android-13", "android-14", "android-15", "android-16", "android-17", "ios-15", "ios-16", "ios-17", "ios-18", "ios-26", "ios-27"]);
   assert.deepEqual(report.model.bugs.map(item => item.id), [1001]);
   assert.equal(report.model.conclusion.status, "pending");
   assert.equal(report.fingerprint.length, 64);

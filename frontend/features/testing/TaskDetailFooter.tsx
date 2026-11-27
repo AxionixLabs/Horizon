@@ -1,25 +1,35 @@
 import type { ReactNode } from "react";
+import "./task-save-attention.css";
 
-export function TaskDetailFooter({ message, error, busy, dirty, canSave, canNotify, canDelete, progressAction, onSave, onNotify, onDelete }: {
+export function TaskDetailFooter({ message, error, platform, stage, busy, saving, dirty, canSave, canNotify, progressAction, onSave, onNotify }: {
   message: string;
   error: boolean;
+  platform?: string;
+  stage?: string;
   busy: boolean;
+  saving: boolean;
   dirty: boolean;
   canSave: boolean;
   canNotify: boolean;
-  canDelete: boolean;
-  progressAction?: ReactNode;
+  progressAction: ReactNode;
   onSave: () => void;
   onNotify: () => void;
-  onDelete: () => void;
 }) {
   return <footer className="detail-footer">
-    <p className="detail-feedback" id="detail-feedback" data-kind={error ? "error" : ""} role="status" aria-live="polite" title={message}>{message}</p>
+    <div className="detail-footer-context">
+      <div className="detail-footer-context-row">
+        <p className="detail-footer-platform" title={platform ? `${platform} · ${stage ?? ""}` : "未选择平台"}>
+          <span>当前平台</span><strong>{platform ?? "未选择"}</strong>{stage && <span>· {stage}</span>}
+        </p>
+        {canNotify && <span className="detail-notify-slot" inert={busy}><button id="preview-task-notification" type="button" disabled={busy && !saving} onClick={onNotify}>{dirty ? "保存并预览通知" : "预览通知"}</button></span>}
+      </div>
+      <p className="detail-feedback" id="detail-feedback" data-kind={error ? "error" : ""} role="status" aria-live="polite" title={message}>{message}</p>
+    </div>
     <div className="detail-footer-actions">
-      <div className="detail-notify-slot">{canNotify && <button className="detail-button" id="preview-task-notification" type="button" disabled={busy} onClick={onNotify}>{dirty ? "保存并预览通知" : "预览通知"}</button>}</div>
-      {canDelete && <button className="detail-button detail-delete" type="button" disabled={busy} onClick={onDelete}>删除任务</button>}
-      <div className="detail-advance-slot">{progressAction}</div>
-      <button className="detail-button primary" id="save-state" type="button" disabled={!canSave || busy || !dirty} onClick={onSave}>保存</button>
+      <button className={`detail-button${dirty && canSave && (!busy || saving) ? " save-needs-attention" : ""}`} id="save-state" type="button" disabled={!canSave || busy || !dirty} aria-busy={saving} title={dirty ? "有未保存的修改" : "保存"} onClick={onSave}>
+        {saving && <span className="detail-save-spinner" aria-hidden="true" />}<span>保存</span>
+      </button>
+      <div className="detail-advance-slot" inert={busy}>{progressAction}</div>
     </div>
   </footer>;
 }

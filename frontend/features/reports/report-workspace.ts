@@ -1,5 +1,5 @@
 import type { ReportTaskWorkspace, TestReport } from "../../../src/test-reports/types.js";
-import { renderWorkspaceHistory, reportWorkspaceUrl } from "../../../src/test-reports/workspace-view.js";
+import { renderWorkspaceHistory, reportWorkspaceUrl, workspaceFeedback } from "../../../src/test-reports/workspace-view.js";
 import { requestJson } from "../../shared/api.js";
 
 /** Generation has one writer; a lost response is reconciled by reading history, never replaying POST. */
@@ -10,31 +10,32 @@ export function mountReportWorkspace(root: HTMLElement) {
   const unsaved = root.dataset.workspaceUnsaved === "true";
   const form = root.querySelector<HTMLFormElement>("[data-workspace-generate]")!;
   const button = form.querySelector<HTMLButtonElement>("button[type=submit]")!;
+  const buttonLabel = button.querySelector<HTMLElement>("[data-workspace-generate-label]")!;
+  const selectionLabel = form.querySelector<HTMLElement>("[data-workspace-selection]")!;
   const feedback = root.querySelector<HTMLElement>("[data-workspace-feedback]")!;
-  const initialMessage = feedback.textContent ?? "";
-  let historyFrame = 0;
-  const fitHistory = () => {
-    if (historyFrame) return;
-    historyFrame = requestAnimationFrame(() => {
-      historyFrame = 0;
-      const history = root.querySelector<HTMLElement>(".rw-history .rd-sidebar-inner");
-      if (history) history.style.setProperty("--rw-history-height", `${Math.max(160, innerHeight - history.getBoundingClientRect().top - 24)}px`);
-    });
-  };
-  const sizing = new ResizeObserver(fitHistory);
-  sizing.observe(root.querySelector("[data-workspace-controls]")!);
-  window.addEventListener("resize", fitHistory, { passive: true });
-  window.addEventListener("scroll", fitHistory, { passive: true });
-  window.addEventListener("pagehide", () => { sizing.disconnect(); cancelAnimationFrame(historyFrame); }, { once: true });
+  const historyDialog = root.querySelector<HTMLDialogElement>(".rw-history-dialog")!;
+  const historyTrigger = root.querySelector<HTMLButtonElement>("[data-workspace-history-open]")!;
+  historyTrigger.addEventListener("click", () => { if (!busy) historyDialog.showModal(); });
+  historyDialog.querySelector("[data-workspace-history-close]")!.addEventListener("click", () => historyDialog.close());
+  historyDialog.addEventListener("click", event => {
+    if (event.target !== historyDialog) return;
+    const rect = historyDialog.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) historyDialog.close();
+  });
   const inputs = [...form.querySelectorAll<HTMLInputElement>('input[name="target"]')];
-  let workspace: ReportTaskWorkspace | undefined, busy = false, reading = false, leaving = false;
+  let workspace: ReportTaskWorkspace | undefined, busy = false, reading = false, leaving = false, readFailed = false;
   const selection = () => inputs.filter(input => input.checked && !input.disabled).map(input => input.value);
   const controls = () => {
     root.querySelector("main")!.inert = busy;
-    form.querySelector("fieldset")!.disabled = busy || unsaved || !workspace?.canGenerate;
-    button.disabled = busy || !workspace?.canGenerate || unsaved || !selection().length;
+    const editing = root.dataset.reportEditing === "true";
+    historyTrigger.disabled = busy || editing;
+    form.querySelector("fieldset")!.disabled = busy || editing || unsaved || !workspace?.canGenerate;
+    button.disabled = busy || editing || !workspace?.canGenerate || unsaved || !selection().length;
     button.setAttribute("aria-busy", String(busy));
-    button.textContent = busy ? "正在生成报告" : "生成测试报告";
+    buttonLabel.textContent = busy ? "正在生成报告" : "生成测试报告";
+    const selected = selection().length;
+    selectionLabel.innerHTML = selected ? `<strong>${selected}</strong> 个平台<span aria-hidden="true">→</span><strong>1</strong> 份报告` : "尚未选择平台";
+    button.title = editing ? "请先保存或取消报告修改" : unsaved ? "请先保存任务修改" : !workspace?.canGenerate ? "仅任务主责或管理员可生成" : !selected ? "请选择待签发平台" : "生成所选平台的测试报告";
   };
   const apply = (value: ReportTaskWorkspace) => {
     workspace = value;
@@ -50,8 +51,12 @@ export function mountReportWorkspace(root: HTMLElement) {
     const html = renderWorkspaceHistory(value, root.dataset.reportId, unsaved);
     if (history && history.innerHTML !== html) history.innerHTML = html;
     const count = root.querySelector("[data-workspace-history-count]");
-    if (count) count.textContent = `${value.reports.filter(report => !report.deletedAt).length} 份`;
-    fitHistory();
+    if (count) count.textContent = String(value.reports.filter(report => !report.deletedAt).length);
+    if (!busy && (readFailed || feedback.dataset.error !== "true")) {
+      feedback.dataset.error = "false";
+      feedback.textContent = workspaceFeedback(value, unsaved);
+    }
+    readFailed = false;
     controls();
   };
   const reload = async () => {
@@ -62,14 +67,20 @@ export function mountReportWorkspace(root: HTMLElement) {
     if (busy || reading) return;
     reading = true;
     try { await reload(); }
-    catch { workspace = undefined; feedback.textContent = "任务状态暂时无法读取，请刷新页面后重试。"; controls(); }
+    catch { readFailed = true; workspace = undefined; feedback.dataset.error = "true"; feedback.textContent = "任务状态暂时无法读取，请刷新页面后重试。"; controls(); }
     finally { reading = false; }
   };
   const showReport = (id: string) => { leaving = true; location.assign(reportWorkspaceUrl(candidateId, id)); };
-  form.addEventListener("change", controls);
+  form.addEventListener("change", () => {
+    if (!busy && workspace && !readFailed) {
+      feedback.dataset.error = "false";
+      feedback.textContent = workspaceFeedback(workspace, unsaved);
+    }
+    controls();
+  });
   form.addEventListener("submit", event => {
     event.preventDefault();
-    if (busy || !workspace?.canGenerate || unsaved || !selection().length) return;
+    if (busy || root.dataset.reportEditing === "true" || !workspace?.canGenerate || unsaved || !selection().length) return;
     const targetIds = selection(), previousIds = new Set(workspace.reports.map(report => report.id));
     busy = true; controls(); feedback.dataset.error = "false"; feedback.textContent = "正在读取任务与缺陷快照，生成完成后会打开新报告。";
     void (async () => {
@@ -93,7 +104,8 @@ export function mountReportWorkspace(root: HTMLElement) {
   window.addEventListener("beforeunload", event => { if (busy && !leaving) event.preventDefault(); });
   window.addEventListener("focus", () => void refresh());
   root.addEventListener("report-updated", () => { controls(); void refresh(); });
+  root.addEventListener("report-editing", controls);
   window.setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 15000);
   controls();
-  void refresh().then(() => { if (workspace) feedback.textContent = initialMessage; });
+  void refresh();
 }

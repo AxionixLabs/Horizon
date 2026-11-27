@@ -1,4 +1,4 @@
-import type { CompatibilityCategory, CompatibilitySystem, CompatibilityVersion } from "./types.js";
+import type { CompatibilityCategory, CompatibilitySystem, CompatibilityVersion, PlatformTesting, SoftwareTarget } from "./types.js";
 
 function versions(systemId: string, labels: string[]): CompatibilityVersion[] {
   return labels.map((label, sortOrder) => ({ id: `${systemId}-${label.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "")}`, label, enabled: true, sortOrder }));
@@ -21,4 +21,16 @@ export const DEFAULT_COMPATIBILITY_MATRIX: CompatibilitySystem[] = [
 
 export function cloneCompatibilityMatrix(matrix = DEFAULT_COMPATIBILITY_MATRIX): CompatibilitySystem[] {
   return structuredClone(matrix);
+}
+
+/** Freeze defaults only for an unconfigured plan; [] is an intentional empty selection. */
+export function withDefaultCompatibility(testing: Record<string, PlatformTesting> | undefined, targets: SoftwareTarget[], matrix: CompatibilitySystem[]): Record<string, PlatformTesting> {
+  const result = { ...testing };
+  for (const target of targets) {
+    if (result[target.id]?.compatibilityVersionIds !== undefined) continue;
+    const versionIds = matrix.filter(system => system.enabled && system.targetPlatforms.includes(target.platform))
+      .flatMap(system => system.versions.filter(version => version.enabled).map(version => version.id));
+    result[target.id] = { ...result[target.id], compatibilityVersionIds: [...new Set(versionIds)] };
+  }
+  return result;
 }

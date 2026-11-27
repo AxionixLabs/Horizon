@@ -54,9 +54,13 @@
 @media (max-width: 680px) {
   .task-card-meta { gap: 10px; }
 }
-.task-overview-link { display: inline-flex; align-items: center; flex: none; gap: 6px; min-height: 28px; border: 0; padding: 4px 0 4px 6px; color: var(--muted); background: transparent; font: inherit; font-size: 11px; }
-.task-overview-link:hover { color: var(--accent); }
 .task-platform-chip.completed { --card-accent: var(--green); }
 .task-platform-chip.blocked { --card-accent: var(--red); }
 .task-platform-chip.paused { --card-accent: var(--amber, #a87324); }
 .platform-chip-copy > span { flex: none; color: var(--muted); }
+.task-card-actions { display: flex; flex: none; align-items: center; gap: 4px; margin-left: auto; }
+.task-card-actions button { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 6px; border: 1px solid transparent; border-radius: 6px; color: var(--muted); background: transparent; transition: color .16s ease, background-color .16s ease, border-color .16s ease; }
+.task-card-actions button svg { width: 16px; height: 16px; }
+.task-card-actions button:hover:not(:disabled) { color: var(--ink); background: var(--surface-alt); border-color: var(--line); }
+.task-card-actions .task-card-delete:hover:not(:disabled) { color: var(--red); background: color-mix(in srgb,var(--red) 6%,var(--panel)); border-color: color-mix(in srgb,var(--red) 24%,var(--line)); }
+.task-card-actions button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }

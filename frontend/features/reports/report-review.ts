@@ -34,11 +34,11 @@ export function mountReportReview(root: HTMLElement, refreshContent: (report: Te
     if (saved) say("正文修正已保存，报告仍待签发");
     else editor.error(feedback.textContent || "保存未完成，当前输入已保留");
     return saved;
-  });
+  }, () => { if (report) apply(report); else updateControls(); });
   const dirty = () => editor.dirty() || (returnDialog.open && Boolean(returnReason.value.trim()));
   const say = (message: string) => { feedback.textContent = message; };
   const signing = mountReportSigning(signDialog, async () => {
-    if (busy || !readable || !report || !canSign || report.signingBlockedReason || report.approvalState === "signed" || signRevision !== (report.reviewRevision ?? 0)) {
+    if (busy || editor.active() || !readable || !report || !canSign || report.signingBlockedReason || report.approvalState === "signed" || signRevision !== (report.reviewRevision ?? 0)) {
       return { error: "报告状态已变化，请关闭后重新确认签发" };
     }
     const revision = signRevision;
@@ -49,8 +49,8 @@ export function mountReportReview(root: HTMLElement, refreshContent: (report: Te
   });
   const updateControls = () => {
     const sign = approval.querySelector<HTMLButtonElement>("[data-report-sign]");
-    if (sign) { sign.disabled = !readable || busy || !canSign || report?.approvalState === "signed" || Boolean(report?.signingBlockedReason); sign.title = !canSign ? "仅管理员或超管可签发" : report?.signingBlockedReason ?? ""; }
-    const canReturn = readable && !busy && canSign && report?.approvalState !== "signed" && !report?.signingBlockedReason;
+    if (sign) { sign.disabled = !readable || busy || editor.active() || !canSign || report?.approvalState === "signed" || Boolean(report?.signingBlockedReason); sign.title = !canSign ? "仅管理员或超管可签发" : report?.signingBlockedReason ?? ""; }
+    const canReturn = readable && !busy && !editor.active() && canSign && report?.approvalState !== "signed" && !report?.signingBlockedReason;
     const returnButton = approval.querySelector<HTMLButtonElement>("[data-report-return]");
     if (returnButton) { returnButton.disabled = !canReturn; returnButton.title = !canSign ? "仅管理员或超管可打回" : report?.signingBlockedReason ?? "填写原因，交回任务主责修订"; }
     const revise = approval.querySelector<HTMLAnchorElement>("[data-report-revise]");
@@ -63,10 +63,11 @@ export function mountReportReview(root: HTMLElement, refreshContent: (report: Te
     reloadButton.hidden = readable; reloadButton.disabled = busy || reading;
     const editable = readable && canGenerate && report?.approvalState !== "signed" && !report?.signingBlockedReason;
     approval.querySelectorAll<HTMLButtonElement>("[data-report-edit]").forEach(button => {
-      button.disabled = !editable || busy;
+      button.disabled = !editable || busy || editor.active();
       button.title = !canGenerate ? "仅任务主责或管理员可修改" : report?.approvalState === "signed" ? "已签发报告只读" : report?.signingBlockedReason ?? "修正正文或删除不相关的遗留缺陷";
     });
-    root.querySelectorAll<HTMLButtonElement>("[data-report-edit-bugs]").forEach(button => { button.disabled = !editable || busy; });
+    root.querySelectorAll<HTMLButtonElement>("[data-report-edit-bugs]").forEach(button => { button.disabled = !editable || busy || editor.active(); });
+    root.querySelectorAll<HTMLButtonElement>('[data-report-download-toggle],[data-report-action="print"]').forEach(button => { button.disabled = editor.active() || busy; });
     editor.update(report, Boolean(editable), busy);
     signing.update(!readable ? "报告暂时无法读取，请稍后重试" : !canSign ? "仅管理员或超管可签发" : signRevision !== (report?.reviewRevision ?? 0) ? "正文或状态已变化，请关闭后重新确认签发" : report?.signingBlockedReason || (report?.approvalState === "signed" ? "报告已签发" : ""));
     root.querySelectorAll<HTMLButtonElement>("[data-sign-close], [data-return-close]").forEach(button => { button.disabled = busy; });
@@ -74,7 +75,7 @@ export function mountReportReview(root: HTMLElement, refreshContent: (report: Te
   const apply = (value: TestReport) => {
     if (value.id !== id) throw new Error("返回的报告与当前链接不一致");
     report = value; readable = true;
-    if (fingerprint !== value.fingerprint) {
+    if (fingerprint !== value.fingerprint && !editor.active()) {
       refreshContent(value); fingerprint = value.fingerprint; approvalMarkup = "";
       approval = root.querySelector<HTMLElement>("[data-report-approval]")!;
       feedback = root.querySelector<HTMLElement>("[data-report-feedback]")!;
@@ -143,7 +144,7 @@ export function mountReportReview(root: HTMLElement, refreshContent: (report: Te
       }).catch(() => { versionRecords.textContent = "版本记录暂时无法读取，请关闭后重新打开"; });
     }
     if (event.target.closest("[data-report-reload]")) void read();
-    if (event.target.closest("[data-report-sign]") && report && readable && !busy && canSign && !report.signingBlockedReason) {
+    if (event.target.closest("[data-report-sign]") && report && readable && !busy && !editor.active() && canSign && !report.signingBlockedReason) {
       signRevision = report.reviewRevision ?? 0;
       signing.reset();
       root.querySelector<HTMLElement>("[data-sign-summary]")!.textContent = `第 ${report.version ?? 1} 版 · 正文修正 ${report.contentHistory?.length ?? 0} 次`;

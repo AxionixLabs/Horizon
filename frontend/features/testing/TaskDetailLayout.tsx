@@ -11,19 +11,17 @@ const pages = {
   files: { id: "detail-file-panel", label: "提测内容", countId: "detail-file-count" },
   plan: { id: "detail-plan-panel", label: "测试方案", countId: "detail-plan-count" },
   records: { id: "detail-record-panel", label: "阶段证据", countId: "detail-record-count" },
-  settings: { id: "detail-settings-panel", label: "通用设置", countId: "" },
 } satisfies Record<View, { id: string; label: string; countId: string }>;
 const pageOrder = Object.keys(pages) as View[];
 
-export function DetailNavigation({ active, counts, showSettings = false, onChange }: {
+export function DetailNavigation({ active, counts, busy = false, onChange }: {
   active: View;
   counts: Partial<Record<View, number>>;
-  showSettings?: boolean;
+  busy?: boolean;
   onChange: (view: View) => void;
 }) {
-  const visiblePages = pageOrder.filter(view => view !== "settings" || showSettings);
-  return <div className="detail-tabs" role="tablist" aria-label="任务详情导航">
-    {visiblePages.map((view, index) => <button
+  return <div className="detail-tabs" role="tablist" aria-label="任务详情导航" inert={busy}>
+    {pageOrder.map((view, index) => <button
       key={view}
       id={`detail-${view}-tab`}
       data-detail-tab={view}
@@ -37,8 +35,8 @@ export function DetailNavigation({ active, counts, showSettings = false, onChang
         const offset = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
         if (!offset && event.key !== "Home" && event.key !== "End") return;
         event.preventDefault();
-        const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? visiblePages.length - 1 : (index + offset + visiblePages.length) % visiblePages.length;
-        const next = visiblePages[nextIndex]!;
+        const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? pageOrder.length - 1 : (index + offset + pageOrder.length) % pageOrder.length;
+        const next = pageOrder[nextIndex]!;
         onChange(next);
         document.getElementById(`detail-${next}-tab`)?.focus({ preventScroll: true });
       }}
