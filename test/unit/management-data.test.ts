@@ -117,6 +117,17 @@ it("moves complete unique ID sets without mutating the source or accepting forei
   assert.equal(movedIds(["a", "b", "b"], "a", "b"), undefined);
 });
 
+it("discards an automatic response captured before an interaction that has already ended", async () => {
+  const remote = deferred<WorkflowBoard>(); let reads = 0;
+  const store = createBoardStore(async () => ++reads === 1 ? board(1) : remote.promise);
+  await store.refresh();
+  const pending = store.refresh({ background: true, automatic: true });
+  const release = store.holdUpdates(); release();
+  remote.resolve(board(2)); await pending;
+  assert.equal(store.getSnapshot().board!.metrics.activeCandidates, 1, "an old response must not merge after the interaction's protection has ended");
+  store.dispose();
+});
+
 it("protects confirmed writes from an older board response and keeps them when refresh fails", async () => {
   const initial = deferred<WorkflowBoard>(), stale = deferred<WorkflowBoard>(), failed = deferred<WorkflowBoard>();
   const reads = [initial, stale, failed];

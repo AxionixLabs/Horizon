@@ -81,3 +81,29 @@ it("rechecks promptly when connectivity returns while the previous read is still
   f.fail(false); await f.advance(250);
   assert.equal(f.reads, 2); assert.equal(f.states.at(-1), "polling"); f.stop();
 });
+
+it("keeps reading during sustained invalidations instead of waiting for a quiet gap", async () => {
+  const f = fixture(true); f.events.open(); await f.advance(0);
+  try {
+    for (let i = 0; i < 20; i++) { f.events.change(); await f.advance(100); }
+    assert.ok(f.reads >= 6, "continuous activity must not postpone the first scheduled read");
+  } finally { f.stop(); }
+});
+
+it("rechecks a read that spans an interaction even when the interaction ends before the response", async () => {
+  const f = fixture(); f.block(); await f.advance(0);
+  try {
+    f.pause(true); f.pause(false);
+    f.unblock(); await Promise.resolve(); await Promise.resolve(); await f.advance(250);
+    assert.equal(f.reads, 2, "a response captured before the interaction requires a fresh read");
+  } finally { f.stop(); }
+});
+
+it("does not let change events or focus bypass failed-read backoff", async () => {
+  const f = fixture(true); f.fail(true); f.events.open(); await f.advance(0);
+  try {
+    for (let i = 0; i < 10; i++) { f.events.change(); f.focus(); await f.advance(1000); }
+    assert.equal(f.reads, 1);
+    await f.advance(5000); assert.equal(f.reads, 2);
+  } finally { f.stop(); }
+});

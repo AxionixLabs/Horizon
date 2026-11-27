@@ -26,7 +26,7 @@ export function createBoardStore(read: typeof loadBoard = loadBoard) {
   let generation = 0;
   let controller: AbortController | undefined;
   let pending: Promise<WorkflowBoard>;
-  let reading = false, holds = 0, disposed = false;
+  let reading = false, holds = 0, disposed = false, activityRevision = 0;
   const activity = new Set<() => void>();
   const publish = (next: BoardSnapshot) => {
     if (snapshot.board === next.board && snapshot.loading === next.loading && snapshot.error === next.error && Boolean(snapshot.orderPending) === Boolean(next.orderPending)) return;
@@ -38,7 +38,7 @@ export function createBoardStore(read: typeof loadBoard = loadBoard) {
     isPaused: () => holds > 0,
     subscribeActivity(listener: () => void) { activity.add(listener); return () => { activity.delete(listener); }; },
     holdUpdates() {
-      holds++;
+      holds++; activityRevision++;
       let released = false;
       return () => { if (released) return; released = true; holds--; if (!holds) activity.forEach(listener => listener()); };
     },
@@ -58,6 +58,7 @@ export function createBoardStore(read: typeof loadBoard = loadBoard) {
       if (options.automatic && holds && snapshot.board) return Promise.resolve(snapshot.board);
       if (options.automatic && reading) return pending;
       const current = ++generation;
+      const readActivity = activityRevision;
       controller?.abort();
       controller = new AbortController();
       reading = true;
@@ -66,7 +67,9 @@ export function createBoardStore(read: typeof loadBoard = loadBoard) {
         if (disposed) throw new DOMException("Workspace closed", "AbortError");
         if (current !== generation) return pending;
         reading = false;
-        if (options.automatic && holds && snapshot.board) return snapshot.board;
+        // A slow response may arrive after the hold is already released. It was
+        // still captured before the interaction and must be read again.
+        if (options.automatic && snapshot.board && (holds || readActivity !== activityRevision)) return snapshot.board;
         let orderPending = false;
         if (options.automatic && snapshot.board) {
           const projects = retainOrder(snapshot.board.projects, value.projects);
