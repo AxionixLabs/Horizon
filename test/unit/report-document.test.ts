@@ -47,7 +47,7 @@ test("the report cover and signing confirmation use the configured project logo 
   }
 });
 
-test("signature branding uses frozen versions without mixing Android and tablets or repeating platforms", () => {
+test("cover and signature branding keep every frozen platform, including missing versions, without mixing Android and tablets", () => {
   const report = structuredClone(releaseReport);
   const result = { progress: "install-running", status: "completed" } as const;
   report.model.platformResults = [
@@ -63,6 +63,15 @@ test("signature branding uses frozen versions without mixing Android and tablets
   assert.match(document, /data-sign-platform="ios"[^>]*><span><small>iOS<\/small><strong>未提供版本<\/strong>/);
   assert.equal(document.match(/data-sign-platform="android"/g)?.length, 1);
   assert.doesNotMatch(document, /src="javascript:/);
+  const cover = document.slice(document.indexOf('<div class="rd-versions"'), document.indexOf('<a class="rd-start-reading"'));
+  assert.deepEqual([...cover.matchAll(/data-report-version-platform="([^"]+)"/g)].map(match => match[1]), ["android-tablet", "android", "ios"]);
+  assert.match(cover, /data-report-platform-logo="android-tablet"[^>]*><\/span><span>Android Tablet<\/span><strong>V3.0<\/strong>/);
+  assert.match(cover, /data-report-platform-logo="android"[^>]*><\/span><span>Android<\/span><strong>V2.0 \/ V2.1<\/strong>/);
+  assert.match(cover, /data-report-platform-logo="ios"[^>]*><\/span><span>iOS<\/span><strong class="rd-version-empty">版本未提供<\/strong>/);
+  report.model.document.clientVersions = [];
+  const empty = renderTestReportDocument(report);
+  assert.equal(empty.match(/class="rd-version-empty">版本未提供/g)?.length, 3);
+  assert.equal(empty.match(/data-report-version-platform=/g)?.length, 3);
 });
 
 test("compatibility grouping follows configured platforms, hides empty platforms and never guesses from device names", () => {

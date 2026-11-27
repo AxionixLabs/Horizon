@@ -203,3 +203,110 @@ it("preserves scroll, caret, pending files and control geometry through remote e
     assert.deepEqual(f.errors, []);
   } finally { await f.close(); }
 });
+
+it("consumes a notification task deep link so a full reload never reopens the modal", { skip: !executablePath, timeout: 30000 }, async () => {
+  const f = await fixture();
+  try {
+    const page = await f.open("admin");
+    await page.goto(`${f.base}/management?task=${encodeURIComponent(f.task.id)}&view=tasks#tasks`, { waitUntil: "domcontentloaded" });
+    await page.locator("#evidence-modal").waitFor();
+    assert.equal(await page.evaluate(() => new URL(location.href).search), "?view=tasks");
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.locator(`[data-task-open="${f.task.id}"]`).waitFor();
+      await page.locator(".platform-sync-status[data-state=live]").waitFor();
+      assert.equal(await page.locator("#evidence-modal").count(), 0, "a reload must return to the task list");
+    }
+    await page.locator(`[data-task-open="${f.task.id}"]`).click();
+    await page.locator("#evidence-modal").waitFor();
+    assert.equal(new URL(page.url()).search, "?view=tasks", "opening a card must not persist a modal route");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.locator(`[data-task-open="${f.task.id}"]`).waitFor();
+    assert.equal(await page.locator("#evidence-modal").count(), 0);
+    await page.getByRole("link", { name: "平台总览", exact: true }).click();
+    await page.locator('#app-shell[data-view="home"]').waitFor();
+    await page.goBack();
+    await page.locator('#app-shell[data-view="tasks"]').waitFor();
+    assert.equal(await page.locator("#evidence-modal").count(), 0, "back must not replay the consumed task link");
+    await page.goForward();
+    await page.locator('#app-shell[data-view="home"]').waitFor();
+    assert.equal(await page.locator("#evidence-modal").count(), 0);
+    assert.deepEqual(f.errors, []);
+  } finally { await f.close(); }
+});
+
+it("discards stale or ambiguous task links and never carries them from other modules into tasks", { skip: !executablePath, timeout: 30000 }, async () => {
+  const f = await fixture();
+  try {
+    const page = await f.open("admin");
+    for (const query of ["task=deleted-task", "task=", `task=${f.task.id}&task=${f.task.id}`]) {
+      await page.goto(`${f.base}/management?${query}&keep=1#tasks`, { waitUntil: "domcontentloaded" });
+      await page.locator(`[data-task-open="${f.task.id}"]`).waitFor();
+      assert.equal(new URL(page.url()).search, "?keep=1");
+      assert.equal(await page.locator("#evidence-modal").count(), 0);
+    }
+    for (const module of ["home", "settings", "qa"]) {
+      await page.goto(`${f.base}/management?task=${f.task.id}&keep=1#${module}`, { waitUntil: "domcontentloaded" });
+      await page.locator(`#app-shell[data-view="${module}"]`).waitFor();
+      assert.equal(new URL(page.url()).search, "?keep=1");
+      await page.getByRole("link", { name: "任务管理", exact: true }).click();
+      await page.locator(`[data-task-open="${f.task.id}"]`).waitFor();
+      assert.equal(await page.locator("#evidence-modal").count(), 0, `${module} must not carry a pending task modal`);
+    }
+    assert.deepEqual(f.errors, []);
+  } finally { await f.close(); }
+});
+
+it("opens a fresh task link after login once without replaying it for the next account", { skip: !executablePath, timeout: 30000 }, async () => {
+  const f = await fixture();
+  try {
+    const page = await f.browser.newPage(); page.setDefaultTimeout(10000);
+    page.on("pageerror", error => f.errors.push(error.message));
+    await page.addInitScript(() => history.replaceState({ retained: "navigation-state" }, ""));
+    await page.goto(`${f.base}/management?task=${f.task.id}&view=tasks#tasks`, { waitUntil: "domcontentloaded" });
+    const login = async (username: string) => {
+      await page.getByLabel("账号", { exact: true }).fill(username);
+      await page.getByLabel("密码", { exact: true }).fill(password);
+      await page.getByRole("button", { name: "登录", exact: true }).click();
+    };
+    await login("admin");
+    await page.locator("#evidence-modal").waitFor();
+    assert.equal(new URL(page.url()).search, "?view=tasks");
+    assert.deepEqual(await page.evaluate(() => history.state), { retained: "navigation-state" });
+    await page.locator(".detail-close").click();
+    await page.getByRole("button", { name: /^账号菜单：/ }).click();
+    await page.getByRole("menuitem", { name: "退出登录", exact: true }).click();
+    await login("member");
+    await page.locator(`[data-task-open="${f.task.id}"]`).waitFor();
+    assert.equal(await page.locator("#evidence-modal").count(), 0);
+    assert.deepEqual(f.errors, []);
+  } finally { await f.close(); }
+});
+
+it("does not replay an unconsumed task link when reloading during authentication or restoring document history", { skip: !executablePath, timeout: 30000 }, async () => {
+  const f = await fixture();
+  try {
+    const page = await f.open("admin"), waiting = gate(), release = gate();
+    let hold = true;
+    await page.route("**/api/v1/auth/me", async route => {
+      if (hold) { hold = false; waiting.resolve(); await release.promise; await route.abort().catch(() => {}); }
+      else await route.continue();
+    });
+    await page.goto(`${f.base}/management?task=${f.task.id}#tasks`, { waitUntil: "domcontentloaded" });
+    await waiting.promise;
+    assert.equal(new URL(page.url()).searchParams.get("task"), f.task.id, "the original request has not consumed the link yet");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    release.resolve();
+    await page.locator(`[data-task-open="${f.task.id}"]`).waitFor();
+    assert.equal(await page.locator("#evidence-modal").count(), 0, "F5 during startup must not open a modal");
+    assert.equal(new URL(page.url()).search, "");
+    // Simulate an old, unconsumed history entry from an earlier application build.
+    await page.evaluate(id => history.replaceState(history.state, "", `?task=${id}#tasks`), f.task.id);
+    await page.goto("about:blank");
+    await page.goBack({ waitUntil: "domcontentloaded" });
+    await page.locator(`[data-task-open="${f.task.id}"]`).waitFor();
+    assert.equal(await page.locator("#evidence-modal").count(), 0, "document history must not replay old links");
+    assert.equal(new URL(page.url()).search, "");
+    assert.deepEqual(f.errors, []);
+  } finally { await f.close(); }
+});

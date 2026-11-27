@@ -1,5 +1,5 @@
 import { useAuth } from "../../app/auth.js";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { WorkflowBoard } from "../../../src/release-testing/types.js";
 import type { PageId } from "../../app/modules.js";
@@ -16,7 +16,7 @@ import { PersonnelSettings } from "../settings/PersonnelSettings.js";
 import { CompatibilitySettings } from "../settings/CompatibilitySettings.js";
 
 /** Retain views across navigation so drafts and card identity survive refreshes. */
-export function TestingWorkspace({ board, view, store, newTaskOpen, closeNewTask }: { board: WorkflowBoard; view: PageId; store: BoardStore; newTaskOpen: boolean; closeNewTask: () => void }) {
+export function TestingWorkspace({ board, view, store, linkedTaskId, consumeLinkedTask, newTaskOpen, closeNewTask }: { board: WorkflowBoard; view: PageId; store: BoardStore; linkedTaskId: string; consumeLinkedTask: () => void; newTaskOpen: boolean; closeNewTask: () => void }) {
   const feedback = useFeedback();
   const { permissions, user } = useAuth();
   const [selectedId, setSelectedId] = useState("");
@@ -24,7 +24,8 @@ export function TestingWorkspace({ board, view, store, newTaskOpen, closeNewTask
   const [settingsId, setSettingsId] = useState("");
   const [deletingId, setDeletingId] = useState("");
   const deleting = useRef(false);
-  const [detailId, setDetailId] = useState(() => { const id = new URLSearchParams(location.search).get("task"); return board.candidates.some(task => task.id === id) ? id! : ""; });
+  const [detailId, setDetailId] = useState(() => view === "tasks" && board.candidates.some(task => task.id === linkedTaskId) ? linkedTaskId : "");
+  useLayoutEffect(consumeLinkedTask, [consumeLinkedTask]);
   const openTask = (id: string, targetId = "") => { setSettingsId(""); setSelectedId(id); setFocusedTargetId(targetId); setDetailId(id); };
   const openSettings = (id: string) => { setDetailId(""); setFocusedTargetId(""); setSettingsId(id); };
   const canConfigure = isTaskAdministrator(user);

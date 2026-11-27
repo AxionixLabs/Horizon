@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import securityIcon from "../assets/security.png";
 import neewerLogo from "../assets/neewer.png";
 import { HomePage } from "../features/home/HomePage.js";
@@ -16,6 +16,7 @@ import { FeedbackProvider, useFeedback } from "../shared/FeedbackProvider.js";
 import { AuthProvider, AuthGate, PermissionLocked, useAuth } from "./auth.js";
 import { ChangePasswordDialog } from "./ChangePasswordDialog.js";
 import { AccountMenu } from "./AccountMenu.js";
+import { consumeTaskLink, initialTaskLink } from "./task-link.js";
 
 class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -30,6 +31,9 @@ export function App() {
 function PlatformApp() {
   const { notify } = useFeedback();
   const auth = useAuth();
+  const [linkedTaskId, setLinkedTaskId] = useState(() => initialTaskLink(location, (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type));
+  const consumeLinkedTask = useCallback(() => setLinkedTaskId(""), []);
+  useLayoutEffect(consumeTaskLink, []);
   const [page, setPage] = useState(() => resolvePage(location));
   const [modulePaths, setModulePaths] = useState<Record<string, string>>(() => ({ [resolvePage(location)]: location.hash }));
   const [collapsed, setCollapsed] = useState(true);
@@ -83,7 +87,7 @@ function PlatformApp() {
         </div>
       </header>
       {["home", "tasks", "settings"].includes(page) && <>{error && !board && <div className="platform-error" role="alert"><h1>暂时无法读取工作空间</h1><p>{error}</p><button className="platform-button" onClick={() => void store.refresh().catch(() => {})}>重试</button></div>}{!board && !error && <div className="platform-loading" role="status">正在读取业务数据…</div>}</>}
-      {locked ? <PermissionLocked title={`${current.title}暂不可用`} /> : <>{board && <><div hidden={page !== "home"}><HomePage board={board} modulePaths={modulePaths} /></div>{(visited.has("tasks") || visited.has("settings")) && <Suspense fallback={<div className="platform-loading" role="status">正在载入业务视图…</div>}><TestingWorkspace board={board} view={page} store={store} newTaskOpen={newTaskOpen} closeNewTask={() => setNewTaskOpen(false)} /></Suspense>}</>}
+      {locked ? <PermissionLocked title={`${current.title}暂不可用`} /> : <>{board && <><div hidden={page !== "home"}><HomePage board={board} modulePaths={modulePaths} /></div>{(visited.has("tasks") || visited.has("settings")) && <Suspense fallback={<div className="platform-loading" role="status">正在载入业务视图…</div>}><TestingWorkspace board={board} view={page} store={store} linkedTaskId={linkedTaskId} consumeLinkedTask={consumeLinkedTask} newTaskOpen={newTaskOpen} closeNewTask={() => setNewTaskOpen(false)} /></Suspense>}</>}
       {visited.has("weekly") && auth.permissions.includes("weekly-report:read") && <div hidden={page !== "weekly"}><Suspense fallback={<p role="status">正在载入周报…</p>}><WeeklyPage active={page === "weekly"} /></Suspense></div>}
       {visited.has("qa") && auth.permissions.includes("report:read") && <div hidden={page !== "qa"}><Suspense fallback={<p role="status">正在载入日报…</p>}><QaPage active={page === "qa"} /></Suspense></div>}
       {visited.has("reports") && auth.permissions.includes("report:read") && <div hidden={page !== "reports"}><Suspense fallback={<p role="status">正在载入报告…</p>}><ReleaseReportPage /></Suspense></div>}</>}

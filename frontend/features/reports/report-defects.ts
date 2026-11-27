@@ -22,7 +22,7 @@ export function mountReportDefects(root: HTMLElement, signal: AbortSignal, navig
     rows.forEach(row => { row.hidden = key !== "all" && row.dataset.reportBugRow !== key; if (!row.hidden) visible++; });
     filters.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.reportPriority === key)));
     const name = key === "unclassified" ? "未分级" : `P${key}`;
-    if (counter) counter.textContent = key === "all" ? `显示全部 ${rows.length} 项` : `${name} · ${visible} 项 / 共 ${rows.length} 项`;
+    if (counter) counter.textContent = key === "all" ? "" : `${name} · ${visible} 项 / 共 ${rows.length} 项`;
     highlight(key);
     refresh();
   };

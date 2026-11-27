@@ -9,8 +9,10 @@ export function renderTaskNotification(content: TaskNotificationContent): Render
   const ids = content.atAll ? [] : [...new Set(content.recipients.map(person => person.userId).filter(Boolean))];
   const mentions = content.atAll ? "@所有人" : ids.map(id => `@${id}`).join(" ");
   const lines = taskNotificationLines(content);
+  // DingTalk collapses plain single newlines; give each preview line its own paragraph.
+  const body = lines.slice(1).flatMap(value => value.split(/\r\n?|\n/)).filter(line => line.trim());
   return { title: `${content.project}｜任务进度通知`,
-    markdown: [`### ${escape(lines[0]!)}`, "---", ...lines.slice(1).map(escape), ...(mentions ? ["---", mentions] : [])].join("\n\n"),
+    markdown: [`### ${escape(lines[0]!)}`, "---", ...body.map(escape), ...(mentions ? ["---", mentions] : [])].join("\n\n"),
     atAll: content.atAll === true, atUserIds: ids,
     actions: taskNotificationActions(content) };
 }

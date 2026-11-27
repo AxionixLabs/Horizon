@@ -30,7 +30,7 @@ it("keeps notification platforms in configured order despite task selection, res
     assert.deepEqual(preview.platforms.map(platform => platform.id), ["android", "server"]);
     const receipt = await f.service.send(f.task.id, { ...input(preview.revision), platformIds: ["server", "android", "server"] }, actor);
     assert.deepEqual(receipt.content.platforms.map(platform => platform.id), ["android", "server"]);
-    assert.match(f.messages[0]!.markdown, /Android[\s\S]*Server/);
+    assert.match(f.messages[0]!.markdown, /Android[^\n]+\n\nServer[^\n]+/);
     assert.deepEqual((await f.service.history(f.task.id))[0]!.content.platforms.map(platform => platform.id), ["android", "server"]);
 
     await f.tasks.saveTargets((await f.repository.listTargets()).reverse());
@@ -39,7 +39,7 @@ it("keeps notification platforms in configured order despite task selection, res
     await assert.rejects(f.service.send(f.task.id, { ...input(preview.revision), platformIds: ["android", "server"] }, actor), /已变化/);
     const next = await f.service.send(f.task.id, { ...input(reordered.revision), platformIds: ["android", "server"] }, actor);
     assert.deepEqual(next.content.platforms.map(platform => platform.id), ["server", "android"]);
-    assert.match(f.messages[1]!.markdown, /Server[\s\S]*Android/);
+    assert.match(f.messages[1]!.markdown, /Server[^\n]+\n\nAndroid[^\n]+/);
     assert.deepEqual((await f.service.history(f.task.id)).find(item => item.id === receipt.id)!.content.platforms.map(platform => platform.id), ["android", "server"]);
   } finally { await f.delivery.close(); }
 });
@@ -61,7 +61,7 @@ it("previews real platform states and stable personnel identities without sendin
   const paused = await f.service.preview(f.task.id);
   assert.equal(paused.platforms[1]!.status, "已暂停");
   const pausedMessage = await f.service.send(f.task.id, { ...input(paused.revision), platformIds: ["ios"], note: "等待恢复" }, actor);
-  assert.match(renderTaskNotification(pausedMessage.content).markdown, /阻塞说明：插入需求/);
+  assert.match(renderTaskNotification(pausedMessage.content).markdown, /iOS[^\n]+\n\n阻塞说明：插入需求\n\n等待恢复/);
   await f.tasks.updateCandidate(f.task.id, { owner: "同名" });
   assert.deepEqual((await f.service.preview(f.task.id)).selectedPersonIds, ["owner", "support", "related"], "saving the same name retains confirmed identities even with duplicate names");
   assert.equal(f.messages.length, 1);
@@ -170,11 +170,13 @@ it("sends inline title and body edits without changing task facts or the identit
   for (const draft of [{ title: " " }, { body: "" }, { title: "a".repeat(181) }, { body: "字".repeat(4001) }]) {
     await assert.rejects(f.service.send(f.task.id, { ...input(preview.revision), draft }, actor), /请填写|超出 1 个字符/);
   }
-  const data = { ...input(preview.revision), draft: { title: "手动改写的标题", body: "第一段\n\n第二段 <img src=x> @dd-related" } };
+  const data = { ...input(preview.revision), draft: { title: "手动改写的标题", body: "第一段\n\n第二段 <img src=x> @dd-related\r\n第三行\n第四行\r第五行" } };
   const receipt = await f.service.send(f.task.id, data, actor);
   const rendered = f.messages[0]!;
   assert.match(rendered.markdown, /^### 手动改写的标题/);
   assert.match(rendered.markdown, /第一段\n\n第二段/);
+  assert.match(rendered.markdown, /\n\n第三行\n\n第四行\n\n第五行\n\n---/);
+  assert.doesNotMatch(rendered.markdown, /\r|[^\n]\n[^\n]/);
   assert(rendered.markdown.includes("\\<img src=x\\> \\@dd\\-related"));
   assert.deepEqual(rendered.atUserIds, ["dd-owner"]); assert.equal(rendered.atAll, false);
   assert.doesNotMatch(rendered.markdown, /通知人员：|操作人：/);

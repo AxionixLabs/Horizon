@@ -61,6 +61,8 @@ it("opens notifications, retries with the same request ID and adds platforms on 
     await page.locator(".task-notification-footer .primary").filter({ hasText: "已发送" }).waitFor();
     assert.match(requests[2]!, uuidV4); assert.notEqual(requests[2], requests[0]);
     assert.equal(f.messages.length, 2);
+    await page.getByRole("button", { name: "关闭通知预览", exact: true }).click();
+    await page.locator(".detail-close").click();
     await page.goto(`${base}/management#settings`);
     await page.locator("#settings-platform > summary").click();
     await page.locator('[data-group-add="Neewer Home"]').click();

@@ -86,7 +86,7 @@ it("edits task people only in the administrator overview and keeps pickers and f
     await save();
     const stored = (await f.repository.findCandidate(f.task.id))!;
     assert.deepEqual(stored.assignees, { ownerId: "extra-0", supportIds: extra.map(person => person.id), relatedIds: ["extra-7"] });
-    await page.reload(); await page.locator("#evidence-modal").waitFor();
+    await page.reload(); await page.locator(`[data-task-open="${f.task.id}"]`).click(); await page.locator("#evidence-modal").waitFor();
     assert.equal(await page.locator("#detail-owner").inputValue(), "extra-0");
     assert.deepEqual(JSON.parse(await page.locator("#detail-supports").inputValue()), extra.map(person => person.id));
     await page.locator("#detail-owner-select > button").click();
@@ -96,7 +96,7 @@ it("edits task people only in the administrator overview and keeps pickers and f
     assert.match(await page.locator("#detail-feedback").innerText(), /请选择任务主责/);
     assert.equal((await f.repository.findCandidate(f.task.id))!.assignees!.ownerId, "extra-0");
     // Discard the invalid local draft by reloading, then verify the two existing identities.
-    await page.reload(); await page.locator("#evidence-modal").waitFor(); await page.locator(".detail-close").click();
+    await page.reload(); await page.locator(`[data-task-open="${f.task.id}"]`).waitFor();
     for (const [username, canEdit] of [["previous", false], ["current", true]] as const) {
       await page.getByRole("button", { name: /^账号菜单：/ }).click(); await page.getByRole("menuitem", { name: "退出登录" }).click();
       await login(page, username); await open();

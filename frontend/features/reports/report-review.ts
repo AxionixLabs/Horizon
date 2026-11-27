@@ -1,6 +1,5 @@
 import type { TestReport, ReportVersionEntry } from "../../../src/test-reports/types.js";
 import { renderReportApproval, renderReportVersions } from "../../../src/test-reports/document.js";
-import { reportApprovalLabel } from "../../../src/test-reports/presentation.js";
 import { requestJson } from "../../shared/api.js";
 import { editableReportContent } from "../../../src/test-reports/content.js";
 import { mountReportEditor } from "./report-editor.js";
@@ -85,8 +84,6 @@ export function mountReportReview(root: HTMLElement, refreshContent: (report: Te
     if (hash) { hash.title = value.fingerprint; hash.textContent = value.fingerprint.slice(0, 12).match(/.{1,4}/g)?.join(" · ") || value.fingerprint; }
     const verdict = root.querySelector<HTMLElement>("[data-report-verdict]");
     if (verdict) verdict.textContent = value.approvalState === "signed" ? "已签发 · 测试通过" : value.approvalState === "returned" ? "已打回修订" : "待签发";
-    const conclusionState = root.querySelector<HTMLElement>("#report-conclusion .rd-chapter-heading > p");
-    if (conclusionState) conclusionState.textContent = reportApprovalLabel(value.approvalState);
     const html = renderReportApproval(value);
     if (approvalMarkup !== html) { approval.innerHTML = html; approvalMarkup = html; }
     updateControls();
