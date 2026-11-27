@@ -70,7 +70,7 @@ function taskType(value: unknown): TaskType | undefined {
 }
 
 function dateField(value: unknown, name: string): string | undefined {
-  if (value === undefined || value === "") return undefined;
+  if (value === undefined || value === "") return value;
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new ReleaseTestingValidationError(`${name}格式无效`);
   return value;
 }
@@ -152,12 +152,8 @@ function platformSubmissions(value: unknown): Record<string, PlatformSubmission>
 
 function platformTesting(value: unknown): Record<string, PlatformTesting> | undefined {
   return workRecord(value, "testing", entry => {
-    const plannedCompletionDate = dateField(entry.plannedCompletionDate, "预计完成时间");
-    const actualCompletionDate = dateField(entry.actualCompletionDate, "实际完成时间");
     return {
       ...(optionalText(entry.content, "testing.content") ? { content: optionalText(entry.content, "testing.content") } : {}),
-      ...(plannedCompletionDate ? { plannedCompletionDate } : {}),
-      ...(actualCompletionDate ? { actualCompletionDate } : {}),
       ...(list(entry.compatibilityVersionIds, "testing.compatibilityVersionIds") ? { compatibilityVersionIds: list(entry.compatibilityVersionIds, "testing.compatibilityVersionIds") } : {}),
       ...(optionalText(entry.scope, "testing.scope") ? { scope: optionalText(entry.scope, "testing.scope") } : {}),
       ...(optionalText(entry.environment, "testing.environment") ? { environment: optionalText(entry.environment, "testing.environment") } : {}),

@@ -31,7 +31,7 @@ export function mountReportEditor(root: HTMLElement, signal: AbortSignal, save: 
     risks: [...risks.querySelectorAll<HTMLTextAreaElement>("textarea")].map(input => input.value.trim()).filter(Boolean),
     regressionScopeText: field("regressionScopeText").value,
     versionContents: [...versions.querySelectorAll<HTMLElement>(".rd-editor-version")].map(row => ({
-      title: row.querySelector<HTMLTextAreaElement>("textarea")!.value, conclusion: row.querySelector<HTMLInputElement>("input")!.value,
+      title: row.querySelector<HTMLTextAreaElement>("textarea")!.value,
     })), bugIds: source.filter(bug => included.has(bug.id)).map(bug => bug.id) });
   const dirty = () => editing && JSON.stringify(value()) !== initial;
   const error = (message: string) => { errorMessage.textContent = message; errorMessage.hidden = false; };
@@ -64,7 +64,7 @@ export function mountReportEditor(root: HTMLElement, signal: AbortSignal, save: 
     restore.push(() => { wrapper.remove(); target.hidden = hidden; delete target.dataset.inlineOriginal; });
     return wrapper;
   };
-  const versionRow = (title: string, conclusion: string) => `<div class="rd-editor-version"><span class="rd-inline-index" aria-hidden="true"></span>${textarea("versionTitle", "版本内容", title, 10000, true)}<input class="rd-inline-input" form="report-content-form" aria-label="结果说明" placeholder="结果说明" maxlength="2000" value="${h(conclusion)}">${removeButton("data-content-remove-version", "删除本项版本内容")}</div>`;
+  const versionRow = (title: string) => `<div class="rd-editor-version"><span class="rd-inline-index" aria-hidden="true"></span>${textarea("versionTitle", "版本内容", title, 10000, true)}${removeButton("data-content-remove-version", "删除本项版本内容")}</div>`;
   const riskRow = (text: string) => `<div class="rd-inline-risk"><span class="rd-inline-index" aria-hidden="true"></span>${textarea("risk", "风险及预警", text, 2000)}${removeButton("data-content-remove-risk", "删除本项风险")}</div>`;
   const updateBugs = () => {
     const count = root.querySelector<HTMLElement>("[data-content-bug-count]")!;
@@ -112,7 +112,7 @@ export function mountReportEditor(root: HTMLElement, signal: AbortSignal, save: 
       insert(root.querySelector<HTMLElement>(".rd-conclusion-body > p")!, textarea("conclusion", "测试结论", content.conclusion, 10000, true));
       const riskEditor = insert(root.querySelector<HTMLElement>(".rd-risk-list")!, `<div data-content-risks>${content.risks.map(riskRow).join("")}</div><button type="button" class="rd-inline-add" data-content-add-risk aria-label="新增风险">${addIcon}<span>新增风险</span></button>`);
       risks = riskEditor.querySelector("[data-content-risks]")!;
-      const versionEditor = insert(root.querySelector<HTMLElement>(".rd-changes")!, `<div data-content-versions>${content.versionContents.map(row => versionRow(row.title, row.conclusion)).join("")}</div><button type="button" class="rd-inline-add" data-content-add-version aria-label="新增内容">${addIcon}<span>新增内容</span></button>`);
+      const versionEditor = insert(root.querySelector<HTMLElement>(".rd-changes")!, `<div data-content-versions>${content.versionContents.map(row => versionRow(row.title)).join("")}</div><button type="button" class="rd-inline-add" data-content-add-version aria-label="新增内容">${addIcon}<span>新增内容</span></button>`);
       versions = versionEditor.querySelector("[data-content-versions]")!;
       versionCount = root.querySelector<HTMLElement>("#report-version .rd-chapter-heading > p")!;
       const originalCount = versionCount.textContent;
@@ -157,7 +157,7 @@ export function mountReportEditor(root: HTMLElement, signal: AbortSignal, save: 
     const toggle = event.target.closest<HTMLElement>("[data-content-toggle-bug]");
     if (toggle) { const id = Number(toggle.dataset.contentToggleBug); if (included.has(id)) included.delete(id); else included.add(id); updateBugs(); }
     if (event.target.closest("[data-content-add-version]") && versions.children.length < 100) {
-      versions.insertAdjacentHTML("beforeend", versionRow("", "")); fit(); versions.lastElementChild?.querySelector("textarea")?.focus();
+      versions.insertAdjacentHTML("beforeend", versionRow("")); fit(); versions.lastElementChild?.querySelector("textarea")?.focus();
     }
     if (event.target.closest("[data-content-add-risk]") && risks.children.length < 100) {
       risks.insertAdjacentHTML("beforeend", riskRow("")); fit(); risks.lastElementChild?.querySelector("textarea")?.focus();

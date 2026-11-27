@@ -516,22 +516,26 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       const testingWidth = await page.locator("#testing-content").evaluate(element => Math.round(element.getBoundingClientRect().width));
       const testingGridWidth = await page.locator("#detail-plan-panel .detail-textarea-label").evaluate(element => Math.round(element.getBoundingClientRect().width));
       assert.equal(testingWidth, testingGridWidth);
-      assert.match(await page.locator("#detail-plan-panel [data-compatibility-platform]").textContent() ?? "", /iOS/);
+      assert.equal(await page.locator("#detail-plan-panel [data-compatibility-platform]").getAttribute("data-compatibility-platform"), "studio-ios");
       assert.equal(await page.locator("#detail-plan-panel .detail-compatibility-option").count(), 6);
       assert.equal(await page.locator("#detail-plan-panel .detail-compatibility-option input:checked").count(), 6);
+      assert.equal(await page.getByRole("checkbox", { name: "iOS 17", exact: true }).isChecked(), true);
+      assert.equal(await page.locator("#detail-plan-panel .detail-compatibility-option").evaluateAll(nodes => nodes.every(node => {
+        const box = node.getBoundingClientRect(); return box.width <= 34 && box.height <= 34;
+      })), true);
       for (const input of await page.locator('#detail-plan-panel .detail-compatibility-option input:not([data-version="ios-17"])').all()) await input.uncheck();
       assert.equal(await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="ios-17"]').isChecked(), true);
       await page.locator("#save-state").click();
       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
       await switchPlatform(page, "android");
-      assert.match(await page.locator("#detail-plan-panel [data-compatibility-platform]").textContent() ?? "", /Android/);
+      assert.equal(await page.locator("#detail-plan-panel [data-compatibility-platform]").getAttribute("data-compatibility-platform"), "studio-android");
       assert.equal(await page.locator('#detail-plan-panel [data-compatibility-target="studio-android"] .detail-compatibility-option').count(), 8);
       assert.equal(await page.locator("#detail-plan-panel .detail-compatibility-option input:checked").count(), 8);
       for (const input of await page.locator('#detail-plan-panel .detail-compatibility-option input:not([data-version="android-16"])').all()) await input.uncheck();
       await page.locator("#save-state").click();
       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
       assert.match(await page.locator('[data-detail-platform="studio-android"][aria-pressed="true"]').innerText(), /Android/);
-      assert.match(await page.locator("#detail-plan-panel [data-compatibility-platform]").textContent() ?? "", /Android/);
+      assert.equal(await page.locator("#detail-plan-panel [data-compatibility-platform]").getAttribute("data-compatibility-platform"), "studio-android");
       await switchPlatform(page, "ios");
       assert.equal(await page.locator('#detail-plan-panel .detail-compatibility-option input[data-version="ios-17"]').isChecked(), true);
       const savedTesting = writes.at(-1)?.testing as Record<string, { compatibilityVersionIds?: string[] }>;
@@ -672,14 +676,15 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     } finally { await context.close(); }
   });
 
-  it("keeps testing completion dates independent per platform across save, reopen and clear", async () => {
-    const { page, context, board, flags, errors } = await fixture();
+  it("shares completion dates in the task summary across platforms, save, reopen and clear", async () => {
+    const { page, context, board, flags, writes, errors } = await fixture();
     try {
-      await page.locator('[data-detail-tab="plan"]').click();
-      const plan = page.locator("#detail-plan-panel");
-      const planned = plan.getByLabel("预计完成时间", { exact: true });
-      const actual = plan.getByLabel("实际完成时间", { exact: true });
+      const summary = page.locator("#detail-execution");
+      const planned = summary.getByLabel("预计完成时间", { exact: true });
+      const actual = summary.getByLabel("实际完成时间", { exact: true });
+      assert.equal(await page.locator('#detail-plan-panel input[type="date"]').count(), 0);
       const initialProgress = board.candidates[0]!.currentProgress;
+      const initialPlatformProgress = structuredClone(board.candidates[0]!.targetProgress);
       const frame = await stableFrame(page);
       assert.equal(await planned.inputValue(), "");
       assert.equal(await actual.inputValue(), "");
@@ -687,9 +692,9 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await actual.fill("2026-11-25");
       await page.locator("#save-state").click();
       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
-      await switchPlatform(page, "android");
-      assert.equal(await planned.inputValue(), "");
-      assert.equal(await actual.inputValue(), "");
+      await switchPlatform(page, "android", "execute");
+      assert.equal(await planned.inputValue(), "2026-11-27");
+      assert.equal(await actual.inputValue(), "2026-11-25");
       await planned.fill("2026-11-28");
       await actual.fill("2026-11-29");
       flags.failWrite = true;
@@ -701,21 +706,36 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await page.locator("#save-state").click();
       await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
       assert.equal(await page.locator('[data-detail-platform="studio-android"][aria-pressed="true"]').count(), 1);
-      assert.equal(board.candidates[0]!.testing?.["studio-android"]?.plannedCompletionDate, "2026-11-28");
-      assert.equal(board.candidates[0]!.testing?.["studio-android"]?.actualCompletionDate, "2026-11-29");
+      assert.equal(board.candidates[0]!.plannedCompletionDate, "2026-11-28");
+      assert.equal(board.candidates[0]!.actualCompletionDate, "2026-11-29");
+      assert.equal(writes.at(-1)?.progressStatus, undefined);
+      assert.deepEqual(board.candidates[0]!.targetProgress, initialPlatformProgress, "global dates cannot change platform progress");
       assert.equal(board.candidates[0]!.currentProgress, initialProgress);
       assert.deepEqual(await stableFrame(page), frame);
 
       await page.locator("#close-evidence").click();
-      await page.locator('[data-platform-focus="studio-ios"]').click();      await page.locator('[data-detail-platform="studio-ios"]').click();
-      await page.locator('[data-detail-tab="plan"]').click();
-      assert.equal(await planned.inputValue(), "2026-11-27");
-      assert.equal(await actual.inputValue(), "2026-11-25");
+      await page.locator('[data-platform-focus="studio-ios"]').click();
+      await page.locator('[data-detail-platform="studio-ios"]').click();
+      assert.equal(await planned.inputValue(), "2026-11-28");
+      assert.equal(await actual.inputValue(), "2026-11-29");
+      await actual.scrollIntoViewIfNeeded();
       const plannedBox = await planned.boundingBox();
       const actualBox = await actual.boundingBox();
-      assert.ok(plannedBox && actualBox);
+      const ownerBox = await page.locator("#detail-owner-select .custom-select-trigger").boundingBox();
+      const supportBox = await page.locator("#detail-supports-select .custom-select-trigger").boundingBox();
+      assert.ok(plannedBox && actualBox && ownerBox && supportBox);
       assert.equal(plannedBox.y, actualBox.y);
-      assert.equal(plannedBox.width, actualBox.width);
+      assert.ok(Math.abs(plannedBox.width - actualBox.width) < 1);
+      assert.ok(Math.abs(plannedBox.x - ownerBox.x) < 1 && Math.abs(plannedBox.width - ownerBox.width) < 1);
+      assert.ok(Math.abs(actualBox.x - supportBox.x) < 1 && Math.abs(actualBox.width - supportBox.width) < 1);
+      mkdirSync(".artifacts/task-summary", { recursive: true });
+      await page.screenshot({ path: ".artifacts/task-summary/dates-desktop.png" });
+      await page.locator('[data-detail-tab="plan"]').click();
+      const matrixBox = await page.getByRole("region", { name: "兼容矩阵" }).boundingBox();
+      const planBox = await page.locator("#detail-plan-panel").boundingBox();
+      assert.ok(matrixBox && planBox && matrixBox.width < planBox.width / 2, "icon-only matrix should not stretch across the page");
+      await page.screenshot({ path: ".artifacts/task-summary/matrix-desktop.png" });
+      await page.locator('[data-detail-tab="execute"]').click();
       await page.setViewportSize({ width: 390, height: 844 });
       await planned.scrollIntoViewIfNeeded();
       const mobilePlanned = await planned.boundingBox();
@@ -724,6 +744,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(mobilePlanned.x, mobileActual.x);
       assert.ok(mobileActual.y >= mobilePlanned.y + mobilePlanned.height);
       assert.equal(await page.locator("#stream-body").evaluate(element => element.scrollWidth <= element.clientWidth), true);
+      await page.screenshot({ path: ".artifacts/task-summary/dates-mobile.png" });
 
       await planned.fill("");
       await actual.fill("");
@@ -732,11 +753,16 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator('[data-detail-platform="studio-ios"][aria-pressed="true"]').count(), 1);
       assert.equal(await planned.inputValue(), "");
       assert.equal(await actual.inputValue(), "");
-      assert.equal(board.candidates[0]!.testing?.["studio-ios"]?.plannedCompletionDate, undefined);
-      assert.equal(board.candidates[0]!.testing?.["studio-ios"]?.actualCompletionDate, undefined);
-      await switchPlatform(page, "android");
-      assert.equal(await planned.inputValue(), "2026-11-28");
-      assert.equal(await actual.inputValue(), "2026-11-29");
+      assert.equal(board.candidates[0]!.plannedCompletionDate, undefined);
+      assert.equal(board.candidates[0]!.actualCompletionDate, undefined);
+      await switchPlatform(page, "android", "execute");
+      assert.equal(await planned.inputValue(), "");
+      assert.equal(await actual.inputValue(), "");
+      await page.locator('[data-detail-tab="plan"]').click();
+      const mobileMatrix = await page.getByRole("region", { name: "兼容矩阵" }).boundingBox();
+      assert.ok(mobileMatrix && mobileMatrix.x >= 0 && mobileMatrix.x + mobileMatrix.width <= 390);
+      assert.equal(await page.locator("#stream-body").evaluate(element => element.scrollWidth <= element.clientWidth), true);
+      await page.screenshot({ path: ".artifacts/task-summary/matrix-mobile.png" });
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });

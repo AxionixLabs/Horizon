@@ -2,7 +2,7 @@ import type { TestReport, ReportVersionEntry } from "../../../src/test-reports/t
 import { renderReportApproval, renderReportVersions } from "../../../src/test-reports/view/review.js";
 import { requestJson } from "../../shared/api.js";
 import { editableReportContent } from "../../../src/test-reports/content.js";
-import { reportApprovalLabel } from "../../../src/test-reports/presentation.js";
+import { renderReportLifecycle } from "../../../src/test-reports/view/lifecycle.js";
 import { mountReportEditor } from "./report-editor.js";
 import { mountReportSigning } from "./report-signing.js";
 
@@ -55,8 +55,6 @@ export function mountReportReview(root: HTMLElement, signal: AbortSignal, refres
     if (sign) { sign.disabled = !canReview; sign.title = !canSign ? "仅管理员或超管可签发" : report?.signingBlockedReason ?? ""; }
     const returnButton = approval.querySelector<HTMLButtonElement>("[data-report-return]");
     if (returnButton) { returnButton.disabled = !canReview; returnButton.title = !canSign ? "仅管理员或超管可打回" : report?.signingBlockedReason ?? "填写原因，交回任务主责修订"; }
-    const revise = approval.querySelector<HTMLAnchorElement>("[data-report-revise]");
-    revise?.setAttribute("aria-disabled", String(busy));
     const returnStale = returnRevision !== (report?.reviewRevision ?? 0);
     returnReason.disabled = !canReview || returnStale;
     returnForm.querySelector<HTMLButtonElement>('[type="submit"]')!.disabled = !canReview || returnStale || !returnReason.value.trim();
@@ -86,8 +84,8 @@ export function mountReportReview(root: HTMLElement, signal: AbortSignal, refres
     }
     const hash = root.querySelector<HTMLElement>("[data-sign-fingerprint]");
     if (hash) { hash.title = value.fingerprint; hash.textContent = value.fingerprint.slice(0, 12).match(/.{1,4}/g)?.join(" · ") || value.fingerprint; }
-    const verdict = root.querySelector<HTMLElement>("[data-report-verdict]");
-    if (verdict) verdict.textContent = value.approvalState === "signed" ? "已签发 · 测试通过" : reportApprovalLabel(value.approvalState);
+    const lifecycle = root.querySelector<HTMLElement>("[data-report-lifecycle]");
+    if (lifecycle) lifecycle.innerHTML = renderReportLifecycle(value);
     const html = renderReportApproval(value);
     if (approvalMarkup !== html) { approval.innerHTML = html; approvalMarkup = html; }
     updateControls();
@@ -136,7 +134,6 @@ export function mountReportReview(root: HTMLElement, signal: AbortSignal, refres
     if (event.target.closest("[data-sign-close]") && !busy) signDialog.close();
     if (event.target.closest("[data-return-close]")) closeReturn();
     if (event.target.closest("[data-versions-close]")) versionsDialog.close();
-    if (event.target.closest("[data-report-revise]") && busy) event.preventDefault();
     if (event.target.closest("[data-report-return]") && report && readable && !busy && canSign && report.approvalState !== "signed" && !report.signingBlockedReason) {
       returnRevision = report.reviewRevision ?? 0; returnReason.value = ""; returnError.textContent = "";
       returnDialog.showModal(); updateControls(); returnReason.focus();

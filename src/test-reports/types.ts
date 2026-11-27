@@ -24,6 +24,9 @@ export interface ReportVersionEntry {
   returnReview?: ReportReturnReview;
   signers: string[];
   isCurrent: boolean;
+  signingBlockedReason?: string;
+  latestReportId?: string;
+  supersedesReportIds?: string[];
   deletedAt?: string;
   corrections?: Array<Omit<ReportContentChange, "previousModel">>;
 }
@@ -35,7 +38,7 @@ export interface ReportTaskWorkspace {
   projectLogoDataUrl?: string;
   canGenerate: boolean;
   targets: Array<{ id: string; platform: TargetPlatformId; ready: boolean }>;
-  reports: Array<Pick<ReportVersionEntry, "id" | "version" | "generatedAt" | "platforms" | "approvalState" | "isCurrent" | "deletedAt"> & {
+  reports: Array<Pick<ReportVersionEntry, "id" | "version" | "generatedAt" | "platforms" | "approvalState" | "isCurrent" | "deletedAt" | "signingBlockedReason" | "latestReportId" | "supersedesReportIds"> & {
     targetIds: string[];
     blockedReason?: string;
   }>;
@@ -45,7 +48,7 @@ export interface ReportContentFields {
   reportTitle: string;
   conclusion: string;
   risks: string[];
-  versionContents: Array<{ title: string; conclusion: string }>;
+  versionContents: Array<{ title: string }>;
   regressionScopeText: string;
   bugIds: number[];
 }
@@ -93,8 +96,13 @@ export interface ReportBugReviewInput {
 
 export interface ReportVersionContent {
   title: string;
-  conclusion?: string;
   source: "requirements" | "manual";
+}
+
+export interface ReportRequirementAttachment {
+  id: string;
+  fileName: string;
+  size: number;
 }
 
 export interface RegressionScopeRule {
@@ -177,6 +185,7 @@ export interface TestReportModel {
   };
   risks: string[];
   versionContents: ReportVersionContent[];
+  requirementAttachments?: ReportRequirementAttachment[];
   regressionScope: RegressionScopeRule[];
   /** Freeform scope frozen from project settings. Absent only on older reports. */
   regressionScopeText?: string;
@@ -264,6 +273,9 @@ export interface TestReportSummary {
   platforms: TargetPlatformId[];
   generatedAt: string;
   approvalState: TestReportApprovalState;
+  signingBlockedReason?: string;
+  latestReportId?: string;
+  supersedesReportIds?: string[];
   signedAt?: string;
   signers: string[];
   reviewCount: number;

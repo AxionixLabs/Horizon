@@ -20,12 +20,50 @@ async function fixture() {
     edit: (body: unknown, status = 200, actor = "root") => f.json<TestReport>(path, "PATCH", body, actor, status) };
 }
 
+test("reports freeze only requirement attachments, retain downloads and allow manual content without per-item conclusions", async () => {
+  const f = await fixture();
+  try {
+    const tasks = new ReleaseTestingService(f.repository);
+    await tasks.updateCandidate(f.task.id, { requirement: { source: "text", summary: "需求说明", sourceUrl: "https://docs.example.test/requirements" } });
+    const data = Buffer.from("requirement attachment");
+    for (const category of ["requirement", "submission", "testing"] as const) {
+      await tasks.addAttachment(f.task.id, { fileName: `${category} <v2>.pdf`, mediaType: "application/pdf", size: data.length, data }, category);
+    }
+    const other = await f.create();
+    await tasks.addAttachment(other.id, { fileName: "other.pdf", mediaType: "application/pdf", size: data.length, data }, "requirement");
+    const report = await f.generate(f.task.id);
+    const files = report.model.requirementAttachments!;
+    assert.equal(files.length, 1);
+    assert.equal(files[0]!.fileName, "requirement <v2>.pdf");
+    assert.deepEqual(report.model.versionContents, [{ title: "需求说明\nhttps://docs.example.test/requirements", source: "requirements" }]);
+    const html = renderTestReportPage(report), markdown = renderTestReportMarkdown(report);
+    assert.match(html, /href="https:\/\/docs.example.test\/requirements"/);
+    assert.match(html, /requirement &lt;v2&gt;\.pdf/);
+    assert.doesNotMatch(html, /rd-change-result|结论待补充|submission &lt;v2&gt;|testing &lt;v2&gt;|other\.pdf/);
+    assert.match(markdown, /需求附件[\s\S]*requirement <v2>\.pdf/);
+    const download = await f.raw(`/api/v1/management/task-attachments/${files[0]!.id}`);
+    assert.equal(download.status, 200);
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()), data);
+    const edited = await f.json<TestReport>(`/api/v1/test-reports/${report.id}/content`, "PATCH", {
+      ...editableReportContent(report), expectedRevision: 0,
+      versionContents: [{ title: report.model.versionContents[0]!.title }, { title: "手动补充需求范围" }],
+    });
+    assert.deepEqual(edited.model.versionContents.map(item => item.source), ["requirements", "manual"]);
+    assert.deepEqual(edited.model.requirementAttachments, files);
+    await tasks.addAttachment(f.task.id, { fileName: "new.pdf", mediaType: "application/pdf", size: data.length, data }, "requirement");
+    const next = await f.generate(f.task.id);
+    assert.notEqual(next.id, report.id);
+    assert.equal(next.model.requirementAttachments!.length, 2);
+    assert.deepEqual((await f.reports.findReport(report.id))!.model.requirementAttachments, files);
+  } finally { await f.close(); }
+});
+
 test("body corrections keep pending signature, preserve source BUGs and audit, update fingerprints and exports", async () => {
   const f = await fixture();
   try {
     const task = await f.read(f.task.id);
     const input = { ...f.input, reportTitle: "修正后的报告", conclusion: "完成验证 <script>alert(1)</script>", risks: ["关注弱网恢复"],
-      versionContents: [{ title: "设备连接", conclusion: "验证通过" }], regressionScopeText: "登录\n设备控制", bugIds: [1002] };
+      versionContents: [{ title: "设备连接" }], regressionScopeText: "登录\n设备控制", bugIds: [1002] };
     const edited = await f.edit(input);
     assert.equal(edited.approvalState, "pending-signature");
     assert.deepEqual(await f.read(f.task.id), task);
@@ -70,9 +108,10 @@ test("correction input rejects unknown fields, invalid lists, arbitrary BUGs and
     for (const input of [null, [], {}, { ...f.input, model: {} }, { ...f.input, expectedRevision: -1 }, { ...f.input, expectedRevision: 0.5 },
       { ...f.input, reportTitle: " " }, { ...f.input, reportTitle: "x".repeat(301) }, { ...f.input, conclusion: 7 },
       { ...f.input, risks: "risk" }, { ...f.input, risks: Array(101).fill("risk") }, { ...f.input, risks: [""] },
-      { ...f.input, versionContents: {} }, { ...f.input, versionContents: Array(101).fill({ title: "t", conclusion: "" }) },
-      { ...f.input, versionContents: [null] }, { ...f.input, versionContents: [{ title: "", conclusion: "" }] },
-      { ...f.input, versionContents: [{ title: "t", conclusion: "", source: "requirements" }] },
+      { ...f.input, versionContents: {} }, { ...f.input, versionContents: Array(101).fill({ title: "t" }) },
+      { ...f.input, versionContents: [null] }, { ...f.input, versionContents: [{ title: "" }] },
+      { ...f.input, versionContents: [{ title: "t", source: "requirements" }] },
+      { ...f.input, versionContents: [{ title: "t", conclusion: "验证通过" }] },
       { ...f.input, regressionScopeText: "x".repeat(50001) }, { ...f.input, bugIds: {} }, { ...f.input, bugIds: [0] },
       { ...f.input, bugIds: [1001, 1001] }, { ...f.input, bugIds: [12345] }]) await f.edit(input, 400);
     assert.equal((await f.reports.findReport(f.report.id))?.reviewRevision, 0);

@@ -3,7 +3,10 @@ import test from "node:test";
 import { releaseFlowHttp } from "../helpers/release-flow-http.js";
 import { prepareTaskStage } from "../helpers/release-testing-fixture.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
-import type { ReportVersionEntry, TestReport } from "../../src/test-reports/types.js";
+import type { ReportTaskWorkspace, ReportVersionEntry, TestReport, TestReportList } from "../../src/test-reports/types.js";
+import { reportLifecycle } from "../../src/test-reports/presentation.js";
+import { renderReportLifecycle } from "../../src/test-reports/view/lifecycle.js";
+import { reportDeletionVersion } from "../../src/test-reports/report-list.js";
 
 async function fixture() {
   const f = await releaseFlowHttp();
@@ -44,11 +47,49 @@ test("returned reports retain frozen content, require a new version and leave ot
     assert.equal(versions[1]!.approvalState, "signed");
     assert.equal(versions[2]!.isCurrent, false);
     assert.equal(versions[0]!.isCurrent, true);
+    assert.equal(reportLifecycle(versions[2]!).label, "已打回");
+    assert.equal(reportLifecycle(versions[2]!).context, "已生成新版");
+    assert.equal(reportLifecycle(versions[0]!).context, "当前版本 · 重新生成");
+    assert.equal(versions[2]!.latestReportId, next.id);
+    assert.match(renderReportLifecycle(old), /已打回[\s\S]*已生成新版[\s\S]*打开新版/);
     const list = await f.json<{ items: Array<{ id: string; approvalState: string }> }>("/api/v1/test-reports/list?versions=all&approval=returned");
     assert.deepEqual(list.items.map(item => item.id), [first.id]);
     const markdown = await (await f.raw(`/api/v1/test-reports/${first.id}/download?format=md`)).text();
     assert.match(markdown, /已打回/); assert.match(markdown, /补充弱网恢复证据/);
     await f.sign(next.id, "root");
+  } finally { await f.close(); }
+});
+
+test("report availability is consistent across the document, workspace, directory and version records", async () => {
+  const f = await fixture();
+  try {
+    const first = await f.generate(f.task.id);
+    const frozen = structuredClone(first.model);
+    await f.update(f.task.id, { requirement: { source: "text", summary: "新增需求范围" } });
+    const invalid = await f.json<TestReport>(`/api/v1/test-reports/${first.id}`);
+    assert.equal(invalid.approvalState, "pending-signature", "availability does not rewrite approval history");
+    assert.equal(reportLifecycle(invalid).label, "已失效");
+    assert.match(renderReportLifecycle(invalid), /已失效[\s\S]*任务共用内容/);
+    assert.deepEqual(invalid.model, frozen);
+    const workspace = await f.json<ReportTaskWorkspace>(`/api/v1/test-reports/workspace/data?candidateId=${f.task.id}`);
+    assert.equal(reportLifecycle(workspace.reports[0]!).label, "已失效");
+    const list = await f.json<TestReportList>("/api/v1/test-reports/list");
+    assert.equal(reportLifecycle(list.items[0]!).label, "已失效");
+    const versions = await f.json<ReportVersionEntry[]>(`/api/v1/test-reports/${first.id}/versions`);
+    assert.equal(reportLifecycle(versions[0]!).label, "已失效");
+    assert.match(await (await f.raw(`/api/v1/test-reports/${first.id}/download?format=md`)).text(), /已失效/);
+    const next = await f.generate(f.task.id);
+    assert.equal(reportLifecycle(next).context, "当前版本 · 重新生成");
+    assert.equal(reportLifecycle(next).label, "待签发");
+    const replaced = await f.json<TestReport>(`/api/v1/test-reports/${first.id}`);
+    assert.equal(reportLifecycle(replaced).label, "已被新版替换");
+    assert.equal(replaced.latestReportId, next.id);
+    await f.raw(`/api/v1/test-reports/${next.id}`, "DELETE", { expectedVersion: reportDeletionVersion(next) });
+    const afterDeletion = await f.json<ReportVersionEntry[]>(`/api/v1/test-reports/${first.id}/versions`);
+    assert.equal(reportLifecycle(afterDeletion[0]!).label, "已删除");
+    assert.equal(reportLifecycle(afterDeletion[1]!).label, "已失效", "deleting the replacement cannot revive the old snapshot or offer a missing link");
+    assert.equal(afterDeletion[1]!.latestReportId, undefined);
+    assert.deepEqual((await f.reports.findReport(first.id))!.model, frozen);
   } finally { await f.close(); }
 });
 

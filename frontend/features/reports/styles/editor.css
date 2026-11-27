@@ -17,7 +17,6 @@ html:has([data-report-editing="true"]) { scrollbar-gutter: stable; scroll-paddin
 .rd-document .rd-conclusion-body .rd-inline-input { font-size: 16px; line-height: 1.9; }
 .rd-document [data-content-risks],.rd-document [data-content-versions] { counter-reset: inline-item; }
 .rd-document .rd-inline-risk,.rd-document .rd-editor-version { counter-increment: inline-item; display: grid; grid-template-columns: 24px minmax(0,1fr) 36px; align-items: start; gap: 12px; padding-block: 12px; }
-.rd-document .rd-editor-version { grid-template-columns: 24px minmax(0,1fr) minmax(120px,24%) 36px; }
 .rd-document .rd-inline-index { padding-top: 10px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .rd-document .rd-inline-risk:focus-within .rd-inline-index,.rd-document .rd-editor-version:focus-within .rd-inline-index { color: var(--accent); }
 .rd-document .rd-inline-index::before { content: counter(inline-item); }
@@ -54,7 +53,6 @@ html:has([data-report-editing="true"]) { scrollbar-gutter: stable; scroll-paddin
 @container (max-width: 720px) {
   .rd-document .rd-inline-input { font-size: 16px; }
   .rd-document .rd-inline-risk,.rd-document .rd-editor-version { gap: 8px; grid-template-columns: 20px minmax(0,1fr) 32px; }
-  .rd-document .rd-editor-version input { grid-column: 2; }
   .rd-document .rd-editor-version button { grid-column: 3; grid-row: 1; }
   .rd-document .rd-inline-remove { width: 32px; }
   .rd-document .rd-inline-title textarea { font-size: clamp(18px,7cqi,24px); }

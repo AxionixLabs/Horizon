@@ -31,9 +31,10 @@ test("DOCX gives all report sections native styles, explicit Chinese type, lists
   const report = structuredClone(releaseReport);
   report.model.conclusion.reviewText = "第一行结论\n第二行结论\n\n补充说明 <保持原文>";
   report.model.regressionScopeText = "用户中心\n登录与注册\n\n设备连接\n蓝牙与局域网";
+  report.model.requirementAttachments = [{ id: "requirement-pdf", fileName: "需求说明.pdf", size: 2048 }];
   const frozen = structuredClone(report);
   const archive = parts(await renderTestReportDocx(report)), xml = archive.get("word/document.xml")!;
-  for (const section of ["一、测试结论", "二、风险及预警", "三、版本内容", "四、通用回归测试范围", "五、遗留缺陷", "六、兼容性与适配", "报告签发", "报告归档"]) {
+  for (const section of ["一、测试结论", "二、风险及预警", "三、版本内容", "四、通用回归测试范围", "五、兼容性与适配", "六、遗留缺陷", "报告签发", "报告归档"]) {
     const block = [...xml.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)].find(match => match[0].includes(section))?.[0];
     assert.ok(block, section);
     assert.match(block, /w:pStyle w:val="Heading1"/);
@@ -46,6 +47,8 @@ test("DOCX gives all report sections native styles, explicit Chinese type, lists
   assert.match(xml, /第一行结论[\s\S]*?<w:br\/>[\s\S]*?第二行结论/);
   assert.match(xml, /补充说明 &lt;保持原文&gt;/);
   assert.match(xml, /用户中心[\s\S]*?<w:br\/>[\s\S]*?登录与注册/);
+  assert.match(xml, /需求附件[\s\S]*需求说明\.pdf[\s\S]*2 KB/);
+  assert.doesNotMatch(xml, /结论待补充|基础流程已验证/);
   assert.match(xml, /<w:numPr>[\s\S]*?弱网下的登录重试问题/);
   for (const style of ["ReportBody", "ReportMeta", "ReportLead", "ReportTable", "ReportCode"]) assert.match(archive.get("word/styles.xml")!, new RegExp(`w:styleId="${style}"`));
   assert.match(archive.get("word/numbering.xml")!, /w:numFmt w:val="decimal"/);
@@ -85,7 +88,7 @@ test("DOCX preserves current scope, omission rules and signing and correction re
   report.signatures = [{ userId: "admin", displayName: "签发人员", role: "admin", signedAt: "2026-11-20T09:00:00Z" }];
   report.contentHistory = [{ revision: 1, userId: "admin", displayName: "修正人员", editedAt: "2026-11-20T08:30:00Z", fields: ["遗留缺陷"], removedBugIds: [1001], restoredBugIds: [1002], previousFingerprint: releaseReport.fingerprint, previousModel: releaseReport.model }];
   const xml = parts(await renderTestReportDocx(report)).get("word/document.xml")!;
-  assert.match(xml, /四、遗留缺陷[\s\S]*无遗留缺陷[\s\S]*五、兼容性与适配/);
+  assert.match(xml, /四、兼容性与适配[\s\S]*五、遗留缺陷[\s\S]*无遗留缺陷/);
   assert.doesNotMatch(xml, /通用回归测试范围|Server|Pixel 9|iPhone 16|Android　/);
   assert.match(xml, /未配置风险说明/); assert.match(xml, /无版本内容/);
   assert.match(xml, /签发人员[\s\S]*2026-11-20 17:00/);

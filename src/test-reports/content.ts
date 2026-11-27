@@ -5,7 +5,7 @@ export class ReportContentValidationError extends Error {}
 
 export function editableReportContent(report: TestReport): ReportContentFields {
   return { reportTitle: report.model.document.reportTitle, conclusion: report.model.conclusion.reviewText,
-    risks: [...report.model.risks], versionContents: report.model.versionContents.map(item => ({ title: item.title, conclusion: item.conclusion ?? "" })),
+    risks: [...report.model.risks], versionContents: report.model.versionContents.map(item => ({ title: item.title })),
     regressionScopeText: reportRegressionText(report.model), bugIds: report.model.bugs.map(bug => bug.id) };
 }
 
@@ -33,7 +33,7 @@ export function parseReportContent(input: unknown): ReportContentInput {
     reportTitle: text(value.reportTitle, "报告标题", 300, true), conclusion: text(value.conclusion, "测试结论", 10000, true),
     risks: (value.risks as unknown[]).map(item => text(item, "风险说明", 2000, true)),
     versionContents: (value.versionContents as unknown[]).map(item => { const row = record(item);
-      if (Object.keys(row).some(key => !["title", "conclusion"].includes(key))) fail("版本内容包含不支持的字段");
-      return { title: text(row.title, "版本内容", 10000, true), conclusion: text(row.conclusion, "版本结论", 2000) }; }),
+      if (Object.keys(row).some(key => key !== "title")) fail("版本内容包含不支持的字段");
+      return { title: text(row.title, "版本内容", 10000, true) }; }),
     regressionScopeText: text(value.regressionScopeText, "通用回归范围", 50000), bugIds: value.bugIds as number[] };
 }

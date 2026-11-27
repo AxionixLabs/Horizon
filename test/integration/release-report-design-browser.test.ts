@@ -78,7 +78,7 @@ test("report reader themes, navigation, copy, printing and responsive layout wor
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
     assert.equal(await page.locator("#report-conclusion").count(), 1);
-    assert.deepEqual(await page.locator(".rd-chapter-heading h2").allTextContents(), ["一、测试结论", "二、风险及预警", "三、本次版本内容", "四、通用回归范围", "五、遗留缺陷", "六、兼容性与适配"]);
+    assert.deepEqual(await page.locator(".rd-chapter-heading h2").allTextContents(), ["一、测试结论", "二、风险及预警", "三、本次版本内容", "四、通用回归范围", "五、兼容性与适配", "六、遗留缺陷"]);
     await navigation.getByRole("link", { name: "测试结论", exact: true }).click();
     assert.equal(await page.evaluate(() => document.activeElement?.id), "report-conclusion");
     const stickyRail = await navigation.boundingBox();

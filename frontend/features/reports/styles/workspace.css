@@ -64,6 +64,7 @@ html:has(.rw-history-dialog[open]) { overflow: hidden; }
 .rw-workspace .rw-history-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .rw-workspace .rw-history-title strong { font-size: 14px; font-weight: 600; }
 .rw-workspace .rw-history-title span { color: var(--secondary); font-size: 12px; }
+.rw-workspace .rw-history-title .rd-status-badge { color: var(--status-ink); }
 .rw-workspace .rw-history-platforms { font-size: 12px; overflow-wrap: anywhere; }
 .rw-workspace .rw-history-list time,.rw-workspace .rw-deleted,.rw-workspace .rw-history-empty { color: var(--muted); font-size: 12px; }
 .rw-workspace .rw-history-empty { padding: 12px; }

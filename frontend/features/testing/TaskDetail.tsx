@@ -20,7 +20,7 @@ import { recordsFor, type Library, type View } from "./task-detail-model.js";
 import { useTaskDetailDraft } from "./use-task-detail-draft.js";
 import { attachmentTypes, type AttachmentKind } from "./task-detail-attachments.js";
 import { DetailAttachmentPage, DetailNavigation, DetailPage } from "./TaskDetailLayout.js";
-import { DetailPeople, DetailPeopleEditor, DetailPlatformEntries, DetailPlatformPrompt, DetailProgressFields } from "./TaskDetailSummary.js";
+import { DetailCompletionFields, DetailPeople, DetailPeopleEditor, DetailPlatformEntries, DetailPlatformPrompt, DetailProgressFields } from "./TaskDetailSummary.js";
 import { TaskDetailFooter } from "./TaskDetailFooter.js";
 import { TaskDetailHeader, TaskDetailRoute } from "./TaskDetailHeader.js";
 import { DetailList, DetailPager } from "./TaskDetailList.js";
@@ -153,11 +153,17 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
     busyRef.current = true; setBusy(true); setSaving(true);
     try {
       const targetIdForSave = activeTargetId || undefined;
-      const canSaveStatus = statusEnabled && Boolean(targetIdForSave);
+      const canSaveStatus = statusEnabled && Boolean(targetIdForSave) && activeProgress && (
+        draft.progressStatus !== activeProgress.progressStatus
+        || draft.progressPercent !== (activeProgress.progressPercent ?? (activeProgress.progressStatus === "completed" ? 100 : 0))
+        || draft.blockers !== activeProgress.blockers.join("；")
+      );
       const updated = await requestJson<ReleaseCandidate>(`/api/v1/management/tasks/${encodeURIComponent(task.id)}`, { method: "PATCH", body: JSON.stringify({ targetId: targetIdForSave,
         expectedUpdatedAt: revision,
         ...(canSaveStatus ? { progressStatus: draft.progressStatus, progressPercent: draft.progressPercent, blockers: draft.blockers.split(/[；;\n]/).map(value => value.trim()).filter(Boolean) } : {}),
         ...(peopleChanged ? { assignees: draft.assignees } : {}),
+        ...(draft.plannedCompletionDate !== (task.plannedCompletionDate ?? "") ? { plannedCompletionDate: draft.plannedCompletionDate } : {}),
+        ...(draft.actualCompletionDate !== (task.actualCompletionDate ?? "") ? { actualCompletionDate: draft.actualCompletionDate } : {}),
         requirement, submissions, testing,
       }) });
       loadTask(updated, activeTargetId);
@@ -252,9 +258,10 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
               canCorrect={canCorrectStage && !controlsBusy} canStatus={canEdit && !controlsBusy && activeProgress.currentProgress !== "release-flow"}
               onStage={selectStage} onChange={updateDraft} /> : platformPrompt}
           </div>
-          <section className="detail-summary-group" aria-label="任务全局人员">
+          <section className="detail-summary-group detail-task-fields" aria-label="任务全局信息">
             {canConfigure ? <DetailPeopleEditor personnel={board.personnel ?? []} value={draft.assignees} disabled={controlsBusy}
               onChange={assignees => updateDraft({ assignees })} /> : <DetailPeople task={task} />}
+            <DetailCompletionFields draft={draft} disabled={!canEdit || controlsBusy} onChange={updateDraft} />
           </section>
         </div>
       </DetailPage>

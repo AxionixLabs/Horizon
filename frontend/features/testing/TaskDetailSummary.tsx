@@ -7,6 +7,20 @@ import { ProgressControl } from "./ProgressControl.js";
 import { TASK_PERSON_LABELS } from "./task-labels.js";
 import { taskPersonnelOptions } from "./task-personnel.js";
 import type { Draft } from "./task-detail-model.js";
+import { DetailInput } from "./TaskDetailLayout.js";
+
+export function DetailCompletionFields({ draft, disabled, onChange }: {
+  draft: Draft;
+  disabled: boolean;
+  onChange: (change: Partial<Draft>) => void;
+}) {
+  return <div className="detail-fields" role="group" aria-label="任务全局完成时间">
+    <DetailInput id="task-planned-completion" label="预计完成时间" type="date" value={draft.plannedCompletionDate}
+      disabled={disabled} onChange={plannedCompletionDate => onChange({ plannedCompletionDate })} />
+    <DetailInput id="task-actual-completion" label="实际完成时间" type="date" value={draft.actualCompletionDate}
+      disabled={disabled} onChange={actualCompletionDate => onChange({ actualCompletionDate })} />
+  </div>;
+}
 
 export function DetailPeople({ task }: { task: ReleaseCandidate }) {
   return <dl className="detail-people" id="detail-people">

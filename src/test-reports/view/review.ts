@@ -4,8 +4,9 @@ import { reportHtml, reportProjectLogo } from "../html.js";
 import { icon, reportDate as date, reportPlatformVersions } from "./shared.js";
 import type { ReportVersionEntry } from "../types.js";
 import { platformLabel } from "../../release-testing/catalog.js";
-import { reportApprovalLabel } from "../presentation.js";
+import { reportLifecycle } from "../presentation.js";
 import { renderReportEditor } from "../editor-document.js";
+import { reportLifecycleMark } from "./lifecycle.js";
 
 function renderReportSigning(report: TestReport, options: ReportDocumentOptions): string {
   const h = reportHtml, doc = report.model.document;
@@ -28,19 +29,33 @@ function renderReportSigning(report: TestReport, options: ReportDocumentOptions)
 
 export function renderReportApproval(report: TestReport): string {
   const signed = report.approvalState === "signed", signature = report.signatures?.at(-1), h = reportHtml;
+  const lifecycle = reportLifecycle(report);
   const returned = report.returnReview;
   const summary = returned ? `${returned.displayName} · ${date(returned.returnedAt)} · ${returned.reason}`
     : signed && signature ? `${signature.displayName} · ${date(signature.signedAt)}` : "";
-  return `<div class="rd-signoff-copy"><span>报告签发 · ${report.version ? `第 ${report.version} 版` : "冻结快照"}</span>
-<div class="rd-signoff-state"><strong>${signed ? "已签发 · 测试通过" : reportApprovalLabel(report.approvalState)}</strong>${signed ? '<div class="rd-seal" aria-label="报告已签发"><span>测试通过</span><small>已签发</small></div>' : ""}</div>
+  return `<div class="rd-signoff-copy"><div class="rd-signoff-meta"><span>报告签发 · ${report.version ? `第 ${report.version} 版` : "冻结快照"}</span>${report.latestReportId ? `<a class="rd-revision-link" href="/api/v1/test-reports/${encodeURIComponent(report.latestReportId)}/page">打开最新报告${icon("arrow")}</a>` : ""}</div>
+<div class="rd-signoff-state"><strong data-report-state="${lifecycle.state}">${lifecycle.label}</strong>${lifecycle.state === "signed" ? '<div class="rd-seal" aria-label="报告已签发"><span>测试通过</span><small>已签发</small></div>' : ""}</div>
 <div class="rd-signoff-details">${summary ? `<p class="rd-signoff-summary">${h(summary)}</p>` : ""}${report.contentHistory?.length ? `<small>已修正 ${report.contentHistory.length} 次 · ${h(report.contentHistory.at(-1)!.displayName)}</small>` : ""}${report.signingBlockedReason ? `<p class="rd-review-warning">${h(report.signingBlockedReason)}</p>` : ""}</div></div>
 <div class="rd-signoff-action"><button type="button" id="sign-test-report" class="rd-control rd-primary" disabled data-report-sign>${signed ? "已完成签发" : "签发报告"}</button><button type="button" class="rd-control" disabled data-report-edit>编辑正文</button><button type="button" class="rd-control" data-report-versions>版本记录</button>
-<button type="button" class="rd-control" disabled data-report-return>打回修订</button>${report.latestReportId ? `<a class="rd-control rd-revision-link" href="/api/v1/test-reports/${encodeURIComponent(report.latestReportId)}/page">打开最新报告</a>` : `<a class="rd-control rd-revision-link" data-report-revise href="/management?task=${encodeURIComponent(report.candidateId)}#tasks" target="_blank" rel="noopener noreferrer">任务总览</a>`}</div>`;
+<button type="button" class="rd-control" disabled data-report-return>打回修订</button></div>`;
+}
+
+function versionState(entry: ReportVersionEntry): string {
+  const state = reportLifecycle(entry);
+  return `<span class="rd-status-badge" data-report-state="${state.state}">${reportLifecycleMark(state.state)}${state.label}</span>`;
+}
+
+function versionReturn(entry: ReportVersionEntry): string {
+  const review = entry.returnReview;
+  if (!review) return "";
+  const reason = reportHtml(review.reason), author = `<small>${reportHtml(review.displayName)} · ${reportHtml(date(review.returnedAt))}</small>`;
+  if (review.reason.length <= 120 && review.reason.split("\n").length < 3) return `<blockquote><strong>打回原因</strong>${reason}${author}</blockquote>`;
+  return `<details class="rd-version-return"><summary><strong>打回原因${icon("chevron")}</strong><span>${reason}</span></summary><div>${reason}${author}</div></details>`;
 }
 
 export function renderReportVersions(entries: ReportVersionEntry[], currentId: string): string {
   const h = reportHtml;
-  return entries.map(entry => `<article class="rd-version-record"${entry.id === currentId ? ' aria-current="true"' : ""}><header><strong>${entry.version ? `第 ${entry.version} 版` : "冻结快照"}</strong><span>${entry.deletedAt ? "已删除" : !entry.isCurrent ? "已替换" : reportApprovalLabel(entry.approvalState)}${entry.id === currentId ? " · 当前阅读" : ""}</span></header><p>${h(date(entry.generatedAt))}${entry.generatedBy ? ` · ${h(entry.generatedBy)}` : ""}</p><p>${entry.platforms.map(platform => h(platformLabel(platform))).join(" · ")}</p>${entry.returnReview ? `<blockquote><strong>打回原因</strong>${h(entry.returnReview.reason)}<small>${h(entry.returnReview.displayName)} · ${h(date(entry.returnReview.returnedAt))}</small></blockquote>` : ""}${(entry.corrections ?? []).map(change => `<blockquote><strong>正文修正 · ${h(change.fields.join("、"))}</strong>${change.removedBugIds.length ? `删除缺陷：${h(change.removedBugIds.map(id => `#${id}`).join("、"))}` : ""}${change.restoredBugIds.length ? ` 恢复缺陷：${h(change.restoredBugIds.map(id => `#${id}`).join("、"))}` : ""}<small>${h(change.displayName)} · ${h(date(change.editedAt))}</small></blockquote>`).join("")}${entry.signers.length ? `<p>签发人：${h(entry.signers.join("、"))}</p>` : ""}${entry.deletedAt ? `<small>删除于 ${h(date(entry.deletedAt))}</small>` : `<a class="rd-control" href="/api/v1/test-reports/${encodeURIComponent(entry.id)}/page" target="_blank" rel="noopener noreferrer">${entry.id === currentId ? "查看本版" : "查看报告"}</a>`}</article>`).join("");
+  return entries.map(entry => `<article class="rd-version-record" data-report-state="${reportLifecycle(entry).state}"${entry.id === currentId ? ' aria-current="true"' : ""}><header><strong>${entry.version ? `第 ${entry.version} 版` : "冻结快照"}</strong>${versionState(entry)}</header><p class="rd-version-context"><span>${reportLifecycle(entry).context}</span>${entry.id === currentId ? '<span class="rd-current-reading">当前阅读</span>' : ""}</p><p>${h(date(entry.generatedAt))}${entry.generatedBy ? ` · ${h(entry.generatedBy)}` : ""}</p><p>${entry.platforms.map(platform => h(platformLabel(platform))).join(" · ")}</p>${reportLifecycle(entry).state === "invalid" ? `<p class="rd-version-reason">${h(entry.signingBlockedReason ?? "")}</p>` : ""}${versionReturn(entry)}${(entry.corrections ?? []).map(change => `<blockquote><strong>正文修正 · ${h(change.fields.join("、"))}</strong>${change.removedBugIds.length ? `删除缺陷：${h(change.removedBugIds.map(id => `#${id}`).join("、"))}` : ""}${change.restoredBugIds.length ? ` 恢复缺陷：${h(change.restoredBugIds.map(id => `#${id}`).join("、"))}` : ""}<small>${h(change.displayName)} · ${h(date(change.editedAt))}</small></blockquote>`).join("")}${entry.signers.length ? `<p>签发人：${h(entry.signers.join("、"))}</p>` : ""}${entry.deletedAt ? `<small>删除于 ${h(date(entry.deletedAt))}</small>` : `<a class="rd-control" href="/api/v1/test-reports/${encodeURIComponent(entry.id)}/page" target="_blank" rel="noopener noreferrer">${entry.id === currentId ? "查看本版" : "查看报告"}</a>`}</article>`).join("");
 }
 
 function renderRevisionDialogs(): string {

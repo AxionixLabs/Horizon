@@ -1,7 +1,7 @@
 import type { ReportTaskWorkspace } from "./types.js";
 import { reportHtml as h, reportProjectLogo } from "./html.js";
 import { platformLabel } from "../release-testing/catalog.js";
-import { reportApprovalLabel } from "./presentation.js";
+import { reportLifecycle } from "./presentation.js";
 
 export function reportWorkspaceUrl(candidateId: string, reportId?: string, unsaved = false): string {
   const params = new URLSearchParams({ candidateId });
@@ -27,9 +27,9 @@ export function renderWorkspacePreparation(): string {
 
 export function renderWorkspaceHistory(workspace: ReportTaskWorkspace, selectedId?: string, unsaved = false): string {
   return `<ol class="rw-history-list">${workspace.reports.map(item => {
-    const state = item.deletedAt ? "已删除" : !item.isCurrent ? "已替换" : reportApprovalLabel(item.approvalState);
+    const state = reportLifecycle(item);
     const date = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(item.generatedAt));
-    const content = `<div class="rw-history-title"><strong>第 ${item.version ?? "—"} 版</strong><span data-history-state>${h(state)}</span></div><span class="rw-history-platforms">${h(item.platforms.map(platformLabel).join(" / ") || "报告已删除")}</span><time datetime="${h(item.generatedAt)}">${h(date)}</time>`;
+    const content = `<div class="rw-history-title"><strong>第 ${item.version ?? "—"} 版</strong><span class="rd-status-badge" data-report-state="${state.state}" data-history-state>${state.label}</span></div><span class="rw-history-platforms">${h(item.platforms.map(platformLabel).join(" / ") || "报告已删除")}</span><span class="rw-history-context">${state.context}</span><time datetime="${h(item.generatedAt)}">${h(date)}</time>`;
     return `<li data-history-id="${h(item.id)}">${item.deletedAt ? `<div class="rw-deleted">${content}</div>` : `<a href="${h(reportWorkspaceUrl(workspace.candidateId, item.id, unsaved))}"${item.id === selectedId ? ' aria-current="page"' : ""}>${content}</a>`}</li>`;
   }).join("") || '<li class="rw-history-empty">还没有生成报告</li>'}</ol>`;
 }

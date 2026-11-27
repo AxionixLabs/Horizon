@@ -222,7 +222,7 @@ test("release-flow reports await signature and a source failure preserves the ta
   assert.deepEqual(report.model.conclusion.gateReasons, []);
   assert.deepEqual(report.model.platformResults.map(item => item.progress), ["install-running", "install-running"]);
   assert.deepEqual(report.model.platformResults.map(item => item.status), ["completed", "completed"]);
-  assert.match(report.model.dataQualityWarnings.join("\n"), /尚未自动解析/);
+  assert.match(report.model.dataQualityWarnings.join("\n"), /需求说明尚未填写，也未上传需求附件/);
   assert.equal(report.approvalState, "pending-signature");
   assert.deepEqual(await repository.findCandidate(candidate.id), pendingSignature);
   assert.equal((await reports.getLatestReport(candidate.id))?.id, report.id);

@@ -1,7 +1,7 @@
 import { AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header, HeadingLevel, LevelFormat, Packer, PageNumber, Paragraph, Table, TableCell, TableLayoutType, TableRow, TabStopType, TextRun, VerticalAlign, WidthType } from "docx";
 import type { IParagraphOptions, IParagraphStyleOptions, IRunOptions, ParagraphChild } from "docx";
 import { groupReportCompatibility, compatibilityTable } from "./compatibility.js";
-import { reportStatusLabel, reportRegressionText, sortedReportBugs, reportApprovalLabel } from "./presentation.js";
+import { reportStatusLabel, reportRegressionText, sortedReportBugs, reportLifecycle } from "./presentation.js";
 import type { TestReport } from "./types.js";
 
 const pageWidth = 9638;
@@ -78,7 +78,7 @@ function information(report: TestReport): Table {
   const names = (values: string[]) => values.join("、") || "未配置";
   const rows = [
     ["项目", doc.projectName, "任务类型", doc.testType],
-    ["客户端版本", doc.clientVersions.join("\n") || "未提供", "签发状态", reportApprovalLabel(report.approvalState)],
+    ["客户端版本", doc.clientVersions.join("\n") || "未提供", "签发状态", reportLifecycle(report).label],
     ["测试主责", doc.owner, "测试支撑", names(doc.testSupports)],
     ["开发人员", names(doc.developers), "生成时间", `${dateLabel(doc.generatedAt)}\n北京时间`],
   ];
@@ -96,7 +96,7 @@ function information(report: TestReport): Table {
 function signing(report: TestReport): Array<Paragraph | Table> {
   const records = (report.signatures ?? []).map(signature => [signature.displayName, dateLabel(signature.signedAt)]);
   return [heading("报告签发"),
-    paragraph(`${reportApprovalLabel(report.approvalState)}　·　报告版本 ${report.version ?? "未编号"}　·　正文修正 ${report.contentHistory?.length ?? 0} 次`),
+    paragraph(`${reportLifecycle(report).label}　·　报告版本 ${report.version ?? "未编号"}　·　正文修正 ${report.contentHistory?.length ?? 0} 次`),
     ...(records.length ? [table(["签发人", "签发时间 北京时间"], records, [3212, 6426])] : []),
     ...(report.returnReview ? [paragraph(`打回原因　${report.returnReview.reason}`), paragraph(`${report.returnReview.displayName} · ${dateLabel(report.returnReview.returnedAt)}`, "ReportMeta")] : []),
     ...(report.contentHistory ?? []).flatMap(change => [
@@ -128,7 +128,7 @@ export async function renderTestReportDocx(report: TestReport): Promise<Buffer> 
     paragraph(doc.taskTitle, "ReportBody", { spacing: { after: 280 }, children: runs(doc.taskTitle, { size: 26, color: "000000" }) }),
     information(report),
     heading("一、测试结论"),
-    paragraph(`${reportApprovalLabel(report.approvalState)}　·　${model.conclusion.unresolvedBugCount} 项未解决缺陷`, "ReportLead", { keepNext: true }),
+    paragraph(`${reportLifecycle(report).label}　·　${model.conclusion.unresolvedBugCount} 项未解决缺陷`, "ReportLead", { keepNext: true }),
     ...prose(model.conclusion.reviewText),
     ...model.conclusion.gateReasons.map(value => paragraph(`待确认　${value}`, "ReportMeta")),
     heading("二、风险及预警"),
@@ -137,16 +137,12 @@ export async function renderTestReportDocx(report: TestReport): Promise<Buffer> 
     heading("三、版本内容"),
     ...model.versionContents.flatMap((item, index) => [
       heading(`${index + 1}　${item.title}`, true),
-      paragraph(`来源　${item.source === "requirements" ? "需求文档" : "人工补充"}`, "ReportMeta", { keepNext: true }),
-      ...prose(item.conclusion || "结论待补充"),
+      paragraph(`来源　${item.source === "requirements" ? "需求说明" : "人工补充"}`, "ReportMeta"),
     ]),
-    ...(model.versionContents.length ? [] : [paragraph("无版本内容", "ReportMeta")]),
+    ...(model.requirementAttachments?.length ? [table(["需求附件", "大小"], model.requirementAttachments.map(file => [file.fileName, `${Math.ceil(file.size / 1024)} KB`]), [7638, 2000])] : []),
+    ...(model.versionContents.length || model.requirementAttachments?.length ? [] : [paragraph("无版本内容", "ReportMeta")]),
     ...(scope ? [heading("四、通用回归测试范围"), ...prose(scope)] : []),
-    heading(`${scope ? "五" : "四"}、遗留缺陷`),
-    ...(model.bugs.length ? [table(["编号", "问题描述", "优先级", "负责人", "状态"], sortedReportBugs(model.bugs).map(bug => [
-      { text: `#${bug.id}`, link: bug.url }, bug.title, [1, 2, 3, 4].includes(bug.priority) ? `P${bug.priority}` : "未分级", bug.owner || "未分配", reportStatusLabel(bug.status),
-    ]), [900, 4988, 950, 1500, 1300], [0, 2, 4])] : [paragraph("无遗留缺陷", "ReportMeta")]),
-    ...(compatibilityGroups.length ? [heading(`${scope ? "六" : "五"}、兼容性与适配`)] : []),
+    ...(compatibilityGroups.length ? [heading(`${scope ? "五" : "四"}、兼容性与适配`)] : []),
     ...(model.compatibilitySystems ? (compatibilityGroups.length ? [table(["平台", "任务进度", "系统及版本"], compatibilityRows, [1500, 1500, 6638])] : []) : compatibilityGroups.flatMap(group => {
       const data = compatibilityTable(group);
       return [heading(`${group.label}　${data.summary}`, true),
@@ -155,6 +151,10 @@ export async function renderTestReportDocx(report: TestReport): Promise<Buffer> 
       ];
     })),
     ...(compatibilityGroups.length ? [paragraph("兼容清单仅表示测试范围，实际验证结果以执行证据为准。", "ReportMeta", { spacing: { before: 160, after: 140 } })] : []),
+    heading(`${["四", "五", "六"][Number(Boolean(scope)) + Number(compatibilityGroups.length > 0)]}、遗留缺陷`),
+    ...(model.bugs.length ? [table(["编号", "问题描述", "优先级", "负责人", "状态"], sortedReportBugs(model.bugs).map(bug => [
+      { text: `#${bug.id}`, link: bug.url }, bug.title, [1, 2, 3, 4].includes(bug.priority) ? `P${bug.priority}` : "未分级", bug.owner || "未分配", reportStatusLabel(bug.status),
+    ]), [900, 4988, 950, 1500, 1300], [0, 2, 4])] : [paragraph("无遗留缺陷", "ReportMeta")]),
     ...(model.dataQualityWarnings.length ? [heading("数据范围与限制"), ...model.dataQualityWarnings.map(value => paragraph(value, "ReportBody", { numbering: { reference: "report-warnings", level: 0 } }))] : []),
     ...signing(report),
     heading("报告归档"),

@@ -166,7 +166,7 @@ test("workspace generates a multi-platform report once, keeps history and stable
     await action.click(); await page.waitForFunction(() => document.querySelectorAll(".rw-history-list a").length === 2);
     const second = (await f.reports.findLatestReport(f.task.id))!;
     assert.notEqual(second.id, first.id);
-    assert.match(await page.locator(`[data-history-id="${first.id}"]`).innerText(), /已替换/);
+    assert.match(await page.locator(`[data-history-id="${first.id}"]`).innerText(), /已被新版替换/);
     await mkdir(".artifacts/report-workspace", { recursive: true });
     for (const width of [1440, 1024, 768, 735, 620, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 });
@@ -285,13 +285,12 @@ test("standalone corrections persist BUG exclusions, recover lost responses, kee
     await page.locator('[name="regressionScopeText"]').fill("登录、连接设备与灯光控制");
     await page.getByRole("button", { name: "新增内容", exact: true }).click();
     await page.locator(".rd-editor-version").last().locator("textarea").fill("灯光控制功能");
-    await page.locator(".rd-editor-version").last().locator("input").fill("验证通过");
+    assert.equal(await page.getByRole("textbox", { name: "结果说明", exact: true }).count(), 0);
     assert.equal(await page.locator("#report-version .rd-chapter-heading > p").innerText(), "2 项版本内容");
     await page.getByRole("button", { name: "删除本项风险", exact: true }).first().click();
     await page.getByRole("button", { name: "删除本项版本内容", exact: true }).last().click();
     await page.getByRole("button", { name: "撤销最近删除", exact: true }).click();
     assert.equal(await page.locator(".rd-editor-version").last().locator("textarea").inputValue(), "灯光控制功能");
-    assert.equal(await page.locator(".rd-editor-version").last().locator("input").inputValue(), "验证通过");
     await page.getByRole("button", { name: "撤销最近删除", exact: true }).click();
     assert.equal(await page.locator('[name="risk"]').first().inputValue(), "关注弱网恢复");
     assert.equal(await page.getByRole("button", { name: "撤销最近删除", exact: true }).isDisabled(), true);
@@ -311,16 +310,16 @@ test("standalone corrections persist BUG exclusions, recover lost responses, kee
       await page.setViewportSize({ width, height: 900 });
       for (const theme of ["light", "dark"]) {
         await page.evaluate(value => document.body.dataset.theme = value, theme);
+        await page.waitForFunction(() => {
+          const dock = document.querySelector(".rd-edit-dock")!.getBoundingClientRect(), content = document.querySelector(".rd-reading-content")!.getBoundingClientRect();
+          return Math.abs(dock.left + dock.width / 2 - content.left - content.width / 2) < 1 && dock.height <= 72;
+        });
         assert.equal(await editor.evaluate(el => el.scrollWidth <= el.clientWidth), true);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         assert.equal(await editor.evaluate(el => {
           const rect = el.getBoundingClientRect();
           return rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
         }), true);
-        await page.waitForFunction(() => {
-          const dock = document.querySelector(".rd-edit-dock")!.getBoundingClientRect(), content = document.querySelector(".rd-reading-content")!.getBoundingClientRect();
-          return Math.abs(dock.left + dock.width / 2 - content.left - content.width / 2) < 1 && dock.height <= 72;
-        });
         await page.locator("#report-risk").scrollIntoViewIfNeeded();
         await page.screenshot({ path: `.artifacts/report-content/editor-${width}-${theme}.png` });
       }
@@ -517,6 +516,7 @@ test("report review keeps stable space, returns with a reason and retains versio
         await page.getByRole("button", { name: theme === "light" ? "亮色模式" : "暗色模式" }).click();
         await action.scrollIntoViewIfNeeded();
         assert.equal(await page.locator("[data-report-approval]").evaluate(el => el.scrollWidth <= el.clientWidth), true);
+        assert.ok((await page.locator("[data-report-approval]").boundingBox())!.height <= (width > 600 ? 144 : 240));
         await page.screenshot({ path: `.artifacts/report-revisions/workbench-${width}-${theme}.png` });
         await action.click();
         assert.equal(await submit.isDisabled(), true);
@@ -561,7 +561,9 @@ test("report review keeps stable space, returns with a reason and retains versio
     assert.match(await page.locator(".rd-version-record").innerText(), /已打回/);
     assert.equal(await page.locator(".rd-version-record blockquote img").count(), 0);
     await page.getByRole("button", { name: "关闭版本记录", exact: true }).click();
-    const [taskPage] = await Promise.all([f.context.waitForEvent("page"), page.locator("[data-report-revise]").click()]);
+    assert.equal(await page.locator("[data-report-approval]").getByRole("link", { name: "任务总览", exact: true }).count(), 0);
+    const taskPage = await f.context.newPage();
+    await taskPage.goto(`${f.base}/management?task=${encodeURIComponent(f.task.id)}#tasks`);
     const [workspacePage] = await Promise.all([f.context.waitForEvent("page"), taskPage.locator("#task-report-entry:enabled").click()]);
     await workspacePage.locator(".rw-generate:enabled").click();
     await workspacePage.locator("#sign-test-report:enabled").waitFor();

@@ -13,7 +13,7 @@ test("optional chapters keep body headings, directory numbering and reading coun
     report.model.compatibilitySystems = compatibility
       ? [{ targetId: "home-ios", platform: "ios", systemId: "ios", versionId: "ios-26", system: "iOS", version: "26" }] : [];
     const main = renderReportMain(report, { standalone: true });
-    const expected = ["conclusion", "risk", "version", ...(scope ? ["scope"] : []), "bugs", ...(compatibility ? ["compatibility"] : []), "fingerprint"];
+    const expected = ["conclusion", "risk", "version", ...(scope ? ["scope"] : []), ...(compatibility ? ["compatibility"] : []), "bugs", "fingerprint"];
     assert.deepEqual([...main.matchAll(/data-report-section="([^"]+)"/g)].map(match => match[1]), expected);
     const nav = main.match(/<nav class="rd-toc"[^>]*>(.*?)<\/nav>/s)![1]!;
     assert.deepEqual([...nav.matchAll(/data-report-nav="([^"]+)"/g)].map(match => match[1]), expected);

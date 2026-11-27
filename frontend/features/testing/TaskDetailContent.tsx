@@ -39,12 +39,6 @@ export function TestingFields({ value, disabled, systems, target, onChange, onTo
   onToggleVersion: (versionId: string) => void;
 }) {
   return <div className="detail-page-fields">
-    <div className="detail-build-grid">
-      <DetailInput id="testing-planned-completion" label="预计完成时间" type="date" value={value.plannedCompletionDate ?? ""}
-        disabled={disabled} onChange={plannedCompletionDate => onChange({ plannedCompletionDate })} />
-      <DetailInput id="testing-actual-completion" label="实际完成时间" type="date" value={value.actualCompletionDate ?? ""}
-        disabled={disabled} onChange={actualCompletionDate => onChange({ actualCompletionDate })} />
-    </div>
     <DetailCompatibility systems={systems} target={target} selectedIds={new Set(value.compatibilityVersionIds ?? [])}
       disabled={disabled} onToggle={onToggleVersion} />
     <DetailTextField id="testing-content" label="测试内容" value={value.content ?? ""}

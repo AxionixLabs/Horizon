@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { ReleaseTestingRepository, ReleaseCandidate, SoftwareTarget, PlatformProgress } from "../release-testing/types.js";
 import { orderedTargetIds, TARGET_PLATFORM_IDS } from "../release-testing/catalog.js";
 import { canOperateStoredTask, requireTaskOperator, type TaskActor } from "../release-testing/task-permissions.js";
-import type { DeletedTestReport, ReportTaskWorkspace } from "./types.js";
+import type { DeletedTestReport, ReportTaskWorkspace, ReportRequirementAttachment } from "./types.js";
 import { aggregatePlatformProgress } from "../release-testing/workflow.js";
 import { scopedTaskFingerprint as taskFingerprint, scopedTaskFacts } from "../release-testing/task-approval.js";
 import { taskReportSources } from "./task-sources.js";
@@ -83,7 +83,7 @@ function reviewBlock(report: TestReport, candidate: ReleaseCandidate): string | 
   if (fingerprint(report.model) !== report.fingerprint) return "报告内容校验失败，请重新生成报告";
 }
 
-function sourceFingerprint(ruleSet: ReportRuleSet, candidate: ReleaseCandidate, bugs: ZentaoBug[], targets: SoftwareTarget[], scope: string, sources: ReturnType<typeof taskReportSources>): string {
+function sourceFingerprint(ruleSet: ReportRuleSet, candidate: ReleaseCandidate, bugs: ZentaoBug[], targets: SoftwareTarget[], scope: string, sources: ReturnType<typeof taskReportSources>, requirementAttachments: ReportRequirementAttachment[]): string {
   return createHash("sha256").update(stable({
     ruleSet,
     candidate: scopedTaskFacts(candidate, targets.map(target => target.id)),
@@ -91,6 +91,7 @@ function sourceFingerprint(ruleSet: ReportRuleSet, candidate: ReleaseCandidate, 
     targets,
     scope,
     sources,
+    requirementAttachments,
   }), "utf8").digest("hex");
 }
 
@@ -184,13 +185,19 @@ export class TestReportService {
     const platforms = platformResults({ ...candidate, linkedTargets: scopeIds }, targets);
     const sources = taskReportSources(candidate, platforms, await this.releaseRepository.listCompatibilityMatrix());
     const scope = project.regressionScope ?? "";
+    const requirementAttachments = (await this.releaseRepository.listAttachments(candidateId))
+      .filter(attachment => attachment.category === "requirement")
+      .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))
+      .map(({ id, fileName, size }) => ({ id, fileName, size }));
     const current = await this.releaseRepository.findCandidate(candidateId);
     if (!current) throw new TestReportNotFoundError(candidateId);
     aggregatePlatformProgress(current);
     if (taskFingerprint(current, scopeIds) !== taskFingerprint(candidate, scopeIds)) throw new TestReportValidationError("生成期间任务已变化，请重新生成报告");
-    const inputFingerprint = sourceFingerprint(ruleSet, candidate, unresolved, targets, scope, sources);
+    const inputFingerprint = sourceFingerprint(ruleSet, candidate, unresolved, targets, scope, sources, requirementAttachments);
     if (latest?.ruleSetId === ruleSet.id && latest.sourceFingerprint === inputFingerprint && !signingBlock(latest, candidate) && !(await this.replacement(latest))) return latest;
-    const requirements = candidate.requirement?.summary?.trim();
+    const summary = candidate.requirement?.summary?.trim() ?? "";
+    const sourceUrl = candidate.requirement?.sourceUrl?.trim();
+    const requirements = [summary, sourceUrl && !summary.includes(sourceUrl) ? sourceUrl : ""].filter(Boolean).join("\n");
     const latestTime = await this.repository.latestReportTime(candidateId);
     const generatedAt = new Date(Math.max(Date.now(), latestTime ? Date.parse(latestTime) + 1 : 0)).toISOString();
     const model: TestReportModel = {
@@ -200,12 +207,12 @@ export class TestReportService {
       conclusion: { status: "pending", unresolvedBugCount: unresolved.length,
         reviewText: "本报告覆盖的平台已完成内测。测试结果、遗留缺陷及兼容范围详见正文。", gateReasons: [] },
       risks: ["AI 风险评估尚未接入，请结合本次禅道未解决 BUG 清单人工复核风险。"],
-      versionContents: requirements ? [{ title: requirements, source: "requirements" }] : [], regressionScope: [], regressionScopeText: scope,
+      versionContents: requirements ? [{ title: requirements, source: "requirements" }] : [], requirementAttachments, regressionScope: [], regressionScopeText: scope,
       bugs: unresolved.map(bug => reportBug(bug, this.zentao!.baseUrl)),
       compatibilityTargets: [], compatibilitySystems: sources.systems,
       platformResults: platforms, dataQualityWarnings: [
         ...sources.warnings,
-        ...(!requirements ? ["需求说明尚未填写，版本内容待补充；附件正文尚未自动解析。"] : []),
+        ...(!requirements && !requirementAttachments.length ? ["需求说明尚未填写，也未上传需求附件。"] : []),
         ...(scope.trim() ? ["通用回归范围来自项目配置，内容在生成时冻结。"] : []),
         "兼容系统来自测试方案已选矩阵，仅表示测试范围，实际验证结果以执行证据为准。",
         "遗留缺陷按禅道产品查询，尚未按本次任务或版本筛选。",
@@ -299,7 +306,7 @@ export class TestReportService {
       report.model.conclusion.reviewText = content.conclusion;
       report.model.risks = content.risks;
       report.model.versionContents = content.versionContents.map(item => ({ ...item,
-        source: report.model.versionContents.find(previous => previous.title === item.title && (previous.conclusion ?? "") === item.conclusion)?.source ?? "manual" }));
+        source: report.model.versionContents.find(previous => previous.title === item.title)?.source ?? "manual" }));
       report.model.regressionScopeText = content.regressionScopeText;
       report.model.bugs = sourceBugs.filter(bug => content.bugIds.includes(bug.id));
       report.model.conclusion.unresolvedBugCount = report.model.bugs.length;
@@ -337,7 +344,8 @@ export class TestReportService {
   async getVersions(reportId: string): Promise<ReportVersionEntry[]> {
     const report = await this.repository.findReport(reportId);
     if (!report) throw new TestReportNotFoundError(reportId);
-    return this.taskVersions(await this.repository.listTaskReportRecords(report.candidateId));
+    const records = await this.repository.listTaskReportRecords(report.candidateId);
+    return this.taskVersions(await Promise.all(records.map(record => "deletedAt" in record ? record : this.withSigningStatus(record))));
   }
 
   private taskVersions(records: Array<TestReport | DeletedTestReport>): ReportVersionEntry[] {
@@ -348,6 +356,7 @@ export class TestReportService {
         generatedBy: record.generatedBy, platforms: record.model.platformResults.map(platform => platform.platform),
         corrections: record.contentHistory?.map(({ previousModel: _model, ...entry }) => entry),
         approvalState: record.approvalState ?? "pending-signature", returnReview: record.returnReview,
+        signingBlockedReason: record.signingBlockedReason, latestReportId: record.latestReportId, supersedesReportIds: record.supersedesReportIds,
         signers: (record.signatures ?? []).map(signature => signature.displayName),
         isCurrent: Boolean(record.targetIds?.length && record.targetIds.every(target => newest.get(target) === record.id)),
       }),
@@ -365,8 +374,9 @@ export class TestReportService {
     const recordsById = new Map(records.map(record => [record.id, record]));
     const reports = await Promise.all(this.taskVersions(records).map(async ({ id, version, generatedAt, platforms, approvalState, isCurrent, deletedAt }) => {
       const record = recordsById.get(id)!;
-      const report = "deletedAt" in record ? undefined : isCurrent ? await this.withSigningStatus(record) : record;
+      const report = "deletedAt" in record ? undefined : await this.withSigningStatus(record);
       return { id, version, generatedAt, platforms, approvalState, isCurrent, deletedAt,
+        signingBlockedReason: report?.signingBlockedReason, latestReportId: report?.latestReportId, supersedesReportIds: report?.supersedesReportIds,
         targetIds: report?.targetIds ?? [], blockedReason: !isCurrent ? "报告已替换，仅供查阅" : report?.signingBlockedReason };
     }));
     return { candidateId, title: task.title, projectName: project?.name ?? task.projectId, projectLogoDataUrl: project?.logoDataUrl, canGenerate,
@@ -501,8 +511,16 @@ export class TestReportService {
     const approval = input.approval ?? "all", versions = input.versions ?? "latest";
     if (approval !== "all" && approval !== "signed" && approval !== "pending-signature" && approval !== "returned") throw new TestReportValidationError("签发状态无效");
     if (versions !== "all" && versions !== "latest") throw new TestReportValidationError("报告版本范围无效");
-    return this.repository.listReports({ query: text(input.query, 200), projectId: text(input.projectId, 128), approval, versions,
+    const result = await this.repository.listReports({ query: text(input.query, 200), projectId: text(input.projectId, 128), approval, versions,
       page: integer(input.page, 1, 1_000_000), pageSize: integer(input.pageSize, 7, 50) });
+    result.items = await Promise.all(result.items.map(async item => {
+      const saved = await this.repository.findReport(item.id);
+      if (!saved) return item;
+      const report = await this.withSigningStatus(saved);
+      return { ...item, signingBlockedReason: report.signingBlockedReason, latestReportId: report.latestReportId,
+        supersedesReportIds: report.supersedesReportIds };
+    }));
+    return result;
   }
 
   private validateCompatibilityPlatforms(ruleSet: ReportRuleSet): void {

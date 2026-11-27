@@ -7,6 +7,8 @@ export interface Draft {
   progressStatus: WorkflowProgressStatus;
   progressPercent: number;
   blockers: string;
+  plannedCompletionDate: string;
+  actualCompletionDate: string;
   assignees?: TaskAssignees;
 }
 
@@ -35,6 +37,7 @@ export function requirementForEditor(value?: RequirementContent): RequirementCon
 export function draftFor(task: ReleaseCandidate, targetId = ""): Draft {
   const progress = targetId ? task.targetProgress?.[targetId] ?? task : task;
   return { progress: progress.currentProgress, progressStatus: progress.progressStatus, progressPercent: progress.progressPercent ?? (progress.progressStatus === "completed" ? 100 : 0), blockers: progress.blockers.join("；"),
+    plannedCompletionDate: task.plannedCompletionDate ?? "", actualCompletionDate: task.actualCompletionDate ?? "",
     ...(task.assignees ? { assignees: { ...task.assignees, supportIds: [...task.assignees.supportIds], relatedIds: [...task.assignees.relatedIds] } } : {}) };
 }
 

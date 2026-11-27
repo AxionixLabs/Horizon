@@ -200,8 +200,6 @@ export interface PlatformSubmission {
 
 export interface PlatformTesting {
   content?: string;
-  plannedCompletionDate?: string;
-  actualCompletionDate?: string;
   compatibilityVersionIds?: string[];
   scope?: string;
   environment?: string;
@@ -223,6 +221,7 @@ export interface ReleaseCandidate {
   priority: TestPriority;
   taskType: TaskType;
   plannedSubmitDate?: string;
+  /** Task-wide dates shared by every platform. */
   plannedCompletionDate?: string;
   actualCompletionDate?: string;
   requirement?: RequirementContent;
