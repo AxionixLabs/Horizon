@@ -1,0 +1,25 @@
+/* One card, one control group. The fold button keeps its anchor in both states. */
+.task-hero { --hero-fold-duration: 360ms; --hero-fold-easing: cubic-bezier(.22,.8,.25,1); position: relative; isolation: isolate; min-width: 0; margin-bottom: 16px; }
+.task-hero-toolbar { --orbit-ink: #edf2ee; --orbit-muted: var(--nav-muted); --orbit-line: #ffffff20; --orbit-accent: var(--hero-accent); position: absolute; z-index: 1; top: 8px; right: 12px; display: flex; align-items: center; height: 28px; }
+.task-hero-orbit-controls { display: flex; align-items: center; padding-right: 8px; margin-right: 8px; border-right: 1px solid var(--orbit-line); opacity: 1; visibility: visible; transition: opacity .16s ease, visibility 0s linear; }
+.task-hero-orbit-controls .constellation-controls { position: static; }
+.task-hero[data-collapsed=true] .task-hero-orbit-controls { opacity: 0; visibility: hidden; transition-delay: 0s, .16s; }
+.task-hero-toggle { display: grid; place-items: center; width: 28px; height: 28px; padding: 4px; border: 1px solid transparent; border-radius: 6px; color: var(--nav-muted); background: transparent; cursor: pointer; transition: color .16s ease, background-color .16s ease, border-color .16s ease; }
+.task-hero-toggle:hover { color: var(--orbit-ink); border-color: var(--orbit-line); background: #ffffff08; }
+.task-hero-toggle:focus-visible { outline: 2px solid var(--hero-accent); outline-offset: 3px; }
+.task-hero[data-collapsed=true] .task-hero-toggle { color: var(--muted); }
+.task-hero[data-collapsed=true] .task-hero-toggle:hover { color: var(--ink); border-color: transparent; background: var(--mist); }
+.task-hero[data-collapsed=true] .task-hero-toggle:focus-visible { outline-color: var(--blue); }
+.task-hero-toggle svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transform: rotate(180deg); transition: transform var(--hero-fold-duration) var(--hero-fold-easing); }
+.task-hero[data-collapsed=true] .task-hero-toggle svg { transform: rotate(0deg); }
+.task-hero-panel { position: relative; z-index: 0; display: grid; grid-template-rows: minmax(44px, 1fr); opacity: 1; visibility: visible; transition: grid-template-rows var(--hero-fold-duration) var(--hero-fold-easing), opacity .24s ease, visibility 0s linear; }
+.task-hero[data-collapsed=true] .task-hero-panel { grid-template-rows: minmax(44px, 0fr); opacity: 0; visibility: hidden; transition-delay: 0s, 0s, var(--hero-fold-duration); }
+.task-hero-clip { min-height: 0; overflow: hidden; border-radius: 18px; }
+.task-hero .project-constellation { padding-top: 44px; }
+@media (max-width: 900px) {
+  .task-hero .hero-copy { padding-top: 48px; }
+  .task-hero .project-constellation { padding-top: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .task-hero-panel, .task-hero-orbit-controls, .task-hero-toggle svg { transition: none; }
+}

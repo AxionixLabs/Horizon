@@ -5,8 +5,7 @@ import { PlatformIcon } from "../../shared/BrandIcon.js";
 import type { BoardStore } from "./board-store.js";
 import { projectStats, targetsForTask } from "./board-model.js";
 import { TaskCard } from "./TaskCard.js";
-import { TaskAttention } from "./TaskAttention.js";
-import { ProjectConstellation } from "./ProjectConstellation.js";
+import { TaskHero } from "./TaskHero.js";
 import { ProjectSwitcher } from "./ProjectSwitcher.js";
 import { useBoardOrder } from "./useBoardOrder.js";
 import { ALL_PROJECTS_ID } from "./project-scope.js";
@@ -14,6 +13,7 @@ import "./task-board.css";
 
 interface Props {
   board: WorkflowBoard;
+  active: boolean;
   store: BoardStore;
   selectedId: string;
   openTask: (id: string, targetId?: string) => void;
@@ -23,7 +23,7 @@ interface Props {
   deletingId?: string;
 }
 
-export function TaskBoard({ board, store, selectedId, openTask, notify, onSettings, onDelete, deletingId }: Props) {
+export function TaskBoard({ board, active, store, selectedId, openTask, notify, onSettings, onDelete, deletingId }: Props) {
   const [projectId, setProjectId] = useState(ALL_PROJECTS_ID);
   const [platformFilter, setPlatformFilter] = useState("");
   useEffect(() => {
@@ -48,12 +48,7 @@ export function TaskBoard({ board, store, selectedId, openTask, notify, onSettin
   const selectProject = (id: string) => { setProjectId(id); setPlatformFilter(""); };
   const platformTaskCount = (platform: string) => items.filter(task => targetsForTask(board, task).some(target => target.platform === platform)).length;
   return <>
-    <section className="hero-grid" id="evidence">
-      <article className="hero"><TaskAttention board={board} openTask={inspect} />
-        <ProjectConstellation board={board} selectedId={projectId} selectProject={selectProject} />
-      </article>
-
-    </section>
+    <TaskHero board={board} active={active} projectId={projectId} selectProject={selectProject} openTask={inspect} />
     <section className="board-grid" id="execution" aria-busy={order.saving}>
       <p className="board-sr-only" id="board-sort-help">拖动调整顺序，或聚焦后按 Alt 加上、下方向键移动。</p>
       <div className="threads">

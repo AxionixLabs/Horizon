@@ -2,8 +2,9 @@ import { createTestReportsModule } from "../../src/test-reports/module.js";
 import { prepareTaskStage, updatePlatformStatuses } from "../helpers/release-testing-fixture.js";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
 import { after, before, describe, it } from "node:test";
-import { chromium, type Browser } from "playwright-core";
+import { chromium, type Browser, type Page } from "playwright-core";
 import { createRelayApplication } from "../../src/application.js";
 import { createRelayHttpServer } from "../helpers/authenticated-server.js";
 import { createManagementUiModule } from "../../src/management-ui/module.js";
@@ -19,7 +20,12 @@ describe("project constellation", { skip: !executablePath }, () => {
   before(async () => { browser = await chromium.launch({ executablePath, headless: true }); });
   after(async () => { await browser?.close(); });
 
-  async function fixture(empty = false, reducedMotion: "reduce" | "no-preference" = "reduce") {
+  async function expandHero(page: Page) {
+    await page.getByRole("button", { name: "展开门头", exact: true }).click();
+    await page.locator(".task-hero-panel").evaluate(async node => { await Promise.all(node.getAnimations().map(animation => animation.finished)); });
+  }
+
+  async function fixture(empty = false, reducedMotion: "reduce" | "no-preference" = "reduce", expanded = true) {
     const repository = new InMemoryReleaseTestingRepository();
     const service = new ReleaseTestingService(repository);
     if (!empty) {
@@ -40,8 +46,133 @@ describe("project constellation", { skip: !executablePath }, () => {
     page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
     page.setDefaultTimeout(6000);
     await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
+    assert.equal(await page.locator(".task-hero-toggle").getAttribute("aria-expanded"), "false", "entering tasks starts folded");
+    if (expanded) await expandHero(page);
     return { page, service, errors, async close() { await context.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };
   }
+
+  it("folds the hero continuously without scrolling or rebuilding its contents and handles rapid reversal", async () => {
+    const f = await fixture(false, "no-preference");
+    try {
+      const { page, service } = f;
+      const project = (await service.board()).projects[0]!;
+      for (let index = 0; index < 12; index++) await service.createCandidate({ projectId: project.id, title: `滚动检查 ${index}`, owner: "负责人", linkedTargets: project.targets });
+      await page.locator("#refresh").click();
+      const toggle = page.locator(".task-hero-toggle"), panel = page.locator(".task-hero-panel");
+      await page.getByRole("button", { name: "暂停星图旋转" }).click();
+      await page.locator(".hero").evaluate(node => { (node as HTMLElement).dataset.identity = "retained"; });
+      const angle = await page.locator(".constellation-meridian").first().getAttribute("d");
+      await page.evaluate(() => scrollTo(0, 40));
+      const animate = () => page.evaluate(async () => {
+        const button = document.querySelector<HTMLButtonElement>(".task-hero-toggle")!;
+        const content = document.querySelector(".task-hero-panel")!;
+        const board = document.querySelector("#execution")!;
+        const frames: { height: number; boardTop: number; buttonTop: number; scroll: number; width: number }[] = [];
+        const start = performance.now();
+        button.click();
+        do {
+          await new Promise<number>(resolve => requestAnimationFrame(resolve));
+          frames.push({ height: content.getBoundingClientRect().height, boardTop: board.getBoundingClientRect().top, buttonTop: button.getBoundingClientRect().top, scroll: scrollY, width: board.getBoundingClientRect().width });
+        } while (performance.now() - start < 450);
+        return frames;
+      });
+      for (const expanding of [false, true]) {
+        const frames = await animate();
+        assert.ok(new Set(frames.map(frame => Math.round(frame.height))).size > 4, "the fold has intermediate frames");
+        for (let index = 1; index < frames.length; index++) {
+          const previous = frames[index - 1]!, current = frames[index]!;
+          assert.ok(expanding ? current.height >= previous.height - .1 : current.height <= previous.height + .1, "height moves in one direction");
+          assert.ok(Math.abs((current.boardTop - current.height) - (previous.boardTop - previous.height)) < 1, "tasks follow the fold without a jump");
+          assert.equal(current.buttonTop, frames[0]!.buttonTop);
+          assert.equal(current.scroll, 40);
+          assert.equal(current.width, frames[0]!.width);
+        }
+        assert.equal(await toggle.getAttribute("aria-expanded"), String(expanding));
+        assert.equal(await panel.evaluate(node => (node as HTMLElement).inert), !expanding);
+      }
+      assert.equal(await page.locator(".hero").getAttribute("data-identity"), "retained");
+      assert.equal(await page.locator(".constellation-meridian").first().getAttribute("d"), angle, "manual pause and the angle survive folding");
+      await page.evaluate(async () => {
+        const button = document.querySelector<HTMLButtonElement>(".task-hero-toggle")!;
+        for (let index = 0; index < 3; index++) {
+          button.click();
+          await new Promise<void>(resolve => requestAnimationFrame(() => { requestAnimationFrame(() => resolve()); }));
+        }
+      });
+      await page.waitForFunction(() => document.querySelector(".task-hero-panel")!.getBoundingClientRect().height === 44);
+      await toggle.focus();
+      await page.keyboard.press("Tab");
+      assert.equal(await panel.evaluate(node => node.contains(document.activeElement)), false, "collapsed controls are not keyboard reachable");
+      await toggle.press("Space");
+      await page.waitForFunction(() => document.querySelector(".task-hero-toggle")!.getAttribute("aria-expanded") === "true");
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("starts folded on every entry, preserves the view on refresh and restores the chart across sizes", async () => {
+    const f = await fixture(false, "reduce", false);
+    try {
+      const { page, service } = f;
+      const toggle = page.locator(".task-hero-toggle"), panel = page.locator(".task-hero-panel");
+      await page.locator(".hero").waitFor({ state: "hidden" });
+      const path = page.locator(".constellation-meridian").first(), angle = await path.getAttribute("d");
+      await page.waitForTimeout(120);
+      assert.equal(await path.getAttribute("d"), angle, "a folded chart does not keep animating");
+      await page.locator(".project-switcher-trigger").click();
+      const project = (await service.board()).projects[1]!;
+      await page.locator(`.project-switcher-item[data-project-id="${project.id}"]`).click();
+      assert.equal(await toggle.getAttribute("aria-expanded"), "false", "changing project does not unfold the hero");
+      await page.locator("#refresh").click();
+      assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+      await expandHero(page);
+      await page.locator("#refresh").click();
+      assert.equal(await toggle.getAttribute("aria-expanded"), "true", "data refresh does not reset the current view");
+      await page.locator('.platform-sidebar a[href="#settings"]').click();
+      await page.locator('.platform-sidebar a[href="#tasks"]').click();
+      assert.equal(await toggle.getAttribute("aria-expanded"), "false", "returning to tasks requires manual expansion");
+      await expandHero(page);
+      await page.reload({ waitUntil: "networkidle" });
+      assert.equal(await toggle.getAttribute("aria-expanded"), "false", "reloading an expanded hero starts folded");
+      await mkdir(".artifacts/task-hero", { recursive: true });
+      for (const width of [1440, 768, 390, 320]) {
+        await page.setViewportSize({ width, height: 1000 });
+        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        const hero = (await page.locator(".task-hero").boundingBox())!, board = (await page.locator("#execution").boundingBox())!, button = (await toggle.boundingBox())!;
+        assert.equal(hero.width, board.width);
+        assert.equal(hero.height, 44);
+        assert.equal(hero.x + hero.width - button.x - button.width, 12);
+        assert.equal(await page.locator(".task-hero").getByRole("button").count(), 1, "only the fold icon is exposed when closed");
+        assert.equal(await page.locator(".task-hero").evaluate(node => getComputedStyle(node).backgroundColor), "rgba(0, 0, 0, 0)");
+        assert.equal(await panel.evaluate(node => node.getBoundingClientRect().height), 44);
+        assert.ok(await panel.evaluate(node => getComputedStyle(node).transitionDuration.split(",").every(value => parseFloat(value) < .001)), "reduced motion removes folding animation");
+        await page.evaluate(() => scrollTo(0, 0));
+        await page.screenshot({ path: `.artifacts/task-hero/folded-${width}.png`, fullPage: true });
+        await toggle.click();
+        await page.locator(".hero").waitFor({ state: "visible" });
+        const card = (await page.locator(".hero").boundingBox())!;
+        const controls = await page.locator(".task-hero-toolbar button").evaluateAll(buttons => buttons.map(node => {
+          const box = node.getBoundingClientRect();
+          return { x: box.x, y: box.y, right: box.right, bottom: box.bottom, width: box.width, height: box.height };
+        }));
+        assert.equal(controls.length, 3);
+        for (const control of controls) {
+          assert.ok(control.x >= card.x && control.right <= card.x + card.width && control.y >= card.y && control.bottom <= card.y + card.height, "every control belongs inside the card");
+          assert.equal(control.y, controls[0]!.y);
+          assert.equal(control.height, 28);
+          assert.equal(control.width, 28);
+        }
+        assert.deepEqual(await toggle.boundingBox(), button, "folding never changes the icon anchor");
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        await page.screenshot({ path: `.artifacts/task-hero/expanded-${width}.png`, fullPage: true });
+        await toggle.click();
+      }
+      await toggle.click();
+      await page.mouse.move(10, 10);
+      const start = await path.getAttribute("d");
+      await page.waitForFunction(value => document.querySelector(".constellation-meridian")?.getAttribute("d") !== value, start);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
 
   it("uses configured projects and live task counts; exploring a node selects its existing workspace", async () => {
     const f = await fixture();
@@ -154,6 +285,8 @@ describe("project constellation", { skip: !executablePath }, () => {
       await page.getByRole("button", { name: "重置星图视角" }).click();
       await moving();
       await page.keyboard.press("Tab");
+      assert.equal(await page.locator(".task-hero-toggle").evaluate(element => element === document.activeElement), true);
+      await page.keyboard.press("Tab");
       assert.equal(await scene.evaluate(element => element === document.activeElement), true);
       await stopped();
       await scene.press("ArrowRight");
@@ -164,13 +297,14 @@ describe("project constellation", { skip: !executablePath }, () => {
       await page.locator(".project-constellation").waitFor({ state: "hidden" });
       await stopped();
       await page.evaluate(() => { location.hash = "tasks"; });
+      await expandHero(page);
       await page.locator(".project-constellation").waitFor({ state: "visible" });
       await moving();
       assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
   });
 
-  it("autoplays on every page reload, including reduced-motion environments, and keeps manual pause until reload", async () => {
+  it("autoplays after manual expansion, including reduced-motion environments, and keeps manual pause until reload", async () => {
     const f = await fixture(false, "no-preference");
     try {
       const { page } = f;
@@ -178,6 +312,7 @@ describe("project constellation", { skip: !executablePath }, () => {
       for (const reducedMotion of ["reduce", "no-preference"] as const) {
         await page.emulateMedia({ reducedMotion });
         await page.reload({ waitUntil: "networkidle" });
+        await expandHero(page);
         assert.equal(await page.getByRole("button", { name: "暂停星图旋转" }).count(), 1);
         const start = await path.getAttribute("d");
         await page.waitForFunction(value => document.querySelector(".constellation-meridian")?.getAttribute("d") !== value, start);
@@ -194,6 +329,7 @@ describe("project constellation", { skip: !executablePath }, () => {
       await page.waitForTimeout(150);
       assert.equal(await path.getAttribute("d"), reset, "reset and preference changes must not override an explicit pause within the session");
       await page.reload({ waitUntil: "networkidle" });
+      await expandHero(page);
       assert.equal(await page.getByRole("button", { name: "暂停星图旋转" }).count(), 1, "reloading starts automatic playback again");
       const reloaded = await path.getAttribute("d");
       await page.waitForFunction(value => document.querySelector(".constellation-meridian")?.getAttribute("d") !== value, reloaded);
@@ -274,6 +410,7 @@ describe("project constellation", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#project-workspace-title button > span:not([aria-hidden])").innerText(), "全部任务");
       assert.equal(await page.locator('.project-switcher-item[aria-pressed="true"]').getAttribute("data-project-id"), "__all_projects__");
       await page.reload({ waitUntil: "networkidle" });
+      await expandHero(page);
       await trigger.click();
       assert.equal(await picker.locator(`[data-project-id="${before[0]!.id}"]`).getAttribute("data-project-id"), before[0]!.id);
       await page.locator(".hero-copy h1").click();

@@ -1,11 +1,12 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { WorkflowBoard } from "../../../src/release-testing/types.js";
 import { ProjectLogo } from "../../shared/BrandIcon.js";
 import { useProjectOrbit, type OrbitAngle } from "./useProjectOrbit.js";
 import { ALL_PROJECTS_ID } from "./project-scope.js";
 import "./project-constellation.css";
 
-interface Props { board: WorkflowBoard; selectedId: string; selectProject: (id: string) => void }
+interface Props { board: WorkflowBoard; selectedId: string; selectProject: (id: string) => void; active?: boolean; controlsHost?: HTMLElement | null }
 interface Point { x: number; y: number; z: number }
 interface OrbitFrame {
   width: number;
@@ -57,7 +58,7 @@ const RINGS: Point[][] = [0, 1, 2].map(axis => Array.from({ length: 65 }, (_, in
   return axis === 0 ? { x, y, z: 0 } : axis === 1 ? { x, y: 0, z: y } : { x: 0, y: x, z: y };
 }));
 
-export function ProjectConstellation({ board, selectedId, selectProject }: Props) {
+export function ProjectConstellation({ board, selectedId, selectProject, active = true, controlsHost }: Props) {
   const root = useRef<HTMLElement>(null);
   const frame = useRef<OrbitFrame | null>(null);
   const [hoveredId, setHoveredId] = useState("");
@@ -80,7 +81,7 @@ export function ProjectConstellation({ board, selectedId, selectProject }: Props
       });
     }
   }, []);
-  const orbit = useProjectOrbit(root, board.projects.length > 0, draw);
+  const orbit = useProjectOrbit(root, active && board.projects.length > 0, draw);
   const nodes = useMemo(() => {
     const grouped = new Map<string, typeof board.candidates>();
     for (const task of board.candidates) {
@@ -122,13 +123,14 @@ export function ProjectConstellation({ board, selectedId, selectProject }: Props
   const plot = nodes.map(node => ({ ...node, position: project(node.point) }));
   const center = project({ x: 0, y: 0, z: 0 });
 
-  return <section className="project-constellation" ref={root} aria-label="项目星图" onPointerLeave={() => setHoveredId("")}>
-    <div className="constellation-controls">
+  const controls = <div className="constellation-controls">
       <button type="button" onClick={orbit.toggle} disabled={!nodes.length} aria-label={orbit.playing ? "暂停星图旋转" : "开启星图旋转"} title={orbit.playing ? "暂停旋转" : "自动旋转"}>
         <svg viewBox="0 0 18 18" aria-hidden="true">{orbit.playing ? <path d="M6 4v10M12 4v10" /> : <path d="m6 4 7 5-7 5Z" />}</svg>
       </button>
       <button type="button" onClick={orbit.reset} disabled={!nodes.length} aria-label="重置星图视角" title="重置视角"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 7a6 6 0 1 1 0 5M4 3v4h4" /></svg></button>
-    </div>
+    </div>;
+  return <section className="project-constellation" ref={root} aria-label="项目星图" onPointerLeave={() => setHoveredId("")}>
+    {controlsHost ? createPortal(controls, controlsHost) : controls}
     <div className="constellation-body">
       <div className={`constellation-scene${orbit.dragging ? " is-dragging" : ""}`} tabIndex={nodes.length ? 0 : undefined} role="group" aria-label="旋转项目星图，拖动或使用方向键调整视角，Home 键复位"
         onPointerLeave={() => orbit.setHovering(false)}
