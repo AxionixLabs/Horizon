@@ -6,7 +6,7 @@ export interface NewTaskDraft {
   taskType: TaskType;
   ownerId: string;
   supportIds: string[];
-  developerIds: string[];
+  relatedIds: string[];
   priority: TestPriority;
   targetIds: string[];
 }
@@ -14,20 +14,15 @@ export function projectTargets(board: WorkflowBoard, id: string) {
   const project = board.projects.find(value => value.id === id);
   return board.targets.filter(target => target.enabled && project?.targets.includes(target.id));
 }
-export function eligiblePeople(board: WorkflowBoard, role: "tester" | "developer") {
-  void role;
-  return (board.personnel ?? []).filter(person => person.enabled).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name));
-}
 export function initialTaskDraft(board: WorkflowBoard): NewTaskDraft {
   const projectId = board.projects[0]?.id ?? "";
-  return { projectId, title: "", taskType: "需求测试", ownerId: "", supportIds: [], developerIds: [], priority: "P1", targetIds: projectTargets(board, projectId).map(target => target.id) };
+  return { projectId, title: "", taskType: "需求测试", ownerId: "", supportIds: [], relatedIds: [], priority: "P1", targetIds: projectTargets(board, projectId).map(target => target.id) };
 }
 export function reconcileTaskDraft(board: WorkflowBoard, draft: NewTaskDraft) {
-  const testers = new Set(eligiblePeople(board, "tester").map(person => person.id));
-  const developers = new Set(eligiblePeople(board, "developer").map(person => person.id));
+  const people = new Set((board.personnel ?? []).filter(person => person.enabled).map(person => person.id));
   const targets = new Set(projectTargets(board, draft.projectId).map(target => target.id));
-  const next = { ...draft, projectId: board.projects.some(project => project.id === draft.projectId) ? draft.projectId : "", ownerId: testers.has(draft.ownerId) ? draft.ownerId : "", supportIds: draft.supportIds.filter(id => testers.has(id)), developerIds: draft.developerIds.filter(id => developers.has(id)), targetIds: draft.targetIds.filter(id => targets.has(id)) };
-  const peopleChanged = next.ownerId !== draft.ownerId || next.supportIds.length !== draft.supportIds.length || next.developerIds.length !== draft.developerIds.length;
+  const next = { ...draft, projectId: board.projects.some(project => project.id === draft.projectId) ? draft.projectId : "", ownerId: people.has(draft.ownerId) ? draft.ownerId : "", supportIds: draft.supportIds.filter(id => people.has(id)), relatedIds: draft.relatedIds.filter(id => people.has(id)), targetIds: draft.targetIds.filter(id => targets.has(id)) };
+  const peopleChanged = next.ownerId !== draft.ownerId || next.supportIds.length !== draft.supportIds.length || next.relatedIds.length !== draft.relatedIds.length;
   const scopeChanged = next.projectId !== draft.projectId || next.targetIds.length !== draft.targetIds.length;
   return { draft: peopleChanged || scopeChanged ? next : draft, peopleChanged, scopeChanged };
 }
@@ -36,9 +31,9 @@ export function taskFormData(board: WorkflowBoard, draft: NewTaskDraft) {
   const body = new FormData();
   for (const field of ["projectId", "taskType", "title", "priority"] as const) body.set(field, draft[field].trim());
   body.set("owner", names([draft.ownerId])[0]!);
-  body.set("assignees", JSON.stringify({ ownerId: draft.ownerId, supportIds: draft.supportIds, relatedIds: draft.developerIds }));
+  body.set("assignees", JSON.stringify({ ownerId: draft.ownerId, supportIds: draft.supportIds, relatedIds: draft.relatedIds }));
   body.set("testSupports", JSON.stringify(names(draft.supportIds)));
-  body.set("developers", JSON.stringify(names(draft.developerIds)));
+  body.set("developers", JSON.stringify(names(draft.relatedIds)));
   body.set("linkedTargets", JSON.stringify(draft.targetIds));
   return body;
 }

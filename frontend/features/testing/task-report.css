@@ -1,9 +1,8 @@
 /* Fixed task entry; the report itself has an independent reading page. */
-#evidence-modal .task-report-entry { position: relative; isolation: isolate; box-sizing: border-box; display: flex; flex: none; align-items: center; justify-content: center; gap: 8px; width: 232px; max-width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--detail-line); border-radius: 8px; color: var(--detail-secondary); background: var(--panel); font-size: 12px; white-space: nowrap; }
+#evidence-modal .task-report-entry { position: relative; isolation: isolate; box-sizing: border-box; display: flex; flex: none; align-items: center; justify-content: center; gap: 8px; width: var(--detail-report-entry-width); max-width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--detail-line); border-radius: 8px; color: var(--detail-secondary); background: var(--panel); font-size: 12px; white-space: nowrap; }
 #evidence-modal .task-report-entry:hover:not(:disabled) { border-color: var(--action); }
 #evidence-modal .task-report-entry:disabled { color: var(--detail-muted); background: var(--detail-surface); border-color: var(--detail-line); cursor: not-allowed; pointer-events: auto; opacity: .55; }
 #evidence-modal .task-report-entry svg { width: 18px; height: 18px; flex: none; }
-#evidence-modal .task-report-entry small { font: inherit; }
 #evidence-modal .task-report-entry:focus-visible { outline: 2px solid var(--action); outline-offset: 4px; }
 #evidence-modal .task-report-print { position: relative; display: grid; place-items: center; width: 24px; height: 24px; flex: none; }
 #evidence-modal .task-report-print::after { content: ""; position: absolute; bottom: 1px; left: 4px; width: 16px; height: 3px; border: 1px solid currentColor; border-top: 0; border-radius: 0 0 2px 2px; opacity: .65; }
@@ -40,21 +39,7 @@
   13%, 21% { transform: translateY(-3px); }
   27% { transform: translateY(1px); }
 }
-/* Signature-stage reminder: a steady outline with an inset travelling marker.
-   Unlike the header's printing animation, neither the button nor its icon moves. */
-#evidence-modal .task-report-reminder { position: relative; isolation: isolate; overflow: hidden; padding-inline: 10px; gap: 6px; text-decoration: none; }
-#evidence-modal .task-report-reminder svg { width: 16px; height: 16px; flex: none; }
-#evidence-modal .task-report-reminder.is-actionable { border-color: var(--action); color: var(--action); background: var(--accent-pale); font-weight: 600; }
-#evidence-modal .task-report-reminder.is-actionable::after { content: ""; position: absolute; left: 10%; right: 10%; bottom: 3px; height: 2px; border-radius: 2px; background: var(--action); transform-origin: left; animation: report-action-marker 3.6s ease-in-out infinite; pointer-events: none; }
-#evidence-modal .task-report-reminder.is-actionable:hover { background: color-mix(in srgb,var(--action) 14%,var(--panel)); }
-#evidence-modal .task-report-reminder:focus-visible { outline: 2px solid var(--action); outline-offset: 3px; }
-#evidence-modal .task-report-reminder.is-actionable:is(:hover,:focus-visible)::after { animation-play-state: paused; }
-@keyframes report-action-marker {
-  0%, 100% { transform: scaleX(.18); opacity: .5; }
-  45%, 65% { transform: scaleX(1); opacity: 1; }
-}
 @media (prefers-reduced-motion:reduce) {
-  #evidence-modal .task-report-reminder.is-actionable::after { animation: none; transform: none; opacity: .8; }
   #evidence-modal .task-report-entry.is-actionable:not(:disabled),
   #evidence-modal .task-report-entry.is-actionable:not(:disabled) .task-report-print svg { animation: none; }
   #evidence-modal .task-report-entry.is-actionable:not(:disabled)::before { animation: none; opacity: .35; }

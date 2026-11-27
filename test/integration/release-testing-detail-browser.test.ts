@@ -138,6 +138,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
 
   it("aligns every work page and attachment control without moving the dialog or footer", async () => {
     const { page, context, errors } = await fixture();
+    mkdirSync(".artifacts/detail-cleanup", { recursive: true });
     try {
       for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
         await page.setViewportSize(viewport);
@@ -145,7 +146,8 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
         const frame = await stableFrame(page);
         let heading: unknown;
         let upload: unknown;
-        for (const view of ["execute", "requirement", "files", "plan", "records"]) {
+        let platformGrid: unknown;
+        for (const view of ["execute", "requirement", "files", "plan", "records", "settings"]) {
           await page.locator(`#detail-${view}-tab`).click();
           assert.equal(await page.locator(".detail-page:visible").count(), 1);
           const geometry = await page.locator(".detail-page-heading:visible").evaluate(element => {
@@ -157,7 +159,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
           heading ??= geometry;
           assert.deepEqual(geometry, heading, `${view} must use the same heading geometry`);
           assert.deepEqual(await stableFrame(page), frame);
-          if (view !== "execute") {
+          if (["requirement", "files", "plan", "records"].includes(view)) {
             const bounds = await page.locator(".detail-page:visible").evaluate(element => ({
               scrollBottom: element.querySelector(".detail-page-scroll")!.getBoundingClientRect().bottom,
               pagerTop: element.querySelector(".detail-pager")!.getBoundingClientRect().top,
@@ -175,6 +177,19 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
             upload ??= controls;
             assert.deepEqual(controls, upload, `${view} must use the same attachment spacing and control sizes`);
           }
+          if (["execute", "files", "plan", "records"].includes(view)) {
+            const entries = await page.locator(".detail-platform-entry:visible").evaluateAll(nodes => nodes.map(node => {
+              const { x, y, width, height } = node.getBoundingClientRect(); return { x, y, width, height };
+            }));
+            platformGrid ??= entries;
+            assert.deepEqual(entries, platformGrid, `${view}: every platform grid shares the same geometry`);
+            assert.equal(entries.filter(entry => entry.y === entries[0]?.y).length, viewport.width > 900 ? 6 : 2);
+          }
+          if (view === "settings") {
+            const rows = await page.locator("#detail-settings-panel .detail-platform").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().y));
+            assert.equal(rows.filter(y => y === rows[0]).length, viewport.width > 900 ? 6 : 2);
+          }
+          await page.screenshot({ path: `.artifacts/detail-cleanup/${view}-${viewport.width}.png` });
           await page.locator(".detail-page-scroll:visible").evaluate(element => element.scrollTop = element.scrollHeight);
         }
       }
@@ -419,7 +434,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#detail-file-panel").isHidden(), true);
       assert.equal(await page.locator("#detail-plan-panel .detail-attachment-head h3").textContent(), "附件上传");
       const testingWidth = await page.locator("#testing-content").evaluate(element => Math.round(element.getBoundingClientRect().width));
-      const testingGridWidth = await page.locator("#detail-plan-panel .detail-copy-grid").evaluate(element => Math.round(element.getBoundingClientRect().width));
+      const testingGridWidth = await page.locator("#detail-plan-panel .detail-textarea-label").evaluate(element => Math.round(element.getBoundingClientRect().width));
       assert.equal(testingWidth, testingGridWidth);
       assert.match(await page.locator("#detail-plan-panel [data-compatibility-platform]").textContent() ?? "", /iOS/);
       assert.equal(await page.locator("#detail-plan-panel .detail-compatibility-option").count(), 6);
@@ -728,7 +743,9 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(creations.length, 0);
       assert.equal(await page.locator("#candidate-owner-select .custom-select-trigger").getAttribute("aria-invalid"), "true");
       await page.locator("#candidate-owner-select .custom-select-trigger").click();
-      assert.deepEqual(await page.locator("#candidate-owner-options [role=option]").allTextContents(), ["李璇", "林悦", "王浩", "陈晨"]);
+      assert.deepEqual(await page.locator("#candidate-owner-options .select-option-copy > span").allTextContents(), ["李璇", "林悦", "王浩", "陈晨"]);
+      mkdirSync(".artifacts/detail-cleanup", { recursive: true });
+      await page.screenshot({ path: ".artifacts/detail-cleanup/new-task-personnel.png" });
       await page.locator('#candidate-owner-select input[type="search"]').fill("林");
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Enter");
@@ -739,7 +756,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator('#candidate-supports-options [aria-selected="true"]').count(), 2);
       await page.locator("#candidate-supports-select [data-personnel-done]").click();
       await page.locator("#candidate-developers-select .custom-select-trigger").click();
-      assert.deepEqual(await page.locator("#candidate-developers-options [role=option]").allTextContents(), ["李璇", "林悦", "王浩", "陈晨"]);
+      assert.deepEqual(await page.locator("#candidate-developers-options .select-option-copy > span").allTextContents(), ["李璇", "林悦", "王浩", "陈晨"]);
       await page.locator('#candidate-developers-options [data-person-id="developer-1"]').click();
       await page.locator('#candidate-developers-options [data-person-id="developer-2"]').click();
       await page.keyboard.press("Escape");
@@ -804,7 +821,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await refresh(page);
       await page.locator("#candidate-owner-select .custom-select-trigger").click();
       assert.equal(await page.locator("#candidate-owner-options [role=option]").count(), 0);
-      assert.match((await page.locator("#candidate-owner-options").textContent())!, /请先在设置中添加测试人员/);
+      assert.match((await page.locator("#candidate-owner-options").textContent())!, /请先在设置中添加人员/);
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });

@@ -3,15 +3,16 @@ import type { TaskAttachmentSummary } from "../../../src/release-testing/types.j
 import { FilePicker } from "../../shared/FilePicker.js";
 import { DetailList, DetailPager } from "./TaskDetailList.js";
 import type { View } from "./task-detail-model.js";
+import { attachmentTypes, type AttachmentKind } from "./task-detail-attachments.js";
 
 const pages = {
-  execute: { id: "detail-execution", label: "任务摘要", title: "任务摘要", countId: "" },
-  requirement: { id: "detail-requirement", label: "需求内容", title: "需求说明", countId: "detail-requirement-count" },
-  files: { id: "detail-file-panel", label: "提测内容", title: "提测内容", countId: "detail-file-count" },
-  plan: { id: "detail-plan-panel", label: "测试方案", title: "测试方案", countId: "detail-plan-count" },
-  records: { id: "detail-record-panel", label: "阶段证据", title: "阶段证据", countId: "detail-record-count" },
-  settings: { id: "detail-settings-panel", label: "通用设置", title: "通用设置", countId: "" },
-} satisfies Record<View, { id: string; label: string; title: string; countId: string }>;
+  execute: { id: "detail-execution", label: "任务摘要", countId: "" },
+  requirement: { id: "detail-requirement", label: "需求内容", countId: "detail-requirement-count" },
+  files: { id: "detail-file-panel", label: "提测内容", countId: "detail-file-count" },
+  plan: { id: "detail-plan-panel", label: "测试方案", countId: "detail-plan-count" },
+  records: { id: "detail-record-panel", label: "阶段证据", countId: "detail-record-count" },
+  settings: { id: "detail-settings-panel", label: "通用设置", countId: "" },
+} satisfies Record<View, { id: string; label: string; countId: string }>;
 const pageOrder = Object.keys(pages) as View[];
 
 export function DetailNavigation({ active, counts, showSettings = false, onChange }: {
@@ -56,23 +57,16 @@ export function DetailPage({ view, active, children, footer, platformSelector }:
     id={page.id}
     data-detail-view={view}
     role="tabpanel"
-    aria-label={page.title}
+    aria-label={page.label}
     aria-labelledby={`detail-${view}-tab`}
     hidden={active !== view}
   >
     <div className="detail-page-scroll" ref={scrollRef}>
-      <div className="detail-page-heading"><h3>{page.title}</h3></div>
+      <div className="detail-page-heading"><h3>{page.label}</h3></div>
       {active === view && platformSelector}
       {children}
     </div>
     {footer && <div className="detail-page-footer">{footer}</div>}
-  </section>;
-}
-
-export function DetailSection({ title, className = "", id, label = title, busy, children }: { title: string; className?: string; id?: string; label?: string; busy?: boolean; children: ReactNode }) {
-  return <section className={`detail-section ${className}`} id={id} aria-label={label} aria-busy={busy}>
-    <div className="detail-section-head"><h3>{title}</h3></div>
-    {children}
   </section>;
 }
 
@@ -110,29 +104,8 @@ export function DetailInput({ id, label, value, placeholder, type = "text", disa
   </label>;
 }
 
-const attachmentTypes = {
-  requirement: {
-    view: "requirement" as const,
-    inputId: "requirement-attachment", summaryId: "requirement-file-name", buttonId: "upload-requirement", listId: "requirement-files",
-    ariaLabel: "选择需求材料，可一次选择多个文件", pageLabel: "需求材料", emptyTitle: "还没有需求材料",
-    accept: ".doc,.docx,.pdf,.xlsx,.xls,.zip,.png,.jpg,.jpeg,.webp,.mp4",
-  },
-  submission: {
-    view: "files" as const,
-    inputId: "task-attachment", summaryId: "detail-file-name", buttonId: "upload-attachment", listId: "files",
-    ariaLabel: "选择附件，可一次选择多个文件", pageLabel: "提测内容", emptyTitle: "还没有提测附件",
-    accept: ".doc,.docx,.pdf,.xlsx,.xls,.zip,.png,.jpg,.jpeg",
-  },
-  plan: {
-    view: "plan" as const,
-    inputId: "test-plan-attachment", summaryId: "detail-plan-file-name", buttonId: "upload-test-plan", listId: "plan",
-    ariaLabel: "选择附件，可一次选择多个文件", pageLabel: "测试附件", emptyTitle: "还没有测试附件",
-    accept: ".doc,.docx,.pdf,.xlsx,.xls,.csv,.xmind,.png,.jpg,.jpeg",
-  },
-};
-
 interface AttachmentPageProps {
-  kind: keyof typeof attachmentTypes;
+  kind: AttachmentKind;
   selectedFiles: File[];
   items: TaskAttachmentSummary[];
   page: number;

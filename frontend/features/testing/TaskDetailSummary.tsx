@@ -5,6 +5,7 @@ import { Select, type SelectOption } from "../../shared/Select.js";
 import { PersonSelect } from "../../shared/PersonSelect.js";
 import { ProgressControl } from "./ProgressControl.js";
 import { TASK_PERSON_LABELS } from "./task-labels.js";
+import { taskPersonnelOptions } from "./task-personnel.js";
 import type { Draft } from "./task-detail-model.js";
 
 export function DetailPeople({ task }: { task: ReleaseCandidate }) {
@@ -24,12 +25,7 @@ export function DetailPeopleEditor({ personnel, value, disabled, onChange }: {
   onChange: (value: TaskAssignees) => void;
 }) {
   const selected = value ?? { ownerId: "", supportIds: [], relatedIds: [] };
-  const selectedIds = new Set([selected.ownerId, ...selected.supportIds, ...selected.relatedIds].filter(Boolean));
-  const options: SelectOption[] = personnel.filter(person => person.enabled || selectedIds.has(person.id)).map(person => ({
-    value: person.id, label: person.name, disabled: !person.enabled,
-    description: [person.department, person.position, `userid：${person.userId}`, !person.enabled ? "已停用" : ""].filter(Boolean).join(" · "),
-  }));
-  for (const id of selectedIds) if (!options.some(option => option.value === id)) options.push({ value: id, label: "人员已移除", description: id, disabled: true });
+  const options = taskPersonnelOptions(personnel, [selected.ownerId, ...selected.supportIds, ...selected.relatedIds]);
   return <div className="detail-people detail-people-editor" id="detail-people">
     <PersonSelect id="detail-owner" label={TASK_PERSON_LABELS.owner} required value={selected.ownerId} options={options} disabled={disabled}
       onChange={ownerId => onChange({ ...selected, ownerId })} />

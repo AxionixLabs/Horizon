@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import { TASK_TYPES, type TaskType, type TestPriority, type WorkflowBoard } from "../../../src/release-testing/types.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import type { BoardStore } from "./board-store.js";
-import { eligiblePeople, initialTaskDraft, projectTargets, reconcileTaskDraft, taskFormData, type NewTaskDraft } from "./new-task-model.js";
+import { initialTaskDraft, projectTargets, reconcileTaskDraft, taskFormData, type NewTaskDraft } from "./new-task-model.js";
+import { taskPersonnelOptions } from "./task-personnel.js";
 import { Dialog } from "../../shared/Dialog.js";
 import { Select } from "../../shared/Select.js";
 import { PersonSelect } from "../../shared/PersonSelect.js";
@@ -43,8 +44,6 @@ export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
     if (!draft.projectId) { fail("project-id", current.projects.length ? "请选择项目。" : "需要新建项目。"); return; }
     if (!draft.title.trim()) { fail("candidate-title", "请填写任务标题。"); return; }
     if (!draft.ownerId) { fail("candidate-owner", `请选择${TASK_PERSON_LABELS.owner}。`); return; }
-    const invalidDate = event.currentTarget.querySelector<HTMLInputElement>('input[type="date"]:invalid');
-    if (invalidDate) { fail(invalidDate.id, "请填写有效日期。"); return; }
     saving.current = true; setBusy(true);
     try {
       const value = await requestJson<unknown>("/api/v1/management/tasks", { method: "POST", body: taskFormData(current, draft) });
@@ -64,8 +63,7 @@ export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
     }
     finally { saving.current = false; setBusy(false); }
   };
-  const testers = eligiblePeople(board, "tester").map(person => ({ value: person.id, label: person.name }));
-  const developers = eligiblePeople(board, "developer").map(person => ({ value: person.id, label: person.name }));
+  const people = taskPersonnelOptions(board.personnel ?? []);
   const targets = projectTargets(board, draft.projectId);
   return createPortal(<div className="platform-new-task"><Dialog
     id="modal" className="modal modal-scroll" backdropClassName="modal-backdrop new-task-backdrop"
@@ -87,14 +85,14 @@ export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
         </div>
         <label>任务标题<input ref={title} id="candidate-title" placeholder="例如：CT90C-2 多客户端适配" required value={draft.title} disabled={busy} aria-invalid={invalid === "candidate-title" || undefined} onChange={event => update("title", event.target.value)} /></label>
         <div className="form-grid">
-          <PersonSelect id="candidate-owner" label={TASK_PERSON_LABELS.owner} value={draft.ownerId} options={testers} required
-            emptyMessage="请先在设置中添加测试人员" disabled={busy} invalid={invalid === "candidate-owner"} onChange={value => update("ownerId", value)} />
-          <PersonSelect id="candidate-supports" label={TASK_PERSON_LABELS.support} value={draft.supportIds} options={testers} multiple
-            emptyMessage="请先在设置中添加测试人员" disabled={busy} onChange={value => update("supportIds", value)} />
+          <PersonSelect id="candidate-owner" label={TASK_PERSON_LABELS.owner} value={draft.ownerId} options={people} required
+            emptyMessage="请先在设置中添加人员" disabled={busy} invalid={invalid === "candidate-owner"} onChange={value => update("ownerId", value)} />
+          <PersonSelect id="candidate-supports" label={TASK_PERSON_LABELS.support} value={draft.supportIds} options={people} multiple
+            emptyMessage="请先在设置中添加人员" disabled={busy} onChange={value => update("supportIds", value)} />
         </div>
         <div className="form-grid">
-          <PersonSelect id="candidate-developers" label={TASK_PERSON_LABELS.related} value={draft.developerIds} options={developers} multiple
-            emptyMessage="请先在设置中添加相关人员" disabled={busy} onChange={value => update("developerIds", value)} />
+          <PersonSelect id="candidate-developers" label={TASK_PERSON_LABELS.related} value={draft.relatedIds} options={people} multiple
+            emptyMessage="请先在设置中添加人员" disabled={busy} onChange={value => update("relatedIds", value)} />
           <Select id="candidate-priority" label="优先级" value={draft.priority} options={priorities.map(([value, label]) => ({ value, label: `${value} · ${label}` }))}
             disabled={busy} onChange={value => update("priority", value as TestPriority)} />
         </div>

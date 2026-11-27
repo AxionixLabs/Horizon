@@ -562,7 +562,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       const ownerSearch = page.locator("#candidate-owner-select .personnel-search input");
       await ownerSearch.fill("linyue");
       assert.equal(await page.locator("#candidate-owner-options [role=option]").count(), 1);
-      assert.equal(await page.locator("#candidate-owner-options [role=option]").first().innerText(), "林悦");
+      assert.equal(await page.locator("#candidate-owner-options .select-option-copy > span").first().innerText(), "林悦");
       await ownerSearch.fill("ly");
       assert.equal(await page.locator("#candidate-owner-options [role=option]").count(), 1);
       await page.locator("#candidate-owner-options [role=option]").first().click();

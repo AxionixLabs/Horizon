@@ -25,10 +25,8 @@ export function SubmissionFields({ value, disabled, onChange }: {
       placeholder="https://www.pgyer.com/..." disabled={disabled} onChange={downloadUrl => onChange({ downloadUrl })}
       action={<a className="detail-input-action" href={value.downloadUrl || undefined} target="_blank" rel="noreferrer"
         aria-label="打开蒲公英下载链接" aria-disabled={!value.downloadUrl} tabIndex={value.downloadUrl ? 0 : -1}>打开</a>} />
-    <div className="detail-copy-grid">
-      <DetailTextField id="submission-focus" label="测试重点" value={value.testFocus ?? ""}
-        placeholder="希望重点验证什么" disabled={disabled} onChange={testFocus => onChange({ testFocus })} />
-    </div>
+    <DetailTextField id="submission-focus" label="测试重点" value={value.testFocus ?? ""}
+      placeholder="希望重点验证什么" disabled={disabled} onChange={testFocus => onChange({ testFocus })} />
   </div>;
 }
 
@@ -49,9 +47,7 @@ export function TestingFields({ value, disabled, systems, target, onChange, onTo
     </div>
     <DetailCompatibility systems={systems} target={target} selectedIds={new Set(value.compatibilityVersionIds ?? [])}
       disabled={disabled} onToggle={onToggleVersion} />
-    <div className="detail-copy-grid">
-      <DetailTextField id="testing-content" label="测试内容" value={value.content ?? ""}
-        placeholder="记录本轮覆盖的功能、环境、结论和问题" disabled={disabled} onChange={content => onChange({ content })} />
-    </div>
+    <DetailTextField id="testing-content" label="测试内容" value={value.content ?? ""}
+      placeholder="记录本轮覆盖的功能、环境、结论和问题" disabled={disabled} onChange={content => onChange({ content })} />
   </div>;
 }

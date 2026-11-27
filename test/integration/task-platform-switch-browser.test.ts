@@ -17,6 +17,7 @@ test("inline platform selection defaults to the first platform, protects drafts 
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   let failSave = false;
+  let failUploadName = "";
   let releaseSave: (() => void) | undefined;
   let saveGate: Promise<void> | undefined;
   const taskPath = `/api/v1/management/tasks/${task.id}`;
@@ -27,6 +28,9 @@ test("inline platform selection defaults to the first platform, protects drafts 
       if (path === taskPath && route.request().method() === "PATCH") {
         if (failSave) return route.fulfill({ status: 503, json: { error: "本次保存失败" } });
         if (saveGate) await saveGate;
+      }
+      if (path === `${taskPath}/attachment` && failUploadName && route.request().postDataBuffer()?.includes(Buffer.from(`filename="${failUploadName}"`))) {
+        return route.fulfill({ status: 503, json: { error: "附件暂时上传失败" } });
       }
       if (!await fulfillFrontend(route)) await route.continue();
     });
@@ -146,6 +150,32 @@ test("inline platform selection defaults to the first platform, protects drafts 
     assert.equal((await f.read(task.id)).submissions?.["home-server"]?.version, "server-v2");
     await page.locator("#detail-requirement-tab").click();
     assert.equal(await page.locator("#requirement-summary").inputValue(), "所有平台共用需求");
+    await page.locator("#requirement-attachment").setInputFiles({ name: "shared-requirement.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 shared") });
+    await page.locator("#detail-plan-tab").click();
+    failUploadName = "retry-plan.pdf";
+    await page.locator("#test-plan-attachment").setInputFiles([
+      { name: "first-plan.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 first") },
+      { name: failUploadName, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 retry") },
+    ]);
+    await page.locator("#upload-test-plan").click();
+    await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.includes("已上传 1/2 个"));
+    assert.equal(await page.locator("#detail-plan-file-name").innerText(), "retry-plan.pdf", "partial failure retains only the pending file");
+    await page.locator("#detail-requirement-tab").click();
+    assert.equal(await page.locator("#requirement-file-name").innerText(), "shared-requirement.pdf", "one upload queue cannot clear another");
+    await page.locator("#detail-plan-tab").click();
+    failUploadName = "";
+    await page.locator("#upload-test-plan").click();
+    await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.includes("测试附件已上传"));
+    const attachments = (await f.json<{ attachments: Array<{ fileName: string; category: string; targetId?: string }> }>("/api/v1/management/board")).attachments;
+    assert.deepEqual(attachments.filter(file => ["first-plan.pdf", "retry-plan.pdf"].includes(file.fileName)).map(file => ({ fileName: file.fileName, category: file.category, targetId: file.targetId })).sort((a, b) => a.fileName.localeCompare(b.fileName)), [
+      { fileName: "first-plan.pdf", category: "testing", targetId: "home-ios" },
+      { fileName: "retry-plan.pdf", category: "testing", targetId: "home-ios" },
+    ], "retry uploads only the remaining file to its original platform and category");
+    await select("android").click();
+    assert.equal(await selected(), "home-ios", "the remaining requirement queue still protects platform switching");
+    await page.locator("#detail-requirement-tab").click();
+    await page.locator("#detail-requirement [data-file-picker-clear]").click();
+    assert.equal(await page.locator("#save-state").isDisabled(), true, "successful saves and uploads leave a clean draft");
     await page.locator("#detail-plan-tab").click(); await select("android").click();
     await page.locator("#testing-content").fill("被移除平台的未保存草稿");
     await page.locator("#test-plan-attachment").setInputFiles({ name: "pending.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 pending") });

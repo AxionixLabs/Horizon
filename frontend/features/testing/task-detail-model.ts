@@ -15,8 +15,8 @@ export type Library = "records" | "files" | "plan" | "requirement";
 export type View = "execute" | Library | "settings";
 export type DetailRecord = { kind: EvidenceRecord["kind"] | "stage" | "current-stage" | "correction"; title: string; meta: string; date?: string };
 
-export function contentFingerprint(value: { requirement: RequirementContent; submissions: Record<string, PlatformSubmission>; testing: Record<string, PlatformTesting> }) {
-  return JSON.stringify(value);
+export function contentFingerprint({ requirement, submissions, testing }: { requirement: RequirementContent; submissions: Record<string, PlatformSubmission>; testing: Record<string, PlatformTesting> }) {
+  return JSON.stringify({ requirement, submissions, testing });
 }
 
 export const pageSizes = { records: 7, files: 6 } as const;
