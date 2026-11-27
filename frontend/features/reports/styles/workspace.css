@@ -5,7 +5,6 @@ html:has(.rw-history-dialog[open]) { overflow: hidden; }
 .rd-document.rw-workspace { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; }
 .rw-workspace .rd-toolbar-inner { width: min(100% - 64px,1800px); margin-inline: auto; }
 .rw-workspace .rd-paper { margin-block: 24px 32px; background: transparent; }
-.rw-workspace .rd-reading-layout { width: min(100% - 64px,1800px); grid-template-columns: 168px minmax(0,1fr); gap: 24px; }
 .rw-workspace .rd-reading-content:not(.rw-empty) { padding-inline: 32px; border: 1px solid var(--line); border-top: 2px solid var(--accent); border-radius: 4px 4px 12px 12px; background: var(--surface); box-shadow: 0 4px 16px #17221906; }
 .rw-workspace[data-theme="dark"] .rd-reading-content:not(.rw-empty) { box-shadow: none; }
 .rw-workspace .rw-controls { width: min(100% - 64px, 1800px); margin: 24px auto 0; padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); }

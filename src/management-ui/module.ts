@@ -20,7 +20,7 @@ export function createManagementUiModule(directory = resolve("dist/frontend")): 
           catch { return { status: 404, body: { error: "报告阅读资源未就绪" } }; }
         } }),
         http.register({ id: "management-ui.report-style", method: "GET", match: path => {
-          const file = ["report-document.css", "qa-report.css", "report-workspace.css"].find(file => path === `/management/${file}`);
+          const file = ["report-document.css", "qa-report.css"].find(file => path === `/management/${file}`);
           return file ? { file } : undefined;
         }, async handle(_request, params) {
           try { return { status: 200, contentType: "application/octet-stream", body: Readable.from([await readFile(resolve(directory, params.file!))]), headers: { "content-type": "text/css; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff" } }; }

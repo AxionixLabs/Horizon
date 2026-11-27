@@ -1,0 +1,16 @@
+import type { TestReport } from "../types.js";
+import type { ReportDocumentOptions } from "./options.js";
+import { reportHtml } from "../html.js";
+import { reportStatusLabel, sortedReportBugs } from "../presentation.js";
+import { icon, externalLink } from "./shared.js";
+import { reportPriorityKey as priorityKey, reportPriorities } from "./priorities.js";
+
+export function renderReportDefects(report: TestReport, options: ReportDocumentOptions): string {
+  const model = report.model, h = reportHtml, total = model.bugs.length, priorities = reportPriorities(model);
+  const bugFilters = `<div class="rd-bug-tools" data-report-enhancement><div class="rd-filters" role="group" aria-label="按缺陷优先级筛选"><button type="button" data-report-priority="all" aria-pressed="true">全部 <span>${total}</span></button>${priorities.filter(item => item.count).map(item => `<button type="button" data-report-priority="${item.key}" aria-pressed="false">${item.label} <span>${item.count}</span></button>`).join("")}</div><div class="rd-bug-actions"><span class="rd-filter-count" data-report-filter-count role="status"></span>${options.standalone && !options.preview ? `<button type="button" class="rd-control" data-report-edit-bugs disabled>编辑缺陷清单</button>` : ""}</div></div>`;
+  return `${bugFilters}<div class="rd-table-wrap rd-defects" role="region" aria-label="遗留缺陷列表" tabindex="0"><table><thead><tr><th>编号 / 问题描述</th><th>优先级</th><th>负责人</th><th>禅道状态</th></tr></thead><tbody>${sortedReportBugs(model.bugs).map(bug => `<tr data-report-bug-row="${priorityKey(bug.priority)}"><td><div class="rd-bug-line">${externalLink(bug.url) ? `<a href="${externalLink(bug.url)}" target="_blank" rel="noreferrer">#${h(bug.id)}${icon("external")}</a>` : `<span class="rd-bug-id">#${h(bug.id)}</span>`}<button type="button" class="rd-bug-text" data-report-bug="${h(bug.id)}" data-bug-priority="${h([1, 2, 3, 4].includes(bug.priority) ? `P${bug.priority}` : "未分级")}" data-bug-owner="${h(bug.owner || "未分配")}" data-bug-status="${h(reportStatusLabel(bug.status))}" data-bug-url="${externalLink(bug.url) ?? ""}" aria-haspopup="dialog" title="${h(bug.title)}">${h(bug.title)}</button></div></td><td><span class="rd-priority" data-priority="${h(bug.priority)}">${[1, 2, 3, 4].includes(bug.priority) ? `P${h(bug.priority)}` : "未分级"}</span></td><td title="${h(bug.owner || "未分配")}">${h(bug.owner || "未分配")}</td><td><span class="rd-state">${h(reportStatusLabel(bug.status))}</span></td></tr>`).join("") || '<tr><td colspan="4" class="rd-empty">无遗留缺陷</td></tr>'}</tbody></table></div><p class="rd-footnote">清单调整仅影响本报告，不修改禅道</p>`;
+}
+
+export function renderReportBugDialog(): string {
+  return `<dialog class="rd-bug-dialog" aria-labelledby="report-bug-dialog-title"><header><div><p>遗留缺陷</p><h2 id="report-bug-dialog-title" data-report-bug-id></h2></div><button type="button" class="rd-control rd-icon-only" data-report-action="close-bug" aria-label="关闭缺陷详情" autofocus>${icon("close")}</button></header><p class="rd-bug-full-title" data-report-bug-title></p><dl><div><dt>优先级</dt><dd data-report-bug-priority></dd></div><div><dt>负责人</dt><dd data-report-bug-owner></dd></div><div><dt>禅道状态</dt><dd data-report-bug-status></dd></div></dl><footer><span>内容来自报告生成时的快照</span><a class="rd-control rd-primary" data-report-bug-source target="_blank" rel="noreferrer">在禅道查看 ${icon("external")}</a></footer></dialog>`;
+}

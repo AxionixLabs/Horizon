@@ -1,12 +1,13 @@
 import type { TestReport, ReportVersionEntry } from "../../../src/test-reports/types.js";
-import { renderReportApproval, renderReportVersions } from "../../../src/test-reports/document.js";
+import { renderReportApproval, renderReportVersions } from "../../../src/test-reports/view/review.js";
 import { requestJson } from "../../shared/api.js";
 import { editableReportContent } from "../../../src/test-reports/content.js";
+import { reportApprovalLabel } from "../../../src/test-reports/presentation.js";
 import { mountReportEditor } from "./report-editor.js";
 import { mountReportSigning } from "./report-signing.js";
 
 /** Enhances the server-rendered report; the report URL never changes implicitly. */
-export function mountReportReview(root: HTMLElement, refreshContent: (report: TestReport) => void): void {
+export function mountReportReview(root: HTMLElement, signal: AbortSignal, refreshContent: (report: TestReport) => void): void {
   const id = root.dataset.reportId;
   if (!id || root.dataset.preview === "true") return;
   const endpoint = `/api/v1/test-reports/${encodeURIComponent(id)}`;
@@ -25,18 +26,19 @@ export function mountReportReview(root: HTMLElement, refreshContent: (report: Te
   let approvalMarkup = "";
   let signRevision = 0, returnRevision = 0;
   let fingerprint = root.querySelector<HTMLElement>("[data-report-fingerprint]")?.textContent;
-  const editor = mountReportEditor(root, async input => {
+  const editor = mountReportEditor(root, signal, async input => {
     const { expectedRevision, ...fields } = input;
     const saved = await mutate(`${endpoint}/content`, "PATCH", input, value =>
       value.approvalState === "pending-signature" && [expectedRevision, expectedRevision + 1].includes(value.reviewRevision ?? 0)
       && JSON.stringify(editableReportContent(value)) === JSON.stringify(fields));
+    if (signal.aborted) return false;
     if (saved) say("正文修正已保存，报告仍待签发");
     else editor.error(feedback.textContent || "保存未完成，当前输入已保留");
     return saved;
   }, () => { if (report) apply(report); else updateControls(); });
   const dirty = () => editor.dirty() || (returnDialog.open && Boolean(returnReason.value.trim()));
   const say = (message: string) => { feedback.textContent = message; };
-  const signing = mountReportSigning(signDialog, async () => {
+  const signing = mountReportSigning(signDialog, signal, async () => {
     if (busy || editor.active() || !readable || !report || !canSign || report.signingBlockedReason || report.approvalState === "signed" || signRevision !== (report.reviewRevision ?? 0)) {
       return { error: "报告状态已变化，请关闭后重新确认签发" };
     }
@@ -47,18 +49,19 @@ export function mountReportReview(root: HTMLElement, refreshContent: (report: Te
     return { error: feedback.textContent || "签发未完成，请重新确认后长按重试" };
   });
   const updateControls = () => {
+    if (signal.aborted) return;
+    const canReview = readable && !busy && !editor.active() && canSign && report?.approvalState !== "signed" && !report?.signingBlockedReason;
     const sign = approval.querySelector<HTMLButtonElement>("[data-report-sign]");
-    if (sign) { sign.disabled = !readable || busy || editor.active() || !canSign || report?.approvalState === "signed" || Boolean(report?.signingBlockedReason); sign.title = !canSign ? "仅管理员或超管可签发" : report?.signingBlockedReason ?? ""; }
-    const canReturn = readable && !busy && !editor.active() && canSign && report?.approvalState !== "signed" && !report?.signingBlockedReason;
+    if (sign) { sign.disabled = !canReview; sign.title = !canSign ? "仅管理员或超管可签发" : report?.signingBlockedReason ?? ""; }
     const returnButton = approval.querySelector<HTMLButtonElement>("[data-report-return]");
-    if (returnButton) { returnButton.disabled = !canReturn; returnButton.title = !canSign ? "仅管理员或超管可打回" : report?.signingBlockedReason ?? "填写原因，交回任务主责修订"; }
+    if (returnButton) { returnButton.disabled = !canReview; returnButton.title = !canSign ? "仅管理员或超管可打回" : report?.signingBlockedReason ?? "填写原因，交回任务主责修订"; }
     const revise = approval.querySelector<HTMLAnchorElement>("[data-report-revise]");
-    if (revise) { revise.textContent = "任务总览"; revise.setAttribute("aria-disabled", String(busy)); }
+    revise?.setAttribute("aria-disabled", String(busy));
     const returnStale = returnRevision !== (report?.reviewRevision ?? 0);
-    returnReason.disabled = !canReturn || returnStale;
-    returnForm.querySelector<HTMLButtonElement>('[type="submit"]')!.disabled = !canReturn || returnStale || !returnReason.value.trim();
+    returnReason.disabled = !canReview || returnStale;
+    returnForm.querySelector<HTMLButtonElement>('[type="submit"]')!.disabled = !canReview || returnStale || !returnReason.value.trim();
     if (returnDialog.open && returnStale) returnError.textContent = "报告内容或状态已变化，请关闭后重新确认。当前输入已保留。";
-    else if (returnDialog.open && !canReturn && !busy) returnError.textContent = report?.signingBlockedReason || "报告暂时不可操作，请关闭后重新读取";
+    else if (returnDialog.open && !canReview && !busy) returnError.textContent = report?.signingBlockedReason || "报告暂时不可操作，请关闭后重新读取";
     reloadButton.hidden = readable; reloadButton.disabled = busy || reading;
     const editable = readable && canGenerate && report?.approvalState !== "signed" && !report?.signingBlockedReason;
     approval.querySelectorAll<HTMLButtonElement>("[data-report-edit]").forEach(button => {
@@ -72,6 +75,7 @@ export function mountReportReview(root: HTMLElement, refreshContent: (report: Te
     root.querySelectorAll<HTMLButtonElement>("[data-sign-close], [data-return-close]").forEach(button => { button.disabled = busy; });
   };
   const apply = (value: TestReport) => {
+    if (signal.aborted) return;
     if (value.id !== id) throw new Error("返回的报告与当前链接不一致");
     report = value; readable = true;
     if (fingerprint !== value.fingerprint && !editor.active()) {
@@ -83,41 +87,45 @@ export function mountReportReview(root: HTMLElement, refreshContent: (report: Te
     const hash = root.querySelector<HTMLElement>("[data-sign-fingerprint]");
     if (hash) { hash.title = value.fingerprint; hash.textContent = value.fingerprint.slice(0, 12).match(/.{1,4}/g)?.join(" · ") || value.fingerprint; }
     const verdict = root.querySelector<HTMLElement>("[data-report-verdict]");
-    if (verdict) verdict.textContent = value.approvalState === "signed" ? "已签发 · 测试通过" : value.approvalState === "returned" ? "已打回修订" : "待签发";
+    if (verdict) verdict.textContent = value.approvalState === "signed" ? "已签发 · 测试通过" : reportApprovalLabel(value.approvalState);
     const html = renderReportApproval(value);
     if (approvalMarkup !== html) { approval.innerHTML = html; approvalMarkup = html; }
     updateControls();
-    root.dispatchEvent(new CustomEvent("report-updated"));
   };
   const read = async () => {
-    if (busy || reading) return;
+    if (busy || reading || signal.aborted) return;
     reading = true;
     const request = ++generation;
     updateControls();
     try {
-      const value = await requestJson<TestReport>(endpoint);
+      const value = await requestJson<TestReport>(endpoint, { signal });
       if (request === generation) { apply(value); say(""); }
     } catch (error) {
-      if (request === generation) { readable = false; say(error instanceof Error ? error.message : "读取报告失败"); }
+      if (!signal.aborted && request === generation) { readable = false; say(error instanceof Error ? error.message : "读取报告失败"); }
     } finally { reading = false; updateControls(); }
   };
   const mutate = async (path: string, method: string, body: unknown, committed: (value: TestReport) => boolean): Promise<boolean> => {
-    if (busy || !readable) return false;
+    if (busy || !readable || signal.aborted) return false;
     busy = true; generation++; say(""); returnError.textContent = ""; updateControls();
     try {
-      apply(await requestJson<TestReport>(path, { method, body: JSON.stringify(body) }, 60000));
+      apply(await requestJson<TestReport>(path, { method, body: JSON.stringify(body), signal }, 60000));
       return true;
     } catch (error) {
+      if (signal.aborted) return false;
       // A lost response is not permission to send a second write.
       try {
-        const saved = await requestJson<TestReport>(endpoint);
+        const saved = await requestJson<TestReport>(endpoint, { signal });
         apply(saved);
         if (committed(saved)) return true;
       } catch { readable = false; }
+      if (signal.aborted) return false;
       const message = error instanceof Error ? error.message : "操作失败，请重新读取后确认";
       say(message); returnError.textContent = message;
       return false;
-    } finally { busy = false; updateControls(); }
+    } finally {
+      busy = false; updateControls();
+      if (!signal.aborted) root.dispatchEvent(new Event("report-updated"));
+    }
   };
   const closeReturn = () => { if (!busy && (!returnReason.value.trim() || window.confirm("放弃未提交的打回原因？"))) returnDialog.close(); };
   root.addEventListener("click", event => {
@@ -136,9 +144,9 @@ export function mountReportReview(root: HTMLElement, refreshContent: (report: Te
     if (event.target.closest("[data-report-versions]")) {
       versionRecords.textContent = "正在读取版本记录…";
       versionsDialog.showModal();
-      void requestJson<ReportVersionEntry[]>(`${endpoint}/versions`).then(entries => {
-        versionRecords.innerHTML = renderReportVersions(entries, id);
-      }).catch(() => { versionRecords.textContent = "版本记录暂时无法读取，请关闭后重新打开"; });
+      void requestJson<ReportVersionEntry[]>(`${endpoint}/versions`, { signal }).then(entries => {
+        if (!signal.aborted) versionRecords.innerHTML = renderReportVersions(entries, id);
+      }).catch(() => { if (!signal.aborted) versionRecords.textContent = "版本记录暂时无法读取，请关闭后重新打开"; });
     }
     if (event.target.closest("[data-report-reload]")) void read();
     if (event.target.closest("[data-report-sign]") && report && readable && !busy && !editor.active() && canSign && !report.signingBlockedReason) {
@@ -148,14 +156,14 @@ export function mountReportReview(root: HTMLElement, refreshContent: (report: Te
       signDialog.showModal(); updateControls();
     }
 
-  });
-  returnReason.addEventListener("input", updateControls);
-  returnDialog.addEventListener("cancel", event => { event.preventDefault(); closeReturn(); });
+  }, { signal });
+  returnReason.addEventListener("input", updateControls, { signal });
+  returnDialog.addEventListener("cancel", event => { event.preventDefault(); closeReturn(); }, { signal });
   returnDialog.addEventListener("click", event => {
     if (event.target !== returnDialog) return;
     const rect = returnDialog.getBoundingClientRect();
     if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeReturn();
-  });
+  }, { signal });
   returnForm.addEventListener("submit", event => {
     event.preventDefault();
     if (busy || !readable || !report || !canSign || report.signingBlockedReason || report.approvalState === "signed" || !returnForm.reportValidity()) return;
@@ -163,12 +171,11 @@ export function mountReportReview(root: HTMLElement, refreshContent: (report: Te
     if (!reason) return;
     void mutate(`${endpoint}/return`, "POST", { reason, expectedReviewRevision }, saved => saved.approvalState === "returned"
       && saved.returnReview?.revision === expectedReviewRevision + 1 && saved.returnReview.reason === reason).then(saved => {
-      if (saved) { returnDialog.close(); say("已打回修订，原因与本版报告已保留"); }
+      if (saved && !signal.aborted) { returnDialog.close(); say("已打回修订，原因与本版报告已保留"); }
     });
-  });
-  signDialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
-  window.addEventListener("beforeunload", event => { if (dirty() || busy) { event.preventDefault(); event.returnValue = ""; } });
-  window.addEventListener("focus", () => void read());
-  window.setInterval(() => { if (document.visibilityState === "visible") void read(); }, 15000);
+  }, { signal });
+  signDialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); }, { signal });
+  window.addEventListener("beforeunload", event => { if (dirty() || busy) { event.preventDefault(); event.returnValue = ""; } }, { signal });
+  root.addEventListener("report-refresh", () => void read(), { signal });
   void read();
 }

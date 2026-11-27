@@ -1,0 +1,14 @@
+import type { ReportSigner, ReportTaskWorkspace } from "../types.js";
+
+export interface ReportDocumentOptions {
+  workspace?: ReportTaskWorkspace;
+  workspaceUnsaved?: boolean;
+  standalone?: boolean;
+  downloadHref?: string;
+  downloadHrefs?: Partial<Record<"docx" | "md", string>>;
+  preview?: boolean;
+  canSign?: boolean;
+  canGenerate?: boolean;
+  projectLogoDataUrl?: string;
+  signer?: ReportSigner;
+}

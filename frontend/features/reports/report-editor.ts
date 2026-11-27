@@ -2,13 +2,14 @@ import type { ReportContentInput, TestReport } from "../../../src/test-reports/t
 import { editableReportContent, parseReportContent, reportSourceBugs } from "../../../src/test-reports/content.js";
 import { reportHtml as h } from "../../../src/test-reports/html.js";
 import { sortedReportBugs, reportStatusLabel } from "../../../src/test-reports/presentation.js";
+import { preserveReportPosition } from "./report-position.js";
 
 const addIcon = '<svg class="rd-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 2v12M2 8h12"/></svg>';
 const removeIcon = '<svg class="rd-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>';
 const removeButton = (attribute: string, label: string) => `<button type="button" class="rd-control rd-icon-only rd-inline-remove" ${attribute} aria-label="${label}" title="${label}">${removeIcon}</button>`;
 const textarea = (name: string, label: string, text: string, max: number, required = false) => `<textarea class="rd-inline-input" form="report-content-form" name="${name}" aria-label="${label}" placeholder="${label}" maxlength="${max}" rows="1"${required ? " required" : ""}>${h(text)}</textarea>`;
 
-export function mountReportEditor(root: HTMLElement, save: (input: ReportContentInput) => Promise<boolean>, changed: () => void) {
+export function mountReportEditor(root: HTMLElement, signal: AbortSignal, save: (input: ReportContentInput) => Promise<boolean>, changed: () => void) {
   const dock = root.querySelector<HTMLElement>(".rd-edit-dock")!;
   const form = dock.querySelector<HTMLFormElement>("form")!;
   const status = form.querySelector<HTMLElement>("[data-content-status]")!;
@@ -54,12 +55,7 @@ export function mountReportEditor(root: HTMLElement, save: (input: ReportContent
   const sizing = new ResizeObserver(positionDock);
   const resize = (input: HTMLTextAreaElement) => { input.style.height = "auto"; input.style.height = `${input.scrollHeight}px`; };
   const fit = () => root.querySelectorAll<HTMLTextAreaElement>(".rd-inline-editor textarea").forEach(resize);
-  const preservePosition = (action: () => void) => {
-    const anchor = [...root.querySelectorAll<HTMLElement>("[data-report-section]")].find(section => section.getBoundingClientRect().bottom > 96);
-    const top = anchor?.getBoundingClientRect().top, scroll = window.scrollY;
-    action();
-    if (anchor?.isConnected && top !== undefined) window.scrollTo({ top: scroll + anchor.getBoundingClientRect().top - top, behavior: "instant" });
-  };
+  const preservePosition = (action: () => void) => preserveReportPosition(root, action);
   const insert = (target: HTMLElement, html: string, replace = true) => {
     const wrapper = document.createElement("div"); wrapper.className = "rd-inline-editor"; wrapper.innerHTML = html;
     const height = target.getBoundingClientRect().height, hidden = target.hidden;
@@ -141,7 +137,7 @@ export function mountReportEditor(root: HTMLElement, save: (input: ReportContent
     if (!editing || !(event.target instanceof Element) || !event.target.closest(".rd-inline-editor")) return;
     if (event.target instanceof HTMLTextAreaElement) resize(event.target);
     if (enabled && !busy) { confirming = false; clearError(); updateDock(); }
-  });
+  }, { signal });
   root.addEventListener("click", event => {
     if (!editing || !(event.target instanceof Element)) return;
     if (event.target.closest("[data-content-close]")) { close(); return; }
@@ -177,20 +173,20 @@ export function mountReportEditor(root: HTMLElement, save: (input: ReportContent
     }
     versionCount.textContent = `${versions.children.length} 项版本内容`;
     clearError(); updateDock();
-  });
+  }, { signal });
   form.addEventListener("submit", event => {
     event.preventDefault();
     if (!editing || !enabled || busy || confirming || !form.reportValidity()) return;
     let content: ReportContentInput;
     try { content = parseReportContent(value()); } catch (cause) { error(cause instanceof Error ? cause.message : "请检查正文内容"); return; }
     clearError();
-    void save(content).then(saved => { if (saved) finish(); });
-  });
+    void save(content).then(saved => { if (saved && !signal.aborted) finish(); });
+  }, { signal });
   root.addEventListener("keydown", event => {
     if (editing && confirming && event.key === "Escape") { event.preventDefault(); confirming = false; updateDock(); cancel.focus({ preventScroll: true }); }
     if (editing && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") { event.preventDefault(); if (!busy && !confirming) form.requestSubmit(); }
-  });
-  window.addEventListener("resize", () => { if (editing) { fit(); positionDock(); } });
-  window.addEventListener("pagehide", () => sizing.disconnect(), { once: true });
+  }, { signal });
+  window.addEventListener("resize", () => { if (editing) { fit(); positionDock(); } }, { signal });
+  signal.addEventListener("abort", () => sizing.disconnect(), { once: true });
   return { open, update, dirty, active: () => editing, error };
 }

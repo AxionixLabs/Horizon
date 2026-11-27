@@ -1,13 +1,14 @@
 import { compatibilityVersionIconUrl } from "../../shared/compatibility-assets.js";
 import { platformIconUrl } from "../../shared/platform-assets.js";
 
-export function mountReportBranding(root: HTMLElement): void {
+export function mountReportBranding(root: HTMLElement, signal: AbortSignal): void {
   const load = (img: HTMLImageElement, src: string) => {
     const fallback = img.parentElement?.querySelector("svg");
-    img.addEventListener("load", () => { img.hidden = false; fallback?.setAttribute("hidden", ""); }, { once: true });
+    if (img.getAttribute("src") === src) return;
+    img.addEventListener("load", () => { img.hidden = false; fallback?.setAttribute("hidden", ""); }, { once: true, signal });
     img.src = src;
   };
-  root.querySelectorAll<HTMLImageElement>("[data-report-platform-logo]").forEach(img => {
+  root.querySelectorAll<HTMLImageElement>("[data-report-platform-logo]:not([data-report-system-logo])").forEach(img => {
     load(img, platformIconUrl(img.dataset.reportPlatformLogo!));
   });
   root.querySelectorAll<HTMLImageElement>("[data-report-system-logo]").forEach(img => {

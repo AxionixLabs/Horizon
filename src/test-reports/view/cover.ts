@@ -1,0 +1,31 @@
+import type { TestReport } from "../types.js";
+import type { ReportDocumentOptions } from "./options.js";
+import { reportHtml, reportProjectLogo } from "../html.js";
+import { icon, reportDate as date, reportPlatformVersions } from "./shared.js";
+import { reportApprovalLabel } from "../presentation.js";
+import { reportPriorities } from "./priorities.js";
+
+export function renderReportCover(report: TestReport, options: ReportDocumentOptions): string {
+  const model = report.model, doc = model.document, h = reportHtml;
+  const priorities = reportPriorities(model), total = model.bugs.length;
+  const circumference = 2 * Math.PI * 64;
+  let offset = 0;
+  const arcs = priorities.filter(item => item.count).map(item => {
+    const size = item.count / Math.max(total, 1) * circumference;
+    const arc = `<circle data-report-arc="${item.key}" cx="84" cy="84" r="64" fill="none" stroke="${item.color}" stroke-width="10" stroke-dasharray="${Math.max(0, size - 5)} ${circumference}" stroke-dashoffset="${-offset}"/>`;
+    offset += size;
+    return arc;
+  }).join("");
+  const ticks = Array.from({ length: 60 }, (_, index) => `<path d="M84 ${index % 5 === 0 ? 3 : 5}v${index % 5 === 0 ? 5 : 3}" transform="rotate(${index * 6} 84 84)"/>`).join("");
+  return `<div class="rd-shell"><div class="rd-context"><div class="rd-context-main"><span class="rd-eyebrow">${h(doc.testType)}</span>${options.preview ? `<div class="rd-demo"><b>演示报告</b><span>示例数据 · 未执行真实测试 · 不作为上线依据</span></div>` : ""}</div><span class="rd-archive-id">报告档案 <b>${h(report.id.slice(0, 8))}</b></span></div>
+<div class="rd-cover rd-hero"><div class="rd-cover-copy"><div class="rd-project-heading"><img class="rd-project-logo" src="${h(reportProjectLogo(options))}" alt="" width="48" height="48"><h1>${h(doc.projectName)}</h1></div><h2 class="rd-cover-subtitle">${h(doc.reportTitle)}</h2><p class="rd-task">${h(doc.taskTitle)}</p>
+<div class="rd-versions" aria-label="报告平台与版本">${reportPlatformVersions(report).map(({ platform, label, version }) => `<div class="rd-version" data-report-version-platform="${h(platform)}"><span class="rd-version-logo">${icon(["windows", "macos", "server"].includes(platform) ? "desktop" : "phone")}<img data-report-platform-logo="${h(platform)}" alt="" width="28" height="28" hidden></span><span>${h(label)}</span><strong${version ? "" : ' class="rd-version-empty"'}>${h(version || "版本未提供")}</strong></div>`).join("") || '<span class="rd-empty">版本未提供</span>'}</div>
+<a class="rd-start-reading" href="#report-conclusion" data-report-nav="conclusion">${options.preview ? "阅读测试结论" : "查看结论与签发"} ${icon("arrow")}</a></div>
+<section class="rd-verdict" aria-label="报告状态" data-verdict="${h(model.conclusion.status)}"><div class="rd-verdict-top"><h2>报告状态</h2><span class="rd-snapshot-mark">第 ${report.version ?? 1} 版</span></div><h3 data-report-verdict>${report.approvalState === "signed" ? "已签发 · 测试通过" : h(reportApprovalLabel(report.approvalState))}</h3>
+<figure class="rd-distribution" aria-label="遗留缺陷优先级分布"><div class="rd-ring"><svg viewBox="0 0 168 168" aria-hidden="true"><g class="rd-ring-ticks" fill="none" stroke="currentColor" stroke-width=".7">${ticks}</g><circle cx="84" cy="84" r="64" fill="none" stroke="#3a443b" stroke-width="10"/><circle class="rd-ring-guide" cx="84" cy="84" r="53" fill="none" stroke="currentColor" stroke-width=".5"/>${arcs}</svg><div class="rd-ring-center"><strong data-report-ring-count>${total}</strong><span data-report-ring-label>遗留缺陷</span></div></div><figcaption class="rd-legend">${priorities.map(item => `<button type="button" data-report-priority="${item.key}" data-report-priority-jump data-report-priority-label="${item.label}" data-report-priority-count="${item.count}" aria-label="查看${item.label}遗留缺陷，${item.count}项" aria-pressed="false"${item.count ? "" : " disabled"}><span><i style="--swatch:${item.color}"></i>${item.label}</span><strong>${item.count}</strong>${icon("arrow")}</button>`).join("")}</figcaption></figure><div class="rd-verdict-foot"><a href="#report-bugs" data-report-nav="bugs">查看缺陷 ${icon("arrow")}</a></div></section></div></div>`;
+}
+
+export function renderReportPeople(report: TestReport): string {
+  const doc = report.model.document, h = reportHtml, generatedAt = date(report.generatedAt);
+  return `<dl class="rd-people"><div><dt>测试主责</dt><dd>${h(doc.owner)}</dd></div><div><dt>测试支撑</dt><dd>${h(doc.testSupports.join("、") || "未配置")}</dd></div><div><dt>相关人员</dt><dd>${h(doc.developers.join("、") || "未配置")}</dd></div><div><dt>生成时间 · 北京时间</dt><dd>${h(generatedAt)}</dd></div></dl>`;
+}

@@ -1,0 +1,6 @@
+/* Shared report styles, in deliberate cascade order. Vite emits one stable stylesheet. */
+@import "./document.css";
+@import "./review.css";
+@import "./signing.css";
+@import "./editor.css";
+@import "./workspace.css";

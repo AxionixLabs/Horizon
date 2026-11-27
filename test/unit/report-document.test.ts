@@ -1,10 +1,29 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { renderTestReportDocument } from "../../src/test-reports/document.js";
+import { renderTestReportDocument, renderReportMain } from "../../src/test-reports/document.js";
 import { releaseReport } from "../helpers/report-ui-fixture.js";
 import { groupReportCompatibility } from "../../src/test-reports/compatibility.js";
 import { renderTestReportPage, renderTestReportMarkdown } from "../../src/test-reports/page.js";
 import { PROJECT_LOGO_CONFIG } from "../../src/release-testing/project-logos.js";
+
+test("optional chapters keep body headings, directory numbering and reading count aligned", () => {
+  for (const scope of [false, true]) for (const compatibility of [false, true]) {
+    const report = structuredClone(releaseReport);
+    report.model.regressionScopeText = scope ? "登录与设备连接" : "";
+    report.model.compatibilitySystems = compatibility
+      ? [{ targetId: "home-ios", platform: "ios", systemId: "ios", versionId: "ios-26", system: "iOS", version: "26" }] : [];
+    const main = renderReportMain(report, { standalone: true });
+    const expected = ["conclusion", "risk", "version", ...(scope ? ["scope"] : []), "bugs", ...(compatibility ? ["compatibility"] : []), "fingerprint"];
+    assert.deepEqual([...main.matchAll(/data-report-section="([^"]+)"/g)].map(match => match[1]), expected);
+    const nav = main.match(/<nav class="rd-toc"[^>]*>(.*?)<\/nav>/s)![1]!;
+    assert.deepEqual([...nav.matchAll(/data-report-nav="([^"]+)"/g)].map(match => match[1]), expected);
+    const numbers = [...main.matchAll(/class="rd-chapter-heading"><h2><span>([^<]+)<\/span>/g)].map(match => match[1]);
+    assert.deepEqual(numbers, ["一、", "二、", "三、", "四、", "五、", "六、"].slice(0, expected.length - 1));
+    assert.deepEqual([...nav.matchAll(/<span>([^<]+)<\/span>/g)].map(match => match[1]), numbers);
+    assert.ok(main.includes(`data-report-chapter-count>1 / ${expected.length}<`));
+    assert.doesNotMatch(main, /class="rd-toolbar"|<dialog|class="rd-live"/);
+  }
+});
 
 test("the shared report document escapes source text and rejects executable BUG links", () => {
   const report = structuredClone(releaseReport);

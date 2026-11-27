@@ -3,7 +3,7 @@ import { renderWorkspaceHistory, reportWorkspaceUrl, workspaceFeedback } from ".
 import { requestJson } from "../../shared/api.js";
 
 /** Generation has one writer; a lost response is reconciled by reading history, never replaying POST. */
-export function mountReportWorkspace(root: HTMLElement) {
+export function mountReportWorkspace(root: HTMLElement, signal: AbortSignal) {
   const candidateId = root.dataset.workspaceTask;
   if (!candidateId) return;
   const endpoint = `/api/v1/test-reports/workspace/data?candidateId=${encodeURIComponent(candidateId)}`;
@@ -15,17 +15,18 @@ export function mountReportWorkspace(root: HTMLElement) {
   const feedback = root.querySelector<HTMLElement>("[data-workspace-feedback]")!;
   const historyDialog = root.querySelector<HTMLDialogElement>(".rw-history-dialog")!;
   const historyTrigger = root.querySelector<HTMLButtonElement>("[data-workspace-history-open]")!;
-  historyTrigger.addEventListener("click", () => { if (!busy) historyDialog.showModal(); });
-  historyDialog.querySelector("[data-workspace-history-close]")!.addEventListener("click", () => historyDialog.close());
+  historyTrigger.addEventListener("click", () => { if (!busy) historyDialog.showModal(); }, { signal });
+  historyDialog.querySelector("[data-workspace-history-close]")!.addEventListener("click", () => historyDialog.close(), { signal });
   historyDialog.addEventListener("click", event => {
     if (event.target !== historyDialog) return;
     const rect = historyDialog.getBoundingClientRect();
     if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) historyDialog.close();
-  });
+  }, { signal });
   const inputs = [...form.querySelectorAll<HTMLInputElement>('input[name="target"]')];
   let workspace: ReportTaskWorkspace | undefined, busy = false, reading = false, leaving = false, readFailed = false;
   const selection = () => inputs.filter(input => input.checked && !input.disabled).map(input => input.value);
   const controls = () => {
+    if (signal.aborted) return;
     root.querySelector("main")!.inert = busy;
     const editing = root.dataset.reportEditing === "true";
     historyTrigger.disabled = busy || editing;
@@ -38,6 +39,7 @@ export function mountReportWorkspace(root: HTMLElement) {
     button.title = editing ? "请先保存或取消报告修改" : unsaved ? "请先保存任务修改" : !workspace?.canGenerate ? "仅任务主责或管理员可生成" : !selected ? "请选择待签发平台" : "生成所选平台的测试报告";
   };
   const apply = (value: ReportTaskWorkspace) => {
+    if (signal.aborted) return;
     workspace = value;
     for (const input of inputs) {
       const ready = value.targets.some(target => target.id === input.value && target.ready);
@@ -60,24 +62,24 @@ export function mountReportWorkspace(root: HTMLElement) {
     controls();
   };
   const reload = async () => {
-    const value = await requestJson<ReportTaskWorkspace>(endpoint);
+    const value = await requestJson<ReportTaskWorkspace>(endpoint, { signal });
     apply(value); return value;
   };
   const refresh = async () => {
-    if (busy || reading) return;
+    if (busy || reading || signal.aborted) return;
     reading = true;
     try { await reload(); }
-    catch { readFailed = true; workspace = undefined; feedback.dataset.error = "true"; feedback.textContent = "任务状态暂时无法读取，请刷新页面后重试。"; controls(); }
+    catch { if (!signal.aborted) { readFailed = true; workspace = undefined; feedback.dataset.error = "true"; feedback.textContent = "任务状态暂时无法读取，请刷新页面后重试。"; controls(); } }
     finally { reading = false; }
   };
-  const showReport = (id: string) => { leaving = true; location.assign(reportWorkspaceUrl(candidateId, id)); };
+  const showReport = (id: string) => { if (!signal.aborted) { leaving = true; location.assign(reportWorkspaceUrl(candidateId, id)); } };
   form.addEventListener("change", () => {
     if (!busy && workspace && !readFailed) {
       feedback.dataset.error = "false";
       feedback.textContent = workspaceFeedback(workspace, unsaved);
     }
     controls();
-  });
+  }, { signal });
   form.addEventListener("submit", event => {
     event.preventDefault();
     if (busy || root.dataset.reportEditing === "true" || !workspace?.canGenerate || unsaved || !selection().length) return;
@@ -85,27 +87,28 @@ export function mountReportWorkspace(root: HTMLElement) {
     busy = true; controls(); feedback.dataset.error = "false"; feedback.textContent = "正在读取任务与缺陷快照，生成完成后会打开新报告。";
     void (async () => {
       try {
-        const report = await requestJson<TestReport>("/api/v1/test-reports", { method: "POST", body: JSON.stringify({ candidateId, targetIds }) }, 60000);
+        const report = await requestJson<TestReport>("/api/v1/test-reports", { method: "POST", body: JSON.stringify({ candidateId, targetIds }), signal }, 60000);
         showReport(report.id);
       } catch (cause) {
+        if (signal.aborted) return;
         try {
           const saved = await reload();
           const recovered = saved.reports.find(report => !previousIds.has(report.id) && !report.deletedAt && report.isCurrent
             && report.targetIds.length === targetIds.length && targetIds.every(id => report.targetIds.includes(id)));
           if (recovered) { showReport(recovered.id); return; }
         } catch { workspace = undefined; }
+        if (signal.aborted) return;
         feedback.dataset.error = "true";
         feedback.textContent = cause instanceof Error ? cause.message : "生成未完成，请检查任务状态后重试。";
       } finally { if (!leaving) { busy = false; controls(); } }
     })();
-  });
+  }, { signal });
   // While a generation is pending, history navigation cannot silently abandon its result.
-  root.addEventListener("click", event => { if (busy && event.target instanceof Element && event.target.closest("a")) event.preventDefault(); });
-  window.addEventListener("beforeunload", event => { if (busy && !leaving) event.preventDefault(); });
-  window.addEventListener("focus", () => void refresh());
-  root.addEventListener("report-updated", () => { controls(); void refresh(); });
-  root.addEventListener("report-editing", controls);
-  window.setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 15000);
+  root.addEventListener("click", event => { if (busy && event.target instanceof Element && event.target.closest("a")) event.preventDefault(); }, { signal });
+  window.addEventListener("beforeunload", event => { if (busy && !leaving) event.preventDefault(); }, { signal });
+  root.addEventListener("report-refresh", () => void refresh(), { signal });
+  root.addEventListener("report-updated", () => { controls(); void refresh(); }, { signal });
+  root.addEventListener("report-editing", controls, { signal });
   controls();
   void refresh();
 }

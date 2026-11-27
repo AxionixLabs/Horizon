@@ -5,7 +5,7 @@ const HOLD_MS = 3000;
 type SigningState = "idle" | "holding" | "pending" | "done";
 
 /** A deliberate gesture only; authorization and revision checks remain on the server. */
-export function mountReportSigning(dialog: HTMLDialogElement, confirm: () => Promise<{ signature?: TestReportSignature; error?: string }>) {
+export function mountReportSigning(dialog: HTMLDialogElement, signal: AbortSignal, confirm: () => Promise<{ signature?: TestReportSignature; error?: string }>) {
   const button = dialog.querySelector<HTMLButtonElement>("[data-sign-hold]")!;
   const label = dialog.querySelector<HTMLElement>("[data-sign-button-label]")!;
   const counter = dialog.querySelector<HTMLElement>("[data-sign-counter]")!;
@@ -47,6 +47,7 @@ export function mountReportSigning(dialog: HTMLDialogElement, confirm: () => Pro
     gesture = undefined; setState("pending"); live.textContent = "正在提交签发，请稍候";
     try {
       const result = await confirm();
+      if (signal.aborted) return;
       if (result.signature) {
         receipt.textContent = `${result.signature.displayName} · 已签发`;
         setState("done"); live.textContent = "签发成功，本报告覆盖的平台已进入待发布";
@@ -54,6 +55,7 @@ export function mountReportSigning(dialog: HTMLDialogElement, confirm: () => Pro
         progress(0); setState("idle"); message(result.error || blocked || "签发未完成，请重新确认后长按重试");
       }
     } catch {
+      if (signal.aborted) return;
       progress(0); setState("idle"); message("签发结果暂时无法确认，请重新读取报告后确认");
     }
   };
@@ -75,43 +77,44 @@ export function mountReportSigning(dialog: HTMLDialogElement, confirm: () => Pro
     if (event.button !== 0 || !event.isPrimary) return;
     event.preventDefault(); button.focus({ preventScroll: true }); closeOnClick = state === "done";
     begin(event.pointerId);
-  });
-  button.addEventListener("pointerleave", event => { if (gesture === event.pointerId) cancel(); });
+  }, { signal });
+  button.addEventListener("pointerleave", event => { if (gesture === event.pointerId) cancel(); }, { signal });
   button.addEventListener("pointermove", event => {
     // Touch pointers are implicitly captured, so leaving the button need not emit pointerleave.
     if (gesture !== event.pointerId) return;
     const rect = button.getBoundingClientRect();
     if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) cancel();
-  });
-  button.addEventListener("pointercancel", cancel);
-  button.addEventListener("lostpointercapture", cancel);
-  document.addEventListener("pointerup", event => { if (gesture === event.pointerId) cancel(); });
+  }, { signal });
+  button.addEventListener("pointercancel", cancel, { signal });
+  button.addEventListener("lostpointercapture", cancel, { signal });
+  document.addEventListener("pointerup", event => { if (gesture === event.pointerId) cancel(); }, { signal });
   button.addEventListener("keydown", event => {
     if (event.key !== " " && event.key !== "Enter") return;
     event.preventDefault();
     if (!event.repeat) { closeOnClick = state === "done"; begin(event.key); }
-  });
+  }, { signal });
   button.addEventListener("keyup", event => {
     if (event.key !== " " && event.key !== "Enter") return;
     event.preventDefault();
     if (closeOnClick && state === "done") dialog.close();
     else if (gesture === event.key) cancel();
-  });
+  }, { signal });
   button.addEventListener("click", event => {
     // A delayed click from the original hold must not dismiss the success receipt.
     if (state === "done" && (closeOnClick || event.detail === 0)) dialog.close();
-  });
-  button.addEventListener("blur", cancel);
-  window.addEventListener("blur", cancel);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) cancel(); });
-  dialog.addEventListener("cancel", event => { if (state === "pending") event.preventDefault(); else cancel(); });
-  dialog.addEventListener("close", () => { cancel(); closeOnClick = false; });
+  }, { signal });
+  button.addEventListener("blur", cancel, { signal });
+  window.addEventListener("blur", cancel, { signal });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) cancel(); }, { signal });
+  dialog.addEventListener("cancel", event => { if (state === "pending") event.preventDefault(); else cancel(); }, { signal });
+  dialog.addEventListener("close", () => { cancel(); closeOnClick = false; }, { signal });
   dialog.addEventListener("click", event => {
     if (event.target !== dialog || state === "pending") return;
     const rect = dialog.getBoundingClientRect();
     if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
-  });
-  dialog.querySelector("form")!.addEventListener("submit", event => event.preventDefault());
+  }, { signal });
+  dialog.querySelector("form")!.addEventListener("submit", event => event.preventDefault(), { signal });
+  signal.addEventListener("abort", () => cancelAnimationFrame(frame), { once: true });
   return {
     reset() {
       cancelAnimationFrame(frame); gesture = undefined; closeOnClick = false; receipt.textContent = "";

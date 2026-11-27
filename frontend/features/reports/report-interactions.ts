@@ -16,10 +16,8 @@ function savedTheme(): Theme | undefined {
   catch { return undefined; }
 }
 
-/** The same reader controls enhance the static document and the React view. */
-export function mountReportInteractions(root: HTMLElement): () => void {
-  const controller = new AbortController();
-  const { signal } = controller;
+/** Toolbar controls survive body replacements; reader bindings follow the current body. */
+export function mountReportInteractions(root: HTMLElement, signal: AbortSignal) {
   root.dataset.enhanced = "true";
   const media = matchMedia("(prefers-color-scheme: dark)");
   let choice = savedTheme();
@@ -45,8 +43,7 @@ export function mountReportInteractions(root: HTMLElement): () => void {
     live.textContent = message;
     messageTimer = setTimeout(() => { live.textContent = ""; }, 4000);
   };
-  const sidebar = root.querySelector<HTMLElement>(".rd-sidebar");
-  const menu = root.querySelector<HTMLButtonElement>("[data-report-menu]");
+  let sidebar: HTMLElement | null, menu: HTMLButtonElement | null;
   const download = root.querySelector<HTMLElement>(".rd-download");
   const downloadToggle = root.querySelector<HTMLButtonElement>("[data-report-download-toggle]");
   const downloadMenu = root.querySelector<HTMLElement>(".rd-download-menu");
@@ -61,6 +58,7 @@ export function mountReportInteractions(root: HTMLElement): () => void {
     downloadToggle?.setAttribute("aria-expanded", String(open));
   };
   let downloading = false;
+  const downloads = new Map<string, ReturnType<typeof setTimeout>>();
   const startDownload = async (link: HTMLAnchorElement) => {
     if (downloading) return;
     downloading = true;
@@ -83,7 +81,7 @@ export function mountReportInteractions(root: HTMLElement): () => void {
       const anchor = document.createElement("a");
       anchor.href = objectUrl; anchor.download = filename; anchor.hidden = true;
       document.body.append(anchor); anchor.click(); anchor.remove();
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+      downloads.set(objectUrl, setTimeout(() => { URL.revokeObjectURL(objectUrl); downloads.delete(objectUrl); }, 60_000));
       announce("报告文件已准备好，请查看浏览器下载列表");
     } catch (error) {
       if (!signal.aborted) announce(error instanceof Error ? error.message : "下载失败，请稍后重试");
@@ -96,8 +94,17 @@ export function mountReportInteractions(root: HTMLElement): () => void {
     if (sidebar) sidebar.dataset.open = String(open);
     menu?.setAttribute("aria-expanded", String(open));
   };
-  const reading = mountReportReading(root, signal, () => setMenu(false));
-  mountReportDefects(root, signal, reading.navigate, reading.refresh);
+  let contentController: AbortController;
+  let reading: ReturnType<typeof mountReportReading>;
+  const refreshDocument = () => {
+    contentController?.abort();
+    contentController = new AbortController();
+    sidebar = root.querySelector<HTMLElement>(".rd-sidebar");
+    menu = root.querySelector<HTMLButtonElement>("[data-report-menu]");
+    reading = mountReportReading(root, contentController.signal, () => setMenu(false));
+    mountReportDefects(root, contentController.signal, reading.navigate, reading.refresh);
+  };
+  refreshDocument();
 
   root.addEventListener("click", event => {
     if (!(event.target instanceof Element)) return;
@@ -172,5 +179,10 @@ export function mountReportInteractions(root: HTMLElement): () => void {
   let closedDetails: HTMLDetailsElement[] = [];
   window.addEventListener("beforeprint", () => { closedDetails = [...root.querySelectorAll<HTMLDetailsElement>("details:not([open])")]; closedDetails.forEach(details => { details.open = true; }); }, { signal });
   window.addEventListener("afterprint", () => { closedDetails.forEach(details => { details.open = false; }); closedDetails = []; }, { signal });
-  return () => { controller.abort(); clearTimeout(messageTimer); delete root.dataset.enhanced; };
+  signal.addEventListener("abort", () => {
+    contentController.abort(); clearTimeout(messageTimer); delete root.dataset.enhanced;
+    for (const [url, timer] of downloads) { clearTimeout(timer); URL.revokeObjectURL(url); }
+    downloads.clear();
+  }, { once: true });
+  return { refreshDocument };
 }
