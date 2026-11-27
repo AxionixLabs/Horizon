@@ -1,11 +1,13 @@
 import type { ReportTaskWorkspace, TestReport } from "../../../src/test-reports/types.js";
 import { renderWorkspaceHistory, reportWorkspaceUrl, workspaceFeedback } from "../../../src/test-reports/workspace-view.js";
 import { requestJson } from "../../shared/api.js";
+import { showGenerationReceipt, startReportGeneration } from "./report-generation.js";
 
 /** Generation has one writer; a lost response is reconciled by reading history, never replaying POST. */
 export function mountReportWorkspace(root: HTMLElement, signal: AbortSignal) {
   const candidateId = root.dataset.workspaceTask;
   if (!candidateId) return;
+  showGenerationReceipt(root);
   const endpoint = `/api/v1/test-reports/workspace/data?candidateId=${encodeURIComponent(candidateId)}`;
   const unsaved = root.dataset.workspaceUnsaved === "true";
   const form = root.querySelector<HTMLFormElement>("[data-workspace-generate]")!;
@@ -27,7 +29,6 @@ export function mountReportWorkspace(root: HTMLElement, signal: AbortSignal) {
   const selection = () => inputs.filter(input => input.checked && !input.disabled).map(input => input.value);
   const controls = () => {
     if (signal.aborted) return;
-    root.querySelector("main")!.inert = busy;
     const editing = root.dataset.reportEditing === "true";
     historyTrigger.disabled = busy || editing;
     form.querySelector("fieldset")!.disabled = busy || editing || unsaved || !workspace?.canGenerate;
@@ -84,23 +85,27 @@ export function mountReportWorkspace(root: HTMLElement, signal: AbortSignal) {
     event.preventDefault();
     if (busy || root.dataset.reportEditing === "true" || !workspace?.canGenerate || unsaved || !selection().length) return;
     const targetIds = selection(), previousIds = new Set(workspace.reports.map(report => report.id));
-    busy = true; controls(); feedback.dataset.error = "false"; feedback.textContent = "正在读取任务与缺陷快照，生成完成后会打开新报告。";
+    busy = true; controls(); feedback.dataset.error = "false"; feedback.textContent = "正在读取任务与缺陷快照。";
+    const animation = startReportGeneration(root, signal, workspace.projectName);
+    const complete = async (report: { id: string; version?: number }) => {
+      if (await animation.finish(report, !previousIds.has(report.id))) showReport(report.id);
+    };
     void (async () => {
       try {
         const report = await requestJson<TestReport>("/api/v1/test-reports", { method: "POST", body: JSON.stringify({ candidateId, targetIds }), signal }, 60000);
-        showReport(report.id);
+        await complete(report);
       } catch (cause) {
         if (signal.aborted) return;
         try {
           const saved = await reload();
           const recovered = saved.reports.find(report => !previousIds.has(report.id) && !report.deletedAt && report.isCurrent
             && report.targetIds.length === targetIds.length && targetIds.every(id => report.targetIds.includes(id)));
-          if (recovered) { showReport(recovered.id); return; }
+          if (recovered) { await complete(recovered); return; }
         } catch { workspace = undefined; }
         if (signal.aborted) return;
         feedback.dataset.error = "true";
         feedback.textContent = cause instanceof Error ? cause.message : "生成未完成，请检查任务状态后重试。";
-      } finally { if (!leaving) { busy = false; controls(); } }
+      } finally { if (!leaving) { animation.dispose(); busy = false; controls(); } }
     })();
   }, { signal });
   // While a generation is pending, history navigation cannot silently abandon its result.

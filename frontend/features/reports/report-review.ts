@@ -73,7 +73,7 @@ export function mountReportReview(root: HTMLElement, signal: AbortSignal, refres
     root.querySelectorAll<HTMLButtonElement>("[data-sign-close], [data-return-close]").forEach(button => { button.disabled = busy; });
   };
   const apply = (value: TestReport) => {
-    if (signal.aborted) return;
+    if (signal.aborted || root.dataset.reportGenerating === "true") return;
     if (value.id !== id) throw new Error("返回的报告与当前链接不一致");
     report = value; readable = true;
     if (fingerprint !== value.fingerprint && !editor.active()) {

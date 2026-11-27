@@ -225,6 +225,98 @@ test("workspace generates a multi-platform report once, keeps history and stable
   } finally { await f.cleanup(); }
 });
 
+test("generation holds a fast result for five seconds and distinguishes a new version from reuse", { skip: !executablePath }, async () => {
+  const f = await fixture(), { page } = f;
+  try {
+    await f.advance(f.task.id);
+    await page.goto(`${f.base}/api/v1/test-reports/workspace?candidateId=${f.task.id}`);
+    await page.locator(".rw-generate:enabled").waitFor();
+    const emptyHeights = new Map<number, number>();
+    for (const width of [320, 390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      emptyHeights.set(width, await page.evaluate(() => document.documentElement.scrollHeight));
+    }
+    await page.clock.install(); await page.clock.pauseAt(new Date());
+    const originalUrl = page.url();
+    const response = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/api/v1/test-reports"));
+    await page.locator(".rw-generate").click(); assert.equal((await response).ok(), true);
+    for (const [width, height] of emptyHeights) {
+      await page.setViewportSize({ width, height: 900 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), height, `first generation cannot increase page height at ${width}px`);
+    }
+    await page.clock.fastForward(4999);
+    assert.equal(page.url(), originalUrl);
+    assert.equal(await page.locator('.rw-generation[data-phase="forming"]').count(), 1);
+    assert.equal(await page.locator(".rd-reading-layout").evaluate(el => (el as HTMLElement).inert), true);
+    assert.equal(await page.locator('.rw-generation [role="status"]').evaluate(el => !el.closest("[inert]")), true);
+    await page.clock.fastForward(1);
+    await page.locator('.rw-generation[data-phase="ready"]').waitFor();
+    assert.match(await page.locator(".rw-generation-status").innerText(), /第 1 版 · 刚刚生成/);
+    await page.clock.fastForward(600);
+    await page.locator("#sign-test-report:enabled").waitFor();
+    assert.match(await page.locator(".rd-snapshot-mark").innerText(), /第 1 版 · 新生成/);
+    await page.reload(); await page.locator(".rw-generate:enabled").waitFor();
+    assert.doesNotMatch(await page.locator(".rd-snapshot-mark").innerText(), /新生成|已复用/);
+    const sameResponse = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/api/v1/test-reports"));
+    await page.locator(".rw-generate").click(); assert.equal((await sameResponse).ok(), true);
+    await page.clock.fastForward(5000);
+    await page.locator('.rw-generation[data-phase="ready"]').waitFor();
+    assert.match(await page.locator(".rw-generation-status").innerText(), /内容未变 · 沿用第 1 版/);
+    await page.clock.fastForward(600);
+    await page.locator("#sign-test-report:enabled").waitFor();
+    assert.equal(await page.locator(".rw-history-list a").count(), 1);
+    assert.match(await page.locator(".rd-snapshot-mark").innerText(), /第 1 版 · 已复用/);
+    assert.equal(f.flags.generatePosts, 2);
+    assert.deepEqual(f.errors, []);
+  } finally { await f.cleanup(); }
+});
+
+test("generation remains visible for slow requests, keeps the report geometry and recovers on failure", { skip: !executablePath }, async () => {
+  const f = await fixture(), { page } = f, gate = deferredAction();
+  try {
+    await f.advance(f.task.id); await f.generate(f.task.id);
+    await f.update(f.task.id, { requirement: { source: "text", summary: "新的任务范围，生成下一版报告" } });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto(`${f.base}/api/v1/test-reports/workspace?candidateId=${f.task.id}`);
+    await page.locator(".rw-generate:enabled").waitFor();
+    const geometry = () => page.locator(".rw-controls, .rd-paper, .rd-reading-layout").evaluateAll(nodes => nodes.map(el => {
+      const rect = el.getBoundingClientRect(); return { x: rect.x + scrollX, y: rect.y + scrollY, width: rect.width, height: rect.height };
+    }));
+    const before = await geometry();
+    f.flags.generateGate = gate.promise; f.setSourceFailure(true);
+    await page.locator(".rw-generate").click();
+    assert.deepEqual(await geometry(), before, "loading preserves the old document's dimensions");
+    await mkdir(".artifacts/report-generation", { recursive: true });
+    await page.screenshot({ path: ".artifacts/report-generation/forming-1440.png" });
+    await page.locator('.rw-generation[data-phase="waiting"]').waitFor();
+    assert.equal(f.flags.generatePosts, 1);
+    assert.equal(await page.locator(".rw-generate").isDisabled(), true);
+    assert.match(await page.locator(".rw-generation-status").innerText(), /仍在生成/);
+    for (const width of [1440, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.locator(".rw-generation-scene").scrollIntoViewIfNeeded();
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(value => document.body.dataset.theme = value, theme);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        assert.equal(await page.locator(".rw-generation-scene").evaluate(el => {
+          const rect = el.getBoundingClientRect();
+          return [...el.querySelectorAll(".rw-manuscript, .rw-generation-copy")].every(child => {
+            const box = child.getBoundingClientRect(); return box.left >= rect.left && box.right <= rect.right && box.top >= rect.top && box.bottom <= rect.bottom;
+          });
+        }), true, `generation illustration and text fit at ${width}/${theme}`);
+        await page.screenshot({ path: `.artifacts/report-generation/waiting-${width}-${theme}.png` });
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    gate.resolve(); f.flags.generateGate = undefined;
+    await page.locator('.rw-feedback[data-error="true"]').waitFor();
+    assert.equal(await page.locator(".rw-generation").count(), 0);
+    assert.equal(await page.locator(".rd-reading-layout").evaluate(el => (el as HTMLElement).inert), false);
+    assert.deepEqual(await geometry(), before);
+    assert.deepEqual(f.errors, []);
+  } finally { gate.resolve(); await f.cleanup(); }
+});
+
 test("workspace bounds a long history and long titles without stretching the document or moving it when navigation opens", { skip: !executablePath }, async () => {
   const f = await fixture(), { page } = f;
   try {
