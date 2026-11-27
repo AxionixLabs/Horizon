@@ -25,7 +25,7 @@ describe("project constellation", { skip: !executablePath }, () => {
     await page.locator(".task-hero-panel").evaluate(async node => { await Promise.all(node.getAnimations().map(animation => animation.finished)); });
   }
 
-  async function fixture(empty = false, reducedMotion: "reduce" | "no-preference" = "reduce", expanded = true) {
+  async function fixture(empty = false, reducedMotion: "reduce" | "no-preference" = "reduce", expanded = true, prepare?: (page: Page) => Promise<void>) {
     const repository = new InMemoryReleaseTestingRepository();
     const service = new ReleaseTestingService(repository);
     if (!empty) {
@@ -45,6 +45,7 @@ describe("project constellation", { skip: !executablePath }, () => {
     page.on("pageerror", error => errors.push(error.message));
     page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
     page.setDefaultTimeout(6000);
+    await prepare?.(page);
     await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
     assert.equal(await page.locator(".task-hero-toggle").getAttribute("aria-expanded"), "false", "entering tasks starts folded");
     if (expanded) await expandHero(page);
@@ -60,7 +61,7 @@ describe("project constellation", { skip: !executablePath }, () => {
       await page.locator("#refresh").click();
       const toggle = page.locator(".task-hero-toggle"), panel = page.locator(".task-hero-panel");
       await page.getByRole("button", { name: "暂停星图旋转" }).click();
-      await page.locator(".hero").evaluate(node => { (node as HTMLElement).dataset.identity = "retained"; });
+      await page.locator(".task-header-content").evaluate(node => { (node as HTMLElement).dataset.identity = "retained"; });
       const angle = await page.locator(".constellation-meridian").first().getAttribute("d");
       await page.evaluate(() => scrollTo(0, 40));
       const animate = () => page.evaluate(async () => {
@@ -78,7 +79,7 @@ describe("project constellation", { skip: !executablePath }, () => {
       });
       for (const expanding of [false, true]) {
         const frames = await animate();
-        assert.ok(new Set(frames.map(frame => Math.round(frame.height))).size > 4, "the fold has intermediate frames");
+        assert.ok(new Set(frames.map(frame => Math.round(frame.height))).size > 4, `the fold has intermediate frames: ${frames.map(frame => frame.height.toFixed(1)).join(", ")}`);
         for (let index = 1; index < frames.length; index++) {
           const previous = frames[index - 1]!, current = frames[index]!;
           assert.ok(expanding ? current.height >= previous.height - .1 : current.height <= previous.height + .1, "height moves in one direction");
@@ -90,7 +91,7 @@ describe("project constellation", { skip: !executablePath }, () => {
         assert.equal(await toggle.getAttribute("aria-expanded"), String(expanding));
         assert.equal(await panel.evaluate(node => (node as HTMLElement).inert), !expanding);
       }
-      assert.equal(await page.locator(".hero").getAttribute("data-identity"), "retained");
+      assert.equal(await page.locator(".task-header-content").getAttribute("data-identity"), "retained");
       assert.equal(await page.locator(".constellation-meridian").first().getAttribute("d"), angle, "manual pause and the angle survive folding");
       await page.evaluate(async () => {
         const button = document.querySelector<HTMLButtonElement>(".task-hero-toggle")!;
@@ -114,7 +115,7 @@ describe("project constellation", { skip: !executablePath }, () => {
     try {
       const { page, service } = f;
       const toggle = page.locator(".task-hero-toggle"), panel = page.locator(".task-hero-panel");
-      await page.locator(".hero").waitFor({ state: "hidden" });
+      await page.locator(".task-header-content").waitFor({ state: "hidden" });
       const path = page.locator(".constellation-meridian").first(), angle = await path.getAttribute("d");
       await page.waitForTimeout(120);
       assert.equal(await path.getAttribute("d"), angle, "a folded chart does not keep animating");
@@ -148,8 +149,8 @@ describe("project constellation", { skip: !executablePath }, () => {
         await page.evaluate(() => scrollTo(0, 0));
         await page.screenshot({ path: `.artifacts/task-hero/folded-${width}.png`, fullPage: true });
         await toggle.click();
-        await page.locator(".hero").waitFor({ state: "visible" });
-        const card = (await page.locator(".hero").boundingBox())!;
+        await page.locator(".task-header-content").waitFor({ state: "visible" });
+        const card = (await page.locator(".task-header-content").boundingBox())!;
         const controls = await page.locator(".task-hero-toolbar button").evaluateAll(buttons => buttons.map(node => {
           const box = node.getBoundingClientRect();
           return { x: box.x, y: box.y, right: box.right, bottom: box.bottom, width: box.width, height: box.height };
@@ -169,8 +170,110 @@ describe("project constellation", { skip: !executablePath }, () => {
       await toggle.click();
       await page.mouse.move(10, 10);
       const start = await path.getAttribute("d");
-      await page.waitForFunction(value => document.querySelector(".constellation-meridian")?.getAttribute("d") !== value, start);
+      try {
+        await page.waitForFunction(value => document.querySelector(".constellation-meridian")?.getAttribute("d") !== value, start);
+      } catch (error) {
+        const state = await page.evaluate(() => ({
+          hidden: document.hidden, scrollY, focused: document.activeElement?.outerHTML,
+          hero: document.querySelector(".task-hero")?.getBoundingClientRect().toJSON(),
+          playing: document.querySelector(".constellation-controls button")?.getAttribute("aria-label"),
+          hovering: [...document.querySelectorAll(".constellation-scene :hover")].map(element => element.className),
+        }));
+        assert.fail(`${String(error)}; chart state: ${JSON.stringify(state)}`);
+      }
       assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("shares business and project scope with the task list and preserves it across data refreshes", async () => {
+    const f = await fixture();
+    try {
+      const { page, service } = f;
+      const board = await service.board(), web = board.projects[1]!, empty = board.projects[2]!;
+      await service.updateProject(web.id, { business: "web" });
+      await service.saveTargets(board.targets.map(target => web.targets.includes(target.id) ? { ...target, platform: "android" } : target));
+      await page.locator("#refresh").click();
+      await page.locator('[data-platform-filter="ios"]').click();
+      assert.equal(await page.locator(".task-card").count(), 1);
+      await page.locator(".project-switcher-trigger").click();
+      await page.locator('[data-business-id="web"]').click();
+      assert.equal(await page.locator("#project-workspace-title button > span:not([aria-hidden])").innerText(), "Web");
+      assert.equal(await page.locator('[data-platform-filter="all"]').getAttribute("aria-pressed"), "true", "scope selection clears the previous platform filter");
+      assert.equal(await page.locator('[data-platform-filter="ios"]').count(), 0);
+      const first = board.candidates.find(task => task.projectId === web.id)!;
+      const card = page.locator(`[data-task-id="${first.id}"]`);
+      await card.evaluate(node => { (node as HTMLElement).dataset.identity = "retained"; });
+      await service.createCandidate({ projectId: web.id, title: "新 Web 任务", owner: "负责人", linkedTargets: web.targets });
+      await page.locator("#refresh").click();
+      await page.waitForFunction(() => document.querySelectorAll(".task-card").length === 2);
+      assert.equal(await card.getAttribute("data-identity"), "retained");
+      assert.equal(await page.locator("#project-workspace-title button > span:not([aria-hidden])").innerText(), "Web");
+      assert.equal(await page.locator(`[data-constellation-project="${web.id}"]`).getAttribute("aria-pressed"), "true");
+      assert.equal(await page.locator(".task-hero-toggle").getAttribute("aria-expanded"), "true");
+      await page.locator(".project-switcher-trigger").click();
+      await page.locator('[data-business-id="community"]').click();
+      assert.equal(await page.locator(".task-card").count(), 0);
+      assert.equal(await page.locator("#project-workspace-title button > span:not([aria-hidden])").innerText(), "家园");
+      await page.locator(".project-switcher-trigger").click();
+      await page.locator(`.project-switcher-item[data-project-id="${empty.id}"]`).click();
+      await service.deleteProject(empty.id);
+      await page.locator("#refresh").click();
+      await page.waitForFunction(() => document.querySelector("#project-workspace-title button > span:not([aria-hidden])")?.textContent === "全部任务");
+      assert.equal(await page.locator(".task-card").count(), 3);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("contains asynchronous scene failures, retains task attention and recovers without rebuilding the list", async () => {
+    const f = await fixture();
+    try {
+      const { page, service } = f;
+      const task = (await service.board()).candidates[0]!;
+      await prepareTaskStage(service, task.id, { progress: "test-running", progressStatus: "blocked", blockers: ["待确认"] });
+      await page.locator("#refresh").click();
+      await page.locator(".hero-attention").waitFor();
+      await page.locator("#execution").evaluate(node => { (node as HTMLElement).dataset.identity = "retained"; });
+      const beforeFailure = await page.locator("#execution").boundingBox();
+      await page.mouse.move(10, 10);
+      await page.locator(".constellation-meridian").first().evaluate(node => {
+        node.setAttribute = () => { throw new Error("Injected draw failure"); };
+      });
+      await page.locator(".task-header-unavailable").waitFor();
+      assert.deepEqual(await page.locator("#execution").boundingBox(), beforeFailure, "a scene failure keeps the task list in place");
+      assert.equal(await page.getByText("页面未能正常载入", { exact: true }).count(), 0);
+      assert.equal(await page.locator(".task-header-tools button").count(), 0, "unmount removes portal controls");
+      await page.locator(`[data-attention-task="${task.id}"]`).click();
+      await page.locator("#evidence-modal").waitFor();
+      await page.locator(".detail-close").click();
+      await page.getByRole("button", { name: "重新加载星图", exact: true }).click();
+      const path = page.locator(".constellation-meridian").first();
+      await path.waitFor({ state: "attached" });
+      await page.mouse.move(10, 10);
+      const initial = await path.getAttribute("d");
+      await page.waitForFunction(value => document.querySelector(".constellation-meridian")?.getAttribute("d") !== value, initial);
+      assert.equal(await page.locator("#execution").getAttribute("data-identity"), "retained");
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("keeps task navigation and details usable when the separately loaded scene cannot be fetched", async () => {
+    let intercepted = 0;
+    const f = await fixture(false, "reduce", true, async page => {
+      await page.route("**/assets/ProjectConstellation-*.js", route => { intercepted++; return route.abort(); });
+    });
+    try {
+      const { page, service } = f;
+      await page.locator(".task-header-unavailable").waitFor();
+      assert.ok(intercepted > 0);
+      assert.equal(await page.getByText("页面未能正常载入", { exact: true }).count(), 0);
+      const task = (await service.board()).candidates[0]!;
+      await page.locator(".project-switcher-trigger").click();
+      await page.locator(`.project-switcher-item[data-project-id="${task.projectId}"]`).click();
+      await page.locator(`[data-task-id="${task.id}"] [data-task-open]`).click();
+      await page.locator("#evidence-modal").waitFor();
+      await page.locator(".detail-close").click();
+      await page.getByRole("button", { name: "收起门头", exact: true }).click();
+      assert.equal(await page.locator(".task-hero-toggle").getAttribute("aria-expanded"), "false");
     } finally { await f.close(); }
   });
 

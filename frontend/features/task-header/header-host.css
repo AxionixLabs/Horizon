@@ -1,11 +1,13 @@
+.task-hero .task-header-content { border: 1px solid var(--nav); border-radius: 18px; background: var(--nav); color: #f3f6f3; min-height: 186px; display: grid; overflow: hidden; box-shadow: 0 16px 35px rgba(30,48,52,.12); }
+.task-hero .task-header-content[data-layout=split] { grid-template-columns: minmax(0, 1.25fr) minmax(300px, .75fr); }
 /* One card, one control group. The fold button keeps its anchor in both states. */
 .task-hero { --hero-fold-duration: 360ms; --hero-fold-easing: cubic-bezier(.22,.8,.25,1); position: relative; isolation: isolate; min-width: 0; margin-bottom: 16px; }
-.task-hero-toolbar { --orbit-ink: #edf2ee; --orbit-muted: var(--nav-muted); --orbit-line: #ffffff20; --orbit-accent: var(--hero-accent); position: absolute; z-index: 1; top: 8px; right: 12px; display: flex; align-items: center; height: 28px; }
-.task-hero-orbit-controls { display: flex; align-items: center; padding-right: 8px; margin-right: 8px; border-right: 1px solid var(--orbit-line); opacity: 1; visibility: visible; transition: opacity .16s ease, visibility 0s linear; }
-.task-hero-orbit-controls .constellation-controls { position: static; }
-.task-hero[data-collapsed=true] .task-hero-orbit-controls { opacity: 0; visibility: hidden; transition-delay: 0s, .16s; }
+.task-hero-toolbar { --header-ink: #edf2ee; --header-muted: var(--nav-muted); --header-line: #ffffff20; --header-accent: var(--hero-accent); position: absolute; z-index: 1; top: 8px; right: 12px; display: flex; align-items: center; height: 28px; }
+.task-header-tools { display: flex; align-items: center; padding-right: 8px; margin-right: 8px; border-right: 1px solid var(--header-line); opacity: 1; visibility: visible; transition: opacity .16s ease, visibility 0s linear; }
+.task-header-tools:empty { display: none; }
+.task-hero[data-collapsed=true] .task-header-tools { opacity: 0; visibility: hidden; transition-delay: 0s, .16s; }
 .task-hero-toggle { display: grid; place-items: center; width: 28px; height: 28px; padding: 4px; border: 1px solid transparent; border-radius: 6px; color: var(--nav-muted); background: transparent; cursor: pointer; transition: color .16s ease, background-color .16s ease, border-color .16s ease; }
-.task-hero-toggle:hover { color: var(--orbit-ink); border-color: var(--orbit-line); background: #ffffff08; }
+.task-hero-toggle:hover { color: var(--header-ink); border-color: var(--header-line); background: #ffffff08; }
 .task-hero-toggle:focus-visible { outline: 2px solid var(--hero-accent); outline-offset: 3px; }
 .task-hero[data-collapsed=true] .task-hero-toggle { color: var(--muted); }
 .task-hero[data-collapsed=true] .task-hero-toggle:hover { color: var(--ink); border-color: transparent; background: var(--mist); }
@@ -15,11 +17,14 @@
 .task-hero-panel { position: relative; z-index: 0; display: grid; grid-template-rows: minmax(44px, 1fr); opacity: 1; visibility: visible; transition: grid-template-rows var(--hero-fold-duration) var(--hero-fold-easing), opacity .24s ease, visibility 0s linear; }
 .task-hero[data-collapsed=true] .task-hero-panel { grid-template-rows: minmax(44px, 0fr); opacity: 0; visibility: hidden; transition-delay: 0s, 0s, var(--hero-fold-duration); }
 .task-hero-clip { min-height: 0; overflow: hidden; border-radius: 18px; }
-.task-hero .project-constellation { padding-top: 44px; }
 @media (max-width: 900px) {
-  .task-hero .hero-copy { padding-top: 48px; }
-  .task-hero .project-constellation { padding-top: 16px; }
+  .task-hero .task-header-content[data-layout=split] { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .task-hero-panel, .task-hero-orbit-controls, .task-hero-toggle svg { transition: none; }
+  .task-hero-panel, .task-header-tools, .task-hero-toggle svg { transition: none; }
 }
+
+.task-header-scene { min-width: 0; display: grid; }
+.task-header-unavailable { min-height: var(--header-scene-height, 256px); padding: 48px 24px 24px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 12px; color: var(--nav-muted); font-size: 13px; }
+.task-header-unavailable p { margin: 0; }
+.task-header-unavailable button { padding: 6px 10px; border: 1px solid currentColor; border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }

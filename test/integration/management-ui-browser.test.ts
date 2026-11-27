@@ -283,7 +283,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
           if (view === "tasks") await page.locator("[data-task-open]").first().waitFor();
           if (view === "home") await page.locator(".platform-module-card").first().waitFor();
           if (view === "settings") await page.locator("#settings-platform > summary").click();
-          const selectors = ".platform-sidebar, .platform-main, .platform-topbar, .platform-toolbar, .platform-theme > button, .platform-module-card, .hero, .workspace-head, .task-card, .settings-section, .target-group";
+          const selectors = ".platform-sidebar, .platform-main, .platform-topbar, .platform-toolbar, .platform-theme > button, .platform-module-card, .task-header-content, .workspace-head, .task-card, .settings-section, .target-group";
           const baseline = await geometry(selectors);
           let detail: unknown, creation: unknown;
           for (const theme of THEMES) {

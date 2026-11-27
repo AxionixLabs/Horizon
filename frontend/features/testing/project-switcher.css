@@ -25,3 +25,9 @@
 .project-switcher-item.dragging { opacity: .5; cursor: grabbing; }
 .project-switcher-item.drop-target { border-color: var(--blue); box-shadow: inset 0 2px 0 var(--blue); }
 .project-switcher-status { display: block; margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+
+.project-switcher-businesses { display: flex; flex-wrap: wrap; gap: 4px; margin: -8px 0 12px; }
+.project-switcher-businesses button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); border-radius: 6px; padding: 4px 7px; color: var(--muted); background: transparent; font: inherit; font-size: 11px; cursor: pointer; }
+.project-switcher-businesses button[aria-pressed=true] { color: var(--ink); border-color: var(--blue); background: var(--blue-pale); }
+.project-switcher-businesses button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.project-switcher-businesses small { font: inherit; font-variant-numeric: tabular-nums; }

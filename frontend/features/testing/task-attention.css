@@ -1,3 +1,5 @@
+.task-hero .hero-copy { padding: 21px 25px; display: flex; flex-direction: column; justify-content: center; }
+.task-hero .hero-copy p { margin: 0; color: #bbc8c7; max-width: 620px; }
 .hero-copy.hero-attention { justify-content: flex-start; gap: 12px; }
 .attention-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .attention-heading h1 { margin: 0; color: #f3f6f3; font-size: 22px; font-weight: 600; line-height: 1.4; letter-spacing: 0; }
@@ -22,3 +24,5 @@
 .attention-pager button:hover:enabled { background: #ffffff10; }
 .attention-task:focus-visible, .attention-pager button:focus-visible { outline: 2px solid var(--hero-accent); outline-offset: 2px; }
 @media (max-width: 680px) { .hero-copy.hero-attention { padding: 20px 16px; } .attention-task { gap: 8px; } .attention-heading h1 { font-size: 20px; } }
+
+@media (max-width: 900px) { .task-hero .hero-copy { padding-top: 48px; } }

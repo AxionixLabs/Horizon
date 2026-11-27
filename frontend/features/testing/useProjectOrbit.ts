@@ -1,19 +1,21 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 
 export interface OrbitAngle { yaw: number; pitch: number }
 const INITIAL: OrbitAngle = { yaw: -.35, pitch: .18 };
 const clampPitch = (value: number) => Math.max(-.65, Math.min(.65, value));
 
 /** Animation only runs while the chart is visible and nobody is inspecting it. */
-export function useProjectOrbit(root: RefObject<HTMLElement | null>, enabled: boolean, draw: (angle: OrbitAngle) => void) {
+export function useProjectOrbit(enabled: boolean, draw: (angle: OrbitAngle) => void, onError: () => void) {
   const angle = useRef(INITIAL);
   const drawFrame = useRef(draw);
   useLayoutEffect(() => { drawFrame.current = draw; }, [draw]);
-  const setAngle = (value: OrbitAngle) => { angle.current = value; drawFrame.current(value); };
+  const setAngle = (value: OrbitAngle) => {
+    try { angle.current = value; drawFrame.current(value); return true; }
+    catch { onError(); return false; }
+  };
   // Each page load starts playing; the pause button controls this mounted session.
   const [playback, setPlayback] = useState(true);
   const playing = enabled && playback;
-  const [visible, setVisible] = useState(false);
   const [hovering, setHovering] = useState(false);
   const [focused, setFocused] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -21,33 +23,19 @@ export function useProjectOrbit(root: RefObject<HTMLElement | null>, enabled: bo
   const suppressClick = useRef(false);
 
   useEffect(() => {
-    const element = root.current;
-    if (!element) return;
-    const observer = new IntersectionObserver(([entry]) => setVisible(Boolean(entry?.isIntersecting)));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [root]);
-
-  useEffect(() => {
-    if (!enabled || !playing || !visible || hovering || focused || dragging) return;
+    if (!enabled || !playing || hovering || focused || dragging) return;
     let frame = 0;
     let previous: number | undefined;
     const tick = (time: number) => {
       const elapsed = previous === undefined ? 0 : Math.min(time - previous, 50);
       previous = time;
       // Time-based motion at the display refresh rate, without a React render per frame.
-      if (elapsed) setAngle({ ...angle.current, yaw: (angle.current.yaw + elapsed * .0002) % (Math.PI * 2) });
+      if (elapsed && !setAngle({ ...angle.current, yaw: (angle.current.yaw + elapsed * .0002) % (Math.PI * 2) })) return;
       frame = requestAnimationFrame(tick);
     };
-    const visibility = () => {
-      cancelAnimationFrame(frame);
-      previous = undefined;
-      if (!document.hidden) frame = requestAnimationFrame(tick);
-    };
-    visibility();
-    document.addEventListener("visibilitychange", visibility);
-    return () => { cancelAnimationFrame(frame); document.removeEventListener("visibilitychange", visibility); };
-  }, [enabled, playing, visible, hovering, focused, dragging]);
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [enabled, playing, hovering, focused, dragging, onError]);
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || !event.isPrimary) return;

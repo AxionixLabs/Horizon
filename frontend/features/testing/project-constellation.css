@@ -1,7 +1,7 @@
 /* Design workflow: unslop by Damir Sokolovsky (@heydamir), CC BY 4.0. */
 /* Keep the nodes' depth ordering inside the chart, below page popovers. */
-.project-constellation { --orbit-ink: #edf2ee; --orbit-muted: #a7b8ba; --orbit-line: #ffffff20; --orbit-accent: color-mix(in srgb, var(--theme-primary) 58%, #f4e2ba); --orbit-sun: color-mix(in srgb, #f0c96a 78%, var(--theme-primary)); --orbit-sun-core: #fff5bf; --orbit-star: color-mix(in srgb, var(--orbit-accent) 72%, #ffffff); position: relative; isolation: isolate; display: grid; align-items: center; min-width: 0; padding: 16px 20px 12px; border-left: 1px solid var(--orbit-line); color: var(--orbit-ink); }
-.constellation-controls { position: absolute; top: 12px; right: 12px; z-index: 150; display: flex; gap: 4px; }
+.project-constellation { --orbit-ink: #edf2ee; --orbit-muted: #a7b8ba; --orbit-line: #ffffff20; --orbit-accent: color-mix(in srgb, var(--theme-primary) 58%, #f4e2ba); --orbit-sun: color-mix(in srgb, #f0c96a 78%, var(--theme-primary)); --orbit-sun-core: #fff5bf; --orbit-star: color-mix(in srgb, var(--orbit-accent) 72%, #ffffff); position: relative; isolation: isolate; display: grid; align-items: center; min-width: 0; padding: 44px 20px 12px; border-left: 1px solid var(--orbit-line); color: var(--orbit-ink); }
+.constellation-controls { --orbit-ink: #edf2ee; --orbit-muted: var(--nav-muted); --orbit-line: #ffffff20; --orbit-accent: var(--hero-accent); display: flex; gap: 4px; }
 .constellation-controls button { display: grid; place-items: center; width: 28px; height: 28px; padding: 4px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--orbit-muted); cursor: pointer; }
 .constellation-controls button:hover:enabled { border-color: var(--orbit-line); color: var(--orbit-ink); background: #ffffff08; }
 .constellation-controls button:disabled { opacity: .4; cursor: default; }
@@ -38,5 +38,5 @@
 .constellation-overflow { position: absolute; left: 27px; top: -4px; padding: 1px 3px; border-radius: 3px; background: var(--nav); font: 10px/1.4 ui-monospace, monospace; white-space: nowrap; }
 .project-constellation button:focus-visible, .constellation-controls button:focus-visible, .constellation-scene:focus-visible { outline: 2px solid var(--orbit-accent); outline-offset: 3px; }
 .constellation-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--orbit-muted); font-size: 11px; }
-@media (max-width: 900px) { .hero:has(.project-constellation) { grid-template-columns: 1fr; } .project-constellation { padding: 16px; border-left: 0; border-top: 1px solid var(--orbit-line); } }
+@media (max-width: 900px) { .project-constellation { padding: 16px; border-left: 0; border-top: 1px solid var(--orbit-line); } }
 @media (prefers-reduced-motion: reduce) { .project-constellation *, .project-constellation *::before, .project-constellation *::after { animation: none !important; transition: none !important; scroll-behavior: auto; } }

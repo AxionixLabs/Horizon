@@ -7,7 +7,7 @@ export const MANAGEMENT_CSP = "default-src 'none'; script-src 'self'; style-src 
 
 /** Only the dedicated build directory is public; no arbitrary filesystem paths. */
 export function createManagementUiModule(directory = resolve("dist/frontend")): RelayModule {
-  const types: Record<string, string> = { js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", png: "image/png", svg: "image/svg+xml", woff2: "font/woff2" };
+  const types: Record<string, string> = { js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", png: "image/png", webp: "image/webp", svg: "image/svg+xml", woff2: "font/woff2" };
   return {
     name: "management-ui",
     register({ http }) {

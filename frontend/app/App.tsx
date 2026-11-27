@@ -17,6 +17,8 @@ import { AuthProvider, AuthGate, PermissionLocked, useAuth } from "./auth.js";
 import { ChangePasswordDialog } from "./ChangePasswordDialog.js";
 import { AccountMenu } from "./AccountMenu.js";
 import { consumeTaskLink, initialTaskLink } from "./task-link.js";
+import { ModuleNavigationProvider } from "./ModuleNavigation.js";
+import { moduleDestination } from "./module-navigation.js";
 
 class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -62,16 +64,16 @@ function PlatformApp() {
   }, [page]);
   const current = modules.find(module => module.page === page)!;
   if (auth.loading) return <div className="platform-loading" role="status">正在验证登录状态…</div>;
-  const can = (module: typeof current) => !module.permission || auth.permissions.includes(module.permission);
+  const can = (module: typeof current) => Boolean(moduleDestination(module.id, auth.permissions));
   const locked = !can(current);
   const canCreateTask = auth.permissions.includes("task:create");
-  return <PageBoundary><div id="app-shell" className={`platform-shell ${collapsed ? "is-collapsed" : ""}`} data-view={page}>
+  return <PageBoundary><ModuleNavigationProvider permissions={auth.permissions} paths={modulePaths} onUnavailable={() => notify("当前账号无法打开此模块。", true)}><div id="app-shell" className={`platform-shell ${collapsed ? "is-collapsed" : ""}`} data-view={page}>
     <a className="platform-skip" href="#platform-content" onClick={event => { event.preventDefault(); document.getElementById("platform-content")?.focus(); }}>跳转到内容</a>
     <aside className="platform-sidebar" aria-label="平台导航">
       <a className="platform-brand" href="#home" aria-label="RelayHub 平台总览"><img src={securityIcon} alt="" /><div><strong>RelayHub</strong><span>数据与设置中心</span></div></a>
       <div className="platform-sidebar-context"><img src={neewerLogo} alt="NEEWER" /><span>工程协作空间</span></div>
       <button className="platform-sidebar-toggle" type="button" aria-label={collapsed ? "展开侧边栏" : "折叠侧边栏"} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}><Icon name="chevron" /></button>
-      <nav aria-label="主导航">{(["工作台", "数据与配置"] as const).map(group => <div className="platform-nav-group" key={group}><p>{group}</p>{modules.filter(module => module.group === group).map(module => { const available = can(module); return <a key={module.id} className={available ? undefined : "is-locked"} href={available ? modulePaths[module.id] || module.href : module.href} aria-label={module.title} title={collapsed ? `${module.title}${available ? "" : "（无权限）"}` : undefined} aria-current={module.page === page ? "page" : undefined} onClick={event => { if (available) return; event.preventDefault(); notify("当前账号没有访问此页面的权限。", true); }}><Icon name={available ? module.icon : "lock"} /><span>{module.title}</span></a>; })}</div>)}</nav>
+      <nav aria-label="主导航">{(["工作台", "数据与配置"] as const).map(group => <div className="platform-nav-group" key={group}><p>{group}</p>{modules.filter(module => module.group === group).map(module => { const available = can(module); return <a key={module.id} className={available ? undefined : "is-locked"} href={moduleDestination(module.id, auth.permissions, modulePaths) || module.href} aria-label={module.title} title={collapsed ? `${module.title}${available ? "" : "（无权限）"}` : undefined} aria-current={module.page === page ? "page" : undefined} onClick={event => { if (available) return; event.preventDefault(); notify("当前账号没有访问此页面的权限。", true); }}><Icon name={available ? module.icon : "lock"} /><span>{module.title}</span></a>; })}</div>)}</nav>
       <div className="platform-sidebar-foot"><span className="platform-connection-dot" /><span>统一工作空间</span></div>
     </aside>
     <main className="platform-main" id="platform-content" tabIndex={-1}>
@@ -92,5 +94,5 @@ function PlatformApp() {
       {visited.has("qa") && auth.permissions.includes("report:read") && <div hidden={page !== "qa"}><Suspense fallback={<p role="status">正在载入日报…</p>}><QaPage active={page === "qa"} /></Suspense></div>}
       {visited.has("reports") && auth.permissions.includes("report:read") && <div hidden={page !== "reports"}><Suspense fallback={<p role="status">正在载入报告…</p>}><ReleaseReportPage /></Suspense></div>}</>}
     </main>
-  </div>{passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}</PageBoundary>;
+  </div>{passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}</ModuleNavigationProvider></PageBoundary>;
 }

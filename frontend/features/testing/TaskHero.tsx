@@ -1,34 +1,23 @@
-import { useEffect, useState } from "react";
+import { lazy } from "react";
 import type { WorkflowBoard } from "../../../src/release-testing/types.js";
+import { useModuleNavigation } from "../../app/ModuleNavigation.js";
+import { HeaderHost } from "../task-header/HeaderHost.js";
+import type { HeaderModel } from "../task-header/contracts.js";
+import type { WorkspaceScope } from "../../shared/workspace-scope.js";
 import { TaskAttention } from "./TaskAttention.js";
-import { ProjectConstellation } from "./ProjectConstellation.js";
-import "./task-hero.css";
 
-export function TaskHero({ board, active, projectId, selectProject, openTask }: {
+// The composition point for the header renderer. Scene code and CSS load separately.
+const ConstellationScene = lazy(() => import("./ProjectConstellation.js").then(module => ({ default: module.ProjectConstellation })));
+
+export function TaskHero({ board, active, model, scope, selectScope, openTask }: {
   board: WorkflowBoard;
   active: boolean;
-  projectId: string;
-  selectProject: (id: string) => void;
+  model: HeaderModel;
+  scope: WorkspaceScope;
+  selectScope: (scope: WorkspaceScope) => void;
   openTask: (id: string) => void;
 }) {
-  const [collapsed, setCollapsed] = useState(true);
-  const [controlsHost, setControlsHost] = useState<HTMLDivElement | null>(null);
-  // Re-entering starts folded; data refreshes keep the current view and chart state.
-  useEffect(() => { if (!active) setCollapsed(true); }, [active]);
-
-  return <section className="task-hero" id="evidence" data-collapsed={collapsed} aria-label="任务门头">
-    <div className="task-hero-toolbar">
-      <div className="task-hero-orbit-controls" ref={setControlsHost} inert={collapsed} aria-hidden={collapsed} />
-      <button type="button" className="task-hero-toggle" aria-controls="task-hero-content" aria-expanded={!collapsed} aria-label={collapsed ? "展开门头" : "收起门头"} title={collapsed ? "展开门头" : "收起门头"} onClick={() => setCollapsed(current => !current)}>
-        <svg viewBox="0 0 18 18" aria-hidden="true"><path d="m5 7 4 4 4-4" /></svg>
-      </button>
-    </div>
-    <div className="task-hero-panel" id="task-hero-content" inert={collapsed} aria-hidden={collapsed}>
-      <div className="task-hero-clip">
-        <article className="hero"><TaskAttention board={board} openTask={openTask} />
-          <ProjectConstellation board={board} selectedId={projectId} selectProject={selectProject} active={active && !collapsed} controlsHost={controlsHost} />
-        </article>
-      </div>
-    </div>
-  </section>;
+  const navigation = useModuleNavigation();
+  return <HeaderHost id="evidence" active={active} model={model} scope={scope} selectScope={selectScope} navigation={navigation}
+    scene={ConstellationScene} leadingContent={<TaskAttention board={board} openTask={openTask} />} />;
 }

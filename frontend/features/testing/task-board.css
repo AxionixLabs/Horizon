@@ -2,9 +2,6 @@
 @keyframes board-reveal { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 .react-task-board .thread-grid > .empty { padding: 44px 22px; color: var(--muted); text-align: center; grid-column: 1 / -1; }
 .react-task-board .thread-grid > .empty strong { display: block; color: var(--ink); margin-bottom: 4px; }
-.hero { border: 1px solid var(--nav); border-radius: 18px; background: var(--nav); color: #f3f6f3; min-height: 186px; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, .75fr); overflow: hidden; box-shadow: 0 16px 35px rgba(30,48,52,.12); }
-.hero-copy { padding: 21px 25px; display: flex; flex-direction: column; justify-content: center; }
-.hero-copy p { margin: 0; color: #bbc8c7; max-width: 620px; }
 .board-grid { display: block; }
 .threads { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); overflow: visible; box-shadow: 0 10px 26px rgba(30,48,52,.055); }
 .thread-grid { padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; background: var(--panel); }
@@ -35,7 +32,6 @@
   .workspace-stat { flex: 1; }
 }
 @media (max-width: 680px) {
-  .hero { grid-template-columns: 1fr; }
   .workspace-head { padding: 16px; }
   .workspace-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; min-width: 0; }
   .workspace-stat { min-width: 0; min-height: 44px; padding: 5px 8px; }

@@ -1,12 +1,10 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { WorkflowBoard } from "../../../src/release-testing/types.js";
+import type { HeaderSceneProps } from "../task-header/contracts.js";
 import { ProjectLogo } from "../../shared/BrandIcon.js";
 import { useProjectOrbit, type OrbitAngle } from "./useProjectOrbit.js";
-import { ALL_PROJECTS_ID } from "./project-scope.js";
 import "./project-constellation.css";
 
-interface Props { board: WorkflowBoard; selectedId: string; selectProject: (id: string) => void; active?: boolean; controlsHost?: HTMLElement | null }
 interface Point { x: number; y: number; z: number }
 interface OrbitFrame {
   width: number;
@@ -58,7 +56,7 @@ const RINGS: Point[][] = [0, 1, 2].map(axis => Array.from({ length: 65 }, (_, in
   return axis === 0 ? { x, y, z: 0 } : axis === 1 ? { x, y: 0, z: y } : { x: 0, y: x, z: y };
 }));
 
-export function ProjectConstellation({ board, selectedId, selectProject, active = true, controlsHost }: Props) {
+export function ProjectConstellation({ model, scope, selectScope, active, controlsHost, onError }: HeaderSceneProps) {
   const root = useRef<HTMLElement>(null);
   const frame = useRef<OrbitFrame | null>(null);
   const [hoveredId, setHoveredId] = useState("");
@@ -81,26 +79,17 @@ export function ProjectConstellation({ board, selectedId, selectProject, active 
       });
     }
   }, []);
-  const orbit = useProjectOrbit(root, active && board.projects.length > 0, draw);
+  const orbit = useProjectOrbit(active && model.projects.length > 0, draw, onError);
   const nodes = useMemo(() => {
-    const grouped = new Map<string, typeof board.candidates>();
-    for (const task of board.candidates) {
-      const tasks = grouped.get(task.projectId) ?? [];
-      tasks.push(task);
-      grouped.set(task.projectId, tasks);
-    }
-    return board.projects.map((project, index) => {
-      const y = 1 - (index + .5) / board.projects.length * 2;
+    return model.projects.map((project, index) => {
+      const y = 1 - (index + .5) / model.projects.length * 2;
       const radius = Math.sqrt(1 - y * y) * RADIUS;
-      const tasks = grouped.get(project.id) ?? [];
       return {
-        project, tasks,
+        project,
         point: { x: Math.cos(index * GOLDEN_ANGLE) * radius, y: y * RADIUS, z: Math.sin(index * GOLDEN_ANGLE) * radius },
-        blocked: tasks.filter(task => task.progressStatus === "blocked").length,
-        paused: tasks.filter(task => task.progressStatus === "paused").length,
       };
     });
-  }, [board.projects, board.candidates]);
+  }, [model.projects]);
   useLayoutEffect(() => {
     const scene = root.current?.querySelector<HTMLDivElement>(".constellation-scene");
     if (!scene) return;
@@ -111,14 +100,18 @@ export function ProjectConstellation({ board, selectedId, selectProject, active 
       nodes: nodes.map((node, index) => ({ point: node.point, element: elements[index]!, link: groups[index]!.querySelector<SVGLineElement>("line")!, satellites: [...groups[index]!.querySelectorAll<SVGCircleElement>("circle")] })),
     };
     frame.current = view;
-    const resize = () => { view.width = scene.clientWidth; view.height = scene.clientHeight; draw(orbit.getAngle()); };
+    const resize = () => {
+      try { view.width = scene.clientWidth; view.height = scene.clientHeight; draw(orbit.getAngle()); }
+      catch { onError(); }
+    };
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(scene);
     return () => { observer.disconnect(); frame.current = null; };
-  }, [nodes, draw]);
-  const selectedAll = selectedId === ALL_PROJECTS_ID && board.projects.length > 0;
-  const focused = nodes.find(node => node.project.id === hoveredId) ?? (selectedAll ? undefined : nodes.find(node => node.project.id === selectedId));
+  }, [nodes, draw, onError]);
+  const selectedAll = scope.kind === "all" && model.projects.length > 0;
+  const isSelected = (project: typeof model.projects[number]) => scope.kind === "project" ? project.id === scope.projectId : scope.kind === "business" && project.business === scope.business;
+  const focused = nodes.find(node => node.project.id === hoveredId) ?? (scope.kind === "project" ? nodes.find(node => node.project.id === scope.projectId) : undefined);
   const project = projector(orbit.angle);
   const plot = nodes.map(node => ({ ...node, position: project(node.point) }));
   const center = project({ x: 0, y: 0, z: 0 });
@@ -130,7 +123,7 @@ export function ProjectConstellation({ board, selectedId, selectProject, active 
       <button type="button" onClick={orbit.reset} disabled={!nodes.length} aria-label="重置星图视角" title="重置视角"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 7a6 6 0 1 1 0 5M4 3v4h4" /></svg></button>
     </div>;
   return <section className="project-constellation" ref={root} aria-label="项目星图" onPointerLeave={() => setHoveredId("")}>
-    {controlsHost ? createPortal(controls, controlsHost) : controls}
+    {controlsHost && createPortal(controls, controlsHost)}
     <div className="constellation-body">
       <div className={`constellation-scene${orbit.dragging ? " is-dragging" : ""}`} tabIndex={nodes.length ? 0 : undefined} role="group" aria-label="旋转项目星图，拖动或使用方向键调整视角，Home 键复位"
         onPointerLeave={() => orbit.setHovering(false)}
@@ -146,22 +139,22 @@ export function ProjectConstellation({ board, selectedId, selectProject, active 
           <path className="constellation-crosshair" d="M155 108h10M160 103v10" />
           {plot.map(node => <g key={node.project.id} className={`constellation-project-orbit${node.project.id === focused?.project.id ? " is-focused" : ""}`}>
             <line className="constellation-link" x1="160" y1="108" x2={node.position.x} y2={node.position.y} />
-            {node.tasks.slice(0, 24).map((task, index, tasks) => {
+            {node.project.signals.map((task, index, tasks) => {
               const theta = index / Math.min(tasks.length, 12) * Math.PI * 2 + orbit.angle.yaw;
               const radius = (20 + Math.floor(index / 12) * 6) * node.position.scale;
-              return <circle key={task.id} className={`constellation-satellite${task.progressStatus === "blocked" ? " is-blocked" : task.progressStatus === "paused" ? " is-paused" : ""}`} cx={node.position.x + Math.cos(theta) * radius} cy={node.position.y + Math.sin(theta) * radius * .6} r="1.8" />;
+              return <circle key={task.id} className={`constellation-satellite${task.status === "blocked" ? " is-blocked" : task.status === "paused" ? " is-paused" : ""}`} cx={node.position.x + Math.cos(theta) * radius} cy={node.position.y + Math.sin(theta) * radius * .6} r="1.8" />;
             })}
           </g>)}
         </svg>
-        {board.projects.length > 0 && <button type="button" className={`constellation-all-node${selectedAll ? " is-selected" : ""}`} style={{ transform: nodeTransform(center, frame.current?.width ?? 320, frame.current?.height ?? 216), zIndex: 110 }} title="全部任务" aria-label={`全部任务，${board.candidates.length} 项任务`} aria-pressed={selectedAll} onClick={() => { selectProject(ALL_PROJECTS_ID); setHoveredId(""); }}>
+        {model.projects.length > 0 && <button type="button" className={`constellation-all-node${selectedAll ? " is-selected" : ""}`} style={{ transform: nodeTransform(center, frame.current?.width ?? 320, frame.current?.height ?? 216), zIndex: 110 }} title="全部任务" aria-label={`全部任务，${model.taskCount} 项任务`} aria-pressed={selectedAll} onClick={() => { selectScope({ kind: "all" }); setHoveredId(""); }}>
           <span className="constellation-sun" aria-hidden="true"><span /></span>
         </button>}
-        {plot.map(({ project, tasks, blocked, paused, position }) => <button type="button" key={project.id} className={`constellation-node${focused?.project.id === project.id ? " is-focused" : ""}${tasks.length ? " has-tasks" : ""}${blocked ? " is-blocked" : ""}${paused ? " is-paused" : ""}`}
+        {plot.map(({ project, position }) => <button type="button" key={project.id} className={`constellation-node${focused?.project.id === project.id ? " is-focused" : ""}${project.taskCount ? " has-tasks" : ""}${project.blockedCount ? " is-blocked" : ""}${project.pausedCount ? " is-paused" : ""}`}
           style={{ transform: nodeTransform(position, frame.current?.width ?? 320, frame.current?.height ?? 216), zIndex: Math.round(position.depth + 100) }}
-          title={project.name} aria-label={`${project.name}，${tasks.length} 项任务${blocked ? `，${blocked} 项阻塞` : ""}${paused ? `，${paused} 项已暂停` : ""}，查看项目`} aria-pressed={selectedId === project.id} data-constellation-project={project.id}
-          onPointerEnter={event => { setHoveredId(project.id); if (event.pointerType !== "touch") orbit.setHovering(true); }} onPointerLeave={() => { setHoveredId(""); orbit.setHovering(false); }} onFocus={() => setHoveredId(project.id)} onBlur={() => setHoveredId("")} onClick={() => { selectProject(project.id); setHoveredId(""); }}>
+          title={project.name} aria-label={`${project.name}，${project.taskCount} 项任务${project.blockedCount ? `，${project.blockedCount} 项阻塞` : ""}${project.pausedCount ? `，${project.pausedCount} 项已暂停` : ""}，查看项目`} aria-pressed={isSelected(project)} data-constellation-project={project.id}
+          onPointerEnter={event => { setHoveredId(project.id); if (event.pointerType !== "touch") orbit.setHovering(true); }} onPointerLeave={() => { setHoveredId(""); orbit.setHovering(false); }} onFocus={() => setHoveredId(project.id)} onBlur={() => setHoveredId("")} onClick={() => { selectScope({ kind: "project", projectId: project.id }); setHoveredId(""); }}>
           <ProjectLogo project={project} />
-          {tasks.length > 24 && <span className="constellation-overflow">+{tasks.length - 24}</span>}
+          {project.taskCount > 24 && <span className="constellation-overflow">+{project.taskCount - 24}</span>}
         </button>)}
         {!nodes.length && <span className="constellation-empty">等待第一个项目</span>}
       </div>
