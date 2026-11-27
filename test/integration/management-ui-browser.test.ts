@@ -127,6 +127,87 @@ describe("integrated management platform", { skip: !executablePath }, () => {
     } finally { await f.close(); }
   });
 
+  it("configures project businesses, keeps additions scoped and preserves filtered sorting and layout", async () => {
+    const f = await fixture();
+    try {
+      const { page, base, service, repository } = f;
+      const board = await service.board();
+      const home = board.projects.find(project => project.name === "Neewer Home")!;
+      const studio = board.projects.find(project => project.name === "Neewer Studio")!;
+      const web = await service.createProject({ name: "Web 项目", owner: "owner", business: "web" });
+      await service.reorderProjects([home.id, web.id, studio.id]);
+      await page.goto(base + "/management#settings", { waitUntil: "networkidle" });
+      await page.locator("#settings-platform > summary").click();
+      const filter = page.getByRole("group", { name: "按业务筛选项目" });
+      const chooseBusiness = async (projectId: string, value: string) => {
+        await page.locator(`#project-business-${projectId}-select .custom-select-trigger`).click();
+        await page.locator(`#project-business-${projectId}-options [data-value="${value}"]`).click();
+        await page.waitForFunction(({ projectId, value }) => (document.getElementById(`project-business-${projectId}`) as HTMLInputElement)?.value === value, { projectId, value });
+      };
+      assert.equal(await filter.getByRole("button").count(), 6);
+      await filter.getByRole("button", { name: "App 2", exact: true }).click();
+      assert.equal(await page.locator(".target-group").count(), 2);
+      await page.getByRole("button", { name: "调整 Neewer Studio 顺序", exact: true }).focus();
+      await page.keyboard.press("Alt+ArrowUp");
+      await page.waitForFunction(() => document.querySelector(".target-group")?.getAttribute("data-group-drag") === "Neewer Studio");
+      assert.deepEqual((await repository.listProjects()).map(project => project.id), [studio.id, web.id, home.id]);
+      await page.getByRole("button", { name: "调整 Neewer Home 顺序", exact: true }).dragTo(page.locator('[data-group-drag="Neewer Studio"]'));
+      await page.waitForFunction(() => document.querySelector(".target-group")?.getAttribute("data-group-drag") === "Neewer Home");
+      assert.deepEqual((await repository.listProjects()).map(project => project.id), [home.id, web.id, studio.id]);
+      await filter.getByRole("button", { name: "全部 3", exact: true }).click();
+      let fail = true;
+      await page.route(`**/api/v1/management/projects/${home.id}`, async route => {
+        if (fail && route.request().method() === "PATCH") await route.fulfill({ status: 503, json: { error: "保存失败" } });
+        else await route.fallback();
+      });
+      await page.locator(`#project-business-${home.id}-select .custom-select-trigger`).click();
+      await page.locator(`#project-business-${home.id}-options [data-value="ai"]`).click();
+      await page.locator(".notice").filter({ hasText: "保存失败" }).waitFor();
+      assert.equal(await page.locator(`#project-business-${home.id}`).inputValue(), "app");
+      fail = false;
+      await chooseBusiness(home.id, "ai");
+      assert.equal((await repository.listProjects()).find(project => project.id === home.id)?.business, "ai");
+      await page.locator('[data-group-add="Neewer Home"]').click();
+      assert.equal(await page.locator("#target-add-business").inputValue(), "ai");
+      assert.equal(await page.locator("#target-add-business-select .custom-select-trigger").isDisabled(), true);
+      await page.locator("#target-add-platform-select .custom-select-trigger").click();
+      await page.locator('#target-add-platform-options [data-value="macos"]').click();
+      await page.locator("#target-add-submit").click();
+      await page.locator("#target-add-modal").waitFor({ state: "hidden" });
+      assert.equal((await repository.listProjects()).find(project => project.id === home.id)?.business, "ai");
+      await filter.getByRole("button", { name: "家园 0", exact: true }).click();
+      await page.getByText("此业务暂无项目", { exact: true }).waitFor();
+      await page.locator("#platform-add").click();
+      assert.equal(await page.locator("#target-add-business").inputValue(), "community");
+      await page.locator("#target-add-project").fill("家园服务");
+      await page.locator("#target-add-submit").click();
+      await page.locator("#target-add-modal").waitFor({ state: "hidden" });
+      const community = (await repository.listProjects()).find(project => project.name === "家园服务")!;
+      assert.equal(community.business, "community");
+      await page.reload({ waitUntil: "networkidle" });
+      assert.equal(await page.locator(`#project-business-${community.id}`).inputValue(), "community");
+      await mkdir(".artifacts/project-business", { recursive: true });
+      for (const width of [1440, 768, 390, 320]) {
+        await page.setViewportSize({ width, height: 1000 });
+        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        const header = page.locator('[data-group-drag="Neewer Home"] .target-group-head');
+        assert.equal(await header.evaluate(element => element.scrollWidth <= element.clientWidth), true, `header fits at ${width}`);
+        await header.scrollIntoViewIfNeeded();
+        const before = await header.boundingBox();
+        await page.locator(`#project-business-${home.id}-select .custom-select-trigger`).click();
+        const menu = page.locator(`#project-business-${home.id}-select .select-popover`);
+        const bounds = await menu.boundingBox();
+        assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width);
+        assert.deepEqual(await header.boundingBox(), before);
+        await page.keyboard.press("Escape");
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+        await page.screenshot({ path: `.artifacts/project-business/settings-${width}.png`, fullPage: true });
+      }
+      assert.deepEqual(f.errors.filter(error => !error.includes("503")), []);
+    } finally { await f.close(); }
+  });
+
   it("filters task cards by platform and keeps the selected platform progress isolated", async () => {
     const f = await fixture();
     try {

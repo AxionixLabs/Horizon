@@ -2,6 +2,17 @@ import { PLATFORM_DEFINITIONS, type TargetPlatformId } from "../../../src/releas
 import type { SoftwareTarget, WorkflowBoard } from "../../../src/release-testing/types.js";
 import { movedIds } from "../testing/board-model.js";
 import { createClientUuid } from "../../shared/client-id.js";
+import type { ProjectBusiness } from "../../../src/release-testing/project-business.js";
+
+/** Sorting a filtered business preserves every hidden project's position. */
+export function reorderBusinessProjects(board: WorkflowBoard, business: ProjectBusiness | "", source: string, destination: string): string[] | undefined {
+  const visible = board.projects.filter(project => !business || project.business === business).map(project => project.id);
+  const reordered = movedIds(visible, source, destination);
+  if (!reordered) return;
+  const members = new Set(visible);
+  let index = 0;
+  return board.projects.map(project => members.has(project.id) ? reordered[index++]! : project.id);
+}
 
 export function projectTargets(board: WorkflowBoard, projectId: string) {
   const project = board.projects.find(project => project.id === projectId);

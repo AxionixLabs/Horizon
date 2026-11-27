@@ -13,6 +13,13 @@ CREATE INDEX IF NOT EXISTS zentao_log_submissions_pending_idx ON zentao_log_subm
   WHERE record->>'status' IN ('queued', 'analyzing', 'creating_bug');
 ` } as const;
 
+// JSON data backfill only; no schema or application-startup DDL change.
+export const PROJECT_BUSINESS_MIGRATION = { version: 15, sql: `
+UPDATE release_testing_projects
+SET data = jsonb_set(data, '{business}', '"app"'::jsonb)
+WHERE data->>'business' IS NULL;
+` } as const;
+
 export interface SqlExecutor {
   query<Row extends QueryResultRow = QueryResultRow>(text: string, values?: unknown[]): Promise<QueryResult<Row>>;
 }

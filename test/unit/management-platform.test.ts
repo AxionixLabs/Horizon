@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
-import { appendTarget, initialCrop, moveCrop, reorderTargets } from "../../frontend/features/settings/platform-model.js";
+import { appendTarget, initialCrop, moveCrop, reorderBusinessProjects, reorderTargets } from "../../frontend/features/settings/platform-model.js";
 
 it("preserves target storage identity after renaming and reorders only the complete project scope", async () => {
   const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
@@ -40,6 +40,21 @@ it("keeps every crop inside the image and prevents inverted or empty selections"
       assert.ok(crop.x + crop.width <= 1.000001 && crop.y + crop.height <= 1.000001);
     }
   }
+});
+
+it("reorders a business without dropping or moving hidden projects", async () => {
+  const service = new ReleaseTestingService(new InMemoryReleaseTestingRepository());
+  const a = await service.createProject({ name: "A", owner: "tester" });
+  const b = await service.createProject({ name: "B", owner: "tester", business: "web" });
+  const c = await service.createProject({ name: "C", owner: "tester" });
+  const d = await service.createProject({ name: "D", owner: "tester", business: "ai" });
+  const board = await service.board();
+  const order = reorderBusinessProjects(board, "app", c.id, a.id)!;
+  assert.deepEqual(order, [c.id, b.id, a.id, d.id]);
+  assert.deepEqual((await service.reorderProjects(order)).map(project => project.id), order);
+  assert.equal(reorderBusinessProjects(board, "app", b.id, a.id), undefined);
+  assert.equal(reorderBusinessProjects(board, "app", a.id, a.id), undefined);
+  assert.deepEqual(reorderBusinessProjects(board, "", d.id, a.id), [d.id, a.id, b.id, c.id]);
 });
 
 it("builds React views directly without the obsolete script/template adapter", async () => {

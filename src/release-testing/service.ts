@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { canonicalProjectGroup } from "./catalog.js";
 import { PROJECT_LOGO_CONFIG } from "./project-logos.js";
 import { REGRESSION_SCOPE_MAX_LENGTH } from "./project-regression.js";
+import { isProjectBusiness, type ProjectBusiness } from "./project-business.js";
 import { isCorrectableProgress, supportsProgressStatus, TASK_TYPES, WORKFLOW_STAGES, type CompatibilitySystem, type DeliveryProject, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type TaskAttachment, type TaskAttachmentCategory, type TaskType, type WorkflowBoard, type WorkflowProgress, type WorkflowProgressStatus, type TestPriority, type PersonnelRole, type TestPersonnel, type PlatformSubmission, type PlatformTesting, type RequirementContent, type RequirementSourceKind } from "./types.js";
 import type { DingTalkContactCandidate, DingTalkDirectorySnapshot, DingTalkDirectorySyncProgress } from "../integrations/dingtalk-contact-mcp.js";
 
@@ -364,14 +365,15 @@ export class ReleaseTestingService {
     await this.repository.savePersonnel(personnel.filter(value => value.id !== id));
   }
 
-  async saveTargets(targets: SoftwareTarget[]): Promise<SoftwareTarget[]> {
+  async saveTargets(targets: SoftwareTarget[], newProjectBusiness: ProjectBusiness = "app"): Promise<SoftwareTarget[]> {
+    if (!isProjectBusiness(newProjectBusiness)) throw new ReleaseTestingValidationError("业务分类无效");
     await this.repository.saveTargets(targets);
-    await this.syncProjectsFromTargets(targets);
+    await this.syncProjectsFromTargets(targets, newProjectBusiness);
     this.projectsSynchronized = true;
     return targets;
   }
 
-  private async syncProjectsFromTargets(targets: SoftwareTarget[]): Promise<DeliveryProject[]> {
+  private async syncProjectsFromTargets(targets: SoftwareTarget[], business: ProjectBusiness = "app"): Promise<DeliveryProject[]> {
     const projects = await this.repository.listProjects();
     const groups = new Map<string, SoftwareTarget[]>();
     for (const target of targets) {
@@ -402,15 +404,17 @@ export class ReleaseTestingService {
       const slug = name.trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "-") || randomUUID();
       const id = "project-" + slug;
       const timestamp = now();
-      const project: DeliveryProject = { id, name, owner: "未设置", apps, targets: targetIds, logoDataUrl: defaultProjectLogoDataUrl(), status: "active", sortOrder: nextSortOrder++, createdAt: timestamp, updatedAt: timestamp };
+      const project: DeliveryProject = { id, name, business, owner: "未设置", apps, targets: targetIds, logoDataUrl: defaultProjectLogoDataUrl(), status: "active", sortOrder: nextSortOrder++, createdAt: timestamp, updatedAt: timestamp };
       await this.repository.saveProject(project);
       byName.set(name, project);
     }
     return this.repository.listProjects();
   }
 
-  async createProject(input: { name: string; owner: string; apps?: string[]; targets?: string[]; logoDataUrl?: string | null }): Promise<DeliveryProject> {
+  async createProject(input: { name: string; owner: string; business?: ProjectBusiness; apps?: string[]; targets?: string[]; logoDataUrl?: string | null }): Promise<DeliveryProject> {
     if (!input.name?.trim() || !input.owner?.trim()) throw new ReleaseTestingValidationError("项目名称和负责人不能为空");
+    const business = input.business === undefined ? "app" : input.business;
+    if (!isProjectBusiness(business)) throw new ReleaseTestingValidationError("业务分类无效");
     const catalog = await this.repository.listTargets();
     const targetIds = input.targets ?? catalog.filter(target => input.apps?.includes(target.name)).map(target => target.id);
     const existingProjects = await this.repository.listProjects();
@@ -419,7 +423,7 @@ export class ReleaseTestingService {
     if (existingProjects.some(project => project.name === name)) throw new ReleaseTestingValidationError("项目集已存在，请直接创建测试任务");
     const slug = name.trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "-") || randomUUID();
     const logoDataUrl = normalizeProjectLogo(input.logoDataUrl) ?? defaultProjectLogoDataUrl();
-    const project: DeliveryProject = { id: "project-" + slug, name, owner: input.owner.trim(), apps: targetNames(validTargets(targetIds, catalog), catalog), targets: validTargets(targetIds, catalog), logoDataUrl, status: "active", sortOrder: existingProjects.length, createdAt: timestamp, updatedAt: timestamp };
+    const project: DeliveryProject = { id: "project-" + slug, name, business, owner: input.owner.trim(), apps: targetNames(validTargets(targetIds, catalog), catalog), targets: validTargets(targetIds, catalog), logoDataUrl, status: "active", sortOrder: existingProjects.length, createdAt: timestamp, updatedAt: timestamp };
     await this.repository.saveProject(project); return project;
   }
 
@@ -618,10 +622,14 @@ export class ReleaseTestingService {
     if (!sameValues(orderedTargets.map(target => target.id), targets.map(target => target.id))) await this.repository.saveTargets(orderedTargets);
     return this.repository.listProjects();
   }
-  async updateProject(id: string, input: { name?: string; logoDataUrl?: string | null; regressionScope?: string }): Promise<DeliveryProject> {
+  async updateProject(id: string, input: { name?: string; business?: ProjectBusiness; logoDataUrl?: string | null; regressionScope?: string }): Promise<DeliveryProject> {
     const projects = await this.repository.listProjects();
     const project = projects.find(item => item.id === id);
     if (!project) throw new ReleaseTestingNotFoundError(id);
+    if (Object.hasOwn(input, "business")) {
+      if (!isProjectBusiness(input.business)) throw new ReleaseTestingValidationError("业务分类无效");
+      project.business = input.business;
+    }
     if (Object.hasOwn(input, "regressionScope")) {
       if (typeof input.regressionScope !== "string" || input.regressionScope.length > REGRESSION_SCOPE_MAX_LENGTH) throw new ReleaseTestingValidationError(`通用回归范围须为文字，最多 ${REGRESSION_SCOPE_MAX_LENGTH} 字`);
       project.regressionScope = input.regressionScope.replace(/\r\n?/g, "\n").trim();

@@ -20,7 +20,7 @@ test("report reader themes, navigation, copy, printing and responsive layout wor
   const repository = new InMemoryTestReportRepository();
   const report = structuredClone(releaseReport);
   const projectLogo = `data:image/png;base64,${(await readFile("frontend/assets/neewer.png")).toString("base64")}`;
-  await releaseRepository.saveProject({ id: report.projectId, name: report.projectName, owner: "", apps: [], targets: [], logoDataUrl: projectLogo, status: "active", createdAt: report.generatedAt, updatedAt: report.generatedAt });
+  await releaseRepository.saveProject({ id: report.projectId, name: report.projectName, business: "app", owner: "", apps: [], targets: [], logoDataUrl: projectLogo, status: "active", createdAt: report.generatedAt, updatedAt: report.generatedAt });
   report.model.compatibilitySystems = report.model.platformResults.flatMap(target => (target.platform === "ios" ? ["15", "16", "17", "18", "26", "27"] : ["10", "11", "12", "13", "14", "15", "16", "17"]).map(version => ({ targetId: target.targetId, platform: target.platform, systemId: target.platform, versionId: `${target.platform}-${version}`, system: target.name, version })));
   report.model.bugs.push({ ...report.model.bugs[0]!, id: 9002, priority: 2, title: "设备离线后重新连接的状态同步存在延迟，长标题应保持单行并可打开完整详情" }, { ...report.model.bugs[0]!, id: 9003, priority: 0, title: "尚未分级的缺陷" });
   await repository.saveReport(report);

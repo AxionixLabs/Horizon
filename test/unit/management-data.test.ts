@@ -70,7 +70,7 @@ it("keeps background refreshes visually quiet while retaining initial loading an
 
 it("preserves identical entities and reading order until an explicit refresh applies remote ordering", async () => {
   const initial = board();
-  initial.projects = ["a", "b"].map(id => ({ id, name: id, owner: "owner", logoDataUrl: "", status: "active", apps: [], targets: [], createdAt: "now", updatedAt: "now" }));
+  initial.projects = ["a", "b"].map(id => ({ id, name: id, business: "app", owner: "owner", logoDataUrl: "", status: "active", apps: [], targets: [], createdAt: "now", updatedAt: "now" }));
   let remote = structuredClone(initial), calls = 0;
   const store = createBoardStore(async () => { calls++; return structuredClone(remote); });
   await store.refresh(); const before = store.getSnapshot().board!;

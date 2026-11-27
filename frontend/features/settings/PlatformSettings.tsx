@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import type { DeliveryProject, SoftwareTarget, WorkflowBoard } from "../../../src/release-testing/types.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
+import { PROJECT_BUSINESSES, type ProjectBusiness } from "../../../src/release-testing/project-business.js";
+import { Select } from "../../shared/Select.js";
 import { requestJson } from "../../shared/api.js";
 import { PlatformIcon, ProjectLogo } from "../../shared/BrandIcon.js";
 import { useFeedback } from "../../shared/FeedbackProvider.js";
@@ -11,7 +13,7 @@ import { SettingsAddButton, SettingsDeleteButton } from "./SettingsActionButton.
 import { PlatformDialog } from "./PlatformDialog.js";
 import { ProjectLogoDialog } from "./ProjectLogoDialog.js";
 import { RegressionScopeDialog } from "./RegressionScopeDialog.js";
-import { appendTarget, projectTargets, reorderTargets } from "./platform-model.js";
+import { appendTarget, projectTargets, reorderBusinessProjects, reorderTargets } from "./platform-model.js";
 import "./platform-settings.css";
 
 type Scope = { kind: "projects" } | { kind: "platforms"; projectId: string };
@@ -23,6 +25,7 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
   const [adding, setAdding] = useState<{ projectId?: string }>(), [logoId, setLogoId] = useState("");
   const [rename, setRename] = useState<{ id: string; name: string }>();
   const [scopeId, setScopeId] = useState("");
+  const [business, setBusiness] = useState<ProjectBusiness | "">("");
   useEffect(() => { if (!active) { setAdding(undefined); setLogoId(""); setScopeId(""); } }, [active]);
   const renameInput = useRef<HTMLInputElement>(null), cancelRename = useRef(false);
   const drag = useRef<{ scope: Scope; id: string } | null>(null), [dragging, setDragging] = useState(""), [over, setOver] = useState("");
@@ -44,11 +47,11 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
     } catch (error) { notify(error instanceof Error ? error.message : "操作未完成，请重试", true); return false; }
     finally { locked.current = false; setBusy(false); }
   };
-  const saveTargets = async (targets: SoftwareTarget[]) => {
-    const saved = await requestJson<SoftwareTarget[]>("/api/v1/management/targets", { method: "PATCH", body: JSON.stringify({ targets }) });
+  const saveTargets = async (targets: SoftwareTarget[], newProjectBusiness?: ProjectBusiness) => {
+    const saved = await requestJson<SoftwareTarget[]>("/api/v1/management/targets", { method: "PATCH", body: JSON.stringify({ targets, newProjectBusiness }) });
     store.updateBoard(current => ({ ...current, targets: saved }));
   };
-  const patchProject = async (id: string, patch: { name?: string; logoDataUrl?: string | null }) => {
+  const patchProject = async (id: string, patch: { name?: string; business?: ProjectBusiness; logoDataUrl?: string | null }) => {
     const saved = await requestJson<DeliveryProject>(`/api/v1/management/projects/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) });
     store.updateBoard(current => ({ ...current, projects: current.projects.map(project => project.id === id ? saved : project) }));
   };
@@ -60,7 +63,7 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
     if (await run(() => patchProject(rename.id, { name }), "项目已改名，已有任务已同步。")) setRename(undefined);
     else requestAnimationFrame(() => renameInput.current?.focus({ preventScroll: true }));
   };
-  const idsFor = (scope: Scope, latest: WorkflowBoard) => scope.kind === "projects" ? latest.projects.map(project => project.id) : projectTargets(latest, scope.projectId).map(target => target.id);
+  const idsFor = (scope: Scope, latest: WorkflowBoard) => scope.kind === "projects" ? latest.projects.filter(project => !business || project.business === business).map(project => project.id) : projectTargets(latest, scope.projectId).map(target => target.id);
   const move = (scope: Scope, source: string, target: string) => {
     const latest = store.getSnapshot().board;
     if (!latest || !movedIds(idsFor(scope, latest), source, target)) return;
@@ -70,7 +73,7 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
         if (!targets) throw new Error("平台列表已变化，请重试");
         await saveTargets(targets);
       } else {
-        const ids = movedIds(idsFor(scope, current), source, target);
+        const ids = reorderBusinessProjects(current, business, source, target);
         if (!ids) throw new Error("项目列表已变化，请重试");
         const projects = await requestJson<DeliveryProject[]>("/api/v1/management/projects/order", { method: "PATCH", body: JSON.stringify({ ids }) });
         store.updateBoard(value => ({ ...value, projects }));
@@ -84,7 +87,7 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
     "aria-grabbed": dragging === id,
     onDragStart(event: DragEvent<HTMLElement>) {
       event.stopPropagation();
-      if (locked.current || rename || (event.target as HTMLElement).closest("input, .target-group-project-name, .target-group-logo, .target-group-add, .target-group-delete, .target-remove, .target-group-regression")) { event.preventDefault(); return; }
+      if (locked.current || rename || (event.target as HTMLElement).closest("input, .select-field, .target-group-project-name, .target-group-logo, .target-group-add, .target-group-delete, .target-remove, .target-group-regression")) { event.preventDefault(); return; }
       releaseDrag.current?.(); releaseDrag.current = store.holdUpdates();
       drag.current = { scope, id }; setDragging(id); event.dataTransfer.setData("text/plain", id); event.dataTransfer.effectAllowed = "move";
     },
@@ -103,14 +106,18 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
   const classes = (id: string) => `${dragging === id ? " dragging" : ""}${over === id ? " drop-target" : ""}`;
   const logoProject = board.projects.find(project => project.id === logoId);
   const scopeProject = board.projects.find(project => project.id === scopeId);
-  return <SettingsSection id="platform" title="平台配置" description="管理项目与适配平台" actions={() => <SettingsAddButton id="platform-add" disabled={busy || !active} onClick={event => { event.preventDefault(); setAdding({}); }}>新增平台</SettingsAddButton>}>{open => <>
+  const visibleProjects = board.projects.filter(project => !business || project.business === business);
+  return <SettingsSection id="platform" title="平台配置" description="管理业务、项目与适配平台" actions={() => <SettingsAddButton id="platform-add" disabled={busy || !active} onClick={event => { event.preventDefault(); setAdding({}); }}>新增平台</SettingsAddButton>}>{open => <>
     <div className="settings-platform-help"><p>拖动项目调整顺序；在项目内拖动平台调整适配平台顺序。也可聚焦拖动柄后按 Alt + ↑ / ↓。</p></div>
+    <div className="project-business-filter" role="group" aria-label="按业务筛选项目">
+      {[{ id: "" as const, label: "全部" }, ...PROJECT_BUSINESSES].map(item => <button type="button" key={item.id} aria-pressed={business === item.id} disabled={busy || Boolean(rename) || Boolean(dragging)} onClick={() => setBusiness(item.id)}>{item.label}<span>{board.projects.filter(project => !item.id || project.business === item.id).length}</span></button>)}
+    </div>
     <div id="targets" className="targets">
-      {board.projects.map(project => <section key={project.id} className={`target-group${classes(project.id)}`} data-group-drag={project.name} {...bind({ kind: "projects" }, project.id)}>
+      {visibleProjects.map(project => <section key={project.id} className={`target-group${classes(project.id)}`} data-group-drag={project.name} {...bind({ kind: "projects" }, project.id)}>
         <header className="target-group-head"><button className="target-group-grip" type="button" aria-label={`调整 ${project.name} 顺序`} title="拖动排序，或按 Alt + ↑ / ↓" aria-disabled={busy} onKeyDown={event => keyboard({ kind: "projects" }, project.id, event)}>⠿</button>
           <button className="target-group-logo" data-group-logo={project.name} aria-label={`编辑 ${project.name} 图标`} disabled={busy} onClick={() => setLogoId(project.id)}><ProjectLogo project={project} /></button>
           <div className="target-group-identity">{rename?.id === project.id ? <input ref={renameInput} autoFocus className="target-group-project-input" data-project-rename-input={project.id} aria-label="输入项目名称" value={rename.name} maxLength={120} disabled={busy} onChange={event => setRename({ id: project.id, name: event.target.value })} onBlur={() => void commitRename()} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void commitRename(); } if (event.key === "Escape") { cancelRename.current = true; setRename(undefined); } }} /> : <button className="target-group-project-name" data-project-rename={project.id} title="点击修改项目名称" disabled={busy} onClick={() => { cancelRename.current = false; setRename({ id: project.id, name: project.name }); }}>{project.name}</button>}
-          <span className="target-group-count">{projectTargets(board, project.id).length} 个平台</span></div>
+          <span className="target-group-count">{projectTargets(board, project.id).length} 个平台</span><div className="target-group-business"><Select id={`project-business-${project.id}`} label={`${project.name} 所属业务`} value={project.business} disabled={busy || !active} options={PROJECT_BUSINESSES.map(item => ({ value: item.id, label: item.label }))} onChange={value => { if (value !== project.business) void run(() => patchProject(project.id, { business: value as ProjectBusiness }), "业务分类已保存。"); }} /></div></div>
           <div className="target-group-actions"><button type="button" className="target-group-regression" aria-label={`配置 ${project.name} 通用回归范围`} disabled={busy || !active} onClick={() => setScopeId(project.id)}>通用回归范围</button>
           <SettingsDeleteButton className="target-group-delete" data-project-delete={project.id} aria-label={`删除 ${project.name}`} disabled={busy} onClick={() => void run(async () => {
             await requestJson(`/api/v1/management/projects/${encodeURIComponent(project.id)}`, { method: "DELETE" });
@@ -129,8 +136,9 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
         </div>
       </section>)}
       {!board.projects.length && <div className="settings-empty"><strong>尚未配置项目平台</strong><span>点击右上角「新增平台」，添加项目与适配平台</span></div>}
+      {Boolean(board.projects.length) && !visibleProjects.length && <div className="settings-empty"><strong>此业务暂无项目</strong><span>点击右上角「新增平台」，添加该业务下的项目</span></div>}
     </div>
-    {active && adding && <PlatformDialog project={board.projects.find(project => project.id === adding.projectId)} busy={busy} onClose={() => setAdding(undefined)} onSave={(name, platform) => run(current => saveTargets(appendTarget(current, name, platform, adding.projectId)), "项目平台已新增。") } />}
+    {active && adding && <PlatformDialog projects={board.projects} initialBusiness={business || "app"} project={board.projects.find(project => project.id === adding.projectId)} busy={busy} onClose={() => setAdding(undefined)} onSave={(name, platform, newProjectBusiness) => run(current => saveTargets(appendTarget(current, name, platform, adding.projectId), newProjectBusiness), "项目平台已新增。") } />}
     {active && open && logoProject && <ProjectLogoDialog project={logoProject} busy={busy} notify={notify} onClose={() => setLogoId("")} onSave={logoDataUrl => run(() => patchProject(logoProject.id, { logoDataUrl }), "项目图标已更新。")} />}
     {active && open && scopeProject && <RegressionScopeDialog key={scopeProject.id} project={scopeProject} busy={busy} onClose={() => setScopeId("")} onSave={content => run(async () => {
       const saved = await requestJson<DeliveryProject>(`/api/v1/management/projects/${encodeURIComponent(scopeProject.id)}/regression-scope`, { method: "PATCH", body: JSON.stringify({ content }) });

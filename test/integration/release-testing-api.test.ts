@@ -5,7 +5,7 @@ import { createRelayHttpServer } from "../helpers/authenticated-server.js";
 import { createReleaseTestingModule, type ReleaseTestingModuleOptions } from "../../src/release-testing/module.js";
 import { PROJECT_LOGO_CONFIG } from "../../src/release-testing/project-logos.js";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
-import type { ReleaseCandidate } from "../../src/release-testing/types.js";
+import type { DeliveryProject, ReleaseCandidate, WorkflowBoard } from "../../src/release-testing/types.js";
 
 async function withServer(run: (base: string) => Promise<void>, options: ReleaseTestingModuleOptions = {}): Promise<void> {
   const application = createRelayApplication([createReleaseTestingModule(new InMemoryReleaseTestingRepository(), options)]);
@@ -19,6 +19,32 @@ async function withServer(run: (base: string) => Promise<void>, options: Release
 }
 
 describe("test management task API", () => {
+  it("persists business categories and rejects invalid values before changing projects or platforms", async () => {
+    await withServer(async base => {
+      const send = (path: string, body: unknown, method = "PATCH") => fetch(base + path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      const created = await send("/api/v1/management/projects", { name: "Home", owner: "owner" }, "POST");
+      assert.equal(created.status, 201);
+      const project = await created.json() as DeliveryProject;
+      assert.equal(project.business, "app");
+      for (const business of ["web", "ai", "productivity", "community", "app"]) {
+        const response = await send(`/api/v1/management/projects/${project.id}`, { business });
+        assert.equal(response.status, 200);
+        assert.equal((await response.json() as DeliveryProject).business, business);
+      }
+      for (const business of [null, "", "APP", "hardware", 3, {}]) {
+        assert.equal((await send(`/api/v1/management/projects/${project.id}`, { business })).status, 400);
+        assert.equal((await send("/api/v1/management/projects", { name: "Invalid", owner: "owner", business }, "POST")).status, 400);
+        assert.equal((await send("/api/v1/management/targets", { targets: [], newProjectBusiness: business })).status, 400);
+      }
+      const targets = [{ id: "erp", name: "ERP", platform: "server", kind: "server", enabled: true }];
+      assert.equal((await send("/api/v1/management/targets", { targets, newProjectBusiness: "web" })).status, 200);
+      assert.equal((await send("/api/v1/management/targets", { targets })).status, 200);
+      const board = await fetch(base + "/api/v1/management/board").then(response => response.json()) as WorkflowBoard;
+      assert.deepEqual(board.projects.map(item => [item.name, item.business]), [["Home", "app"], ["ERP", "web"]]);
+      assert.deepEqual(board.targets, targets);
+    });
+  });
+
   it("serves the official terminal compatibility matrix and persists enablement", async () => {
     await withServer(async base => {
       const initial = await fetch(`${base}/api/v1/management/compatibility-matrix`).then(response => response.json()) as Array<{ id: string; category: string; versions: Array<{ label: string }> }>;

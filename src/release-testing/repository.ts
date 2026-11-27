@@ -42,7 +42,7 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
   private personnel: TestPersonnel[] = [];
 
   async listProjects(): Promise<DeliveryProject[]> {
-    return [...this.projects.values()].sort(sortByOrder).map(value => structuredClone(value));
+    return [...this.projects.values()].sort(sortByOrder).map(value => ({ ...structuredClone(value), business: value.business ?? "app" }));
   }
 
   async saveProject(project: DeliveryProject): Promise<void> {
@@ -138,7 +138,7 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
 
   async listProjects(): Promise<DeliveryProject[]> {
     const result = await this.database.query<ProjectRow>("SELECT data FROM release_testing_projects");
-    return result.rows.map(row => row.data).sort(sortByOrder);
+    return result.rows.map(row => ({ ...row.data, business: row.data.business ?? "app" })).sort(sortByOrder);
   }
 
   async saveProject(project: DeliveryProject): Promise<void> {

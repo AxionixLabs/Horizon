@@ -1,4 +1,5 @@
 import type { TargetPlatformId } from "./catalog.js";
+import type { ProjectBusiness } from "./project-business.js";
 
 export type TargetKind = "app" | "pc" | "server" | "ai";
 export type TargetPlatform = TargetPlatformId;
@@ -134,6 +135,7 @@ export type TaskType = typeof TASK_TYPES[number];
 export interface DeliveryProject {
   id: string;
   name: string;
+  business: ProjectBusiness;
   owner: string;
   apps: string[];
   targets: string[];
