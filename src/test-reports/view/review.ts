@@ -28,16 +28,27 @@ function renderReportSigning(report: TestReport, options: ReportDocumentOptions)
 }
 
 export function renderReportApproval(report: TestReport): string {
-  const signed = report.approvalState === "signed", signature = report.signatures?.at(-1), h = reportHtml;
-  const lifecycle = reportLifecycle(report);
-  const returned = report.returnReview;
-  const summary = returned ? `${returned.displayName} · ${date(returned.returnedAt)} · ${returned.reason}`
-    : signed && signature ? `${signature.displayName} · ${date(signature.signedAt)}` : "";
-  return `<div class="rd-signoff-copy"><div class="rd-signoff-meta"><span>报告签发 · ${report.version ? `第 ${report.version} 版` : "冻结快照"}</span>${report.latestReportId ? `<a class="rd-revision-link" href="/api/v1/test-reports/${encodeURIComponent(report.latestReportId)}/page">打开最新报告${icon("arrow")}</a>` : ""}</div>
-<div class="rd-signoff-state"><strong data-report-state="${lifecycle.state}">${lifecycle.label}</strong>${lifecycle.state === "signed" ? '<div class="rd-seal" aria-label="报告已签发"><span>测试通过</span><small>已签发</small></div>' : ""}</div>
-<div class="rd-signoff-details">${summary ? `<p class="rd-signoff-summary">${h(summary)}</p>` : ""}${report.contentHistory?.length ? `<small>已修正 ${report.contentHistory.length} 次 · ${h(report.contentHistory.at(-1)!.displayName)}</small>` : ""}${report.signingBlockedReason ? `<p class="rd-review-warning">${h(report.signingBlockedReason)}</p>` : ""}</div></div>
-<div class="rd-signoff-action"><button type="button" id="sign-test-report" class="rd-control rd-primary" disabled data-report-sign>${signed ? "已完成签发" : "签发报告"}</button><button type="button" class="rd-control" disabled data-report-edit>编辑正文</button><button type="button" class="rd-control" data-report-versions>版本记录</button>
-<button type="button" class="rd-control" disabled data-report-return>打回修订</button></div>`;
+  const state = reportLifecycle(report), actions = report.actions, h = reportHtml;
+  const latest = report.workflowHistory?.at(-1), signature = report.signatures?.at(-1);
+  const descriptions = { submitted: "申请", withdrawn: "撤回", returned: "打回", signed: "签发" };
+  const credit = latest ? `${latest.displayName} · ${date(latest.at)} · ${descriptions[latest.action]}`
+    : signature ? `${signature.displayName} · ${date(signature.signedAt)}` : "主责确认后申请签发";
+  const button = (attribute: string, label: string, primary = false) => `<button type="button" class="rd-control${primary ? " rd-primary" : ""}" ${attribute}${attribute === "data-report-sign" ? ' id="sign-test-report"' : ""} disabled>${label}</button>`;
+  const primary = actions?.submit ? button("data-report-submit", "申请签发", true)
+    : actions?.sign ? button("data-report-sign", "签发报告", true)
+    : actions?.revise ? button("data-report-revise", "开始修订", true)
+    : `<span class="rd-action-status">${state.state === "draft" ? "待主责申请" : state.state === "pending-signature" ? "等待管理员签发" : state.state === "signed" ? "已完成签发" : state.state === "returned" ? "待主责修订" : "本版仅供查阅"}</span>`;
+  const secondary = actions?.edit ? button("data-report-edit", "编辑正文") : actions?.withdraw ? button("data-report-withdraw", "撤回申请") : actions?.return ? button("data-report-return", "打回修订") : "";
+  const reason = report.returnReview?.reason || report.invalidReason;
+  return `<div class="rd-signoff-copy"><div class="rd-signoff-meta"><span>签发记录 · 第 ${report.version ?? 1} 版</span>${report.latestReportId ? `<a class="rd-revision-link" href="/api/v1/test-reports/${encodeURIComponent(report.latestReportId)}/page">打开最新报告${icon("arrow")}</a>` : ""}</div>
+<div class="rd-signoff-state"><strong data-report-state="${state.state}">${reportLifecycleMark(state.state)}${state.label}</strong>${state.state === "signed" ? '<div class="rd-seal" aria-label="报告已签发"><span>测试通过</span><small>已签发</small></div>' : ""}</div>
+<div class="rd-signoff-details"><p class="rd-signoff-summary">${h(credit)}</p>${reason ? `<p class="rd-review-warning">${h(reason)}</p>` : report.contentHistory?.length ? `<small>正文修正 ${report.contentHistory.length} 次</small>` : ""}</div></div>
+<div class="rd-signoff-action"><div class="rd-signoff-primary">${primary}</div><div class="rd-signoff-secondary">${secondary}<button type="button" class="rd-control" data-report-versions>版本记录</button></div></div>`;
+}
+
+function workflowRecords(entry: ReportVersionEntry): string {
+  const labels = { submitted: "申请签发", withdrawn: "撤回申请", returned: "打回修订", signed: "签发完成" };
+  return entry.workflowHistory?.length ? `<ol class="rd-workflow-records">${entry.workflowHistory.map(event => `<li><span>${labels[event.action]}</span><span>${reportHtml(event.displayName)}</span><time>${reportHtml(date(event.at))}</time></li>`).join("")}</ol>` : "";
 }
 
 function versionState(entry: ReportVersionEntry): string {
@@ -55,11 +66,11 @@ function versionReturn(entry: ReportVersionEntry): string {
 
 export function renderReportVersions(entries: ReportVersionEntry[], currentId: string): string {
   const h = reportHtml;
-  return entries.map(entry => `<article class="rd-version-record" data-report-state="${reportLifecycle(entry).state}"${entry.id === currentId ? ' aria-current="true"' : ""}><header><strong>${entry.version ? `第 ${entry.version} 版` : "冻结快照"}</strong>${versionState(entry)}</header><p class="rd-version-context"><span>${reportLifecycle(entry).context}</span>${entry.id === currentId ? '<span class="rd-current-reading">当前阅读</span>' : ""}</p><p>${h(date(entry.generatedAt))}${entry.generatedBy ? ` · ${h(entry.generatedBy)}` : ""}</p><p>${entry.platforms.map(platform => h(platformLabel(platform))).join(" · ")}</p>${reportLifecycle(entry).state === "invalid" ? `<p class="rd-version-reason">${h(entry.signingBlockedReason ?? "")}</p>` : ""}${versionReturn(entry)}${(entry.corrections ?? []).map(change => `<blockquote><strong>正文修正 · ${h(change.fields.join("、"))}</strong>${change.removedBugIds.length ? `删除缺陷：${h(change.removedBugIds.map(id => `#${id}`).join("、"))}` : ""}${change.restoredBugIds.length ? ` 恢复缺陷：${h(change.restoredBugIds.map(id => `#${id}`).join("、"))}` : ""}<small>${h(change.displayName)} · ${h(date(change.editedAt))}</small></blockquote>`).join("")}${entry.signers.length ? `<p>签发人：${h(entry.signers.join("、"))}</p>` : ""}${entry.deletedAt ? `<small>删除于 ${h(date(entry.deletedAt))}</small>` : `<a class="rd-control" href="/api/v1/test-reports/${encodeURIComponent(entry.id)}/page" target="_blank" rel="noopener noreferrer">${entry.id === currentId ? "查看本版" : "查看报告"}</a>`}</article>`).join("");
+  return entries.map(entry => `<article class="rd-version-record" data-report-state="${reportLifecycle(entry).state}"${entry.id === currentId ? ' aria-current="true"' : ""}><header><strong>${entry.version ? `第 ${entry.version} 版` : "冻结快照"}</strong>${versionState(entry)}</header><p class="rd-version-context"><span>${reportLifecycle(entry).context}</span>${entry.id === currentId ? '<span class="rd-current-reading">当前阅读</span>' : ""}</p><p>${h(date(entry.generatedAt))}${entry.generatedBy ? ` · ${h(entry.generatedBy)}` : ""}</p><p>${entry.platforms.map(platform => h(platformLabel(platform))).join(" · ")}</p>${reportLifecycle(entry).state === "invalid" ? `<p class="rd-version-reason">${h(entry.invalidReason ?? "")}</p>` : ""}${versionReturn(entry)}${workflowRecords(entry)}${(entry.corrections ?? []).map(change => `<blockquote><strong>正文修正 · ${h(change.fields.join("、"))}</strong>${change.removedBugIds.length ? `删除缺陷：${h(change.removedBugIds.map(id => `#${id}`).join("、"))}` : ""}${change.restoredBugIds.length ? ` 恢复缺陷：${h(change.restoredBugIds.map(id => `#${id}`).join("、"))}` : ""}<small>${h(change.displayName)} · ${h(date(change.editedAt))}</small></blockquote>`).join("")}${entry.signers.length ? `<p>签发人：${h(entry.signers.join("、"))}</p>` : ""}${entry.deletedAt ? `<small>删除于 ${h(date(entry.deletedAt))}</small>` : `<a class="rd-control" href="/api/v1/test-reports/${encodeURIComponent(entry.id)}/page" target="_blank" rel="noopener noreferrer">${entry.id === currentId ? "查看本版" : "查看报告"}</a>`}</article>`).join("");
 }
 
 function renderRevisionDialogs(): string {
-  return `<dialog class="rd-bug-dialog rd-return-dialog" aria-labelledby="report-return-title"><form data-return-form><header><h2 id="report-return-title">打回修订</h2><button type="button" class="rd-control rd-icon-only" data-return-close aria-label="关闭打回修订">${icon("close")}</button></header><p class="rd-return-description">打回将停止本版签发；主责修订并生成新版后，可重新签发。</p><label class="rd-review-field">打回原因<textarea name="returnReason" maxlength="2000" required placeholder="需要补充或修正的内容"></textarea></label><p class="rd-return-error" data-return-error role="alert"></p><footer><button type="button" class="rd-control" data-return-close>取消</button><button type="submit" class="rd-control rd-primary">确认打回</button></footer></form></dialog>
+  return `<dialog class="rd-bug-dialog rd-return-dialog" aria-labelledby="report-return-title"><form data-return-form><header><h2 id="report-return-title">打回修订</h2><button type="button" class="rd-control rd-icon-only" data-return-close aria-label="关闭打回修订">${icon("close")}</button></header><p class="rd-return-description">本版保留为打回记录，主责可创建修订版并重新申请签发。</p><label class="rd-review-field">打回原因<textarea name="returnReason" maxlength="2000" required placeholder="需要补充或修正的内容"></textarea></label><p class="rd-return-error" data-return-error role="alert"></p><footer><button type="button" class="rd-control" data-return-close>取消</button><button type="submit" class="rd-control rd-primary">确认打回</button></footer></form></dialog>
 <dialog class="rd-bug-dialog rd-versions-dialog" aria-labelledby="report-versions-title"><header><div><p>同一任务 · 不同发布范围</p><h2 id="report-versions-title">报告版本记录</h2></div><button type="button" class="rd-control rd-icon-only" data-versions-close aria-label="关闭版本记录">${icon("close")}</button></header><div class="rd-version-records" data-version-records role="status"></div></dialog>`;
 }
 

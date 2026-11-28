@@ -8,10 +8,10 @@ import { defaultRuleSets } from "./rules.js";
 import { InMemoryTestReportRepository } from "./repository.js";
 import { renderEmptyReportWorkspace, renderTestReportPage, TEST_REPORT_CSP } from "./page.js";
 import { TestReportConflictError, TestReportForbiddenError, TestReportNotFoundError, TestReportService, TestReportSourceError, TestReportValidationError, type TestReportZentaoSource } from "./service.js";
-import type { ReportBugReviewInput, ReportRuleSet, TestReportRepository } from "./types.js";
+import type { ReportRuleSet, TestReportRepository } from "./types.js";
 import { hasPermission } from "../security/types.js";
 import { ReportContentValidationError } from "./content.js";
-import { canOperateStoredTask, TaskAccessDeniedError } from "../release-testing/task-permissions.js";
+import { isStoredTaskOwner, TaskAccessDeniedError } from "../release-testing/task-permissions.js";
 import { createTestReportExporter, ReportExportError, reportExportFormat, type TestReportExporter } from "./export.js";
 
 type Json = Record<string, unknown>;
@@ -67,7 +67,7 @@ function errorResponse(error: unknown): ApiResponse {
   if (error instanceof TestReportValidationError || error instanceof ReportContentValidationError) return { status: 400, body: { error: error.message } };
   if (error instanceof TestReportSourceError) return { status: 503, body: { error: error.message } };
   if (error instanceof ReportExportError) return { status: 503, body: { error: error.message } };
-  return { status: 500, body: { error: "测试报告生成失败" } };
+  return { status: 500, body: { error: "报告操作未完成，请刷新确认后重试" } };
 }
 
 export interface TestReportsModuleOptions {
@@ -93,9 +93,6 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
       const cleanup = [
         capabilities.register({ name: "reports.test.list-rules", description: "List configurable test report rule sets.", access: "read",
           inputSchema: { type: "object", additionalProperties: false }, execute: () => service.listRuleSets() }),
-        capabilities.register({ name: "reports.test.generate", description: "Generate a frozen HTML-first test report.", access: "action",
-          inputSchema: { type: "object", properties: { candidateId: { type: "string" }, ruleSetId: { type: "string" }, targetIds: { type: "array", items: { type: "string" }, minItems: 1, uniqueItems: true } }, required: ["candidateId", "targetIds"], additionalProperties: false },
-          execute: async input => { const value = object(input); return service.generate(text(value.candidateId, "candidateId"), typeof value.ruleSetId === "string" ? value.ruleSetId : undefined, reportTargets(value.targetIds)); } }),
         http.register({ id: "reports.test.rules", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: exactPath("/api/v1/test-reports/rules"), handle: async () => ({ status: 200, body: await service.listRuleSets() }) }),
         http.register({ id: "reports.test.list", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: exactPath("/api/v1/test-reports/list"),
           handle: async request => {
@@ -112,7 +109,7 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
               const workspace = await service.getWorkspace(text(request.url.searchParams.get("candidateId"), "candidateId"), request.principal!);
               const selectedId = request.url.searchParams.get("report") || workspace.reports.find(item => !item.deletedAt)?.id;
               if (selectedId && !workspace.reports.some(item => item.id === selectedId && !item.deletedAt)) throw new TestReportNotFoundError(selectedId);
-              const report = selectedId ? await service.getReport(selectedId) : undefined;
+              const report = selectedId ? await service.getReport(selectedId, request.principal!) : undefined;
               const unsaved = request.url.searchParams.get("unsaved") === "1";
               return { status: 200, contentType: "text/html" as const, contentSecurityPolicy: TEST_REPORT_CSP,
                 body: report ? renderTestReportPage(report, { workspace, workspaceUnsaved: unsaved, canGenerate: workspace.canGenerate,
@@ -127,9 +124,20 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
         http.register({ id: "reports.test.edit-content", method: "PATCH", access: "authenticated", requiredPermissions: ["report:read", "management:read"], bodyParser: jsonParser(),
           match: pathname => { const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/content$/.exec(pathname); return match ? { id: match[1]! } : undefined; },
           handle: async (request, params) => { try { return { status: 200, body: await service.updateContent(params.id!, request.body, request.principal!) }; } catch (error) { return errorResponse(error); } } }),
-        http.register({ id: "reports.test.review-bug", method: "PUT", access: "authenticated", requiredPermissions: ["report:sign"], bodyParser: jsonParser(16384),
-          match: pathname => { const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/bugs\/(\d+)\/review$/.exec(pathname); return match ? { id: match[1]!, bugId: match[2]! } : undefined; },
-          handle: async (request, params) => { try { const value = object(request.body); return { status: 200, body: await service.reviewBug(params.id!, Number(params.bugId), { decision: value.decision as ReportBugReviewInput["decision"], reason: value.reason as string, expectedRevision: value.expectedRevision as number, invalidateSignature: value.invalidateSignature === true }, request.principal!) }; } catch (error) { return errorResponse(error); } } }),
+        ...(["submit", "withdraw", "revise"] as const).map(action => http.register({
+          id: `reports.test.${action}`, method: "POST", access: "authenticated", requiredPermissions: ["report:read", "management:read"], bodyParser: jsonParser(4096),
+          match: pathname => { const match = new RegExp(`^/api/v1/test-reports/([A-Za-z0-9_-]{8,128})/${action}$`).exec(pathname); return match ? { id: match[1]! } : undefined; },
+          handle: async (request, params) => {
+            try {
+              const value = object(request.body);
+              if (!Number.isSafeInteger(value.expectedRevision)) throw new TestReportValidationError("请提供当前报告版本");
+              const report = action === "revise"
+                ? await service.revise(params.id!, value.expectedRevision as number, request.principal!)
+                : await service.changeApplication(params.id!, action, value.expectedRevision as number, request.principal!);
+              return { status: 200, body: report };
+            } catch (error) { return errorResponse(error); }
+          }
+        })),
         http.register({ id: "reports.test.return", method: "POST", access: "authenticated", requiredPermissions: ["report:sign"], bodyParser: jsonParser(16384),
           match: pathname => { const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/return$/.exec(pathname); return match ? { id: match[1]! } : undefined; },
           handle: async (request, params) => { try { const value = object(request.body); return { status: 200, body: await service.returnForRevision(params.id!, value.reason, value.expectedReviewRevision as number, request.principal!) }; } catch (error) { return errorResponse(error); } } }),
@@ -137,7 +145,7 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
           match: pathname => { const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/versions$/.exec(pathname); return match ? { id: match[1]! } : undefined; },
           handle: async (_request, params) => { try { return { status: 200, body: await service.getVersions(params.id!) }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.get", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: (pathname) => matchId("/api/v1/test-reports/", pathname),
-          handle: async (_request, params) => { try { return { status: 200, body: await service.getReport(params.id!) }; } catch (error) { return errorResponse(error); } } }),
+          handle: async (request, params) => { try { return { status: 200, body: await service.getReport(params.id!, request.principal!) }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.delete", method: "DELETE", access: "authenticated", requiredPermissions: ["report:delete"], bodyParser: jsonParser(4096), match: pathname => matchId("/api/v1/test-reports/", pathname),
           handle: async (request, params) => {
             try { await service.deleteReport(params.id!, object(request.body).expectedVersion, request.principal!); return { status: 204, body: null }; }
@@ -146,10 +154,10 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
         http.register({ id: "reports.test.page", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: pathname => { const match = /^\/api\/v1\/test-reports\/([A-Za-z0-9_-]{8,128})\/page$/.exec(pathname); return match?.[1] ? { id: match[1] } : undefined; },
           handle: async (request, params) => {
             try {
-              const report = await service.getReport(params.id!);
+              const report = await service.getReport(params.id!, request.principal!);
               const project = (await options.releaseRepository.listProjects()).find(item => item.id === report.projectId);
               return { status: 200, contentType: "text/html" as const, contentSecurityPolicy: TEST_REPORT_CSP, body: renderTestReportPage(report, {
-                canSign: hasPermission(request.principal, "report:sign"), canGenerate: await canOperateStoredTask(options.releaseRepository, report.candidateId, request.principal!),
+                canSign: hasPermission(request.principal, "report:sign"), canGenerate: await isStoredTaskOwner(options.releaseRepository, report.candidateId, request.principal!),
                 ...(project ? { projectLogoDataUrl: project.logoDataUrl } : {}), ...(request.principal ? { signer: request.principal } : {}),
               }) };
             } catch (error) { return errorResponse(error); }
@@ -159,7 +167,7 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
             try {
               const format = reportExportFormat(request.url.searchParams.get("format"));
               if (!format) throw new TestReportValidationError("支持下载 DOCX 和 Markdown；Pages 请使用 DOCX");
-              const report = await service.getReport(params.id!);
+              const report = await service.getReport(params.id!, request.principal!);
               const result = await exporter.export(report, format, request.signal);
               const types = { docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", md: "text/markdown; charset=utf-8" };
               const filename = `${report.model.document.reportTitle.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 100)}-${report.id.slice(0, 8)}.${format}`;

@@ -4,7 +4,7 @@ import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
 import { REGRESSION_SCOPE_MAX_LENGTH } from "../../src/release-testing/project-regression.js";
 import { InMemoryTestReportRepository } from "../../src/test-reports/repository.js";
-import { TestReportService } from "../../src/test-reports/service.js";
+import { OwnerReportFixture as TestReportService } from "../helpers/owner-report-fixture.js";
 import { createNeewerHomeRuleSet } from "../../src/test-reports/rules.js";
 import { taskReportSources } from "../../src/test-reports/task-sources.js";
 import { compatibilityTable, groupReportCompatibility } from "../../src/test-reports/compatibility.js";

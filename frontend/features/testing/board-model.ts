@@ -13,7 +13,7 @@ export function movedIds(ids: readonly string[], source: string, target: string)
 export const progressLabel = (board: WorkflowBoard, value: WorkflowProgress) => board.stages.find(stage => stage.id === value)?.label ?? value;
 export function taskProgressLabel(board: WorkflowBoard, task: Pick<ReleaseCandidate, "currentProgress" | "releaseState">): string {
   if (task.currentProgress !== "release-flow") return progressLabel(board, task.currentProgress);
-  return task.releaseState === "launched" ? "已上线" : task.releaseState === "pending-release" ? "待发布" : "待签发";
+  return task.releaseState === "launched" ? "已上线" : task.releaseState === "pending-release" ? "待发布" : task.releaseState === "pending-signature" ? "待签发" : "报告准备";
 }
 export function progressClass(board: WorkflowBoard, value: WorkflowProgress, status: WorkflowProgressStatus) {
   return status === "blocked" ? "blocked" : status === "paused" ? "paused" : value === "release-flow" && status === "completed" ? "completed" : board.stages.find(stage => stage.id === value)?.selectable === false ? "disabled" : status === "completed" ? "completed" : "on-track";

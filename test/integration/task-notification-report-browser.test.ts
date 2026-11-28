@@ -46,15 +46,16 @@ it("opens the signed snapshot from the notification in a separate tab, preservin
     await page.screenshot({ path: ".artifacts/task-notifications/compact-ready-desktop.png" });
     const footer = await page.locator(".task-notification-footer").boundingBox();
     await prepareTaskStage(f.tasks, f.task.id, { progress: "release-flow" });
-    const report = await reports.generate(f.task.id);
+    const report = await reports.generate(f.task.id, undefined, undefined, { roles: ["member"], personnelUserId: "dd-owner" });
     const refresh = async () => {
       await page.getByRole("button", { name: "重新读取任务", exact: true }).click();
       await page.locator(".task-notification-note-actions button:first-child:enabled").waitFor();
     };
     await refresh();
-    assert.match(await page.getByLabel("通知正文", { exact: true }).inputValue(), /待签发/);
+    assert.match(await page.getByLabel("通知正文", { exact: true }).inputValue(), /报告准备/);
     assert.equal(await page.getByRole("link", { name: "查看测试报告", exact: true }).count(), 0);
-    await reports.sign(report.id, { id: "admin", roles: ["admin"] });
+    await reports.changeApplication(report.id, "submit", 0, { id: "owner", roles: ["member"], personnelUserId: "dd-owner" });
+    await reports.sign(report.id, { id: "admin", roles: ["admin"] }, 1);
     await refresh();
     const link = page.getByRole("link", { name: "查看测试报告", exact: true });
     await link.waitFor();

@@ -101,13 +101,15 @@ it("lets ordinary owners advance from test-ready through internal completion and
       const response = await f.advance("owner"); assert.equal(response.status, 200, await response.text());
     }
     const ready = (await f.repository.findCandidate(f.task.id))!;
-    assert.equal(ready.targetProgress!.android!.releaseState, "pending-signature");
+    assert.equal(ready.targetProgress!.android!.releaseState, "report-preparation");
     assert.equal(ready.targetProgress!.ios!.currentProgress, "to-submit", "each platform keeps its own stage");
     const generated = await f.call("owner", "/api/v1/test-reports", "POST", { candidateId: f.task.id, targetIds: ["android"] });
     assert.equal(generated.status, 201);
     const report = await generated.json() as TestReport;
     for (const actor of ["owner", "support"]) assert.equal((await f.call(actor, `/api/v1/test-reports/${report.id}/sign`, "POST", { expectedReviewRevision: report.reviewRevision ?? 0 })).status, 403);
-    const signed = await f.call("admin", `/api/v1/test-reports/${report.id}/sign`, "POST", { expectedReviewRevision: report.reviewRevision ?? 0 });
+    const submitted = await f.call("owner", `/api/v1/test-reports/${report.id}/submit`, "POST", { expectedRevision: report.reviewRevision ?? 0 });
+    assert.equal(submitted.status, 200);
+    const signed = await f.call("admin", `/api/v1/test-reports/${report.id}/sign`, "POST", { expectedReviewRevision: 1 });
     assert.equal(signed.status, 200, await signed.text());
     assert.equal((await f.advance("owner")).status, 403);
     assert.equal((await f.advance("admin")).status, 200);

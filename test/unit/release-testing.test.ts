@@ -236,7 +236,7 @@ describe("test management platform", () => {
     assert.deepEqual(progresses, [
       "to-submit", "test-ready", "test-running", "pre-release-running", "install-running", "release-flow",
     ]);
-    assert.equal((await repository.findCandidate(task.id))?.releaseState, "pending-signature");
+    assert.equal((await repository.findCandidate(task.id))?.releaseState, "report-preparation");
     await assert.rejects(() => advanceTask(service, task.id, {}), /测试报告尚未完成/);
   });
 
@@ -306,11 +306,11 @@ describe("test management platform", () => {
     const launched = await repository.findCandidate(task.id);
     assert.ok(launched);
     assert.equal(launched.currentProgress, "release-flow");
-    assert.equal(launched.releaseState, "pending-signature");
+    assert.equal(launched.releaseState, "report-preparation");
     assert.equal(launched.progressStatus, "in-progress");
     for (const targetId of launched.linkedTargets) {
       assert.equal(launched.targetProgress?.[targetId]?.currentProgress, "release-flow");
-      assert.equal(launched.targetProgress?.[targetId]?.releaseState, "pending-signature");
+      assert.equal(launched.targetProgress?.[targetId]?.releaseState, "report-preparation");
       assert.equal(launched.targetProgress?.[targetId]?.progressStatus, "in-progress");
     }
   });
@@ -329,10 +329,10 @@ describe("test management platform", () => {
     await service.updateCandidate(task.id, { targetId: task.linkedTargets[1]!, progressStatus: "completed" });
     const first = await advanceTask(service, task.id, {});
     assert.equal(first.currentProgress, "release-flow");
-    assert.equal(first.releaseState, "pending-signature");
+    assert.equal(first.releaseState, "report-preparation");
     assert.equal(first.targetProgress?.[task.linkedTargets[0]!]?.currentProgress, "release-flow");
     assert.equal((await service.board()).metrics.readyToLaunch, 0);
-    assert.equal((await service.board()).metrics.awaitingReview, 1);
+    assert.equal((await service.board()).metrics.awaitingReview, 0);
   });
 
   it("advances only the earliest completed platforms while keeping launched platforms unchanged", async () => {
@@ -369,7 +369,7 @@ describe("test management platform", () => {
         assert.deepEqual(advanced.targetProgress![ios], launchedBefore);
       }
       const pending = (await service.board()).candidates[0]!;
-      assert.equal(pending.releaseState, "pending-signature");
+      assert.equal(pending.releaseState, "report-preparation");
       assert.equal(pending.targetProgress![ios]!.releaseState, "launched");
       await assert.rejects(advanceTask(service, task.id, {}), /测试报告尚未完成/);
     }

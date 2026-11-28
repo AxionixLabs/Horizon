@@ -38,7 +38,6 @@ test("HTML and Markdown share defect order regardless of assessment and preserve
   });
   const expected = { html: [103, 102, 101, 104], markdown: [103, 102, 101, 104] };
   assert.deepEqual(order(), expected);
-  report.bugReviews = [{ bugId: 103, decision: "not-fixing", reason: "下版本处理", userId: "admin", displayName: "管理员", reviewedAt: "2026-11-26T02:00:00Z" }];
   const frozen = structuredClone(report);
   assert.deepEqual(order(), expected);
   assert.deepEqual(report, frozen);

@@ -181,8 +181,8 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
       const updated = await requestJson<ReleaseCandidate>(`/api/v1/management/tasks/${encodeURIComponent(task.id)}/advance`, { method: "POST", body: JSON.stringify({ expectedUpdatedAt: task.updatedAt, targetId: activeTargetId }) });
       loadTask(updated, activeTargetId);
       store.updateBoard(value => ({ ...value, candidates: value.candidates.map(candidate => candidate.id === updated.id ? updated : candidate) }));
-      if (updated.targetProgress?.[activeTargetId]?.currentProgress === "release-flow" && updated.targetProgress[activeTargetId]!.releaseState === "pending-signature") {
-        await refreshAfter("当前平台已进入待签发，可通过上方测试报告入口生成报告");
+      if (updated.targetProgress?.[activeTargetId]?.currentProgress === "release-flow" && updated.targetProgress[activeTargetId]!.releaseState === "report-preparation") {
+        await refreshAfter("当前平台已完成内测，主责可生成报告并申请签发");
       } else if (updated.targetProgress?.[activeTargetId]?.releaseState === "launched") {
         await refreshAfter("当前平台已确认上线");
       } else {
@@ -234,16 +234,17 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
   };
   if (!task || !draft) return null;
   const updatePage = (kind: Library, page: number) => setPages(value => ({ ...value, [kind]: page }));
+  const reportPreparing = activeProgress?.currentProgress === "release-flow" && activeProgress.releaseState === "report-preparation";
   const releaseWaiting = activeProgress?.currentProgress === "release-flow" && activeProgress.releaseState === "pending-signature";
   const releaseReady = activeProgress?.currentProgress === "release-flow" && activeProgress.releaseState === "pending-release";
   const releaseLaunched = activeProgress?.currentProgress === "release-flow" && activeProgress.releaseState === "launched";
   const advancement = platformAdvanceState(task, activeTargetId);
   const advanceDisabled = !activeTarget || !activeProgress || !canProgress || controlsBusy || hasUnsavedChanges || Boolean(advancement.reason);
-  const advanceTitle = !activeTarget ? "请在任务摘要中选择平台" : !canProgress ? canEdit ? "提测确认和上线由管理员操作；任务主责可推进至待签发并生成报告" : "只有管理员和当前任务主责可以推进" : hasUnsavedChanges ? "请先保存修改并处理待上传附件" : advancement.reason ?? `仅推进 ${platformLabel(activeTarget.platform)}`;
+  const advanceTitle = !activeTarget ? "请在任务摘要中选择平台" : !canProgress ? canEdit ? "提测确认和上线由管理员操作；任务主责可完成内测并准备报告" : "只有管理员和当前任务主责可以推进" : hasUnsavedChanges ? "请先保存修改并处理待上传附件" : advancement.reason ?? `仅推进 ${platformLabel(activeTarget.platform)}`;
   const nextStage = board.stages[board.stages.findIndex(stage => stage.id === activeProgress?.currentProgress) + 1];
   const platformSelector = <DetailPlatformEntries targets={taskTargets} selectedId={activeTargetId} disabled={controlsBusy} onSelect={selectPlatform} />;
   const platformPrompt = <DetailPlatformPrompt onReload={platformRemoved && hasUnsavedChanges ? () => void discardRemovedPlatformDraft() : undefined} />;
-  const advanceLabel = !activeTarget ? "请先选择平台" : releaseWaiting ? "待签发" : releaseReady ? "确认已上线" : releaseLaunched ? "已上线" : nextStage?.id === "release-flow" ? "推进至待签发" : `推进至${nextStage?.shortLabel ?? "下一阶段"}`;
+  const advanceLabel = !activeTarget ? "请先选择平台" : reportPreparing ? "报告准备" : releaseWaiting ? "待签发" : releaseReady ? "确认已上线" : releaseLaunched ? "已上线" : nextStage?.id === "release-flow" ? "完成内测" : `推进至${nextStage?.shortLabel ?? "下一阶段"}`;
   return <><Dialog id="evidence-modal" titleId="evidence-title" className={`evidence-dialog${activeProgress ? " has-platform-progress" : ""}`} backdropClassName="evidence-modal" initialFocus={closeRef} returnFocus={returnFocus.current} onClose={() => void close()}>
     <TaskDetailHeader task={task} project={project}
       reportEntry={reportEntry} busy={busy} closeRef={closeRef}

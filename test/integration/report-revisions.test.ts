@@ -21,15 +21,16 @@ test("returned reports retain frozen content, require a new version and leave ot
   try {
     const first = await f.generate(f.task.id, 201, "root", ["home-android"]);
     const ios = await f.generate(f.task.id, 201, "root", ["home-ios"]);
-    await f.sign(ios.id, "root");
-    const returned = await f.json<TestReport>(`/api/v1/test-reports/${first.id}/return`, "POST", { reason: "补充弱网恢复证据与兼容性结果", expectedReviewRevision: 0 });
+    (await f.submit(ios.id), await f.sign(ios.id, "root"));
+    await f.submit(first.id);
+    const returned = await f.json<TestReport>(`/api/v1/test-reports/${first.id}/return`, "POST", { reason: "补充弱网恢复证据与兼容性结果", expectedReviewRevision: 1 });
     assert.equal(returned.approvalState, "returned");
     assert.equal(returned.returnReview?.userId, "root");
-    assert.equal(returned.reviewRevision, 1);
+    assert.equal(returned.reviewRevision, 2);
     assert.deepEqual(returned.model, first.model);
     assert.equal(returned.fingerprint, first.fingerprint);
     await f.sign(first.id, "root", 400);
-    assert.equal((await f.read(f.task.id)).targetProgress!["home-android"]!.releaseState, "pending-signature");
+    assert.equal((await f.read(f.task.id)).targetProgress!["home-android"]!.releaseState, "report-preparation");
     assert.equal((await f.read(f.task.id)).targetProgress!["home-ios"]!.releaseState, "pending-release");
     const [next, repeated] = await Promise.all([f.generate(f.task.id, 201, "root", ["home-android"]), f.generate(f.task.id, 201, "root", ["home-android"])]);
     assert.equal(next.id, repeated.id, "concurrent requests reuse the newly generated valid snapshot");
@@ -37,7 +38,6 @@ test("returned reports retain frozen content, require a new version and leave ot
     assert.equal(next.version, 3);
     assert.deepEqual(next.supersedesReportIds, [first.id]);
     assert.equal(next.returnReview, undefined);
-    assert.deepEqual(next.bugReviews, []);
     const old = await f.json<TestReport>(`/api/v1/test-reports/${first.id}`);
     assert.equal(old.latestReportId, next.id);
     assert.deepEqual(old.returnReview, returned.returnReview);
@@ -56,7 +56,7 @@ test("returned reports retain frozen content, require a new version and leave ot
     assert.deepEqual(list.items.map(item => item.id), [first.id]);
     const markdown = await (await f.raw(`/api/v1/test-reports/${first.id}/download?format=md`)).text();
     assert.match(markdown, /已打回/); assert.match(markdown, /补充弱网恢复证据/);
-    await f.sign(next.id, "root");
+    (await f.submit(next.id), await f.sign(next.id, "root"));
   } finally { await f.close(); }
 });
 
@@ -67,7 +67,7 @@ test("report availability is consistent across the document, workspace, director
     const frozen = structuredClone(first.model);
     await f.update(f.task.id, { requirement: { source: "text", summary: "新增需求范围" } });
     const invalid = await f.json<TestReport>(`/api/v1/test-reports/${first.id}`);
-    assert.equal(invalid.approvalState, "pending-signature", "availability does not rewrite approval history");
+    assert.equal(invalid.approvalState, "draft", "availability does not rewrite approval history");
     assert.equal(reportLifecycle(invalid).label, "已失效");
     assert.match(renderReportLifecycle(invalid), /已失效[\s\S]*任务共用内容/);
     assert.deepEqual(invalid.model, frozen);
@@ -80,7 +80,7 @@ test("report availability is consistent across the document, workspace, director
     assert.match(await (await f.raw(`/api/v1/test-reports/${first.id}/download?format=md`)).text(), /已失效/);
     const next = await f.generate(f.task.id);
     assert.equal(reportLifecycle(next).context, "当前版本 · 重新生成");
-    assert.equal(reportLifecycle(next).label, "待签发");
+    assert.equal(reportLifecycle(next).label, "待确认");
     const replaced = await f.json<TestReport>(`/api/v1/test-reports/${first.id}`);
     assert.equal(reportLifecycle(replaced).label, "已被新版替换");
     assert.equal(replaced.latestReportId, next.id);
@@ -98,11 +98,12 @@ test("returning reports requires permission, a reason, a current revision and an
   try {
     const report = await f.generate(f.task.id);
     const path = `/api/v1/test-reports/${report.id}/return`;
-    assert.equal((await f.raw(path, "POST", { reason: "需修订", expectedReviewRevision: 0 }, "member")).status, 403);
-    for (const body of [{ reason: " ", expectedReviewRevision: 0 }, { reason: "x".repeat(2001), expectedReviewRevision: 0 }, { reason: "需修订" }, { reason: "需修订", expectedReviewRevision: 9 }]) {
+    assert.equal((await f.raw(path, "POST", { reason: "需修订", expectedReviewRevision: 1 }, "member")).status, 403);
+    for (const body of [{ reason: " ", expectedReviewRevision: 1 }, { reason: "x".repeat(2001), expectedReviewRevision: 1 }, { reason: "需修订" }, { reason: "需修订", expectedReviewRevision: 9 }]) {
       assert.equal((await f.raw(path, "POST", body)).status, 400);
     }
-    const competing = await Promise.all([f.raw(path, "POST", { reason: "需修订", expectedReviewRevision: 0 }), f.raw(`/api/v1/test-reports/${report.id}/sign`, "POST", { expectedReviewRevision: 0 })]);
+    await f.submit(report.id);
+    const competing = await Promise.all([f.raw(path, "POST", { reason: "需修订", expectedReviewRevision: 1 }), f.raw(`/api/v1/test-reports/${report.id}/sign`, "POST", { expectedReviewRevision: 1 })]);
     assert.deepEqual(competing.map(value => value.status).sort(), [200, 400]);
     const saved = await f.json<TestReport>(`/api/v1/test-reports/${report.id}`);
     assert.equal((await f.raw(path, "POST", { reason: "另一个决定", expectedReviewRevision: saved.reviewRevision })).status, 400);
@@ -111,7 +112,7 @@ test("returning reports requires permission, a reason, a current revision and an
       assert.equal((await f.raw(path, "POST", { reason: "过期窗口", expectedReviewRevision: 1 })).status, 400);
       assert.equal((await f.raw(`/api/v1/test-reports/${next.id}/versions`, "GET", undefined, "member")).status, 200);
     }
-    assert.equal((await f.raw("/api/v1/test-reports/missing-report/return", "POST", { reason: "需修订", expectedReviewRevision: 0 })).status, 404);
+    assert.equal((await f.raw("/api/v1/test-reports/missing-report/return", "POST", { reason: "需修订", expectedReviewRevision: 1 })).status, 404);
     assert.equal((await f.raw("/api/v1/test-reports/missing-report/versions")).status, 404);
   } finally { await f.close(); }
 });

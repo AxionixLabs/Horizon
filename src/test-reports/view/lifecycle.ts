@@ -5,6 +5,7 @@ import { icon } from "./shared.js";
 
 export function reportLifecycleMark(state: ReturnType<typeof reportLifecycle>["state"]): string {
   const path = {
+    draft: "M7 3h7l4 4v14H7zM14 3v5h4M10 12h5M10 16h3",
     invalid: "M7 3h7l4 4v14H7zM14 3v5h4M4 20 21 3",
     returned: "M9 3h6l4 4v14H9M15 3v5h4M8 10l-4 4 4 4M4 14h8a3 3 0 0 1 3 3",
     superseded: "M8 3h12v14H8zM4 7v14h12M11 8h6M11 12h4",
@@ -17,7 +18,7 @@ export function reportLifecycleMark(state: ReturnType<typeof reportLifecycle>["s
 
 export function renderReportLifecycle(report: TestReport): string {
   const state = reportLifecycle(report);
-  const reason = state.state === "returned" ? report.returnReview?.reason || "本版已停止签发，需修订后重新生成"
-    : state.state === "invalid" || state.state === "superseded" ? report.signingBlockedReason || "本版仅供历史查阅" : "";
+  const reason = state.state === "returned" ? report.returnReview?.reason || "本版已停止签发，主责可创建修订版"
+    : state.state === "invalid" || state.state === "superseded" ? report.invalidReason || "本版仅供历史查阅" : "";
   return `<h3 data-report-verdict data-report-state="${state.state}">${reportLifecycleMark(state.state)}<span>${state.label}</span></h3><div class="rd-state-context"><span>${state.context}</span>${report.latestReportId ? `<a href="/api/v1/test-reports/${encodeURIComponent(report.latestReportId)}/page">打开新版${icon("arrow")}</a>` : ""}</div><p class="rd-state-reason" title="${h(reason)}">${h(reason)}</p>`;
 }

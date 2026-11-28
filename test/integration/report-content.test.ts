@@ -58,14 +58,14 @@ test("reports freeze only requirement attachments, retain downloads and allow ma
   } finally { await f.close(); }
 });
 
-test("body corrections keep pending signature, preserve source BUGs and audit, update fingerprints and exports", async () => {
+test("body corrections remain owner drafts, preserve source BUGs and audit, update fingerprints and exports", async () => {
   const f = await fixture();
   try {
     const task = await f.read(f.task.id);
     const input = { ...f.input, reportTitle: "修正后的报告", conclusion: "完成验证 <script>alert(1)</script>", risks: ["关注弱网恢复"],
       versionContents: [{ title: "设备连接" }], regressionScopeText: "登录\n设备控制", bugIds: [1002] };
     const edited = await f.edit(input);
-    assert.equal(edited.approvalState, "pending-signature");
+    assert.equal(edited.approvalState, "draft");
     assert.deepEqual(await f.read(f.task.id), task);
     assert.equal(edited.reviewRevision, 1);
     assert.notEqual(edited.fingerprint, f.report.fingerprint);
@@ -93,10 +93,11 @@ test("body corrections keep pending signature, preserve source BUGs and audit, u
     assert.equal(restored.model.conclusion.unresolvedBugCount, 2);
     assert.deepEqual(restored.contentHistory?.[1]?.restoredBugIds, [1001]);
     assert.equal(restored.contentHistory?.[1]?.previousModel.bugs.length, 1);
+    await f.submit(f.report.id);
     await assert.rejects(f.service.sign(f.report.id, flowActor("root"), 1), /内容或状态已变化/);
-    const signed = await f.service.sign(f.report.id, flowActor("root"), 2);
+    const signed = await f.service.sign(f.report.id, flowActor("root"), 3);
     assert.equal(signed.fingerprint, restored.fingerprint);
-    assert.equal(signed.signatures?.[0]?.reviewRevision, 2);
+    assert.equal(signed.signatures?.[0]?.reviewRevision, 3);
     await f.edit({ ...input, expectedRevision: 2 }, 400);
   } finally { await f.close(); }
 });
@@ -129,19 +130,20 @@ test("corrections serialize with signing, reject obsolete reports and roll back 
     assert.equal((await f.reports.findReport(f.report.id))?.fingerprint, f.report.fingerprint);
     const results = await Promise.allSettled([
       f.service.updateContent(f.report.id, { ...f.input, bugIds: [] }, flowActor("root")),
-      f.service.sign(f.report.id, flowActor("root"), 0),
+      f.service.changeApplication(f.report.id, "submit", 0, flowActor("root")),
     ]);
     assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
     const current = await f.service.getReport(f.report.id);
-    assert.equal(current.approvalState === "signed", current.model.bugs.length === 2);
-    if (current.approvalState === "signed") return;
+    assert.equal(current.approvalState === "pending-signature", current.model.bugs.length === 2);
+    if (current.approvalState === "pending-signature") return;
     await f.update(f.task.id, { title: "任务已更新" });
     await f.edit({ ...f.input, expectedRevision: 1 }, 400);
     const next = await f.generate(f.task.id);
     assert.equal(next.model.bugs.length, 2, "editing one report does not change the upstream source");
     await f.edit({ ...f.input, expectedRevision: 1 }, 400);
-    await f.service.returnForRevision(next.id, "补充证据", 0, flowActor("root"));
-    await assert.rejects(f.service.updateContent(next.id, { ...editableReportContent(next), expectedRevision: 1 }, flowActor("root")), /打回/);
+    await f.submit(next.id);
+    await f.service.returnForRevision(next.id, "补充证据", 1, flowActor("root"));
+    await assert.rejects(f.service.updateContent(next.id, { ...editableReportContent(next), expectedRevision: 1 }, flowActor("root")), /待确认/);
   } finally { await f.close(); }
 });
 
@@ -152,11 +154,12 @@ test("only the currently bound task owner can correct reports as a member", asyn
     await f.repository.savePersonnel([{ id: "owner", name: "测试主责", userId: "ding-owner", enabled: true, createdAt: time, updatedAt: time }]);
     const task = await f.read(f.task.id); task.assignees = { supportIds: [], relatedIds: [], ...task.assignees, ownerId: "owner" };
     await f.repository.saveCandidate(task);
-    const report = await f.generate(task.id), input = { ...editableReportContent(report), expectedRevision: 0, bugIds: [] };
     const actor = { ...flowActor("member"), personnelUserId: "ding-owner" };
+    const sourceService = new TestReportService(f.reports, f.repository, { baseUrl: "https://zentao.test", async bugs() { return []; } });
+    const report = await sourceService.generate(task.id, undefined, undefined, actor), input = { ...editableReportContent(report), expectedRevision: 0, bugIds: [] };
     await assert.rejects(f.service.updateContent(report.id, input, { ...actor, personnelUserId: "other" }), /任务主责/);
     const edited = await f.service.updateContent(report.id, input, actor);
     assert.equal(edited.model.bugs.length, 0);
-    assert.equal(edited.approvalState, "pending-signature");
+    assert.equal(edited.approvalState, "draft");
   } finally { await f.close(); }
 });

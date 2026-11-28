@@ -4,118 +4,105 @@ import { flowActor, releaseFlowHttp } from "../helpers/release-flow-http.js";
 import { prepareTaskStage } from "../helpers/release-testing-fixture.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { TestReportService } from "../../src/test-reports/service.js";
-import { renderTestReportMarkdown, renderTestReportPage } from "../../src/test-reports/page.js";
-import type { TestReport } from "../../src/test-reports/types.js";
+import { editableReportContent } from "../../src/test-reports/content.js";
+import type { TestReport, TestReportList } from "../../src/test-reports/types.js";
 
-const reviewBugs = [{ id: 1001, product: 18, title: "弱网恢复后灯效显示延迟", priority: 2, severity: 2, status: "active" as const, resolution: "", owner: "开发一", openedAt: Date.parse("2026-11-18T10:00:00+08:00") }];
 async function fixture() {
-  const f = await releaseFlowHttp(reviewBugs);
+  const f = await releaseFlowHttp([{ id: 1001, product: 18, title: "本期无关缺陷", priority: 2, status: "active", resolution: "", owner: "开发", openedAt: Date.now() }]);
   const task = await f.create();
-  await prepareTaskStage(new ReleaseTestingService(f.repository), task.id, { progress: "install-running", progressStatus: "completed" });
-  await f.advance(task.id);
+  await prepareTaskStage(new ReleaseTestingService(f.repository), task.id, { progress: "release-flow" });
   const report = await f.generate(task.id);
-  const service = new TestReportService(f.reports, f.repository);
-  return { ...f, service, task, report, review: (body: unknown, status = 200, actor = "admin", bug = 1001) => f.json<TestReport>(`/api/v1/test-reports/${report.id}/bugs/${bug}/review`, "PUT", body, actor, status) };
+  return { ...f, task, report, service: new TestReportService(f.reports, f.repository) };
 }
 
-test("BUG assessment persists separately, invalidates one signature atomically, then requires a fresh signature before launch", async () => {
+test("owner confirms before applying; administrators cannot modify, generate, sign or return an unsubmitted report", async () => {
   const f = await fixture();
   try {
-    const input = { decision: "not-fixing", reason: "非主链路，下版优化 <script>alert(1)</script>", expectedRevision: 0 };
-    const reviewed = await f.review(input);
-    assert.equal(reviewed.reviewRevision, 1);
-    assert.equal(reviewed.bugReviews?.[0]?.displayName, "admin");
-    assert.deepEqual(reviewed.model, f.report.model);
-    assert.equal(reviewed.fingerprint, f.report.fingerprint);
-    assert.equal(reviewed.model.bugs[0]?.status, "active");
-    assert.equal((await f.generate(f.task.id)).id, f.report.id);
-    assert.equal((await f.service.getReport(f.report.id)).bugReviews?.length, 1);
-    assert.doesNotMatch(renderTestReportPage(reviewed), /报告评估|评估不解/);
-    assert.doesNotMatch(renderTestReportPage(reviewed), /<script>alert/);
-    assert.doesNotMatch(renderTestReportMarkdown(reviewed), /1001 · 评估不解/);
-    await f.sign(f.report.id, "root", 400); // stale revision cannot sign the new assessment
-    const signed = await f.service.sign(f.report.id, flowActor("root"), 1);
+    assert.equal(f.report.approvalState, "draft");
+    assert.equal((await f.read(f.task.id)).releaseState, "report-preparation");
+    assert.equal(f.report.actions?.submit, true);
+    for (const actor of ["admin", "root2", "member"]) {
+      await f.generate(f.task.id, 403, actor);
+      await f.submit(f.report.id, actor, 403);
+      assert.equal((await f.raw(`/api/v1/test-reports/${f.report.id}/content`, "PATCH", { ...editableReportContent(f.report), expectedRevision: 0 }, actor)).status, 403);
+    }
+    await f.sign(f.report.id, "admin", 400);
+    assert.equal((await f.raw(`/api/v1/test-reports/${f.report.id}/return`, "POST", { reason: "未确认", expectedReviewRevision: 0 }, "admin")).status, 400);
+    assert.equal((await f.json<TestReportList>("/api/v1/test-reports/list?approval=pending-signature")).total, 0);
+    const submitted = await f.submit(f.report.id);
+    assert.equal(submitted.approvalState, "pending-signature");
+    assert.equal(submitted.application?.fingerprint, f.report.fingerprint);
+    assert.deepEqual(submitted.application?.targetIds, f.report.targetIds);
+    assert.equal(submitted.actions?.edit, false);
+    assert.equal((await f.json<TestReportList>("/api/v1/test-reports/list?approval=pending-signature")).total, 1);
+    await f.generate(f.task.id, 400);
+    await assert.rejects(f.service.updateContent(f.report.id, { ...editableReportContent(f.report), expectedRevision: 1 }, flowActor()), /待确认/);
+    const signed = await f.sign(f.report.id, "admin");
     assert.equal(signed.signatures?.length, 1);
-    assert.equal(signed.signatures?.[0]?.reviewRevision, 1);
-    const unchanged = await f.review({ ...input, expectedRevision: 1 });
-    assert.equal(unchanged.approvalState, "signed");
-    await f.review({ ...input, reason: "调整原因", expectedRevision: 1 }, 400);
-    // Simulate the second persistence write failing: task and approval roll back together.
+    assert.deepEqual(signed.workflowHistory?.map(event => event.action), ["submitted", "signed"]);
+    assert.equal((await f.read(f.task.id)).releaseState, "pending-release");
+    await f.advance(f.task.id);
+    assert.equal((await f.read(f.task.id)).releaseState, "launched");
+  } finally { await f.close(); }
+});
+
+test("withdrawal rejects stale administrator windows; resubmission has a new application and an immutable returned original", async () => {
+  const f = await fixture();
+  try {
+    const edited = await f.service.updateContent(f.report.id, { ...editableReportContent(f.report), conclusion: "人工确认结论", bugIds: [], expectedRevision: 0 }, flowActor());
+    const first = await f.submit(edited.id);
+    const withdrawn = await f.service.changeApplication(first.id, "withdraw", first.reviewRevision!, flowActor());
+    assert.equal(withdrawn.approvalState, "draft"); assert.equal(withdrawn.actions?.edit, true);
+    await assert.rejects(f.service.sign(first.id, flowActor("admin"), first.reviewRevision), /已申请/);
+    await assert.rejects(f.service.returnForRevision(first.id, "旧窗口", first.reviewRevision!, flowActor("admin")), /已申请/);
+    const second = await f.submit(first.id);
+    assert.notEqual(second.application?.id, first.application?.id);
+    await assert.rejects(f.service.sign(first.id, flowActor("admin"), first.reviewRevision), /内容或状态已变化/);
+    const returned = await f.service.returnForRevision(second.id, "补充弱网验证结果", second.reviewRevision!, flowActor("admin"));
+    assert.equal(returned.approvalState, "returned");
+    const revisions = await Promise.allSettled([f.service.revise(returned.id, returned.reviewRevision!, flowActor()), f.service.revise(returned.id, returned.reviewRevision!, flowActor())]);
+    assert.equal(revisions.filter(result => result.status === "fulfilled").length, 1);
+    const revised = revisions.find(result => result.status === "fulfilled")!.value;
+    assert.equal(revised.revisedFromId, returned.id); assert.equal(revised.approvalState, "draft");
+    assert.equal(revised.model.conclusion.reviewText, "人工确认结论"); assert.deepEqual(revised.model.bugs, []);
+    assert.deepEqual((await f.service.getReport(returned.id)).model, returned.model);
+    assert.equal((await f.service.getReport(returned.id)).approvalState, "returned");
+    await f.submit(revised.id); await f.sign(revised.id, "admin");
+  } finally { await f.close(); }
+});
+
+test("application updates roll back atomically and concurrent withdrawal and signature have one winner", async () => {
+  const f = await fixture();
+  try {
     const save = f.reports.saveReport.bind(f.reports);
     f.reports.saveReport = async () => { throw new Error("storage offline"); };
-    await f.review({ ...input, reason: "调整原因", expectedRevision: 1, invalidateSignature: true }, 500);
+    await assert.rejects(f.service.changeApplication(f.report.id, "submit", 0, flowActor()), /storage offline/);
     f.reports.saveReport = save;
-    assert.equal((await f.read(f.task.id)).releaseState, "pending-release");
-    assert.equal((await f.service.getReport(f.report.id)).approvalState, "signed");
-    const changed = await f.review({ ...input, reason: "调整原因", expectedRevision: 1, invalidateSignature: true });
-    assert.equal(changed.approvalState, "pending-signature");
-    assert.equal(changed.signatures?.length, 0);
-    assert.equal(changed.signatureHistory?.[0]?.signatures[0]?.userId, "root");
-    assert.equal(changed.reviewHistory?.length, 2);
-    assert.equal((await f.read(f.task.id)).releaseState, "pending-signature");
-    await f.advance(f.task.id, 400);
-    const cleared = await f.review({ decision: "unreviewed", reason: "", expectedRevision: 2 });
-    assert.equal(cleared.bugReviews?.length, 0);
-    assert.equal(cleared.reviewRevision, 3);
-    const noop = await f.review({ decision: "unreviewed", reason: "", expectedRevision: 3 });
-    assert.equal(noop.reviewRevision, 3);
-    await f.service.sign(f.report.id, flowActor("admin"), 3);
-    await f.advance(f.task.id);
-    assert.match((await f.service.getReport(f.report.id)).reviewBlockedReason!, /已上线/);
-    await f.review({ ...input, expectedRevision: 3, invalidateSignature: true }, 400);
+    assert.equal((await f.read(f.task.id)).releaseState, "report-preparation");
+    assert.equal((await f.service.getReport(f.report.id)).approvalState, "draft");
+    const report = await f.submit(f.report.id);
+    const outcomes = await Promise.allSettled([f.service.changeApplication(report.id, "withdraw", report.reviewRevision!, flowActor()), f.service.sign(report.id, flowActor("admin"), report.reviewRevision)]);
+    assert.equal(outcomes.filter(result => result.status === "fulfilled").length, 1);
+    const saved = await f.service.getReport(report.id);
+    assert.equal((await f.read(f.task.id)).releaseState, saved.approvalState === "signed" ? "pending-release" : "report-preparation");
   } finally { await f.close(); }
 });
 
-test("assessment rejects unauthorized, invalid, missing and obsolete input; concurrent tabs cannot overwrite or sign unseen revisions", async () => {
+test("source changes expire the application queue and reassigning the owner revokes content authority", async () => {
   const f = await fixture();
   try {
-    const body = { decision: "not-fixing", reason: "已确认风险", expectedRevision: 0 };
-    await f.review(body, 403, "member");
-    for (const input of [{ ...body, reason: " " }, { ...body, reason: "x".repeat(2001) }, { ...body, reason: 1 }, { ...body, decision: "closed" }, { ...body, expectedRevision: -1 }, { ...body, expectedRevision: 2 }, { ...body, expectedRevision: 0.5 }]) await f.review(input, 400);
-    await f.review(body, 400, "admin", 9999);
-    const result = await Promise.allSettled([f.service.reviewBug(f.report.id, 1001, { ...body, decision: "not-fixing" }, flowActor("admin")), f.service.reviewBug(f.report.id, 1001, { ...body, decision: "not-fixing", reason: "其他窗口的评估" }, flowActor("root"))]);
-    assert.equal(result.filter(item => item.status === "fulfilled").length, 1);
-    await assert.rejects(f.service.sign(f.report.id, flowActor("root"), 0), /内容或状态已变化/);
-    await assert.rejects(f.service.reviewBug("missing-report", 1, { ...body, decision: "not-fixing" }, flowActor("root")), /not found/);
-    await assert.rejects(f.service.reviewBug(f.report.id, 1, { ...body, decision: "not-fixing" }, flowActor("member")), /管理员/);
-    await f.update(f.task.id, { title: "内容更新" });
-    await f.review({ ...body, expectedRevision: 1 }, 400);
-    const next = await f.generate(f.task.id);
-    assert.notEqual(next.id, f.report.id);
-    assert.deepEqual(next.bugReviews, []);
-    await f.review({ ...body, expectedRevision: 1 }, 400);
-    assert.equal((await f.service.getReport(f.report.id)).latestReportId, next.id);
-    const badSign = await f.raw(`/api/v1/test-reports/${next.id}/sign`, "POST", {});
-    assert.equal(badSign.status, 400);
-  } finally { await f.close(); }
-});
-
-test("revoking an assessment keeps existing online platforms intact and races safely with the launch action", async () => {
-  const f = await fixture();
-  try {
-    const candidate = await f.read(f.task.id);
-    const first = candidate.linkedTargets[0]!;
-    candidate.targetProgress![first]!.releaseState = "launched";
-    candidate.targetProgress![first]!.progressStatus = "completed";
-    await f.repository.saveCandidate(candidate);
-    const report = await f.generate(f.task.id, 201, "root", candidate.linkedTargets.slice(1));
-    await f.service.sign(report.id, flowActor("admin"));
-    const input = { decision: "not-fixing" as const, reason: "允许遗留", expectedRevision: 0, invalidateSignature: true };
-    await f.service.reviewBug(report.id, 1001, input, flowActor("root"));
-    const reopened = await f.read(f.task.id);
-    assert.equal(reopened.targetProgress![first]!.releaseState, "launched");
-    assert.equal(reopened.releaseState, "pending-signature");
-    for (const id of candidate.linkedTargets.slice(1)) assert.equal(reopened.targetProgress![id]!.releaseState, "pending-signature");
-    await f.service.sign(report.id, flowActor("root"), 1);
-    const current = await f.read(f.task.id);
-    const responses = await Promise.all([
-      f.raw(`/api/v1/management/tasks/${f.task.id}/advance`, "POST", { targetId: current.linkedTargets[1], expectedUpdatedAt: current.updatedAt }),
-      f.raw(`/api/v1/test-reports/${report.id}/bugs/1001/review`, "PUT", { ...input, expectedRevision: 1, reason: "更新风险" }),
-    ]);
-    assert.equal(responses.filter(response => response.status === 200).length, 1);
-    assert.ok(responses.every(response => [200, 400, 409].includes(response.status)));
-    const saved = await f.read(f.task.id), latest = await f.service.getReport(report.id);
-    assert.equal(saved.targetProgress![first]!.releaseState, "launched");
-    assert.equal(latest.approvalState, saved.targetProgress![current.linkedTargets[1]!]!.releaseState === "launched" ? "signed" : "pending-signature");
+    await f.submit(f.report.id);
+    await f.update(f.task.id, { title: "已变化的需求" });
+    assert.equal((await f.json<TestReportList>("/api/v1/test-reports/list?approval=pending-signature")).total, 0);
+    assert.equal((await f.read(f.task.id)).releaseState, "report-preparation");
+    await f.sign(f.report.id, "admin", 400);
+    const expired = await f.service.getReport(f.report.id);
+    await f.service.changeApplication(expired.id, "withdraw", expired.reviewRevision!, flowActor());
+    assert.ok((await f.service.getReport(expired.id)).invalidReason);
+    const fresh = await f.generate(f.task.id);
+    const personnel = await f.repository.listPersonnel(); personnel[0]!.enabled = false; await f.repository.savePersonnel(personnel);
+    await f.submit(fresh.id, "root", 403);
+    assert.equal((await f.service.getReport(fresh.id, flowActor())).actions?.edit, false);
+    assert.equal((await f.raw(`/api/v1/test-reports/${fresh.id}/bugs/1001/review`, "PUT", {})).status, 404);
   } finally { await f.close(); }
 });

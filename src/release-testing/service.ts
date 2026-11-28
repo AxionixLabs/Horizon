@@ -29,8 +29,8 @@ function platformProgressFrom(candidate: Pick<ReleaseCandidate, "currentProgress
 function invalidatePendingRelease(candidate: ReleaseCandidate, timestamp: string, targetIds = candidate.linkedTargets): void {
   const entries = targetIds.flatMap(id => candidate.targetProgress?.[id] ?? []);
   for (const progress of entries) {
-    if (progress.currentProgress !== "release-flow" || progress.releaseState !== "pending-release") continue;
-    progress.releaseState = "pending-signature";
+    if (progress.currentProgress !== "release-flow" || !["pending-release", "pending-signature"].includes(progress.releaseState ?? "")) continue;
+    progress.releaseState = "report-preparation";
     delete progress.releaseReportId;
     progress.progressStatus = "in-progress"; progress.progressPercent = 0; progress.updatedAt = timestamp;
     progress.checkpoints["release-flow"].status = "in-progress";
@@ -91,7 +91,7 @@ function advanceProgress(progress: ProgressLike, input: { note?: string }): void
   const nextProgress = PROGRESS_ORDER[PROGRESS_ORDER.indexOf(progress.currentProgress) + 1];
   if (!nextProgress) throw new ReleaseTestingValidationError("当前阶段没有可推进的下一步");
   progress.currentProgress = nextProgress;
-  progress.releaseState = nextProgress === "release-flow" ? "pending-signature" : undefined;
+  progress.releaseState = nextProgress === "release-flow" ? "report-preparation" : undefined;
   progress.progressStatus = "in-progress";
   progress.progressPercent = 0;
   progress.checkpoints[nextProgress] = { ...(progress.checkpoints[nextProgress] ?? { evidenceCount: 0 }), status: "in-progress" };

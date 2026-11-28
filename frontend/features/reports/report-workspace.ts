@@ -29,7 +29,7 @@ export function mountReportWorkspace(root: HTMLElement, signal: AbortSignal) {
   const selection = () => inputs.filter(input => input.checked && !input.disabled).map(input => input.value);
   const controls = () => {
     if (signal.aborted) return;
-    const editing = root.dataset.reportEditing === "true";
+    const editing = root.dataset.reportEditing === "true" || root.dataset.reportMutating === "true";
     historyTrigger.disabled = busy || editing;
     form.querySelector("fieldset")!.disabled = busy || editing || unsaved || !workspace?.canGenerate;
     button.disabled = busy || editing || !workspace?.canGenerate || unsaved || !selection().length;
@@ -37,18 +37,22 @@ export function mountReportWorkspace(root: HTMLElement, signal: AbortSignal) {
     buttonLabel.textContent = busy ? "正在生成报告" : "生成测试报告";
     const selected = selection().length;
     selectionLabel.innerHTML = selected ? `<strong>${selected}</strong> 个平台<span aria-hidden="true">→</span><strong>1</strong> 份报告` : "尚未选择平台";
-    button.title = editing ? "请先保存或取消报告修改" : unsaved ? "请先保存任务修改" : !workspace?.canGenerate ? "仅任务主责或管理员可生成" : !selected ? "请选择待签发平台" : "生成所选平台的测试报告";
+    button.title = editing ? "请先保存或取消报告修改" : unsaved ? "请先保存任务修改" : !workspace?.canGenerate ? "仅当前任务主责可生成" : !selected ? "请选择报告准备中的平台" : "生成所选平台的测试报告";
   };
   const apply = (value: ReportTaskWorkspace) => {
     if (signal.aborted) return;
     workspace = value;
+    form.querySelector("legend")!.textContent = value.canGenerate ? "报告覆盖平台" : "任务平台";
+    root.querySelector<HTMLElement>("[data-workspace-controls]")!.dataset.workspaceOwner = String(value.canGenerate);
     for (const input of inputs) {
       const ready = value.targets.some(target => target.id === input.value && target.ready);
+      const wasDisabled = input.disabled;
       input.disabled = !ready;
+      if (ready && wasDisabled) input.checked = true;
       if (!ready) input.checked = false;
       const label = input.closest("label")!;
-      label.title = ready ? "待签发，可生成报告" : "完成内测并进入待签发后可生成报告";
-      label.querySelector("small")!.textContent = ready ? "待签发" : "暂不可选";
+      label.title = ready ? "报告准备，可生成报告" : "完成内测且未提交签发申请时可生成报告";
+      label.querySelector("small")!.textContent = value.targets.find(target => target.id === input.value)?.phase ?? (ready ? "报告准备" : "内测未完成");
     }
     const history = root.querySelector<HTMLElement>("[data-workspace-history]");
     const html = renderWorkspaceHistory(value, root.dataset.reportId, unsaved);
@@ -81,10 +85,12 @@ export function mountReportWorkspace(root: HTMLElement, signal: AbortSignal) {
     }
     controls();
   }, { signal });
-  form.addEventListener("submit", event => {
-    event.preventDefault();
-    if (busy || root.dataset.reportEditing === "true" || !workspace?.canGenerate || unsaved || !selection().length) return;
+  const generate = (confirmed = false) => {
+    if (busy || root.dataset.reportEditing === "true" || root.dataset.reportMutating === "true" || !workspace?.canGenerate || unsaved || !selection().length) return;
     const targetIds = selection(), previousIds = new Set(workspace.reports.map(report => report.id));
+    const correctedTargets: string[] = JSON.parse(root.dataset.reportCorrectedTargets || "[]");
+    const hasCorrections = correctedTargets.some(id => targetIds.includes(id)) || workspace.reports.some(report => report.isCurrent && (report.corrections ?? 0) > 0 && report.targetIds.some(id => targetIds.includes(id)));
+    if (!confirmed && hasCorrections) { regenerationDialog.showModal(); return; }
     busy = true; controls(); feedback.dataset.error = "false"; feedback.textContent = "正在读取任务与缺陷快照。";
     const animation = startReportGeneration(root, signal, workspace.projectName);
     const complete = async (report: { id: string; version?: number }) => {
@@ -107,13 +113,18 @@ export function mountReportWorkspace(root: HTMLElement, signal: AbortSignal) {
         feedback.textContent = cause instanceof Error ? cause.message : "生成未完成，请检查任务状态后重试。";
       } finally { if (!leaving) { animation.dispose(); busy = false; controls(); } }
     })();
-  }, { signal });
+  };
+  const regenerationDialog = root.querySelector<HTMLDialogElement>(".rw-regenerate-dialog")!;
+  regenerationDialog.querySelector("[data-regenerate-cancel]")!.addEventListener("click", () => regenerationDialog.close(), { signal });
+  regenerationDialog.querySelector("[data-regenerate-confirm]")!.addEventListener("click", () => { regenerationDialog.close(); generate(true); }, { signal });
+  form.addEventListener("submit", event => { event.preventDefault(); generate(); }, { signal });
   // While a generation is pending, history navigation cannot silently abandon its result.
   root.addEventListener("click", event => { if (busy && event.target instanceof Element && event.target.closest("a")) event.preventDefault(); }, { signal });
   window.addEventListener("beforeunload", event => { if (busy && !leaving) event.preventDefault(); }, { signal });
   root.addEventListener("report-refresh", () => void refresh(), { signal });
   root.addEventListener("report-updated", () => { controls(); void refresh(); }, { signal });
   root.addEventListener("report-editing", controls, { signal });
+  root.addEventListener("report-mutating", controls, { signal });
   controls();
   void refresh();
 }

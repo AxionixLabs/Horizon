@@ -692,7 +692,7 @@ it("lets only super admins correct testing stages, including waiting stages, wit
     const select = f.page.locator("#task-progress-select > button");
     assert.equal(await select.isEnabled(), true);
     await select.click();
-    assert.equal(await f.page.getByRole("option", { name: "待签发", exact: true }).isDisabled(), true);
+    assert.equal(await f.page.getByRole("option", { name: "报告准备", exact: true }).isDisabled(), true);
     await f.page.getByRole("option", { name: "待提测", exact: true }).click();
     const dialog = f.page.locator("#stage-correction-dialog");
     await dialog.waitFor();

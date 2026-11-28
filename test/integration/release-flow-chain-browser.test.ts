@@ -46,7 +46,7 @@ test("browser switches platforms in place from the first platform, generates one
       await page.locator(`[data-detail-platform="${targetId}"]`).click();
       assert.deepEqual(await frame(), initial);
       await advance(targetId, "test-ready"); await advance(targetId, "test-running");
-      for (const next of ["pre-release-running", "install-running", "pending-signature"]) {
+      for (const next of ["pre-release-running", "install-running", "report-preparation"]) {
         assert.equal(await page.locator("#advance-stage").isDisabled(), true);
         await page.locator("#task-progress-status-select > button").click();
         await page.getByRole("option", { name: "已完成", exact: true }).click();
@@ -66,7 +66,7 @@ test("browser switches platforms in place from the first platform, generates one
     assert.equal(await reportPage.locator(".rw-targets input:checked").count(), 2, "unfinished Server is not eligible");
     assert.equal(await reportPage.locator('input[value="home-server"]').isDisabled(), true);
     await reportPage.locator(".rw-generate").click();
-    await reportPage.locator("#sign-test-report:enabled").waitFor();
+    await reportPage.locator("[data-report-submit]:enabled").waitFor();
     assert.deepEqual(await frame(), beforeGeneration);
     assert.equal(generates, 1);
     const report = (await f.reports.findLatestReport(task.id))!;
@@ -82,6 +82,7 @@ test("browser switches platforms in place from the first platform, generates one
       await page.screenshot({ path: `.artifacts/platform-workflow/report-scope-${width}.png` });
     }
     await page.setViewportSize({ width: 1366, height: 900 });
+    await reportPage.locator("[data-report-submit]:enabled").click();
     await reportPage.locator("#sign-test-report:enabled").click(); await holdReportSignature(reportPage);
     await reportPage.locator("#report-conclusion .rd-seal").waitFor(); await reportPage.close();
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));

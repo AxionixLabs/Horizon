@@ -491,7 +491,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
        assert.equal(board.candidates[0]?.targetProgress?.["studio-android"]?.currentProgress, "to-submit");
       await resetToSubmit();
       const stageOptions = await page.locator("#task-progress-select [role=option]").allTextContents();
-       assert.deepEqual(stageOptions, ["待提测", "待测试", "测试环境", "预发环境", "内测", "待签发"]);
+       assert.deepEqual(stageOptions, ["待提测", "待测试", "测试环境", "预发环境", "内测", "报告准备"]);
       assert.equal(await page.locator("#task-progress").inputValue(), "to-submit");
       assert.equal(await page.locator("#task-progress-status").inputValue(), "");
       assert.equal(await page.locator("#task-progress-status-select .custom-select-trigger").isDisabled(), true);

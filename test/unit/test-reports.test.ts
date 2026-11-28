@@ -7,7 +7,7 @@ import { createRelayApplication } from "../../src/application.js";
 import { InMemoryTestReportRepository, PostgresTestReportRepository } from "../../src/test-reports/repository.js";
 import type { SqlExecutor } from "../../src/storage/database.js";
 import { createNeewerHomeRuleSet } from "../../src/test-reports/rules.js";
-import { TestReportService } from "../../src/test-reports/service.js";
+import { fixtureReportOwner, OwnerReportFixture as TestReportService } from "../helpers/owner-report-fixture.js";
 import { supportsProgressStatus, type ReleaseCandidate } from "../../src/release-testing/types.js";
 import { createConfiguredTestReportsModule, createTestReportsModule } from "../../src/test-reports/module.js";
 import { renderTestReportMarkdown, renderTestReportPage } from "../../src/test-reports/page.js";
@@ -63,9 +63,10 @@ test("report generation and a single signature serialize, reject stale snapshots
   assert.equal(first!.id, repeated!.id);
   const admin = { id: "admin", displayName: "管理员", roles: ["admin"] as const };
   const root = { id: "root", displayName: "超管", roles: ["super_admin"] as const };
+  await service.submit(first!.id);
   await assert.rejects(service.sign(first!.id, { ...admin, roles: ["member"] }), /只有管理员/);
   await service.sign(first!.id, admin);
-  await assert.rejects(service.generate(task.id), /所选平台须完成内测/);
+  await assert.rejects(service.generate(task.id), /所选平台须处于报告准备/);
   const frozen = await service.getReport(first!.id);
   assert.equal(frozen.id, first!.id);
   assert.equal(frozen.signatures?.length, 1);
@@ -77,6 +78,7 @@ test("report generation and a single signature serialize, reject stale snapshots
   assert.notEqual(replacement.id, first!.id);
   assert.deepEqual(replacement.signatures, []);
   await assert.rejects(service.sign(first!.id, root), /最新报告/);
+  await service.submit(replacement.id);
   repository.fail = true;
   await assert.rejects(service.sign(replacement.id, root), /storage unavailable/);
   assert.equal((await service.getReport(replacement.id)).signatures?.length, 0);
@@ -88,6 +90,7 @@ test("report generation and a single signature serialize, reject stale snapshots
   const concurrent = await tasks.createCandidate({ projectId: project.id, title: "同时签发", owner: "主责" });
   await reachReleaseFlow(tasks, concurrent.id);
   const report = await service.generate(concurrent.id);
+  await service.submit(report.id);
   const results = await Promise.allSettled([service.sign(report.id, admin), service.sign(report.id, root)]);
   assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
   assert.equal((await service.getReport(report.id)).signatures?.length, 1);
@@ -141,6 +144,7 @@ test("restoring task contents creates a current report instead of reviving a sup
   assert.notEqual(restored.id, changed.id);
   assert.equal((await service.getLatestReport(task.id))?.id, restored.id);
   await assert.rejects(service.sign(first.id, { id: "admin", roles: ["admin"] }), /最新报告/);
+  await service.submit(restored.id);
   assert.equal((await service.sign(restored.id, { id: "admin", roles: ["admin"] })).signatures?.length, 1);
 });
 
@@ -223,15 +227,15 @@ test("release-flow reports await signature and a source failure preserves the ta
   assert.deepEqual(report.model.platformResults.map(item => item.progress), ["install-running", "install-running"]);
   assert.deepEqual(report.model.platformResults.map(item => item.status), ["completed", "completed"]);
   assert.match(report.model.dataQualityWarnings.join("\n"), /需求说明尚未填写，也未上传需求附件/);
-  assert.equal(report.approvalState, "pending-signature");
-  assert.deepEqual(await repository.findCandidate(candidate.id), pendingSignature);
+  assert.equal(report.approvalState, "draft");
+  assert.deepEqual(await repository.findCandidate(candidate.id), { ...pendingSignature, assignees: { ownerId: "fixture-owner-person", supportIds: [], relatedIds: [] } });
   assert.equal((await reports.getLatestReport(candidate.id))?.id, report.id);
   assert.equal(reads, 1);
   assert.equal((await reports.generate(candidate.id)).id, report.id);
   fail = true;
   await assert.rejects(reports.generate(candidate.id), /禅道未解决 BUG 查询失败/);
   assert.equal((await reports.getLatestReport(candidate.id))?.id, report.id);
-  assert.deepEqual(await repository.findCandidate(candidate.id), pendingSignature);
+  assert.deepEqual(await repository.findCandidate(candidate.id), { ...pendingSignature, assignees: { ownerId: "fixture-owner-person", supportIds: [], relatedIds: [] } });
   await assert.rejects(reports.getLatestReport("missing-task"), /was not found/);
 });
 
@@ -246,6 +250,7 @@ test("a signature authorizes covered platforms and each platform confirms launch
   const report = await reports.generate(candidate.id);
   const admin = { id: "admin-1", username: "admin", displayName: "管理员", roles: ["admin"] as const };
   const superAdmin = { id: "root-1", username: "root", displayName: "超管", roles: ["super_admin"] as const };
+  await reports.submit(report.id);
   const afterAdmin = await reports.sign(report.id, admin);
   assert.equal(afterAdmin.approvalState, "signed");
   assert.equal((await repository.findCandidate(candidate.id))?.releaseState, "pending-release");
@@ -277,11 +282,12 @@ test("scoped reports preserve platforms already awaiting release or online", asy
     await repository.saveCandidate(mixed);
     const onlineBefore = structuredClone(mixed.targetProgress![ios]);
     const reports = new TestReportService(new InMemoryTestReportRepository(), repository, { baseUrl: "https://zentao.test/", async bugs() { return []; } });
-    await assert.rejects(reports.generate(candidate.id), /所选平台须完成内测/);
+    await assert.rejects(reports.generate(candidate.id), /所选平台须处于报告准备/);
     await advanceTask(tasks, candidate.id, {});
     const report = await reports.generate(candidate.id, undefined, [android]);
     assert.deepEqual(report.model.platformResults.map(platform => platform.status), ["completed"]);
     assert.deepEqual(report.model.platformResults.map(platform => platform.platform), ["android"]);
+    await reports.submit(report.id);
     await reports.sign(report.id, { id: "admin", displayName: "管理员", roles: ["admin"] });
     const signed = (await repository.findCandidate(candidate.id))!;
     assert.equal(signed.releaseState, "pending-release");
@@ -309,7 +315,7 @@ test("report freezes the current system matrix and rejects invalid rule platform
   const frozen = structuredClone(report);
   rule.compatibilityTargets = [];
   await reports.saveRuleSet(rule);
-  assert.deepEqual(await reports.getReport(report.id), frozen);
+  assert.deepEqual((await reports.getReport(report.id)).model, frozen.model);
   const invalid = createNeewerHomeRuleSet();
   invalid.compatibilityTargets = [{ platform: "ios", deviceType: "手机", model: "旧机型", systemVersion: "旧系统", enabled: true }];
   Reflect.deleteProperty(invalid.compatibilityTargets[0]!, "platform");
@@ -334,7 +340,9 @@ test("report renderers and HTTP routes expose one frozen report", async () => {
   assert.equal(rules.status, 200);
   const latest = () => app.http.resolve("GET", "/api/v1/test-reports")!.handle({ method: "GET", url: new URL(`http://localhost/api/v1/test-reports?candidateId=${candidate.id}`), headers: {}, body: undefined });
   assert.equal((await latest()).body, null);
-  const generated = await app.http.resolve("POST", "/api/v1/test-reports")!.handle({ method: "POST", url: new URL("http://localhost/api/v1/test-reports"), headers: {}, body: { candidateId: candidate.id, targetIds: candidate.linkedTargets } });
+  await releaseRepository.savePersonnel([{ id: "owner", name: "主责", userId: fixtureReportOwner.personnelUserId, enabled: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }]);
+  const owned = (await releaseRepository.findCandidate(candidate.id))!; owned.assignees = { ownerId: "owner", supportIds: [], relatedIds: [] }; await releaseRepository.saveCandidate(owned);
+  const generated = await app.http.resolve("POST", "/api/v1/test-reports")!.handle({ method: "POST", url: new URL("http://localhost/api/v1/test-reports"), headers: {}, principal: { ...fixtureReportOwner, kind: "user", groups: [], permissions: [] }, body: { candidateId: candidate.id, targetIds: candidate.linkedTargets } });
   assert.equal(generated.status, 201);
   const report = generated.body as Awaited<ReturnType<TestReportService["generate"]>>;
   assert.equal(((await latest()).body as typeof report).id, report.id);

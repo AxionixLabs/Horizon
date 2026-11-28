@@ -37,7 +37,7 @@ export function TaskDetailRoute({ stages, progress }: {
   progress: Pick<ReleaseCandidate, "currentProgress" | "checkpoints" | "progressStatus" | "releaseState"> | PlatformProgress;
 }) {
   const activeIndex = stages.findIndex(stage => stage.id === progress.currentProgress);
-  const releaseLabel = progress.releaseState === "launched" ? "已上线" : progress.releaseState === "pending-release" ? "待发布" : "待签发";
+  const releaseLabel = progress.releaseState === "launched" ? "已上线" : progress.releaseState === "pending-release" ? "待发布" : progress.releaseState === "pending-signature" ? "待签发" : "报告准备";
   return <ol className="detail-route" id="detail-route" aria-label="平台流程">
     {stages.map((stage, index) => {
       const passed = progress.checkpoints[stage.id]?.status === "passed";

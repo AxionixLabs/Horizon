@@ -32,7 +32,7 @@ test("only a real super administrator may delete; invalid and stale confirmation
     for (const expectedVersion of [undefined, 1, "", "f".repeat(63)]) {
       assert.equal((await f.raw(`/api/v1/test-reports/${f.report.id}`, "DELETE", { expectedVersion })).status, 400);
     }
-    await f.service.reviewBug(f.report.id, 1001, { decision: "not-fixing", reason: "接受风险", expectedRevision: 0 }, flowActor("admin"));
+    await f.submit(f.report.id);
     assert.equal((await f.remove(f.report)).status, 409);
     const reviewed = await f.service.getReport(f.report.id);
     await f.service.sign(f.report.id, flowActor("admin"), 1);
@@ -57,12 +57,12 @@ test("deleting latest wipes content and links, never promotes history, and allow
     const history = await f.json<TestReportList>("/api/v1/test-reports/list?versions=all");
     assert.equal(history.total, 1); assert.equal(history.items[0]?.isLatest, false);
     assert.match((await f.service.getReport(f.report.id)).signingBlockedReason!, /最新报告已删除/);
-    assert.match((await f.service.getReport(f.report.id)).reviewBlockedReason!, /仅供查阅/);
+    assert.match((await f.service.getReport(f.report.id)).invalidReason!, /仅供查阅/);
     await f.sign(f.report.id, "root", 400);
     const fresh = await f.generate(f.task.id);
     assert.notEqual(fresh.id, current.id); assert.ok(fresh.generatedAt > current.generatedAt);
     assert.equal((await f.reports.findLatestReport(f.task.id))?.id, fresh.id);
-    await f.sign(fresh.id, "admin"); await f.advance(f.task.id);
+    (await f.submit(fresh.id), await f.sign(fresh.id, "admin")); await f.advance(f.task.id);
     assert.equal((await f.read(f.task.id)).releaseState, "launched");
   } finally { await f.close(); }
 });
@@ -75,7 +75,7 @@ test("deleting a signed latest report revokes only its unlaunched approval and r
     task.targetProgress![online!]!.progressStatus = "completed";
     task.targetProgress![previouslyApproved!]!.releaseState = "pending-release";
     await f.repository.saveCandidate(task);
-    const fresh = await f.generate(task.id, 201, "root", [task.linkedTargets[2]!]), signed = await f.sign(fresh.id, "admin");
+    const fresh = await f.generate(task.id, 201, "root", [task.linkedTargets[2]!]), signed = (await f.submit(fresh.id), await f.sign(fresh.id, "admin"));
     assert.deepEqual(signed.signedTargetIds, [task.linkedTargets[2]]);
     const before = await f.read(task.id), deleteReport = f.reports.deleteReport.bind(f.reports);
     f.reports.deleteReport = async () => { throw new Error("storage unavailable"); };
@@ -87,10 +87,10 @@ test("deleting a signed latest report revokes only its unlaunched approval and r
     const after = await f.read(task.id);
     assert.equal(after.targetProgress![online!]!.releaseState, "launched");
     assert.equal(after.targetProgress![previouslyApproved!]!.releaseState, "pending-release");
-    assert.equal(after.targetProgress![task.linkedTargets[2]!]!.releaseState, "pending-signature");
-    assert.equal(after.releaseState, "pending-signature");
+    assert.equal(after.targetProgress![task.linkedTargets[2]!]!.releaseState, "report-preparation");
+    assert.equal(after.releaseState, "report-preparation");
     await f.advance(task.id, 400);
-    const replacement = await f.generate(task.id, 201, "root", [task.linkedTargets[2]!]); await f.sign(replacement.id, "admin"); await f.advance(task.id);
+    const replacement = await f.generate(task.id, 201, "root", [task.linkedTargets[2]!]); (await f.submit(replacement.id), await f.sign(replacement.id, "admin")); await f.advance(task.id);
     assert.equal((await f.read(task.id)).releaseState, "launched");
   } finally { await f.close(); }
 });
@@ -99,7 +99,7 @@ test("historical and online deletions do not change tasks; orphaned snapshots ma
   const f = await fixture();
   try {
     await f.update(f.task.id, { title: "第二版" }); const current = await f.generate(f.task.id);
-    const signed = await f.sign(current.id, "admin"), before = await f.read(f.task.id);
+    const signed = (await f.submit(current.id), await f.sign(current.id, "admin")), before = await f.read(f.task.id);
     assert.equal((await f.remove(f.report)).status, 204);
     assert.deepEqual(await f.read(f.task.id), before);
     await f.advance(f.task.id); const online = await f.read(f.task.id);
@@ -114,17 +114,18 @@ test("historical and online deletions do not change tasks; orphaned snapshots ma
 test("delete races with signature and launch under the task lock without leaving an unsigned platform ready to launch", async () => {
   const f = await fixture();
   try {
-    const results = await Promise.all([f.remove(f.report), f.raw(`/api/v1/test-reports/${f.report.id}/sign`, "POST", { expectedReviewRevision: 0 }, "admin")]);
+    f.report = await f.submit(f.report.id);
+    const results = await Promise.all([f.remove(f.report), f.raw(`/api/v1/test-reports/${f.report.id}/sign`, "POST", { expectedReviewRevision: 1 }, "admin")]);
     const statuses = results.map(result => result.status);
     assert.ok(statuses.includes(204) ? statuses[1] === 404 : statuses[0] === 409 && statuses[1] === 200);
     if (statuses[0] === 204) {
-      assert.equal((await f.read(f.task.id)).releaseState, "pending-signature");
-      const fresh = await f.generate(f.task.id); await f.sign(fresh.id, "admin");
+      assert.equal((await f.read(f.task.id)).releaseState, "report-preparation");
+      const fresh = await f.generate(f.task.id); (await f.submit(fresh.id), await f.sign(fresh.id, "admin"));
     }
     const signed = (await f.reports.findLatestReport(f.task.id))!, task = await f.read(f.task.id);
     const [deletion, launch] = await Promise.all([f.remove(signed), f.raw(`/api/v1/management/tasks/${task.id}/advance`, "POST", { targetId: task.linkedTargets[0], expectedUpdatedAt: task.updatedAt })]);
     assert.equal(deletion.status, 204);
     assert.ok([200, 400].includes(launch.status));
-    assert.ok(["pending-signature", "launched"].includes((await f.read(task.id)).releaseState!));
+    assert.ok(["report-preparation", "launched"].includes((await f.read(task.id)).releaseState!));
   } finally { await f.close(); }
 });

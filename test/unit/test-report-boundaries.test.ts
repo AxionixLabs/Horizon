@@ -5,7 +5,7 @@ import { InMemoryReleaseTestingRepository, PostgresReleaseTestingRepository } fr
 import type { SqlExecutor } from "../../src/storage/database.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { InMemoryTestReportRepository } from "../../src/test-reports/repository.js";
-import { TestReportService } from "../../src/test-reports/service.js";
+import { OwnerReportFixture as TestReportService } from "../helpers/owner-report-fixture.js";
 import { createNeewerHomeRuleSet } from "../../src/test-reports/rules.js";
 import type { TestReport } from "../../src/test-reports/types.js";
 import { seedReleaseTargets } from "../helpers/release-testing-fixture.js";
@@ -32,11 +32,12 @@ test("sorting tasks and saving unchanged content do not invalidate a signature",
   await advanceTask(f.tasks, f.task.id, {});
   const second = await f.tasks.createCandidate({ projectId: f.project.id, title: "其他任务", owner: "主责" });
   const report = await f.reports.generate(f.task.id);
+  await f.reports.submit(report.id);
   await f.reports.sign(report.id, admin);
   await f.tasks.reorderCandidates(f.project.id, [second.id, f.task.id]);
   await f.tasks.updateCandidate(f.task.id, { title: f.task.title });
   await f.tasks.updateCandidate(f.task.id, { linkedTargets: [...f.targets].reverse() });
-  assert.equal((await f.reports.getLatestReport(f.task.id))?.signingBlockedReason, undefined);
+  assert.equal((await f.reports.getLatestReport(f.task.id))?.invalidReason, undefined);
   assert.equal((await f.reports.getReport(report.id)).approvalState, "signed");
   assert.equal((await f.repository.findCandidate(f.task.id))?.releaseState, "pending-release");
 });
@@ -44,9 +45,10 @@ test("sorting tasks and saving unchanged content do not invalidate a signature",
 test("changes after signing require a new report and fresh signatures before launch", async () => {
   const f = await fixture();
   const report = await f.reports.generate(f.task.id);
+  await f.reports.submit(report.id);
   await f.reports.sign(report.id, admin);
   await f.tasks.updateCandidate(f.task.id, { testing: { [f.targets[0]!]: { content: "新增回归范围" } } });
-  assert.equal((await f.repository.findCandidate(f.task.id))?.releaseState, "pending-signature");
+  assert.equal((await f.repository.findCandidate(f.task.id))?.releaseState, "report-preparation");
   await assert.rejects(advanceTask(f.tasks, f.task.id, {}), /签发/);
   assert.match((await f.reports.getLatestReport(f.task.id))!.signingBlockedReason!, /重新生成/);
   const next = await f.reports.generate(f.task.id);
@@ -58,13 +60,14 @@ test("changes after signing require a new report and fresh signatures before lau
 test("a platform added to a launched task starts at submission without rewinding the online platform", async () => {
   const f = await fixture();
   const report = await f.reports.generate(f.task.id);
+  await f.reports.submit(report.id);
   await f.reports.sign(report.id, admin);
   const online = await advanceTask(f.tasks, f.task.id, {});
   const next = await f.tasks.updateCandidate(f.task.id, { linkedTargets: f.targets });
   assert.equal(next.currentProgress, "to-submit");
   assert.equal(next.targetProgress?.[f.targets[1]!]!.currentProgress, "to-submit");
   assert.deepEqual(next.targetProgress?.[f.targets[0]!], online.targetProgress?.[f.targets[0]!]);
-  await assert.rejects(f.reports.generate(f.task.id), /所选平台须完成内测/);
+  await assert.rejects(f.reports.generate(f.task.id), /所选平台须处于报告准备/);
 });
 
 test("report generation rejects disabled and unrelated project rules", async () => {
@@ -90,6 +93,7 @@ test("an edit racing the signature preserves the edit and requires approval agai
   }
   const f = await fixture(new PausedReports());
   const report = await f.reports.generate(f.task.id);
+  await f.reports.submit(report.id);
   const signing = f.reports.sign(report.id, root);
   await started;
   let edited = false;
@@ -101,7 +105,7 @@ test("an edit racing the signature preserves the edit and requires approval agai
   assert.equal(wasSerialized, true);
   const saved = await f.repository.findCandidate(f.task.id);
   assert.equal(saved?.title, "并发保存的新内容");
-  assert.equal(saved?.releaseState, "pending-signature");
+  assert.equal(saved?.releaseState, "report-preparation");
   await assert.rejects(advanceTask(f.tasks, f.task.id, {}), /签发/);
 });
 
@@ -109,14 +113,16 @@ test("all attachment categories invalidate approval, before and after signing", 
   for (const category of ["requirement", "submission", "testing"] as const) {
     const f = await fixture();
     const report = await f.reports.generate(f.task.id);
+    await f.reports.submit(report.id);
     await f.reports.sign(report.id, admin);
     await f.tasks.addAttachment(f.task.id, { fileName: "材料.txt", mediaType: "text/plain", size: 1, data: Buffer.from("a") }, category);
     await assert.rejects(f.reports.sign(report.id, root), /重新生成/);
     const replacement = await f.reports.generate(f.task.id);
     assert.notEqual(replacement.id, report.id);
+    await f.reports.submit(replacement.id);
     await f.reports.sign(replacement.id, admin);
     const updated = await f.tasks.addAttachment(f.task.id, { fileName: "补充.txt", mediaType: "text/plain", size: 1, data: Buffer.from("b") }, category);
-    assert.equal(updated.releaseState, "pending-signature");
+    assert.equal(updated.releaseState, "report-preparation");
   }
 });
 
@@ -144,10 +150,11 @@ test("report links expose current eligibility without changing frozen content or
   assert.equal(archived.latestReportId, replacement.id);
   assert.deepEqual(archived.model, first.model);
   await assert.rejects(f.reports.sign(first.id, root), /最新报告/);
+  await f.reports.submit(replacement.id);
   await f.reports.sign(replacement.id, admin);
   const signed = await f.reports.getReport(replacement.id);
   assert.equal(signed.approvalState, "signed");
-  assert.equal(signed.signingBlockedReason, undefined);
+  assert.equal(signed.invalidReason, undefined);
   assert.deepEqual(signed.model, replacement.model);
   await f.repository.deleteCandidate(f.task.id);
   const deleted = await f.reports.getReport(replacement.id);

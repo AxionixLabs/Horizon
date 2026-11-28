@@ -16,7 +16,7 @@ type Filters = Omit<TestReportListQuery, "pageSize">;
 function filtersFromHash(): Filters {
   const params = reportParams(location.hash), approval = params.get("approval"), page = Number(params.get("page"));
   return { query: (params.get("q") || params.get("id") || "").slice(0, 200), projectId: params.get("project") || "",
-    approval: approval === "signed" || approval === "pending-signature" || approval === "returned" ? approval : "all",
+    approval: approval === "draft" || approval === "signed" || approval === "pending-signature" || approval === "returned" ? approval : "all",
     versions: params.get("versions") === "all" || params.has("id") ? "all" : "latest",
     page: Number.isSafeInteger(page) && page > 0 && page <= 1_000_000 ? page : 1 };
 }
@@ -72,7 +72,7 @@ export function ReleaseReportPage() {
     let attempted = false;
     try {
       const consequence = report.isLatest && report.approvalState === "signed"
-        ? "此报告仍授权的待发布平台将回到待签发，需重新生成、签发报告；已上线平台不回退。" : "";
+        ? "此报告仍授权的待发布平台将回到报告准备，需重新生成并申请签发；已上线平台不回退。" : "";
       if (!await confirm("删除报告快照", `「${report.taskTitle || report.reportTitle}」\n${reportTime(report.generatedAt)}\n删除后无法恢复，原报告链接将失效。${consequence}`, "删除快照")) return;
       attempted = true;
       setDeleting(report.id);
@@ -102,7 +102,7 @@ export function ReleaseReportPage() {
         <label className="report-field">搜索报告<input type="search" value={draft} maxLength={200} onChange={event => setDraft(event.target.value)} placeholder="任务、项目、负责人或报告链接" /></label><button className="platform-primary">搜索</button>
       </form>
       <Select id="report-project" label="项目" placeholder="全部项目" value={filters.projectId} options={projectOptions} onChange={projectId => update({ projectId })} />
-      <Select id="report-approval" label="签发状态" value={filters.approval} options={[{ value: "all", label: "全部状态" }, { value: "pending-signature", label: "待签发" }, { value: "returned", label: "已打回" }, { value: "signed", label: "已签发" }]} onChange={approval => update({ approval: approval as Filters["approval"] })} />
+      <Select id="report-approval" label="签发状态" value={filters.approval} options={[{ value: "all", label: "全部状态" }, { value: "draft", label: "待确认" }, { value: "pending-signature", label: "待签发" }, { value: "returned", label: "已打回" }, { value: "signed", label: "已签发" }]} onChange={approval => update({ approval: approval as Filters["approval"] })} />
     </div>
     <section className="report-directory-panel" aria-label="报告列表" data-can-delete={canDelete} style={{ "--report-visible-rows": Math.max(1, Math.min(data?.total ?? 1, data?.pageSize ?? 7)) } as CSSProperties}>
       <div className="report-directory-bar"><div className="report-version-tabs" role="group" aria-label="版本范围">{([{ value: "latest", label: "最新报告" }, { value: "all", label: "全部版本" }] as const).map(item => <button key={item.value} type="button" aria-pressed={filters.versions === item.value} onClick={() => update({ versions: item.value })}>{item.label}</button>)}</div>{error ? <div className="report-directory-error" role="alert"><span title={error}>{data ? "列表未更新" : "读取失败"}</span><button type="button" onClick={() => refresh(value => value + 1)}>重试</button></div> : <span role="status">{loading ? "正在更新…" : "按生成时间倒序"}</span>}</div>
@@ -113,7 +113,7 @@ export function ReleaseReportPage() {
           <div className="report-directory-date"><span>{report.owner || "未分配"}</span><time dateTime={report.generatedAt}>{reportTime(report.generatedAt)}</time></div>
           <div className="report-directory-approval"><span className="report-approval-label" data-report-state={lifecycle.state} title={report.signingBlockedReason}>{lifecycle.label}</span><small title={report.signedAt ? reportTime(report.signedAt) : undefined}>{report.signers.join("、") || ""}</small></div>
           <div className="report-directory-actions"><a className="report-directory-open" href={`/api/v1/test-reports/${encodeURIComponent(report.id)}/page`} target="_blank" rel="noopener noreferrer" aria-label={`打开报告（新标签页）：${report.taskTitle || report.reportTitle}`} title="在新标签页打开"><Icon name="arrow" /></a>{canDelete && <button type="button" className="report-directory-delete" disabled={loading || Boolean(deleting)} aria-busy={deleting === report.id} aria-label={`删除报告快照：${report.taskTitle || report.reportTitle}`} title="删除快照" onClick={() => void remove(report)}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5" /></svg></button>}</div>
-        </li>; })}</ol> : <div className="report-directory-empty" role="status"><Icon name="report" /><strong>{!data ? error ? "报告暂时无法读取" : "正在读取报告…" : filtered ? "没有匹配的报告" : "暂无测试报告"}</strong>{data && <p>{filtered ? "调整筛选条件，或查看全部版本。" : "任务完成全部平台测试后，生成的报告会出现在这里。"}</p>}{data && filtered && <button className="platform-button" onClick={() => update({ query: "", projectId: "", approval: "all", versions: "all" })}>清除筛选</button>}</div>}
+        </li>; })}</ol> : <div className="report-directory-empty" role="status"><Icon name="report" /><strong>{!data ? error ? "报告暂时无法读取" : "正在读取报告…" : filtered ? "没有匹配的报告" : "暂无测试报告"}</strong>{data && <p>{filtered ? "调整筛选条件，或查看全部版本。" : "任务完成相关平台测试后，生成的报告会出现在这里。"}</p>}{data && filtered && <button className="platform-button" onClick={() => update({ query: "", projectId: "", approval: "all", versions: "all" })}>清除筛选</button>}</div>}
       </div>
       <footer className="report-directory-pagination"><span>{data ? `共 ${data.total} 份 · 每页 ${data.pageSize} 份` : "每页 7 份"}</span><nav aria-label="报告分页"><button type="button" className="platform-button" aria-label="上一页报告" disabled={loading || !data || page <= 1} onClick={() => update({ page: page - 1 })}>上一页</button><span aria-live="polite">{data ? `${page} / ${pages}` : "— / —"}</span><button type="button" className="platform-button" aria-label="下一页报告" disabled={loading || !data || page >= pages} onClick={() => update({ page: page + 1 })}>下一页</button></nav></footer>
     </section>

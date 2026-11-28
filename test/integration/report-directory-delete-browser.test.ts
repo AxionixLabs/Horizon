@@ -41,7 +41,7 @@ test("only superadmin sees deletion, confirms exact snapshot, preserves layout, 
     reports[9]!.reviewRevision = 1; await f.reports.saveReport(reports[9]!);
     await rows.first().getByRole("button", { name: /^删除报告快照/ }).click();
     await dialog.getByRole("button", { name: "删除快照", exact: true }).click();
-    await page.getByText("报告已被评估或签发，请刷新列表后重新确认删除", { exact: true }).waitFor();
+    await page.getByText("报告内容或状态已变化，请刷新列表后重新确认删除", { exact: true }).waitFor();
     await page.waitForFunction(() => document.querySelector(".report-directory-body")?.getAttribute("aria-busy") === "false");
     assert.equal(await rows.count(), 7); assert.ok(await f.reports.findReport(reports[9]!.id));
     loseResponse = true;

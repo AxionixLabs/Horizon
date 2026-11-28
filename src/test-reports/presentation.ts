@@ -2,21 +2,21 @@ import { WORKFLOW_PROGRESS_LABELS } from "../release-testing/types.js";
 import type { ReportBug, TestReportModel, TestReportApprovalState } from "./types.js";
 
 export function reportApprovalLabel(state: TestReportApprovalState | undefined): string {
-  return state === "returned" ? "已打回" : state === "signed" ? "已签发" : "待签发";
+  return state === "returned" ? "已打回" : state === "signed" ? "已签发" : state === "pending-signature" ? "待签发" : "待确认";
 }
 
 /** Approval history and snapshot availability are separate: a returned report remains returned after replacement. */
 export function reportLifecycle(report: {
-  approvalState?: TestReportApprovalState; signingBlockedReason?: string; latestReportId?: string;
-  supersedesReportIds?: string[]; isCurrent?: boolean; deletedAt?: string;
+  approvalState?: TestReportApprovalState; signingBlockedReason?: string; invalidReason?: string; latestReportId?: string;
+  supersedesReportIds?: string[]; isCurrent?: boolean; deletedAt?: string; revisedFromId?: string;
 }) {
-  const replaced = Boolean(report.latestReportId) || (report.isCurrent === false && !report.signingBlockedReason);
+  const replaced = Boolean(report.latestReportId) || (report.isCurrent === false && !report.invalidReason);
   const state = report.deletedAt ? "deleted" : report.approvalState === "returned" ? "returned"
-    : replaced ? "superseded" : report.signingBlockedReason ? "invalid" : report.approvalState === "signed" ? "signed" : "pending-signature";
-  const label = { deleted: "已删除", returned: "已打回", superseded: "已被新版替换", invalid: "已失效", signed: "已签发", "pending-signature": "待签发" }[state];
+    : replaced ? "superseded" : report.invalidReason ? "invalid" : report.approvalState === "signed" ? "signed" : report.approvalState === "pending-signature" ? "pending-signature" : "draft";
+  const label = { deleted: "已删除", returned: "已打回", superseded: "已被新版替换", invalid: "已失效", signed: "已签发", "pending-signature": "待签发", draft: "待确认" }[state];
   const context = report.deletedAt ? "删除记录" : replaced ? (state === "returned" ? "已生成新版" : `原状态：${reportApprovalLabel(report.approvalState)}`)
-    : state === "returned" ? "等待重新生成" : state === "invalid" ? "需重新生成"
-    : report.isCurrent === false ? "历史版本" : report.supersedesReportIds?.length ? "当前版本 · 重新生成" : "当前版本";
+    : state === "returned" ? "等待主责修订" : state === "invalid" ? "需重新生成"
+    : report.isCurrent === false ? "历史版本" : report.revisedFromId ? "当前版本 · 修订版" : report.supersedesReportIds?.length ? "当前版本 · 重新生成" : state === "draft" ? "等待主责确认" : "当前版本";
   return { state, label, context };
 }
 
@@ -36,5 +36,5 @@ export function reportRegressionText(model: TestReportModel): string {
 }
 
 export function reportStatusLabel(value: string): string {
-  return ({ ...WORKFLOW_PROGRESS_LABELS, pending: "待签发", "allowed-with-changes": "有条件发布", blocked: "阻塞", ready: "已生成", active: "待修复", resolved: "已解决", closed: "已关闭", "in-progress": "进行中", paused: "已暂停", completed: "已完成" } as Record<string, string>)[value] ?? value;
+  return ({ ...WORKFLOW_PROGRESS_LABELS, pending: "待确认", "allowed-with-changes": "有条件发布", blocked: "阻塞", ready: "已生成", active: "待修复", resolved: "已解决", closed: "已关闭", "in-progress": "进行中", paused: "已暂停", completed: "已完成" } as Record<string, string>)[value] ?? value;
 }

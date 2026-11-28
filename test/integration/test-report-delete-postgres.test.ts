@@ -23,7 +23,7 @@ test("PostgreSQL deletes report content atomically, persists the version barrier
     await prepareTaskStage(new ReleaseTestingService(f.repository), task.id, { progress: "install-running", progressStatus: "completed" });
     await f.advance(task.id); const old = await f.generate(task.id);
     await f.update(task.id, { title: "第二份报告" }); const latest = await f.generate(task.id);
-    const signed = await f.sign(latest.id, "admin"), before = await f.read(task.id);
+    const signed = (await f.submit(latest.id), await f.sign(latest.id, "admin")), before = await f.read(task.id);
     await tasks.saveCandidate(before); await reports.saveReport(old); await reports.saveReport(signed);
     await assert.rejects(reports.withTaskLock(task.id, tasks, async (scopedReports, scopedTasks) => {
       await scopedTasks.saveCandidate({ ...before, title: "必须回滚" });
@@ -38,7 +38,7 @@ test("PostgreSQL deletes report content atomically, persists the version barrier
     assert.equal(await reloaded.findLatestReport(task.id), undefined);
     assert.equal(await reloaded.latestReportTime(task.id), signed.generatedAt);
     assert.equal(await reloaded.findReportBySource(task.id, signed.ruleSetId, signed.sourceFingerprint), undefined);
-    assert.equal((await tasks.findCandidate(task.id))?.releaseState, "pending-signature");
+    assert.equal((await tasks.findCandidate(task.id))?.releaseState, "report-preparation");
     const defaults = { query: "", projectId: "", approval: "all" as const, versions: "latest" as const, page: 1, pageSize: 7 };
     assert.equal((await reloaded.listReports(defaults)).total, 0);
     const history = await reloaded.listReports({ ...defaults, versions: "all" });

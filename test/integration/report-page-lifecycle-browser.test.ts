@@ -11,7 +11,8 @@ const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Micro
 
 test("report body refresh preserves toolbar state and page disposal stops polling and late updates", { skip: !executablePath }, async () => {
   const report = structuredClone(releaseReport);
-  report.approvalState = "pending-signature";
+  report.approvalState = "draft";
+  report.actions = { edit: true, submit: true, withdraw: false, revise: false, sign: false, return: false };
   const workspace: ReportTaskWorkspace = { candidateId: report.candidateId, projectName: report.projectName,
     title: report.model.document.taskTitle, canGenerate: true,
     targets: report.model.platformResults.map(target => ({ id: target.targetId, platform: target.platform, ready: true })), reports: [] };

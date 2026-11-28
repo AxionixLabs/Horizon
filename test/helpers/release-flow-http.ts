@@ -17,13 +17,14 @@ import { listenForBrowser } from "./browser-server.js";
 export const flowTargets = ["home-android", "home-ios", "home-server"];
 export function flowActor(id = "root") {
   const role = id === "root" || id === "root2" ? "super_admin" : id === "member" ? "member" : "admin";
-  return { kind: "user" as const, id, username: id, displayName: id, roles: [role], groups: [], permissions: rolePermissions([role]) };
+  return { kind: "user" as const, id, username: id, displayName: id, roles: [role], groups: [], personnelUserId: id === "root" ? "owner-user" : undefined, permissions: rolePermissions([role]) };
 }
 
 /** Real production routes and authorization policy, isolated storage and upstream data. */
 export async function releaseFlowHttp(sourceBugs: ZentaoBug[] = []) {
   const repository = new InMemoryReleaseTestingRepository();
   await repository.saveTargets(flowTargets.map((id, index) => ({ id, name: "Neewer Home", kind: index === 2 ? "server" : "app", platform: index === 0 ? "android" : index === 1 ? "ios" : "server", enabled: true })));
+  await repository.savePersonnel([{ id: "owner-person", name: "负责人", userId: "owner-user", enabled: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }]);
   const reports = new InMemoryTestReportRepository();
   let sourceFails = false;
   const app = createRelayApplication([createReleaseTestingModule(repository), createTestReportsModule({ releaseRepository: repository, repository: reports, zentao: { baseUrl: "https://zentao.test/", async bugs() { if (sourceFails) throw new Error("source unavailable"); return structuredClone(sourceBugs); } } })]);
@@ -47,7 +48,7 @@ export async function releaseFlowHttp(sourceBugs: ZentaoBug[] = []) {
     const task = board.candidates.find(item => item.id === id);
     assert(task); return task;
   };
-  const create = (targets = flowTargets, title = "发布全链路验收") => json<ReleaseCandidate>("/api/v1/management/tasks", "POST", { projectId: project.id, title, owner: "负责人", linkedTargets: targets }, "root", 201);
+  const create = (targets = flowTargets, title = "发布全链路验收") => json<ReleaseCandidate>("/api/v1/management/tasks", "POST", { projectId: project.id, title, owner: "负责人", assignees: { ownerId: "owner-person", supportIds: [], relatedIds: [] }, linkedTargets: targets }, "root", 201);
   const update = (id: string, body: unknown, actor = "root", status = 200) => json<ReleaseCandidate>(`/api/v1/management/tasks/${id}`, "PATCH", body, actor, status);
   const advance = async (id: string, status = 200, actor = "root", targetId?: string) => {
     const task = await read(id);
@@ -60,6 +61,7 @@ export async function releaseFlowHttp(sourceBugs: ZentaoBug[] = []) {
     return result;
   };
   const generate = async (id: string, status = 201, actor = "root", targetIds?: string[]) => json<TestReport>("/api/v1/test-reports", "POST", { candidateId: id, targetIds: targetIds ?? (await read(id)).linkedTargets }, actor, status);
-  const sign = (id: string, actor: string, status = 200) => json<TestReport>(`/api/v1/test-reports/${id}/sign`, "POST", { expectedReviewRevision: 0 }, actor, status);
-  return { base, repository, reports, project, json, raw, read, create, update, advance, generate, sign, setSourceFailure: (value: boolean) => { sourceFails = value; }, async close() { await app.dispose(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); } };
+  const submit = async (id: string, actor = "root", status = 200) => json<TestReport>(`/api/v1/test-reports/${id}/submit`, "POST", { expectedRevision: (await json<TestReport>(`/api/v1/test-reports/${id}`)).reviewRevision ?? 0 }, actor, status);
+  const sign = async (id: string, actor: string, status = 200) => json<TestReport>(`/api/v1/test-reports/${id}/sign`, "POST", { expectedReviewRevision: (await json<TestReport>(`/api/v1/test-reports/${id}`)).reviewRevision ?? 0 }, actor, status);
+  return { base, repository, reports, project, json, raw, read, create, update, advance, generate, submit, sign, setSourceFailure: (value: boolean) => { sourceFails = value; }, async close() { await app.dispose(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); } };
 }

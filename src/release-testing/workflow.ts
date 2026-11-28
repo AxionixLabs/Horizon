@@ -19,13 +19,13 @@ export function platformAdvanceState(candidate: ReleaseCandidate, targetId: stri
   }
   return { progress, reason };
 }
-const releaseStates = ["pending-signature", "pending-release", "launched"] as const;
+const releaseStates = ["report-preparation", "pending-signature", "pending-release", "launched"] as const;
 
 function rank(progress: Progress): number {
   const stage = WORKFLOW_STAGES.findIndex(item => item.id === progress.currentProgress);
   if (stage < 0) return -1;
   const release = progress.currentProgress === "release-flow" ? releaseStates.findIndex(state => state === progress.releaseState) : 0;
-  return release < 0 ? -1 : stage * 3 + release;
+  return release < 0 ? -1 : stage * releaseStates.length + release;
 }
 
 /** Derive the overview from the earliest stage; a read-only projection for statistics. */

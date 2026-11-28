@@ -20,7 +20,7 @@ test("disjoint reports stay signable and independently current after sibling edi
     await f.update(f.task.id, { testing: { [ios]: { content: "iOS 范围独立变化" } } });
     await f.tasks.addAttachment(f.task.id, { fileName: "ios.txt", mediaType: "text/plain", size: 1, data: Buffer.from("a") }, "testing", ios);
     const b = await f.generate(f.task.id, 201, "root", [ios, server]);
-    await f.sign(b.id, "root"); await f.sign(a.id, "admin");
+    (await f.submit(b.id), await f.sign(b.id, "root")); (await f.submit(a.id), await f.sign(a.id, "admin"));
     for (const target of [ios, server]) assert.equal((await f.read(f.task.id)).targetProgress![target]!.releaseReportId, b.id);
     assert.equal((await f.reports.findLatestReport(f.task.id, android))!.id, a.id);
     assert.equal((await f.reports.findLatestReport(f.task.id, ios))!.id, b.id);
@@ -28,15 +28,15 @@ test("disjoint reports stay signable and independently current after sibling edi
     assert.deepEqual(new Set(list.items.map(item => item.id)), new Set([a.id, b.id]));
     await f.advance(f.task.id, 200, "root", android);
     const signedB = await f.json<TestReport>(`/api/v1/test-reports/${b.id}`);
-    assert.equal(signedB.reviewBlockedReason, undefined);
+    assert.equal(signedB.invalidReason, undefined);
     await f.update(f.task.id, { submissions: { [ios]: { version: "3.0" } } });
     const changed = await f.read(f.task.id);
-    assert.equal(changed.targetProgress![ios]!.releaseState, "pending-signature");
+    assert.equal(changed.targetProgress![ios]!.releaseState, "report-preparation");
     assert.equal(changed.targetProgress![server]!.releaseState, "pending-release");
     assert.equal(changed.targetProgress![android]!.releaseState, "launched");
     assert.match((await f.json<TestReport>(`/api/v1/test-reports/${b.id}`)).signingBlockedReason!, /失效/);
     const replacement = await f.generate(f.task.id, 201, "root", [ios]);
-    await f.sign(replacement.id, "root"); await f.advance(f.task.id, 200, "root", ios);
+    (await f.submit(replacement.id), await f.sign(replacement.id, "root")); await f.advance(f.task.id, 200, "root", ios);
     await f.advance(f.task.id, 200, "root", server);
     assert.equal((await f.read(f.task.id)).releaseState, "launched");
   } finally { await f.close(); }
@@ -65,10 +65,10 @@ test("one combined report freezes exactly the selected platform sources and over
     assert.equal(await f.reports.findLatestReport(f.task.id, android), undefined);
     await f.sign(combined.id, "root", 400);
     const iosReport = await f.generate(f.task.id, 201, "root", [ios]);
-    await f.sign(iosReport.id, "admin");
+    (await f.submit(iosReport.id), await f.sign(iosReport.id, "admin"));
     const fresh = await f.generate(f.task.id, 201, "root", [android]);
-    await f.sign(fresh.id, "admin");
+    (await f.submit(fresh.id), await f.sign(fresh.id, "admin"));
     await f.update(f.task.id, { requirement: { source: "text", summary: "共用需求变化" } });
-    for (const id of [android, ios]) assert.equal((await f.read(f.task.id)).targetProgress![id]!.releaseState, "pending-signature");
+    for (const id of [android, ios]) assert.equal((await f.read(f.task.id)).targetProgress![id]!.releaseState, "report-preparation");
   } finally { await f.close(); }
 });

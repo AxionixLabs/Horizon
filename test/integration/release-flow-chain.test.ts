@@ -35,6 +35,7 @@ test("independent HTTP lifecycle supports one report for multiple selected platf
         assert.deepEqual(report.model.platformResults.map(item => item.targetId), targets);
         assert.equal((await f.generate(id)).id, report.id);
         await f.sign(report.id, "member", 403);
+        await f.submit(report.id);
         await f.sign(report.id, reverse ? "root" : "admin");
         await f.sign(report.id, "root2", 400);
         await f.generate(id, 400);
@@ -77,7 +78,7 @@ test("explicit platform scope and revisions reject missing, foreign, duplicated 
 const states: Array<{ stage: WorkflowProgress; status: WorkflowProgressStatus; release?: ReleaseFlowState; position: number }> = [
   { stage: "to-submit", status: "in-progress", position: 0 }, { stage: "test-ready", status: "in-progress", position: 1 },
   ...(["test-running", "pre-release-running", "install-running"] as const).flatMap((stage, index) => (["in-progress", "blocked", "paused", "completed"] as const).map(status => ({ stage, status, position: index + 2 }))),
-  ...(["pending-signature", "pending-release", "launched"] as const).map((release, index) => ({ stage: "release-flow" as const, status: release === "launched" ? "completed" as const : "in-progress" as const, release, position: index + 5 })),
+  ...(["report-preparation", "pending-signature", "pending-release", "launched"] as const).map((release, index) => ({ stage: "release-flow" as const, status: release === "launched" ? "completed" as const : "in-progress" as const, release, position: index + 5 })),
 ];
 function withStates(task: ReleaseCandidate, selected: typeof states): ReleaseCandidate {
   const result = structuredClone(task);
@@ -91,11 +92,11 @@ function withStates(task: ReleaseCandidate, selected: typeof states): ReleaseCan
   return result;
 }
 function allowed(state: { position: number; status: WorkflowProgressStatus }) {
-  if (state.position === 5 || state.position === 7) return false;
-  return state.position < 2 || state.position === 6 || state.status === "completed";
+  if ([5, 6, 8].includes(state.position)) return false;
+  return state.position < 2 || state.position === 7 || state.status === "completed";
 }
 
-test("4,913 mixed states keep every platform gate independent; 289 pairs only mutate the chosen platform over HTTP", async () => {
+test("5,832 mixed states keep every platform gate independent; 324 pairs only mutate the chosen platform over HTTP", async () => {
   const f = await releaseFlowHttp();
   try {
     const original = await f.create();
@@ -109,7 +110,7 @@ test("4,913 mixed states keep every platform gate independent; 289 pairs only mu
       const persisted = (await f.repository.findCandidate(before.id))!;
       if (!allowed(a)) { assert.deepEqual(persisted, before); continue; }
       assert.deepEqual(after.targetProgress![flowTargets[1]!], JSON.parse(JSON.stringify(before.targetProgress![flowTargets[1]!])));
-      if (a.position === 6) assert.equal(after.targetProgress![flowTargets[0]!]!.releaseState, "launched");
+      if (a.position === 7) assert.equal(after.targetProgress![flowTargets[0]!]!.releaseState, "launched");
       else assert.equal(after.targetProgress![flowTargets[0]!]!.currentProgress, WORKFLOW_STAGES[a.position + 1]!.id);
     }
   } finally { await f.close(); }

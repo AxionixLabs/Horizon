@@ -76,7 +76,7 @@ export type WorkflowProgress =
   | "release-flow";
 
 /** The single task-level flow after internal testing. */
-export type ReleaseFlowState = "pending-signature" | "pending-release" | "launched";
+export type ReleaseFlowState = "report-preparation" | "pending-signature" | "pending-release" | "launched";
 
 export const CORRECTABLE_PROGRESS_IDS = ["to-submit", "test-ready", "test-running", "pre-release-running", "install-running"] as const;
 export type CorrectableProgress = typeof CORRECTABLE_PROGRESS_IDS[number];
@@ -104,7 +104,7 @@ export const WORKFLOW_STAGES: WorkflowStage[] = [
   { id: "test-running", label: "测试环境", shortLabel: "测试环境", selectable: true },
   { id: "pre-release-running", label: "预发环境", shortLabel: "预发环境", selectable: true },
   { id: "install-running", label: "内测", shortLabel: "内测", selectable: true },
-  { id: "release-flow", label: "待签发", shortLabel: "待签发", selectable: false },
+  { id: "release-flow", label: "报告准备", shortLabel: "报告准备", selectable: false },
 ];
 
 export const WORKFLOW_PROGRESS_LABELS = Object.fromEntries(WORKFLOW_STAGES.map(stage => [stage.id, stage.label])) as Record<WorkflowProgress, string>;

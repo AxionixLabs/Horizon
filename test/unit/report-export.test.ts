@@ -26,9 +26,9 @@ test("download responses keep frozen content, correct MIME and safe filenames; e
   const exporter = createTestReportExporter();
   const app = createRelayApplication([createTestReportsModule({ repository, releaseRepository: new InMemoryReleaseTestingRepository(), exporter: {
     async export(report, format) {
-      const { signingBlockedReason, reviewBlockedReason, ...frozen } = report;
+      const { signingBlockedReason, invalidReason, actions: _actions, ...frozen } = report;
       assert.match(signingBlockedReason!, /原任务已删除/);
-      assert.match(reviewBlockedReason!, /原任务已删除/);
+      assert.match(invalidReason!, /原任务已删除/);
       assert.deepEqual(frozen, releaseReport);
       return exporter.export(report, format);
     },

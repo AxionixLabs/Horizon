@@ -200,7 +200,7 @@ export class PostgresTestReportRepository implements TestReportRepository {
       SELECT * FROM ranked WHERE ($1 = '' OR strpos(lower(concat_ws(' ', id, data->>'projectName',
         data#>>'{model,document,reportTitle}', data#>>'{model,document,taskTitle}', data#>>'{model,document,owner}')), lower($1)) > 0)
         AND ($2 = '' OR project_id = $2)
-        AND ($3 = 'all' OR coalesce(data->>'approvalState', 'pending-signature') = $3)
+        AND ($3 = 'all' OR data->>'approvalState' = $3)
         AND ($4 = 'all' OR is_latest)
         AND NOT (data ? 'deletedAt')
     ), totals AS (SELECT count(*)::integer AS total FROM filtered),

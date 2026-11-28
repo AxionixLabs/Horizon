@@ -76,7 +76,7 @@ export async function seedTaskStage(repository: InMemoryReleaseTestingRepository
   if (!task) throw new Error(`Missing fixture task ${id}`);
   for (const progress of [task, ...Object.values(task.targetProgress ?? {})]) {
     progress.currentProgress = stage;
-    progress.releaseState = stage === "release-flow" ? "pending-signature" : undefined;
+    progress.releaseState = stage === "release-flow" ? "report-preparation" : undefined;
     progress.progressStatus = "in-progress";
     progress.progressPercent = 0;
     progress.blockers = [];

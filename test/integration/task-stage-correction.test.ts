@@ -19,7 +19,7 @@ it("restricts stage corrections to super admins and rejects release stages and s
     const service = new ReleaseTestingService(f.repository);
     await assert.rejects(service.correctCandidateStage(task.id, { ...input, targetId: flowTargets[0]! }, flowActor("admin")), /只有超级管理员/);
     await assert.rejects(service.correctCandidateStage(task.id, { ...input, targetId: flowTargets[0]!, extra: true } as Parameters<typeof service.correctCandidateStage>[1], flowActor()), /不支持/);
-    for (const progress of ["release-flow", "pending-signature", "pending-release", "launched", "unknown", null]) {
+    for (const progress of ["release-flow", "report-preparation", "pending-release", "launched", "unknown", null]) {
       assert.equal((await f.raw(path, "POST", { ...input, progress })).status, 400);
     }
     for (const invalid of [{ reason: " " }, { reason: "a".repeat(501) }, { reason: 12 }, { expectedUpdatedAt: "old" }, { targetId: "other" }, { progress: "to-submit" }, { releaseState: "launched" }, { actor: { id: "forged" } }]) {
@@ -96,7 +96,7 @@ it("invalidates signed reports after rollback and requires a new report before r
     for (const targetId of flowTargets) task = await f.update(task.id, { targetId, progressStatus: "completed" });
     task = await f.advance(task.id);
     const report = await f.generate(task.id);
-    await f.sign(report.id, "root");
+    (await f.submit(report.id), await f.sign(report.id, "root"));
     task = await f.read(task.id);
     assert.equal(task.releaseState, "pending-release");
     const signedFingerprint = scopedTaskFingerprint(task, task.linkedTargets);
@@ -117,11 +117,11 @@ it("invalidates signed reports after rollback and requires a new report before r
       await f.update(task.id, { targetId: flowTargets[0], progressStatus: "completed" });
       task = await f.advance(task.id);
     }
-    assert.equal(task.releaseState, "pending-signature");
+    assert.equal(task.releaseState, "report-preparation");
     await f.sign(report.id, "root", 400);
     const replacement = await f.generate(task.id, 201, "root", [flowTargets[0]!]);
     assert.notEqual(replacement.id, report.id);
-    await f.sign(replacement.id, "admin");
+    (await f.submit(replacement.id), await f.sign(replacement.id, "admin"));
     task = await f.advance(task.id);
     assert.equal(task.releaseState, "launched");
     task = await service.correctCandidateStage(task.id, { expectedUpdatedAt: task.updatedAt, targetId: flowTargets[0]!, progress: "install-running", reason: "上线状态登记错误" }, flowActor());

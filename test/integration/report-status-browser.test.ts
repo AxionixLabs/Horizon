@@ -15,18 +15,18 @@ test("report state refresh distinguishes invalid, returned, superseded and regen
   base.model.document.projectName = "Neewer Studio Tablet";
   base.model.document.reportTitle = "Neewer Studio Tablet 测试报告";
   base.model.document.taskTitle = "Matter 二维码与 bin 文件上传 · 工厂版本回归";
-  const returned: Partial<TestReport> = { approvalState: "returned", signingBlockedReason: "报告已打回修订，请修订并生成新版", returnReview: {
+  const returned: Partial<TestReport> = { approvalState: "returned", invalidReason: "报告已打回修订，请修订并生成新版", returnReview: {
     userId: "reviewer", displayName: "测试负责人", returnedAt: base.generatedAt, revision: 1,
     reason: "补充弱网下的设备重连证据，核对多平台参数同步结果。\n删除未合入本次版本的缺陷，并重新确认发布范围。".repeat(6),
   } };
   const states: Array<{ key: string; label: string; values: Partial<TestReport> }> = [
     { key: "pending-signature", label: "待签发", values: {} },
-    { key: "invalid", label: "已失效", values: { signingBlockedReason: "任务共用内容或报告覆盖的平台已变化，请重新生成报告后签发" } },
+    { key: "invalid", label: "已失效", values: { invalidReason: "任务共用内容或报告覆盖的平台已变化，请重新生成报告后签发" } },
     { key: "returned", label: "已打回", values: returned },
     { key: "returned", label: "已打回", values: { ...returned, latestReportId: "new-report" } },
-    { key: "superseded", label: "已被新版替换", values: { latestReportId: "new-report", signingBlockedReason: "报告范围内已有更新，请打开最新报告" } },
+    { key: "superseded", label: "已被新版替换", values: { latestReportId: "new-report", invalidReason: "报告范围内已有更新，请打开最新报告" } },
     { key: "signed", label: "已签发", values: { approvalState: "signed", signatures: [{ userId: "reviewer", displayName: "测试负责人", role: "admin", signedAt: base.generatedAt }] } },
-    { key: "invalid", label: "已失效", values: { approvalState: "signed", signingBlockedReason: "报告覆盖的平台签发已失效，请重新生成报告" } },
+    { key: "invalid", label: "已失效", values: { approvalState: "signed", invalidReason: "报告覆盖的平台签发已失效，请重新生成报告" } },
   ];
   const history: ReportVersionEntry[] = states.slice(0, 5).map((state, index) => ({
     ...state.values, id: index ? `history-${index}` : base.id, version: 5 - index, generatedAt: base.generatedAt,
@@ -47,7 +47,7 @@ test("report state refresh distinguishes invalid, returned, superseded and regen
       if (!await fulfillFrontend(route)) await route.fulfill({ status: 404, body: "" });
     });
     await page.goto("http://report-state.test/report");
-    await page.locator("[data-report-edit]:enabled").waitFor();
+    await page.locator("[data-report-versions]").waitFor();
     for (const width of [1440, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 });
       for (const theme of ["light", "dark"]) {
@@ -58,13 +58,13 @@ test("report state refresh distinguishes invalid, returned, superseded and regen
         }));
         const before = await geometry();
         for (const [index, state] of states.entries()) {
-          report = { ...structuredClone(base), ...state.values };
+          report = { ...structuredClone(base), ...state.values, actions: { edit: false, submit: false, withdraw: false, revise: false, sign: state.key === "pending-signature", return: state.key === "pending-signature" } };
           await page.evaluate(() => window.dispatchEvent(new Event("focus")));
           await page.waitForFunction(key => document.querySelector("[data-report-verdict]")?.getAttribute("data-report-state") === key, state.key);
           await page.waitForFunction(replaced => Boolean(document.querySelector(".rd-state-context a")) === replaced, Boolean(report.latestReportId));
           assert.equal(await page.locator("[data-report-verdict]").innerText(), state.label);
           assert.equal(await page.locator(".rd-signoff-state > strong").innerText(), state.label);
-          assert.equal(await page.locator("[data-report-sign]").isDisabled(), state.key !== "pending-signature");
+          assert.equal(await page.locator("[data-report-sign]:enabled").count(), state.key === "pending-signature" ? 1 : 0);
           assert.deepEqual(await geometry(), before, `${width}/${theme}/${index}: status changes must keep document geometry`);
           assert.ok(await page.locator(".rd-lifecycle").evaluate(el => el.scrollWidth <= el.clientWidth), "status and replacement links fit the card");
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

@@ -4,7 +4,36 @@ import type { ApiPrincipal } from "../core/http-routes.js";
 import type { ReleaseTestingRepository } from "../release-testing/types.js";
 
 export type TestReportStatus = "ready" | "blocked";
-export type TestReportApprovalState = "pending-signature" | "signed" | "returned";
+export type TestReportApprovalState = "draft" | "pending-signature" | "signed" | "returned";
+
+export interface ReportApplication {
+  id: string;
+  userId: string;
+  displayName: string;
+  requestedAt: string;
+  revision: number;
+  fingerprint: string;
+  targetIds: string[];
+}
+
+export interface ReportWorkflowEvent {
+  action: "submitted" | "withdrawn" | "returned" | "signed";
+  userId: string;
+  displayName: string;
+  at: string;
+  revision: number;
+  applicationId: string;
+  reason?: string;
+}
+
+export interface ReportActions {
+  edit: boolean;
+  submit: boolean;
+  withdraw: boolean;
+  revise: boolean;
+  sign: boolean;
+  return: boolean;
+}
 
 export interface ReportReturnReview {
   reason: string;
@@ -25,6 +54,10 @@ export interface ReportVersionEntry {
   signers: string[];
   isCurrent: boolean;
   signingBlockedReason?: string;
+  invalidReason?: string;
+  application?: ReportApplication;
+  workflowHistory?: ReportWorkflowEvent[];
+  revisedFromId?: string;
   latestReportId?: string;
   supersedesReportIds?: string[];
   deletedAt?: string;
@@ -37,10 +70,11 @@ export interface ReportTaskWorkspace {
   projectName: string;
   projectLogoDataUrl?: string;
   canGenerate: boolean;
-  targets: Array<{ id: string; platform: TargetPlatformId; ready: boolean }>;
-  reports: Array<Pick<ReportVersionEntry, "id" | "version" | "generatedAt" | "platforms" | "approvalState" | "isCurrent" | "deletedAt" | "signingBlockedReason" | "latestReportId" | "supersedesReportIds"> & {
+  targets: Array<{ id: string; platform: TargetPlatformId; ready: boolean; phase?: string }>;
+  reports: Array<Pick<ReportVersionEntry, "id" | "version" | "generatedAt" | "platforms" | "approvalState" | "isCurrent" | "deletedAt" | "signingBlockedReason" | "invalidReason" | "latestReportId" | "supersedesReportIds"> & {
     targetIds: string[];
     blockedReason?: string;
+    corrections?: number;
   }>;
 }
 
@@ -76,22 +110,6 @@ export interface TestReportSignature {
   role: "admin" | "super_admin";
   signedAt: string;
   reviewRevision?: number;
-}
-
-export interface ReportBugReview {
-  bugId: number;
-  decision: "not-fixing";
-  reason: string;
-  userId: string;
-  displayName: string;
-  reviewedAt: string;
-}
-
-export interface ReportBugReviewInput {
-  decision: "not-fixing" | "unreviewed";
-  reason: string;
-  expectedRevision: number;
-  invalidateSignature?: boolean;
 }
 
 export interface ReportVersionContent {
@@ -198,6 +216,12 @@ export interface TestReport {
   id: string;
   version?: number;
   generatedBy?: string;
+  application?: ReportApplication;
+  workflowHistory?: ReportWorkflowEvent[];
+  revisedFromId?: string;
+  /** Request-scoped permissions and availability, never part of the content fingerprint. */
+  actions?: ReportActions;
+  invalidReason?: string;
   supersedesReportIds?: string[];
   returnReview?: ReportReturnReview;
   candidateId: string;
@@ -215,11 +239,7 @@ export interface TestReport {
   signingBlockedReason?: string;
   /** Read-time link to the replacement snapshot; never silently switch documents. */
   latestReportId?: string;
-  reviewBlockedReason?: string;
   reviewRevision?: number;
-  bugReviews?: ReportBugReview[];
-  reviewHistory?: Array<Omit<ReportBugReview, "decision"> & { decision: ReportBugReviewInput["decision"]; revision: number }>;
-  signatureHistory?: Array<{ signatures: TestReportSignature[]; invalidatedAt: string; reviewRevision: number }>;
   signedTaskSnapshotFingerprint?: string;
   signedTargetIds?: string[];
   status: TestReportStatus;
@@ -272,11 +292,11 @@ export interface TestReportSummary {
   generatedAt: string;
   approvalState: TestReportApprovalState;
   signingBlockedReason?: string;
+  invalidReason?: string;
   latestReportId?: string;
   supersedesReportIds?: string[];
   signedAt?: string;
   signers: string[];
-  reviewCount: number;
   isLatest: boolean;
   deletionVersion: string;
 }

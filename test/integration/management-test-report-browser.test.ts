@@ -39,6 +39,7 @@ async function fixture() {
       if (flags.failContent) { flags.failContent = false; return route.fulfill({ status: 503, json: { error: "正文保存暂未完成，请重试" } }); }
       if (flags.loseContent) { flags.loseContent = false; const response = await route.fetch(); assert.ok(response.ok()); return route.abort("failed"); }
     }
+    if (method === "POST" && /\/(submit|withdraw|revise)$/.test(path)) return route.continue();
     if (method === "POST" && path.startsWith("/api/v1/test-reports")) {
       if (path.endsWith("/return")) {
         flags.returnPosts++;
@@ -78,7 +79,8 @@ test("task opens its report workspace without disturbing drafts, attachments or 
     assert.equal(await reader.locator("#app-shell, #evidence-modal, iframe").count(), 0);
     assert.equal(await reader.locator(".rw-generate").isDisabled(), true);
     assert.match(await reader.locator(".rw-feedback").innerText(), /未保存/);
-    await reader.locator("#sign-test-report:enabled").waitFor();
+    await reader.locator("[data-report-edit]:enabled").waitFor();
+    assert.equal(await reader.locator("[data-report-submit]").isDisabled(), true);
     assert.equal(await f.page.locator("#requirement-summary").inputValue(), "保留当前尚未保存的需求草稿");
     assert.equal(await f.page.locator('#evidence-modal input[type="file"]').last().evaluate(node => (node as HTMLInputElement).files?.length), 1);
     assert.equal(await f.page.locator('[data-detail-tab="requirement"]').getAttribute("aria-selected"), "true");
@@ -104,7 +106,7 @@ test("report entry reflects readiness and read-only permissions while retaining 
     const [reader] = await Promise.all([f.context.waitForEvent("page"), page.locator("#task-report-entry:enabled").click()]);
     await reader.waitForLoadState("networkidle");
     assert.equal(await reader.locator(".rw-generate").isDisabled(), true);
-    assert.equal(await reader.locator("#sign-test-report").isDisabled(), true);
+    assert.equal(await reader.locator("#sign-test-report").count(), 0);
     assert.equal(await reader.locator(".rw-history-list a").count(), 1);
     assert.deepEqual(f.errors, []);
   } finally { await f.cleanup(); }
@@ -157,7 +159,7 @@ test("workspace generates a multi-platform report once, keeps history and stable
     assert.deepEqual(await geometry(), before, "errors cannot move the controls");
     assert.equal(f.flags.generatePosts, 1);
     f.setSourceFailure(false); f.flags.loseGenerate = true;
-    await action.click(); await page.locator("#sign-test-report:enabled").waitFor();
+    await action.click(); await page.locator("[data-report-submit]:enabled").waitFor();
     assert.equal(f.flags.generatePosts, 2, "lost POST response is recovered by reading, never replayed");
     const first = (await f.reports.findLatestReport(f.task.id))!;
     assert.deepEqual(first.targetIds?.slice().sort(), ["home-android", "home-ios"]);
@@ -203,8 +205,8 @@ test("workspace generates a multi-platform report once, keeps history and stable
     await page.locator("[data-workspace-history-open]").click();
     await page.locator(`[data-history-id="${first.id}"] a`).click();
     await page.waitForLoadState("networkidle");
-    assert.equal(await page.locator("#sign-test-report").isDisabled(), true, "replaced report is read-only");
-    assert.equal(await page.locator("[data-report-edit]").isDisabled(), true);
+    assert.equal(await page.locator("#sign-test-report").count(), 0, "replaced report is read-only");
+    assert.equal(await page.locator("[data-report-edit]").count(), 0);
     await page.locator("[data-workspace-history-open]").click();
     await page.locator(`[data-history-id="${second.id}"] a`).click();
     await page.locator("[data-report-edit]:enabled").click();
@@ -215,7 +217,8 @@ test("workspace generates a multi-platform report once, keeps history and stable
     assert.equal(await page.locator(".rw-history-list a").count(), 2, "content refresh retains the workspace history");
     assert.match(await page.locator(".rd-conclusion-body").innerText(), /工作页内修正后的结论/);
     assert.equal(await page.getByRole("navigation", { name: "报告目录", exact: true }).isVisible(), true, "content refresh retains chapter navigation");
-    await page.locator("#sign-test-report").click(); await holdReportSignature(page); await finishReportSignature(page);
+    if (await page.locator("[data-report-submit]:enabled").count()) await page.locator("[data-report-submit]").click();
+    await page.locator("#sign-test-report:enabled").click(); await holdReportSignature(page); await finishReportSignature(page);
     await page.locator("[data-workspace-history-open]").click();
     await page.locator(`[data-history-id="${second.id}"]`).getByText("已签发", { exact: true }).waitFor();
     assert.equal(await page.locator('input[value="home-android"]').isDisabled(), true);
@@ -251,9 +254,9 @@ test("generation holds a fast result for five seconds and distinguishes a new ve
     assert.equal(await page.locator('.rw-generation [role="status"]').evaluate(el => !el.closest("[inert]")), true);
     await page.clock.fastForward(1);
     await page.locator('.rw-generation[data-phase="ready"]').waitFor();
-    assert.match(await page.locator(".rw-generation-status").innerText(), /第 1 版 · 刚刚生成/);
+    assert.match(await page.locator(".rw-generation-status").innerText(), /第 1 版 · 待主责确认/);
     await page.clock.fastForward(600);
-    await page.locator("#sign-test-report:enabled").waitFor();
+    await page.locator("[data-report-submit]:enabled").waitFor();
     assert.match(await page.locator(".rd-snapshot-mark").innerText(), /第 1 版 · 新生成/);
     await page.reload(); await page.locator(".rw-generate:enabled").waitFor();
     assert.doesNotMatch(await page.locator(".rd-snapshot-mark").innerText(), /新生成|已复用/);
@@ -263,7 +266,7 @@ test("generation holds a fast result for five seconds and distinguishes a new ve
     await page.locator('.rw-generation[data-phase="ready"]').waitFor();
     assert.match(await page.locator(".rw-generation-status").innerText(), /内容未变 · 沿用第 1 版/);
     await page.clock.fastForward(600);
-    await page.locator("#sign-test-report:enabled").waitFor();
+    await page.locator("[data-report-submit]:enabled").waitFor();
     assert.equal(await page.locator(".rw-history-list a").count(), 1);
     assert.match(await page.locator(".rd-snapshot-mark").innerText(), /第 1 版 · 已复用/);
     assert.equal(f.flags.generatePosts, 2);
@@ -369,7 +372,7 @@ test("standalone corrections persist BUG exclusions, recover lost responses, kee
     assert.ok(Math.abs(await page.locator("#report-conclusion").evaluate(el => el.getBoundingClientRect().top) - conclusionTop) <= 1, "entering inline editing preserves the reading position within scroll rounding");
     assert.equal(await page.locator('#report-conclusion textarea[name="conclusion"]').isVisible(), true);
     assert.equal(await page.locator("dialog[open]").count(), 0, "editing stays inside the report");
-    assert.equal(await page.locator("#sign-test-report").isDisabled(), true);
+    assert.equal(await page.locator("#sign-test-report").count(), 0);
     const editor = page.locator(".rd-edit-dock"), save = editor.getByRole("button", { name: "保存修改", exact: true });
     await page.locator('[name="reportTitle"]').fill("设备连接回归 · 修正后报告");
     await page.locator('[name="conclusion"]').fill("全部目标已验证，保留已确认的风险说明。");
@@ -445,7 +448,7 @@ test("standalone corrections persist BUG exclusions, recover lost responses, kee
     assert.equal(await page.locator("[data-report-ring-count]").innerText(), "0");
     assert.equal(await page.locator('[data-report-bug="1001"]').count(), 0);
     assert.match(await page.title(), /修正后报告/);
-    assert.equal((await f.read(f.task.id)).releaseState, "pending-signature");
+    assert.equal((await f.read(f.task.id)).releaseState, "report-preparation");
     await page.reload(); await page.locator("[data-report-edit-bugs]:enabled").click();
     await page.getByRole("button", { name: "恢复缺陷 #1001", exact: true }).click();
     await save.click(); await editor.waitFor({ state: "hidden" });
@@ -463,13 +466,14 @@ test("standalone corrections persist BUG exclusions, recover lost responses, kee
     assert.match(await page.locator(".rd-version-record").innerText(), /恢复缺陷：#1001/);
     await page.getByRole("button", { name: "关闭版本记录" }).click();
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.locator("#sign-test-report").click(); f.flags.loseSign = true;
+    if (await page.locator("[data-report-submit]:enabled").count()) await page.locator("[data-report-submit]").click();
+    await page.locator("#sign-test-report:enabled").click(); f.flags.loseSign = true;
     await page.locator("[data-sign-form]").evaluate(form => { (form as HTMLFormElement).requestSubmit(); });
     assert.equal(f.flags.signPosts, 0);
     await holdReportSignature(page); await page.locator(".rd-seal").waitFor(); await finishReportSignature(page);
     assert.equal(f.flags.signPosts, 1);
     assert.equal((await f.read(f.task.id)).releaseState, "pending-release");
-    assert.equal(await page.locator("[data-report-edit]").isDisabled(), true);
+    assert.equal(await page.locator("[data-report-edit]").count(), 0);
     assert.equal(await page.locator("[data-report-edit-bugs]").isDisabled(), true);
     await page.screenshot({ path: ".artifacts/report-content/corrected-report.png" });
     assert.deepEqual(f.errors, []);
@@ -482,7 +486,7 @@ test("old snapshots, read failures and concurrent corrections cannot be signed o
   try {
     await f.advance(f.task.id); const report = await f.generate(f.task.id);
     const link = `${f.base}/api/v1/test-reports/${report.id}/page`;
-    await page.goto(link); await page.locator("#sign-test-report:enabled").waitFor();
+    await page.goto(link); await page.locator("[data-report-submit]:enabled").waitFor();
     await page.locator("[data-report-edit]:enabled").click();
     await page.locator('textarea[name="conclusion"]').fill("当前窗口未保存的正文");
     await f.json(`/api/v1/test-reports/${report.id}/content`, "PATCH", { ...editableReportContent(report), conclusion: "另一个窗口已保存", expectedRevision: 0 });
@@ -494,20 +498,20 @@ test("old snapshots, read failures and concurrent corrections cannot be signed o
     await page.locator("[data-content-discard]").click();
     flags.failRead = true; await page.evaluate(() => dispatchEvent(new Event("focus")));
     await page.locator("[data-report-reload]").waitFor();
-    assert.equal(await page.locator("#sign-test-report").isDisabled(), true);
+    assert.equal(await page.locator("#sign-test-report").count(), 0);
     flags.failRead = false; await page.getByRole("button", { name: "重新读取", exact: true }).click();
-    await page.locator("#sign-test-report:enabled").waitFor();
+    await page.locator("[data-report-submit]:enabled").waitFor();
     await f.update(f.task.id, { title: "任务已变更" }); const replacement = await f.generate(f.task.id);
     await page.reload();
     await page.getByRole("link", { name: "打开最新报告", exact: true }).waitFor();
-    assert.equal(await page.locator("#sign-test-report").isDisabled(), true);
+    assert.equal(await page.locator("#sign-test-report").count(), 0);
     assert.match(page.url(), new RegExp(report.id));
     await page.getByRole("link", { name: "打开最新报告", exact: true }).click();
     assert.match(page.url(), new RegExp(replacement.id));
     flags.actor = "member"; await f.context.setExtraHTTPHeaders({ "x-test-actor": "member" });
     await page.reload();
-    assert.equal(await page.locator("#sign-test-report").isDisabled(), true);
-    assert.equal(await page.locator("[data-report-edit]").isDisabled(), true);
+    assert.equal(await page.locator("#sign-test-report").count(), 0);
+    assert.equal(await page.locator("[data-report-edit]").count(), 0);
     assert.deepEqual(f.errors, []);
   } finally { await f.cleanup(); }
 });
@@ -521,6 +525,7 @@ test("signature gesture uses stored branding, stays still on narrow screens, can
     await f.update(f.task.id, { submissions: Object.fromEntries(f.task.linkedTargets.map(id => [id, { version: "V2.6.0" }])) });
     await f.advance(f.task.id); const report = await f.generate(f.task.id);
     await page.goto(`${f.base}/api/v1/test-reports/${report.id}/page`);
+    await page.locator("[data-report-submit]:enabled").click();
     await page.locator("#sign-test-report:enabled").click();
     const dialog = page.locator(".rd-sign-dialog"), hold = page.locator("[data-sign-hold]");
     assert.equal(await page.locator(".rd-sign-project-logo").getAttribute("src"), project.logoDataUrl);
@@ -554,7 +559,8 @@ test("signature gesture uses stored branding, stays still on narrow screens, can
     await page.keyboard.press("Escape"); await page.keyboard.up("Space");
     assert.equal(await dialog.isVisible(), false);
     assert.equal(f.flags.signPosts, 0);
-    await page.locator("#sign-test-report").click();
+    if (await page.locator("[data-report-submit]:enabled").count()) await page.locator("[data-report-submit]").click();
+    await page.locator("#sign-test-report:enabled").click();
     await hold.focus(); await page.keyboard.down("Enter");
     await page.evaluate(() => window.dispatchEvent(new Event("blur")));
     await page.keyboard.up("Enter");
@@ -564,12 +570,15 @@ test("signature gesture uses stored branding, stays still on narrow screens, can
     await hold.dispatchEvent("pointermove", { pointerId: 4, pointerType: "touch", clientX: -1, clientY: -1 });
     assert.equal(await dialog.getAttribute("data-sign-state"), "idle");
     assert.equal(f.flags.signPosts, 0);
-    await f.json(`/api/v1/test-reports/${report.id}/content`, "PATCH", { ...editableReportContent(report), conclusion: "另一窗口修正结论", expectedRevision: 0 });
+    await f.json(`/api/v1/test-reports/${report.id}/withdraw`, "POST", { expectedRevision: 1 });
+    await f.json(`/api/v1/test-reports/${report.id}/content`, "PATCH", { ...editableReportContent(report), conclusion: "另一窗口修正结论", expectedRevision: 2 });
+    await f.submit(report.id);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await page.waitForFunction(() => document.querySelector("[data-sign-error]")?.textContent?.includes("正文或状态已变化"));
     assert.equal(await hold.isDisabled(), true);
     await page.getByRole("button", { name: "关闭签发确认", exact: true }).click();
-    await page.locator("#sign-test-report").click();
+    if (await page.locator("[data-report-submit]:enabled").count()) await page.locator("[data-report-submit]").click();
+    await page.locator("#sign-test-report:enabled").click();
     const baseline = await dialog.boundingBox();
     f.flags.failSign = true;
     await holdReportSignature(page);
@@ -596,6 +605,8 @@ test("report review keeps stable space, returns with a reason and retains versio
   try {
     await f.advance(f.task.id); const first = await f.generate(f.task.id);
     await page.goto(`${f.base}/api/v1/test-reports/${first.id}/page`);
+    await f.submit(first.id);
+    flags.actor = "admin"; await f.context.setExtraHTTPHeaders({ "x-test-actor": "admin" }); await page.reload();
     const action = page.locator("[data-report-return]");
     await action.filter({ visible: true }).waitFor();
     await page.locator("[data-report-return]:enabled").waitFor();
@@ -643,8 +654,8 @@ test("report review keeps stable space, returns with a reason and retains versio
     flags.loseReturn = true;
     await submit.click(); await dialog.waitFor({ state: "hidden" });
     assert.equal(flags.returnPosts, 2, "a lost response is reconciled without repeating the return");
-    assert.equal(await action.isDisabled(), true);
-    assert.equal(await page.locator("#sign-test-report").isDisabled(), true);
+    assert.equal(await action.count(), 0);
+    assert.equal(await page.locator("#sign-test-report").count(), 0);
     assert.deepEqual(await geometry(), before, "returning a report does not shift the review area or later chapters");
     assert.equal(await page.locator(".rd-signoff-summary img").count(), 0, "return reasons are escaped");
     await page.screenshot({ path: ".artifacts/report-revisions/returned-desktop.png" });
@@ -654,11 +665,12 @@ test("report review keeps stable space, returns with a reason and retains versio
     assert.equal(await page.locator(".rd-version-record blockquote img").count(), 0);
     await page.getByRole("button", { name: "关闭版本记录", exact: true }).click();
     assert.equal(await page.locator("[data-report-approval]").getByRole("link", { name: "任务总览", exact: true }).count(), 0);
+    flags.actor = "root"; await f.context.setExtraHTTPHeaders({ "x-test-actor": "root" });
     const taskPage = await f.context.newPage();
     await taskPage.goto(`${f.base}/management?task=${encodeURIComponent(f.task.id)}#tasks`);
     const [workspacePage] = await Promise.all([f.context.waitForEvent("page"), taskPage.locator("#task-report-entry:enabled").click()]);
     await workspacePage.locator(".rw-generate:enabled").click();
-    await workspacePage.locator("#sign-test-report:enabled").waitFor();
+    await workspacePage.locator("[data-report-submit]:enabled").waitFor();
     await workspacePage.close();
     const next = (await f.reports.findLatestReport(f.task.id))!;
     assert.equal(next.version, 2);
@@ -669,6 +681,68 @@ test("report review keeps stable space, returns with a reason and retains versio
     await page.waitForFunction(() => document.querySelectorAll(".rd-version-record").length === 2);
     await page.screenshot({ path: ".artifacts/report-revisions/version-history.png" });
     assert.match(await page.locator(".rd-version-record").last().innerText(), /补充弱网恢复证据/);
+    assert.deepEqual(f.errors, []);
+  } finally { await f.cleanup(); }
+});
+
+
+test("owner application, withdrawal and revision keep a stable signoff and administrators only receive submitted work", { skip: !executablePath }, async () => {
+  const f = await fixture(), { page } = f;
+  try {
+    await f.advance(f.task.id); const report = await f.generate(f.task.id);
+    await page.goto(`${f.base}/api/v1/test-reports/workspace?candidateId=${f.task.id}&report=${report.id}`);
+    await page.locator("[data-report-submit]:enabled").waitFor();
+    await mkdir(".artifacts/report-approval", { recursive: true });
+    const geometry = () => page.locator(".rd-signoff, #report-risk").evaluateAll(nodes => nodes.map(node => {
+      const rect = node.getBoundingClientRect(); return { top: rect.top + scrollY, height: rect.height, width: rect.width };
+    }));
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 1000 });
+      for (const theme of ["light", "dark"]) {
+        await page.getByRole("button", { name: theme === "light" ? "亮色模式" : "暗色模式", exact: true }).click();
+        await page.locator(".rd-signoff").scrollIntoViewIfNeeded();
+        const before = await geometry();
+        await page.screenshot({ path: `.artifacts/report-approval/owner-${width}-${theme}.png` });
+        await page.locator("[data-report-submit]").click();
+        await page.locator("[data-report-withdraw]:enabled").waitFor();
+        assert.equal(await page.locator("[data-report-edit]").count(), 0);
+        assert.deepEqual(await geometry(), before, "applying does not shift the document");
+        await page.locator("[data-report-withdraw]").click();
+        await page.locator("[data-report-submit]:enabled").waitFor();
+        assert.deepEqual(await geometry(), before, "withdrawal does not shift the document");
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.locator("[data-report-edit]").click();
+    await page.locator('[name="conclusion"]').fill("主责已确认，保留本条人工结论");
+    await page.getByRole("button", { name: "保存修改", exact: true }).click();
+    await page.locator(".rd-edit-dock").waitFor({ state: "hidden" });
+    await page.locator(".rw-generate:enabled").click();
+    await page.locator(".rw-regenerate-dialog").waitFor({ state: "visible" });
+    assert.equal(f.flags.generatePosts, 0, "manual corrections need confirmation before recollection");
+    await page.locator("[data-regenerate-cancel]").click();
+    await page.locator("[data-report-submit]").click();
+    await page.locator("[data-report-withdraw]:enabled").waitFor();
+    f.flags.actor = "admin"; await f.context.setExtraHTTPHeaders({ "x-test-actor": "admin" }); await page.reload();
+    await page.locator("[data-report-return]:enabled").waitFor();
+    assert.equal(await page.locator(".rw-generation-action").isVisible(), false);
+    assert.equal(await page.locator("[data-report-edit]").count(), 0);
+    await page.locator(".rd-signoff").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: ".artifacts/report-approval/administrator-pending.png" });
+    const beforeReturn = await geometry();
+    await page.locator("[data-report-return]").click();
+    await page.locator('[name="returnReason"]').fill("补充弱网验证证据");
+    await page.getByRole("button", { name: "确认打回", exact: true }).click();
+    await page.locator(".rd-return-dialog").waitFor({ state: "hidden" });
+    assert.deepEqual(await geometry(), beforeReturn);
+    f.flags.actor = "root"; await f.context.setExtraHTTPHeaders({ "x-test-actor": "root" }); await page.reload();
+    await page.locator("[data-report-revise]:enabled").click();
+    await page.locator("[data-report-submit]:enabled").waitFor();
+    assert.notEqual(new URL(page.url()).searchParams.get("report"), report.id);
+    assert.match(await page.locator(".rd-conclusion-body").innerText(), /保留本条人工结论/);
+    await page.locator(".rd-signoff").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: ".artifacts/report-approval/revised.png" });
     assert.deepEqual(f.errors, []);
   } finally { await f.cleanup(); }
 });

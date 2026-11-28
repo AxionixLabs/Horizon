@@ -13,6 +13,21 @@ export function isTaskAdministrator(actor: TaskActor | undefined): boolean {
   return Boolean(actor?.roles.some(role => role === "admin" || role === "super_admin"));
 }
 
+export function isTaskOwner(actor: TaskActor | undefined, task: Pick<ReleaseCandidate, "assignees"> | undefined,
+  personnel: readonly Pick<TestPersonnel, "id" | "userId" | "enabled">[]): boolean {
+  return Boolean(actor?.personnelUserId && task?.assignees?.ownerId
+    && personnel.some(person => person.id === task.assignees!.ownerId && person.enabled && person.userId === actor.personnelUserId));
+}
+
+export async function isStoredTaskOwner(repository: ReleaseTestingRepository, id: string, actor: TaskActor | undefined): Promise<boolean> {
+  const [task, personnel] = await Promise.all([repository.findCandidate(id), repository.listPersonnel()]);
+  return isTaskOwner(actor, task, personnel);
+}
+
+export async function requireReportOwner(repository: ReleaseTestingRepository, id: string, actor: TaskActor | undefined): Promise<void> {
+  if (!await isStoredTaskOwner(repository, id, actor)) throw new TaskAccessDeniedError("仅当前任务主责可以生成、编辑和申请签发报告");
+}
+
 /** Ownership is checked separately; members can hand off completed internal tests for signing. */
 export function canAdvanceTaskStage(actor: TaskActor | undefined, progress: WorkflowProgress | undefined): boolean {
   return isTaskAdministrator(actor) || Boolean(actor && progress && ["test-ready", "test-running", "pre-release-running", "install-running"].includes(progress));
@@ -23,8 +38,7 @@ export function canOperateTask(actor: TaskActor | undefined, task: Pick<ReleaseC
   personnel: readonly Pick<TestPersonnel, "id" | "userId" | "enabled">[]): boolean {
   if (!actor || !task) return false;
   if (isTaskAdministrator(actor)) return true;
-  if (!actor.personnelUserId || !task.assignees?.ownerId) return false;
-  return personnel.some(person => person.id === task.assignees!.ownerId && person.enabled && person.userId === actor.personnelUserId);
+  return isTaskOwner(actor, task, personnel);
 }
 
 /** Call inside the candidate lock for mutations so a reassigned owner cannot keep writing. */

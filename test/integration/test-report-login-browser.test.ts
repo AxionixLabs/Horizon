@@ -36,7 +36,7 @@ test("a fresh browser follows the protected HTML report link through real login 
     await page.waitForURL(url);
     await page.locator(".rd-cover h1").waitFor();
     assert.equal(await page.locator("#app-shell").count(), 0);
-    assert.equal(await page.locator("#sign-test-report").isDisabled(), true); // orphaned fixture is read-only
+    assert.equal(await page.locator("#sign-test-report").count(), 0); // orphaned fixture is read-only
     assert.deepEqual(errors, []);
   } finally { await browser.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); }
 });

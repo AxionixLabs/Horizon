@@ -88,7 +88,7 @@ test("report reminder survives reduced motion, hover and focus without shifting 
     const report = await f.generate(task.id); await open();
     await page.locator("#task-report-entry.is-actionable:enabled").waitFor();
     await expectRunningCue();
-    await f.sign(report.id, "root"); await open();
+    await f.submit(report.id); await f.sign(report.id, "root"); await open();
     await page.locator("#task-report-entry:enabled:not(.is-actionable)").waitFor();
     assert.equal((await cue()).animation, "none", "signed reports stop reminding without hiding the report entry");
     assert.deepEqual(errors, []);

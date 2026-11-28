@@ -19,7 +19,7 @@ test("report directory lists latest snapshots, pages all versions, filters liter
     assert.deepEqual(first.items[0]!.platforms, ["ios", "android"]);
     const last = await list("?versions=all&page=999");
     assert.equal(last.page, 2); assert.equal(last.total, 11); assert.equal(last.items.length, 4);
-    assert.equal(last.items.at(-1)!.isLatest, false); assert.equal(last.items.at(-1)!.reviewCount, 1);
+    assert.equal(last.items.at(-1)!.isLatest, false);
     assert.equal((await list("?approval=signed")).total, 4);
     assert.equal((await list("?approval=signed&versions=all")).total, 5);
     assert.equal((await list("?project=home")).total, 5);

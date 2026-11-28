@@ -22,7 +22,7 @@ export function useTaskReportEntry(taskId: string, updatedAt: string | undefined
         const reports = data.reports.filter(report => !report.deletedAt);
         const ready = data.targets.filter(target => target.ready);
         setEntry({ available: reports.length > 0 || (data.canGenerate && ready.length > 0),
-          actionable: (data.canGenerate && ready.some(target => !reports.some(report => report.isCurrent && !report.blockedReason && report.targetIds.includes(target.id))))
+          actionable: (data.canGenerate && ready.length > 0)
             || (canSign && reports.some(report => report.isCurrent && !report.blockedReason && report.approvalState === "pending-signature")) });
       } catch { if (!controller.signal.aborted) setEntry({ available: false, actionable: false }); }
       finally { reading = false; }

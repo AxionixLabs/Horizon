@@ -100,18 +100,19 @@ it("notifies stage completion, next environments and release readiness from the 
     await advanceTask(f.tasks, f.task.id, {});
     await complete();
     const internal = await send();
-    assert.match(internal.body, /内测 · 已完成 100% → 可推进至待签发/);
+    assert.match(internal.body, /内测 · 已完成 100% → 可完成内测并准备报告/);
     assert.doesNotMatch(internal.body, /可发布/);
     await advanceTask(f.tasks, f.task.id, {});
     const unsigned = await send();
-    assert.match(unsigned.body, /待签发 → 可生成报告，待管理员签发/);
+    assert.match(unsigned.body, /报告准备 → 主责确认报告后申请签发/);
     assert.doesNotMatch(unsigned.body, /可发布|100%/);
 
     const reports = new TestReportService(f.reports, f.repository, { baseUrl: "https://zentao.test/", bugs: async () => [] });
     const unsignedPreview = await f.service.preview(f.task.id);
-    const report = await reports.generate(f.task.id);
+    const report = await reports.generate(f.task.id, undefined, undefined, { roles: ["member"], personnelUserId: "dd-owner" });
     assert.equal((await f.service.preview(f.task.id)).platforms.some(platform => platform.report), false, "generation alone never exposes a signed report link");
-    await reports.sign(report.id, { id: "admin", roles: ["admin"] });
+    await reports.changeApplication(report.id, "submit", 0, { id: "owner", roles: ["member"], personnelUserId: "dd-owner" });
+    await reports.sign(report.id, { id: "admin", roles: ["admin"] }, 1);
     await assert.rejects(f.service.send(f.task.id, { requestId: randomUUID(), revision: unsignedPreview.revision, personIds: [], platformIds: ["android"], note: "" }, actor), /已变化/);
     const ready = await send();
     assert.match(ready.body, /待发布 → 测试通过，可发布/);
@@ -177,8 +178,9 @@ it("links only selected platforms' signed reports and drops revoked signatures",
     await prepareTaskStage(f.tasks, f.task.id, { progress: "release-flow" });
     const reports = new TestReportService(f.reports, f.repository, { baseUrl: "https://zentao.test/", bugs: async () => [] });
     for (const targetId of ["android", "ios"]) {
-      const report = await reports.generate(f.task.id, undefined, [targetId]);
-      await reports.sign(report.id, { id: "admin", roles: ["admin"] });
+      const report = await reports.generate(f.task.id, undefined, [targetId], { roles: ["member"], personnelUserId: "dd-owner" });
+      await reports.changeApplication(report.id, "submit", 0, { id: "owner", roles: ["member"], personnelUserId: "dd-owner" });
+    await reports.sign(report.id, { id: "admin", roles: ["admin"] }, 1);
     }
     const preview = await f.service.preview(f.task.id);
     const content = { ...preview, recipients: [], note: "", sender: "管理员" };

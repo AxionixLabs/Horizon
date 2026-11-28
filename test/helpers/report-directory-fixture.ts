@@ -24,7 +24,6 @@ export async function seedReportDirectory(repository: TestReportRepository) {
   const old = structuredClone(reports[9]!);
   old.id = "directory-historical"; old.generatedAt = "2026-11-25T04:00:00.000Z";
   old.model.document.taskTitle = "旧版 100%_ 回归 <script>";
-  old.bugReviews = [{ bugId: 1001, decision: "not-fixing", reason: "下一版本处理", userId: "admin", displayName: "管理员", reviewedAt: old.generatedAt }];
   await repository.saveReport(old); reports.push(old);
   return reports;
 }
