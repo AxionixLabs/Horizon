@@ -9,6 +9,7 @@ import { reportChapters } from "./view/chapters.js";
 import { renderReportNavigation } from "./view/navigation.js";
 import { renderReportReviewDialogs } from "./view/review.js";
 import { renderReportBugDialog } from "./view/defects.js";
+import { renderReportStateRail } from "./view/lifecycle.js";
 
 /** Render only the replaceable reading surface; page controls and dialogs stay mounted. */
 export function renderReportMain(report: TestReport, options: ReportDocumentOptions = {}): string {
@@ -22,6 +23,7 @@ ${chapters.map(chapter => chapter.html).join("\n")}
 /** Compose the initial server document from the same body used for live corrections. */
 export function renderTestReportDocument(report: TestReport, options: ReportDocumentOptions = {}): string {
   return `${renderReportToolbar(report.id, options)}
+${options.standalone && !options.preview ? renderReportStateRail(report) : ""}
 ${options.workspace ? renderWorkspaceControls(options.workspace, Boolean(options.workspaceUnsaved), report.id) : ""}
 ${renderReportMain(report, options)}${renderReportBugDialog()}${renderReportReviewDialogs(report, options)}<div class="rd-live" role="status" aria-live="polite"></div>`;
 }

@@ -2,7 +2,8 @@ import type { TestReport, ReportVersionEntry } from "../../../src/test-reports/t
 import { renderReportApproval, renderReportVersions } from "../../../src/test-reports/view/review.js";
 import { requestJson } from "../../shared/api.js";
 import { editableReportContent } from "../../../src/test-reports/content.js";
-import { renderReportLifecycle } from "../../../src/test-reports/view/lifecycle.js";
+import { renderReportLifecycle, renderReportStateRailContent } from "../../../src/test-reports/view/lifecycle.js";
+import { reportLifecycle } from "../../../src/test-reports/presentation.js";
 import { mountReportEditor } from "./report-editor.js";
 import { mountReportSigning } from "./report-signing.js";
 
@@ -23,6 +24,7 @@ export function mountReportReview(root: HTMLElement, signal: AbortSignal, refres
   const versionRecords = root.querySelector<HTMLElement>("[data-version-records]")!;
   let report: TestReport | undefined, busy = false, readable = false, reading = false, generation = 0;
   let approvalMarkup = "";
+  let stateRailMarkup = root.querySelector<HTMLElement>("[data-report-state-rail]")?.innerHTML;
   let signRevision = 0, returnRevision = 0;
   let fingerprint = root.querySelector<HTMLElement>("[data-report-fingerprint]")?.textContent;
   const editor = mountReportEditor(root, signal, async input => {
@@ -92,6 +94,10 @@ export function mountReportReview(root: HTMLElement, signal: AbortSignal, refres
     if (hash) { hash.title = value.fingerprint; hash.textContent = value.fingerprint.slice(0, 12).match(/.{1,4}/g)?.join(" · ") || value.fingerprint; }
     const lifecycle = root.querySelector<HTMLElement>("[data-report-lifecycle]");
     if (lifecycle) lifecycle.innerHTML = renderReportLifecycle(value);
+    root.dataset.reportPageState = reportLifecycle(value).state;
+    const stateRail = root.querySelector<HTMLElement>("[data-report-state-rail]");
+    const railHtml = renderReportStateRailContent(value);
+    if (stateRail && stateRailMarkup !== railHtml) { stateRail.innerHTML = railHtml; stateRailMarkup = railHtml; }
     const html = renderReportApproval(value);
     if (approvalMarkup !== html) { approval.innerHTML = html; approvalMarkup = html; }
     updateControls();

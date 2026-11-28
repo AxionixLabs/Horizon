@@ -1,6 +1,8 @@
 import { WORKFLOW_PROGRESS_LABELS } from "../release-testing/types.js";
 import type { ReportBug, TestReportModel, TestReportApprovalState } from "./types.js";
 
+export type ReportLifecycleState = "draft" | "pending-signature" | "returned" | "signed" | "invalid" | "superseded" | "deleted";
+
 export function reportApprovalLabel(state: TestReportApprovalState | undefined): string {
   return state === "returned" ? "已打回" : state === "signed" ? "已签发" : state === "pending-signature" ? "待签发" : "待确认";
 }
@@ -11,7 +13,7 @@ export function reportLifecycle(report: {
   supersedesReportIds?: string[]; isCurrent?: boolean; deletedAt?: string; revisedFromId?: string;
 }) {
   const replaced = Boolean(report.latestReportId) || (report.isCurrent === false && !report.invalidReason);
-  const state = report.deletedAt ? "deleted" : report.approvalState === "returned" ? "returned"
+  const state: ReportLifecycleState = report.deletedAt ? "deleted" : report.approvalState === "returned" ? "returned"
     : replaced ? "superseded" : report.invalidReason ? "invalid" : report.approvalState === "signed" ? "signed" : report.approvalState === "pending-signature" ? "pending-signature" : "draft";
   const label = { deleted: "已删除", returned: "已打回", superseded: "已被新版替换", invalid: "已失效", signed: "已签发", "pending-signature": "待签发", draft: "待确认" }[state];
   const context = report.deletedAt ? "删除记录" : replaced ? (state === "returned" ? "已生成新版" : `原状态：${reportApprovalLabel(report.approvalState)}`)

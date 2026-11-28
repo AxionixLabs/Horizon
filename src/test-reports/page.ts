@@ -14,7 +14,7 @@ export function renderTestReportPage(report: TestReport, options: ReportDocument
 <title>${reportHtml(report.model.document.reportTitle)} · ${reportHtml(report.model.document.taskTitle)}</title>
 <link rel="icon" href="${reportHtml(reportProjectLogo(options))}">
 <link rel="stylesheet" href="/management/release-report.css"><script type="module" src="/management/release-report.js"></script>
-</head><body class="rd-document release-report${options.workspace ? " rw-workspace" : ""}"${options.workspace ? ` data-workspace-task="${reportHtml(options.workspace.candidateId)}" data-workspace-unsaved="${Boolean(options.workspaceUnsaved)}"` : ""} data-standalone-report data-report-id="${reportHtml(report.id)}" data-can-sign="${Boolean(options.canSign)}" data-can-generate="${Boolean(options.canGenerate)}"${options.preview ? ' data-preview="true"' : ""}>${renderTestReportDocument(report, { ...options, standalone: true })}</body></html>`;
+</head><body class="rd-document release-report${options.workspace ? " rw-workspace" : ""}"${options.workspace ? ` data-workspace-task="${reportHtml(options.workspace.candidateId)}" data-workspace-unsaved="${Boolean(options.workspaceUnsaved)}"` : ""} data-standalone-report data-report-id="${reportHtml(report.id)}" ${options.preview ? "" : `data-report-page-state="${reportLifecycle(report).state}"`} data-can-sign="${Boolean(options.canSign)}" data-can-generate="${Boolean(options.canGenerate)}"${options.preview ? ' data-preview="true"' : ""}>${renderTestReportDocument(report, { ...options, standalone: true })}</body></html>`;
 }
 
 export function renderEmptyReportWorkspace(workspace: ReportTaskWorkspace, unsaved: boolean): string {

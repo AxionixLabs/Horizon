@@ -57,6 +57,7 @@ test("report state refresh distinguishes invalid, returned, superseded and regen
           return { top: rect.top + scrollY, width: rect.width, height: rect.height };
         }));
         const before = await geometry();
+        const railHeight = await page.locator("[data-report-state-rail]").evaluate(el => el.getBoundingClientRect().height);
         for (const [index, state] of states.entries()) {
           report = { ...structuredClone(base), ...state.values, actions: { edit: false, submit: false, withdraw: false, revise: false, sign: state.key === "pending-signature", return: state.key === "pending-signature" } };
           await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -64,6 +65,9 @@ test("report state refresh distinguishes invalid, returned, superseded and regen
           await page.waitForFunction(replaced => Boolean(document.querySelector(".rd-state-context a")) === replaced, Boolean(report.latestReportId));
           assert.equal(await page.locator("[data-report-verdict]").innerText(), state.label);
           assert.equal(await page.locator(".rd-signoff-state > strong").innerText(), state.label);
+          assert.equal(await page.locator("body").getAttribute("data-report-page-state"), state.key);
+          assert.equal(await page.locator("[data-report-state-rail]").evaluate(el => el.getBoundingClientRect().height), railHeight);
+          assert.ok(await page.locator(".rd-state-rail-copy strong").evaluate(el => el.scrollWidth <= el.clientWidth), "the full state label fits even at 320px");
           assert.equal(await page.locator("[data-report-sign]:enabled").count(), state.key === "pending-signature" ? 1 : 0);
           assert.deepEqual(await geometry(), before, `${width}/${theme}/${index}: status changes must keep document geometry`);
           assert.ok(await page.locator(".rd-lifecycle").evaluate(el => el.scrollWidth <= el.clientWidth), "status and replacement links fit the card");
@@ -75,7 +79,15 @@ test("report state refresh distinguishes invalid, returned, superseded and regen
             assert.ok(await page.locator(".rd-state-reason").evaluate(el => el.scrollHeight > el.clientHeight), "long reasons remain accessible in a stable slot");
           }
           if (index === 0) assert.match(await page.locator(".rd-state-context").innerText(), /当前版本 · 重新生成/);
+          if ([1440, 390].includes(width) && [0, 1, 2, 4, 5].includes(index)) {
+            await page.evaluate(() => window.scrollTo(0, 0));
+            await page.screenshot({ path: `.artifacts/report-status/page-${width}-${theme}-${state.key}.png` });
+          }
         }
+        await page.locator('.rd-state-rail-meta a').click();
+        const position = await page.locator("[data-report-state-rail]").boundingBox();
+        assert.equal(position?.y, 0, "report state remains visible when reading later chapters");
+        assert.ok(await page.locator("#report-conclusion").evaluate(el => el.getBoundingClientRect().top >= document.querySelector("[data-report-state-rail]")!.getBoundingClientRect().bottom), "the state bar never covers the selected chapter");
         await page.locator("[data-report-versions]").click();
         await page.locator(".rd-version-record").first().waitFor();
         const dialog = page.locator(".rd-versions-dialog");

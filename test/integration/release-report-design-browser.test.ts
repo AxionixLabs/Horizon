@@ -82,7 +82,8 @@ test("report reader themes, navigation, copy, printing and responsive layout wor
     await navigation.getByRole("link", { name: "测试结论", exact: true }).click();
     assert.equal(await page.evaluate(() => document.activeElement?.id), "report-conclusion");
     const stickyRail = await navigation.boundingBox();
-    assert.ok(stickyRail && stickyRail.y >= 0 && stickyRail.y < 100, "directory should stay visible while reading");
+    const stateRail = await page.locator("[data-report-state-rail]").boundingBox();
+    assert.ok(stickyRail && stateRail && stateRail.y === 0 && stickyRail.y >= stateRail.height && stickyRail.y < stateRail.height + 64, "directory stays visible below the fixed report state");
     await page.getByRole("link", { name: "回到顶部", exact: true }).click();
     await page.getByRole("button", { name: "下一节", exact: true }).click();
     assert.equal(await page.evaluate(() => document.activeElement?.id), "report-risk");
