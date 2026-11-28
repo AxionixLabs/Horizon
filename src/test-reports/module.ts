@@ -94,6 +94,11 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
         capabilities.register({ name: "reports.test.list-rules", description: "List configurable test report rule sets.", access: "read",
           inputSchema: { type: "object", additionalProperties: false }, execute: () => service.listRuleSets() }),
         http.register({ id: "reports.test.rules", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: exactPath("/api/v1/test-reports/rules"), handle: async () => ({ status: 200, body: await service.listRuleSets() }) }),
+        http.register({ id: "reports.test.inbox", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: exactPath("/api/v1/test-reports/inbox"),
+          handle: async request => {
+            try { return { status: 200, body: await service.getInbox(request.principal!) }; }
+            catch { return { status: 500, body: { error: "签发夹暂时无法同步，请重试" } }; }
+          } }),
         http.register({ id: "reports.test.list", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: exactPath("/api/v1/test-reports/list"),
           handle: async request => {
             try { const params = request.url.searchParams; return { status: 200, body: await service.listReports({ query: params.get("q"), projectId: params.get("project"), approval: params.get("approval"), versions: params.get("versions"), page: params.get("page"), pageSize: params.get("pageSize") }) }; }

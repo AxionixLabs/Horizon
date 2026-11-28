@@ -24,11 +24,18 @@
 .constellation-node { position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 32px; height: 32px; padding: 6px; border: 1px solid #92a5a680; border-radius: 50%; background: var(--nav); color: var(--orbit-ink); will-change: transform; cursor: pointer; }
 .constellation-all-node { position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--orbit-sun); line-height: 1; will-change: transform; cursor: pointer; }
 .constellation-all-node::before { content: ""; position: absolute; inset: 3px; border: 1px solid color-mix(in srgb, var(--orbit-sun) 42%, transparent); border-radius: 50%; opacity: .8; }
-.constellation-sun { position: relative; display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid color-mix(in srgb, var(--orbit-sun) 65%, #fff); border-radius: 50%; background: var(--orbit-sun); box-shadow: 0 0 0 4px color-mix(in srgb, var(--orbit-sun) 16%, transparent); }
-.constellation-sun::before { content: ""; position: absolute; inset: -4px; border: 1px dotted color-mix(in srgb, var(--orbit-sun) 62%, transparent); border-radius: 50%; opacity: .8; }
-.constellation-sun > span { width: 6px; height: 6px; border-radius: 50%; background: var(--orbit-sun-core); box-shadow: 0 0 0 1px color-mix(in srgb, var(--orbit-sun-core) 56%, transparent); }
+.constellation-sun { position: relative; display: block; width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle, var(--orbit-sun-core) 0%, #f5eed5 45%, var(--orbit-sun) 82%, color-mix(in srgb, var(--orbit-sun) 73%, #000) 100%); box-shadow: 0 0 6px color-mix(in srgb, var(--orbit-sun) 32%, transparent), 0 0 16px color-mix(in srgb, var(--orbit-sun) 14%, transparent); }
+/* Interleave the atlas's even/odd frames. Each layer advances only at zero
+   opacity; the compositor blends between them at the display refresh rate.
+   Both clocks pause together, retaining their phase across collapse/resume. */
+.constellation-sun::before, .constellation-sun::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: url("../../assets/stellar-surface.webp") var(--surface-offset) 0 / 1152px 18px repeat-x; pointer-events: none; will-change: opacity; animation: stellar-surface-turn 16s steps(32, end) infinite, stellar-surface-blend .5s linear infinite; animation-play-state: paused; }
+.constellation-sun::before { --surface-offset: 0px; animation-delay: -.25s, 0s; }
+.constellation-sun::after { --surface-offset: -18px; opacity: 0; animation-delay: 0s, -.25s; }
+.project-constellation[data-surface-active=true] .constellation-sun::before, .project-constellation[data-surface-active=true] .constellation-sun::after { animation-play-state: running; }
+@keyframes stellar-surface-turn { from { background-position-x: var(--surface-offset); } to { background-position-x: calc(var(--surface-offset) - 1152px); } }
+@keyframes stellar-surface-blend { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 .constellation-all-node.is-selected { outline: 3px solid color-mix(in srgb, var(--orbit-sun) 24%, transparent); outline-offset: 3px; }
-.constellation-all-node:hover .constellation-sun { box-shadow: 0 0 0 5px color-mix(in srgb, var(--orbit-sun) 22%, transparent); }
+.constellation-all-node:hover .constellation-sun { box-shadow: 0 0 8px color-mix(in srgb, var(--orbit-sun) 44%, transparent), 0 0 20px color-mix(in srgb, var(--orbit-sun) 22%, transparent); }
 .constellation-node .project-logo { width: 18px; height: 18px; object-fit: contain; border-radius: 4px; pointer-events: none; opacity: .8; }
 .constellation-node.has-tasks { border-color: var(--orbit-accent); }
 .constellation-node.is-focused { border-color: var(--orbit-accent); outline: 3px solid color-mix(in srgb, var(--orbit-accent) 16%, transparent); outline-offset: 3px; }

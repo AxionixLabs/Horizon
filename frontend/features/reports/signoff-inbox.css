@@ -1,0 +1,62 @@
+.signoff-inbox { position: relative; flex: none; }
+.signoff-mark { width: 21px; height: 21px; flex: none; }
+.signoff-trigger { display: flex; align-items: center; justify-content: center; gap: 8px; height: var(--platform-control-height, 44px); padding: 0 11px; border: 1px solid var(--line); border-radius: var(--platform-control-radius, 8px); background: var(--panel); color: var(--muted); font-family: inherit; font-size: 13px; font-weight: 500; line-height: 1.4; cursor: pointer; transition: background-color .16s ease, border-color .16s ease; }
+.signoff-trigger[data-pending="true"] { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 28%, var(--line)); background: color-mix(in srgb, var(--blue) 5%, var(--panel)); }
+.signoff-trigger:hover, .signoff-trigger[aria-expanded="true"] { background: var(--mist); border-color: var(--blue); }
+.signoff-count { display: grid; place-items: center; width: 26px; height: 22px; border-radius: 5px; color: var(--muted); background: var(--surface-alt); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.signoff-trigger[data-pending="true"] .signoff-count { background: var(--blue); color: var(--on-blue, #fff); }
+.signoff-trigger[data-stale="true"] .signoff-count { color: var(--ink); background: var(--line-soft); text-decoration: underline dotted; text-underline-offset: 3px; }
+.signoff-folder { position: fixed; inset: auto; margin: 0; padding: 0; overflow: hidden; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--panel); box-shadow: 0 16px 48px color-mix(in srgb, var(--ink) 16%, transparent), 0 2px 8px color-mix(in srgb, var(--ink) 5%, transparent); font: 13px/1.5 var(--font-body, system-ui, sans-serif); }
+.signoff-folder:popover-open { display: flex; flex-direction: column; animation: signoff-unfold .16s ease-out; }
+.signoff-folder-head { display: flex; align-items: center; justify-content: space-between; flex: none; gap: 12px; min-height: 52px; padding: 8px 14px 8px 18px; border-bottom: 1px solid var(--line-soft); }
+.signoff-folder-head > div { display: flex; align-items: center; gap: 9px; }
+.signoff-folder-head .signoff-mark { color: var(--blue); width: 19px; height: 19px; }
+.signoff-folder-head strong { font-size: 13px; font-weight: 650; }
+.signoff-folder-head span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.signoff-close { display: grid; place-items: center; width: 30px; height: 30px; padding: 7px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.signoff-close:hover { color: var(--ink); background: var(--surface-alt); }
+.signoff-list { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable; }
+.signoff-row { display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px; color: inherit; text-decoration: none; border-bottom: 1px solid var(--line-soft); transition: background-color .16s ease; }
+.signoff-row:last-child { border-bottom: 0; }
+.signoff-row:hover { background: var(--surface-alt); }
+.signoff-row > .project-logo { flex: none; width: 30px; height: 30px; margin-top: 3px; border-radius: 7px; }
+.signoff-row-copy { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 5px; }
+.signoff-row-project { display: flex; align-items: baseline; gap: 8px; color: var(--muted); font-size: 11px; }
+.signoff-row-project > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.signoff-row-project small { flex: none; margin-left: auto; font-size: 10px; font-variant-numeric: tabular-nums; }
+.signoff-row-copy > strong { overflow: hidden; color: var(--ink); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.signoff-row-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 5px 8px; color: var(--quiet); font-size: 10px; }
+.signoff-row-meta time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.signoff-platforms { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.signoff-platforms > span { display: flex; align-items: center; gap: 3px; }
+.signoff-platforms .platform-icon { width: 13px; height: 13px; }
+.signoff-row-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 3px; color: var(--muted); font-size: 11px; }
+.signoff-row-status > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.signoff-row-status b { display: flex; align-items: center; gap: 5px; flex: none; color: var(--blue); font-size: 11px; font-weight: 500; }
+.signoff-row-status svg, .signoff-folder-foot svg { width: 14px; height: 14px; }
+.signoff-folder-foot { display: flex; justify-content: space-between; align-items: center; flex: none; min-height: 40px; padding: 8px 18px; border-top: 1px solid var(--line-soft); background: var(--surface-alt); color: var(--muted); font-size: 11px; text-decoration: none; }
+.signoff-folder-foot:hover { color: var(--ink); }
+.signoff-empty { display: grid; justify-items: center; align-content: center; gap: 8px; min-height: 156px; padding: 24px; color: var(--muted); }
+.signoff-empty .signoff-mark { width: 30px; height: 30px; margin-bottom: 4px; color: var(--green); }
+.signoff-empty strong { color: var(--ink); font-size: 13px; font-weight: 500; }
+.signoff-empty span { font-size: 11px; }
+.signoff-read-error { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 18px; flex: none; color: var(--muted); background: var(--surface-alt); font-size: 11px; }
+.signoff-read-error button { padding: 4px 6px; border: 0; border-radius: 4px; color: var(--blue); background: transparent; font: inherit; cursor: pointer; }
+.task-report-indicator { --report-accent: var(--blue); flex: none; }
+.task-report-indicator[data-state="signed"] { --report-accent: var(--green); }
+.task-report-indicator[data-state="returned"] { --report-accent: var(--amber); }
+.task-report-indicator[data-state="invalid"] { --report-accent: var(--red); }
+.task-report-indicator[data-state="draft"] { --report-accent: var(--muted); }
+.task-report-indicator .task-report-indicator-trigger { position: relative; display: grid; place-items: center; width: 28px; height: 28px; padding: 5px; border: 1px solid transparent; border-radius: 6px; color: var(--report-accent); background: color-mix(in srgb, var(--report-accent) 8%, var(--panel)); text-decoration: none; cursor: pointer; transition: background-color .16s ease, border-color .16s ease; }
+.task-report-indicator .task-report-indicator-trigger:hover { color: var(--report-accent); border-color: color-mix(in srgb, var(--report-accent) 35%, var(--line)); background: color-mix(in srgb, var(--report-accent) 12%, var(--panel)); }
+.task-report-indicator-trigger .signoff-mark { width: 17px; height: 17px; }
+.task-report-count { position: absolute; top: -5px; right: -4px; display: grid; place-items: center; min-width: 14px; height: 14px; padding: 0 3px; border: 1px solid var(--panel); border-radius: 4px; background: var(--report-accent); color: var(--on-blue, #fff); font-size: 9px; line-height: 1; font-variant-numeric: tabular-nums; }
+.task-report-indicator[data-stale="true"] .task-report-count { color: var(--ink); background: var(--line-soft); }
+.signoff-trigger:focus-visible, .task-report-indicator-trigger:focus-visible, .signoff-folder :is(a, button):focus-visible { outline: 2px solid var(--blue); outline-offset: -3px; }
+@keyframes signoff-unfold { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 1000px) { .signoff-trigger-label { display: none; } }
+@media (max-width: 600px) {
+  .platform-personal-actions:has(.signoff-trigger) .platform-account-trigger { width: 44px; grid-template-columns: 32px; padding: 5px; }
+  .platform-personal-actions:has(.signoff-trigger) .platform-account-copy, .platform-personal-actions:has(.signoff-trigger) .platform-account-trigger > svg { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .signoff-folder:popover-open { animation: none; } }

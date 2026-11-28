@@ -73,7 +73,7 @@ export function useProjectOrbit(enabled: boolean, draw: (angle: OrbitAngle) => v
     });
   };
   return {
-    angle: angle.current, getAngle: () => angle.current, playing, dragging, setHovering, setFocused,
+    angle: angle.current, getAngle: () => angle.current, playing, animating: playing && !hovering && !focused && !dragging, dragging, setHovering, setFocused,
     toggle: () => setPlayback(!playing),
     reset: () => setAngle(INITIAL),
     events: {

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type RefObject } from "react";
 
 /** A top-layer menu follows its trigger without participating in form layout. */
 export function useAnchoredPopover(open: boolean, root: RefObject<HTMLElement | null>, trigger: RefObject<HTMLElement | null>, menu: RefObject<HTMLElement | null>, onClose: (restoreFocus?: boolean) => void,
-  { minWidth = 0, align = "start" }: { minWidth?: number; align?: "start" | "end" } = {}) {
+  { minWidth = 0, maxHeight = 320, align = "start" }: { minWidth?: number; maxHeight?: number; align?: "start" | "end" } = {}) {
   const close = useRef(onClose);
   close.current = onClose;
   useLayoutEffect(() => {
@@ -17,7 +17,7 @@ export function useAnchoredPopover(open: boolean, root: RefObject<HTMLElement | 
       const below = Math.max(0, top + height - bounds.bottom - 16), above = Math.max(0, bounds.top - top - 16);
       const upward = below < 280 && above > below, menuWidth = Math.min(Math.max(bounds.width, minWidth), width - 24);
       popup.style.width = `${menuWidth}px`;
-      popup.style.maxHeight = `${Math.min(320, upward ? above : below)}px`;
+      popup.style.maxHeight = `${Math.min(maxHeight, upward ? above : below)}px`;
       popup.style.left = `${Math.max(left + 12, Math.min(align === "end" ? bounds.right - menuWidth : bounds.left, left + width - menuWidth - 12))}px`;
       popup.style.top = `${upward ? bounds.top - popup.offsetHeight - 8 : bounds.bottom + 8}px`;
     };
@@ -48,5 +48,5 @@ export function useAnchoredPopover(open: boolean, root: RefObject<HTMLElement | 
       window.visualViewport?.removeEventListener("scroll", position);
       if (popup.matches(":popover-open")) popup.hidePopover();
     };
-  }, [open, root, trigger, menu, minWidth, align]);
+  }, [open, root, trigger, menu, minWidth, maxHeight, align]);
 }

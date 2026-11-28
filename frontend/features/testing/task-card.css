@@ -20,7 +20,7 @@
 .task-sort-handle[draggable="true"] { cursor: grab; }
 .task-sort-handle[draggable="true"]:active { cursor: grabbing; }
 .task-sort-handle .project-logo { width: 22px; height: 22px; border-radius: 4px; object-fit: contain; pointer-events: none; }
-.task-card .thread-kind { display: inline-flex; align-items: center; min-height: 20px; margin: 0; color: var(--blue); font-size: 11px; font-weight: 650; line-height: 1; letter-spacing: .04em; text-transform: none; }
+.task-card .thread-kind { display: block; min-width: 0; min-height: 20px; margin: 0; overflow: hidden; color: var(--blue); font-size: 11px; font-weight: 650; line-height: 20px; letter-spacing: .04em; text-transform: none; text-overflow: ellipsis; white-space: nowrap; }
 .task-card-open { position: relative; display: block; width: 100%; border: 0; background: transparent; color: var(--ink); text-align: left; padding: 14px 20px 16px 22px; }
 .task-card-open:hover { color: var(--theme-secondary); }
 .task-card-open h3 { display: -webkit-box; min-height: 2lh; margin: 0; overflow: hidden; line-height: 1.28; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 19px; letter-spacing: -.03em; }
@@ -59,8 +59,8 @@
 .task-platform-chip.paused { --card-accent: var(--amber, #a87324); }
 .platform-chip-copy > span { flex: none; color: var(--muted); }
 .task-card-actions { display: flex; flex: none; align-items: center; gap: 4px; margin-left: auto; }
-.task-card-actions button { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 6px; border: 1px solid transparent; border-radius: 6px; color: var(--muted); background: transparent; transition: color .16s ease, background-color .16s ease, border-color .16s ease; }
-.task-card-actions button svg { width: 16px; height: 16px; }
-.task-card-actions button:hover:not(:disabled) { color: var(--ink); background: var(--surface-alt); border-color: var(--line); }
+.task-card-actions > button { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 6px; border: 1px solid transparent; border-radius: 6px; color: var(--muted); background: transparent; transition: color .16s ease, background-color .16s ease, border-color .16s ease; }
+.task-card-actions > button svg { width: 16px; height: 16px; }
+.task-card-actions > button:hover:not(:disabled) { color: var(--ink); background: var(--surface-alt); border-color: var(--line); }
 .task-card-actions .task-card-delete:hover:not(:disabled) { color: var(--red); background: color-mix(in srgb,var(--red) 6%,var(--panel)); border-color: color-mix(in srgb,var(--red) 24%,var(--line)); }
-.task-card-actions button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.task-card-actions > button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }

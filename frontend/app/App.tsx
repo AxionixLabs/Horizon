@@ -19,6 +19,8 @@ import { AccountMenu } from "./AccountMenu.js";
 import { consumeTaskLink, initialTaskLink } from "./task-link.js";
 import { ModuleNavigationProvider } from "./ModuleNavigation.js";
 import { moduleDestination } from "./module-navigation.js";
+import { ReportInboxProvider } from "../features/reports/ReportInboxProvider.js";
+import { SignoffInbox } from "../features/reports/SignoffInbox.js";
 
 class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -67,7 +69,7 @@ function PlatformApp() {
   const can = (module: typeof current) => Boolean(moduleDestination(module.id, auth.permissions));
   const locked = !can(current);
   const canCreateTask = auth.permissions.includes("task:create");
-  return <PageBoundary><ModuleNavigationProvider permissions={auth.permissions} paths={modulePaths} onUnavailable={() => notify("当前账号无法打开此模块。", true)}><div id="app-shell" className={`platform-shell ${collapsed ? "is-collapsed" : ""}`} data-view={page}>
+  return <PageBoundary><ModuleNavigationProvider permissions={auth.permissions} paths={modulePaths} onUnavailable={() => notify("当前账号无法打开此模块。", true)}><ReportInboxProvider board={board}><div id="app-shell" className={`platform-shell ${collapsed ? "is-collapsed" : ""}`} data-view={page}>
     <a className="platform-skip" href="#platform-content" onClick={event => { event.preventDefault(); document.getElementById("platform-content")?.focus(); }}>跳转到内容</a>
     <aside className="platform-sidebar" aria-label="平台导航">
       <a className="platform-brand" href="#home" aria-label="RelayHub 平台总览"><img src={securityIcon} alt="" /><div><strong>RelayHub</strong><span>数据与设置中心</span></div></a>
@@ -85,7 +87,7 @@ function PlatformApp() {
             <button className="btn" id="refresh" disabled={loading} data-loading={loading || undefined} aria-busy={loading || undefined} aria-label={loading ? "正在刷新任务列表" : "刷新任务列表"} title={loading ? "正在刷新任务列表" : "刷新任务列表"} onClick={() => void refresh()}>刷新</button>
             {canCreateTask && <button className="btn primary" id="new-candidate" onClick={() => { if (!board?.projects.length) notify("需要新建项目。", true); else setNewTaskOpen(true); }}>新建任务</button>}
           </div>
-          <div className="platform-personal-actions"><ThemePicker /><AccountMenu onChangePassword={() => setPasswordOpen(true)} /></div>
+          <div className="platform-personal-actions"><SignoffInbox board={board} /><ThemePicker /><AccountMenu onChangePassword={() => setPasswordOpen(true)} /></div>
         </div>
       </header>
       {["home", "tasks", "settings"].includes(page) && <>{error && !board && <div className="platform-error" role="alert"><h1>暂时无法读取工作空间</h1><p>{error}</p><button className="platform-button" onClick={() => void store.refresh().catch(() => {})}>重试</button></div>}{!board && !error && <div className="platform-loading" role="status">正在读取业务数据…</div>}</>}
@@ -94,5 +96,5 @@ function PlatformApp() {
       {visited.has("qa") && auth.permissions.includes("report:read") && <div hidden={page !== "qa"}><Suspense fallback={<p role="status">正在载入日报…</p>}><QaPage active={page === "qa"} /></Suspense></div>}
       {visited.has("reports") && auth.permissions.includes("report:read") && <div hidden={page !== "reports"}><Suspense fallback={<p role="status">正在载入报告…</p>}><ReleaseReportPage /></Suspense></div>}</>}
     </main>
-  </div>{passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}</ModuleNavigationProvider></PageBoundary>;
+  </div>{passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}</ReportInboxProvider></ModuleNavigationProvider></PageBoundary>;
 }

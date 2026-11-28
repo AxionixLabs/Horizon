@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { ReleaseTestingRepository, ReleaseCandidate, SoftwareTarget, PlatformProgress } from "../release-testing/types.js";
 import { orderedTargetIds, TARGET_PLATFORM_IDS } from "../release-testing/catalog.js";
 import { isStoredTaskOwner, requireReportOwner, type TaskActor } from "../release-testing/task-permissions.js";
-import type { DeletedTestReport, ReportTaskWorkspace, ReportRequirementAttachment } from "./types.js";
+import type { DeletedTestReport, ReportTaskWorkspace, ReportRequirementAttachment, ReportInbox } from "./types.js";
 import { aggregatePlatformProgress } from "../release-testing/workflow.js";
 import { scopedTaskFingerprint as taskFingerprint, scopedTaskFacts } from "../release-testing/task-approval.js";
 import { taskReportSources } from "./task-sources.js";
@@ -532,6 +532,36 @@ export class TestReportService {
       await reports.deleteReport({ id, candidateId: report.candidateId, projectId: report.projectId,
         version: report.version, generatedAt: report.generatedAt, targetIds: report.targetIds, deletedAt, deletedBy: actor.id });
     });
+  }
+
+  async getInbox(actor: ReportSigner & { permissions: readonly string[] }): Promise<ReportInbox> {
+    const items: ReportInbox["items"] = [];
+    const seen = new Set<string>();
+    for (let page = 1; ; page++) {
+      const batch = await this.repository.listReports({ query: "", projectId: "", approval: "all", versions: "latest", page, pageSize: 50 });
+      for (const item of batch.items) {
+        if (seen.has(item.id)) continue;
+        seen.add(item.id);
+        const saved = await this.repository.findReport(item.id);
+        // A partial replacement or deleted task must never remain in the signing queue.
+        if (!saved || !await this.releaseRepository.findCandidate(saved.candidateId) || await this.replacement(saved)) continue;
+        const report = await this.withSigningStatus(saved, actor);
+        items.push({ id: report.id, candidateId: report.candidateId, projectId: report.projectId,
+          projectName: report.projectName, taskTitle: item.taskTitle, platforms: item.platforms,
+          version: report.version, state: report.invalidReason ? "invalid" : report.approvalState ?? "draft",
+          generatedAt: report.generatedAt, requestedAt: report.application?.requestedAt,
+          requestedBy: report.application?.displayName, signedAt: report.signedAt,
+          canSign: actor.permissions.includes("report:sign") && Boolean(report.actions?.sign) });
+      }
+      if (page * 50 >= batch.total) break;
+    }
+    items.sort((left, right) => {
+      const pending = Number(right.state === "pending-signature") - Number(left.state === "pending-signature");
+      return pending || (left.state === "pending-signature"
+        ? (left.requestedAt ?? left.generatedAt).localeCompare(right.requestedAt ?? right.generatedAt)
+        : right.generatedAt.localeCompare(left.generatedAt)) || left.id.localeCompare(right.id);
+    });
+    return { items };
   }
 
   async listReports(input: Partial<Record<keyof TestReportListQuery, unknown>> = {}): Promise<TestReportList> {

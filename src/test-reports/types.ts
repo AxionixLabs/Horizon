@@ -309,6 +309,25 @@ export interface TestReportList {
   projects: Array<{ id: string; name: string }>;
 }
 
+/** Current report receipts shared by the workspace inbox and task cards. */
+export interface ReportInboxEntry {
+  id: string;
+  candidateId: string;
+  projectId: string;
+  projectName: string;
+  taskTitle: string;
+  platforms: TargetPlatformId[];
+  version?: number;
+  state: TestReportApprovalState | "invalid";
+  generatedAt: string;
+  requestedAt?: string;
+  requestedBy?: string;
+  signedAt?: string;
+  canSign: boolean;
+}
+
+export interface ReportInbox { items: ReportInboxEntry[] }
+
 export interface TestReportRepository {
   withTaskLock<T>(candidateId: string, tasks: ReleaseTestingRepository, run: (reports: TestReportRepository, tasks: ReleaseTestingRepository) => Promise<T>): Promise<T>;
   listRuleSets(): Promise<ReportRuleSet[]>;

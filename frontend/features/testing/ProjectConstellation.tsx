@@ -56,7 +56,7 @@ const RINGS: Point[][] = [0, 1, 2].map(axis => Array.from({ length: 65 }, (_, in
   return axis === 0 ? { x, y, z: 0 } : axis === 1 ? { x, y: 0, z: y } : { x: 0, y: x, z: y };
 }));
 
-export function ProjectConstellation({ model, scope, selectScope, active, controlsHost, onError }: HeaderSceneProps) {
+export function ProjectConstellation({ model, scope, selectScope, active, reducedMotion, controlsHost, onError }: HeaderSceneProps) {
   const root = useRef<HTMLElement>(null);
   const frame = useRef<OrbitFrame | null>(null);
   const [hoveredId, setHoveredId] = useState("");
@@ -122,7 +122,7 @@ export function ProjectConstellation({ model, scope, selectScope, active, contro
       </button>
       <button type="button" onClick={orbit.reset} disabled={!nodes.length} aria-label="重置星图视角" title="重置视角"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 7a6 6 0 1 1 0 5M4 3v4h4" /></svg></button>
     </div>;
-  return <section className="project-constellation" ref={root} aria-label="项目星图" onPointerLeave={() => setHoveredId("")}>
+  return <section className="project-constellation" ref={root} data-surface-active={orbit.animating && !reducedMotion} aria-label="项目星图" onPointerLeave={() => setHoveredId("")}>
     {controlsHost && createPortal(controls, controlsHost)}
     <div className="constellation-body">
       <div className={`constellation-scene${orbit.dragging ? " is-dragging" : ""}`} tabIndex={nodes.length ? 0 : undefined} role="group" aria-label="旋转项目星图，拖动或使用方向键调整视角，Home 键复位"
@@ -147,7 +147,7 @@ export function ProjectConstellation({ model, scope, selectScope, active, contro
           </g>)}
         </svg>
         {model.projects.length > 0 && <button type="button" className={`constellation-all-node${selectedAll ? " is-selected" : ""}`} style={{ transform: nodeTransform(center, frame.current?.width ?? 320, frame.current?.height ?? 216), zIndex: 110 }} title="全部任务" aria-label={`全部任务，${model.taskCount} 项任务`} aria-pressed={selectedAll} onClick={() => { selectScope({ kind: "all" }); setHoveredId(""); }}>
-          <span className="constellation-sun" aria-hidden="true"><span /></span>
+          <span className="constellation-sun" aria-hidden="true" />
         </button>}
         {plot.map(({ project, position }) => <button type="button" key={project.id} className={`constellation-node${focused?.project.id === project.id ? " is-focused" : ""}${project.taskCount ? " has-tasks" : ""}${project.blockedCount ? " is-blocked" : ""}${project.pausedCount ? " is-paused" : ""}`}
           style={{ transform: nodeTransform(position, frame.current?.width ?? 320, frame.current?.height ?? 216), zIndex: Math.round(position.depth + 100) }}
