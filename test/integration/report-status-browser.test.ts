@@ -24,7 +24,7 @@ test("report state refresh distinguishes invalid, returned, superseded and regen
     { key: "invalid", label: "已失效", values: { invalidReason: "任务共用内容或报告覆盖的平台已变化，请重新生成报告后签发" } },
     { key: "returned", label: "已打回", values: returned },
     { key: "returned", label: "已打回", values: { ...returned, latestReportId: "new-report" } },
-    { key: "superseded", label: "已被新版替换", values: { latestReportId: "new-report", invalidReason: "报告范围内已有更新，请打开最新报告" } },
+    { key: "superseded", label: "已替换", values: { latestReportId: "new-report", invalidReason: "报告范围内已有更新，请打开最新报告" } },
     { key: "signed", label: "已签发", values: { approvalState: "signed", signatures: [{ userId: "reviewer", displayName: "测试负责人", role: "admin", signedAt: base.generatedAt }] } },
     { key: "invalid", label: "已失效", values: { approvalState: "signed", invalidReason: "报告覆盖的平台签发已失效，请重新生成报告" } },
   ];

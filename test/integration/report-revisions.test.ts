@@ -82,7 +82,7 @@ test("report availability is consistent across the document, workspace, director
     assert.equal(reportLifecycle(next).context, "当前版本 · 重新生成");
     assert.equal(reportLifecycle(next).label, "待确认");
     const replaced = await f.json<TestReport>(`/api/v1/test-reports/${first.id}`);
-    assert.equal(reportLifecycle(replaced).label, "已被新版替换");
+    assert.equal(reportLifecycle(replaced).label, "已替换");
     assert.equal(replaced.latestReportId, next.id);
     await f.raw(`/api/v1/test-reports/${next.id}`, "DELETE", { expectedVersion: reportDeletionVersion(next) });
     const afterDeletion = await f.json<ReportVersionEntry[]>(`/api/v1/test-reports/${first.id}/versions`);

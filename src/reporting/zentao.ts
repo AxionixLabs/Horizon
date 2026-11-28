@@ -59,7 +59,7 @@ function bug(value: unknown, productId: number, allowEmptyTitle = false): Zentao
     throw new Error("Incomplete or out-of-scope ZenTao bug");
   }
   const assigned = item.assignedTo && typeof item.assignedTo === "object" ? object(item.assignedTo) : undefined;
-  const owner = assigned ? text(assigned.realname) || text(assigned.account) || text(assigned.name) : text(item.assignedTo);
+  const owner = assigned ? text(assigned.realname) || text(assigned.name) || text(assigned.account) : text(item.assignedTo);
   const ownerAccount = assigned ? text(assigned.account) : text(item.assignedTo);
   const priority = Number(item.pri);
   return { id: id(item.id), product, title, openedAt,

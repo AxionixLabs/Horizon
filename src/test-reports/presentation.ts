@@ -15,7 +15,7 @@ export function reportLifecycle(report: {
   const replaced = Boolean(report.latestReportId) || (report.isCurrent === false && !report.invalidReason);
   const state: ReportLifecycleState = report.deletedAt ? "deleted" : report.approvalState === "returned" ? "returned"
     : replaced ? "superseded" : report.invalidReason ? "invalid" : report.approvalState === "signed" ? "signed" : report.approvalState === "pending-signature" ? "pending-signature" : "draft";
-  const label = { deleted: "已删除", returned: "已打回", superseded: "已被新版替换", invalid: "已失效", signed: "已签发", "pending-signature": "待签发", draft: "待确认" }[state];
+  const label = { deleted: "已删除", returned: "已打回", superseded: "已替换", invalid: "已失效", signed: "已签发", "pending-signature": "待签发", draft: "待确认" }[state];
   const context = report.deletedAt ? "删除记录" : replaced ? (state === "returned" ? "已生成新版" : `原状态：${reportApprovalLabel(report.approvalState)}`)
     : state === "returned" ? "等待主责修订" : state === "invalid" ? "需重新生成"
     : report.isCurrent === false ? "历史版本" : report.revisedFromId ? "当前版本 · 修订版" : report.supersedesReportIds?.length ? "当前版本 · 重新生成" : state === "draft" ? "等待主责确认" : "当前版本";

@@ -186,6 +186,15 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
 }
 
 export function createConfiguredTestReportsModule(config: Pick<Config, "qaReport">, options: Omit<TestReportsModuleOptions, "zentao">): RelayModule {
-  const source = config.qaReport ? new ZentaoClient(config.qaReport) : undefined;
-  return createTestReportsModule({ ...options, ...(source && config.qaReport ? { zentao: { baseUrl: config.qaReport.baseUrl, bugs: productId => source.bugs(productId) } } : {}) });
+  const connection = config.qaReport;
+  return createTestReportsModule({ ...options, ...(connection ? { zentao: {
+    baseUrl: connection.baseUrl,
+    async bugs(productId) {
+      const source = new ZentaoClient(connection);
+      await source.authenticate();
+      const bugs = await source.bugs(productId);
+      await source.resolveOwners(bugs);
+      return bugs;
+    },
+  } } : {}) });
 }

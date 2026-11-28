@@ -168,7 +168,7 @@ test("workspace generates a multi-platform report once, keeps history and stable
     await action.click(); await page.waitForFunction(() => document.querySelectorAll(".rw-history-list a").length === 2);
     const second = (await f.reports.findLatestReport(f.task.id))!;
     assert.notEqual(second.id, first.id);
-    assert.match(await page.locator(`[data-history-id="${first.id}"]`).innerText(), /已被新版替换/);
+    assert.match(await page.locator(`[data-history-id="${first.id}"]`).innerText(), /已替换/);
     await mkdir(".artifacts/report-workspace", { recursive: true });
     for (const width of [1440, 1024, 768, 735, 620, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 });

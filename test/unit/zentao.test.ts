@@ -66,7 +66,7 @@ describe("ZenTao connector", () => {
     const client = new ZentaoClient(settings, async () => response({ status: "success", bugs: [item(),
       item({ id: 2, pri: 0, assignedTo: "", status: "resolved", resolution: "fixed", resolvedDate: "2026-09-18 16:00:00" }),
       item({ id: 3, assignedTo: { account: "lisi" }, closedDate: "2026-09-18T09:00:00Z" }),
-      item({ id: 4, assignedTo: { name: "wang" } }), item({ id: 5, assignedTo: "zhao" }), item({ id: 6, deleted: "1" })] }));
+      item({ id: 4, assignedTo: { name: "王五", account: "wang" } }), item({ id: 5, assignedTo: "zhao" }), item({ id: 6, deleted: "1" })] }));
     const bugs = await client.bugs(1);
     assert.equal(bugs.length, 5);
     assert.equal(bugs[0]?.priority, 1);
@@ -75,7 +75,8 @@ describe("ZenTao connector", () => {
     assert.equal(bugs[1]?.priority, 0);
     assert.equal(bugs[1]?.resolvedAt, Date.parse("2026-09-18T08:00:00Z"));
     assert.equal(bugs[2]?.owner, "lisi");
-    assert.equal(bugs[3]?.owner, "wang");
+    assert.equal(bugs[3]?.owner, "王五");
+    assert.equal(bugs[3]?.ownerAccount, "wang");
     assert.equal(bugs[4]?.owner, "zhao");
   });
 
