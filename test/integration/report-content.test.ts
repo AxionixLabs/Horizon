@@ -143,7 +143,7 @@ test("corrections serialize with signing, reject obsolete reports and roll back 
     await f.edit({ ...f.input, expectedRevision: 1 }, 400);
     await f.submit(next.id);
     await f.service.returnForRevision(next.id, "补充证据", 1, flowActor("root"));
-    await assert.rejects(f.service.updateContent(next.id, { ...editableReportContent(next), expectedRevision: 1 }, flowActor("root")), /待确认/);
+    await assert.rejects(f.service.updateContent(next.id, { ...editableReportContent(next), expectedRevision: 1 }, flowActor("root")), /草稿/);
   } finally { await f.close(); }
 });
 

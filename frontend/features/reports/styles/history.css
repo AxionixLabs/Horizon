@@ -1,0 +1,36 @@
+/* A single report ledger keeps navigation and audit details together. */
+html:has(.rd-document) { scrollbar-gutter: stable; }
+html:has(.rd-history-dialog[open]) { overflow: hidden; }
+.rd-document .rd-history-trigger { flex: none; }
+.rd-document .rd-toolbar-inner { container-type: inline-size; }
+.rd-document .rd-history-trigger [data-report-history-count] { padding-left: 8px; border-left: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.rd-document .rd-history-dialog { position: fixed; inset: 0; margin: auto; box-sizing: border-box; width: min(960px,calc(100% - 48px)); max-width: none; height: min(800px,calc(100dvh - 48px)); max-height: calc(100dvh - 48px); padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; color: var(--ink); background: var(--bg); box-shadow: 0 24px 80px #00000030; }
+.rd-document .rd-history-dialog[open] { display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) auto; }
+.rd-document .rd-history-dialog::backdrop { background: #0b120fb8; }
+.rd-document .rd-history-dialog > header { display: flex; align-items: start; justify-content: space-between; gap: 16px; padding: 20px 24px; border-bottom: 1px solid var(--line); }
+.rd-document .rd-history-dialog > header > div { min-width: 0; }
+.rd-document .rd-history-dialog h2 { font: 400 24px/1.3 var(--display); }
+.rd-document .rd-history-dialog > header p { margin-top: 4px; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-document .rd-history-dialog [data-report-history-close] { flex: none; }
+.rd-document .rd-history-dialog .rd-version-records { padding: 20px 24px; scrollbar-width: thin; }
+.rd-document .rd-history-dialog > footer { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--line); }
+.rd-document .rd-history-dialog > footer .rd-control { height: 32px; padding-inline: 12px; }
+.rd-document [data-report-history-feedback] { margin-right: auto; min-width: 0; color: var(--muted); font-size: 12px; }
+.rd-document .rd-history-empty { display: grid; place-items: center; height: 100%; color: var(--muted); }
+.rd-document .rd-history-operations { margin-top: 16px; padding: 16px; border-top: 1px solid var(--line); color: var(--secondary); }
+.rd-document .rd-history-operations h3 { margin: 0 0 12px; font-size: 13px; font-weight: 500; }
+.rd-document .rd-history-operations ol { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.rd-document .rd-history-operations li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; font-size: 12px; }
+.rd-document .rd-history-operations time { color: var(--muted); font-variant-numeric: tabular-nums; }
+@container (max-width: 720px) {
+  .rd-document .rd-toolbar .rd-history-trigger { width: 40px; padding: 0; }
+  .rd-document .rd-toolbar .rd-history-label { display: none; }
+}
+@media (max-width: 600px) {
+  .rd-document .rd-history-dialog { width: calc(100% - 24px); height: calc(100dvh - 24px); max-height: calc(100dvh - 24px); border-radius: 12px; }
+  .rd-document .rd-history-dialog > header { padding: 16px; }
+  .rd-document .rd-history-dialog h2 { font-size: 22px; }
+  .rd-document .rd-history-dialog .rd-version-records { padding: 16px; }
+  .rd-document .rd-history-dialog > footer { padding: 12px 16px; gap: 8px; }
+}
+@media print { .rd-document .rd-history-dialog { display: none !important; } }

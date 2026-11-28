@@ -45,11 +45,6 @@
 .report-approval-label::before { content: ""; width: 5px; height: 5px; border: 1px solid currentColor; border-radius: 50%; }
 .report-approval-label[data-report-state="signed"] { color: var(--green); }
 .report-approval-label[data-report-state="signed"]::before { background: currentColor; }
-.report-approval-label[data-report-state="invalid"] { color: var(--red); }
-.report-approval-label[data-report-state="invalid"]::before { border-radius: 0; transform: rotate(45deg); }
-.report-approval-label[data-report-state="returned"] { color: var(--action); }
-.report-approval-label[data-report-state="returned"]::before { border-radius: 0; border-top: 0; border-right: 0; transform: rotate(45deg); }
-.report-approval-label[data-report-state="superseded"]::before { border-radius: 0; box-shadow: 2px -2px 0 -1px var(--panel), 2px -2px 0 0 currentColor; }
 .report-directory-actions { display: flex; align-items: center; gap: 8px; }
 .report-directory-open, .report-directory-delete { display: grid; place-items: center; width: 32px; height: 32px; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 8px; color: var(--secondary); background: transparent; cursor: pointer; }
 .report-directory-open svg, .report-directory-delete svg { width: 16px; height: 16px; }
@@ -86,7 +81,6 @@
   .report-directory-paper { width: 28px; height: 34px; }
   .report-directory-date { grid-column: 1; display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 11px; }
   .report-directory-date time { font-size: 10px; }
-  .report-directory-approval small { display: none; }
   .report-directory-meta { font-size: 11px; gap: 8px; }
   .report-directory-platforms > span > span { display: inline; }
   .report-directory-pagination { flex-direction: column; gap: 12px; padding: 16px; }

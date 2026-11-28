@@ -40,7 +40,7 @@ function PlatformApp() {
   useLayoutEffect(consumeTaskLink, []);
   const [page, setPage] = useState(() => resolvePage(location));
   const [modulePaths, setModulePaths] = useState<Record<string, string>>(() => ({ [resolvePage(location)]: location.hash }));
-  const [collapsed, setCollapsed] = useState(true);
+  const [collapsed, setCollapsed] = useState(false);
   const [visited, setVisited] = useState(() => new Set([resolvePage(location)]));
   const [store] = useState(createBoardStore);
   const [newTaskOpen, setNewTaskOpen] = useState(false);

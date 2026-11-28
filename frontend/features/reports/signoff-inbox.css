@@ -44,8 +44,6 @@
 .signoff-read-error button { padding: 4px 6px; border: 0; border-radius: 4px; color: var(--blue); background: transparent; font: inherit; cursor: pointer; }
 .task-report-indicator { --report-accent: var(--blue); flex: none; }
 .task-report-indicator[data-state="signed"] { --report-accent: var(--green); }
-.task-report-indicator[data-state="returned"] { --report-accent: var(--amber); }
-.task-report-indicator[data-state="invalid"] { --report-accent: var(--red); }
 .task-report-indicator[data-state="draft"] { --report-accent: var(--muted); }
 .task-report-indicator .task-report-indicator-trigger { position: relative; display: grid; place-items: center; width: 28px; height: 28px; padding: 5px; border: 1px solid transparent; border-radius: 6px; color: var(--report-accent); background: color-mix(in srgb, var(--report-accent) 8%, var(--panel)); text-decoration: none; cursor: pointer; transition: background-color .16s ease, border-color .16s ease; }
 .task-report-indicator .task-report-indicator-trigger:hover { color: var(--report-accent); border-color: color-mix(in srgb, var(--report-accent) 35%, var(--line)); background: color-mix(in srgb, var(--report-accent) 12%, var(--panel)); }

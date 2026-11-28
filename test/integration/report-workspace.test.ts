@@ -37,7 +37,7 @@ test("task report workspace isolates history, overlaps and deletion while enforc
     const response = await f.raw(`/api/v1/test-reports/workspace?candidateId=${task.id}&report=${first.id}`);
     assert.equal(response.status, 200);
     const html = await response.text();
-    assert.match(html, /已替换/); assert.match(html, /data-workspace-task/);
+    assert.match(html, /本版仅供查阅/); assert.match(html, /打开新版/); assert.match(html, /data-workspace-task/);
     assert.match(response.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/);
     const removed = await f.raw(`/api/v1/test-reports/${replacement.id}`, "DELETE", { expectedVersion: reportDeletionVersion(replacement) });
     assert.equal(removed.status, 204);

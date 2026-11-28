@@ -319,6 +319,8 @@ export interface ReportInboxEntry {
   platforms: TargetPlatformId[];
   version?: number;
   state: TestReportApprovalState | "invalid";
+  approvalState?: TestReportApprovalState;
+  invalidReason?: string;
   generatedAt: string;
   requestedAt?: string;
   requestedBy?: string;

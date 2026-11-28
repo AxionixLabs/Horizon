@@ -1,5 +1,5 @@
 import type { ReportTaskWorkspace, TestReport } from "../../../src/test-reports/types.js";
-import { renderWorkspaceHistory, reportWorkspaceUrl, workspaceFeedback } from "../../../src/test-reports/workspace-view.js";
+import { reportWorkspaceUrl, workspaceFeedback } from "../../../src/test-reports/workspace-view.js";
 import { requestJson } from "../../shared/api.js";
 import { showGenerationReceipt, startReportGeneration } from "./report-generation.js";
 
@@ -15,15 +15,7 @@ export function mountReportWorkspace(root: HTMLElement, signal: AbortSignal) {
   const buttonLabel = button.querySelector<HTMLElement>("[data-workspace-generate-label]")!;
   const selectionLabel = form.querySelector<HTMLElement>("[data-workspace-selection]")!;
   const feedback = root.querySelector<HTMLElement>("[data-workspace-feedback]")!;
-  const historyDialog = root.querySelector<HTMLDialogElement>(".rw-history-dialog")!;
-  const historyTrigger = root.querySelector<HTMLButtonElement>("[data-workspace-history-open]")!;
-  historyTrigger.addEventListener("click", () => { if (!busy) historyDialog.showModal(); }, { signal });
-  historyDialog.querySelector("[data-workspace-history-close]")!.addEventListener("click", () => historyDialog.close(), { signal });
-  historyDialog.addEventListener("click", event => {
-    if (event.target !== historyDialog) return;
-    const rect = historyDialog.getBoundingClientRect();
-    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) historyDialog.close();
-  }, { signal });
+  const historyTrigger = root.querySelector<HTMLButtonElement>("[data-report-history-open]")!;
   const inputs = [...form.querySelectorAll<HTMLInputElement>('input[name="target"]')];
   let workspace: ReportTaskWorkspace | undefined, busy = false, reading = false, leaving = false, readFailed = false;
   const selection = () => inputs.filter(input => input.checked && !input.disabled).map(input => input.value);
@@ -54,11 +46,8 @@ export function mountReportWorkspace(root: HTMLElement, signal: AbortSignal) {
       label.title = ready ? "报告准备，可生成报告" : "完成内测且未提交签发申请时可生成报告";
       label.querySelector("small")!.textContent = value.targets.find(target => target.id === input.value)?.phase ?? (ready ? "报告准备" : "内测未完成");
     }
-    const history = root.querySelector<HTMLElement>("[data-workspace-history]");
-    const html = renderWorkspaceHistory(value, root.dataset.reportId, unsaved);
-    if (history && history.innerHTML !== html) history.innerHTML = html;
-    const count = root.querySelector("[data-workspace-history-count]");
-    if (count) count.textContent = String(value.reports.filter(report => !report.deletedAt).length);
+    const count = root.querySelector("[data-report-history-count]");
+    if (count) count.textContent = String(value.reports.length);
     if (!busy && (readFailed || feedback.dataset.error !== "true")) {
       feedback.dataset.error = "false";
       feedback.textContent = workspaceFeedback(value, unsaved);

@@ -70,6 +70,7 @@ test("report directory finds history, preserves filters, refreshes signatures an
     await page.getByRole("option", { name: "Neewer Home", exact: true }).click();
     await page.waitForFunction(() => document.querySelector(".report-directory-count")?.textContent === "共 5 份");
     await page.locator("#report-approval-select > button").click();
+    assert.deepEqual(await page.getByRole("option").allTextContents(), ["全部状态", "草稿", "待签发", "已签发"]);
     await page.getByRole("option", { name: "已签发", exact: true }).click();
     await page.waitForFunction(() => document.querySelectorAll(".report-directory-row").length === 2);
     await page.goBack(); await page.waitForFunction(() => document.querySelectorAll(".report-directory-row").length === 5);

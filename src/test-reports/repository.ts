@@ -67,7 +67,7 @@ export class InMemoryTestReportRepository implements TestReportRepository {
     const needle = query.query.toLowerCase();
     const filtered = entries.filter(item => (query.versions === "all" || item.isLatest)
       && (!query.projectId || item.projectId === query.projectId)
-      && (query.approval === "all" || item.approvalState === query.approval)
+      && (query.approval === "all" || item.approvalState === query.approval || (query.approval === "draft" && item.approvalState === "returned"))
       && [item.id, item.projectName, item.reportTitle, item.taskTitle, item.owner].join(" ").toLowerCase().includes(needle));
     const page = Math.min(query.page, Math.max(1, Math.ceil(filtered.length / query.pageSize)));
     return { items: filtered.slice((page - 1) * query.pageSize, page * query.pageSize), total: filtered.length, page, pageSize: query.pageSize,
@@ -200,7 +200,7 @@ export class PostgresTestReportRepository implements TestReportRepository {
       SELECT * FROM ranked WHERE ($1 = '' OR strpos(lower(concat_ws(' ', id, data->>'projectName',
         data#>>'{model,document,reportTitle}', data#>>'{model,document,taskTitle}', data#>>'{model,document,owner}')), lower($1)) > 0)
         AND ($2 = '' OR project_id = $2)
-        AND ($3 = 'all' OR data->>'approvalState' = $3)
+        AND ($3 = 'all' OR data->>'approvalState' = $3 OR ($3 = 'draft' AND data->>'approvalState' = 'returned'))
         AND ($4 = 'all' OR is_latest)
         AND NOT (data ? 'deletedAt')
     ), totals AS (SELECT count(*)::integer AS total FROM filtered),

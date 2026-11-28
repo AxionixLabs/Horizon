@@ -108,6 +108,8 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
           handle: async request => { try { return { status: 200, body: await service.getLatestReport(text(request.url.searchParams.get("candidateId"), "candidateId"), request.url.searchParams.get("targetId") || undefined) ?? null }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.workspace-data", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: exactPath("/api/v1/test-reports/workspace/data"),
           handle: async request => { try { return { status: 200, body: await service.getWorkspace(text(request.url.searchParams.get("candidateId"), "candidateId"), request.principal!) }; } catch (error) { return errorResponse(error); } } }),
+        http.register({ id: "reports.test.workspace-history", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: exactPath("/api/v1/test-reports/workspace/history"),
+          handle: async request => { try { return { status: 200, body: await service.getTaskVersions(text(request.url.searchParams.get("candidateId"), "candidateId")) }; } catch (error) { return errorResponse(error); } } }),
         http.register({ id: "reports.test.workspace", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: exactPath("/api/v1/test-reports/workspace"),
           handle: async request => {
             try {

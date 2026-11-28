@@ -1,25 +1,30 @@
 import { WORKFLOW_PROGRESS_LABELS } from "../release-testing/types.js";
 import type { ReportBug, TestReportModel, TestReportApprovalState } from "./types.js";
 
-export type ReportLifecycleState = "draft" | "pending-signature" | "returned" | "signed" | "invalid" | "superseded" | "deleted";
+export type ReportLifecycleState = "draft" | "pending-signature" | "signed";
 
-export function reportApprovalLabel(state: TestReportApprovalState | undefined): string {
-  return state === "returned" ? "已打回" : state === "signed" ? "已签发" : state === "pending-signature" ? "待签发" : "待确认";
+export function reportApprovalState(state: TestReportApprovalState | undefined): ReportLifecycleState {
+  return state === "signed" || state === "pending-signature" ? state : "draft";
 }
 
-/** Approval history and snapshot availability are separate: a returned report remains returned after replacement. */
+export function reportApprovalLabel(state: TestReportApprovalState | undefined): string {
+  return { draft: "草稿", signed: "已签发", "pending-signature": "待签发" }[reportApprovalState(state)];
+}
+
+/** Three display states; availability and review history never grant workflow permissions. */
 export function reportLifecycle(report: {
   approvalState?: TestReportApprovalState; signingBlockedReason?: string; invalidReason?: string; latestReportId?: string;
   supersedesReportIds?: string[]; isCurrent?: boolean; deletedAt?: string; revisedFromId?: string;
 }) {
   const replaced = Boolean(report.latestReportId) || (report.isCurrent === false && !report.invalidReason);
-  const state: ReportLifecycleState = report.deletedAt ? "deleted" : report.approvalState === "returned" ? "returned"
-    : replaced ? "superseded" : report.invalidReason ? "invalid" : report.approvalState === "signed" ? "signed" : report.approvalState === "pending-signature" ? "pending-signature" : "draft";
-  const label = { deleted: "已删除", returned: "已打回", superseded: "已替换", invalid: "已失效", signed: "已签发", "pending-signature": "待签发", draft: "待确认" }[state];
-  const context = report.deletedAt ? "删除记录" : replaced ? (state === "returned" ? "已生成新版" : `原状态：${reportApprovalLabel(report.approvalState)}`)
-    : state === "returned" ? "等待主责修订" : state === "invalid" ? "需重新生成"
-    : report.isCurrent === false ? "历史版本" : report.revisedFromId ? "当前版本 · 修订版" : report.supersedesReportIds?.length ? "当前版本 · 重新生成" : state === "draft" ? "等待主责确认" : "当前版本";
-  return { state, label, context };
+  const state = reportApprovalState(report.approvalState), label = reportApprovalLabel(report.approvalState);
+  const availability = report.deletedAt ? "deleted" : replaced ? "superseded" : report.invalidReason ? "invalid" : "available";
+  const returned = report.approvalState === "returned";
+  const notice = availability === "deleted" ? "报告已删除" : replaced ? "本版仅供查阅"
+    : report.invalidReason ? "内容已变化，请重新生成" : returned ? "请根据退回原因修订" : "";
+  const context = report.deletedAt ? "删除记录" : replaced ? "已替换" : report.invalidReason ? "需重新生成"
+    : returned ? "等待主责修订" : report.revisedFromId ? "当前版本 · 修订版" : report.supersedesReportIds?.length ? "当前版本 · 重新生成" : "当前版本";
+  return { state, label, availability, returned, notice, context };
 }
 
 /** Display order is shared by every format without changing the frozen report or its fingerprint. */

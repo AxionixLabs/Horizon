@@ -86,7 +86,7 @@
   .personnel-drawer-head, .personnel-drawer-body { padding: 20px; }
   .personnel-drawer-footer { padding: 16px; }
 }
-@media (max-width: 720px) {
+@container settings (max-width: 720px) {
   .personnel-settings > .settings-section-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   .personnel-settings .settings-section-copy { grid-column: 1; grid-row: 1; }
   .personnel-settings .settings-section-head-tools { display: contents; }

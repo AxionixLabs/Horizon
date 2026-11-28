@@ -1,8 +1,8 @@
 import type { TestReport, ReportVersionEntry } from "../../../src/test-reports/types.js";
-import { renderReportApproval, renderReportVersions } from "../../../src/test-reports/view/review.js";
+import { renderReportApproval } from "../../../src/test-reports/view/review.js";
 import { requestJson } from "../../shared/api.js";
 import { editableReportContent } from "../../../src/test-reports/content.js";
-import { renderReportLifecycle, renderReportStateRailContent } from "../../../src/test-reports/view/lifecycle.js";
+import { renderReportStateRailContent } from "../../../src/test-reports/view/lifecycle.js";
 import { reportLifecycle } from "../../../src/test-reports/presentation.js";
 import { mountReportEditor } from "./report-editor.js";
 import { mountReportSigning } from "./report-signing.js";
@@ -20,8 +20,6 @@ export function mountReportReview(root: HTMLElement, signal: AbortSignal, refres
   const returnForm = root.querySelector<HTMLFormElement>("[data-return-form]")!;
   const returnReason = returnForm.elements.namedItem("returnReason") as HTMLTextAreaElement;
   const returnError = root.querySelector<HTMLElement>("[data-return-error]")!;
-  const versionsDialog = root.querySelector<HTMLDialogElement>(".rd-versions-dialog")!;
-  const versionRecords = root.querySelector<HTMLElement>("[data-version-records]")!;
   let report: TestReport | undefined, busy = false, readable = false, reading = false, generation = 0;
   let approvalMarkup = "";
   let stateRailMarkup = root.querySelector<HTMLElement>("[data-report-state-rail]")?.innerHTML;
@@ -92,8 +90,6 @@ export function mountReportReview(root: HTMLElement, signal: AbortSignal, refres
     }
     const hash = root.querySelector<HTMLElement>("[data-sign-fingerprint]");
     if (hash) { hash.title = value.fingerprint; hash.textContent = value.fingerprint.slice(0, 12).match(/.{1,4}/g)?.join(" · ") || value.fingerprint; }
-    const lifecycle = root.querySelector<HTMLElement>("[data-report-lifecycle]");
-    if (lifecycle) lifecycle.innerHTML = renderReportLifecycle(value);
     root.dataset.reportPageState = reportLifecycle(value).state;
     const stateRail = root.querySelector<HTMLElement>("[data-report-state-rail]");
     const railHtml = renderReportStateRailContent(value);
@@ -177,17 +173,9 @@ export function mountReportReview(root: HTMLElement, signal: AbortSignal, refres
     }
     if (event.target.closest("[data-sign-close]") && !busy) signDialog.close();
     if (event.target.closest("[data-return-close]")) closeReturn();
-    if (event.target.closest("[data-versions-close]")) versionsDialog.close();
     if (event.target.closest("[data-report-return]") && report && readable && !busy && report.actions?.return) {
       returnRevision = report.reviewRevision ?? 0; returnReason.value = ""; returnError.textContent = "";
       returnDialog.showModal(); updateControls(); returnReason.focus();
-    }
-    if (event.target.closest("[data-report-versions]")) {
-      versionRecords.textContent = "正在读取版本记录…";
-      versionsDialog.showModal();
-      void requestJson<ReportVersionEntry[]>(`${endpoint}/versions`, { signal }).then(entries => {
-        if (!signal.aborted) versionRecords.innerHTML = renderReportVersions(entries, id);
-      }).catch(() => { if (!signal.aborted) versionRecords.textContent = "版本记录暂时无法读取，请关闭后重新打开"; });
     }
     if (event.target.closest("[data-report-reload]")) void read();
     if (event.target.closest("[data-report-sign]") && report && readable && !busy && !editor.active() && report.actions?.sign) {

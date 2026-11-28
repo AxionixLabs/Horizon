@@ -40,6 +40,9 @@ test("signing inbox follows applications, permissions, returns, revisions and in
     changed.targetProgress![changed.linkedTargets[0]!]!.releaseReportId = "another-report";
     await f.repository.saveCandidate(changed);
     assert.equal((await inbox()).items[0]?.state, "invalid");
+    assert.equal((await inbox()).items[0]?.approvalState, "signed", "availability must not overwrite the approval history shown by task receipts");
+    assert.ok((await inbox()).items[0]?.invalidReason);
+    assert.equal((await inbox()).items[0]?.canSign, false);
     await f.repository.deleteCandidate(task.id);
     assert.deepEqual(await inbox(), { items: [] });
     const original = f.reports.listReports;

@@ -128,7 +128,7 @@ test("signing folder stays independent of the header, preserves geometry and sha
     assert.equal(await memberPage.locator(".signoff-trigger").count(), 0);
     const memberReceipt = memberPage.locator(`[data-task-id="${split.id}"] .task-report-indicator`);
     await memberReceipt.waitFor();
-    assert.match(await memberReceipt.locator(".task-report-indicator-trigger").getAttribute("title") ?? "", /等待签发/);
+    assert.match(await memberReceipt.locator(".task-report-indicator-trigger").getAttribute("title") ?? "", /待签发/);
     await memberReceipt.locator(".task-report-indicator-trigger").click();
     assert.equal(await memberReceipt.getByText("审阅报告", { exact: true }).count(), 0);
     assert.deepEqual(errors, []);

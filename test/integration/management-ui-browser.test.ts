@@ -60,8 +60,8 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       assert.equal(await page.locator(".platform-workbench").count(), 0);
       assert.equal(await page.locator(".platform-module-card.module-settings").count(), 0);
       assert.equal(await page.locator('.platform-home-note a[href="#settings"]').count(), 1);
-      const toggle = page.getByRole("button", { name: "展开侧边栏" });
-      await toggle.click();
+      const toggle = page.getByRole("button", { name: "折叠侧边栏" });
+      assert.equal(await toggle.getAttribute("aria-expanded"), "true", "navigation starts expanded");
       await page.locator('.platform-sidebar a[href="#tasks"]').click();
       await page.locator("[data-task-open]").first().waitFor();
       await page.locator(".platform-workbench").evaluate(node => { (node as HTMLElement).dataset.marker = "mounted-once"; });
@@ -78,8 +78,12 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       assert.equal(await page.locator('.platform-sidebar a[aria-current="page"]').getAttribute("href"), "#settings");
       await page.goForward();
       assert.equal(await page.locator('.platform-sidebar a[aria-current="page"]').getAttribute("href"), "#tasks");
+      await toggle.click();
+      await page.locator('.platform-sidebar a[href="#settings"]').click();
+      await page.locator('.platform-sidebar a[href="#tasks"]').click();
+      assert.equal(await page.getByRole("button", { name: "展开侧边栏" }).count(), 1, "navigation preserves a manual collapse");
       await page.reload({ waitUntil: "networkidle" });
-      assert.equal(await page.getByRole("button", { name: "展开侧边栏" }).count(), 1);
+      assert.equal(await page.getByRole("button", { name: "折叠侧边栏" }).count(), 1, "reloading tasks restores expanded navigation");
       await page.goto(base + "/management?view=settings", { waitUntil: "networkidle" });
       assert.equal(await page.locator("#settings-personnel").isVisible(), true);
       assert.deepEqual(f.errors, []);

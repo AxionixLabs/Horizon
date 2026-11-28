@@ -277,7 +277,7 @@ export class TestReportService {
       const report = await reports.findReport(reportId), task = await tasks.findCandidate(existing.candidateId);
       if (!report || !task) throw new TestReportNotFoundError(reportId);
       if (await service.replacement(report)) throw new TestReportValidationError("这份报告已有新版，请打开最新报告修正");
-      if (report.approvalState !== "draft") throw new TestReportValidationError("仅待确认报告可编辑，请先撤回申请或创建修订版");
+      if (report.approvalState !== "draft") throw new TestReportValidationError("仅草稿报告可编辑，请先撤回申请或创建修订版");
       const blocked = contentBlock(report, task);
       if (blocked) throw new TestReportValidationError(blocked);
       service.checkReviewRevision(report, content.expectedRevision);
@@ -362,7 +362,7 @@ export class TestReportService {
       if (await service.replacement(report)) throw new TestReportValidationError("请打开当前报告版本操作");
       const issue = contentBlock(report, task), at = now();
       if (action === "submit") {
-        if (report.approvalState !== "draft") throw new TestReportValidationError("仅待确认报告可以申请签发");
+        if (report.approvalState !== "draft") throw new TestReportValidationError("仅草稿报告可以申请签发");
         if (issue) throw new TestReportValidationError(issue);
         if (report.targetIds.some(id => task.targetProgress![id]!.releaseState !== "report-preparation")) throw new TestReportValidationError("报告覆盖的平台已有签发申请或已发布");
         report.reviewRevision = expectedRevision + 1;
@@ -417,7 +417,16 @@ export class TestReportService {
   async getVersions(reportId: string): Promise<ReportVersionEntry[]> {
     const report = await this.repository.findReport(reportId);
     if (!report) throw new TestReportNotFoundError(reportId);
-    const records = await this.repository.listTaskReportRecords(report.candidateId);
+    return this.listTaskVersions(report.candidateId);
+  }
+
+  async getTaskVersions(candidateId: string): Promise<ReportVersionEntry[]> {
+    if (!await this.releaseRepository.findCandidate(candidateId)) throw new TestReportNotFoundError(candidateId);
+    return this.listTaskVersions(candidateId);
+  }
+
+  private async listTaskVersions(candidateId: string): Promise<ReportVersionEntry[]> {
+    const records = await this.repository.listTaskReportRecords(candidateId);
     return this.taskVersions(await Promise.all(records.map(record => "deletedAt" in record ? record : this.withSigningStatus(record))));
   }
 
@@ -549,6 +558,7 @@ export class TestReportService {
         items.push({ id: report.id, candidateId: report.candidateId, projectId: report.projectId,
           projectName: report.projectName, taskTitle: item.taskTitle, platforms: item.platforms,
           version: report.version, state: report.invalidReason ? "invalid" : report.approvalState ?? "draft",
+          approvalState: report.approvalState, invalidReason: report.invalidReason,
           generatedAt: report.generatedAt, requestedAt: report.application?.requestedAt,
           requestedBy: report.application?.displayName, signedAt: report.signedAt,
           canSign: actor.permissions.includes("report:sign") && Boolean(report.actions?.sign) });

@@ -3,12 +3,14 @@ import { mountReportBranding } from "./report-branding.js";
 import { mountReportInteractions } from "./report-interactions.js";
 import { mountReportReview } from "./report-review.js";
 import { mountReportWorkspace } from "./report-workspace.js";
+import { mountReportHistory } from "./report-history.js";
 import { preserveReportPosition } from "./report-position.js";
 
 /** One page lifetime owns all requests, listeners, observers and background refreshes. */
 export function mountReportPage(root: HTMLElement): () => void {
   const controller = new AbortController(), { signal } = controller;
   mountReportWorkspace(root, signal);
+  mountReportHistory(root, signal);
   mountReportBranding(root, signal);
   const interactions = mountReportInteractions(root, signal);
   mountReportReview(root, signal, report => {

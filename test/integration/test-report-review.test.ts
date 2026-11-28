@@ -36,7 +36,7 @@ test("owner confirms before applying; administrators cannot modify, generate, si
     assert.equal(submitted.actions?.edit, false);
     assert.equal((await f.json<TestReportList>("/api/v1/test-reports/list?approval=pending-signature")).total, 1);
     await f.generate(f.task.id, 400);
-    await assert.rejects(f.service.updateContent(f.report.id, { ...editableReportContent(f.report), expectedRevision: 1 }, flowActor()), /待确认/);
+    await assert.rejects(f.service.updateContent(f.report.id, { ...editableReportContent(f.report), expectedRevision: 1 }, flowActor()), /草稿/);
     const signed = await f.sign(f.report.id, "admin");
     assert.equal(signed.signatures?.length, 1);
     assert.deepEqual(signed.workflowHistory?.map(event => event.action), ["submitted", "signed"]);

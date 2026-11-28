@@ -97,6 +97,7 @@ function signing(report: TestReport): Array<Paragraph | Table> {
   const records = (report.signatures ?? []).map(signature => [signature.displayName, dateLabel(signature.signedAt)]);
   return [heading("报告签发"),
     paragraph(`${reportLifecycle(report).label}　·　报告版本 ${report.version ?? "未编号"}　·　正文修正 ${report.contentHistory?.length ?? 0} 次`),
+    ...(report.invalidReason ? [paragraph(`${reportLifecycle(report).notice}；${report.invalidReason}`, "ReportMeta")] : []),
     ...(records.length ? [table(["签发人", "签发时间 北京时间"], records, [3212, 6426])] : []),
     ...(report.returnReview ? [paragraph(`打回原因　${report.returnReview.reason}`), paragraph(`${report.returnReview.displayName} · ${dateLabel(report.returnReview.returnedAt)}`, "ReportMeta")] : []),
     ...(report.contentHistory ?? []).flatMap(change => [

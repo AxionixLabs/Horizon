@@ -19,9 +19,11 @@ test("PostgreSQL report pagination and latest identity match the in-memory repos
     const defaults: TestReportListQuery = { query: "", projectId: "", approval: "all", versions: "latest", page: 1, pageSize: 7 };
     assert.deepEqual(await postgres.listReports(defaults), await memory.listReports(defaults));
     const reports = await seedReportDirectory(postgres);
+    reports[0]!.approvalState = "returned";
+    await postgres.saveReport(reports[0]!);
     for (const report of reports) await memory.saveReport(report);
     const patches: Partial<TestReportListQuery>[] = [{}, { versions: "all" }, { page: 2 }, { page: 999 }, { pageSize: 1 },
-      { versions: "all", page: 2 }, { approval: "signed" }, { approval: "pending-signature", projectId: "home" },
+      { versions: "all", page: 2 }, { approval: "signed" }, { approval: "draft" }, { approval: "draft", versions: "all", pageSize: 1, page: 2 }, { approval: "pending-signature", projectId: "home" },
       { query: "STUDIO" }, { query: "测试主责甲" }, { query: "100%_", versions: "all" }, { query: "' OR 1=1 --" },
       { query: "不存在", page: 999 }, { projectId: "missing" }];
     for (const patch of patches) assert.deepEqual(await postgres.listReports({ ...defaults, ...patch }), await memory.listReports({ ...defaults, ...patch }), JSON.stringify(patch));

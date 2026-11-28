@@ -10,23 +10,23 @@ import type { ReportVersionEntry, TestReport } from "../../src/test-reports/type
 
 const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "/usr/bin/chromium"].find(existsSync);
 
-test("report state refresh distinguishes invalid, returned, superseded and regenerated versions without shifting the reader", { skip: !executablePath }, async () => {
+test("three report states retain return and availability notices without shifting the reader", { skip: !executablePath }, async () => {
   const base: TestReport = { ...structuredClone(releaseReport), version: 5, approvalState: "pending-signature", supersedesReportIds: ["previous-report"] };
   base.model.document.projectName = "Neewer Studio Tablet";
   base.model.document.reportTitle = "Neewer Studio Tablet 测试报告";
   base.model.document.taskTitle = "Matter 二维码与 bin 文件上传 · 工厂版本回归";
-  const returned: Partial<TestReport> = { approvalState: "returned", invalidReason: "报告已打回修订，请修订并生成新版", returnReview: {
+  const returned: Partial<TestReport> = { approvalState: "returned", returnReview: {
     userId: "reviewer", displayName: "测试负责人", returnedAt: base.generatedAt, revision: 1,
     reason: "补充弱网下的设备重连证据，核对多平台参数同步结果。\n删除未合入本次版本的缺陷，并重新确认发布范围。".repeat(6),
   } };
   const states: Array<{ key: string; label: string; values: Partial<TestReport> }> = [
     { key: "pending-signature", label: "待签发", values: {} },
-    { key: "invalid", label: "已失效", values: { invalidReason: "任务共用内容或报告覆盖的平台已变化，请重新生成报告后签发" } },
-    { key: "returned", label: "已打回", values: returned },
-    { key: "returned", label: "已打回", values: { ...returned, latestReportId: "new-report" } },
-    { key: "superseded", label: "已替换", values: { latestReportId: "new-report", invalidReason: "报告范围内已有更新，请打开最新报告" } },
+    { key: "pending-signature", label: "待签发", values: { invalidReason: "任务共用内容或报告覆盖的平台已变化，请重新生成报告后签发" } },
+    { key: "draft", label: "草稿", values: returned },
+    { key: "draft", label: "草稿", values: { ...returned, latestReportId: "new-report" } },
+    { key: "pending-signature", label: "待签发", values: { latestReportId: "new-report", invalidReason: "报告范围内已有更新，请打开最新报告" } },
     { key: "signed", label: "已签发", values: { approvalState: "signed", signatures: [{ userId: "reviewer", displayName: "测试负责人", role: "admin", signedAt: base.generatedAt }] } },
-    { key: "invalid", label: "已失效", values: { approvalState: "signed", invalidReason: "报告覆盖的平台签发已失效，请重新生成报告" } },
+    { key: "signed", label: "已签发", values: { approvalState: "signed", invalidReason: "报告覆盖的平台签发已失效，请重新生成报告" } },
   ];
   const history: ReportVersionEntry[] = states.slice(0, 5).map((state, index) => ({
     ...state.values, id: index ? `history-${index}` : base.id, version: 5 - index, generatedAt: base.generatedAt,
@@ -47,7 +47,7 @@ test("report state refresh distinguishes invalid, returned, superseded and regen
       if (!await fulfillFrontend(route)) await route.fulfill({ status: 404, body: "" });
     });
     await page.goto("http://report-state.test/report");
-    await page.locator("[data-report-versions]").waitFor();
+    await page.locator("[data-report-history-open]").waitFor();
     for (const width of [1440, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 });
       for (const theme of ["light", "dark"]) {
@@ -59,41 +59,59 @@ test("report state refresh distinguishes invalid, returned, superseded and regen
         const before = await geometry();
         const railHeight = await page.locator("[data-report-state-rail]").evaluate(el => el.getBoundingClientRect().height);
         for (const [index, state] of states.entries()) {
-          report = { ...structuredClone(base), ...state.values, actions: { edit: false, submit: false, withdraw: false, revise: false, sign: state.key === "pending-signature", return: state.key === "pending-signature" } };
+          report = { ...structuredClone(base), ...state.values, actions: { edit: false, submit: false, withdraw: false, revise: index === 2, sign: index === 0, return: index === 0 } };
           await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-          await page.waitForFunction(key => document.querySelector("[data-report-verdict]")?.getAttribute("data-report-state") === key, state.key);
-          await page.waitForFunction(replaced => Boolean(document.querySelector(".rd-state-context a")) === replaced, Boolean(report.latestReportId));
-          assert.equal(await page.locator("[data-report-verdict]").innerText(), state.label);
+          await page.waitForFunction(key => document.body.dataset.reportPageState === key, state.key);
+          await page.waitForFunction(({ invalid, returned, replaced }) => {
+            const detail = document.querySelector(".rd-state-rail-copy small")?.textContent ?? "";
+            return detail === (replaced ? "本版仅供查阅" : invalid ? "内容已变化，请重新生成" : returned ? "请根据退回原因修订" : document.body.dataset.reportPageState === "signed" ? "签发记录已保存" : "已锁定，等待管理员签发");
+          }, { invalid: Boolean(report.invalidReason), returned: Boolean(report.returnReview), replaced: Boolean(report.latestReportId) });
+          await page.waitForFunction(replaced => document.querySelector(".rd-state-rail-meta a")?.getAttribute("href") === (replaced ? "/api/v1/test-reports/new-report/page" : "#report-conclusion"), Boolean(report.latestReportId));
           assert.equal(await page.locator(".rd-signoff-state > strong").innerText(), state.label);
           assert.equal(await page.locator("body").getAttribute("data-report-page-state"), state.key);
           assert.equal(await page.locator("[data-report-state-rail]").evaluate(el => el.getBoundingClientRect().height), railHeight);
           assert.ok(await page.locator(".rd-state-rail-copy strong").evaluate(el => el.scrollWidth <= el.clientWidth), "the full state label fits even at 320px");
-          assert.equal(await page.locator("[data-report-sign]:enabled").count(), state.key === "pending-signature" ? 1 : 0);
+          assert.equal(await page.locator("[data-report-sign]:enabled").count(), index === 0 ? 1 : 0);
+          assert.equal(await page.locator("[data-report-revise]:enabled").count(), index === 2 ? 1 : 0);
+          assert.equal(await page.locator(".rd-seal").count(), index === 5 ? 1 : 0, "an invalid signature must not display an active approval seal");
           assert.deepEqual(await geometry(), before, `${width}/${theme}/${index}: status changes must keep document geometry`);
-          assert.ok(await page.locator(".rd-lifecycle").evaluate(el => el.scrollWidth <= el.clientWidth), "status and replacement links fit the card");
+          assert.equal(await page.locator(".rd-verdict [data-report-state]").count(), 0, "the defect overview does not repeat approval state");
+          assert.doesNotMatch(await page.locator(".rd-verdict").innerText(), /已打回|已失效|已替换|打开新版|待签发/);
+          const reasonText = report.returnReview?.reason || report.invalidReason;
+          if (reasonText) {
+            assert.equal(await page.locator(".rd-review-warning").count(), 1);
+            assert.ok((await page.locator(".rd-signoff-details .rd-review-warning").textContent())?.includes(reasonText));
+            assert.equal(await page.locator(".rd-signoff-details .rd-review-warning").count(), 1, "the full reason appears only in the signoff record");
+          }
+          assert.equal(await page.locator('a[href="/api/v1/test-reports/new-report/page"]').count(), report.latestReportId ? 1 : 0, "the sticky rail is the single replacement entry");
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
           if ([0, 1, 3, 4].includes(index)) await page.locator(".rd-cover").screenshot({ path: `.artifacts/report-status/cover-${width}-${theme}-${index}.png` });
           if (index === 3) {
-            assert.match(await page.locator(".rd-state-context").innerText(), /已生成新版/);
-            assert.match(await page.locator(".rd-state-reason").innerText(), /补充弱网/);
-            assert.ok(await page.locator(".rd-state-reason").evaluate(el => el.scrollHeight > el.clientHeight), "long reasons remain accessible in a stable slot");
+            assert.equal(await page.locator(".rd-action-status").innerText(), "已生成新版");
+            assert.match(await page.locator(".rd-signoff-summary").innerText(), /测试负责人.*打回/);
+            assert.ok(await page.locator(".rd-signoff-details").evaluate(el => el.scrollHeight > el.clientHeight && el.tabIndex === 0), "long reasons remain keyboard accessible in a stable slot");
           }
-          if (index === 0) assert.match(await page.locator(".rd-state-context").innerText(), /当前版本 · 重新生成/);
           if ([1440, 390].includes(width) && [0, 1, 2, 4, 5].includes(index)) {
             await page.evaluate(() => window.scrollTo(0, 0));
             await page.screenshot({ path: `.artifacts/report-status/page-${width}-${theme}-${state.key}.png` });
+          }
+          if ([1440, 390].includes(width) && index === 3) {
+            await page.locator("#report-conclusion").screenshot({ path: `.artifacts/report-status/signoff-${width}-${theme}.png` });
           }
         }
         await page.locator('.rd-state-rail-meta a').click();
         const position = await page.locator("[data-report-state-rail]").boundingBox();
         assert.equal(position?.y, 0, "report state remains visible when reading later chapters");
         assert.ok(await page.locator("#report-conclusion").evaluate(el => el.getBoundingClientRect().top >= document.querySelector("[data-report-state-rail]")!.getBoundingClientRect().bottom), "the state bar never covers the selected chapter");
-        await page.locator("[data-report-versions]").click();
+        await page.locator("[data-report-history-open]").click();
         await page.locator(".rd-version-record").first().waitFor();
-        const dialog = page.locator(".rd-versions-dialog");
+        const dialog = page.locator(".rd-history-dialog");
         assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
-        assert.equal(await dialog.locator('[data-report-state="returned"].rd-status-badge').count(), 2);
-        assert.match(await dialog.innerText(), /已失效[\s\S]*任务共用内容/);
+        assert.equal(await dialog.locator('[data-history-id="history-2"] .rd-status-badge').innerText(), "草稿");
+        assert.equal(await dialog.locator('[data-history-id="history-3"] .rd-status-badge').innerText(), "草稿");
+        assert.equal(await dialog.locator('[data-report-state="returned"], [data-report-state="invalid"], [data-report-state="superseded"]').count(), 0);
+        assert.match(await dialog.innerText(), /内容已变化，请重新生成[\s\S]*任务共用内容/);
+        assert.match(await dialog.innerText(), /已替换/);
         await dialog.screenshot({ path: `.artifacts/report-status/history-${width}-${theme}.png` });
         const reason = dialog.locator(".rd-version-return").first();
         const bounds = await dialog.boundingBox();
@@ -101,7 +119,7 @@ test("report state refresh distinguishes invalid, returned, superseded and regen
         assert.equal(await reason.getAttribute("open"), "");
         assert.equal(await reason.locator("div").isVisible(), true);
         assert.deepEqual(await dialog.boundingBox(), bounds, "expanding the reason does not resize the history dialog");
-        await page.getByRole("button", { name: "关闭版本记录", exact: true }).click();
+        await page.getByRole("button", { name: "关闭报告记录", exact: true }).click();
       }
     }
     assert.deepEqual(errors, []);

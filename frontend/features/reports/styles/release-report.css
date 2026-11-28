@@ -4,5 +4,6 @@
 @import "./signing.css";
 @import "./editor.css";
 @import "./workspace.css";
+@import "./history.css";
 @import "./lifecycle.css";
 @import "./generation.css";

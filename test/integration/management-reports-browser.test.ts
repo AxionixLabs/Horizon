@@ -383,6 +383,7 @@ describe("integrated weekly and frozen reports", { skip: !executablePath }, () =
       const { page } = f;
       const settle = () => page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
       await page.getByRole("heading", { name: "按项目查看" }).waitFor();
+      await page.getByRole("button", { name: "折叠侧边栏", exact: true }).click();
       for (const width of [1440, 1024, 768, 741, 390, 320]) {
         await page.setViewportSize({ width, height: 1000 }); await settle();
         const search = await box(page.locator(".qa-filters > input")), filter = await box(page.locator(".qa-filters > .qa-segment"));
