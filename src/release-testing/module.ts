@@ -3,7 +3,7 @@ import { ApiRequestBodyError, type ApiResponse, type ApiRoute } from "../core/ht
 import type { RelayModule } from "../core/module.js";
 import { CANDIDATE_UPDATE_FIELDS, ReleaseTestingAmbiguousPersonnelError, ReleaseTestingNotFoundError, ReleaseTestingService, ReleaseTestingValidationError } from "./service.js";
 import { InMemoryReleaseTestingRepository } from "./repository.js";
-import { TARGET_PLATFORM_IDS } from "./catalog.js";
+import { TARGET_PLATFORM_IDS, TARGET_KIND_LABELS } from "./catalog.js";
 import { parseTaskQuery, TaskQueryError } from "./task-catalog.js";
 import { isProjectBusiness, PROJECT_BUSINESSES, type ProjectBusiness } from "./project-business.js";
 import { TASK_TYPES, type ReleaseTestingRepository, type SoftwareTarget, type TargetKind, type TargetPlatform, type TaskType, type TestPriority, type WorkflowProgressStatus, type RequirementContent, type RequirementSourceKind, type PlatformSubmission, type PlatformTesting, type PlatformSelfTesting } from "./types.js";
@@ -134,7 +134,7 @@ function targetList(value: unknown): SoftwareTarget[] | undefined {
     const target = object(item, `targets[${index}]`);
     const kind = string(target.kind, `targets[${index}].kind`);
     const platform = string(target.platform, `targets[${index}].platform`);
-    if (kind !== "app" && kind !== "pc" && kind !== "server" && kind !== "ai") throw new ReleaseTestingValidationError("target kind is invalid");
+    if (!Object.hasOwn(TARGET_KIND_LABELS, kind)) throw new ReleaseTestingValidationError("target kind is invalid");
     if (!(TARGET_PLATFORM_IDS as readonly string[]).includes(platform)) throw new ReleaseTestingValidationError("target platform is invalid");
     return { id: string(target.id, `targets[${index}].id`), name: string(target.name, `targets[${index}].name`), kind: kind as TargetKind, platform: platform as TargetPlatform, enabled: target.enabled !== false };
   });

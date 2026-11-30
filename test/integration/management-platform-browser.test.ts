@@ -334,6 +334,8 @@ describe("React platform settings", { skip: !executablePath }, () => {
       await page.getByLabel("输入项目名称").fill("Home <新名称>"); await page.getByLabel("输入项目名称").press("Enter");
       await page.locator('[data-group-add="Home <新名称>"]').click();
       assert.equal(await page.locator("#target-add-project").isDisabled(), true);
+      await page.locator("#target-add-platform-select .custom-select-trigger").click();
+      await page.getByRole("option", { name: "iOS", exact: true }).click();
       await page.locator("#target-add-submit").click();
       await page.getByText("该项目已包含此平台", { exact: true }).waitFor();
       assert.equal(await page.locator("#target-add-modal").isVisible(), true);
@@ -373,6 +375,8 @@ describe("React platform settings", { skip: !executablePath }, () => {
       });
       await page.route("**/api/v1/management/board", route => failRead ? route.fulfill({ status: 503, json: { error: "暂时无法刷新" } }) : route.continue());
       await page.locator("#platform-add").click(); await page.locator("#target-add-project").fill("待保存的项目");
+      await page.locator("#target-add-platform-select .custom-select-trigger").click();
+      await page.getByRole("option", { name: "iOS", exact: true }).click();
       await page.locator("#target-add-submit").click(); await page.getByText("暂时无法保存", { exact: true }).waitFor();
       assert.equal(await page.locator("#target-add-project").inputValue(), "待保存的项目");
       failWrite = false;

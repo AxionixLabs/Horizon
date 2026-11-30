@@ -344,8 +344,10 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       assert.equal(await popup.locator(".attention-platform").count(), 4);
       await mkdir(".artifacts/galaxy-attention", { recursive: true });
       await page.screenshot({ path: ".artifacts/galaxy-attention/queue-desktop.png" });
+      const filteredResponse = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/management/board" && new URL(response.url()).searchParams.get("attention") === "ready" && response.status() === 200);
       await popup.getByRole("button", { name: /^待推进/ }).click();
-      await page.waitForFunction(() => document.querySelectorAll(".attention-platform").length === 2);
+      await filteredResponse;
+      await page.waitForFunction(() => document.querySelector(".attention-list")?.getAttribute("aria-busy") === "false" && document.querySelectorAll(".attention-platform").length === 2);
       assert.equal(await popup.locator(".attention-platform").count(), 2);
       await page.keyboard.press("Escape");
       assert.equal(await popup.count(), 0);

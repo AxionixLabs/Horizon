@@ -13,6 +13,8 @@ import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repo
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { qaAppConfig } from "../helpers/qa-snapshot-fixture.js";
 import { THEMES } from "../../src/management-ui/themes.js";
+import { createAssignmentNotificationModule } from "../../src/release-testing/assignment-module.js";
+import { InMemoryNotificationTaskRepository } from "../../src/notifications/repository.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "/usr/bin/chromium", "/usr/bin/google-chrome"].find(existsSync);
 
@@ -38,7 +40,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       const home = (await service.board()).projects.find(project => project.name === "Neewer Home")!;
       for (const title of ["连接稳定性回归", "登录与房间设置回归", "灯带场景控制验证"]) await service.createCandidate({ projectId: home.id, title, owner: "测试主责", linkedTargets: home.targets });
     }
-    const app = createRelayApplication([createManagementUiModule(), createReleaseTestingModule(repository), createTestReportsModule({ releaseRepository: repository })]);
+    const app = createRelayApplication([createManagementUiModule(), createReleaseTestingModule(repository), createAssignmentNotificationModule(repository, new InMemoryNotificationTaskRepository(), { enabled: false }), createTestReportsModule({ releaseRepository: repository })]);
     const server = createRelayServer(qaAppConfig, app);
     const base = await listenForBrowser(server);
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "zh-CN", reducedMotion: "reduce" });

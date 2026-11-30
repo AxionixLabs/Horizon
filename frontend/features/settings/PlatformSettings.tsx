@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import type { DeliveryProject, SoftwareTarget, WorkflowBoard } from "../../../src/release-testing/types.js";
-import { platformLabel } from "../../../src/release-testing/catalog.js";
+import { platformLabel, TARGET_KIND_LABELS } from "../../../src/release-testing/catalog.js";
 import { PROJECT_BUSINESSES, projectCapacityError, type ProjectBusiness } from "../../../src/release-testing/project-business.js";
 import { Select } from "../../shared/Select.js";
 import { requestJson } from "../../shared/api.js";
@@ -131,7 +131,7 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
           <button className="target-group-add" data-group-add={project.name} aria-label={`为 ${project.name} 新增平台`} disabled={busy} onClick={() => setAdding({ projectId: project.id })}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button></div>
         </header><div className="target-group-platforms">
           {projectTargets(board, project.id).map(target => <div key={target.id} className={`target-chip${classes(target.id)}`} data-target-drag={target.id} {...bind({ kind: "platforms", projectId: project.id }, target.id)}>
-            <button type="button" className="target-chip-grip" aria-label={`调整 ${project.name} ${platformLabel(target.platform)} 顺序`} aria-disabled={busy} onKeyDown={event => keyboard({ kind: "platforms", projectId: project.id }, target.id, event)}><PlatformIcon platform={target.platform} /><span>{target.kind.toUpperCase()} · {platformLabel(target.platform)}</span></button>
+            <button type="button" className="target-chip-grip" aria-label={`调整 ${project.name} ${platformLabel(target.platform)} 顺序`} aria-disabled={busy} onKeyDown={event => keyboard({ kind: "platforms", projectId: project.id }, target.id, event)}><PlatformIcon platform={target.platform} /><span>{TARGET_KIND_LABELS[target.kind]} · {platformLabel(target.platform)}</span></button>
             <button type="button" className="target-remove" data-id={target.id} aria-label={`删除 ${project.name} ${platformLabel(target.platform)}`} disabled={busy} onClick={() => void run(async () => {
               await requestJson(`/api/v1/management/targets/${encodeURIComponent(target.id)}`, { method: "DELETE" });
               store.updateBoard(current => ({ ...current, targets: current.targets.filter(item => item.id !== target.id) }));

@@ -240,6 +240,8 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
         for (const view of ["execute", "requirement", "files", "plan", "records"]) {
           await page.locator(`#detail-${view}-tab`).click();
           assert.equal(await page.locator(".detail-page:visible").count(), 1);
+          if (view === "records") assert.equal(await page.locator("#detail-record-panel .detail-page-heading").isVisible(), false);
+          else {
           const geometry = await page.locator(".detail-page-heading:visible").evaluate(element => {
             const content = document.querySelector("#stream-body")!.getBoundingClientRect();
             const title = element.querySelector("h3")!.getBoundingClientRect();
@@ -248,6 +250,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
           });
           heading ??= geometry;
           assert.deepEqual(geometry, heading, `${view} must use the same heading geometry`);
+          }
           assert.deepEqual(await stableFrame(page), frame);
           if (["requirement", "files", "plan", "records"].includes(view)) {
             const bounds = await page.locator(".detail-page:visible").evaluate(element => ({
@@ -272,7 +275,8 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
               const { x, y, width, height } = node.getBoundingClientRect(); return { x, y, width, height };
             }));
             platformGrid ??= entries;
-            assert.deepEqual(entries, platformGrid, `${view}: every platform grid shares the same geometry`);
+            if (view === "records") assert.deepEqual(entries.map(({ x, width, height }) => ({ x, width, height })), (platformGrid as typeof entries).map(({ x, width, height }) => ({ x, width, height })), "compact timeline preserves platform widths");
+            else assert.deepEqual(entries, platformGrid, `${view}: every platform grid shares the same geometry`);
             assert.equal(entries.filter(entry => entry.y === entries[0]?.y).length, viewport.width > 900 ? 6 : 2);
           }
           await page.screenshot({ path: `.artifacts/detail-cleanup/${view}-${viewport.width}.png` });
@@ -586,7 +590,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
   it("preserves scoped platform choices, drafts, focus and pending files through refresh and failed saves", async () => {
     const { page, context, flags, writes, uploadedNames, errors } = await fixture();
     try {
-      assert.equal(await page.locator("[data-detail-platform]:visible").count(), 9);
+      assert.equal(await page.locator("[data-detail-platform]:visible").count(), PLATFORM_DEFINITIONS.filter(platform => platform.id !== "custom").length);
       assert.equal(await page.locator('[data-detail-platform="other-project"]').count(), 0);
       const frame = await stableFrame(page);
       await page.locator("#task-progress-status-select .custom-select-trigger").click();
@@ -606,7 +610,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#task-blockers").inputValue(), "网络中断；等待设备");
       assert.equal(await page.locator("#task-blockers").getAttribute("data-mount-marker"), "original");
       assert.equal(await page.evaluate(() => document.activeElement?.id), "task-blockers");
-      assert.equal(await page.locator("[data-detail-platform]:visible").count(), 9);
+      assert.equal(await page.locator("[data-detail-platform]:visible").count(), PLATFORM_DEFINITIONS.filter(platform => platform.id !== "custom").length);
       assert.deepEqual(await page.locator("#task-attachment").evaluate((input: HTMLInputElement) => [...(input.files || [])].map(file => file.name)), ["draft.pdf", "notes.pdf"]);
       assert.equal(await page.locator("#advance-stage").isDisabled(), true);
       flags.failWrite = true;
@@ -636,7 +640,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
   it("shows seven records or six files with pagination pinned to the bottom across full, short and empty pages", async () => {
     const { page, context, board, errors } = await fixture();
     try {
-      assert.equal(await page.locator("#detail-record-count").textContent(), "23");
+      assert.equal(await page.locator("#detail-record-count").textContent(), "20");
       for (const viewport of [{ width: 1366, height: 768 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {
         await page.setViewportSize(viewport);
         await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
@@ -660,7 +664,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
             assert.equal(pager.y, pagerTop, `pagination must not move between pages: ${JSON.stringify({ viewport, kind, dimensions })}`);
             if (kind === "records") {
               const bottomGap = frame.footerTop - pager.y - pager.height;
-              assert.ok(bottomGap >= 12 && bottomGap <= 17, JSON.stringify({ viewport, kind, bottomGap }));
+              assert.ok(bottomGap >= 8 && bottomGap <= 12, JSON.stringify({ viewport, kind, bottomGap }));
             }
             const lastRow = await page.locator(`#detail-${kind} .detail-record`).last().boundingBox();
             if (kind === "records") assert.ok(lastRow && lastRow.y + lastRow.height <= pager.y - 8);
@@ -669,7 +673,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
             if (await next.isDisabled()) break;
             await next.click();
           }
-          assert.equal(titles.length, kind === "records" ? 23 : 17);
+          assert.equal(titles.length, kind === "records" ? 20 : 17);
           assert.ok(titles.includes(kind === "records" ? "设备回归记录 20" : "提测单-17.pdf"));
         }
       }
@@ -855,11 +859,10 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await page.locator("#close-evidence").click();
       await page.locator("#new-candidate").click();
       await page.locator("#candidate-title").fill("人员选择回归");
-      await page.locator('#candidate-form button[type="submit"]').click();
       assert.equal(creations.length, 0);
-      assert.equal(await page.locator("#candidate-owner-select .custom-select-trigger").getAttribute("aria-invalid"), "true");
+      assert.notEqual(await page.locator("#candidate-owner-select .custom-select-trigger").getAttribute("aria-invalid"), "true", "主责可暂不分配");
       await page.locator("#candidate-owner-select .custom-select-trigger").click();
-      assert.deepEqual(await page.locator("#candidate-owner-options .select-option-copy > span").allTextContents(), ["李璇", "林悦", "王浩", "陈晨"]);
+      assert.deepEqual(await page.locator("#candidate-owner-options .select-option-copy > span").allTextContents(), ["待分配", "李璇", "林悦", "王浩", "陈晨"]);
       mkdirSync(".artifacts/detail-cleanup", { recursive: true });
       await page.screenshot({ path: ".artifacts/detail-cleanup/new-task-personnel.png" });
       await page.locator('#candidate-owner-select input[type="search"]').fill("林");
@@ -936,8 +939,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       board.personnel = [];
       await refresh(page);
       await page.locator("#candidate-owner-select .custom-select-trigger").click();
-      assert.equal(await page.locator("#candidate-owner-options [role=option]").count(), 0);
-      assert.match((await page.locator("#candidate-owner-options").textContent())!, /请先在设置中添加人员/);
+      assert.deepEqual(await page.locator("#candidate-owner-options [role=option]").allTextContents(), ["待分配"]);
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });

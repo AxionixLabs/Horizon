@@ -1,8 +1,8 @@
-import type { TargetPlatformId } from "./catalog.js";
+import type { TargetPlatformId, TARGET_KIND_LABELS } from "./catalog.js";
 import type { ProjectBusiness } from "./project-business.js";
 import type { TaskPage, TaskQueryScope, TaskSignal } from "./task-catalog.js";
 
-export type TargetKind = "app" | "pc" | "server" | "ai";
+export type TargetKind = keyof typeof TARGET_KIND_LABELS;
 export type TargetPlatform = TargetPlatformId;
 
 export interface SoftwareTarget {

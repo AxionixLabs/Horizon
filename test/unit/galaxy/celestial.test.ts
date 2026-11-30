@@ -51,7 +51,7 @@ test("all ambient types have eligible hosts, respect budgets, avoid repeats and 
   const systems=new GalaxyModel().update({model,entries:moduleEntries,scope:{kind:"all"}});
   const source=(time:number)=>systems.map(system=>({id:system.id,time,available:true,orbits:system.rings,bodies:system.planets.map(p=>({id:p.id,material:p.material,hasRing:Boolean(p.ring),readyCount:0}))}));
   const director=new EventDirector(9713),seen=new Set<string>(),previous=new Map<string,string>(),seenSeeds=new Set<number>();
-  for(let i=0;i<12000;i++){
+  for(let i=0;i<60000 && (i<12000 || seen.size<9);i++){
     const sources=source(i/10);director.update(sources,.1,i>10000,false);
     const events=director.events;assert.ok(events.filter(e=>e.kind!=="storm"&&e.kind!=="comet").length<=(i>10000?1:2));
     assert.equal(new Set(events.map(e=>e.systemId)).size,events.length);

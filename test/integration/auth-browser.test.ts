@@ -693,7 +693,8 @@ it("creates an account from the personnel drawer with a generated password and a
     await f.page.keyboard.press("Escape");
     await accountAction(f.page, "退出登录");
     await login(f.page, "张三", created.initialPassword);
-    await f.page.locator("#settings-platform").waitFor();
+    await f.page.getByText("仅超级管理员可访问和修改设置。", { exact: true }).waitFor();
+    assert.equal(await f.page.locator("#settings-platform").count(), 0);
     assert.equal(await f.page.locator("[data-personnel-account]").count(), 0);
   } finally { await f.close(); }
 });

@@ -2,7 +2,7 @@
 
 平台配置支持固定的三个业务分类：App（`app`）、Web（`web`）、效能平台（`productivity`）。AI、家园不再是业务分类；AI 适配平台仍然可用。
 
-业务保存在项目的 `business` 字段中。任务沿用 `projectId` 引用所属项目，不复制业务字段。iOS、Android、macOS、Windows 等适配平台及其 `kind` 与业务分类独立。
+业务保存在项目的 `business` 字段中。任务沿用 `projectId` 引用所属项目，不复制业务字段。iOS、Android、macOS、Windows 等适配平台及其 `kind` 与业务分类独立。浏览器使用 `browser` 类别，当前提供 Chrome（`chrome`），复用平台配置、任务推进及通知链路。
 
 ## 门头数据投影
 

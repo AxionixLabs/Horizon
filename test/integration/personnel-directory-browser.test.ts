@@ -211,14 +211,14 @@ it("does not create duplicate accounts while identity loading fails and recovers
   } finally { await f.close(); }
 });
 
-it("restricts personnel and permission settings to super admins while keeping other admin settings", { skip: !executablePath }, async () => {
+it("locks every settings section for admins and grants settings to super admins", { skip: !executablePath }, async () => {
   const f = await fixture();
   const identityReads: string[] = [];
   try {
     f.page.on("request", request => { if (/\/auth\/(users|groups)$/.test(request.url())) identityReads.push(request.url()); });
     await f.page.goto(f.base + "/management#settings", { waitUntil: "networkidle" }); await login(f.page, "admin");
-    await f.page.locator("#settings-platform").waitFor();
-    assert.equal(await f.page.locator("#settings-compatibility").isVisible(), true);
+    await f.page.getByText("仅超级管理员可访问和修改设置。", { exact: true }).waitFor();
+    assert.equal(await f.page.locator("#settings-platform, #settings-compatibility").count(), 0);
     assert.equal(await f.page.locator("#settings-personnel").count(), 0);
     assert.equal(await f.page.getByRole("tab", { name: "权限分组", exact: true }).count(), 0);
     assert.equal(await f.page.locator("#personnel-account-filter-select").count(), 0);

@@ -186,6 +186,7 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal [data-platform-kind=macos] { --platform-tone: #7d8598; }
 #evidence-modal [data-platform-kind=windows] { --platform-tone: #008db8; }
 #evidence-modal [data-platform-kind=harmonyos] { --platform-tone: #bf6e63; }
+#evidence-modal [data-platform-kind=chrome] { --platform-tone: #4285f4; }
 #evidence-modal [data-platform-kind=server] { --platform-tone: #4f7f93; }
 #evidence-modal [data-platform-kind=ai] { --platform-tone: #b78c32; }
 #evidence-modal .detail-platform-entry { display: flex; align-items: center; gap: 6px; height: 36px; min-width: 0; padding: 6px 8px; border: 1px solid color-mix(in srgb,var(--platform-tone) 24%,var(--detail-line)); border-radius: 8px; background: transparent; color: var(--detail-ink); text-align: left; }

@@ -24,6 +24,7 @@ it("signals committed task changes once and never publishes a rolled-back transa
   assert.equal(observeReleaseRepository(raw), repository); assert.equal(observeReleaseRepository(repository), repository);
   const service = new ReleaseTestingService(repository), project = await service.createProject({ name: "Home", owner: "QA" });
   const task = await service.createCandidate({ projectId: project.id, title: "同步验证", owner: "QA" });
+  const initialEvidence = await repository.listEvidence(task.id);
   let changes = 0; const stop = repository.changes.subscribe(() => { changes++; });
   const stopBroken = repository.changes.subscribe(() => { throw new Error("broken subscriber"); });
   await repository.withCandidateLock(task.id, async tx => {
@@ -38,7 +39,7 @@ it("signals committed task changes once and never publishes a rolled-back transa
   await repository.savePersonnel(await repository.listPersonnel());
   await repository.saveAttachment({ id: "file", candidateId: task.id, fileName: "test.txt", mediaType: "text/plain", data: Buffer.from("x"), size: 1, createdAt: task.createdAt });
   assert.equal((await repository.readAttachment("file"))?.fileName, "test.txt");
-  assert.equal((await repository.listAttachments(task.id)).length, 1); assert.deepEqual(await repository.listEvidence(task.id), []);
+  assert.equal((await repository.listAttachments(task.id)).length, 1); assert.deepEqual(await repository.listEvidence(task.id), initialEvidence);
   assert.equal((await repository.listCandidates()).length, 1); assert.equal((await repository.listProjects()).length, 1);
   await repository.deleteCandidate(task.id); await repository.deleteProject(project.id);
   assert.equal(changes, 7); stop(); stopBroken();

@@ -13,6 +13,8 @@ import type { TestReport } from "../../src/test-reports/types.js";
 import type { ZentaoBug } from "../../src/reporting/zentao.js";
 import { fixtureStage } from "./release-testing-fixture.js";
 import { listenForBrowser } from "./browser-server.js";
+import { createAssignmentNotificationModule } from "../../src/release-testing/assignment-module.js";
+import { InMemoryNotificationTaskRepository } from "../../src/notifications/repository.js";
 
 export const flowTargets = ["home-android", "home-ios", "home-server"];
 export function flowActor(id = "root") {
@@ -27,7 +29,7 @@ export async function releaseFlowHttp(sourceBugs: ZentaoBug[] = [], actors: Read
   await repository.savePersonnel([{ id: "owner-person", name: "负责人", userId: "owner-user", enabled: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }]);
   const reports = new InMemoryTestReportRepository();
   let sourceFails = false;
-  const app = createRelayApplication([createReleaseTestingModule(repository), createTestReportsModule({ releaseRepository: repository, repository: reports, zentao: { baseUrl: "https://zentao.test/", async bugs() { if (sourceFails) throw new Error("source unavailable"); return structuredClone(sourceBugs); } } })]);
+  const app = createRelayApplication([createReleaseTestingModule(repository), createAssignmentNotificationModule(repository, new InMemoryNotificationTaskRepository(), { enabled: false }), createTestReportsModule({ releaseRepository: repository, repository: reports, zentao: { baseUrl: "https://zentao.test/", async bugs() { if (sourceFails) throw new Error("source unavailable"); return structuredClone(sourceBugs); } } })]);
   const policy = new SecurityService(loadAuthConfig({}));
   app.setAuthenticator({ authenticate: async request => { const id = typeof request.headers["x-test-actor"] === "string" ? request.headers["x-test-actor"] : "root"; return actors[id] ?? flowActor(id); }, authorize: (user, route) => policy.authorize(user, route) });
   await app.initialize();
