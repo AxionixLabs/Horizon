@@ -26,12 +26,12 @@ describe("test management task API", () => {
       assert.equal(created.status, 201);
       const project = await created.json() as DeliveryProject;
       assert.equal(project.business, "app");
-      for (const business of ["web", "ai", "productivity", "community", "app"]) {
+      for (const business of ["web", "productivity", "app"]) {
         const response = await send(`/api/v1/management/projects/${project.id}`, { business });
         assert.equal(response.status, 200);
         assert.equal((await response.json() as DeliveryProject).business, business);
       }
-      for (const business of [null, "", "APP", "hardware", 3, {}]) {
+      for (const business of [null, "", "APP", "hardware", "ai", "community", 3, {}]) {
         assert.equal((await send(`/api/v1/management/projects/${project.id}`, { business })).status, 400);
         assert.equal((await send("/api/v1/management/projects", { name: "Invalid", owner: "owner", business }, "POST")).status, 400);
         assert.equal((await send("/api/v1/management/targets", { targets: [], newProjectBusiness: business })).status, 400);

@@ -16,7 +16,7 @@ export const CORONA_SAMPLES = 40;
 
 /** Paths are built once, with footpoints beneath the opaque stellar surface. */
 export function coronaProfile(systemId: string, seed: number): CoronaProfile {
-  const family = systemId === "web" ? "magnetic-arcs" : systemId === "productivity" || systemId === "community" ? "crown" : "streamers";
+  const family = systemId === "web" ? "magnetic-arcs" : systemId === "productivity" ? "crown" : "streamers";
   const angles = family === "streamers" ? [-2.68, -1.73, -.78, -.35, .84, 1.47, 2.79]
     : family === "magnetic-arcs" ? [-2.18, -.37, 1.35, 2.65] : [-2.9, -2.4, -1.1, -.82, .44, 1.37, 2.33, 2.51, 2.7];
   const paths = angles.map((angle, index): CoronaPath => {

@@ -2,8 +2,7 @@ import { makeLayer } from "./canvas.js";
 import { PHASE_SIZE, phaseIndex } from "./planet-lighting.js";
 import type { Textures } from "./assets.js";
 import type { Planet } from "../model/types.js";
-import { createLogoContent, createLogoShell } from "./logo-planet.js";
-import { bodyAppearance } from "../model/body-appearance.js";
+import { createLogoContent } from "./logo-planet.js";
 
 export const TEXTURE_LIGHT_ANGLE = Math.atan2(-.4, -.35);
 export function createPlanetSprite() {
@@ -12,12 +11,12 @@ export function createPlanetSprite() {
 }
 export type PlanetSprite = ReturnType<typeof createPlanetSprite>;
 export function logoPlanetSprite(sprite: PlanetSprite, planet: Planet, source: HTMLImageElement) {
-  const appearance = planet.appearance ?? bodyAppearance("app",0), key=`${planet.logoUrl}/${appearance.id}`;
+  const key = planet.logoUrl ?? "";
   if(sprite.logoKey!==key || sprite.source!==source) {
-    createLogoShell(appearance,sprite.image,sprite.resolution);createLogoContent(source,sprite.content,sprite.resolution);
+    createLogoContent(source,sprite.content,sprite.resolution);
     sprite.logoKey=key;sprite.source=source;sprite.phase=-1;sprite.spin=-1;
   }
-  return sprite.image;
+  return sprite.content;
 }
 
 /** Fixed 64 KiB cache per body: a changing orbit does not require shading every frame. */

@@ -14,7 +14,7 @@ function clipForeground(frame:EffectFrame,body:EffectBody) {
   c.clip("evenodd");
 }
 export const planetWeather:GalaxyEffectDefinition={
-  id:"local-atmospheric-weather",layer:"foreground",appliesTo:id=>id==="productivity"||id==="community",
+  id:"local-atmospheric-weather",layer:"foreground",appliesTo:id=>id==="productivity",
   create(){
     const cloud=makeLayer(64,64,1),c=cloud.context;
     const glow=c.createRadialGradient(32,32,0,32,32,30);glow.addColorStop(0,"#eefdf4e0");glow.addColorStop(.23,"#aed8e7a0");glow.addColorStop(1,"#a5c9db00");

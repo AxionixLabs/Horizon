@@ -150,10 +150,10 @@ export function refreshProjection(view: SystemView) {
   view.footprint.closePath(); view.projectionDirty = false;
 }
 
-export function configureSystemView(view: SystemView, width: number, height: number, dpr: number, hasCommunity: boolean) {
+export function configureSystemView(view: SystemView, width: number, height: number, dpr: number) {
   view.viewport = { width, height };
   const offsetX = view.x - view.layout.x + view.cx, offsetY = view.y - view.layout.y + view.cy;
-  const { system, group } = view, layout = systemLayout(system, width, height, hasCommunity); view.layout = layout;
+  const { system, group } = view, layout = systemLayout(system, width, height); view.layout = layout;
   view.x = layout.x - view.cx + offsetX; view.y = layout.y - view.cy + offsetY;
   group.style.transform = `translate3d(${view.x}px,${view.y}px,0)`;
   group.style.opacity = String(layout.alpha); group.style.zIndex = String(Math.round(400 / layout.depth));

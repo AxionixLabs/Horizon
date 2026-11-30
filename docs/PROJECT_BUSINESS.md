@@ -1,6 +1,6 @@
 # 项目业务分类
 
-平台配置支持固定的五个业务分类：App（`app`）、Web（`web`）、AI（`ai`）、效能平台（`productivity`）、家园（`community`）。
+平台配置支持固定的三个业务分类：App（`app`）、Web（`web`）、效能平台（`productivity`）。AI、家园不再是业务分类；AI 适配平台仍然可用。
 
 业务保存在项目的 `business` 字段中。任务沿用 `projectId` 引用所属项目，不复制业务字段。iOS、Android、macOS、Windows 等适配平台及其 `kind` 与业务分类独立。
 
@@ -28,7 +28,7 @@
 ## API 与存储
 
 - `POST /api/v1/management/projects`：可选 `business`，省略为 `app`。
-- `PATCH /api/v1/management/projects/:id`：支持 `business`，只接受上述五个值。
+- `PATCH /api/v1/management/projects/:id`：支持 `business`，只接受上述三个值。
 - `PATCH /api/v1/management/targets`：可选 `newProjectBusiness`，仅用于此批新增的项目，不覆盖已有项目分类。省略时为 `app`。
 - 项目仍保存在 `release_testing_projects.data` JSONB 中，无新增表或列。
 - 读取未分类的已有记录时统一返回 App；以后保存项目时持久保存分类。

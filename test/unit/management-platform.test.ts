@@ -47,7 +47,7 @@ it("reorders a business without dropping or moving hidden projects", async () =>
   const a = await service.createProject({ name: "A", owner: "tester" });
   const b = await service.createProject({ name: "B", owner: "tester", business: "web" });
   const c = await service.createProject({ name: "C", owner: "tester" });
-  const d = await service.createProject({ name: "D", owner: "tester", business: "ai" });
+  const d = await service.createProject({ name: "D", owner: "tester", business: "productivity" });
   const board = await service.board();
   const order = reorderBusinessProjects(board, "app", c.id, a.id)!;
   assert.deepEqual(order, [c.id, b.id, a.id, d.id]);

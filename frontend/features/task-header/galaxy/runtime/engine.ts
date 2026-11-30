@@ -54,7 +54,7 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
     }
     if (!width || !height) return;
     for (const view of layoutDirty) {
-      configureSystemView(view, width, height, dpr, views.has("community"));
+      configureSystemView(view, width, height, dpr);
     }
     layoutDirty.clear();
   };
@@ -225,7 +225,6 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
       if (!dataChanged) { for (const view of views.values()) updateSelection(view, next.scope); requestDraw(); return; }
       const systems = model.update(next), ids = new Set<string>(systems.map(system => system.id));
       assets.syncLogos(systems.flatMap(system => system.planets.flatMap(planet => planet.logoUrl ? [planet.logoUrl] : [])));
-      const compositionChanged = views.has("community") !== ids.has("community");
       for (const [id, view] of views) if (!ids.has(id)) {
         if (dragging === id) unbind.cancel();
         observer.unobserve(view.group); disposeSystemView(view); views.delete(id); shapes.delete(id); layoutDirty.delete(view); orientations.delete(id); coasts.delete(id);
@@ -235,7 +234,7 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
         if (!view) { view = createSystemView(system, effects); views.set(system.id, view); root.append(view.group); observer.observe(view.group); }
         updateSystemView(view, system, next.scope);
         const shape = system.planets.map(p => `${p.id}:${p.radius}:${p.size}`).sort().join("|");
-        if (compositionChanged || shape !== shapes.get(system.id)) { shapes.set(system.id, shape); layoutDirty.add(view); }
+        if (shape !== shapes.get(system.id)) { shapes.set(system.id, shape); layoutDirty.add(view); }
       }
       requestDraw();
     }); },

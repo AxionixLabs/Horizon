@@ -16,7 +16,7 @@ export interface DemoTask { id: string; project: string; system: string; title: 
 const productivityProjects = Array.from({ length: 6 }, (_, index) => ({ id: `eff-${String(index + 1).padStart(2, "0")}`, name: `项目 ${String(index + 1).padStart(2, "0")}` }));
 const sourceSystems: readonly { id: HeaderModel["businesses"][number]["id"]; name: string; projects: readonly { id: string; name: string; logoDataUrl?: string }[] }[] = [
   { id: "app", name: "App", projects: appProjects },
-  { id: "web", name: "Web", projects: [{ id: "q7", name: "Q7" }, { id: "q8", name: "Q8" }, { id: "q9", name: "Q9" }, { id: "service", name: "智能客服" }] },
+  { id: "web", name: "Web", projects: [{ id: "q7", name: "ERP Q7" }, { id: "q8", name: "ERP Q8" }, { id: "q9", name: "ERP Q9" }, { id: "service", name: "智能客服" }] },
   { id: "productivity", name: "效能平台", projects: productivityProjects },
 ];
 export const tasks: DemoTask[] = [
@@ -39,14 +39,13 @@ export const model: HeaderModel = {
 export const moduleEntries: HeaderNavigation["entries"] = [{ id: "plants", title: "植间来信", available: true }, { id: "assets", title: "资产管理", available: true }];
 
 
-export type Scenario = "default" | "empty" | "single" | "many" | "community";
+export type Scenario = "default" | "empty" | "single" | "many";
 export function scenarioModel(scenario: Scenario): HeaderModel {
   const copy = structuredClone(model);
   let projects = copy.projects;
   if (scenario === "empty") projects = [];
   if (scenario === "single") projects = copy.projects.slice(0, 1);
   if (scenario === "many") projects = Array.from({ length: 100 }, (_, index) => ({ ...copy.projects[index % copy.projects.length]!, id: `many-${index}`, name: `项目 ${index + 1}`, taskCount: index % 6 }));
-  if (scenario === "community") projects = [...copy.projects, { ...copy.projects[0]!, id: "community-example", name: "其他已配置业务", business: "community" }];
-  const businesses = [...copy.businesses, { id: "community" as const, label: "家园", projectIds: [], taskCount: 0 }];
+  const businesses = copy.businesses;
   return { projects, taskCount: projects.reduce((sum, project) => sum + project.taskCount, 0), businesses: businesses.map(business => ({ ...business, projectIds: projects.filter(project => project.business === business.id).map(project => project.id), taskCount: projects.filter(project => project.business === business.id).reduce((sum, project) => sum + project.taskCount, 0) })) };
 }

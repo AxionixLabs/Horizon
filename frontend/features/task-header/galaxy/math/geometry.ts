@@ -35,7 +35,7 @@ export function sampleProjection(project: ReturnType<typeof createProjection>, s
   }
   return samples;
 }
-export function systemLayout(system: StarSystem, width: number, height: number, hasCommunity: boolean): Layout {
+export function systemLayout(system: StarSystem, width: number, height: number): Layout {
   const mobile = width < 650, factor = Math.min(1.25, width / 1500);
   const composition = SYSTEM_COMPOSITION[system.id];
   const [x, y] = mobile ? composition.mobile : composition.desktop;
@@ -43,6 +43,6 @@ export function systemLayout(system: StarSystem, width: number, height: number, 
   const maximum = Math.max(1.32, ...system.rings);
   // Added projects receive outer slots without allowing the system to spill out.
   const fit = Math.min(1, 1.32 / maximum);
-  return { x: width * x, y: height * (hasCommunity && mobile && system.id === "app" ? .50 : y), scale: scale * (mobile ? 1 : factor) * fit,
+  return { x: width * x, y: height * y, scale: scale * (mobile ? 1 : factor) * fit,
     alpha: composition.alpha, depth: composition.depth, parallax: composition.parallax };
 }

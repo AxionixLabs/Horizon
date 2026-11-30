@@ -37,8 +37,8 @@ it("uses the same business, project and platform selection for tasks and counts"
   assert.equal(web.platform, "", "a platform absent from the scope is cleared");
   assert.deepEqual(web.visibleItems.map(task => task.id), [server.id]);
   assert.equal(web.stats.active, 1);
-  const empty = selectWorkspace(board, { kind: "business", business: "community" }, "");
-  assert.equal(empty.title, "家园");
+  const empty = selectWorkspace(board, { kind: "business", business: "productivity" }, "");
+  assert.equal(empty.title, "效能平台");
   assert.deepEqual(empty.visibleItems, []);
   assert.equal(empty.stats.progress, 0);
 });
@@ -66,7 +66,7 @@ it("projects only display data, keeps real identifiers, counts once and leaves s
   assert.equal(project.signals.length, 24, "display markers are bounded independently of the total");
   assert.deepEqual(project.signals[0], { id: multi.id, status: "paused" });
   assert.equal(model.businesses.find(business => business.id === "app")?.taskCount, 28);
-  assert.equal(model.businesses.length, 5);
+  assert.equal(model.businesses.length, 3);
   assert.equal("owner" in project.signals[0]!, false);
   assert.equal("attachments" in model, false);
   assert.equal("targets" in project, false);
@@ -104,13 +104,13 @@ it("keeps visual identities stable across refreshes, renames, sorting, business 
   refreshed.projects.reverse();
   const project = refreshed.projects.find(project => project.id === home.id)!;
   project.name = "新的项目名称";
-  project.business = "ai";
+  project.business = "productivity";
   project.logoDataUrl = "data:image/png;base64,AAAA";
   refreshed.candidates = [];
   refreshed.projects.unshift({ ...project, id: "new-project" });
   const moved = createHeaderModel(refreshed).projects.find(item => item.id === home.id)!;
   assert.deepEqual(moved.visualIdentity, initial.visualIdentity);
-  assert.equal(moved.business, "ai");
+  assert.equal(moved.business, "productivity");
   assert.equal(moved.logoDataUrl, project.logoDataUrl);
   assert.equal(moved.taskCount, 0);
   assert.deepEqual(createHeaderModel({ projects: [project], candidates: [] }).projects[0]!.visualIdentity, initial.visualIdentity, "identity is independent of its neighbours");
@@ -200,7 +200,7 @@ it("keeps empty projects and business groups available without fabricating proje
   const empty = createHeaderModel({ projects: [], candidates: [] });
   assert.equal(empty.taskCount, 0);
   assert.deepEqual(empty.projects, []);
-  assert.equal(empty.businesses.length, 5);
+  assert.equal(empty.businesses.length, 3);
   assert.ok(empty.businesses.every(business => business.taskCount === 0 && business.projectIds.length === 0));
   const model = createHeaderModel({ projects: board.projects, candidates: [] });
   assert.ok(model.projects.every(project => project.taskCount === 0 && project.pendingSignatureCount === 0 && project.signals.length === 0 && project.visualIdentity));

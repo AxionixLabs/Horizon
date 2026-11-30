@@ -50,9 +50,9 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       await service.saveTargets(["Neewer Home", "Neewer Studio", "Neewer Flash", "Neewer Teleprompter", "Neewer Mic", "Neewer Control Center", "Neewer Studio Tablet"].map((name, i) => ({ id: `target-${i}`, name, platform: "ios", kind: "app" as const, enabled: true })));
       const projects = (await service.board()).projects;
       for (const [i, project] of projects.entries()) await service.updateProject(project.id, { logoDataUrl: logos[i] });
-      for (const name of ["Q7", "Q8", "Q9", "智能客服"]) await service.createProject({ name, owner: "负责人", business: "web", targets: ["target-0"] });
+      for (const name of ["ERP Q7", "ERP Q8", "ERP Q9", "智能客服"]) await service.createProject({ name, owner: "负责人", business: "web", targets: ["target-0"] });
       for (let i = 1; i <= 6; i++) await service.createProject({ name: `效能 ${i}`, owner: "负责人", business: "productivity", targets: ["target-0"] });
-      for (const name of ["Neewer Home", "Neewer Studio", "Q7"]) {
+      for (const name of ["Neewer Home", "Neewer Studio", "ERP Q7"]) {
         const project = (await service.board()).projects.find(project => project.name === name)!;
         await service.createCandidate({ projectId: project.id, title: `${name}连接回归`, owner: "负责人", linkedTargets: project.targets });
       }
@@ -85,6 +85,8 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       assert.equal(f.requests.some(url => /\/assets\/galaxy-/.test(url)), false);
       await expand(page);
       assert.equal(await page.locator(".galaxy-system").count(), 3);
+      assert.equal(await page.locator('[data-system="ai"], [data-system="community"]').count(), 0);
+      assert.deepEqual(await page.locator('[data-scene="web"] .galaxy-planet').evaluateAll(nodes => nodes.map(node => node.getAttribute("aria-label")?.split("，")[0])), ["查看 ERP Q7 任务", "查看 ERP Q8 任务", "查看 ERP Q9 任务", "查看 智能客服 任务"]);
       assert.equal(await page.locator(".galaxy-planet").count(), 19, "configured projects plus the two registered modules");
       const home = (await service.board()).projects.find(project => project.name === "Neewer Home")!;
       const node = page.locator(`[data-node="project:${home.id}"]`);

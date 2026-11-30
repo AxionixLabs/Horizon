@@ -15,7 +15,7 @@ const fan: StormProfile = { kind: "fan", color:[244,164,85], hot:[255,242,200], 
   aurora:[[224,236,255],[133,167,252],[217,132,220]], curtainHeight:8, curtainWidth:3.6, breaks:7 };
 const braid: StormProfile = { kind: "braid", color:[177,217,138], hot:[251,253,211], spread:1.08, tempo:1,
   aurora:[[247,255,191],[155,235,153],[98,195,205]], curtainHeight:12, curtainWidth:2.8, breaks:11 };
-export function stormProfile(systemId: string) { return systemId === "web" ? fan : systemId === "productivity" || systemId === "community" ? braid : filaments; }
+export function stormProfile(systemId: string) { return systemId === "web" ? fan : systemId === "productivity" ? braid : filaments; }
 
 /** Continuous, seeded fluctuations at different frequencies; no random frame-to-frame flicker. */
 export function streamEnergy(time: number, seed: number, lane = 0) {

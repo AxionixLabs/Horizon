@@ -56,8 +56,8 @@ test("missing module registrations are absent; registered inaccessible modules s
   const planets = new GalaxyModel().update(input(model, moduleEntries.map(entry => ({ ...entry, available: false })))).flatMap(system => system.planets);
   assert.equal(planets.filter(planet => planet.action.kind === "module" && !planet.available).length, 2);
 });
-test("empty, single, extra business and 100-project fixtures have no silent data loss", () => {
-  for (const scenario of ["default", "empty", "single", "community", "many"] as const) {
+test("empty, single, 100-project fixtures have no silent data loss", () => {
+  for (const scenario of ["default", "empty", "single", "many"] as const) {
     const data = scenarioModel(scenario), systems = new GalaxyModel().update(input(data));
     const projects = systems.flatMap(system => system.planets).filter(planet => planet.action.kind === "project");
     assert.equal(projects.length, data.projects.length);
@@ -67,7 +67,7 @@ test("empty, single, extra business and 100-project fixtures have no silent data
       assert.equal(system.rings.length, system.planets.length);
     }
     for (const system of systems) for (const width of [358, 1500, 2436]) {
-      const layout = systemLayout(system, width, 600, scenario === "community");
+      const layout = systemLayout(system, width, 600);
       assert.ok(Number.isFinite(layout.scale) && layout.scale > 0);
       for (const planet of system.planets) {
         const point = projectPoint(system, planet.angle, planet.radius);

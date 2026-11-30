@@ -55,7 +55,7 @@ test("full sphere rotation preserves rigid distances, changes front/back and sha
 test("all camera elevations and azimuths keep complete orbits in desktop/mobile viewports", () => {
   const systems = new GalaxyModel().update({ model, entries: moduleEntries, scope: { kind: "all" } });
   for (const [width, height] of [[1780, 600], [3716, 600], [892, 540], [350, 640]]) for (const system of systems) {
-    const layout = systemLayout(system, width!, height!, false);
+    const layout = systemLayout(system, width!, height!);
     for (const yaw of [-Math.PI, -.7, 0, .7, Math.PI]) for (const elevation of [-Math.PI, -Math.PI/2, 0, .7, Math.PI/2, Math.PI]) {
       const pose = turn(turn(neutralOrientation(), axisAngle(0,1,0,yaw)), axisAngle(1,0,0,elevation));
       const zoom = cameraZoom(system, pose, { ...layout, width: width!, height: height! }), scale = layout.scale * zoom;
