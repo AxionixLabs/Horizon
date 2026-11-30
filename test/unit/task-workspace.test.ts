@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createHeaderModel, selectWorkspace } from "../../frontend/features/testing/workspace-model.js";
+import { selectWorkspace } from "../../frontend/features/testing/workspace-model.js";
+import { createHeaderModel } from "../../frontend/features/testing/header-model.js";
+import { createHeaderVisualIdentity } from "../../frontend/features/task-header/visual-identity.js";
 import { moduleDestination, moduleEntries } from "../../frontend/app/module-navigation.js";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
@@ -51,9 +53,11 @@ it("falls back from removed projects and never retains an invalid platform after
 
 it("projects only display data, keeps real identifiers, counts once and leaves source records untouched", async () => {
   const { board, home, multi, ios } = await fixture();
-  multi.progressStatus = "paused";
-  ios.progressStatus = "blocked";
-  board.candidates = [multi, ios, ...Array.from({ length: 26 }, (_, index) => ({ ...multi, id: `more-${index}`, progressStatus: "in-progress" as const }))];
+  board.candidates = [multi, ios, ...Array.from({ length: 26 }, (_, index) => ({ ...structuredClone(multi), id: `more-${index}` }))];
+  multi.targetProgress!.ios!.currentProgress = "test-running";
+  multi.targetProgress!.ios!.progressStatus = "paused";
+  ios.targetProgress!.ios!.currentProgress = "test-running";
+  ios.targetProgress!.ios!.progressStatus = "blocked";
   const before = structuredClone(board);
   const model = createHeaderModel(board), project = model.projects.find(project => project.id === home.id)!;
   assert.equal(project.taskCount, 28);
@@ -85,4 +89,114 @@ it("resolves registered navigation by current permissions and rejects external o
   }
   assert.equal(moduleDestination("home", member, { home: "#unregistered" }), "#home");
   assert.equal(moduleDestination("tasks", member, { tasks: "#execution" }), "#execution");
+});
+
+it("keeps visual identities stable across refreshes, renames, sorting, business moves and logo changes", async () => {
+  const { board, home } = await fixture();
+  const initial = createHeaderModel(board).projects.find(project => project.id === home.id)!;
+  const refreshed = structuredClone(board);
+  refreshed.projects.reverse();
+  const project = refreshed.projects.find(project => project.id === home.id)!;
+  project.name = "新的项目名称";
+  project.business = "ai";
+  project.logoDataUrl = "data:image/png;base64,AAAA";
+  refreshed.candidates = [];
+  refreshed.projects.unshift({ ...project, id: "new-project" });
+  const moved = createHeaderModel(refreshed).projects.find(item => item.id === home.id)!;
+  assert.deepEqual(moved.visualIdentity, initial.visualIdentity);
+  assert.equal(moved.business, "ai");
+  assert.equal(moved.logoDataUrl, project.logoDataUrl);
+  assert.equal(moved.taskCount, 0);
+  assert.deepEqual(createHeaderModel({ projects: [project], candidates: [] }).projects[0]!.visualIdentity, initial.visualIdentity, "identity is independent of its neighbours");
+  assert.deepEqual(createHeaderVisualIdentity("hello"), { version: 1, seed: 1335831723 }, "version 1 must remain stable across releases");
+  assert.notDeepEqual(createHeaderVisualIdentity("😀"), createHeaderVisualIdentity("😁"), "all UTF-16 units participate");
+  for (const id of ["home", "studio", "项目一", "项目二", "9d810c48-1a0f-4000-8200-000000000001"]) {
+    const { seed } = createHeaderVisualIdentity(id);
+    assert.ok(Number.isSafeInteger(seed) && seed >= 0 && seed <= 0xffffffff);
+  }
+});
+
+it("counts tasks awaiting signature across platforms even when their overview is at an earlier stage", async () => {
+  const { board, home, multi, ios } = await fixture();
+  board.candidates = [multi, ios];
+  const android = multi.targetProgress!.android!, apple = multi.targetProgress!.ios!;
+  android.currentProgress = "release-flow";
+  android.releaseState = "pending-signature";
+  apple.currentProgress = "test-running";
+  multi.currentProgress = "test-running";
+  const project = () => createHeaderModel(board).projects.find(item => item.id === home.id)!;
+  assert.equal(project().pendingSignatureCount, 1);
+  apple.currentProgress = "release-flow";
+  apple.releaseState = "pending-signature";
+  assert.equal(project().pendingSignatureCount, 1, "two platforms in one task still count once");
+  ios.targetProgress!.ios!.currentProgress = "release-flow";
+  ios.targetProgress!.ios!.releaseState = "pending-signature";
+  assert.equal(project().pendingSignatureCount, 2, "independent tasks count separately");
+  board.candidates = [multi];
+  for (const releaseState of ["pending-release", "launched", "report-preparation"] as const) {
+    apple.releaseState = android.releaseState = releaseState;
+    assert.equal(project().pendingSignatureCount, 0, `${releaseState} is not awaiting signature`);
+  }
+  apple.releaseState = "pending-signature";
+  apple.currentProgress = "install-running";
+  assert.equal(project().pendingSignatureCount, 0, "a stage correction must stop the signal even if old release metadata remains");
+});
+
+it("ignores unlinked and missing platform records and never infers signature from overview metadata", async () => {
+  const { board, home, multi } = await fixture();
+  board.candidates = [multi];
+  multi.currentProgress = "release-flow";
+  multi.releaseState = "pending-signature";
+  multi.progressStatus = "blocked";
+  const android = multi.targetProgress!.android!;
+  android.currentProgress = "release-flow";
+  android.releaseState = "pending-signature";
+  android.progressStatus = "paused";
+  multi.linkedTargets = ["ios", "missing"];
+  const project = () => createHeaderModel(board).projects.find(item => item.id === home.id)!;
+  assert.equal(project().taskCount, 1);
+  assert.equal(project().pendingSignatureCount, 0);
+  assert.equal(project().blockedCount, 0);
+  assert.equal(project().pausedCount, 0);
+  multi.linkedTargets = [];
+  assert.equal(project().pendingSignatureCount, 0);
+  multi.linkedTargets = ["android"];
+  multi.targetProgress = undefined;
+  assert.equal(project().pendingSignatureCount, 0);
+});
+
+it("aggregates attention across all linked platforms and keeps full counts beyond the marker budget", async () => {
+  const { board, home, multi } = await fixture();
+  board.candidates = Array.from({ length: 30 }, (_, index) => ({ ...structuredClone(multi), id: `task-${index}` }));
+  const last = board.candidates.at(-1)!;
+  last.targetProgress!.ios!.currentProgress = "release-flow";
+  last.targetProgress!.ios!.releaseState = "pending-signature";
+  const first = board.candidates[0]!;
+  first.targetProgress!.ios!.currentProgress = "test-running";
+  first.targetProgress!.ios!.progressStatus = "blocked";
+  first.targetProgress!.android!.currentProgress = "pre-release-running";
+  first.targetProgress!.android!.progressStatus = "paused";
+  const before = structuredClone(board);
+  const model = createHeaderModel(board), project = model.projects.find(item => item.id === home.id)!;
+  assert.equal(project.pendingSignatureCount, 1, "signature count is not limited to visible markers");
+  assert.equal(project.blockedCount, 1);
+  assert.equal(project.pausedCount, 1, "a different platform can be paused in the same task");
+  assert.deepEqual(project.signals[0], { id: first.id, status: "blocked" }, "blocked takes display priority without erasing paused count");
+  assert.equal(project.signals.length, 24);
+  assert.equal(project.taskCount, 30);
+  assert.equal(model.taskCount, 30);
+  assert.deepEqual(board, before);
+  assert.deepEqual(Object.keys(project).sort(), ["id", "name", "business", "logoDataUrl", "visualIdentity", "taskCount", "blockedCount", "pausedCount", "pendingSignatureCount", "signals"].sort(), "only the display projection reaches scenes");
+});
+
+it("keeps empty projects and business groups available without fabricating projects or task signals", async () => {
+  const { board } = await fixture();
+  const empty = createHeaderModel({ projects: [], candidates: [] });
+  assert.equal(empty.taskCount, 0);
+  assert.deepEqual(empty.projects, []);
+  assert.equal(empty.businesses.length, 5);
+  assert.ok(empty.businesses.every(business => business.taskCount === 0 && business.projectIds.length === 0));
+  const model = createHeaderModel({ projects: board.projects, candidates: [] });
+  assert.ok(model.projects.every(project => project.taskCount === 0 && project.pendingSignatureCount === 0 && project.signals.length === 0 && project.visualIdentity));
+  assert.deepEqual(model.projects.map(project => project.id), board.projects.map(project => project.id));
 });

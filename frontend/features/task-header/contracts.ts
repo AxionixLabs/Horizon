@@ -1,6 +1,12 @@
 import type { ProjectBusiness } from "../../../src/release-testing/project-business.js";
 import type { WorkspaceScope } from "../../shared/workspace-scope.js";
 
+/** Renderer-neutral identity. Materials, rings and motion remain scene concerns. */
+export interface HeaderVisualIdentity {
+  readonly version: 1;
+  readonly seed: number;
+}
+
 export interface HeaderProject {
   readonly id: string;
   readonly name: string;
@@ -9,6 +15,9 @@ export interface HeaderProject {
   readonly taskCount: number;
   readonly blockedCount: number;
   readonly pausedCount: number;
+  /** Optional for standalone scenes; the task workspace always supplies both fields. */
+  readonly pendingSignatureCount?: number;
+  readonly visualIdentity?: HeaderVisualIdentity;
   readonly signals: readonly { readonly id: string; readonly status: "blocked" | "paused" | "normal" }[];
 }
 

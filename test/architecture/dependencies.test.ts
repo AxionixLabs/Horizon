@@ -3,6 +3,20 @@ import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "node:test";
 
+it("keeps the header host independent of task data access and standalone preview files", async () => {
+  for (const entry of await readdir("frontend/features/task-header", { recursive: true })) {
+    if (!/\.tsx?$/.test(entry)) continue;
+    const source = await readFile(join("frontend/features/task-header", entry), "utf8");
+    assert.doesNotMatch(source, /from ["'][^"']*(?:features\/testing|\.\.\/testing\/|data\/|api\/|\.artifacts\/)/, entry);
+    assert.doesNotMatch(source, /\bfetch\s*\(|\b(?:WebSocket|EventSource)\s*\(/, entry);
+  }
+  for (const entry of await readdir("frontend", { recursive: true })) {
+    if (!/\.[cm]?[jt]sx?$/.test(entry)) continue;
+    const source = await readFile(join("frontend", entry), "utf8");
+    assert.doesNotMatch(source, /(?:from\s*|import\s*\()["'][^"']*\.artifacts\//, entry);
+  }
+});
+
 it("keeps notification infrastructure independent from business rules and business reports independent from DingTalk", async () => {
   for (const entry of await readdir("src/notifications", { recursive: true })) {
     if (!entry.endsWith(".ts")) continue;

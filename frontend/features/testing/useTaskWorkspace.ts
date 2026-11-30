@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { WorkflowBoard } from "../../../src/release-testing/types.js";
 import { ALL_WORKSPACE, type WorkspaceScope } from "../../shared/workspace-scope.js";
-import { createHeaderModel, resolveWorkspaceScope, selectWorkspace } from "./workspace-model.js";
+import { resolveWorkspaceScope, selectWorkspace } from "./workspace-model.js";
+import { createHeaderModel } from "./header-model.js";
 
 /** Owns selection independently of any header renderer or task-list presentation. */
 export function useTaskWorkspace(board: WorkflowBoard) {

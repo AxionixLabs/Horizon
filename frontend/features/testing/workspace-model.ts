@@ -1,7 +1,6 @@
 import { PROJECT_BUSINESSES } from "../../../src/release-testing/project-business.js";
 import type { WorkflowBoard } from "../../../src/release-testing/types.js";
 import { ALL_WORKSPACE, type WorkspaceScope } from "../../shared/workspace-scope.js";
-import type { HeaderModel } from "../task-header/contracts.js";
 import { projectStats, targetsForTask } from "./board-model.js";
 
 export function resolveWorkspaceScope(board: WorkflowBoard, scope: WorkspaceScope): WorkspaceScope {
@@ -24,26 +23,4 @@ export function selectWorkspace(board: WorkflowBoard, requestedScope: WorkspaceS
   const platformCounts = new Map(platforms.map(target => [target.platform, items.filter(task => targets.get(task.id)!.has(target.platform)).length]));
   const title = project?.name ?? (scope.kind === "business" ? PROJECT_BUSINESSES.find(business => business.id === scope.business)!.label : "全部任务");
   return { scope, project, title, items, platforms, platform, platformCounts, visibleItems, stats: projectStats(board, visibleItems) };
-}
-
-export function createHeaderModel(board: Pick<WorkflowBoard, "projects" | "candidates">): HeaderModel {
-  const byProject = new Map<string, WorkflowBoard["candidates"]>();
-  for (const task of board.candidates) {
-    const tasks = byProject.get(task.projectId) ?? [];
-    tasks.push(task); byProject.set(task.projectId, tasks);
-  }
-  const projects = board.projects.map(project => {
-    const tasks = byProject.get(project.id) ?? [];
-    return {
-      id: project.id, name: project.name, business: project.business, logoDataUrl: project.logoDataUrl,
-      taskCount: tasks.length,
-      blockedCount: tasks.filter(task => task.progressStatus === "blocked").length,
-      pausedCount: tasks.filter(task => task.progressStatus === "paused").length,
-      signals: tasks.slice(0, 24).map(task => ({ id: task.id, status: task.progressStatus === "blocked" || task.progressStatus === "paused" ? task.progressStatus : "normal" as const })),
-    };
-  });
-  return { projects, taskCount: board.candidates.length, businesses: PROJECT_BUSINESSES.map(business => {
-    const members = projects.filter(project => project.business === business.id);
-    return { ...business, projectIds: members.map(project => project.id), taskCount: members.reduce((total, project) => total + project.taskCount, 0) };
-  }) };
 }
