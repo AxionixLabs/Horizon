@@ -55,8 +55,7 @@ export function TaskBoard({ board, active, store, selectedId, openTask, notify, 
   };
   const actionProps = (task: ReleaseCandidate) => ({ onSettings: task.archivedAt ? undefined : onSettings, onDelete, deletingId: deletingId || archivingId, onArchive: canArchive(task) ? (id: string) => { void archive(id); } : undefined });
   return <>
-    <TaskHero active={active} model={workspace.headerModel} scope={scope} selectScope={selectScope} interactionPaused={Boolean(attention)} openProjectAttention={(projectId, anchor) => setAttention(current => current?.anchor === anchor ? null : { projectId, anchor })}
-      attentionOpen={Boolean(attention?.global)} openAttention={(anchor, preview) => setAttention(current => preview && current ? current : !preview && current?.anchor === anchor && !current.preview ? null : { anchor, global: true, preview })} />
+    <TaskHero active={active} model={workspace.headerModel} scope={scope} selectScope={selectScope} interactionPaused={Boolean(attention)} openProjectAttention={(projectId, anchor) => setAttention(current => current?.anchor === anchor ? null : { projectId, anchor })} />
     <section className="board-grid" id="execution" aria-busy={loading || order.saving}>
       <p className="board-sr-only" id="board-sort-help">拖动调整顺序，或聚焦后按 Alt 加上、下方向键移动。仅自定义顺序可调整。</p>
       <div className="threads"><div className="project-board"><section className="project-workspace">
@@ -66,7 +65,7 @@ export function TaskBoard({ board, active, store, selectedId, openTask, notify, 
         </div><TaskAttention board={board} query={query} title={title} request={attention} setRequest={setAttention} active={active} openTask={openTask} /></div>
         <TaskCatalogControls board={board} query={query} layout={layout} change={change} setLayout={value => change({ pageSize: value === "list" ? 50 : 24 })} />
         {error && <div className="task-catalog-error" role="alert">{error}<button type="button" onClick={() => change({ page: query.page })}>重新加载</button></div>}
-        <div ref={results} className="task-catalog-results" data-loading={loading || undefined}>
+        <div ref={results} className="task-catalog-results" data-layout={layout} data-empty={!board.candidates.length || undefined} data-loading={loading || undefined}>
           {loading && <span className="task-catalog-loading" role="status">正在读取任务…</span>}
           <div className="thread-grid" id="thread-grid" inert={loading || Boolean(error)}>
             {board.candidates.length ? layout === "cards" ? <div className="task-card-grid">{board.candidates.map(task => <TaskCard key={task.id} board={board} task={task} selected={task.id === selectedId} order={order} focusPlatform={query.platform} openTask={openTask} {...actionProps(task)} />)}</div>

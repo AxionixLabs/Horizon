@@ -25,7 +25,6 @@ export function GalaxyScene(props: GalaxySceneProps) {
     try {
       instance = createGalaxyEngine(root.current, latest.current.effects ?? defaultEffects, {
         openProjectAttention: (id, anchor) => latest.current.openProjectAttention?.(id, anchor),
-        openAttention: (anchor, preview) => latest.current.openAttention?.(anchor, preview),
         selectScope: next => latest.current.selectScope(next), openModule: id => latest.current.navigation.openModule(id), onError: () => latest.current.onError(),
         onReady: () => latest.current.onReady(),
       });
@@ -34,7 +33,7 @@ export function GalaxyScene(props: GalaxySceneProps) {
     return () => { engine.current = null; instance?.dispose(); };
   }, []);
   useLayoutEffect(() => { engine.current?.setEffects(effects); }, [effects]);
-  useLayoutEffect(() => { engine.current?.update({ model, scope, entries: navigation.entries, attentionOpen: props.attentionOpen }); }, [model, scope, navigation.entries, props.attentionOpen]);
+  useLayoutEffect(() => { engine.current?.update({ model, scope, entries: navigation.entries }); }, [model, scope, navigation.entries]);
   useEffect(() => { engine.current?.setActivity({ active, reducedMotion, paused: paused || Boolean(props.interactionPaused) }); }, [active, reducedMotion, paused, props.interactionPaused]);
   const icon = (path: string) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>;
   const controls = <div className="galaxy-controls">

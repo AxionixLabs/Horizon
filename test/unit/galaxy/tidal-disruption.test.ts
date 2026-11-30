@@ -62,7 +62,7 @@ test("star size scales event energy monotonically within a fixed rendering budge
   const small = disruptionSize(.7), large = disruptionSize(1.5);
   for (const key of ["length", "width", "brightness", "fragments", "lifetime"] as const) assert.ok(large[key] > small[key]);
   assert.deepEqual(disruptionSize(100), large); assert.deepEqual(disruptionSize(-1), small);
-  assert.ok(large.fragments <= 36 && large.length <= 172 && large.brightness <= 1);
+  assert.ok(large.fragments <= 36 && large.length <= 246 && small.length >= 174 && large.brightness <= 1);
   for (const style of ["stream", "fan", "jet"] as const) {
     const short = createDisruption(1, style, "pencil", .7), long = createDisruption(1, style, "pencil", 1.5);
     assert.ok(short.duration < long.duration && long.duration <= 41);
@@ -97,4 +97,22 @@ test("the shared director avoids overlapping decorative visits but preserves bus
   director.update([{ id: "app", time: 600, available: false, bodies: [] }], 0, false, false, false);
   assert.deepEqual(director.tidalEvent, frozen);
   director.clear(); assert.equal(director.tidalEvent, undefined);
+});
+
+test("black-hole inspection freezes only its event clock and galaxy inspection does not hold it", () => {
+  const director = new EventDirector(713);
+  const source = { id: "app", time: 0, available: true, visible: true, bodies: [] };
+  for (let i = 0; i < 1000 && !director.tidalEvent; i++) {
+    source.time += .1;
+    director.update([source], .1, false, false, true, true);
+  }
+  assert.ok(director.tidalEvent);
+  const frozen = structuredClone(director.tidalEvent);
+  for (let i = 0; i < 200; i++) {
+    source.time += .1;
+    director.update([source], .1, false, false, true, false);
+  }
+  assert.deepEqual(director.tidalEvent, frozen, "other galaxies can advance while the black hole is held");
+  director.update([{ ...source, available: false }], .1, false, false, false, true);
+  assert.equal(director.tidalEvent?.age, frozen.age + .1, "holding a galaxy resumes the black hole without catchup");
 });

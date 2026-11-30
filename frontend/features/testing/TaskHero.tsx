@@ -7,17 +7,15 @@ import "../task-header/galaxy-host.css";
 // The composition point for the header renderer. Scene code and CSS load separately.
 const loadGalaxy = () => import("../task-header/galaxy/index.js").then(module => ({ default: module.GalaxyScene }));
 
-export function TaskHero({ active, model, scope, selectScope, openProjectAttention, openAttention, attentionOpen, interactionPaused }: {
+export function TaskHero({ active, model, scope, selectScope, openProjectAttention, interactionPaused }: {
   active: boolean;
   model: HeaderModel;
   scope: WorkspaceScope;
   selectScope: (scope: WorkspaceScope) => void;
   openProjectAttention: (projectId: string, anchor: HTMLElement) => void;
-  openAttention: (anchor: HTMLElement, preview: boolean) => void;
-  attentionOpen: boolean;
   interactionPaused: boolean;
 }) {
   const navigation = useModuleNavigation();
   return <div className="galaxy-header"><HeaderHost id="evidence" active={active} model={model} scope={scope} selectScope={selectScope} navigation={navigation}
-    openProjectAttention={openProjectAttention} openAttention={openAttention} attentionOpen={attentionOpen} interactionPaused={interactionPaused} loadScene={loadGalaxy} /></div>;
+    openProjectAttention={openProjectAttention} interactionPaused={interactionPaused} loadScene={loadGalaxy} /></div>;
 }

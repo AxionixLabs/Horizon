@@ -17,9 +17,9 @@ test("black-hole disruption renders distinct continuous phases, keeps its shadow
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.end(`<!doctype html><html><head><style>
       body{margin:20px;background:#060f18;color:#c9d8e0;font:14px system-ui}main{display:grid;grid-template-columns:repeat(3,500px);gap:14px}
-      section{position:relative;width:500px;height:400px;border:1px solid #253540;border-radius:14px;background:radial-gradient(ellipse at 50% 50%,#132737,#07121d)}
-      h2{position:absolute;left:20px;top:16px;margin:0;font-size:14px;font-weight:500}canvas{width:500px;height:400px}
-      </style></head><body><main>${Array.from({ length: 9 }, (_, i) => `<section><h2 id="label-${i}"></h2><canvas id="phase-${i}" width="500" height="400"></canvas></section>`).join("")}</main><script type="module" src="/test/helpers/galaxy-black-hole-scene.ts"></script></body></html>`);
+      section{position:relative;width:500px;height:600px;border:1px solid #253540;border-radius:14px;background:radial-gradient(ellipse at 50% 50%,#132737,#07121d)}
+      h2{position:absolute;left:20px;top:16px;margin:0;font-size:14px;font-weight:500}canvas{width:500px;height:600px}
+      </style></head><body><main>${Array.from({ length: 9 }, (_, i) => `<section><h2 id="label-${i}"></h2><canvas id="phase-${i}" width="500" height="600"></canvas></section>`).join("")}</main><script type="module" src="/test/helpers/galaxy-black-hole-scene.ts"></script></body></html>`);
   });
   const base = await listenForBrowser(server), browser = await chromium.launch({ executablePath, headless: true });
   try {

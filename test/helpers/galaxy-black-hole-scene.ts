@@ -3,29 +3,30 @@ import { DEBRIS_SIZE } from "../../frontend/features/task-header/galaxy/render/t
 import { createDisruption, type DisruptionStyle, type JetStyle } from "../../frontend/features/task-header/galaxy/effects/tidal-disruption.js";
 
 const renderer = createBlackHoleRenderer();
-const probe = document.createElement("canvas"); probe.width = 500; probe.height = 400;
+const { width, height, x: centerX, y: centerY } = DEBRIS_SIZE;
+const probe = document.createElement("canvas"); probe.width = width; probe.height = height;
 const c = probe.getContext("2d", { willReadFrequently: true })!;
 function draw(age: number, reduced = false, economy = false, style: DisruptionStyle = "jet", jet: JetStyle = "knotted", size = 1.1, time = age, ambient = false) {
   const event = createDisruption(713, style, jet, size); event.age = age * event.duration / 28;
   renderer.render(time, reduced, ambient ? undefined : event, economy);
-  c.clearRect(0, 0, 500, 400);
-  c.drawImage(renderer.debrisCanvas, 0, 0, 500, 400);
+  c.clearRect(0, 0, width, height);
+  c.drawImage(renderer.debrisCanvas, 0, 0, width, height);
   c.drawImage(renderer.canvas, DEBRIS_SIZE.x - 80, DEBRIS_SIZE.y - 51, 160, 112);
 }
 function sample(age: number, reduced = false, economy = false, style: DisruptionStyle = "jet", jet: JetStyle = "knotted", size = 1.1, time = age) {
   draw(age, reduced, economy, style, jet, size, time);
-  const pixels = c.getImageData(0, 0, 500, 400).data;
+  const pixels = c.getImageData(0, 0, width, height).data;
   let hash = 0, outside = 0, border = 0, energy = 0;
   for (let i = 0; i < pixels.length; i += 4) {
     hash = Math.imul(hash ^ pixels[i]!, 31) ^ pixels[i + 1]! ^ pixels[i + 2]! ^ pixels[i + 3]!;
-    const x = i / 4 % 500, y = Math.floor(i / 4 / 500);
-    if (Math.hypot(x - 250, y - 200) > 70) {
+    const x = i / 4 % width, y = Math.floor(i / 4 / width);
+    if (Math.hypot(x - centerX, y - centerY) > 70) {
       if (pixels[i + 3]! > 20) outside++;
       energy += (pixels[i]! + pixels[i + 1]! + pixels[i + 2]!) * pixels[i + 3]! / 255;
     }
-    if ((x < 2 || x > 497 || y < 2 || y > 397) && pixels[i + 3]! > 5) border++;
+    if ((x < 2 || x > width - 3 || y < 2 || y > height - 3) && pixels[i + 3]! > 5) border++;
   }
-  return { hash, outside, energy, border, core: [...c.getImageData(250, 192, 1, 1).data] };
+  return { hash, outside, energy, border, core: [...c.getImageData(centerX, centerY - 8, 1, 1).data] };
 }
 function gallery(mode: "events" | "jets" | "motion") {
   const styles = ["stream", "fan", "jet"] as const, labels = ["长丝撕裂", "扇状回落", "吸积喷流"];
@@ -48,7 +49,7 @@ function gallery(mode: "events" | "jets" | "motion") {
     }
     document.querySelector(`#label-${i}`)!.textContent = title;
     const target = document.querySelector<HTMLCanvasElement>(`#phase-${i}`)!;
-    target.getContext("2d")!.clearRect(0, 0, 500, 400);
+    target.getContext("2d")!.clearRect(0, 0, width, height);
     target.getContext("2d")!.drawImage(probe, 0, 0);
   }
 }

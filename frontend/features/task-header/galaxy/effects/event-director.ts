@@ -34,7 +34,7 @@ export class EventDirector {
     const event = { kind, systemId: source.id, bodyId, startTime: source.time, age: 0, duration, seed: Math.floor(this.random()*2147483647), angle: this.random()*Math.PI*2 };
     this.active.push(event); return event;
   }
-  update(sources: readonly EventSource[], elapsed: number, economy: boolean, reducedMotion: boolean, ambientActive = true) {
+  update(sources: readonly EventSource[], elapsed: number, economy: boolean, reducedMotion: boolean, ambientActive = true, blackHoleActive = ambientActive && sources.some(source => source.available)) {
     this.clock += Math.max(0, Math.min(.1, elapsed));
     const ids = new Set(sources.map(source => source.id));
     for (const key of this.cooldowns.keys()) if (!ids.has(key.split("/")[0]!)) this.cooldowns.delete(key);
@@ -51,7 +51,7 @@ export class EventDirector {
     if (hadStorm && !this.active.some(event => event.kind === "storm")) this.nextStorm = this.clock + STORM_CADENCE.rest[0] + this.random()*(STORM_CADENCE.rest[1]-STORM_CADENCE.rest[0]);
     const readySignal = sources.some(source => source.bodies.some(body => body.readyCount > 0));
     const strongBusy = readySignal && this.clock >= this.nextStorm || this.active.some(event => event.kind === "storm" || event.kind === "comet");
-    this.tidal.update(elapsed, ambientActive && sources.some(source => source.available), strongBusy || Boolean(this.distant.event), reducedMotion);
+    this.tidal.update(elapsed, blackHoleActive && sources.some(source => source.visible !== false), strongBusy || Boolean(this.distant.event), reducedMotion);
     this.distant.update(elapsed, sources.some(source => source.visible !== false), ambientActive && sources.some(source => source.available), strongBusy || Boolean(this.tidal.event), reducedMotion);
     if (reducedMotion) { this.active = []; this.nextStorm = this.clock; return; }
     const available = sources.filter(source => source.available);

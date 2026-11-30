@@ -18,7 +18,7 @@ function jetTexture() {
 
 /** Continuous plasma with distinct beam shapes. Size never increases canvas bounds or concurrency. */
 export function createTidalJets(c: CanvasRenderingContext2D, glow: HTMLCanvasElement) {
-  const sheath = jetTexture(), gradient = c.createLinearGradient(0, 14, 0, 190);
+  const sheath = jetTexture(), gradient = c.createLinearGradient(0, 14, 0, 270);
   gradient.addColorStop(0, "#fff4ce00"); gradient.addColorStop(.1, "#fff4dcea");
   gradient.addColorStop(.27, "#c3e5ffac"); gradient.addColorStop(.65, "#5fa9d86a"); gradient.addColorStop(1, "#7bb9dc00");
   return {

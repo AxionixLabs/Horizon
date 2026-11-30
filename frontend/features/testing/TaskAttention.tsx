@@ -1,5 +1,5 @@
 import { taskWorkflow } from "../../../src/release-testing/workflow-profiles.js";
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { WORKFLOW_PROGRESS_LABELS, type WorkflowBoard } from "../../../src/release-testing/types.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
@@ -9,25 +9,7 @@ import { DEFAULT_TASK_QUERY, type TaskQuery, type TaskWorkspaceBoard } from "../
 import { loadBoard } from "./board-store.js";
 import "./task-attention.css";
 
-export interface AttentionRequest { anchor: HTMLElement; projectId?: string; global?: boolean; preview?: boolean; }
-
-/** A short leave grace bridges the gap to the top-layer popup without trapping keyboard focus. */
-function usePreviewDismiss(request: AttentionRequest, popup: RefObject<HTMLDivElement | null>, close: () => void) {
-  const latestClose = useRef(close); latestClose.current = close;
-  useEffect(() => {
-    if (!request.preview || !popup.current) return;
-    const anchor = request.anchor, menu = popup.current;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const cancel = () => { if (timer !== undefined) clearTimeout(timer); timer = undefined; };
-    const leave = (event: PointerEvent) => {
-      if (event.relatedTarget instanceof Node && (anchor.contains(event.relatedTarget) || menu.contains(event.relatedTarget))) return;
-      cancel(); timer = setTimeout(() => { if (!menu.contains(document.activeElement)) latestClose.current(); }, 220);
-    };
-    anchor.addEventListener("pointerenter", cancel); menu.addEventListener("pointerenter", cancel);
-    anchor.addEventListener("pointerleave", leave); menu.addEventListener("pointerleave", leave);
-    return () => { cancel(); anchor.removeEventListener("pointerenter", cancel); menu.removeEventListener("pointerenter", cancel); anchor.removeEventListener("pointerleave", leave); menu.removeEventListener("pointerleave", leave); };
-  }, [request.anchor, request.preview, popup]);
-}
+export interface AttentionRequest { anchor: HTMLElement; projectId?: string; }
 
 function SignalIcon({ kind }: { kind: AttentionKind }) {
   return <svg className={`attention-signal attention-signal-${kind}`} viewBox="0 0 24 24" aria-hidden="true">
@@ -37,9 +19,9 @@ function SignalIcon({ kind }: { kind: AttentionKind }) {
   </svg>;
 }
 
-function AttentionPopup({ request, query, board, title, close, pin, openTask }: {
+function AttentionPopup({ request, query, board, title, close, openTask }: {
   request: AttentionRequest; query: TaskQuery; board: WorkflowBoard; title: string;
-  close: (restore?: boolean) => void; pin: () => void; openTask: (id: string, targetId?: string) => void;
+  close: (restore?: boolean) => void; openTask: (id: string, targetId?: string) => void;
 }) {
   const root = useRef<HTMLDivElement>(null), anchor = useRef(request.anchor), popup = useRef<HTMLDivElement>(null);
   const [filter, setFilter] = useState<AttentionKind | "all">("all");
@@ -57,8 +39,7 @@ function AttentionPopup({ request, query, board, title, close, pin, openTask }: 
   const visible = attentionQueue(board, result?.candidates ?? [], query.platform).map(entry => ({ ...entry, signals: entry.signals.filter(signal => filter === "all" || signal.kind === filter) }));
   const total = result?.taskPage.total ?? 0, pages = Math.max(1, Math.ceil(total / 6)), current = (result?.taskPage.page ?? 1) - 1;
   useAnchoredPopover(true, root, anchor, popup, close, { minWidth: 460, maxHeight: 520, align: request.projectId ? "start" : "end" });
-  usePreviewDismiss(request, popup, close);
-  useLayoutEffect(() => { if (!request.preview) popup.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true }); }, [request.preview]);
+  useLayoutEffect(() => { popup.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true }); }, []);
   const latestClose = useRef(close); latestClose.current = close;
   useEffect(() => {
     const hero = request.anchor.closest<HTMLElement>(".task-hero");
@@ -68,7 +49,7 @@ function AttentionPopup({ request, query, board, title, close, pin, openTask }: 
     return () => observer.disconnect();
   }, [request.anchor]);
   useEffect(() => { if (!request.anchor.isConnected || request.anchor.hidden) close(); });
-  return <div ref={root}><div ref={popup} popover="manual" className="attention-popover" data-preview={Boolean(request.preview)} role="dialog" aria-label="注意队列" onPointerDown={() => { if (request.preview) pin(); }}>
+  return <div ref={root}><div ref={popup} popover="manual" className="attention-popover" role="dialog" aria-label="注意队列">
     <header className="attention-heading"><div><strong>注意队列 <small>{result?.taskPage.attentionCounts.all ?? 0} 项任务</small></strong><p>{title}</p></div><button type="button" className="attention-close" aria-label="关闭注意队列" onClick={() => close(true)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg></button></header>
     <div className="attention-filters" role="group" aria-label="按事项筛选">{(["all", "blocked", "paused", "ready"] as const).map(kind => <button type="button" key={kind} aria-pressed={filter === kind} onClick={() => { setFilter(kind); setPage(0); }}>{kind !== "all" && <SignalIcon kind={kind} />}<span>{kind === "all" ? "全部" : ATTENTION_LABELS[kind]}</span><small>{result?.taskPage.attentionCounts[kind] ?? 0}</small></button>)}</div>
     <div className="attention-list" aria-busy={loading}>{loading ? <div className="attention-empty" role="status">正在读取事项…</div> : error ? <div className="attention-empty" role="alert">{error}<button type="button" onClick={() => setRetry(value => value + 1)}>重试</button></div> : visible.length ? visible.map(({ task, signals }) => <article key={task.id} className="attention-task">
@@ -93,7 +74,7 @@ export function TaskAttention({ board, query, title, request, setRequest, active
   const trigger = useRef<HTMLButtonElement>(null);
   const total = board.taskPage.counts.attention;
   const project = request?.projectId ? board.projects.find(project => project.id === request.projectId) : undefined;
-  const selectedQuery = request?.global ? DEFAULT_TASK_QUERY : request?.projectId ? { ...DEFAULT_TASK_QUERY, projectId: request.projectId } : query;
+  const selectedQuery = request?.projectId ? { ...DEFAULT_TASK_QUERY, projectId: request.projectId } : query;
   const close = (restore = false) => {
     const anchor = request?.anchor;
     setRequest(null);
@@ -104,6 +85,6 @@ export function TaskAttention({ board, query, title, request, setRequest, active
     <button type="button" className="attention-trigger" ref={trigger} aria-haspopup="dialog" aria-expanded={Boolean(request)} onClick={event => setRequest(request?.anchor === event.currentTarget ? null : { anchor: event.currentTarget })}>
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4h11M6 10h11M6 16h11M2 4h.01M2 10h.01M2 16h.01" /></svg><span>注意队列</span><small>{total > 99 ? "99+" : total}</small>
     </button>
-    {active && request && <AttentionPopup key={request.global ? "global" : request.projectId ?? "workspace"} request={request} query={selectedQuery} board={board} title={request.global ? "全部项目 · 全部平台" : request.projectId ? `${project?.name ?? "项目已移除"} · 全部平台` : `${title} · ${query.platform ? platformLabel(query.platform) : "全部平台"}`} close={close} pin={() => setRequest({ ...request, preview: false })} openTask={openTask} />}
+    {active && request && <AttentionPopup key={request.projectId ?? "workspace"} request={request} query={selectedQuery} board={board} title={request.projectId ? `${project?.name ?? "项目已移除"} · 全部平台` : `${title} · ${query.platform ? platformLabel(query.platform) : "全部平台"}`} close={close} openTask={openTask} />}
   </div>;
 }

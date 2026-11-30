@@ -32,6 +32,8 @@
 .task-save-view-popover input { min-height: 0; width: 100%; min-width: 0; height: 36px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-alt); color: var(--ink); padding: 8px; }
 .task-save-view-popover button { height: 36px; border: 0; border-radius: 6px; background: var(--theme-primary); color: #fff; padding: 0 12px; cursor: pointer; }
 .task-catalog-results { position: relative; min-height: 240px; max-height: clamp(360px, 60dvh, 800px); overflow: auto; scrollbar-gutter: stable; background: var(--surface-alt); }
+/* One surface covers the content, unused height and reserved scrollbar gutter. */
+.task-catalog-results[data-layout="list"], .task-catalog-results[data-empty] { background: var(--panel); }
 .task-catalog-results[data-loading] .thread-grid { opacity: .45; }
 .task-catalog-loading { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); z-index: 2; border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; background: var(--panel); color: var(--ink); font-size: 12px; box-shadow: 0 4px 16px #0001; }
 .task-catalog-loading::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; border: 1.5px solid var(--line); border-top-color: var(--theme-primary); border-radius: 50%; vertical-align: -2px; animation: task-catalog-spin .7s linear infinite; }
@@ -44,7 +46,7 @@
 .task-catalog-error { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 24px; color: var(--danger, #a33); border-bottom: 1px solid var(--line); font-size: 12px; }
 .task-sort-static { display: inline-grid; place-items: center; flex-shrink: 0; cursor: default; }
 .task-card-actions .task-archive-action { width: auto; padding-inline: 6px; font-size: 11px; }
-.task-list { padding: 0 24px; background: var(--panel); }
+.task-list { padding: 0 24px; }
 .task-list-head, .task-list-row { display: grid; grid-template-columns: minmax(180px, 2fr) 56px 76px minmax(180px, 1.5fr) 84px 104px; gap: 16px; align-items: center; }
 .task-list-head { position: sticky; top: 0; z-index: 1; background: var(--panel); color: var(--muted); font-size: 11px; min-height: 40px; border-bottom: 1px solid var(--line); }
 .task-list-row { min-height: 80px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 12px; }

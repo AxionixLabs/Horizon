@@ -20,7 +20,7 @@ export interface TidalDisruption {
 /** Visual energy stays bounded; this is an illustration, not a stellar mass estimate. */
 export function disruptionSize(starScale: number) {
   const size = Math.max(0, Math.min(1, (starScale - .7) / .8));
-  return { length: 122 + size * 50, width: .7 + size * .65, brightness: .55 + size * .45,
+  return { length: 174 + size * 72, width: .7 + size * .65, brightness: .55 + size * .45,
     fragments: Math.round(18 + size * 18), lifetime: .85 + size * .35 };
 }
 

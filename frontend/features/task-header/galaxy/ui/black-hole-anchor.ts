@@ -1,33 +1,30 @@
 import { blackHolePlacement } from "../render/black-hole.js";
+import { DEBRIS_SIZE } from "../render/tidal-debris.js";
 
-/** Pointer dwell is an interaction timer, never an animation clock. */
-export function createBlackHoleAnchor(root: HTMLElement, canvas: HTMLCanvasElement, debris: HTMLCanvasElement, open?: (anchor: HTMLElement, preview: boolean) => void) {
-  const button = document.createElement("button");
-  button.type = "button"; button.className = "galaxy-black-hole"; button.dataset.galaxyControl = "attention";
-  button.setAttribute("aria-haspopup", "dialog"); button.setAttribute("aria-expanded", "false");
+/** Decorative object with its own hover hold; it never opens or selects business content. */
+export function createBlackHoleAnchor(root: HTMLElement, canvas: HTMLCanvasElement, debris: HTMLCanvasElement, hold: (held: boolean) => void) {
+  const anchor = document.createElement("div");
+  anchor.className = "galaxy-black-hole"; anchor.setAttribute("role", "img"); anchor.setAttribute("aria-label", "黑洞");
+  anchor.dataset.galaxyControl = "";
   canvas.setAttribute("aria-hidden", "true");
   debris.setAttribute("aria-hidden", "true");
-  button.append(debris, canvas); root.append(button);
-  let timer: ReturnType<typeof setTimeout> | undefined, active = false;
-  const cancel = () => { if (timer !== undefined) clearTimeout(timer); timer = undefined; };
+  debris.style.width = `${DEBRIS_SIZE.width / 160 * 100}%`; debris.style.height = `${DEBRIS_SIZE.height / 112 * 100}%`;
+  debris.style.left = `${(80 - DEBRIS_SIZE.x) / 160 * 100}%`; debris.style.top = `${(51 - DEBRIS_SIZE.y) / 112 * 100}%`;
+  anchor.append(debris, canvas); root.append(anchor);
+  let active = false;
   const enter = (event: PointerEvent) => {
-    cancel();
-    if (event.pointerType === "touch" || event.buttons || !active || !open) return;
-    timer = setTimeout(() => { timer = undefined; if (active) open(button, true); }, 240);
+    if (event.pointerType !== "touch" && !event.buttons && active) hold(true);
   };
-  const click = () => { cancel(); if (active) open?.(button, false); };
-  button.addEventListener("pointerenter", enter); button.addEventListener("pointerleave", cancel); button.addEventListener("click", click);
+  const leave = () => hold(false);
+  anchor.addEventListener("pointerenter", enter); anchor.addEventListener("pointerleave", leave); anchor.addEventListener("pointercancel", leave);
   return {
-    update(count: number, expanded: boolean) {
-      button.setAttribute("aria-label", `黑洞 · 全部项目注意队列，${count} 项任务`);
-      button.setAttribute("aria-expanded", String(expanded));
-    },
+    update(count: number) { anchor.setAttribute("aria-label", `黑洞，队列 ${count} 项任务`); },
     resize(width: number, height: number) {
       const { x, y, scale } = blackHolePlacement(width, height);
-      button.style.width = `${160 * scale}px`; button.style.height = `${112 * scale}px`;
-      button.style.transform = `translate3d(${x}px,${y}px,0)`;
+      anchor.style.width = `${160 * scale}px`; anchor.style.height = `${112 * scale}px`;
+      anchor.style.transform = `translate3d(${x}px,${y}px,0)`;
     },
-    setActive(value: boolean) { active = value; if (!active) cancel(); },
-    dispose() { cancel(); button.removeEventListener("pointerenter", enter); button.removeEventListener("pointerleave", cancel); button.removeEventListener("click", click); button.remove(); },
+    setActive(value: boolean) { active = value; if (!active) hold(false); },
+    dispose() { anchor.removeEventListener("pointerenter", enter); anchor.removeEventListener("pointerleave", leave); anchor.removeEventListener("pointercancel", leave); anchor.remove(); },
   };
 }

@@ -51,9 +51,6 @@ export interface HeaderSceneProps {
   readonly enlarged?: boolean;
   /** Read-only intent; the task workspace owns the queue and task navigation. */
   openProjectAttention?(projectId: string, anchor: HTMLElement): void;
-  /** Global read-only queue. Hover previews never change selection or steal focus. */
-  openAttention?(anchor: HTMLElement, preview: boolean): void;
-  readonly attentionOpen?: boolean;
   /** Hold the scene while its anchored queue is being read, independent of task status. */
   readonly interactionPaused?: boolean;
   /** Reveal the scene after its first usable frame, independently of decorative assets. */

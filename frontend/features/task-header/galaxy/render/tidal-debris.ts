@@ -5,7 +5,7 @@ import type { AccretionPose } from "./accretion-disk.js";
 import { createTidalJets } from "./tidal-jets.js";
 
 const TAU = Math.PI * 2;
-export const DEBRIS_SIZE = { width: 500, height: 400, x: 250, y: 200 } as const;
+export const DEBRIS_SIZE = { width: 500, height: 600, x: 250, y: 300 } as const;
 
 function lightTexture(cool: boolean) {
   const layer = makeLayer(96, 96, 1), c = layer.context;

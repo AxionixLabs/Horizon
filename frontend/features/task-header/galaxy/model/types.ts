@@ -52,13 +52,12 @@ export interface StarSystem {
   readonly rings: readonly number[];
   readonly planets: readonly Planet[];
 }
-export interface EngineInput extends Pick<HeaderSceneProps, "model" | "scope" | "attentionOpen"> {
+export interface EngineInput extends Pick<HeaderSceneProps, "model" | "scope"> {
   readonly entries: HeaderSceneProps["navigation"]["entries"];
 }
 export interface Activity { active: boolean; reducedMotion: boolean; paused: boolean }
 export interface EngineCallbacks {
   openProjectAttention?(projectId: string, anchor: HTMLElement): void;
-  openAttention?(anchor: HTMLElement, preview: boolean): void;
   selectScope(scope: Selection): void;
   openModule(id: string): boolean;
   onReady?(): void;

@@ -1,7 +1,7 @@
 import { loadTextures } from "../render/assets.js";
 import { createDeepSpace } from "../render/deep-space.js";
 import { createDistantSky } from "../render/distant-sky.js";
-import { createBlackHoleRenderer } from "../render/black-hole.js";
+import { blackHolePlacement, createBlackHoleRenderer } from "../render/black-hole.js";
 import { createBlackHoleAnchor } from "../ui/black-hole-anchor.js";
 import { advanceOrbit, focusOpacity } from "../math/orbit-motion.js";
 import { PERFORMANCE } from "../model/config.js";
@@ -43,7 +43,11 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
   });
   const background = createDeepSpace(root);
   const distantSky = createDistantSky(root);
-  const blackHole = createBlackHoleRenderer(), blackHoleAnchor = createBlackHoleAnchor(root, blackHole.canvas, blackHole.debrisCanvas, callbacks.openAttention);
+  let blackHoleHeld = false, blackHoleCount = 0;
+  const blackHole = createBlackHoleRenderer(), blackHoleAnchor = createBlackHoleAnchor(root, blackHole.canvas, blackHole.debrisCanvas, held => {
+    if (blackHoleHeld === held) return;
+    blackHoleHeld = held; requestDraw();
+  });
   let blackHoleTime = 0;
   const annotation = createPlanetAnnotation(root);
   const flushLayout = () => {
@@ -110,14 +114,15 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
         sources.push({ id: view.system.id, time: view.time, available: moving && view.inView && !held, visible: view.inView, bodies: view.frame.bodies,orbits:view.system.rings });
       }
       const ambientActive = !hovered && !focused && !dragging;
-      director.update(sources, moving ? elapsed / 1000 : 0, budget.economy || width < 650, activity.reducedMotion, ambientActive);
+      const blackHoleMoving = moving && !blackHoleHeld;
+      director.update(sources, moving ? elapsed / 1000 : 0, budget.economy || width < 650, activity.reducedMotion, ambientActive, blackHoleMoving);
       // Inspection holds the entire distant image, including brightness and quality changes.
       // Layout and an emptied event still repaint so resizing and reduced motion remain correct.
       if (moving && ambientActive && drawMotion || maintenance || !director.distantEvent) {
         drew = distantSky.render(director.distantEvent, budget.economy || width < 650, director.events.some(event => event.kind === "storm" || event.kind === "comet"));
       }
-      if (moving && ambientActive) { blackHoleTime += elapsed / 1000; unsettled = true; }
-      if (drawMotion || maintenance || !moving) drew = blackHole.render(blackHoleTime, activity.reducedMotion, director.tidalEvent, budget.economy || width < 650, director.events.some(event => event.kind === "storm")) || drew;
+      if (blackHoleMoving) { blackHoleTime += elapsed / 1000; unsettled = true; }
+      if (!blackHoleHeld && drawMotion || maintenance || !moving) drew = blackHole.render(blackHoleTime, activity.reducedMotion, director.tidalEvent, budget.economy || width < 650, director.events.some(event => event.kind === "storm")) || drew;
       for (const view of views.values()) {
         if (!view.inView) continue;
         const held = view.system.id === hovered || view.system.id === focused || view.system.id === dragging, animate = moving && !held;
@@ -149,7 +154,10 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
       }
       const labelView = !dragging && views.get(hovered || focused);
       const labelNode = labelView && labelView.planets.get(hovered ? hoveredNode : focusedNode);
-      if (labelView && labelNode && labelView.inView) {
+      if (blackHoleHeld) {
+        const { x, y, scale } = blackHolePlacement(width, height);
+        annotation.update(String(blackHoleCount), x + 80 * scale, y + 51 * scale, 52 * scale, width, height, [224, 201, 166], "below");
+      } else if (labelView && labelNode && labelView.inView) {
         annotation.update(labelNode.planet.label, labelView.x+labelNode.body.x, labelView.y+labelNode.body.y,
           labelNode.body.radius, width, height, labelView.system.color);
       } else annotation.hide();
@@ -243,7 +251,8 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
     update(next) { guarded(() => {
       const dataChanged = input.model !== next.model || input.entries !== next.entries;
       input = next;
-      blackHoleAnchor.update(next.model.projects.reduce((sum, project) => sum + (project.attentionCount ?? 0), 0), Boolean(next.attentionOpen));
+      blackHoleCount = next.model.projects.reduce((sum, project) => sum + (project.attentionCount ?? 0), 0);
+      blackHoleAnchor.update(blackHoleCount);
       if (!dataChanged) { for (const view of views.values()) updateSelection(view, next.scope); requestDraw(); return; }
       const systems = model.update(next), ids = new Set<string>(systems.map(system => system.id));
       assets.syncLogos(systems.flatMap(system => system.planets.flatMap(planet => planet.logoUrl ? [planet.logoUrl] : [])));
