@@ -25,7 +25,7 @@ export function DetailCompletionFields({ draft, disabled, onChange }: {
 export function DetailPeople({ task }: { task: ReleaseCandidate }) {
   return <dl className="detail-people" id="detail-people">
     {[
-      { label: TASK_PERSON_LABELS.owner, value: task.owner },
+      { label: TASK_PERSON_LABELS.owner, value: task.owner || "待分配" },
       { label: TASK_PERSON_LABELS.support, value: task.testSupports.join("、") },
       { label: TASK_PERSON_LABELS.related, value: task.developers.join("、") },
     ].map(person => <div key={person.label}><dt>{person.label}</dt><dd title={person.value || "未分配"}>{person.value || "未分配"}</dd></div>)}
@@ -41,7 +41,7 @@ export function DetailPeopleEditor({ personnel, value, disabled, onChange }: {
   const selected = value ?? { ownerId: "", supportIds: [], relatedIds: [] };
   const options = taskPersonnelOptions(personnel, [selected.ownerId, ...selected.supportIds, ...selected.relatedIds]);
   return <div className="detail-people detail-people-editor" id="detail-people">
-    <PersonSelect id="detail-owner" label={TASK_PERSON_LABELS.owner} required value={selected.ownerId} options={options} disabled={disabled}
+    <PersonSelect id="detail-owner" label={TASK_PERSON_LABELS.owner} value={selected.ownerId} options={[{ value: "", label: "待分配" }, ...options]} placeholder="待分配" disabled={disabled}
       onChange={ownerId => onChange({ ...selected, ownerId })} />
     <PersonSelect id="detail-supports" label={TASK_PERSON_LABELS.support} multiple value={selected.supportIds} options={options} disabled={disabled}
       onChange={supportIds => onChange({ ...selected, supportIds })} />

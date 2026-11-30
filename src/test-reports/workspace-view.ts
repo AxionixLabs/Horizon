@@ -18,7 +18,7 @@ export function renderWorkspaceControls(workspace: ReportTaskWorkspace, unsaved:
 }
 
 export function workspaceFeedback(workspace: ReportTaskWorkspace, unsaved: boolean): string {
-  return unsaved ? "原任务有未保存的修改，请保存后重新打开报告工作页。" : !workspace.canGenerate ? "仅当前任务主责可生成；可查看已有报告。" : !workspace.targets.some(target => target.ready) ? "暂无可生成的平台；已提交的申请请先撤回。" : "内容未变时复用当前版本";
+  return unsaved ? "原任务有未保存的修改，请保存后重新打开报告工作页。" : !workspace.canGenerate ? workspace.generationBlockedReason ?? "仅当前任务主责可生成；可查看已有报告。" : !workspace.targets.some(target => target.ready) ? "暂无可生成的平台；已提交的申请请先撤回。" : "内容未变时复用当前版本";
 }
 
 export function renderWorkspacePreparation(): string {

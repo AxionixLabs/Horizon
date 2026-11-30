@@ -34,7 +34,8 @@ test("six ambient effects render deterministically, preserve logos, fit budgets 
         attention: (["blocked", "paused", "ready"] as const).map(kind => ({ kind, first: g.attention(kind, 1), next: g.attention(kind, 2), still: g.attention(kind, 1, true), later: g.attention(kind, 20, true) })),
         samples: local.map(kind => { const age = kind === "glint" ? 2.3 : kind === "clouds" ? 12 : 7; return { kind, first: g.sample(kind, age), replay: g.sample(kind, age), changed: g.sample(kind, age + .6), reduced: g.sample(kind, age, true), economy: g.sample(kind, age, false, false, true) }; }),
         logos: [g.sample("ocean", 7, false, true), g.sample("clouds", 12, false, true)],
-        distant: (["wanderer", "echo"] as const).map(kind => ({ kind, first: g.distant(kind, 10), replay: g.distant(kind, 10), busy: g.distant(kind, 10, true), start: g.distant(kind, 0), end: g.distant(kind, 20) })),
+        distant: (["wanderer", "echo"] as const).map(kind => ({ kind, first: g.distant(kind, 10), replay: g.distant(kind, 10), busy: g.distant(kind, 10.1, true), start: g.distant(kind, 0), end: g.distant(kind, 20) })),
+        priority: g.distantPriority(),
       };
     });
     for (const sample of result.samples) {
@@ -56,6 +57,13 @@ test("six ambient effects render deterministically, preserve logos, fit budgets 
       assert.notEqual(sample.first.hash, sample.busy.hash, "business activity dims the visitor");
       assert.equal(sample.start.nonzero, 0); assert.equal(sample.end.nonzero, 0);
     }
+    assert.deepEqual(result.priority.start, result.priority.held, "priority changes cannot move a frozen frame");
+    assert.deepEqual(result.priority.dim, result.priority.heldDim);
+    assert.notEqual(result.priority.start.hash, result.priority.first.hash);
+    assert.notEqual(result.priority.dim.hash, result.priority.recovered.hash);
+    assert.ok(result.priority.first.energy > result.priority.start.energy * .7 && result.priority.first.energy < result.priority.start.energy, "the first step dims gently rather than jumping to one-quarter brightness");
+    assert.ok(result.priority.dim.energy < result.priority.start.energy * .4);
+    assert.ok(result.priority.recovered.energy > result.priority.start.energy * .9);
     await page.evaluate(() => { const g = window.effectsGallery; g.sample("ocean", 7); g.sample("clouds", 12); g.sample("glint", 2.3); g.sample("probe", 7); g.distant("wanderer", 10); g.distant("echo", 10); g.decorate(); });
     await mkdir(".artifacts/galaxy-events", { recursive: true });
     await page.screenshot({ path: ".artifacts/galaxy-events/six-effects.png" });

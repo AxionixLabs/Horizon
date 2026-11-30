@@ -92,10 +92,15 @@ it("edits task people only in the administrator overview and keeps pickers and f
     await page.locator("#detail-owner-select > button").click();
     await page.locator("#detail-owner-select [data-personnel-clear]").click();
     await page.locator("#detail-owner-select [data-personnel-done]").click();
-    await page.locator("#save-state").click();
-    assert.match(await page.locator("#detail-feedback").innerText(), /请选择任务主责/);
-    assert.equal((await f.repository.findCandidate(f.task.id))!.assignees!.ownerId, "extra-0");
-    // Discard the invalid local draft by reloading, then verify the two existing identities.
+    await save();
+    const unassigned = (await f.repository.findCandidate(f.task.id))!;
+    assert.equal(unassigned.assignees!.ownerId, "");
+    assert.equal(unassigned.owner, "");
+    assert.deepEqual(unassigned.assignees!.supportIds, stored.assignees!.supportIds);
+    assert.deepEqual(unassigned.targetProgress, stored.targetProgress);
+    await page.locator("#detail-owner-select > button").click();
+    await page.locator('#detail-owner-options [data-value="extra-0"]').click();
+    await save();
     await page.reload(); await page.locator(`[data-task-open="${f.task.id}"]`).waitFor();
     for (const [username, canEdit] of [["previous", false], ["current", true]] as const) {
       await page.getByRole("button", { name: /^账号菜单：/ }).click(); await page.getByRole("menuitem", { name: "退出登录" }).click();

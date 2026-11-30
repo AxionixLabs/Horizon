@@ -10,9 +10,9 @@ export const TASK_SORTS = ["manual", "updated", "created", "priority"] as const;
 export interface TaskQuery {
   view: typeof TASK_VIEWS[number]; sort: typeof TASK_SORTS[number]; page: number; pageSize: number;
   q: string; projectId: string; business: string; platform: string; ownerId: string; stage: string; priority: string;
-  mine: boolean; attention: "" | "blocked" | "paused" | "ready";
+  mine: boolean; unassigned: boolean; attention: "" | "blocked" | "paused" | "ready";
 }
-export const DEFAULT_TASK_QUERY: TaskQuery = { view: "active", sort: "manual", page: 1, pageSize: 24, q: "", projectId: "", business: "", platform: "", ownerId: "", stage: "", priority: "", mine: false, attention: "" };
+export const DEFAULT_TASK_QUERY: TaskQuery = { view: "active", sort: "manual", page: 1, pageSize: 24, q: "", projectId: "", business: "", platform: "", ownerId: "", stage: "", priority: "", mine: false, unassigned: false, attention: "" };
 export class TaskQueryError extends Error {}
 
 /** Public filters never accept an actor ID or role supplied by the caller. */
@@ -36,8 +36,11 @@ export function parseTaskQuery(params: URLSearchParams): TaskQuery {
     if (!/^\d+$/.test(raw) || Number(raw) < 1 || Number(raw) > (key === "pageSize" ? 100 : 1_000_000)) throw new TaskQueryError("分页参数无效");
     query[key] = Number(raw);
   }
-  if (params.has("mine") && !["true", "false"].includes(params.get("mine")!)) throw new TaskQueryError("人员筛选无效");
-  query.mine = params.get("mine") === "true";
+  for (const key of ["mine", "unassigned"] as const) {
+    if (params.has(key) && !["true", "false"].includes(params.get(key)!)) throw new TaskQueryError("人员筛选无效");
+    query[key] = params.get(key) === "true";
+  }
+  if (query.unassigned && (query.mine || query.ownerId)) throw new TaskQueryError("未分配筛选不能同时指定主责");
   return query;
 }
 
@@ -106,6 +109,7 @@ export function queryTaskPage(tasks: ReleaseCandidate[], scope: TaskQueryScope, 
   const base = tasks.filter(task => (!scope.projectIds || scope.projectIds.includes(task.projectId))
     && (!scope.targetIds || task.linkedTargets.some(id => scope.targetIds!.includes(id)))
     && (!query.ownerId || task.assignees?.ownerId === query.ownerId)
+    && (!query.unassigned || !task.assignees?.ownerId)
     && (!query.mine || actorOwnerIds.includes(task.assignees?.ownerId ?? ""))
     && (!query.priority || task.priority === query.priority)
     && (!query.q || `${task.id}\n${task.title}`.toLocaleLowerCase().includes(query.q.toLocaleLowerCase()))
@@ -113,7 +117,7 @@ export function queryTaskPage(tasks: ReleaseCandidate[], scope: TaskQueryScope, 
   const views = (task: ReleaseCandidate) => {
     const profile = taskWorkflow(task, projects), signal = taskSignal(task, profile, scope.targetIds), owner = actorOwnerIds.includes(task.assignees?.ownerId ?? "");
     return { active: !signal.archived && !signal.completed, history: !signal.archived && signal.completed, archived: signal.archived, all: !signal.archived,
-      actionable: !signal.archived && ((administrator && (signal.awaitingReview || signal.readyToLaunch)) || (owner && (signal.blocked || signal.paused || signal.ready || (profile.reports && task.linkedTargets.some(id => (!scope.targetIds || scope.targetIds.includes(id)) && task.targetProgress?.[id]?.releaseState === "report-preparation"))))),
+      actionable: !signal.archived && ((administrator && ((!signal.completed && !task.assignees?.ownerId) || signal.awaitingReview || signal.readyToLaunch)) || (owner && (signal.blocked || signal.paused || signal.ready || (profile.reports && task.linkedTargets.some(id => (!scope.targetIds || scope.targetIds.includes(id)) && task.targetProgress?.[id]?.releaseState === "report-preparation"))))),
       attention: !signal.archived && (query.attention ? signal[query.attention] : signal.blocked || signal.paused || signal.ready) };
   };
   const counts = Object.fromEntries(TASK_VIEWS.map(view => [view, base.filter(task => views(task)[view]).length])) as TaskPage["counts"];

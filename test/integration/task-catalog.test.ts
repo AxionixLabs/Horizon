@@ -95,8 +95,10 @@ it("PostgreSQL pagination and aggregate signals match the memory repository", { 
     const repo = new PostgresReleaseTestingRepository({ query: client.query.bind(client), withConnection: run => run(client) });
     const projects = await f.repository.listProjects(), targets = await f.repository.listTargets(), tasks = await f.repository.listCandidates();
     for (const project of projects) await repo.saveProject(project);
-    for (const task of tasks) await repo.saveCandidate(task);
-    for (const params of ["", "page=2", "view=history", "view=archived", "view=all&page=999", "view=attention&attention=blocked", "view=attention&platform=ios", "view=attention&platform=android&attention=blocked", "platform=ios&stage=test-running", "view=actionable", "mine=true", "stage=test-running", "platform=ios&priority=P1", "sort=priority", "sort=updated", "sort=created", "q=%25%27", `projectId=${f.project.id}`]) {
+    tasks[1]!.owner = "";
+    tasks[1]!.assignees = { ownerId: "", supportIds: [], relatedIds: [] };
+    for (const task of tasks) { await repo.saveCandidate(task); await f.repository.saveCandidate(task); }
+    for (const params of ["", "page=2", "view=history", "view=archived", "view=all&page=999", "view=attention&attention=blocked", "view=attention&platform=ios", "view=attention&platform=android&attention=blocked", "platform=ios&stage=test-running", "view=actionable", "unassigned=true", "unassigned=true&view=actionable", "mine=true", "stage=test-running", "platform=ios&priority=P1", "sort=priority", "sort=updated", "sort=created", "q=%25%27", `projectId=${f.project.id}`]) {
       const query = parseTaskQuery(new URLSearchParams(params));
       const scope = resolveTaskScope(query, projects, targets, ["owner-person"], true);
       assert.deepEqual(await repo.queryTasks(scope), queryTaskPage(tasks, scope, projects), params);

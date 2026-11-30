@@ -29,7 +29,7 @@ export function mountReportWorkspace(root: HTMLElement, signal: AbortSignal) {
     buttonLabel.textContent = busy ? "正在生成报告" : "生成测试报告";
     const selected = selection().length;
     selectionLabel.innerHTML = selected ? `<strong>${selected}</strong> 个平台<span aria-hidden="true">→</span><strong>1</strong> 份报告` : "尚未选择平台";
-    button.title = editing ? "请先保存或取消报告修改" : unsaved ? "请先保存任务修改" : !workspace?.canGenerate ? "仅当前任务主责可生成" : !selected ? "请选择报告准备中的平台" : "生成所选平台的测试报告";
+    button.title = editing ? "请先保存或取消报告修改" : unsaved ? "请先保存任务修改" : !workspace?.canGenerate ? workspace?.generationBlockedReason ?? "仅当前任务主责可生成" : !selected ? "请选择报告准备中的平台" : "生成所选平台的测试报告";
   };
   const apply = (value: ReportTaskWorkspace) => {
     if (signal.aborted) return;

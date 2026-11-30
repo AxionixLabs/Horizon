@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { HeaderSceneProps } from "../../contracts.js";
-import { assetUrls } from "../render/assets.js";
+import { DailySky } from "./DailySky.js";
 import { createGalaxyEngine } from "../runtime/engine.js";
 import { defaultEffects } from "../effects/registry.js";
 import type { GalaxyEffectDefinition } from "../effects/types.js";
@@ -42,14 +42,8 @@ export function GalaxyScene(props: GalaxySceneProps) {
     {onToggleFullscreen && <button type="button" aria-label={fullscreen ? "退出放大" : "放大星场"} aria-pressed={Boolean(fullscreen)} onClick={onToggleFullscreen}>{icon("M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5")}</button>}
   </div>;
   return <section className="galaxy-scene" data-enlarged={Boolean(props.enlarged)} data-background-state={backgroundState} aria-busy={backgroundState === "loading"} aria-label="项目星系">
-    <picture>
-      <source media="(max-width: 700px)" srcSet={`${assetUrls.backgroundPortrait} 720w, ${assetUrls.backgroundPortraitRetina} 1440w`} sizes="100vw" />
-      <img className="galaxy-background" src={assetUrls.background} srcSet={`${assetUrls.background} 2560w, ${assetUrls.background4k} 4096w, ${assetUrls.backgroundUltra} 5600w`}
-        sizes={fullscreen ? "(min-aspect-ratio: 8/3) 100vw, 266.667vh" : "(max-width: 1100px) 1440px, (max-width: 1494px) 1494px, 100vw"} alt="" aria-hidden="true" draggable={false} decoding="async" fetchPriority="high"
-        onLoad={() => setBackgroundState("ready")} onError={() => setBackgroundState("failed")} />
-    </picture>
+    <DailySky active={active} fullscreen={fullscreen} reducedMotion={reducedMotion} onStateChange={setBackgroundState} />
     <div ref={root} className="galaxy-space" tabIndex={0} role="group" aria-label="项目星系，点击筛选，拖动自由旋转当前星系，Shift 拖动侧转，滚轮或双指缩放，双指旋转，方向键调整视角，Home 键复位当前星系" />
-    <span className="galaxy-credit"><a href="https://www.eso.org/public/images/eso0932a/" target="_blank" rel="noreferrer">ESO/S. Brunier</a><span>·</span><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer" title="背景经旋转、裁切与调色">CC BY 4.0 · 已调整</a></span>
     {controlsHost && createPortal(controls, controlsHost)}
   </section>;
 }

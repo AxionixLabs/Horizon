@@ -528,8 +528,8 @@ export class ReleaseTestingService {
 
   async deleteTarget(id: string): Promise<SoftwareTarget[]> { const targets = await this.repository.listTargets(); if (!targets.some(target => target.id === id)) throw new ReleaseTestingValidationError("适配对象不存在"); return this.saveTargets(targets.filter(target => target.id !== id)); }
 
-  async createCandidate(input: { projectId: string; title: string; owner: string; assignees?: unknown; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; linkedTargets?: string[] }): Promise<ReleaseCandidate> {
-    const projects = await this.repository.listProjects(); const project = projects.find(item => item.id === input.projectId); if (!project) throw new ReleaseTestingValidationError("项目不存在"); if (!input.title?.trim() || !input.owner?.trim()) throw new ReleaseTestingValidationError("任务标题和任务主责不能为空");
+  async createCandidate(input: { projectId: string; title: string; owner?: string; assignees?: unknown; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; linkedTargets?: string[] }): Promise<ReleaseCandidate> {
+    const projects = await this.repository.listProjects(); const project = projects.find(item => item.id === input.projectId); if (!project) throw new ReleaseTestingValidationError("项目不存在"); if (!input.title?.trim()) throw new ReleaseTestingValidationError("任务标题不能为空");
     const plannedSubmitDate = validDate(input.plannedSubmitDate, "预计提测日期"); const plannedCompletionDate = validDate(input.plannedCompletionDate, "预计完成日期"); const actualCompletionDate = validDate(input.actualCompletionDate, "实际完成日期");
     const catalog = await this.repository.listTargets();
     const projectTargets = project.targets ?? [];
@@ -540,8 +540,9 @@ export class ReleaseTestingService {
     const timestamp = now();
     const profile = workflowProfile(project.business), initial = profile.stages[0]!.id;
     if (!profile.testing && plannedSubmitDate) throw new ReleaseTestingValidationError("效能平台无需预计提测日期");
-    const candidate: ReleaseCandidate = { id: randomUUID(), projectId: project.id, title: input.title.trim(), owner: input.owner.trim(), taskType: validTaskType(input.taskType), testSupports: cleanPeople(input.testSupports), developers: cleanPeople(input.developers), priority: validPriority(input.priority), ...(plannedSubmitDate ? { plannedSubmitDate } : {}), ...(plannedCompletionDate ? { plannedCompletionDate } : {}), ...(actualCompletionDate ? { actualCompletionDate } : {}), linkedApps: targetNames(normalizedTargets, catalog), linkedTargets: normalizedTargets, currentProgress: initial, progressStatus: "in-progress", progressPercent: 0, checkpoints: stageMap(initial, profile), blockers: [], evidenceCount: 0, coverage: { done: 0, total: 0 }, sortOrder: existingCandidates.reduce((maximum, task) => Math.max(maximum, task.sortOrder ?? 0), -1024) + 1024, updatedAt: timestamp, createdAt: timestamp };
+    const candidate: ReleaseCandidate = { id: randomUUID(), projectId: project.id, title: input.title.trim(), owner: input.owner?.trim() ?? "", taskType: validTaskType(input.taskType), testSupports: cleanPeople(input.testSupports), developers: cleanPeople(input.developers), priority: validPriority(input.priority), ...(plannedSubmitDate ? { plannedSubmitDate } : {}), ...(plannedCompletionDate ? { plannedCompletionDate } : {}), ...(actualCompletionDate ? { actualCompletionDate } : {}), linkedApps: targetNames(normalizedTargets, catalog), linkedTargets: normalizedTargets, currentProgress: initial, progressStatus: "in-progress", progressPercent: 0, checkpoints: stageMap(initial, profile), blockers: [], evidenceCount: 0, coverage: { done: 0, total: 0 }, sortOrder: existingCandidates.reduce((maximum, task) => Math.max(maximum, task.sortOrder ?? 0), -1024) + 1024, updatedAt: timestamp, createdAt: timestamp };
     if (input.assignees !== undefined) Object.assign(candidate, await normalizeAssignees(input.assignees, await this.repository.listPersonnel()));
+    else if (!candidate.owner) candidate.assignees = { ownerId: "", supportIds: [], relatedIds: [] };
     if (profile.testing) candidate.testing = withDefaultCompatibility(undefined, catalog.filter(target => normalizedTargets.includes(target.id)), await this.repository.listCompatibilityMatrix());
     candidate.targetProgress = Object.fromEntries(normalizedTargets.map(targetId => [targetId, platformProgressFrom(candidate)])); await this.repository.saveCandidate(candidate); return candidate;
   }
@@ -569,7 +570,6 @@ export class ReleaseTestingService {
     const beforeContent = new Map(candidate.linkedTargets.map(id => [id, scopedTaskFingerprint(candidate, [id], false)]));
     const previousTargets = new Set(candidate.linkedTargets);
     if (input.title !== undefined && !input.title.trim()) throw new ReleaseTestingValidationError("任务标题不能为空");
-    if (input.owner !== undefined && !input.owner.trim()) throw new ReleaseTestingValidationError("任务主责不能为空");
     if (input.priority !== undefined && !["P0", "P1", "P2", "P3"].includes(input.priority)) throw new ReleaseTestingValidationError("优先级无效");
     if (input.progressStatus !== undefined && !["in-progress", "blocked", "paused", "completed"].includes(input.progressStatus)) throw new ReleaseTestingValidationError("进度状态无效");
     const timestamp = now();

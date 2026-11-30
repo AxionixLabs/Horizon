@@ -21,7 +21,7 @@ export function flowActor(id = "root") {
 }
 
 /** Real production routes and authorization policy, isolated storage and upstream data. */
-export async function releaseFlowHttp(sourceBugs: ZentaoBug[] = []) {
+export async function releaseFlowHttp(sourceBugs: ZentaoBug[] = [], actors: Readonly<Record<string, ReturnType<typeof flowActor>>> = {}) {
   const repository = new InMemoryReleaseTestingRepository();
   await repository.saveTargets(flowTargets.map((id, index) => ({ id, name: "Neewer Home", kind: index === 2 ? "server" : "app", platform: index === 0 ? "android" : index === 1 ? "ios" : "server", enabled: true })));
   await repository.savePersonnel([{ id: "owner-person", name: "负责人", userId: "owner-user", enabled: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }]);
@@ -29,7 +29,7 @@ export async function releaseFlowHttp(sourceBugs: ZentaoBug[] = []) {
   let sourceFails = false;
   const app = createRelayApplication([createReleaseTestingModule(repository), createTestReportsModule({ releaseRepository: repository, repository: reports, zentao: { baseUrl: "https://zentao.test/", async bugs() { if (sourceFails) throw new Error("source unavailable"); return structuredClone(sourceBugs); } } })]);
   const policy = new SecurityService(loadAuthConfig({}));
-  app.setAuthenticator({ authenticate: async request => flowActor(typeof request.headers["x-test-actor"] === "string" ? request.headers["x-test-actor"] : "root"), authorize: (user, route) => policy.authorize(user, route) });
+  app.setAuthenticator({ authenticate: async request => { const id = typeof request.headers["x-test-actor"] === "string" ? request.headers["x-test-actor"] : "root"; return actors[id] ?? flowActor(id); }, authorize: (user, route) => policy.authorize(user, route) });
   await app.initialize();
   const server = createRelayHttpServer({ access: { trustedWebhookIps: [] }, notificationQueue: { driver: "inline" } }, app);
   const base = await listenForBrowser(server);

@@ -241,7 +241,7 @@ describe("React personnel settings", { skip: !executablePath }, () => {
       assert.equal(f.reads(), 2);
       await page.locator("#new-candidate").click();
       await page.locator("#candidate-owner-select .custom-select-trigger").click();
-      assert.equal(await page.locator("#candidate-owner-options [role=option]").count(), 0);
+      assert.deepEqual(await page.locator("#candidate-owner-options [role=option]").allTextContents(), ["待分配"]);
       assert.deepEqual(f.errors, []);
     } finally { await f.context.close(); }
   });

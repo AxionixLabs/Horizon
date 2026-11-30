@@ -43,7 +43,6 @@ export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
     const fail = (id: string, message: string) => { setInvalid(id); notify(message, true); document.querySelector<HTMLElement>(`#${id}-select .custom-select-trigger, #${id}:not([type=hidden])`)?.focus(); };
     if (!draft.projectId) { fail("project-id", current.projects.length ? "请选择项目。" : "需要新建项目。"); return; }
     if (!draft.title.trim()) { fail("candidate-title", "请填写任务标题。"); return; }
-    if (!draft.ownerId) { fail("candidate-owner", `请选择${TASK_PERSON_LABELS.owner}。`); return; }
     saving.current = true; setBusy(true);
     try {
       const value = await requestJson<unknown>("/api/v1/management/tasks", { method: "POST", body: taskFormData(current, draft) });
@@ -85,7 +84,7 @@ export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
         </div>
         <label>任务标题<input ref={title} id="candidate-title" placeholder="例如：CT90C-2 多客户端适配" required value={draft.title} disabled={busy} aria-invalid={invalid === "candidate-title" || undefined} onChange={event => update("title", event.target.value)} /></label>
         <div className="form-grid">
-          <PersonSelect id="candidate-owner" label={TASK_PERSON_LABELS.owner} value={draft.ownerId} options={people} required
+          <PersonSelect id="candidate-owner" label={TASK_PERSON_LABELS.owner} value={draft.ownerId} options={[{ value: "", label: "待分配" }, ...people]} placeholder="待分配"
             emptyMessage="请先在设置中添加人员" disabled={busy} invalid={invalid === "candidate-owner"} onChange={value => update("ownerId", value)} />
           <PersonSelect id="candidate-supports" label={TASK_PERSON_LABELS.support} value={draft.supportIds} options={people} multiple
             emptyMessage="请先在设置中添加人员" disabled={busy} onChange={value => update("supportIds", value)} />

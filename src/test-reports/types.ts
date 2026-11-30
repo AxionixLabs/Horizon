@@ -70,6 +70,7 @@ export interface ReportTaskWorkspace {
   projectName: string;
   projectLogoDataUrl?: string;
   canGenerate: boolean;
+  generationBlockedReason?: string;
   targets: Array<{ id: string; platform: TargetPlatformId; ready: boolean; phase?: string }>;
   reports: Array<Pick<ReportVersionEntry, "id" | "version" | "generatedAt" | "platforms" | "approvalState" | "isCurrent" | "deletedAt" | "signingBlockedReason" | "invalidReason" | "latestReportId" | "supersedesReportIds"> & {
     targetIds: string[];

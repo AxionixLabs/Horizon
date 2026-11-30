@@ -2,7 +2,7 @@ import { taskWorkflow } from "../release-testing/workflow-profiles.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { ReleaseTestingRepository, ReleaseCandidate, SoftwareTarget, PlatformProgress } from "../release-testing/types.js";
 import { orderedTargetIds, TARGET_PLATFORM_IDS } from "../release-testing/catalog.js";
-import { isStoredTaskOwner, requireReportOwner, type TaskActor } from "../release-testing/task-permissions.js";
+import { isStoredTaskOwner, reportOwnerBlockedReason, requireReportOwner, type TaskActor } from "../release-testing/task-permissions.js";
 import type { DeletedTestReport, ReportTaskWorkspace, ReportRequirementAttachment, ReportInbox } from "./types.js";
 import { aggregatePlatformProgress } from "../release-testing/workflow.js";
 import { scopedTaskFingerprint as taskFingerprint, scopedTaskFacts } from "../release-testing/task-approval.js";
@@ -461,10 +461,12 @@ export class TestReportService {
     const task = await this.releaseRepository.findCandidate(candidateId);
     if (!task) throw new TestReportNotFoundError(candidateId);
     await this.requireReportWorkflow(task);
-    const [projects, targets, records, canGenerate] = await Promise.all([
+    const [projects, targets, records, personnel] = await Promise.all([
       this.releaseRepository.listProjects(), this.releaseRepository.listTargets(), this.repository.listTaskReportRecords(candidateId),
-      isStoredTaskOwner(this.releaseRepository, candidateId, actor),
+      this.releaseRepository.listPersonnel(),
     ]);
+    const generationBlockedReason = reportOwnerBlockedReason(actor, task, personnel);
+    const canGenerate = !generationBlockedReason;
     const project = projects.find(item => item.id === task.projectId);
     const recordsById = new Map(records.map(record => [record.id, record]));
     const reports = await Promise.all(this.taskVersions(records).map(async ({ id, version, generatedAt, platforms, approvalState, isCurrent, deletedAt }) => {
@@ -475,7 +477,7 @@ export class TestReportService {
         invalidReason: report?.invalidReason, corrections: report?.contentHistory?.length ?? 0,
         targetIds: report?.targetIds ?? [], blockedReason: !isCurrent ? "报告已替换，仅供查阅" : report?.signingBlockedReason };
     }));
-    return { candidateId, title: task.title, projectName: project?.name ?? task.projectId, projectLogoDataUrl: project?.logoDataUrl, canGenerate,
+    return { candidateId, title: task.title, projectName: project?.name ?? task.projectId, projectLogoDataUrl: project?.logoDataUrl, canGenerate, generationBlockedReason,
       targets: orderedTargetIds(task.linkedTargets, targets).flatMap(id => {
         const target = targets.find(item => item.id === id);
         return target ? [{ id, platform: target.platform, phase: task.targetProgress?.[id]?.releaseState === "pending-signature" ? "待签发" : task.targetProgress?.[id]?.releaseState === "pending-release" ? "待发布" : task.targetProgress?.[id]?.releaseState === "launched" ? "已上线" : task.targetProgress?.[id]?.releaseState === "report-preparation" ? "报告准备" : "内测未完成", ready: task.targetProgress?.[id]?.currentProgress === "release-flow" && task.targetProgress[id]!.releaseState === "report-preparation" }] : [];

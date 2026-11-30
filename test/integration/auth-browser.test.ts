@@ -52,6 +52,73 @@ async function accountAction(page: Page, name: string) {
   await page.getByRole("menuitem", { name, exact: true }).click();
 }
 
+it("creates without personnel and locks unassigned task controls until an administrator assigns the owner", { skip: !executablePath }, async () => {
+  const f = await fixture();
+  try {
+    const personnel = await f.repository.listPersonnel();
+    await f.repository.deleteCandidate(f.task.id);
+    await f.repository.savePersonnel([]);
+    await f.accounts.saveUser({ ...f.member, personnelUserId: "dd-zhang" });
+    await f.page.goto(f.base + "/management#tasks");
+    await login(f.page, "admin");
+    await f.page.locator("#new-candidate").click();
+    await f.page.locator("#candidate-title").fill("先建任务后分配");
+    assert.equal(await f.page.locator("#candidate-owner").inputValue(), "");
+    assert.equal(await f.page.locator("#candidate-owner-select > button").getAttribute("aria-required"), null);
+    await mkdir(".artifacts/unassigned-task", { recursive: true });
+    await f.page.screenshot({ path: ".artifacts/unassigned-task/new-task.png" });
+    const [created] = await Promise.all([
+      f.page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/management/tasks")),
+      f.page.getByRole("button", { name: "创建任务", exact: true }).click(),
+    ]);
+    assert.equal(created.status(), 201);
+    const task = await created.json() as { id: string };
+    const card = f.page.locator(`[data-task-id="${task.id}"]`);
+    await card.waitFor();
+    assert.equal(await card.locator(".task-card-owner strong").innerText(), "待分配");
+    await f.repository.savePersonnel(personnel);
+    await prepareTaskStage(f.tasks, task.id, { progress: "test-running" });
+    await accountAction(f.page, "退出登录");
+    await login(f.page, "member");
+    await card.locator("[data-task-open]").click();
+    await f.page.locator('[data-detail-platform="home-ios"]').click();
+    assert.equal(await f.page.locator("#task-progress-status-select > button").isDisabled(), true);
+    assert.equal(await f.page.getByRole("spinbutton", { name: "进度比例" }).isDisabled(), true);
+    assert.equal(await f.page.locator("#advance-stage").isDisabled(), true);
+    assert.match(await f.page.locator("#detail-feedback").innerText(), /尚未分配主责/);
+    await f.page.screenshot({ path: ".artifacts/unassigned-task/member-locked.png" });
+    await f.page.locator(".detail-close").click();
+    await accountAction(f.page, "退出登录");
+    await login(f.page, "admin");
+    await f.page.getByRole("button", { name: /^待我处理/ }).click();
+    await card.waitFor();
+    await f.page.locator("#task-filter-owner-select > button").click();
+    await Promise.all([
+      f.page.waitForResponse(response => response.url().includes("/management/board?") && response.url().includes("unassigned=true")),
+      f.page.getByRole("option", { name: "未分配", exact: true }).click(),
+    ]);
+    await card.locator("[data-task-open]").click();
+    await f.page.locator("#detail-owner-select > button").click();
+    await f.page.getByRole("option", { name: /^张三/ }).click();
+    const [saved] = await Promise.all([
+      f.page.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/tasks/${task.id}`)),
+      f.page.locator("#save-state").click(),
+    ]);
+    assert.equal(saved.status(), 200);
+    await f.page.locator(".detail-close").click();
+    await f.page.waitForFunction(() => document.querySelectorAll(".task-card").length === 0);
+    await f.page.getByRole("button", { name: "清除筛选", exact: true }).click();
+    await f.page.getByRole("button", { name: /^当前任务/ }).click();
+    await accountAction(f.page, "退出登录");
+    await login(f.page, "member");
+    await card.locator("[data-task-open]").click();
+    await f.page.locator('[data-detail-platform="home-ios"]').click();
+    assert.equal(await f.page.locator("#task-progress-status-select > button").isEnabled(), true);
+    assert.equal(await f.page.getByRole("spinbutton", { name: "进度比例" }).isEnabled(), true);
+    assert.equal(await f.page.locator(".detail-people-editor").count(), 0);
+  } finally { await f.close(); }
+});
+
 it("shows compact card settings to administrators and deletion only to super administrators", { skip: !executablePath }, async () => {
   const f = await fixture();
   try {

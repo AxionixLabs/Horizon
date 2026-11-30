@@ -17,9 +17,9 @@ const sky = [createDistantSky(document.querySelector<HTMLElement>("#wanderer")!)
 for (const renderer of sky) renderer.resize(320, 240);
 function pixels(canvas: HTMLCanvasElement) {
   const data = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data;
-  let nonzero = 0, hash = 0, total = 0;
-  for (let i = 0; i < data.length; i += 4) { if (data[i + 3]) nonzero++; total += data[i]! + data[i + 1]! + data[i + 2]! + data[i + 3]!; hash = Math.imul(hash ^ data[i]!, 31) ^ data[i + 1]! ^ data[i + 2]! ^ data[i + 3]!; }
-  return { nonzero, hash, total };
+  let nonzero = 0, hash = 0, total = 0, energy = 0;
+  for (let i = 0; i < data.length; i += 4) { if (data[i + 3]) nonzero++; total += data[i]! + data[i + 1]! + data[i + 2]! + data[i + 3]!; energy += (data[i]! + data[i + 1]! + data[i + 2]!) * data[i + 3]! / 255; hash = Math.imul(hash ^ data[i]!, 31) ^ data[i + 1]! ^ data[i + 2]! ^ data[i + 3]!; }
+  return { nonzero, hash, total, energy };
 }
 function sample(kind: CosmicEventKind | "ocean", age: number, reducedMotion = false, logo = false, economy = false) {
   const canvas = document.querySelector<HTMLCanvasElement>(`#${kind} canvas`)!;
@@ -59,12 +59,19 @@ function decorate() {
 function dispose() {
   weather.dispose?.(); visitor.dispose?.(); disposePlanetRings(rings); for (const renderer of sky) renderer.dispose();
 }
+function distantPriority() {
+  const start = distant("wanderer", 8), held = distant("wanderer", 8, true), first = distant("wanderer", 8.1, true);
+  for (let i = 2; i <= 15; i++) distant("wanderer", 8 + i / 10, true);
+  const dim = distant("wanderer", 9.5, true), heldDim = distant("wanderer", 9.5);
+  for (let i = 1; i <= 15; i++) distant("wanderer", 9.5 + i / 10);
+  return { start, held, first, dim, heldDim, recovered: distant("wanderer", 11) };
+}
 const markerCanvas = document.createElement("canvas"); markerCanvas.width = markerCanvas.height = 100;
 function attention(kind: "blocked" | "paused" | "ready", time: number, reduced = false) {
   const c = markerCanvas.getContext("2d", { willReadFrequently: true })!; c.clearRect(0, 0, 100, 100);
   paintAttention(c, { angle: 1, blockedCount: Number(kind === "blocked"), pausedCount: Number(kind === "paused"), readyCount: Number(kind === "ready") }, 50, 50, 20, time, reduced);
   return { ...pixels(markerCanvas), center: c.getImageData(36, 36, 28, 28).data.some(value => value !== 0), opacity: c.globalAlpha };
 }
-export const effectsGallery = { sample, distant, attention, decorate, dispose, resizeSky: (w: number, h: number) => sky.forEach(renderer => renderer.resize(w, h)) };
+export const effectsGallery = { sample, distant, distantPriority, attention, decorate, dispose, resizeSky: (w: number, h: number) => sky.forEach(renderer => renderer.resize(w, h)) };
 declare global { interface Window { effectsGallery: typeof effectsGallery } }
 window.effectsGallery = effectsGallery;

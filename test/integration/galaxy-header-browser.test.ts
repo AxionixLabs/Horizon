@@ -13,6 +13,8 @@ import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repo
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { listenForBrowser } from "../helpers/browser-server.js";
 import { installGalaxyClock } from "../helpers/galaxy-clock.js";
+import { beijingDay, dailySkyIndex } from "../../frontend/features/task-header/galaxy/model/daily-sky.js";
+import { skies } from "../../frontend/features/task-header/galaxy/render/backgrounds.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/chromium"].find(existsSync);
 
@@ -102,6 +104,106 @@ describe("production galaxy header", { skip: !executablePath }, () => {
     await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
     return { page, service, repository, logos, errors, requests, async close() { await context.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };
   }
+
+  it("loads only today's sky, keeps the date stable while open and renders all six daily skies on desktop and mobile", async () => {
+    const firstDay = Math.floor(beijingDay(Date.parse("2026-11-30T04:00:00Z")) / skies.length) * skies.length;
+    const atNoon = (day: number) => new Date(day * 86_400_000 + 4 * 3_600_000);
+    const f = await fixture({ prepare: page => page.clock.setFixedTime(atNoon(firstDay)) });
+    try {
+      const { page, requests } = f;
+      const backgroundRequests = () => requests.filter(url => /galaxy-background-.*\.webp/.test(url));
+      assert.equal(backgroundRequests().length, 0, "folded entry does not preload backgrounds");
+      await mkdir(".artifacts/daily-sky", { recursive: true });
+      for (let offset = 0; offset < skies.length; offset++) {
+        const day = firstDay + offset, sky = skies[dailySkyIndex(day, skies.length)]!;
+        await page.clock.setFixedTime(atNoon(day));
+        await expand(page);
+        await page.waitForFunction(id => document.querySelector(`.galaxy-background[data-sky="${id}"]`)?.getAttribute("data-ready") === "true", sky.id);
+        assert.equal(await page.locator(".galaxy-background").count(), 1, "only one decoded layer remains with reduced motion");
+        assert.equal(await page.locator(".galaxy-credit a").first().innerText(), sky.credit);
+        assert.equal(await page.locator(".galaxy-credit a").first().getAttribute("href"), sky.source);
+        if (offset === 0) {
+          assert.equal(backgroundRequests().length, 1, "no eager downloads of the other dates or resolutions");
+          await page.locator("#refresh").click(); await settle(page);
+          await page.getByRole("button", { name: "关闭提示", exact: true }).click();
+          assert.equal(await page.locator(".galaxy-background").getAttribute("data-sky"), sky.id);
+          await page.clock.setFixedTime(atNoon(day + 1)); await settle(page);
+          assert.equal(await page.locator(".galaxy-background").getAttribute("data-sky"), sky.id, "crossing midnight does not replace an open scene");
+          await page.clock.setFixedTime(atNoon(day));
+        }
+        await page.locator(".galaxy-scene").screenshot({ path: `.artifacts/daily-sky/desktop-${sky.id}.png` });
+        await page.setViewportSize({ width: 390, height: 1000 });
+        await page.waitForFunction(() => {
+          const image = document.querySelector<HTMLImageElement>(".galaxy-background");
+          return image?.complete && image.naturalWidth > 0 && image.currentSrc.includes("portrait-720");
+        });
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        const credit = await page.locator(".galaxy-credit").boundingBox();
+        assert.ok(credit && credit.x >= 0 && credit.x + credit.width <= 390);
+        await page.locator(".galaxy-scene").screenshot({ path: `.artifacts/daily-sky/mobile-${sky.id}.png` });
+        await page.getByRole("button", { name: "收起门头", exact: true }).click(); await settle(page);
+        await page.setViewportSize({ width: 1440, height: 1000 });
+      }
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("retains the displayed sky during slow or failed daily loads and releases the old layer after crossfade", async () => {
+    const day = beijingDay(Date.parse("2026-11-30T04:00:00Z"));
+    const atNoon = (day: number) => new Date(day * 86_400_000 + 4 * 3_600_000);
+    let release = () => {};
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const f = await fixture({ motion: true, prepare: page => page.clock.setFixedTime(atNoon(day)) });
+    try {
+      const { page } = f;
+      await expand(page);
+      await page.waitForFunction(() => document.querySelector(".galaxy-scene")?.getAttribute("data-background-state") === "ready");
+      const original = await page.locator(".galaxy-background").getAttribute("data-sky"), credit = await page.locator(".galaxy-credit").innerText();
+      const bounds = await page.locator(".galaxy-scene").boundingBox();
+      const next = skies[dailySkyIndex(day + 1, skies.length)]!;
+      const pattern = next.id === "milky-way" ? "**/assets/galaxy-background-2560-*.webp" : `**/assets/galaxy-background-${next.id}-*.webp`;
+      await page.route(pattern, async route => { await gate; await route.continue(); });
+      await page.getByRole("button", { name: "收起门头", exact: true }).click();
+      await page.clock.setFixedTime(atNoon(day + 1)); await expand(page);
+      assert.equal(await page.locator(".galaxy-background[data-ready=true]").getAttribute("data-sky"), original);
+      assert.equal(await page.locator(".galaxy-credit").innerText(), credit);
+      assert.deepEqual(await page.locator(".galaxy-scene").boundingBox(), bounds);
+      release();
+      await page.waitForFunction(id => document.querySelector(`.galaxy-background[data-sky="${id}"]`)?.getAttribute("data-ready") === "true", next.id);
+      await page.waitForFunction(() => document.querySelectorAll(".galaxy-background").length === 1);
+      assert.equal(await page.locator(".galaxy-background").getAttribute("data-sky"), next.id);
+      await page.unroute(pattern);
+      await page.route("**/assets/galaxy-background-*.webp", route => route.abort());
+      await page.getByRole("button", { name: "收起门头", exact: true }).click();
+      await page.clock.setFixedTime(atNoon(day + 2)); await expand(page);
+      await page.waitForFunction(() => document.querySelector(".galaxy-scene")?.getAttribute("data-background-state") === "ready");
+      assert.equal(await page.locator(".galaxy-background").getAttribute("data-sky"), next.id, "failure keeps the last successfully decoded image");
+      assert.equal(await page.locator(".galaxy-credit a").first().innerText(), next.credit);
+      assert.deepEqual(await page.locator(".galaxy-scene").boundingBox(), bounds);
+      assert.deepEqual(f.errors, []);
+    } finally { release(); await f.close(); }
+  });
+
+  it("falls back to the original Milky Way once when today's first image fails", async () => {
+    let day = beijingDay(Date.parse("2026-11-30T04:00:00Z"));
+    while (dailySkyIndex(day, skies.length) === 0) day++;
+    const sky = skies[dailySkyIndex(day, skies.length)]!;
+    const f = await fixture({ prepare: async page => {
+      await page.clock.setFixedTime(new Date(day * 86_400_000 + 4 * 3_600_000));
+      await page.route(`**/assets/galaxy-background-${sky.id}-*.webp`, route => route.abort());
+    } });
+    try {
+      await expand(f.page);
+      await f.page.waitForFunction(() => document.querySelector(".galaxy-scene")?.getAttribute("data-background-state") === "ready");
+      assert.equal(await f.page.locator(".galaxy-background").getAttribute("data-sky"), "milky-way");
+      assert.equal(await f.page.locator(".galaxy-credit a").first().innerText(), skies[0].credit);
+      const requested = f.requests.filter(url => /galaxy-background-.*\.webp/.test(url));
+      assert.equal(new Set(requested).size, 2, "only the failed choice and original fallback are requested");
+      await settle(f.page);
+      assert.equal(f.requests.filter(url => /galaxy-background-.*\.webp/.test(url)).length, requested.length, "no application retry loop after fallback");
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
 
   it("shows only a planet-style queue count on black-hole hover without opening a card or changing scope", async () => {
     const f = await fixture({ attention: true });

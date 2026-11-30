@@ -1,7 +1,7 @@
 import { taskWorkflow, workflowProfile, profileAllowsStage } from "../../../src/release-testing/workflow-profiles.js";
 import { TaskNotificationDialog } from "./TaskNotificationDialog.js";
 import { useAuth } from "../../app/auth.js";
-import { canAdvanceTaskStage, canOperateTask, isTaskAdministrator } from "../../../src/release-testing/task-permissions.js";
+import { canAdvanceTaskStage, canOperateTask, isTaskAdministrator, taskOwnerIssue, taskReadOnlyReason } from "../../../src/release-testing/task-permissions.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReleaseCandidate, TaskAttachmentSummary, WorkflowBoard } from "../../../src/release-testing/types.js";
 import { isCorrectableProgress, supportsProgressStatus } from "../../../src/release-testing/types.js";
@@ -152,7 +152,6 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
   const save = async (previewNotification = false) => {
     if (!canEdit || !task || !draft || busy || busyRef.current || !dirty) return;
     const peopleChanged = canConfigure && JSON.stringify(draft.assignees) !== JSON.stringify(task.assignees);
-    if (peopleChanged && !draft.assignees?.ownerId) { setFeedback("请选择任务主责", true); document.querySelector<HTMLButtonElement>("#detail-owner-select .custom-select-trigger")?.focus(); return; }
     if (activeTargetId && statusEnabled && draft.progressStatus === "paused" && !draft.blockers.trim()) { setFeedback("暂停状态必须填写阻塞说明", true); return; }
     busyRef.current = true; setBusy(true); setSaving(true);
     try {
@@ -245,7 +244,9 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
   const releaseLaunched = activeProgress?.currentProgress === "release-flow" && activeProgress.releaseState === "launched";
   const advancement = platformAdvanceState(task, activeTargetId, profile);
   const advanceDisabled = !activeTarget || !activeProgress || !canProgress || controlsBusy || hasUnsavedChanges || Boolean(advancement.reason);
-  const advanceTitle = !activeTarget ? "请在任务摘要中选择平台" : !canProgress ? canEdit ? "提测确认和上线由管理员操作；任务主责可推进业务执行阶段" : "只有管理员和当前任务主责可以推进" : hasUnsavedChanges ? "请先保存修改并处理待上传附件" : advancement.reason ?? `仅推进 ${platformLabel(activeTarget.platform)}`;
+  const readOnlyReason = taskReadOnlyReason(user, task, board.personnel ?? []);
+  const ownerIssue = taskOwnerIssue(task, board.personnel ?? []);
+  const advanceTitle = !activeTarget ? "请在任务摘要中选择平台" : !canProgress ? canEdit ? "提测确认和上线由管理员操作；任务主责可推进业务执行阶段" : readOnlyReason : hasUnsavedChanges ? "请先保存修改并处理待上传附件" : advancement.reason ?? `仅推进 ${platformLabel(activeTarget.platform)}`;
   const nextStage = profile.stages[profile.stages.findIndex(stage => stage.id === activeProgress?.currentProgress) + 1];
   const platformSelector = <DetailPlatformEntries targets={taskTargets} selectedId={activeTargetId} disabled={controlsBusy} onSelect={selectPlatform} />;
   const platformPrompt = <DetailPlatformPrompt onReload={platformRemoved && hasUnsavedChanges ? () => void discardRemovedPlatformDraft() : undefined} />;
@@ -259,7 +260,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
     <div className="detail-content" id="stream-body" data-view={view} inert={busy}>
       <DetailPage view="execute" active={view} platformSelector={platformSelector}>
         <div className="detail-summary-fields">
-          <div className="detail-summary-group detail-execution-slot detail-platform-surface" data-detail-platform-context={activeTargetId || undefined} data-platform-kind={activeTarget?.platform}>
+          <div className="detail-summary-group detail-execution-slot detail-platform-surface" data-detail-platform-context={activeTargetId || undefined} data-platform-kind={activeTarget?.platform} title={readOnlyReason}>
             {activeTarget && activeProgress ? <DetailProgressFields draft={draft} progressOptions={progressOptions} statusEnabled={statusEnabled} showBlockers={showBlockers}
               canCorrect={canCorrectStage && !controlsBusy} canStatus={canEdit && !controlsBusy && activeProgress.currentProgress !== "release-flow"}
               onStage={selectStage} onChange={updateDraft} /> : platformPrompt}
@@ -295,7 +296,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
       </DetailPage>
       </> : (["files", "plan", "self-test", "records"] as const).filter(page => page === "self-test" ? profile.selfTesting : profile.testing || page === "records").map(pageView => <DetailPage key={pageView} label={pageView === "records" && profile.selfTesting ? "阶段记录" : undefined} view={pageView} active={view} platformSelector={platformSelector}>{platformPrompt}</DetailPage>)}
     </div>
-    <TaskDetailFooter message={deleted ? "任务已被删除，当前内容仅保留供查看，无法再保存" : readError ? "详情刷新失败，重试后可继续编辑" : task.archivedAt ? "任务已归档，仅供查看" : remoteChanged ? "此任务已有新修改，当前草稿已保留" : message} error={deleted || Boolean(readError) || remoteChanged || messageKind === "error"} onReload={readError ? () => void store.refreshDetail() : remoteChanged ? () => void reloadRemote() : undefined}
+    <TaskDetailFooter message={deleted ? "任务已被删除，当前内容仅保留供查看，无法再保存" : readError ? "详情刷新失败，重试后可继续编辑" : task.archivedAt ? "任务已归档，仅供查看" : remoteChanged ? "此任务已有新修改，当前草稿已保留" : readOnlyReason || message || ownerIssue || ""} error={deleted || Boolean(readError) || remoteChanged || messageKind === "error"} onReload={readError ? () => void store.refreshDetail() : remoteChanged ? () => void reloadRemote() : undefined}
       platform={activeTarget ? platformLabel(activeTarget.platform) : undefined} stage={activeProgress ? taskProgressLabel(board, activeProgress, profile) : undefined}
       busy={busy} saving={saving} dirty={dirty} canSave={canEdit} canNotify={!deleted && view === "execute" && permissions.includes("management:read")}
       onSave={() => void save()} onNotify={() => { if (dirty) void save(true); else setNotificationOpen(true); }}

@@ -39,13 +39,15 @@ export function taskPageSql(scope: TaskQueryScope): { text: string; values: unkn
   const { query } = scope;
   const targetParam = scope.targetIds ? bind(scope.targetIds) : undefined;
   const owner = `COALESCE(data->'assignees'->>'ownerId', '') = ANY(${bind(scope.actorOwnerIds)}::text[])`;
-  const actionable = `NOT archived AND ((${bind(scope.administrator)}::boolean AND (awaiting_review OR ready_to_launch)) OR ((${owner}) AND (blocked OR paused OR ready OR preparation)))`;
+  const unassigned = `COALESCE(data->'assignees'->>'ownerId', '') = ''`;
+  const actionable = `NOT archived AND ((${bind(scope.administrator)}::boolean AND ((NOT completed AND ${unassigned}) OR awaiting_review OR ready_to_launch)) OR ((${owner}) AND (blocked OR paused OR ready OR preparation)))`;
   const view = { active: "NOT archived AND NOT completed", history: "NOT archived AND completed", archived: "archived", all: "NOT archived", actionable,
     attention: `NOT archived AND ${query.attention ? query.attention : "(blocked OR paused OR ready)"}` };
   const where = ["true"];
   if (scope.projectIds) where.push(`project_id = ANY(${bind(scope.projectIds)}::text[])`);
   if (targetParam) where.push(`data->'linkedTargets' ?| ${targetParam}::text[]`);
   if (query.ownerId) where.push(`data->'assignees'->>'ownerId' = ${bind(query.ownerId)}`);
+  if (query.unassigned) where.push(unassigned);
   if (query.mine) where.push(`(${owner})`);
   if (query.priority) where.push(`data->>'priority' = ${bind(query.priority)}`);
   if (query.q) where.push(`strpos(lower(id || E'\n' || (data->>'title')), lower(${bind(query.q)})) > 0`);

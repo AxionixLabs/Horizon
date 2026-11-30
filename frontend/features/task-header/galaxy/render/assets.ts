@@ -2,11 +2,6 @@ import { createPhaseAtlas } from "./planet-lighting.js";
 import { createLogoTextures } from "./logo-textures.js";
 
 export const assetUrls = {
-  background: new URL("../assets/galaxy-background-2560.webp", import.meta.url).href,
-  background4k: new URL("../assets/galaxy-background-4096.webp", import.meta.url).href,
-  backgroundUltra: new URL("../assets/galaxy-background-5600.webp", import.meta.url).href,
-  backgroundPortrait: new URL("../assets/galaxy-background-portrait-720.webp", import.meta.url).href,
-  backgroundPortraitRetina: new URL("../assets/galaxy-background-portrait-1440.webp", import.meta.url).href,
   verdant: new URL("../assets/verdant.webp", import.meta.url).href,
   mineral: new URL("../assets/mineral.webp", import.meta.url).href,
   verdantAtlas: new URL("../assets/verdant-atlas.webp", import.meta.url).href,

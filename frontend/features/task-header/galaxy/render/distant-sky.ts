@@ -24,6 +24,7 @@ export function createDistantSky(root: HTMLElement) {
   halo.addColorStop(0, "#e4edff"); halo.addColorStop(.08, "#9ebdd49a"); halo.addColorStop(.35, "#748caf2a"); halo.addColorStop(1, "#748caf00");
   glow.context.fillStyle = halo; glow.context.fillRect(0, 0, 64, 64);
   let width = 1, height = 1, last = "", disposed = false;
+  let previousSeed = NaN, previousAge = 0, priority = 1;
   return {
     resize(w: number, h: number) {
       if (disposed || width === w && height === h) return;
@@ -36,9 +37,16 @@ export function createDistantSky(root: HTMLElement) {
       if (key === last) return false;
       last = key;
       const c = layer.context; c.clearRect(0, 0, width, height);
-      if (!event) return true;
+      if (!event) { previousSeed = NaN; return true; }
+      const target = busy ? .25 : 1;
+      if (previousSeed !== event.seed || event.age < previousAge) priority = target;
+      else {
+        const delta = Math.max(0, Math.min(.1, event.age - previousAge));
+        priority += (target - priority) * (1 - Math.exp(-delta * 3.5));
+      }
+      previousSeed = event.seed; previousAge = event.age;
       const position = distantPosition(event), x = position.x * width, y = position.y * height;
-      const alpha = position.opacity * (busy ? .25 : 1);
+      const alpha = position.opacity * priority;
       c.save();
       if (event.kind === "wanderer") {
         const radius = Math.min(width, height) * (.012 + variation(event.seed, 6) * .009);
