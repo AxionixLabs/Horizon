@@ -62,7 +62,7 @@ test("all ambient types have eligible hosts, respect budgets, avoid repeats and 
       if(!seenSeeds.has(event.seed)){assert.notEqual(previous.get(event.systemId),event.kind);previous.set(event.systemId,event.kind);seenSeeds.add(event.seed);}
     }
   }
-  assert.deepEqual([...seen].sort(),["collision","dust","flare","lightning","meteor","spokes"]);
+  assert.deepEqual([...seen].sort(),["clouds","collision","dust","flare","glint","lightning","meteor","probe","spokes"]);
   assert.ok(!ambientCandidates({id:"app",time:0,available:true,bodies:[]}).some(c=>["meteor","lightning","spokes","collision"].includes(c.kind)));
   director.update(source(1200).map(s=>({...s,bodies:[],orbits:[]})),0,false,false);
   assert.ok(director.events.every(e=>!e.bodyId&&e.kind!=="collision"));

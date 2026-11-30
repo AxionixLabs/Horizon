@@ -1,5 +1,6 @@
 import { loadTextures } from "../render/assets.js";
 import { createDeepSpace } from "../render/deep-space.js";
+import { createDistantSky } from "../render/distant-sky.js";
 import { advanceOrbit, focusOpacity } from "../math/orbit-motion.js";
 import { PERFORMANCE } from "../model/config.js";
 import { GalaxyModel } from "../model/model.js";
@@ -39,6 +40,7 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
     requestDraw();
   });
   const background = createDeepSpace(root);
+  const distantSky = createDistantSky(root);
   const annotation = createPlanetAnnotation(root);
   const flushLayout = () => {
     if (pendingSize) {
@@ -47,6 +49,7 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
         const nextDpr = Math.min(devicePixelRatio || 1, box.width < 650 ? 1 : PERFORMANCE.maxDpr, Math.sqrt(PERFORMANCE.maxPixels / (box.width * box.height)));
         if (width !== box.width || height !== box.height || dpr !== nextDpr) {
           width = box.width; height = box.height; dpr = nextDpr;
+          distantSky.resize(width, height);
           root.classList.toggle("is-compact", width < 650);
           for (const view of views.values()) layoutDirty.add(view);
         }
@@ -101,7 +104,13 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
         if (view.inView && moving && !held) advanceOrbit(view, elapsed); else view.gain = 0;
         sources.push({ id: view.system.id, time: view.time, available: moving && view.inView && !held, visible: view.inView, bodies: view.frame.bodies,orbits:view.system.rings });
       }
-      director.update(sources, moving ? elapsed / 1000 : 0, budget.economy || width < 650, activity.reducedMotion);
+      const ambientActive = !hovered && !focused && !dragging;
+      director.update(sources, moving ? elapsed / 1000 : 0, budget.economy || width < 650, activity.reducedMotion, ambientActive);
+      // Inspection holds the entire distant image, including brightness and quality changes.
+      // Layout and an emptied event still repaint so resizing and reduced motion remain correct.
+      if (moving && ambientActive && drawMotion || maintenance || !director.distantEvent) {
+        drew = distantSky.render(director.distantEvent, budget.economy || width < 650, director.events.some(event => event.kind === "storm" || event.kind === "comet"));
+      }
       for (const view of views.values()) {
         if (!view.inView) continue;
         const held = view.system.id === hovered || view.system.id === focused || view.system.id === dragging, animate = moving && !held;
@@ -255,7 +264,7 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
     },
     reset,
     dispose() {
-      if (disposed) return; disposed = true; scheduler.dispose(); unbind.dispose(); observer.disconnect(); resizeObserver.disconnect(); assets.dispose(); background.dispose();
+      if (disposed) return; disposed = true; scheduler.dispose(); unbind.dispose(); observer.disconnect(); resizeObserver.disconnect(); assets.dispose(); background.dispose(); distantSky.dispose();
       for (const view of views.values()) { try { disposeSystemView(view); } catch { view.group.remove(); } }
       views.clear(); shapes.clear(); layoutDirty.clear(); orientations.clear(); coasts.clear(); director.clear(); model.dispose(); annotation.dispose();
     },

@@ -254,7 +254,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
     <div className="detail-content" id="stream-body" data-view={view} inert={busy}>
       <DetailPage view="execute" active={view} platformSelector={platformSelector}>
         <div className="detail-summary-fields">
-          <div className="detail-summary-group detail-execution-slot" data-detail-platform-context={activeTargetId || undefined} data-platform-kind={activeTarget?.platform}>
+          <div className="detail-summary-group detail-execution-slot detail-platform-surface" data-detail-platform-context={activeTargetId || undefined} data-platform-kind={activeTarget?.platform}>
             {activeTarget && activeProgress ? <DetailProgressFields draft={draft} progressOptions={progressOptions} statusEnabled={statusEnabled} showBlockers={showBlockers}
               canCorrect={canCorrectStage && !controlsBusy} canStatus={canEdit && !controlsBusy && activeProgress.currentProgress !== "release-flow"}
               onStage={selectStage} onChange={updateDraft} /> : platformPrompt}
@@ -270,16 +270,16 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose }
         selectedFiles={fileQueues.requirement} disabled={!canEdit || controlsBusy} onFiles={files => setFiles("requirement", files)} onUpload={() => void upload("requirement")}>
         <RequirementFields value={requirement.summary ?? ""} disabled={!canEdit || controlsBusy} onChange={updateRequirement} />
       </DetailAttachmentPage>
-      {activeTarget ? <><DetailAttachmentPage kind="submission" active={view} platformSelector={platformSelector} items={submissionAttachments} page={pages.files} onPage={page => updatePage("files", page)}
+      {activeTarget ? <><DetailAttachmentPage kind="submission" active={view} platformSelector={platformSelector} platform={activeTarget.platform} items={submissionAttachments} page={pages.files} onPage={page => updatePage("files", page)}
         selectedFiles={fileQueues.submission} disabled={!canEdit || controlsBusy} onFiles={files => setFiles("submission", files)} onUpload={() => void upload("submission")}>
         <SubmissionFields value={activeSubmission} disabled={!canEdit || controlsBusy} onChange={updateSubmission} />
       </DetailAttachmentPage>
-      <DetailAttachmentPage kind="plan" active={view} platformSelector={platformSelector} items={testingAttachments} page={pages.plan} onPage={page => updatePage("plan", page)}
+      <DetailAttachmentPage kind="plan" active={view} platformSelector={platformSelector} platform={activeTarget.platform} items={testingAttachments} page={pages.plan} onPage={page => updatePage("plan", page)}
         selectedFiles={fileQueues.plan} disabled={!canEdit || controlsBusy} onFiles={files => setFiles("plan", files)} onUpload={() => void upload("plan")}>
         <TestingFields value={activeTesting} disabled={!canEdit || controlsBusy}
           systems={compatibilitySystems} target={activeTarget} onChange={updateTesting} onToggleVersion={toggleCompatibilityVersion} />
       </DetailAttachmentPage>
-      <DetailPage view="records" active={view} platformSelector={platformSelector} footer={<DetailPager kind="records" count={records.length}
+      <DetailPage view="records" active={view} platformSelector={platformSelector} platform={activeTarget.platform} footer={<DetailPager kind="records" count={records.length}
         page={pages.records} onPage={page => updatePage("records", page)} />}>
         <DetailList kind="records" listId="records" items={records} page={pages.records}
           emptyTitle="还没有阶段证据记录" />

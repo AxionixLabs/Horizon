@@ -1,5 +1,6 @@
-.galaxy-scene { position: relative; height: var(--galaxy-height, 560px); min-width: 0; overflow: hidden; background: #09141c; color: #e5edef; isolation: isolate; touch-action: pan-y; }
-.galaxy-background { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.galaxy-scene { position: relative; height: var(--galaxy-height, 560px); min-width: 0; overflow: hidden; background: radial-gradient(ellipse at 52% 44%, #173342 0%, #0d202c 38%, #09141c 76%); color: #e5edef; isolation: isolate; touch-action: pan-y; }
+.galaxy-background { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; opacity: 0; transition: opacity .24s ease; }
+.galaxy-scene[data-background-state="ready"] .galaxy-background { opacity: 1; }
 .galaxy-depth-dust { opacity: .18; }
 .galaxy-credit { position: absolute; right: 16px; bottom: 10px; z-index: 2; display: flex; gap: 6px; align-items: center; color: #9aa9b5; font: 10px/1.4 sans-serif; }
 .galaxy-credit a { color: inherit; text-decoration: none; }
@@ -9,6 +10,7 @@
 .galaxy-space.has-drag-target { cursor: grab; }
 .galaxy-depth { position: absolute; inset: -24px; pointer-events: none; z-index: 0; contain: layout style; }
 .galaxy-depth canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; will-change: transform; pointer-events: none; }
+.galaxy-distant-events { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 .galaxy-space.is-dragging, .galaxy-space.is-dragging button { cursor: grabbing; }
 .galaxy-planet, .galaxy-star { touch-action: none; }
 .galaxy-system { position: absolute; top: 0; left: 0; pointer-events: none; will-change: transform; contain: layout style; }
@@ -38,3 +40,4 @@
 @media (max-width: 700px) { .galaxy-scene { height: var(--galaxy-height, 640px); } .galaxy-scene[data-enlarged=true] { height: 100%; } .galaxy-controls { gap: 4px; } .galaxy-controls button { width: 28px; height: 28px; } }
 @media (prefers-reduced-motion: reduce) { .galaxy-planet-hit { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .galaxy-annotation, .galaxy-annotation path, .galaxy-annotation-label span { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .galaxy-background { transition: none; } }

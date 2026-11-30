@@ -2,6 +2,7 @@ import { logoPlanetSprite, planetSprite, TEXTURE_LIGHT_ANGLE } from "./planet-sp
 import { stellarDirection } from "../math/celestial-light.js";
 import { paintPlanetRings,paintRingSpokes,updateRingShadows,ringReflectance } from "./planet-rings.js";
 import { satelliteGeometry } from "../math/satellites.js";
+import { paintRingGlints } from "./ring-glints.js";
 import type { Textures } from "./assets.js";
 import type { PlanetView,SystemView } from "./system-view.js";
 
@@ -10,6 +11,7 @@ export function paintBody(view:SystemView,node:PlanetView,textures:Textures,time
   const light=stellarDirection(view.project,p.angle+time*p.speed,node.light),angle=Math.atan2(light.y,light.x);
   const rings=p.ring?view.ringImages.get(p.ring.key):undefined;
   const event=view.frame.events.find(event=>event.kind==="spokes"&&event.bodyId===p.id);
+  const glint=view.frame.events.find(event=>event.kind==="glint"&&event.bodyId===p.id);
   const moon=p.material?satelliteGeometry(view.project,light,time,p.material==="mineral"):undefined;
   const drawMoon=()=>{if(!moon)return;c.save();c.globalAlpha=1-moon.darkness*.85;c.fillStyle=p.material==="mineral"?"#ad9982":"#b7c5c2";c.beginPath();c.arc(x+moon.moon.x*r,y+moon.moon.y*r,Math.max(.65,r*.14),0,Math.PI*2);c.fill();c.restore();};
   if(moon&&moon.moon.z<0)drawMoon();
@@ -19,6 +21,7 @@ export function paintBody(view:SystemView,node:PlanetView,textures:Textures,time
     c.save();c.globalAlpha=ringReflectance(p.ring.style,incidence,node.ringPose.normal.z);
     paintPlanetRings(c,front?rings.shadedFront:rings.shadedBack,x,y,r,node.ringPose);c.restore();
     if(event&&!reducedMotion&&view.effects.claim(3)===3)paintRingSpokes(c,p.ring,x,y,r,node.ringPose,event.age,event.duration,event.seed,front);
+    if(glint&&!reducedMotion)paintRingGlints(c,p.ring,x,y,r,node.ringPose,light,glint,front,view.effects.claim(view.frame.quality === "economy" ? 1 : 3));
   };
   if(rings&&p.ring){updateRingShadows(rings,p.ring,node.ringPose,light);drawRing(false);}
   const logo=p.logoUrl?textures.logos.get(p.logoUrl):undefined;

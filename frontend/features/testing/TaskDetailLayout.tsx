@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import type { TaskAttachmentSummary } from "../../../src/release-testing/types.js";
+import type { TargetPlatform, TaskAttachmentSummary } from "../../../src/release-testing/types.js";
 import { FilePicker } from "../../shared/FilePicker.js";
 import { DetailList, DetailPager } from "./TaskDetailList.js";
 import type { View } from "./task-detail-model.js";
@@ -45,7 +45,7 @@ export function DetailNavigation({ active, counts, busy = false, onChange }: {
   </div>;
 }
 
-export function DetailPage({ view, active, children, footer, platformSelector }: { view: View; active: View; children: ReactNode; footer?: ReactNode; platformSelector?: ReactNode }) {
+export function DetailPage({ view, active, children, footer, platformSelector, platform }: { view: View; active: View; children: ReactNode; footer?: ReactNode; platformSelector?: ReactNode; platform?: TargetPlatform }) {
   const page = pages[view];
   const scrollRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -63,7 +63,7 @@ export function DetailPage({ view, active, children, footer, platformSelector }:
     <div className="detail-page-scroll" ref={scrollRef}>
       <div className="detail-page-heading"><h3>{page.label}</h3></div>
       {active === view && platformSelector}
-      {children}
+      {platform ? <div className="detail-page-body detail-platform-surface" data-platform-kind={platform}>{children}</div> : children}
     </div>
     {footer && <div className="detail-page-footer">{footer}</div>}
   </section>;
@@ -113,9 +113,9 @@ interface AttachmentPageProps {
   onUpload: () => void;
 }
 
-export function DetailAttachmentPage({ active, onPage, children, platformSelector, ...attachments }: AttachmentPageProps & { active: View; onPage: (page: number) => void; children: ReactNode; platformSelector?: ReactNode }) {
+export function DetailAttachmentPage({ active, onPage, children, platformSelector, platform, ...attachments }: AttachmentPageProps & { active: View; onPage: (page: number) => void; children: ReactNode; platformSelector?: ReactNode; platform?: TargetPlatform }) {
   const config = attachmentTypes[attachments.kind];
-  return <DetailPage view={config.view} active={active} platformSelector={platformSelector} footer={<DetailPager kind="files" listId={config.listId} ariaLabel={config.pageLabel}
+  return <DetailPage view={config.view} active={active} platformSelector={platformSelector} platform={platform} footer={<DetailPager kind="files" listId={config.listId} ariaLabel={config.pageLabel}
     count={attachments.items.length} page={attachments.page} onPage={onPage} />}>
     {children}
     <DetailAttachments {...attachments} />

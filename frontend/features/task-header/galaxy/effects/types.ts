@@ -4,6 +4,7 @@ import type { CosmicEvent } from "./event-director.js";
 export type EffectLayer = "background" | "corona" | "foreground";
 export interface EffectBody {
   readonly id: string; readonly material?: "verdant" | "mineral";
+  readonly ocean?: boolean; readonly hasLogo?: boolean; readonly spinPeriod?: number;
   readonly x: number; readonly y: number; readonly radius: number; readonly depth: number;
   readonly pendingSignatureCount: number;
   readonly orbitAngle: number; readonly orbitRadius: number; readonly orbitSpeed: number;

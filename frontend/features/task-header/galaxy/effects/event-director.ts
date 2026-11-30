@@ -1,14 +1,15 @@
 import type { EffectBody } from "./types.js";
 import { STORM_CADENCE } from "./storm-profile.js";
 import { ambientCandidates,weightedCandidate,AMBIENT_DURATION } from "./ambient-policy.js";
+import { DistantEvents } from "./distant-events.js";
 
-export type CosmicEventKind = "storm" | "comet" | "flare" | "dust" | "spokes" | "meteor" | "lightning" | "collision";
+export type CosmicEventKind = "storm" | "comet" | "flare" | "dust" | "spokes" | "meteor" | "lightning" | "collision" | "glint" | "clouds" | "probe";
 export interface CosmicEvent {
   readonly kind: CosmicEventKind; readonly systemId: string; readonly bodyId?: string;
   readonly startTime: number; readonly duration: number; readonly seed: number; readonly angle: number;
   age: number;
 }
-export interface EventSource { readonly id: string; readonly time: number; readonly available: boolean; readonly visible?: boolean; readonly orbits?: readonly number[]; readonly bodies: readonly Pick<EffectBody, "id" | "pendingSignatureCount" | "hasRing" | "material">[] }
+export interface EventSource { readonly id: string; readonly time: number; readonly available: boolean; readonly visible?: boolean; readonly orbits?: readonly number[]; readonly bodies: readonly Pick<EffectBody, "id" | "pendingSignatureCount" | "hasRing" | "material" | "ocean" | "hasLogo">[] }
 
 /** Scene-wide concurrency, task priority and seeded variation; no wall-clock timers. */
 export class EventDirector {
@@ -20,17 +21,22 @@ export class EventDirector {
   private previousTarget = "";
   private previousHost = "";
   private previousWeak = new Map<string,CosmicEventKind>();
+  private cooldowns = new Map<string, number>();
+  private distant: DistantEvents;
   private quiet = false;
   private windowEnd = 28;
   private active: CosmicEvent[] = [];
-  constructor(seed: number) { this.state = seed >>> 0 || 1; this.nextComet = 6 + this.random()*7; }
+  constructor(seed: number) { this.state = seed >>> 0 || 1; this.nextComet = 6 + this.random()*7; this.distant = new DistantEvents(seed); }
   private random() { let n = this.state; n ^= n << 13; n ^= n >>> 17; n ^= n << 5; this.state = n >>> 0; return this.state / 4294967296; }
   private start(kind: CosmicEventKind, source: EventSource, duration: number, bodyId?: string) {
     const event = { kind, systemId: source.id, bodyId, startTime: source.time, age: 0, duration, seed: Math.floor(this.random()*2147483647), angle: this.random()*Math.PI*2 };
     this.active.push(event); return event;
   }
-  update(sources: readonly EventSource[], elapsed: number, economy: boolean, reducedMotion: boolean) {
+  update(sources: readonly EventSource[], elapsed: number, economy: boolean, reducedMotion: boolean, ambientActive = true) {
     this.clock += Math.max(0, Math.min(.1, elapsed));
+    const ids = new Set(sources.map(source => source.id));
+    for (const key of this.cooldowns.keys()) if (!ids.has(key.split("/")[0]!)) this.cooldowns.delete(key);
+    for (const id of this.previousWeak.keys()) if (!ids.has(id)) this.previousWeak.delete(id);
     const hadStorm = this.active.some(event => event.kind === "storm");
     this.active = this.active.filter(event => {
       const source = sources.find(source => source.id === event.systemId);
@@ -41,6 +47,8 @@ export class EventDirector {
       return event.age >= 0 && event.age < event.duration;
     });
     if (hadStorm && !this.active.some(event => event.kind === "storm")) this.nextStorm = this.clock + STORM_CADENCE.rest[0] + this.random()*(STORM_CADENCE.rest[1]-STORM_CADENCE.rest[0]);
+    const pendingSignal = sources.some(source => source.bodies.some(body => body.pendingSignatureCount > 0));
+    this.distant.update(elapsed, sources.some(source => source.visible !== false), ambientActive && sources.some(source => source.available), pendingSignal && this.clock >= this.nextStorm || this.active.some(event => event.kind === "storm" || event.kind === "comet"), reducedMotion);
     if (reducedMotion) { this.active = []; this.nextStorm = this.clock; return; }
     const available = sources.filter(source => source.available);
     if (!available.length) return;
@@ -76,15 +84,21 @@ export class EventDirector {
     if (this.clock >= this.nextWeak && weakCount < (economy ? 1 : 2)) {
       const hosts = free(), host = hosts[Math.floor(this.random()*hosts.length)];
       if (host) {
-        const choice=weightedCandidate(ambientCandidates(host,this.previousWeak.get(host.id)),this.random());
-        if(choice){const range=AMBIENT_DURATION[choice.kind];this.start(choice.kind,host,range[0]+this.random()*(range[1]-range[0]),choice.bodyId);this.previousWeak.set(host.id,choice.kind);}
+        const candidates = ambientCandidates(host, this.previousWeak.get(host.id)).filter(candidate => this.clock >= (this.cooldowns.get(`${host.id}/${candidate.kind}`) ?? (candidate.kind === "probe" ? 45 : 0)));
+        const choice=weightedCandidate(candidates,this.random());
+        if(choice){
+          const range=AMBIENT_DURATION[choice.kind], duration=range[0]+this.random()*(range[1]-range[0]);
+          this.start(choice.kind,host,duration,choice.bodyId);this.previousWeak.set(host.id,choice.kind);
+          this.cooldowns.set(`${host.id}/${choice.kind}`, this.clock + duration + (choice.kind === "probe" ? 180 + this.random()*120 : choice.kind === "clouds" ? 40 + this.random()*30 : 18 + this.random()*20));
+        }
         this.nextWeak = this.clock + 3 + this.random()*6;
       }
     }
   }
   forSystem(id: string) { return this.active.filter(event => event.systemId === id); }
   get events(): readonly CosmicEvent[] { return this.active; }
-  clear() { this.active = []; }
+  get distantEvent() { return this.distant.event; }
+  clear() { this.active = []; this.distant.clear(); this.cooldowns.clear(); this.previousWeak.clear(); }
 }
 
 export function sessionEventSeed() {

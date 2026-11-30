@@ -85,6 +85,8 @@ export function updateSystemView(view: SystemView, system: StarSystem, scope: Se
     } else if (visualKeys.some(key => node!.planet[key] !== planet[key]) || node.planet.ring?.key !== planet.ring?.key || (node.planet.taskCount > 0) !== (planet.taskCount > 0) || node.planet.pendingSignatureCount !== planet.pendingSignatureCount) view.dirty = true;
     if (planet.ring && !view.ringImages.has(planet.ring.key)) view.ringImages.set(planet.ring.key, createPlanetRings(planet.ring));
     node.planet = planet; node.body.material = planet.material; node.body.hasRing = Boolean(planet.ring);
+    node.body.ocean = planet.appearance?.material === "ocean" || planet.material === "verdant";
+    node.body.hasLogo = Boolean(planet.logoUrl); node.body.spinPeriod = planet.spinPeriod;
     node.body.pendingSignatureCount = planet.pendingSignatureCount;
     node.body.orbitAngle = planet.angle; node.body.orbitRadius = planet.radius; node.body.orbitSpeed = planet.speed;
     attribute(node.button, "data-pending-signature", String(planet.pendingSignatureCount));

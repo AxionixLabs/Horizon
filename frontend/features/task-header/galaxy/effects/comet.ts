@@ -1,5 +1,6 @@
 import { sampleKeplerOrbit } from "../math/orbital-physics.js";
 import type { GalaxyEffectDefinition } from "./types.js";
+import { variation } from "./variation.js";
 
 const SEMIMAJOR = 1.7;
 const smooth = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
@@ -19,19 +20,23 @@ export const comet: GalaxyEffectDefinition = {
       const event = frame.events?.find(event => event.kind === "comet");
       if (frame.reducedMotion || !event) return;
       const tilt = event.angle, eccentricity = .66 + event.seed % 160 / 1000;
-      sampleKeplerOrbit((event.age / event.duration - .5) * 1.24, eccentricity, orbit);
+      const direction = variation(event.seed, 11) > .5 ? 1 : -1;
+      sampleKeplerOrbit((event.age / event.duration - .5) * 1.24 * direction, eccentricity, orbit);
       const opacity = smooth((.62 - Math.abs(orbit.mean)) / .22);
       if (!opacity) return;
-      const segments = Math.floor(Math.max(0, frame.takeBudget(frame.quality === "economy" ? 12 : 24) - 4) / 2);
+      const fragments = variation(event.seed, 12) < .3 && frame.quality !== "economy" ? 2 : 0;
+      const allowance = frame.takeBudget(frame.quality === "economy" ? 12 : 24);
+      const fragmentsGranted = allowance >= 16 ? fragments : 0;
+      const segments = Math.floor(Math.max(0, allowance - 4 - fragmentsGranted) / 2);
       if (!segments) return;
       const a = Math.min(frame.width * .55, frame.height * .9);
       frame.projectOrbit(Math.atan2(orbit.y, orbit.x) + tilt, orbit.distance * SEMIMAJOR, point);
-      const ax = orbit.x + orbit.vx * .001, ay = orbit.y + orbit.vy * .001;
+      const ax = orbit.x + orbit.vx * .001 * direction, ay = orbit.y + orbit.vy * .001 * direction;
       frame.projectOrbit(Math.atan2(ay, ax) + tilt, Math.hypot(ax, ay) * SEMIMAJOR, ahead);
       const x = point.x * frame.scale, y = point.y * frame.scale, vx = ahead.x - point.x, vy = ahead.y - point.y;
       const distance = Math.hypot(x, y), speed = Math.hypot(vx, vy), awayX = x / distance, awayY = y / distance;
       if (distance < .001 || speed < .000001) return;
-      const length = Math.min(58 * frame.scale, a * .24) * Math.min(1, .38 / orbit.distance);
+      const length = Math.min(58 * frame.scale, a * .24) * Math.min(1, .38 / orbit.distance) * (.75 + variation(event.seed, 13) * .5);
       const c = frame.context;
       const activity=cometActivity(orbit.distance,event.age,event.seed);
       c.beginPath();c.rect(0,0,frame.width,frame.height);
@@ -60,6 +65,13 @@ export const comet: GalaxyEffectDefinition = {
       c.beginPath(); c.arc(0, 0, 4 * Math.min(1.3, frame.scale), 0, Math.PI * 2); c.fill();
       c.globalAlpha = opacity * .9; c.fillStyle = "#eff9ff";
       c.beginPath(); c.arc(0, 0, Math.max(.8, 1.3 * frame.scale), 0, Math.PI * 2); c.fill();
+      // Some visits shed a few fragments after periapsis; they fade with the parent event.
+      const after = smooth((event.age / event.duration - .5) * 6);
+      for (let i = 0; i < fragmentsGranted; i++) {
+        const distance = (i + 1) * (3 + after * 6), spread = (variation(event.seed, i + 20) - .5) * after * 8;
+        c.globalAlpha = opacity * after * .42; c.fillStyle = "#c8d7dd";
+        c.beginPath(); c.arc(-vx / speed * distance - vy / speed * spread, -vy / speed * distance + vx / speed * spread, .65, 0, Math.PI * 2); c.fill();
+      }
     } };
   },
 };

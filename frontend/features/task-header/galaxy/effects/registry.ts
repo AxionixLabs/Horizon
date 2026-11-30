@@ -8,11 +8,12 @@ import { planetaryAurora } from "./aurora.js";
 import { dustEvent } from "./dust-event.js";
 import { planetWeather } from "./planet-weather.js";
 import { beltCollision } from "./belt-collision.js";
+import { probe } from "./probe.js";
 import type { EffectFrame, EffectLayer, GalaxyEffect, GalaxyEffectDefinition } from "./types.js";
 
 type Entry = { definition: GalaxyEffectDefinition; effect: GalaxyEffect };
 const layers: readonly EffectLayer[] = ["background", "corona", "foreground"];
-export const defaultEffects: readonly GalaxyEffectDefinition[] = [solarStorm, planetaryAurora, comet, planetWeather, beltCollision, dustEvent, asteroidBelt, orbitalDust, prominence];
+export const defaultEffects: readonly GalaxyEffectDefinition[] = [solarStorm, planetaryAurora, comet, probe, planetWeather, beltCollision, dustEvent, asteroidBelt, orbitalDust, prominence];
 function release(entries: readonly Entry[]) {
   const errors: unknown[] = [];
   for (const entry of entries) { try { entry.effect.dispose?.(); } catch (error) { errors.push(error); } }

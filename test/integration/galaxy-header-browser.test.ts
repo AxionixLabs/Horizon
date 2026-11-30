@@ -1,5 +1,6 @@
 import { createTestReportsModule } from "../../src/test-reports/module.js";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { after, before, describe, it } from "node:test";
@@ -18,6 +19,7 @@ declare global {
   interface Window {
     galaxyDraws: Record<string, { source: number[]; args: number[] }>;
     galaxyFrames: number;
+    galaxyAdvance: (frames: number) => number;
   }
 }
 
@@ -149,6 +151,7 @@ describe("production galaxy header", { skip: !executablePath }, () => {
         const foldButton = await page.locator(".task-hero-toggle").boundingBox();
         await expand(page);
         await page.locator(".galaxy-background").evaluate(element => (element as HTMLImageElement).decode());
+        assert.equal(await page.locator(".galaxy-scene").getAttribute("data-background-state"), "ready");
         const scene = (await page.locator(".galaxy-scene").boundingBox())!, host = (await page.locator(".task-header-content").boundingBox())!;
         assert.ok(Math.abs(scene.width - host.width) <= 2, "scene occupies the complete row");
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -190,6 +193,75 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       await expand(page);
       assert.equal(await page.locator(".galaxy-space").getAttribute("data-instance"), "retained");
       assert.equal(await page.getByRole("button", { name: "开启动效", exact: true }).count(), 1);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("runs a single distant layer with the real scene clock and freezes it during inspection, pause and folding", async () => {
+    const f = await fixture({ motion: true, prepare: async page => {
+      await page.addInitScript(() => {
+        sessionStorage.setItem("galaxy:event-seed", "56");
+        const nativeFrame = window.requestAnimationFrame.bind(window), nativeCancel = window.cancelAnimationFrame.bind(window);
+        const pending = new Map<number, { callback: FrameRequestCallback; native: number }>();
+        let serial = 0, manual = false, time = 0;
+        window.requestAnimationFrame = callback => {
+          const id = ++serial;
+          const native = nativeFrame(stamp => { if (manual || !pending.has(id)) return; pending.delete(id); time = stamp; callback(stamp); });
+          pending.set(id, { callback, native }); return id;
+        };
+        window.cancelAnimationFrame = id => { const item = pending.get(id); if (item) nativeCancel(item.native); pending.delete(id); };
+        window.galaxyAdvance = frames => {
+          manual = true;
+          for (let i = 0; i < frames; i++) {
+            time += 100;
+            const batch = [...pending.entries()];
+            for (const [id, item] of batch) { nativeCancel(item.native); pending.delete(id); item.callback(time); }
+          }
+          return pending.size;
+        };
+      });
+    } });
+    try {
+      const { page } = f; await expand(page); await page.mouse.move(0, 0);
+      const layer = page.locator(".galaxy-distant-events");
+      assert.equal(await layer.count(), 1);
+      const hasPixels = () => layer.evaluate(node => {
+        const canvas = node as HTMLCanvasElement, pixels = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data;
+        return pixels.some((value, index) => index % 4 === 3 && value > 0);
+      });
+      for (let i = 0; i < 16 && !await hasPixels(); i++) await page.evaluate(() => window.galaxyAdvance(50));
+      assert.ok(await hasPixels(), "a visitor is drawn by the formal engine without a separate timer");
+      await layer.evaluate(node => { (node as HTMLElement).dataset.instance = "original"; });
+      const pixels = async () => createHash("sha256").update(await layer.evaluate(node => (node as HTMLCanvasElement).toDataURL())).digest("hex");
+      // Prime the canvas readback backend before comparing frozen pixels.
+      await pixels(); const first = await pixels();
+      await page.evaluate(() => window.galaxyAdvance(5));
+      assert.notEqual(await pixels(), first);
+      await page.getByRole("button", { name: "暂停动态", exact: true }).click();
+      await page.evaluate(() => window.galaxyAdvance(2));
+      const paused = await pixels();
+      await page.evaluate(() => window.galaxyAdvance(200));
+      assert.equal(await pixels(), paused);
+      await page.getByRole("button", { name: "收起门头", exact: true }).click();
+      await settle(page); await page.evaluate(() => window.galaxyAdvance(200));
+      assert.equal(await pixels(), paused);
+      await expand(page); await page.evaluate(() => window.galaxyAdvance(2));
+      assert.equal(await layer.getAttribute("data-instance"), "original");
+      assert.equal(await pixels(), paused);
+      await page.getByRole("button", { name: "开启动效", exact: true }).click();
+      await page.keyboard.press("Tab");
+      await page.locator('[data-system="app"]').focus();
+      assert.ok(await page.locator('[data-system="app"]').evaluate(node => node.matches(":focus-visible")));
+      await page.evaluate(() => window.galaxyAdvance(2));
+      const inspected = await pixels(); await page.evaluate(() => window.galaxyAdvance(80));
+      assert.equal(await pixels(), inspected, "inspecting one star freezes distant visitors");
+      await page.locator(".task-hero-toggle").focus(); await page.mouse.move(0, 0);
+      await page.evaluate(() => window.galaxyAdvance(5));
+      assert.notEqual(await pixels(), inspected);
+      await page.emulateMedia({ reducedMotion: "reduce" }); await settle(page);
+      await page.evaluate(() => window.galaxyAdvance(2));
+      assert.equal(await hasPixels(), false);
+      assert.equal(await page.locator(".task-card").count(), 3);
       assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
   });
@@ -271,6 +343,36 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       assert.equal(await f.page.locator(".galaxy-planet").count(), 2);
       assert.equal(await f.page.locator('[data-node^="project:"]').count(), 0);
       assert.equal(await f.page.locator(".task-card").count(), 0);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("keeps a stable gradient placeholder while the background image loads", async () => {
+    const f = await fixture({ prepare: async page => {
+      await page.route("**/assets/galaxy-background-*.webp", async route => {
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        await route.continue();
+      });
+    } });
+    try {
+      const { page } = f;
+      await page.getByRole("button", { name: "展开门头", exact: true }).click();
+      await page.locator(".galaxy-space").waitFor();
+      const scene = page.locator(".galaxy-scene");
+      assert.equal(await scene.getAttribute("data-background-state"), "loading");
+      const loading = await scene.evaluate(element => ({
+        height: element.getBoundingClientRect().height,
+        opacity: getComputedStyle(element.querySelector(".galaxy-background")!).opacity,
+        background: getComputedStyle(element).backgroundImage,
+      }));
+      assert.ok(loading.height > 0);
+      assert.equal(loading.opacity, "0");
+      assert.match(loading.background, /radial-gradient/);
+      await page.screenshot({ path: ".artifacts/galaxy-integration/loading-background.png", fullPage: true });
+      await page.locator(".galaxy-background").evaluate(element => (element as HTMLImageElement).decode());
+      await page.waitForFunction(() => document.querySelector(".galaxy-scene")?.getAttribute("data-background-state") === "ready");
+      assert.equal(await scene.getAttribute("aria-busy"), "false");
+      assert.equal(await scene.locator(".galaxy-background").evaluate(element => getComputedStyle(element).opacity), "1");
       assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
   });
