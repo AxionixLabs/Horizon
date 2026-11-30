@@ -7,7 +7,6 @@ import { loadPipelineEvidenceConfig, type PipelineEvidenceConfig } from "./pipel
 import { loadPublicationReviewConfig, type PublicationReviewConfig } from "./publication-review/config.js";
 import { loadAccessConfig, type AccessConfig } from "./security/config.js";
 import { loadAuthConfig, type AuthConfig } from "./security/auth-config.js";
-import { loadWeeklyReportConfig, type WeeklyReportConfig } from "./weekly-report/config.js";
 import { loadZentaoStatisticsConfig, type ZentaoStatisticsConfig } from "./zentao-statistics/config.js";
 import { loadZentaoWebhookConfig, type ZentaoWebhookConfig } from "./zentao-webhook/config.js";
 import { loadZentaoBugsEventsConfig,
@@ -52,7 +51,6 @@ export interface Config {
   ai?: AiConfig;
   agent?: AgentConfig;
   pipelineEvidence?: PipelineEvidenceConfig;
-  weeklyReport?: WeeklyReportConfig;
   zentaoStatistics?: ZentaoStatisticsConfig;
   zentaoBugsEvents?: ZentaoBugsEventsRuntimeConfig;
   deskflowUpdate?: DeskflowUpdateConfig;
@@ -149,7 +147,6 @@ export function loadConfig(): Config {
   const webTaskSync = loadWebTaskSyncConfig();
   const publicationReview = loadPublicationReviewConfig();
   const pipelineEvidence = loadPipelineEvidenceConfig();
-  const weeklyReport = loadWeeklyReportConfig();
   const zentaoStatistics = loadZentaoStatisticsConfig(qaReport, webQaReport);
   const zentaoBugsEvents = loadZentaoBugsEventsConfig();
   const deskflowUpdate = loadDeskflowUpdateConfig();
@@ -180,12 +177,6 @@ export function loadConfig(): Config {
   if (webTaskSync?.enabled && (!webToken || !webSecret)) {
     throw new Error("Enabled Web task sync requires ASTRA_QA_WEB credentials");
   }
-  if (weeklyReport?.enabled && (storage.driver !== "postgres" || notificationQueue.driver !== "redis")) {
-    throw new Error("Enabled weekly reports require STORAGE_DRIVER=postgres and NOTIFICATION_QUEUE_DRIVER=redis");
-  }
-  if (weeklyReport?.enabled && (!ai.enabled || !ai.apiKey)) {
-    throw new Error("Enabled weekly reports require AI_ENABLED=true and AI_API_KEY");
-  }
   if (qaReport?.enabled && (!appToken || !appSecret || notificationQueue.driver !== "redis")) {
     throw new Error("Enabled QA reports require ASTRA_QA_APP credentials and NOTIFICATION_QUEUE_DRIVER=redis");
   }
@@ -215,7 +206,6 @@ export function loadConfig(): Config {
     ai,
     ...(agent.enabled ? { agent } : {}),
     ...(pipelineEvidence ? { pipelineEvidence } : {}),
-    ...(weeklyReport ? { weeklyReport } : {}),
     ...(zentaoStatistics ? { zentaoStatistics } : {}),
     ...(zentaoBugsEvents ? { zentaoBugsEvents } : {}),
     ...(deskflowUpdate ? { deskflowUpdate } : {}),

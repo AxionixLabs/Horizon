@@ -29,11 +29,11 @@ export function createHeaderModel(board: Pick<WorkflowBoard, "projects" | "candi
   }
   const projects: HeaderProject[] = board.projects.map(project => {
     const aggregate = overview?.projects.find(value => value.id === project.id);
-    if (aggregate) return { ...aggregate, name: project.name, business: project.business, logoDataUrl: project.logoDataUrl, visualIdentity: createHeaderVisualIdentity(project.id) };
+    if (aggregate) return { ...aggregate, name: project.name, business: project.business, logoDataUrl: project.logoDataUrl, planet: project.planet, visualIdentity: createHeaderVisualIdentity(project.id) };
     const tasks = byProject.get(project.id) ?? [];
     const signals = tasks.map(task => ({ id: task.id, ...taskSignals(task, taskWorkflow(task, board.projects)) }));
     return {
-      id: project.id, name: project.name, business: project.business, logoDataUrl: project.logoDataUrl,
+      id: project.id, name: project.name, business: project.business, logoDataUrl: project.logoDataUrl, planet: project.planet,
       visualIdentity: createHeaderVisualIdentity(project.id),
       taskCount: tasks.length,
       blockedCount: signals.filter(task => task.blocked).length,

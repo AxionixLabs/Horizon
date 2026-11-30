@@ -11,12 +11,12 @@ export function notificationStageText(progress: Progress | undefined, gate: { re
     if (progress.releaseState === "launched") return { stage: "已上线", summary: "已上线" };
     if (profile.reports && progress.releaseState === "report-preparation") return { stage: "报告准备", summary: "报告准备", guidance: "主责确认报告后申请签发" };
     if (profile.reports && progress.releaseState === "pending-signature") return { stage: "待签发", summary: "待签发", guidance: "主责已申请，等待管理员签发" };
-    return { stage: "待发布", summary: "待发布", guidance: gate.reason ?? (profile.testing ? "测试通过，可发布" : "开发完成，可发布") };
+    return { stage: "待发布", summary: "待发布", guidance: gate.reason ?? (profile.testing ? "测试通过，可发布" : "自测通过，可发布") };
   }
   if (!supportsProgressStatus(progress.currentProgress)) return { stage, summary: stage };
   const summary = `${stage} · ${{ "in-progress": "进行中", completed: "已完成", blocked: "待修复", paused: "已暂停" }[progress.progressStatus]}`;
   if (progress.progressStatus === "blocked") return { stage, summary, guidance: "暂无法推进，待修复回归" };
-  if (progress.progressStatus === "paused") return { stage, summary, guidance: profile.testing ? "暂无法推进，等待恢复测试" : "暂无法推进，等待恢复开发" };
+  if (progress.progressStatus === "paused") return { stage, summary, guidance: progress.currentProgress === "self-testing" ? "暂无法推进，等待恢复自测" : profile.testing ? "暂无法推进，等待恢复测试" : "暂无法推进，等待恢复开发" };
   if (progress.progressStatus !== "completed") return { stage, summary };
   if (progress.blockers.length) return { stage, summary, guidance: "阻塞说明未解除，暂无法推进" };
   if (gate.reason) return { stage, summary, guidance: gate.reason };

@@ -25,7 +25,7 @@ import { DetailCompletionFields, DetailPeople, DetailPeopleEditor, DetailPlatfor
 import { TaskDetailFooter } from "./TaskDetailFooter.js";
 import { TaskDetailHeader, TaskDetailRoute } from "./TaskDetailHeader.js";
 import { DetailList, DetailPager } from "./TaskDetailList.js";
-import { RequirementFields, SubmissionFields, TestingFields } from "./TaskDetailContent.js";
+import { RequirementFields, SubmissionFields, TestingFields, SelfTestingFields } from "./TaskDetailContent.js";
 import "./task-detail.css";
 import "./task-report.css";
 
@@ -57,7 +57,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
   const initialTargetId = task?.linkedTargets.includes(focusedTarget) ? focusedTarget : taskTargets[0]?.id ?? "";
   const [selectedTargetId, setSelectedTargetId] = useState(initialTargetId);
   const [view, setView] = useState<View>("execute");
-  useEffect(() => { if (!profile.testing && (view === "files" || view === "plan")) setView("execute"); }, [profile.testing, view]);
+  useEffect(() => { if ((!profile.testing && (view === "files" || view === "plan")) || (!profile.selfTesting && view === "self-test")) setView("execute"); }, [profile.testing, profile.selfTesting, view]);
   const [platformRemoved, setPlatformRemoved] = useState(false);
   const activeTargetId = task?.linkedTargets.includes(selectedTargetId) ? selectedTargetId : "";
   const [pages, setPages] = useState<Record<Library, number>>({ records: 0, files: 0, plan: 0, requirement: 0 });
@@ -69,7 +69,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
   const [saving, setSaving] = useState(false);
   const controlsBusy = busy && !saving;
   const busyRef = useRef(false);
-  const { draft, requirement, submissions, testing, revision, dirty, loadTask, updateDraft, updateRequirement, updateSubmission, updateTesting } = useTaskDetailDraft(task, activeTargetId, busy, board.targets, board.compatibilityMatrix);
+  const { draft, requirement, submissions, testing, selfTesting, revision, dirty, loadTask, updateDraft, updateRequirement, updateSubmission, updateTesting, updateSelfTesting } = useTaskDetailDraft(task, activeTargetId, busy, board.targets, board.compatibilityMatrix);
   const [message, setMessage] = useState(selectedTargetId ? "修改后点击保存，仅更新当前平台进度" : "请选择平台后操作进度");
   const [messageKind, setMessageKind] = useState<"" | "error">("");
   const hasUnsavedChanges = dirty || Object.values(fileQueues).some(files => files.length > 0);
@@ -169,6 +169,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
         ...(draft.plannedCompletionDate !== (task.plannedCompletionDate ?? "") ? { plannedCompletionDate: draft.plannedCompletionDate } : {}),
         ...(draft.actualCompletionDate !== (task.actualCompletionDate ?? "") ? { actualCompletionDate: draft.actualCompletionDate } : {}),
         requirement, ...(profile.testing ? { submissions, testing } : {}),
+        ...(profile.selfTesting ? { selfTesting } : {}),
       }) });
       loadTask(updated, activeTargetId);
       store.updateTask(updated);
@@ -248,13 +249,13 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
   const nextStage = profile.stages[profile.stages.findIndex(stage => stage.id === activeProgress?.currentProgress) + 1];
   const platformSelector = <DetailPlatformEntries targets={taskTargets} selectedId={activeTargetId} disabled={controlsBusy} onSelect={selectPlatform} />;
   const platformPrompt = <DetailPlatformPrompt onReload={platformRemoved && hasUnsavedChanges ? () => void discardRemovedPlatformDraft() : undefined} />;
-  const advanceLabel = !activeTarget ? "请先选择平台" : reportPreparing ? "报告准备" : releaseWaiting ? "待签发" : releaseReady ? "确认已上线" : releaseLaunched ? "已上线" : nextStage?.id === "release-flow" ? profile.reports ? "完成内测" : profile.testing ? "完成测试，待发布" : "完成开发，待发布" : `推进至${nextStage?.shortLabel ?? "下一阶段"}`;
+  const advanceLabel = !activeTarget ? "请先选择平台" : reportPreparing ? "报告准备" : releaseWaiting ? "待签发" : releaseReady ? "确认已上线" : releaseLaunched ? "已上线" : nextStage?.id === "release-flow" ? profile.reports ? "完成内测" : profile.testing ? "完成测试，待发布" : "完成自测，待发布" : `推进至${nextStage?.shortLabel ?? "下一阶段"}`;
   return <><Dialog id="evidence-modal" titleId="evidence-title" className={`evidence-dialog${activeProgress ? " has-platform-progress" : ""}`} backdropClassName="evidence-modal" initialFocus={closeRef} returnFocus={returnFocus.current} onClose={() => void close()}>
     <TaskDetailHeader task={task} project={project}
       reportEntry={reportEntry} showReports={profile.reports} busy={busy} closeRef={closeRef}
       onClose={() => void close()} onReports={() => window.open(reportWorkspaceUrl(task.id, undefined, hasUnsavedChanges), "_blank", "noopener,noreferrer")} />
     {activeProgress && <TaskDetailRoute stages={profile.stages} progress={activeProgress} />}
-    <DetailNavigation testing={profile.testing} active={view} busy={busy} counts={{ requirement: requirementAttachments.length, files: activeTargetId ? submissionAttachments.length : 0, plan: activeTargetId ? testingAttachments.length : 0, records: records.length }} onChange={setView} />
+    <DetailNavigation selfTesting={profile.selfTesting} testing={profile.testing} active={view} busy={busy} counts={{ requirement: requirementAttachments.length, files: activeTargetId ? submissionAttachments.length : 0, plan: activeTargetId ? testingAttachments.length : 0, records: records.length }} onChange={setView} />
     <div className="detail-content" id="stream-body" data-view={view} inert={busy}>
       <DetailPage view="execute" active={view} platformSelector={platformSelector}>
         <div className="detail-summary-fields">
@@ -284,12 +285,15 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
           systems={compatibilitySystems} target={activeTarget} onChange={updateTesting} onToggleVersion={toggleCompatibilityVersion} />
       </DetailAttachmentPage>
       </>}
-      <DetailPage view="records" active={view} platformSelector={platformSelector} platform={activeTarget.platform} footer={<DetailPager kind="records" count={records.length}
+      {profile.selfTesting && <DetailPage view="self-test" active={view} platformSelector={platformSelector} platform={activeTarget.platform}>
+        <SelfTestingFields value={selfTesting[activeTargetId]?.content ?? ""} disabled={!canEdit || controlsBusy} onChange={updateSelfTesting} />
+      </DetailPage>}
+      <DetailPage label={profile.selfTesting ? "阶段记录" : undefined} view="records" active={view} platformSelector={platformSelector} platform={activeTarget.platform} footer={<DetailPager kind="records" count={records.length}
         page={pages.records} onPage={page => updatePage("records", page)} />}>
         <DetailList kind="records" listId="records" items={records} page={pages.records}
-          emptyTitle="还没有阶段证据记录" />
+          emptyTitle={profile.selfTesting ? "还没有阶段记录" : "还没有阶段证据记录"} />
       </DetailPage>
-      </> : (["files", "plan", "records"] as const).filter(page => profile.testing || page === "records").map(pageView => <DetailPage key={pageView} view={pageView} active={view} platformSelector={platformSelector}>{platformPrompt}</DetailPage>)}
+      </> : (["files", "plan", "self-test", "records"] as const).filter(page => page === "self-test" ? profile.selfTesting : profile.testing || page === "records").map(pageView => <DetailPage key={pageView} label={pageView === "records" && profile.selfTesting ? "阶段记录" : undefined} view={pageView} active={view} platformSelector={platformSelector}>{platformPrompt}</DetailPage>)}
     </div>
     <TaskDetailFooter message={deleted ? "任务已被删除，当前内容仅保留供查看，无法再保存" : readError ? "详情刷新失败，重试后可继续编辑" : task.archivedAt ? "任务已归档，仅供查看" : remoteChanged ? "此任务已有新修改，当前草稿已保留" : message} error={deleted || Boolean(readError) || remoteChanged || messageKind === "error"} onReload={readError ? () => void store.refreshDetail() : remoteChanged ? () => void reloadRemote() : undefined}
       platform={activeTarget ? platformLabel(activeTarget.platform) : undefined} stage={activeProgress ? taskProgressLabel(board, activeProgress, profile) : undefined}

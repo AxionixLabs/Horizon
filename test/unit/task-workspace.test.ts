@@ -81,7 +81,9 @@ it("resolves registered navigation by current permissions and rejects external o
   const member = rolePermissions(["member"]), admin = rolePermissions(["admin"]);
   assert.equal(moduleEntries(member).find(entry => entry.id === "settings")?.available, false);
   assert.equal(moduleDestination("settings", member), undefined);
-  assert.equal(moduleDestination("settings", admin), "#settings");
+  assert.equal(moduleEntries(admin).find(entry => entry.id === "settings")?.available, false);
+  assert.equal(moduleDestination("settings", admin), undefined);
+  assert.equal(moduleDestination("settings", rolePermissions(["super_admin"])), "#settings");
   for (const id of ["plants", "assets"]) {
     assert.equal(moduleDestination(id, admin), `#${id}`);
     assert.equal(moduleDestination(id, member), `#${id}`);
@@ -90,7 +92,6 @@ it("resolves registered navigation by current permissions and rejects external o
     assert.equal(moduleDestination(id, member, { [id]: "#settings" }), `#${id}`);
   }
   assert.equal(moduleDestination("weekly", admin), undefined);
-  assert.equal(moduleDestination("weekly", [...admin, "weekly-report:read"], { weekly: "#weekly?view=preview" }), "#weekly?view=preview");
   for (const path of ["https://example.org/", "javascript:alert(1)", "#settings", "//example.org/"]) {
     assert.equal(moduleDestination("tasks", member, { tasks: path }), "#tasks");
   }

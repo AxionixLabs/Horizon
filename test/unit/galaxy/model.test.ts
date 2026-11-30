@@ -15,9 +15,11 @@ test("three business systems include intelligent service in Web and keep module 
   assert.ok(web.planets.some(planet => planet.id === "project:service"));
   for (const system of systems) {
     const ringed = system.planets.filter(planet => planet.ring);
-    assert.ok(ringed.length >= 3);
-    assert.ok(ringed.some(planet => planet.radius < 1));
-    assert.ok(ringed.some(planet => planet.radius === Math.max(...system.rings)));
+    for (const planet of system.planets.filter(planet => planet.action.kind === "project")) {
+      const config = model.projects.find(project => planet.id === `project:${project.id}`)!.planet!;
+      assert.deepEqual(planet.ring, config.ring ?? undefined);
+      assert.deepEqual(planet.appearance, config.appearance);
+    }
     assert.equal(new Set(ringed.map(planet => planet.ring!.key)).size, ringed.length);
   }
   assert.equal(systems.flatMap(system => system.planets).length, 19);
@@ -56,13 +58,16 @@ test("missing module registrations are absent; registered inaccessible modules s
   const planets = new GalaxyModel().update(input(model, moduleEntries.map(entry => ({ ...entry, available: false })))).flatMap(system => system.planets);
   assert.equal(planets.filter(planet => planet.action.kind === "module" && !planet.available).length, 2);
 });
-test("empty, single, 100-project fixtures have no silent data loss", () => {
+test("empty, single and oversized inputs preserve source records while rendering at most ten planets per system", () => {
   for (const scenario of ["default", "empty", "single", "many"] as const) {
     const data = scenarioModel(scenario), systems = new GalaxyModel().update(input(data));
     const projects = systems.flatMap(system => system.planets).filter(planet => planet.action.kind === "project");
-    assert.equal(projects.length, data.projects.length);
-    assert.equal(new Set(projects.map(planet => planet.id)).size, data.projects.length);
+    const visible = data.businesses.reduce((count, business) => count + Math.min(business.id === "productivity" ? 8 : 10, data.projects.filter(project => project.business === business.id).length), 0);
+    assert.equal(projects.length, visible);
+    assert.equal(new Set(projects.map(planet => planet.id)).size, visible);
+    if (scenario === "many") assert.equal(data.projects.length, 100, "display bounds never mutate project data");
     for (const system of systems) {
+      assert.ok(system.planets.length <= 10);
       assert.equal(new Set(system.planets.map(planet => planet.radius)).size, system.planets.length, `${scenario}/${system.id}: each planet owns its orbit`);
       assert.equal(system.rings.length, system.planets.length);
     }

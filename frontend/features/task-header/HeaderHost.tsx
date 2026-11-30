@@ -5,7 +5,7 @@ import { useHeaderActivity } from "./useHeaderActivity.js";
 import { useHeaderPresentation } from "./useHeaderPresentation.js";
 import "./header-host.css";
 
-export type HeaderHostProps = Pick<HeaderSceneProps, "model" | "scope" | "selectScope" | "navigation" | "openProjectAttention" | "interactionPaused"> & HeaderSceneSource & {
+export type HeaderHostProps = Pick<HeaderSceneProps, "model" | "scope" | "selectScope" | "navigation" | "openProjectAttention" | "openAttention" | "attentionOpen" | "interactionPaused"> & HeaderSceneSource & {
   id?: string;
   active: boolean;
   /** Business content stays outside the scene boundary and survives scene failures. */

@@ -37,7 +37,6 @@ function roles(values: readonly unknown[]): RoleKey[] {
 function permissions(values: readonly unknown[]): PermissionKey[] {
   if (!values.every(value => isPermission(value) && GROUP_PERMISSION_KEYS.includes(value))) throw new SecurityValidationError("包含不可由分组授予的权限");
   const result = new Set(values as PermissionKey[]);
-  if (result.has("weekly-report:operate")) result.add("weekly-report:read");
   return [...result];
 }
 
@@ -145,7 +144,9 @@ export class SecurityService implements RequestAuthenticator {
     if (session) await this.repository.revokeSession(session.id, new Date().toISOString());
     return this.cookie("", 0);
   }
-  async listGroups() { return this.repository.listGroups(); }
+  async listGroups() {
+    return (await this.repository.listGroups()).map(group => ({ ...group, permissions: group.permissions.filter(value => GROUP_PERMISSION_KEYS.includes(value)) }));
+  }
   async listUsers() { return (await this.repository.listUsers()).map(publicUser); }
   private async resetActor(repository: SecurityRepository, actorId: string) {
     const actor = await repository.findUser(actorId);
@@ -233,7 +234,7 @@ export class SecurityService implements RequestAuthenticator {
       const updated: AuthGroup = { ...group,
         ...(input.name === undefined ? {} : { name: cleanText(input.name, "分组名称", 80) }),
         ...(input.description === undefined ? {} : { description: cleanText(input.description, "说明", 500, true) }),
-        ...(input.permissions === undefined ? {} : { permissions: permissions(input.permissions) }),
+        permissions: input.permissions === undefined ? group.permissions.filter(value => GROUP_PERMISSION_KEYS.includes(value)) : permissions(input.permissions),
         ...(input.memberIds === undefined ? {} : { memberIds: [...new Set(input.memberIds.map(value => cleanText(value, "成员 ID", 80)))] }),
         updatedAt: new Date().toISOString() };
       if ((await repository.listGroups()).some(item => item.id !== id && item.name === updated.name)) throw new SecurityValidationError("分组名称已存在");

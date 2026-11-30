@@ -37,7 +37,7 @@ export function paintSystem(view: SystemView, textures: Textures, economy: boole
   // Match canvas painter order. Numeric depth changing alone is not a new stacking order.
   for (let index = 0; index < nodes.length; index++) {
     const node = nodes[index]!, z = node.position.depth < 0 ? 200 - nodes.length + index : 201 + index;
-    if (z !== node.z) { node.z = z; node.button.style.zIndex = String(z); node.attention.style.zIndex = String(z + 1); }
+    if (z !== node.z) { node.z = z; node.button.style.zIndex = String(z); node.attention.style.zIndex = String(500 + index); }
   }
   frame.time = time; frame.delta = Math.max(0, view.time - view.lastEffectTime); frame.reducedMotion = reducedMotion;
   frame.quality = economy ? "economy" : "normal"; frame.width = view.width; frame.height = view.height; frame.scale = scale;

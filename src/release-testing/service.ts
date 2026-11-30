@@ -9,8 +9,9 @@ import { randomUUID } from "node:crypto";
 import { canonicalProjectGroup } from "./catalog.js";
 import { PROJECT_LOGO_CONFIG } from "./project-logos.js";
 import { REGRESSION_SCOPE_MAX_LENGTH } from "./project-regression.js";
-import { isProjectBusiness, type ProjectBusiness } from "./project-business.js";
-import { isCorrectableProgress, supportsProgressStatus, TASK_TYPES, WORKFLOW_STAGES, type CompatibilitySystem, type DeliveryProject, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type TaskAttachment, type TaskAttachmentCategory, type TaskType, type WorkflowBoard, type WorkflowProgress, type WorkflowProgressStatus, type TestPriority, type PersonnelRole, type TestPersonnel, type PlatformSubmission, type PlatformTesting, type RequirementContent, type RequirementSourceKind } from "./types.js";
+import { isProjectBusiness, projectCapacityError, type ProjectBusiness } from "./project-business.js";
+import { createProjectPlanet, moveProjectPlanet, validateProjectPlanet, ProjectPlanetValidationError } from "./project-planet.js";
+import { isCorrectableProgress, supportsProgressStatus, TASK_TYPES, WORKFLOW_STAGES, type CompatibilitySystem, type DeliveryProject, type PlatformProgress, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type StageCheckpoint, type TaskAttachment, type TaskAttachmentCategory, type TaskType, type WorkflowBoard, type WorkflowProgress, type WorkflowProgressStatus, type TestPriority, type PersonnelRole, type TestPersonnel, type PlatformSubmission, type PlatformTesting, type PlatformSelfTesting, type RequirementContent, type RequirementSourceKind } from "./types.js";
 import type { DingTalkContactCandidate, DingTalkDirectorySnapshot, DingTalkDirectorySyncProgress } from "../integrations/dingtalk-contact-mcp.js";
 
 
@@ -191,6 +192,14 @@ function normalizeProjectLogo(value: string | null | undefined): string | undefi
 
 function defaultProjectLogoDataUrl(): string { return PROJECT_LOGO_CONFIG.generic; }
 
+function newProjectId(name: string, projects: Iterable<DeliveryProject>): string {
+  const slug = name.trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "-") || randomUUID();
+  const base = `project-${slug}`, occupied = new Set(Array.from(projects, project => project.id));
+  let id = base;
+  while (occupied.has(id)) id = `${base}-${randomUUID()}`;
+  return id;
+}
+
 export class ReleaseTestingNotFoundError extends Error { constructor(id: string) { super("release candidate '" + id + "' was not found"); this.name = "ReleaseTestingNotFoundError"; } }
 export class ReleaseTestingValidationError extends Error { constructor(message: string) { super(message); this.name = "ReleaseTestingValidationError"; } }
 export class ReleaseTestingAmbiguousPersonnelError extends ReleaseTestingValidationError {
@@ -206,13 +215,28 @@ export interface ReleaseTestingServiceOptions {
   syncDingTalkDirectory?: (rootDepartmentName: string, onProgress?: (progress: DingTalkDirectorySyncProgress) => void) => Promise<DingTalkDirectorySnapshot>;
 }
 
-type CandidateUpdate = { expectedUpdatedAt?: string; title?: string; owner?: string; assignees?: unknown; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; requirement?: RequirementContent; submissions?: Record<string, PlatformSubmission>; testing?: Record<string, PlatformTesting>; linkedTargets?: string[]; targetId?: string; progressStatus?: WorkflowProgressStatus; progressPercent?: number; blockers?: string[] };
-export const CANDIDATE_UPDATE_FIELDS = ["expectedUpdatedAt", "title", "owner", "assignees", "taskType", "testSupports", "developers", "priority", "plannedSubmitDate", "plannedCompletionDate", "actualCompletionDate", "requirement", "submissions", "testing", "linkedTargets", "targetId", "progressStatus", "progressPercent", "blockers"] as const satisfies ReadonlyArray<keyof CandidateUpdate>;
+type CandidateUpdate = { expectedUpdatedAt?: string; title?: string; owner?: string; assignees?: unknown; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; requirement?: RequirementContent; submissions?: Record<string, PlatformSubmission>; testing?: Record<string, PlatformTesting>; selfTesting?: Record<string, PlatformSelfTesting>; linkedTargets?: string[]; targetId?: string; progressStatus?: WorkflowProgressStatus; progressPercent?: number; blockers?: string[] };
+export const CANDIDATE_UPDATE_FIELDS = ["expectedUpdatedAt", "title", "owner", "assignees", "taskType", "testSupports", "developers", "priority", "plannedSubmitDate", "plannedCompletionDate", "actualCompletionDate", "requirement", "submissions", "testing", "selfTesting", "linkedTargets", "targetId", "progressStatus", "progressPercent", "blockers"] as const satisfies ReadonlyArray<keyof CandidateUpdate>;
 
 export class ReleaseTestingService {
+  private async configuredProjects(): Promise<DeliveryProject[]> {
+    const current = await this.repository.listProjects();
+    if (current.every(project => project.planet)) return current;
+    return this.repository.withProjectCatalogLock(async repository => {
+      const projects = await repository.listProjects();
+      for (const project of projects) {
+        if (project.planet) continue;
+        const capacityError = projectCapacityError(projects.filter(item => item.id !== project.id), project.business);
+        if (capacityError) throw new ReleaseTestingValidationError(capacityError);
+        project.planet = createProjectPlanet(project.id, project.business, projects);
+        await repository.saveProject(project);
+      }
+      return projects;
+    });
+  }
   async workspace(query: TaskQuery = DEFAULT_TASK_QUERY, actor?: TaskActor): Promise<TaskWorkspaceBoard> {
     const [projects, targets, compatibilityMatrix, personnel, signals] = await Promise.all([
-      this.repository.listProjects(), this.repository.listTargets(), this.repository.listCompatibilityMatrix(), this.repository.listPersonnel(), this.repository.listTaskSignals(),
+      this.configuredProjects(), this.repository.listTargets(), this.repository.listCompatibilityMatrix(), this.repository.listPersonnel(), this.repository.listTaskSignals(),
     ]);
     const scope = resolveTaskScope(query, projects, targets, personnel.filter(person => person.enabled && person.userId === actor?.personnelUserId).map(person => person.id), isTaskAdministrator(actor));
     const { items, ...taskPage } = await this.repository.queryTasks(scope);
@@ -284,10 +308,13 @@ export class ReleaseTestingService {
 
   async board(): Promise<WorkflowBoard> {
     const [candidates, evidence, attachments, targets, compatibilityMatrix, personnel] = await Promise.all([this.repository.listCandidates(), this.repository.listEvidence(), this.repository.listAttachments(), this.repository.listTargets(), this.repository.listCompatibilityMatrix(), this.repository.listPersonnel()]);
-    let projects = await this.repository.listProjects();
+    let projects = await this.configuredProjects();
     if (projects.length) this.projectsSynchronized = true;
     if (!projects.length && !this.projectsSynchronized) {
-      projects = await this.syncProjectsFromTargets(targets);
+      projects = await this.repository.withProjectCatalogLock(async repository => {
+        const current = await repository.listProjects();
+        return current.length ? current : this.syncProjectsFromTargets(await repository.listTargets(), "app", repository);
+      });
       this.projectsSynchronized = true;
     }
     candidates.forEach(task => aggregatePlatformProgress(task, taskWorkflow(task, projects)));
@@ -430,14 +457,16 @@ export class ReleaseTestingService {
 
   async saveTargets(targets: SoftwareTarget[], newProjectBusiness: ProjectBusiness = "app"): Promise<SoftwareTarget[]> {
     if (!isProjectBusiness(newProjectBusiness)) throw new ReleaseTestingValidationError("业务分类无效");
-    await this.repository.saveTargets(targets);
-    await this.syncProjectsFromTargets(targets, newProjectBusiness);
+    await this.repository.withProjectCatalogLock(async repository => {
+      await repository.saveTargets(targets);
+      await this.syncProjectsFromTargets(targets, newProjectBusiness, repository);
+    });
     this.projectsSynchronized = true;
     return targets;
   }
 
-  private async syncProjectsFromTargets(targets: SoftwareTarget[], business: ProjectBusiness = "app"): Promise<DeliveryProject[]> {
-    const projects = await this.repository.listProjects();
+  private async syncProjectsFromTargets(targets: SoftwareTarget[], business: ProjectBusiness, repository: ReleaseTestingRepository): Promise<DeliveryProject[]> {
+    const projects = await repository.listProjects();
     const groups = new Map<string, SoftwareTarget[]>();
     for (const target of targets) {
       const name = canonicalProjectGroup(target.name);
@@ -460,34 +489,41 @@ export class ReleaseTestingService {
           existing.targets = targetIds;
           existing.apps = apps;
           existing.updatedAt = now();
-          await this.repository.saveProject(existing);
+          await repository.saveProject(existing);
         }
         continue;
       }
-      const slug = name.trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "-") || randomUUID();
-      const id = "project-" + slug;
+      const capacityError = projectCapacityError([...byName.values()], business);
+      if (capacityError) throw new ReleaseTestingValidationError(capacityError);
+      const id = newProjectId(name, byName.values());
       const timestamp = now();
       const project: DeliveryProject = { id, name, business, owner: "未设置", apps, targets: targetIds, logoDataUrl: defaultProjectLogoDataUrl(), status: "active", sortOrder: nextSortOrder++, createdAt: timestamp, updatedAt: timestamp };
-      await this.repository.saveProject(project);
+      project.planet = createProjectPlanet(id, business, [...byName.values()]);
+      await repository.saveProject(project);
       byName.set(name, project);
     }
-    return this.repository.listProjects();
+    return repository.listProjects();
   }
 
   async createProject(input: { name: string; owner: string; business?: ProjectBusiness; apps?: string[]; targets?: string[]; logoDataUrl?: string | null }): Promise<DeliveryProject> {
-    if (!input.name?.trim() || !input.owner?.trim()) throw new ReleaseTestingValidationError("项目名称和负责人不能为空");
-    const business = input.business === undefined ? "app" : input.business;
-    if (!isProjectBusiness(business)) throw new ReleaseTestingValidationError("业务分类无效");
-    const catalog = await this.repository.listTargets();
-    const targetIds = input.targets ?? catalog.filter(target => input.apps?.includes(target.name)).map(target => target.id);
-    const existingProjects = await this.repository.listProjects();
-    const timestamp = now();
-    const name = canonicalProjectGroup(input.name);
-    if (existingProjects.some(project => project.name === name)) throw new ReleaseTestingValidationError("项目集已存在，请直接创建测试任务");
-    const slug = name.trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "-") || randomUUID();
-    const logoDataUrl = normalizeProjectLogo(input.logoDataUrl) ?? defaultProjectLogoDataUrl();
-    const project: DeliveryProject = { id: "project-" + slug, name, business, owner: input.owner.trim(), apps: targetNames(validTargets(targetIds, catalog), catalog), targets: validTargets(targetIds, catalog), logoDataUrl, status: "active", sortOrder: existingProjects.length, createdAt: timestamp, updatedAt: timestamp };
-    await this.repository.saveProject(project); return project;
+    return this.repository.withProjectCatalogLock(async repository => {
+      if (!input.name?.trim() || !input.owner?.trim()) throw new ReleaseTestingValidationError("项目名称和负责人不能为空");
+      const business = input.business === undefined ? "app" : input.business;
+      if (!isProjectBusiness(business)) throw new ReleaseTestingValidationError("业务分类无效");
+      const catalog = await repository.listTargets();
+      const targetIds = input.targets ?? catalog.filter(target => input.apps?.includes(target.name)).map(target => target.id);
+      const existingProjects = await repository.listProjects();
+      const timestamp = now();
+      const name = canonicalProjectGroup(input.name);
+      if (existingProjects.some(project => project.name === name)) throw new ReleaseTestingValidationError("项目集已存在，请直接创建测试任务");
+      const capacityError = projectCapacityError(existingProjects, business);
+      if (capacityError) throw new ReleaseTestingValidationError(capacityError);
+      const id = newProjectId(name, existingProjects);
+      const logoDataUrl = normalizeProjectLogo(input.logoDataUrl) ?? defaultProjectLogoDataUrl();
+      const project: DeliveryProject = { id, name, business, owner: input.owner.trim(), apps: targetNames(validTargets(targetIds, catalog), catalog), targets: validTargets(targetIds, catalog), logoDataUrl, status: "active", sortOrder: existingProjects.length, createdAt: timestamp, updatedAt: timestamp };
+      project.planet = createProjectPlanet(project.id, business, existingProjects);
+      await repository.saveProject(project); return project;
+    });
   }
 
   async deleteTarget(id: string): Promise<SoftwareTarget[]> { const targets = await this.repository.listTargets(); if (!targets.some(target => target.id === id)) throw new ReleaseTestingValidationError("适配对象不存在"); return this.saveTargets(targets.filter(target => target.id !== id)); }
@@ -503,6 +539,7 @@ export class ReleaseTestingService {
     const existingCandidates = await this.repository.taskOrder(project.id);
     const timestamp = now();
     const profile = workflowProfile(project.business), initial = profile.stages[0]!.id;
+    if (!profile.testing && plannedSubmitDate) throw new ReleaseTestingValidationError("效能平台无需预计提测日期");
     const candidate: ReleaseCandidate = { id: randomUUID(), projectId: project.id, title: input.title.trim(), owner: input.owner.trim(), taskType: validTaskType(input.taskType), testSupports: cleanPeople(input.testSupports), developers: cleanPeople(input.developers), priority: validPriority(input.priority), ...(plannedSubmitDate ? { plannedSubmitDate } : {}), ...(plannedCompletionDate ? { plannedCompletionDate } : {}), ...(actualCompletionDate ? { actualCompletionDate } : {}), linkedApps: targetNames(normalizedTargets, catalog), linkedTargets: normalizedTargets, currentProgress: initial, progressStatus: "in-progress", progressPercent: 0, checkpoints: stageMap(initial, profile), blockers: [], evidenceCount: 0, coverage: { done: 0, total: 0 }, sortOrder: existingCandidates.reduce((maximum, task) => Math.max(maximum, task.sortOrder ?? 0), -1024) + 1024, updatedAt: timestamp, createdAt: timestamp };
     if (input.assignees !== undefined) Object.assign(candidate, await normalizeAssignees(input.assignees, await this.repository.listPersonnel()));
     if (profile.testing) candidate.testing = withDefaultCompatibility(undefined, catalog.filter(target => normalizedTargets.includes(target.id)), await this.repository.listCompatibilityMatrix());
@@ -527,6 +564,7 @@ export class ReleaseTestingService {
     if (input.expectedUpdatedAt !== undefined && input.expectedUpdatedAt !== candidate.updatedAt) throw new ReleaseTestingValidationError("任务已被更新，请重新打开任务后操作");
     const profile = taskWorkflow(candidate, await this.repository.listProjects());
     aggregatePlatformProgress(candidate, profile);
+    if (!profile.selfTesting && input.selfTesting !== undefined) throw new ReleaseTestingValidationError("当前业务不适用自测内容");
     if (!profile.testing && (input.submissions !== undefined || input.testing !== undefined || input.plannedSubmitDate)) throw new ReleaseTestingValidationError("效能平台无需提测或测试方案");
     const beforeContent = new Map(candidate.linkedTargets.map(id => [id, scopedTaskFingerprint(candidate, [id], false)]));
     const previousTargets = new Set(candidate.linkedTargets);
@@ -573,6 +611,17 @@ export class ReleaseTestingService {
     if (profile.testing && (input.testing !== undefined || input.linkedTargets !== undefined)) {
       const [catalog, matrix] = await Promise.all([this.repository.listTargets(), this.repository.listCompatibilityMatrix()]);
       candidate.testing = withDefaultCompatibility(candidate.testing, catalog.filter(target => candidate.linkedTargets.includes(target.id)), matrix);
+    }
+    if (input.selfTesting !== undefined) {
+      if (Object.keys(input.selfTesting).some(id => !candidate.linkedTargets.includes(id))) throw new ReleaseTestingValidationError("自测内容的平台必须属于当前任务");
+      const entries = Object.entries(input.selfTesting).map(([targetId, value]) => {
+        if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some(key => !["content", "updatedAt"].includes(key))
+          || (value.content !== undefined && typeof value.content !== "string")) throw new ReleaseTestingValidationError("自测内容格式无效");
+        const content = cleanWorkText(value.content, "自测内容");
+        const previous = candidate.selfTesting?.[targetId];
+        return [targetId, { ...(content ? { content } : {}), updatedAt: previous && previous.content === content && previous.updatedAt ? previous.updatedAt : timestamp }];
+      });
+      candidate.selfTesting = { ...candidate.selfTesting, ...Object.fromEntries(entries) };
     }
     if (input.targetId !== undefined && !candidate.linkedTargets.includes(input.targetId)) throw new ReleaseTestingValidationError("该平台不属于当前测试任务");
 
@@ -673,65 +722,80 @@ export class ReleaseTestingService {
   }
 
   async reorderProjects(ids: string[]): Promise<DeliveryProject[]> {
-    const projects = await this.repository.listProjects();
-    this.validateOrder(ids, projects.map(project => project.id), "项目集排序");
-    const targets = await this.repository.listTargets();
-    const byId = new Map(projects.map(project => [project.id, project]));
-    const projectTargetIds = new Set(projects.flatMap(project => project.targets));
-    const targetsById = new Map(targets.map(target => [target.id, target]));
-    const orderedTargets = [
-      ...ids.flatMap(id => byId.get(id)?.targets ?? []).map(id => targetsById.get(id)).filter((target): target is SoftwareTarget => Boolean(target)),
-      ...targets.filter(target => !projectTargetIds.has(target.id)),
-    ];
-    const timestamp = now();
-    for (const [sortOrder, id] of ids.entries()) {
-      const project = byId.get(id);
-      if (!project) throw new ReleaseTestingValidationError("项目集排序包含未知项目");
-      project.sortOrder = sortOrder;
-      project.updatedAt = timestamp;
-      await this.repository.saveProject(project);
-    }
-    if (!sameValues(orderedTargets.map(target => target.id), targets.map(target => target.id))) await this.repository.saveTargets(orderedTargets);
-    return this.repository.listProjects();
+    return this.repository.withProjectCatalogLock(async repository => {
+      const projects = await repository.listProjects();
+      this.validateOrder(ids, projects.map(project => project.id), "项目集排序");
+      const targets = await repository.listTargets();
+      const byId = new Map(projects.map(project => [project.id, project]));
+      const projectTargetIds = new Set(projects.flatMap(project => project.targets));
+      const targetsById = new Map(targets.map(target => [target.id, target]));
+      const orderedTargets = [
+        ...ids.flatMap(id => byId.get(id)?.targets ?? []).map(id => targetsById.get(id)).filter((target): target is SoftwareTarget => Boolean(target)),
+        ...targets.filter(target => !projectTargetIds.has(target.id)),
+      ];
+      const timestamp = now();
+      for (const [sortOrder, id] of ids.entries()) {
+        const project = byId.get(id);
+        if (!project) throw new ReleaseTestingValidationError("项目集排序包含未知项目");
+        project.sortOrder = sortOrder;
+        project.updatedAt = timestamp;
+        await repository.saveProject(project);
+      }
+      if (!sameValues(orderedTargets.map(target => target.id), targets.map(target => target.id))) await repository.saveTargets(orderedTargets);
+      return repository.listProjects();
+    });
   }
-  async updateProject(id: string, input: { name?: string; business?: ProjectBusiness; logoDataUrl?: string | null; regressionScope?: string }): Promise<DeliveryProject> {
-    const projects = await this.repository.listProjects();
-    const project = projects.find(item => item.id === id);
-    if (!project) throw new ReleaseTestingNotFoundError(id);
-    if (Object.hasOwn(input, "business")) {
-      if (!isProjectBusiness(input.business)) throw new ReleaseTestingValidationError("业务分类无效");
-      project.business = input.business;
-    }
-    if (Object.hasOwn(input, "regressionScope")) {
-      if (typeof input.regressionScope !== "string" || input.regressionScope.length > REGRESSION_SCOPE_MAX_LENGTH) throw new ReleaseTestingValidationError(`通用回归范围须为文字，最多 ${REGRESSION_SCOPE_MAX_LENGTH} 字`);
-      project.regressionScope = input.regressionScope.replace(/\r\n?/g, "\n").trim();
-    }
-    if (input.name !== undefined) {
-      const normalizedName = canonicalProjectGroup(input.name);
-      if (!normalizedName) throw new ReleaseTestingValidationError("项目名称不能为空");
-      if (projects.some(item => item.id !== id && canonicalProjectGroup(item.name) === normalizedName)) throw new ReleaseTestingValidationError("项目集已存在，请使用其他名称");
-      project.name = normalizedName;
-    }
-    if (Object.hasOwn(input, "logoDataUrl")) {
-      const logoDataUrl = normalizeProjectLogo(input.logoDataUrl);
-      project.logoDataUrl = logoDataUrl ?? PROJECT_LOGO_CONFIG.generic;
-    }
-    project.updatedAt = now();
-    await this.repository.saveProject(project);
-    return project;
+  async updateProject(id: string, input: { name?: string; business?: ProjectBusiness; logoDataUrl?: string | null; regressionScope?: string; planet?: unknown; expectedUpdatedAt?: string }): Promise<DeliveryProject> {
+    return this.repository.withProjectCatalogLock(async repository => {
+      const projects = await repository.listProjects();
+      const project = projects.find(item => item.id === id);
+      if (!project) throw new ReleaseTestingNotFoundError(id);
+      const hasPlanet = Object.hasOwn(input, "planet");
+      if (hasPlanet && input.expectedUpdatedAt !== project.updatedAt) throw new ReleaseTestingValidationError("项目已更新，请重新打开个性配置后保存");
+      if (Object.hasOwn(input, "business")) {
+        if (!isProjectBusiness(input.business)) throw new ReleaseTestingValidationError("业务分类无效");
+        const capacityError = input.business !== project.business ? projectCapacityError(projects, input.business) : undefined;
+        if (capacityError) throw new ReleaseTestingValidationError(capacityError);
+        if (input.business !== project.business && !hasPlanet) project.planet = moveProjectPlanet(project, input.business, projects);
+        project.business = input.business;
+      }
+      if (hasPlanet) {
+        try { project.planet = validateProjectPlanet(input.planet, id, project.business, projects); }
+        catch (error) { if (error instanceof ProjectPlanetValidationError) throw new ReleaseTestingValidationError(error.message); throw error; }
+      }
+      if (Object.hasOwn(input, "regressionScope")) {
+        if (typeof input.regressionScope !== "string" || input.regressionScope.length > REGRESSION_SCOPE_MAX_LENGTH) throw new ReleaseTestingValidationError(`通用回归范围须为文字，最多 ${REGRESSION_SCOPE_MAX_LENGTH} 字`);
+        project.regressionScope = input.regressionScope.replace(/\r\n?/g, "\n").trim();
+      }
+      if (input.name !== undefined) {
+        const normalizedName = canonicalProjectGroup(input.name);
+        if (!normalizedName) throw new ReleaseTestingValidationError("项目名称不能为空");
+        if (projects.some(item => item.id !== id && canonicalProjectGroup(item.name) === normalizedName)) throw new ReleaseTestingValidationError("项目集已存在，请使用其他名称");
+        project.name = normalizedName;
+      }
+      if (Object.hasOwn(input, "logoDataUrl")) {
+        const logoDataUrl = normalizeProjectLogo(input.logoDataUrl);
+        project.logoDataUrl = logoDataUrl ?? PROJECT_LOGO_CONFIG.generic;
+      }
+      project.updatedAt = new Date(Math.max(Date.now(), Date.parse(project.updatedAt) + 1)).toISOString();
+      await repository.saveProject(project);
+      return project;
+    });
   }
   async renameProject(id: string, name: string): Promise<DeliveryProject> { return this.updateProject(id, { name }); }
 
   async deleteProject(id: string): Promise<DeliveryProject[]> {
-    const projects = await this.repository.listProjects();
-    const project = projects.find(item => item.id === id);
-    if (!project) throw new ReleaseTestingNotFoundError(id);
-    const candidates = await this.repository.listCandidates();
-    if (candidates.some(candidate => candidate.projectId === id)) throw new ReleaseTestingValidationError("项目下存在任务，请先处理任务后再删除项目");
-    const targets = await this.repository.listTargets();
-    await this.repository.deleteProject(id);
-    if (project.targets.length) await this.repository.saveTargets(targets.filter(target => !project.targets.includes(target.id)));
-    return this.repository.listProjects();
+    return this.repository.withProjectCatalogLock(async repository => {
+      const projects = await repository.listProjects();
+      const project = projects.find(item => item.id === id);
+      if (!project) throw new ReleaseTestingNotFoundError(id);
+      const candidates = await repository.listCandidates();
+      if (candidates.some(candidate => candidate.projectId === id)) throw new ReleaseTestingValidationError("项目下存在任务，请先处理任务后再删除项目");
+      const targets = await repository.listTargets();
+      await repository.deleteProject(id);
+      if (project.targets.length) await repository.saveTargets(targets.filter(target => !project.targets.includes(target.id)));
+      return repository.listProjects();
+    });
   }
   async reorderCandidates(projectId: string, ids: string[]): Promise<ReleaseCandidate[]> {
     const projects = await this.repository.listProjects();

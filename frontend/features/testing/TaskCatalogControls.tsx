@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { parseTaskQuery, type TaskQuery, type TaskWorkspaceBoard } from "../../../src/release-testing/task-catalog.js";
+import { taskStageOptions, parseTaskQuery, type TaskQuery, type TaskWorkspaceBoard } from "../../../src/release-testing/task-catalog.js";
 import { Select } from "../../shared/Select.js";
 
 export type TaskLayout = "cards" | "list";
@@ -41,7 +41,7 @@ export function TaskCatalogControls({ board, query, layout, change, setLayout }:
     <div className="task-catalog-filters">
       <form className="task-search" role="search" onSubmit={event => { event.preventDefault(); change({ q: search.trim() }); }}><input type="search" aria-label="搜索任务" placeholder="任务名称或编号" maxLength={160} value={search} onChange={event => { setSearch(event.target.value); if (!event.target.value) change({ q: "" }); }} /><button type="submit" aria-label="搜索任务" title="搜索"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="m12 12 5 5"/></svg></button></form>
       <Select id="task-filter-owner" label="主责" value={query.ownerId} placeholder="全部主责" searchable options={[{ value: "", label: "全部主责" }, ...(board.personnel ?? []).map(person => ({ value: person.id, label: person.name }))]} onChange={ownerId => change({ ownerId, mine: false })} />
-      <Select id="task-filter-stage" label="阶段" value={query.stage} placeholder="全部阶段" options={[{ value: "", label: "全部阶段" }, ...board.stages.filter(stage => stage.id !== "release-flow").map(stage => ({ value: stage.id, label: stage.shortLabel })), ...Object.entries({ "report-preparation": "报告准备", "pending-signature": "待签发", "pending-release": "待发布", launched: "已上线" }).map(([value, label]) => ({ value, label }))]} onChange={stage => change({ stage })} />
+      <Select id="task-filter-stage" label="阶段" value={query.stage} placeholder="全部阶段" options={[{ value: "", label: "全部阶段" }, ...taskStageOptions(board.projects, query.projectId, query.business)]} onChange={stage => change({ stage })} />
       <Select id="task-filter-priority" label="优先级" value={query.priority} placeholder="全部优先级" options={[{ value: "", label: "全部优先级" }, ...["P0", "P1", "P2", "P3"].map(value => ({ value, label: value }))]} onChange={priority => change({ priority })} />
       <Select id="task-filter-sort" label="排序" value={query.sort} options={[{ value: "manual", label: "自定义顺序" }, { value: "updated", label: "最近更新" }, { value: "created", label: "最新创建" }, { value: "priority", label: "优先级" }]} onChange={sort => change({ sort: sort as TaskQuery["sort"] })} />
     </div>

@@ -34,6 +34,7 @@ export function bindInteractions(root: HTMLElement, actions: InteractionActions)
     return button?.dataset.attentionNode ?? button?.dataset.node ?? "";
   };
   const pick = (event: Pick<PointerEvent, "clientX" | "clientY" | "target">, box?: DOMRect) => {
+    if (event.target instanceof Element && event.target.closest("[data-galaxy-control]")) return "";
     const direct = systemFor(event.target); if (direct) return direct;
     box ??= root.getBoundingClientRect(); return actions.pick(event.clientX - box.left, event.clientY - box.top);
   };
@@ -71,7 +72,7 @@ export function bindInteractions(root: HTMLElement, actions: InteractionActions)
   };
   listen("pointerdown", event => {
     pendingHover = null;
-    if (event.target instanceof Element && event.target.closest("[data-attention-node]")) { suppressClick = false; return; }
+    if (event.target instanceof Element && event.target.closest("[data-attention-node], [data-galaxy-control]")) { suppressClick = false; return; }
     if (event.pointerType === "touch" && dragging && touches.size === 1 && actions.canMove()) {
       // Commit the last one-finger pose before taking the two-finger baseline.
       flushGesture();
@@ -148,6 +149,7 @@ export function bindInteractions(root: HTMLElement, actions: InteractionActions)
   listen("focusin", event => { const visible = event.target instanceof Element && event.target.matches(":focus-visible"); actions.inspect(visible ? systemFor(event.target) : "", true, visible ? nodeFor(event.target) : ""); });
   listen("focusout", () => actions.inspect("", true));
   listen("keydown", event => {
+    if (event.target instanceof Element && event.target.closest("[data-galaxy-control]")) return;
     if (event.key === "Escape" && dragging) { event.preventDefault(); cancel(); return; }
     if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "+", "=", "-"].includes(event.key)) return;
     const id = actions.current(systemFor(event.target)); if (!id || !actions.canMove()) return;
@@ -157,6 +159,7 @@ export function bindInteractions(root: HTMLElement, actions: InteractionActions)
     else actions.rotate(id, dragOrientation(actions.orientation(id), event.key === "ArrowLeft" ? -12 : event.key === "ArrowRight" ? 12 : 0, event.key === "ArrowUp" ? -12 : event.key === "ArrowDown" ? 12 : 0, event.shiftKey));
   });
   const wheel = (event: WheelEvent) => {
+    if (event.target instanceof Element && event.target.closest("[data-galaxy-control]")) return;
     if (!actions.canMove() || dragging || event.ctrlKey) return;
     const box = root.getBoundingClientRect(), id = systemFor(event.target) || actions.pick(event.clientX-box.left, event.clientY-box.top);
     if (!id) return;

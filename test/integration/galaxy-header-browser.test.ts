@@ -12,6 +12,7 @@ import { createReleaseTestingModule } from "../../src/release-testing/module.js"
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { listenForBrowser } from "../helpers/browser-server.js";
+import { installGalaxyClock } from "../helpers/galaxy-clock.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/chromium"].find(existsSync);
 
@@ -101,6 +102,110 @@ describe("production galaxy header", { skip: !executablePath }, () => {
     await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
     return { page, service, repository, logos, errors, requests, async close() { await context.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };
   }
+
+  it("opens the real global queue from a distant black hole without moving layout or stealing hover focus", async () => {
+    const f = await fixture({ attention: true });
+    try {
+      const { page, service } = f;
+      const before = await service.board(), studio = before.projects.find(project => project.name === "Neewer Studio")!;
+      await expand(page);
+      const hole = page.locator(".galaxy-black-hole"), popup = page.getByRole("dialog", { name: "注意队列", exact: true });
+      assert.match(await hole.getAttribute("aria-label") ?? "", /全部项目.*2 项/);
+      await page.locator(`[data-node="project:${studio.id}"]`).focus();
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => document.querySelectorAll(".task-card").length === 1);
+      const layout = await page.locator(".task-catalog-results").boundingBox();
+      await page.locator(".task-hero-toggle").focus();
+      const focused = await page.evaluate(() => document.activeElement?.className);
+      await mkdir(".artifacts/galaxy-black-hole", { recursive: true });
+      await page.locator(".galaxy-scene").screenshot({ path: ".artifacts/galaxy-black-hole/scene-desktop.png" });
+      await hole.hover();
+      await popup.waitFor();
+      assert.equal(await page.evaluate(() => document.activeElement?.className), focused, "hover previews do not take keyboard focus");
+      await page.waitForFunction(() => document.querySelectorAll(".attention-task").length === 2);
+      assert.equal(await popup.locator(".attention-platform").count(), 4);
+      assert.match(await popup.locator(".attention-heading p").innerText(), /全部项目 · 全部平台/);
+      assert.deepEqual(await page.locator(".task-catalog-results").boundingBox(), layout);
+      await popup.locator(".attention-heading").hover(); await page.waitForTimeout(300);
+      assert.equal(await popup.isVisible(), true, "crossing the gap into the popup preserves the preview");
+      await page.screenshot({ path: ".artifacts/galaxy-black-hole/queue-desktop.png" });
+      await popup.getByRole("button", { name: /打开 Neewer Home.*iOS 待修复/ }).click();
+      await page.locator('[data-detail-platform-context="target-0"]').waitFor();
+      assert.match(await page.locator("#evidence-title").innerText(), /Neewer Home/);
+      await page.getByRole("button", { name: "关闭任务详情", exact: true }).click();
+      await hole.hover(); await popup.waitFor();
+      await page.mouse.move(0, 0); await popup.waitFor({ state: "hidden" });
+      await hole.focus(); await page.keyboard.press("Enter"); await popup.waitFor();
+      assert.equal(await popup.getAttribute("data-preview"), "false");
+      await page.mouse.move(0, 0); await page.waitForTimeout(300); assert.equal(await popup.isVisible(), true);
+      await page.keyboard.press("Escape"); await popup.waitFor({ state: "hidden" });
+      assert.ok(await hole.evaluate(element => element === document.activeElement));
+      await hole.click(); await popup.waitFor();
+      await page.getByRole("button", { name: "收起门头", exact: true }).click(); await popup.waitFor({ state: "hidden" });
+      assert.equal(await page.locator(".task-card").count(), 1, "the black hole does not change the project scope");
+      assert.deepEqual((await service.board()).candidates, before.candidates);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("freezes a real black-hole disruption while reading the task queue and resumes without skipping the event", async () => {
+    const f = await fixture({ motion: true, attention: true, prepare: installGalaxyClock });
+    try {
+      const { page } = f; await expand(page); await page.mouse.move(0, 0); await page.locator(".task-hero-toggle").focus();
+      const debris = page.locator(".galaxy-tidal-debris");
+      const hasPixels = () => debris.evaluate((canvas: HTMLCanvasElement) => canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data.some((value, index) => index % 4 === 3 && value > 10));
+      for (let i = 0; i < 40 && !await hasPixels(); i++) await page.evaluate(() => window.galaxyAdvance(25));
+      assert.ok(await hasPixels(), "the production director eventually schedules a background star");
+      await page.evaluate(() => window.galaxyAdvance(150));
+      const pixels = () => debris.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+      await pixels(); const burst = await pixels();
+      await mkdir(".artifacts/galaxy-black-hole", { recursive: true });
+      await page.locator(".galaxy-scene").screenshot({ path: ".artifacts/galaxy-black-hole/burst-production.png" });
+      await page.locator(".galaxy-black-hole").hover();
+      const popup = page.getByRole("dialog", { name: "注意队列", exact: true }); await popup.waitFor();
+      await page.evaluate(() => window.galaxyAdvance(200));
+      assert.equal(await pixels(), burst, "reading does not age or dim the burst");
+      await page.mouse.move(0, 0); await popup.waitFor({ state: "hidden" });
+      await page.evaluate(() => window.galaxyAdvance(5)); assert.notEqual(await pixels(), burst);
+      await page.getByRole("button", { name: "暂停动态", exact: true }).click(); await page.evaluate(() => window.galaxyAdvance(2));
+      const held = await pixels(); await page.evaluate(() => window.galaxyAdvance(200)); assert.equal(await pixels(), held);
+      await page.emulateMedia({ reducedMotion: "reduce" }); await settle(page); await page.evaluate(() => window.galaxyAdvance(2));
+      assert.equal(await hasPixels(), false);
+      assert.deepEqual(await debris.evaluate((canvas: HTMLCanvasElement) => [canvas.width, canvas.height]), [750, 600]);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("holds black-hole motion on pause and folds, supports empty queues and fits narrow viewports", async () => {
+    const f = await fixture({ empty: true, motion: true });
+    try {
+      const { page } = f;
+      await expand(page); await page.mouse.move(0, 0); await page.locator(".task-hero-toggle").focus();
+      const hole = page.locator(".galaxy-black-hole"), pixels = () => hole.locator(".galaxy-black-hole-core").evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+      const first = await pixels(); await settle(page); assert.notEqual(await pixels(), first);
+      await page.getByRole("button", { name: "暂停动态", exact: true }).click(); await settle(page);
+      const held = await pixels(); await settle(page); assert.equal(await pixels(), held);
+      await page.getByRole("button", { name: "开启动效", exact: true }).click(); await settle(page); assert.notEqual(await pixels(), held);
+      await page.getByRole("button", { name: "收起门头", exact: true }).click(); await settle(page);
+      const folded = await pixels(); await settle(page); assert.equal(await pixels(), folded);
+      await page.emulateMedia({ reducedMotion: "reduce" }); await expand(page);
+      const reduced = await pixels(); await settle(page); assert.equal(await pixels(), reduced);
+      await page.setViewportSize({ width: 390, height: 844 }); await settle(page);
+      await hole.scrollIntoViewIfNeeded();
+      const box = await hole.boundingBox(); assert.ok(box && box.x >= 0 && box.x + box.width <= 390);
+      assert.match(await hole.getAttribute("aria-label") ?? "", /0 项任务/);
+      await hole.dispatchEvent("pointerenter", { pointerType: "touch", buttons: 0 }); await page.waitForTimeout(300);
+      assert.equal(await page.locator(".attention-popover").count(), 0, "touch does not open a hover preview");
+      await hole.click();
+      const popup = page.getByRole("dialog", { name: "注意队列", exact: true }); await popup.waitFor();
+      await popup.getByText("当前范围暂无需要处理的事项", { exact: true }).waitFor();
+      const bounds = await popup.boundingBox(); assert.ok(bounds && bounds.x >= 11 && bounds.x + bounds.width <= 379 && bounds.y >= 0 && bounds.y + bounds.height <= 844);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await page.screenshot({ path: ".artifacts/galaxy-black-hole/queue-mobile.png" });
+      assert.deepEqual(await hole.locator(".galaxy-black-hole-core").evaluate((canvas: HTMLCanvasElement) => [canvas.width, canvas.height]), [320, 224]);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
 
   it("shares a bounded attention queue between the toolbar and planets without shifting tasks or advancing them", async () => {
     const f = await fixture({ attention: true });
@@ -251,6 +356,32 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       assert.deepEqual(await page.locator(".galaxy-system").evaluateAll(nodes => nodes.map(node => (node as HTMLElement).style.transform)), positions);
       assert.equal(await page.locator('[data-system="web"]').getAttribute("aria-pressed"), "true");
       assert.equal(f.requests.some(url => url.includes("app-logos")), false);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("applies saved geometry and ring edits to the live scene without replacing project nodes", async () => {
+    const f = await fixture();
+    try {
+      const { page, service, logos } = f;
+      await expand(page); await page.waitForFunction(urls => urls.every(url => window.galaxyDraws[url]), logos);
+      const original = (await service.board()).projects[0]!;
+      const node = page.locator(`[data-node="project:${original.id}"]`), canvas = page.locator('[data-scene="app"] canvas').first();
+      await node.evaluate(element => { (element as HTMLElement).dataset.instance = "retained"; });
+      const position = await node.evaluate(element => (element as HTMLElement).style.transform);
+      let saved = await service.updateProject(original.id, { expectedUpdatedAt: original.updatedAt, planet: { ...original.planet!, size: 26, orbitRadius: 1.7, ring: { key: "ignored", style: "double", tilt: .3, flatten: .6, color: [200, 210, 240], seed: 27 } } });
+      await page.locator("#refresh").click(); await settle(page);
+      assert.equal(await node.getAttribute("data-instance"), "retained");
+      assert.notEqual(await node.evaluate(element => (element as HTMLElement).style.transform), position);
+      const before = await canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL());
+      saved = await service.updateProject(original.id, { expectedUpdatedAt: saved.updatedAt, planet: { ...saved.planet!, ring: { ...saved.planet!.ring!, style: "rubble", color: [240, 140, 70] } } });
+      await page.locator("#refresh").click(); await settle(page);
+      assert.notEqual(await canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL()), before, "same ring key must repaint changed material");
+      assert.equal(await node.getAttribute("data-instance"), "retained");
+      await page.reload({ waitUntil: "networkidle" }); await expand(page);
+      assert.deepEqual((await service.board()).projects[0]!.planet, saved.planet);
+      assert.equal(await page.locator('[data-node="module:plants"]').count(), 1);
+      assert.equal(await page.locator('[data-node="module:assets"]').count(), 1);
       assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
   });

@@ -175,6 +175,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.locator('[data-group-add="Neewer Home"]').click();
       assert.equal(await page.locator("#target-add-business").inputValue(), "web");
       assert.equal(await page.locator("#target-add-business-select .custom-select-trigger").isDisabled(), true);
+      assert.equal(await page.locator("#target-add-business-select .custom-select-trigger").evaluate(node => getComputedStyle(node).cursor), "default");
       await page.locator("#target-add-platform-select .custom-select-trigger").click();
       await page.locator('#target-add-platform-options [data-value="macos"]').click();
       await page.locator("#target-add-submit").click();
@@ -189,6 +190,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.locator("#target-add-modal").waitFor({ state: "hidden" });
       const productivity = (await repository.listProjects()).find(project => project.name === "效能服务")!;
       assert.equal(productivity.business, "productivity");
+      assert.deepEqual(productivity.targets, [], "a new project does not silently bind iOS");
       await page.reload({ waitUntil: "networkidle" });
       assert.equal(await page.locator(`#project-business-${productivity.id}`).inputValue(), "productivity");
       await mkdir(".artifacts/project-business", { recursive: true });
@@ -210,6 +212,61 @@ describe("integrated management platform", { skip: !executablePath }, () => {
         await page.screenshot({ path: `.artifacts/project-business/settings-${width}.png`, fullPage: true });
       }
       assert.deepEqual(f.errors.filter(error => !error.includes("503")), []);
+    } finally { await f.close(); }
+  });
+
+  it("creates unbound projects and tasks, then adds a platform without duplicating the project", async () => {
+    const f = await fixture(true);
+    try {
+      const { page, base, repository, service } = f;
+      await repository.savePersonnel([{ id: "tester-1", name: "林悦", userId: "u1", enabled: true, createdAt: "2026-11-30", updatedAt: "2026-11-30" }]);
+      await page.goto(base + "/management#settings", { waitUntil: "networkidle" });
+      await page.locator("#platform-add").click();
+      await page.locator("#target-add-project").fill("自动化工具");
+      await page.locator("#target-add-business-select .custom-select-trigger").click();
+      await page.locator('#target-add-business-options [data-value="productivity"]').click();
+      await page.locator("#target-add-platform-select .custom-select-trigger").click();
+      await page.locator('#target-add-platform-options [data-value="ios"]').click();
+      await page.locator("#target-add-platform-select .custom-select-trigger").click();
+      await page.locator('#target-add-platform-options [data-value=""]').click();
+      assert.equal(await page.locator("#target-add-platform").inputValue(), "");
+      await page.locator("#target-add-submit").click();
+      await page.locator("#target-add-modal").waitFor({ state: "hidden" });
+      const project = (await repository.listProjects())[0]!;
+      assert.equal(project.name, "自动化工具"); assert.equal(project.business, "productivity");
+      assert.deepEqual(project.targets, []); assert.deepEqual(await repository.listTargets(), []);
+      await page.reload({ waitUntil: "networkidle" });
+      await page.locator('.platform-sidebar a[href="#tasks"]').click();
+      await page.locator("#new-candidate").click();
+      assert.equal(await page.locator("#project-id").inputValue(), project.id);
+      assert.equal(await page.locator("#candidate-apps input").count(), 0);
+      await page.locator("#candidate-title").fill("暂不绑定平台的任务");
+      await page.locator("#candidate-owner-select .custom-select-trigger").click();
+      await page.locator('#candidate-owner-options [data-person-id="tester-1"]').click();
+      await page.locator('#candidate-form button[type="submit"]').click();
+      await page.locator("#modal").waitFor({ state: "hidden" });
+      const task = (await repository.listCandidates())[0]!;
+      assert.deepEqual(task.linkedTargets, []); assert.equal(task.currentProgress, "development-ready");
+      await page.locator(`[data-task-open="${task.id}"]`).click();
+      assert.equal(await page.locator("#detail-route").count(), 0);
+      await page.locator("#close-evidence").click();
+      await page.locator('.platform-sidebar a[href="#settings"]').click();
+      await page.locator("#settings-platform > summary").click();
+      await page.locator('[data-group-add="自动化工具"]').click();
+      assert.equal(await page.locator("#target-add-submit").isDisabled(), true, "empty existing project is not duplicated by an unchanged submission");
+      const business = page.locator("#target-add-business-select .custom-select-trigger");
+      assert.equal(await business.isDisabled(), true);
+      assert.equal(await business.evaluate(node => getComputedStyle(node).cursor), "default");
+      await page.locator("#target-add-platform-select .custom-select-trigger").click();
+      await page.locator('#target-add-platform-options [data-value="windows"]').click();
+      await page.locator("#target-add-submit").click();
+      await page.locator("#target-add-modal").waitFor({ state: "hidden" });
+      const board = await service.board();
+      assert.equal(board.projects.length, 1); assert.equal(board.projects[0]!.id, project.id);
+      assert.equal(board.projects[0]!.business, "productivity");
+      assert.equal(board.projects[0]!.targets.length, 1); assert.equal(board.targets[0]!.platform, "windows");
+      assert.deepEqual(board.candidates[0]!.linkedTargets, [], "adding project scope does not silently change existing tasks");
+      assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
   });
 

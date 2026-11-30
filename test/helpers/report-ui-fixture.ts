@@ -2,17 +2,9 @@ import type { QaHistory } from "../../src/reporting/history.js";
 import { compareSnapshots, createSnapshot, initialBaseline, snapshotIndex } from "../../src/reporting/snapshot.js";
 import type { QaReportConfig } from "../../src/reporting/config.js";
 import type { TestReport } from "../../src/test-reports/types.js";
-import type { WeeklyReportPreview } from "../../src/weekly-report/types.js";
 import { InMemoryQaReportRepository } from "../../src/reporting/repository.js";
 import { readRecentQaReport } from "../../src/reporting/recent.js";
 
-export const weeklyConnectionId = "11111111-1111-4111-8111-111111111111";
-export const weeklyPreview: WeeklyReportPreview = {
-  runId: "22222222-2222-4222-8222-222222222222", connectionId: weeklyConnectionId, name: "测试人员", group: "APP组", position: "App测试",
-  current: { start: "2026-11-16", end: "2026-11-20", workdays: [] }, previous: { start: "2026-11-09", end: "2026-11-13", workdays: [] },
-  thisWeek: ["完成客户端回归与问题复核"], unfinished: [], longTerm: ["维护兼容机型清单"], nextWeek: "继续验证新版本", planDueDate: "2026-11-27",
-  items: [{ content: "完成客户端回归与问题复核", progress: "100%", nextWeek: "继续验证新版本", planDueDate: "2026-11-27", longTerm: false }, { content: "维护兼容机型清单", progress: "进行中", nextWeek: "", planDueDate: "", longTerm: true }], targetTable: { baseId: "base", tableId: "table", name: "智能信息化部周报汇总" }, generatedAt: "2026-11-20T08:00:00.000Z",
-};
 export function qaView(profile: "app" | "web" = "app"): QaHistory {
   const config: QaReportConfig = { profile, baseUrl: "https://zentao.example.test/", token: "fixture", products: ["18"], enabled: false };
   const product = { id: 18, name: profile === "app" ? "Neewer Home" : "项目管理系统" };

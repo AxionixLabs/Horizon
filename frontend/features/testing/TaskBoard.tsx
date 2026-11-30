@@ -55,7 +55,8 @@ export function TaskBoard({ board, active, store, selectedId, openTask, notify, 
   };
   const actionProps = (task: ReleaseCandidate) => ({ onSettings: task.archivedAt ? undefined : onSettings, onDelete, deletingId: deletingId || archivingId, onArchive: canArchive(task) ? (id: string) => { void archive(id); } : undefined });
   return <>
-    <TaskHero active={active} model={workspace.headerModel} scope={scope} selectScope={selectScope} interactionPaused={Boolean(attention)} openProjectAttention={(projectId, anchor) => setAttention(current => current?.anchor === anchor ? null : { projectId, anchor })} />
+    <TaskHero active={active} model={workspace.headerModel} scope={scope} selectScope={selectScope} interactionPaused={Boolean(attention)} openProjectAttention={(projectId, anchor) => setAttention(current => current?.anchor === anchor ? null : { projectId, anchor })}
+      attentionOpen={Boolean(attention?.global)} openAttention={(anchor, preview) => setAttention(current => preview && current ? current : !preview && current?.anchor === anchor && !current.preview ? null : { anchor, global: true, preview })} />
     <section className="board-grid" id="execution" aria-busy={loading || order.saving}>
       <p className="board-sr-only" id="board-sort-help">拖动调整顺序，或聚焦后按 Alt 加上、下方向键移动。仅自定义顺序可调整。</p>
       <div className="threads"><div className="project-board"><section className="project-workspace">

@@ -19,6 +19,12 @@
 .galaxy-space button:active { translate: none; }
 .galaxy-space button:focus-visible, .galaxy-controls button:focus-visible, .galaxy-space:focus-visible { outline: 2px solid #6faab8; outline-offset: 3px; }
 .galaxy-space button:disabled { cursor: not-allowed; }
+.galaxy-space .galaxy-black-hole { z-index: 1; width: 160px; height: 112px; border-radius: 16px; contain: layout style; touch-action: pan-y; }
+.galaxy-black-hole canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: .88; transition: opacity .2s ease; }
+.galaxy-black-hole .galaxy-tidal-debris { inset: -133.035714% auto auto -106.25%; width: 312.5%; height: 357.142857%; opacity: 1; transition: none; }
+.galaxy-black-hole-caption { position: absolute; bottom: 14px; left: 0; width: 100%; color: #bfc0ba; font: 11px/16px system-ui, sans-serif; font-variant-numeric: tabular-nums; text-align: center; text-shadow: 0 1px 4px #02060a; }
+.galaxy-black-hole:hover canvas, .galaxy-black-hole:focus-visible canvas, .galaxy-black-hole[aria-expanded=true] canvas { opacity: 1; }
+.galaxy-black-hole:hover .galaxy-black-hole-caption, .galaxy-black-hole:focus-visible .galaxy-black-hole-caption { color: #f3e9d8; }
 .galaxy-star { z-index: 200; }
 .galaxy-space .galaxy-attention { display: flex; gap: 5px; width: 36px; height: 26px; align-items: center; justify-content: center; border: 1px solid #a5c8c44d; border-radius: 7px; background: #0c2029ee; color: #a8e5d0; font: 11px/1 ui-monospace, Consolas, monospace; }
 .galaxy-space .galaxy-attention::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
@@ -47,3 +53,4 @@
 @media (prefers-reduced-motion: reduce) { .galaxy-planet-hit { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .galaxy-annotation, .galaxy-annotation path, .galaxy-annotation-label span { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .galaxy-background { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .galaxy-black-hole canvas { transition: none; } }

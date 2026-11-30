@@ -2,6 +2,7 @@ import type { EffectBody } from "./types.js";
 import { STORM_CADENCE } from "./storm-profile.js";
 import { ambientCandidates,weightedCandidate,AMBIENT_DURATION } from "./ambient-policy.js";
 import { DistantEvents } from "./distant-events.js";
+import { TidalDisruptions } from "./tidal-disruption.js";
 
 export type CosmicEventKind = "storm" | "comet" | "flare" | "dust" | "spokes" | "meteor" | "lightning" | "collision" | "glint" | "clouds" | "probe";
 export interface CosmicEvent {
@@ -23,10 +24,11 @@ export class EventDirector {
   private previousWeak = new Map<string,CosmicEventKind>();
   private cooldowns = new Map<string, number>();
   private distant: DistantEvents;
+  private tidal: TidalDisruptions;
   private quiet = false;
   private windowEnd = 28;
   private active: CosmicEvent[] = [];
-  constructor(seed: number) { this.state = seed >>> 0 || 1; this.nextComet = 6 + this.random()*7; this.distant = new DistantEvents(seed); }
+  constructor(seed: number) { this.state = seed >>> 0 || 1; this.nextComet = 6 + this.random()*7; this.distant = new DistantEvents(seed); this.tidal = new TidalDisruptions(seed); }
   private random() { let n = this.state; n ^= n << 13; n ^= n >>> 17; n ^= n << 5; this.state = n >>> 0; return this.state / 4294967296; }
   private start(kind: CosmicEventKind, source: EventSource, duration: number, bodyId?: string) {
     const event = { kind, systemId: source.id, bodyId, startTime: source.time, age: 0, duration, seed: Math.floor(this.random()*2147483647), angle: this.random()*Math.PI*2 };
@@ -48,7 +50,9 @@ export class EventDirector {
     });
     if (hadStorm && !this.active.some(event => event.kind === "storm")) this.nextStorm = this.clock + STORM_CADENCE.rest[0] + this.random()*(STORM_CADENCE.rest[1]-STORM_CADENCE.rest[0]);
     const readySignal = sources.some(source => source.bodies.some(body => body.readyCount > 0));
-    this.distant.update(elapsed, sources.some(source => source.visible !== false), ambientActive && sources.some(source => source.available), readySignal && this.clock >= this.nextStorm || this.active.some(event => event.kind === "storm" || event.kind === "comet"), reducedMotion);
+    const strongBusy = readySignal && this.clock >= this.nextStorm || this.active.some(event => event.kind === "storm" || event.kind === "comet");
+    this.tidal.update(elapsed, ambientActive && sources.some(source => source.available), strongBusy || Boolean(this.distant.event), reducedMotion);
+    this.distant.update(elapsed, sources.some(source => source.visible !== false), ambientActive && sources.some(source => source.available), strongBusy || Boolean(this.tidal.event), reducedMotion);
     if (reducedMotion) { this.active = []; this.nextStorm = this.clock; return; }
     const available = sources.filter(source => source.available);
     if (!available.length) return;
@@ -64,7 +68,7 @@ export class EventDirector {
       }
     }
     const free = () => available.filter(source => !this.active.some(event => event.systemId === source.id));
-    if (!strong && this.clock >= this.nextComet) {
+    if (!strong && !this.tidal.event && this.clock >= this.nextComet) {
       const hosts = free(), varied = hosts.filter(source => source.id !== this.previousHost), options = varied.length ? varied : hosts;
       const host = options[Math.floor(this.random()*options.length)];
       const pending = available.some(source => source.bodies.some(body => body.readyCount > 0));
@@ -98,7 +102,8 @@ export class EventDirector {
   forSystem(id: string) { return this.active.filter(event => event.systemId === id); }
   get events(): readonly CosmicEvent[] { return this.active; }
   get distantEvent() { return this.distant.event; }
-  clear() { this.active = []; this.distant.clear(); this.cooldowns.clear(); this.previousWeak.clear(); }
+  get tidalEvent() { return this.tidal.event; }
+  clear() { this.active = []; this.distant.clear(); this.tidal.clear(); this.cooldowns.clear(); this.previousWeak.clear(); }
 }
 
 export function sessionEventSeed() {

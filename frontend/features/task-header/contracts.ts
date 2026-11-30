@@ -1,4 +1,7 @@
 import type { ProjectBusiness } from "../../../src/release-testing/project-business.js";
+export { projectCapacity } from "../../../src/release-testing/project-business.js";
+import type { ProjectPlanetConfiguration } from "../../../src/release-testing/project-planet.js";
+export type { ProjectPlanetAppearance } from "../../../src/release-testing/project-planet.js";
 import type { WorkspaceScope } from "../../shared/workspace-scope.js";
 
 /** Renderer-neutral identity. Materials, rings and motion remain scene concerns. */
@@ -19,6 +22,7 @@ export interface HeaderProject {
   readonly readyCount?: number;
   readonly attentionCount?: number;
   readonly visualIdentity?: HeaderVisualIdentity;
+  readonly planet?: ProjectPlanetConfiguration;
   readonly signals: readonly { readonly id: string; readonly status: "blocked" | "paused" | "ready" | "normal" }[];
 }
 
@@ -47,6 +51,9 @@ export interface HeaderSceneProps {
   readonly enlarged?: boolean;
   /** Read-only intent; the task workspace owns the queue and task navigation. */
   openProjectAttention?(projectId: string, anchor: HTMLElement): void;
+  /** Global read-only queue. Hover previews never change selection or steal focus. */
+  openAttention?(anchor: HTMLElement, preview: boolean): void;
+  readonly attentionOpen?: boolean;
   /** Hold the scene while its anchored queue is being read, independent of task status. */
   readonly interactionPaused?: boolean;
   /** Report asynchronous drawing/resource failures to the local boundary. */

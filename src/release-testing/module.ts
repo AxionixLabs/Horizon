@@ -6,7 +6,7 @@ import { InMemoryReleaseTestingRepository } from "./repository.js";
 import { TARGET_PLATFORM_IDS } from "./catalog.js";
 import { parseTaskQuery, TaskQueryError } from "./task-catalog.js";
 import { isProjectBusiness, PROJECT_BUSINESSES, type ProjectBusiness } from "./project-business.js";
-import { TASK_TYPES, type ReleaseTestingRepository, type SoftwareTarget, type TargetKind, type TargetPlatform, type TaskType, type TestPriority, type WorkflowProgressStatus, type RequirementContent, type RequirementSourceKind, type PlatformSubmission, type PlatformTesting } from "./types.js";
+import { TASK_TYPES, type ReleaseTestingRepository, type SoftwareTarget, type TargetKind, type TargetPlatform, type TaskType, type TestPriority, type WorkflowProgressStatus, type RequirementContent, type RequirementSourceKind, type PlatformSubmission, type PlatformTesting, type PlatformSelfTesting } from "./types.js";
 import { MAX_TASK_BODY_BYTES, parseTaskCreate, TaskUploadInputError, type ParsedTaskCreate } from "./task-payload.js";
 import { createDingTalkContactCandidateResolver, createDingTalkContactResolver, createDingTalkDirectoryResolver, type DingTalkDirectorySyncProgress } from "../integrations/dingtalk-contact-mcp.js";
 import type { ReleaseTestingConfig } from "./config.js";
@@ -152,6 +152,13 @@ function workRecord<T>(value: unknown, name: string, parse: (entry: Json, key: s
   if (value === undefined) return undefined;
   const root = object(value, name);
   return Object.fromEntries(Object.entries(root).map(([key, item]) => [key, parse(object(item, `${name}.${key}`), key)]));
+}
+
+function platformSelfTesting(value: unknown): Record<string, PlatformSelfTesting> | undefined {
+  return workRecord(value, "selfTesting", entry => {
+    if (Object.keys(entry).some(key => !["content", "updatedAt"].includes(key))) throw new ReleaseTestingValidationError("自测内容包含不支持的字段");
+    return { content: optionalText(entry.content, "selfTesting.content") };
+  });
 }
 
 function platformSubmissions(value: unknown): Record<string, PlatformSubmission> | undefined {
@@ -311,7 +318,7 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
             testSupports: people(value.testSupports, "testSupports"), developers: people(value.developers, "developers"), priority: priority(value.priority),
             plannedSubmitDate: dateField(value.plannedSubmitDate, "预计提测日期"), plannedCompletionDate: dateField(value.plannedCompletionDate, "预计完成日期"), actualCompletionDate: dateField(value.actualCompletionDate, "实际完成日期"),
             expectedUpdatedAt: optionalText(value.expectedUpdatedAt, "expectedUpdatedAt"), targetId: value.targetId === undefined ? undefined : string(value.targetId, "targetId"), linkedTargets: list(value.linkedTargets, "linkedTargets"),
-            requirement: requirementContent(value.requirement), submissions: platformSubmissions(value.submissions), testing: platformTesting(value.testing),
+            requirement: requirementContent(value.requirement), submissions: platformSubmissions(value.submissions), testing: platformTesting(value.testing), selfTesting: platformSelfTesting(value.selfTesting),
             progressStatus: workflowProgressStatus(value.progressStatus), progressPercent: progressPercent(value.progressPercent), blockers: list(value.blockers, "blockers"),
           });
         },
@@ -330,7 +337,7 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
         return service.moveTask(string(value.projectId, "projectId"), string(value.id, "id"), value.placement === "first" || value.placement === "last" ? "" : string(value.anchorId, "anchorId"), value.placement);
       }) }));
       cleanups.push(registerManagement({ id: "test-management.project.create", method: "POST", match: pathname => pathname === "/api/v1/management/projects" ? {} : undefined, handle: request => api(() => { const value = object(request.body, "project"); return service.createProject({ name: string(value.name, "name"), owner: string(value.owner, "owner"), business: projectBusiness(value.business), apps: list(value.apps, "apps"), targets: list(value.targets, "targets"), logoDataUrl: optionalLogo(value.logoDataUrl) }); }, 201) }));
-      cleanups.push(registerManagement({ id: "test-management.project.rename", method: "PATCH", match: pathname => { const match = /^\/api\/v1\/management\/projects\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (request, params) => api(() => { const value = object(request.body, "project"); const hasName = Object.hasOwn(value, "name"); const hasLogo = Object.hasOwn(value, "logoDataUrl"); const hasBusiness = Object.hasOwn(value, "business"); if (!hasName && !hasLogo && !hasBusiness) throw new ReleaseTestingValidationError("项目更新内容不能为空"); return service.updateProject(params.id!, { ...(hasName ? { name: string(value.name, "name") } : {}), ...(hasBusiness ? { business: projectBusiness(value.business) } : {}), ...(hasLogo ? { logoDataUrl: optionalLogo(value.logoDataUrl) } : {}) }); }) }));
+      cleanups.push(registerManagement({ id: "test-management.project.rename", method: "PATCH", match: pathname => { const match = /^\/api\/v1\/management\/projects\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (request, params) => api(() => { const value = object(request.body, "project"); const hasName = Object.hasOwn(value, "name"); const hasLogo = Object.hasOwn(value, "logoDataUrl"); const hasBusiness = Object.hasOwn(value, "business"); const hasPlanet = Object.hasOwn(value, "planet"); if (!hasName && !hasLogo && !hasBusiness && !hasPlanet) throw new ReleaseTestingValidationError("项目更新内容不能为空"); return service.updateProject(params.id!, { ...(hasName ? { name: string(value.name, "name") } : {}), ...(hasBusiness ? { business: projectBusiness(value.business) } : {}), ...(hasLogo ? { logoDataUrl: optionalLogo(value.logoDataUrl) } : {}), ...(hasPlanet ? { planet: value.planet, expectedUpdatedAt: string(value.expectedUpdatedAt, "expectedUpdatedAt") } : {}) }); }) }));
       cleanups.push(registerManagement({ id: "test-management.project.delete", method: "DELETE", match: pathname => { const match = /^\/api\/v1\/management\/projects\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(() => service.deleteProject(params.id!)) }));
       cleanups.push(registerManagement({ id: "test-management.task.create", method: "POST", match: pathname => pathname === "/api/v1/management/tasks" ? {} : undefined, bodyParser: taskBodyParser, handle: request => api(() => service.createCandidate(taskInput(request.body)), 201) }));
       cleanups.push(registerManagement({ id: "test-management.task.attachment.upload", method: "POST", match: pathname => { const match = /^\/api\/v1\/management\/tasks\/([^/]+)\/attachment$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, bodyParser: taskBodyParser, handle: (request, params) => api(async () => { const value = object(request.body, "attachment") as Json & { attachment?: ParsedTaskCreate["attachment"] }; const attachment = value.attachment; if (!attachment || !attachment.fileName || !Buffer.isBuffer(attachment.data) || !Number.isInteger(attachment.size)) throw new ReleaseTestingValidationError("提测单附件无效"); const category = value.category === undefined ? "submission" : value.category; if (category !== "requirement" && category !== "submission" && category !== "testing") throw new ReleaseTestingValidationError("附件归属页面无效"); const targetId = value.targetId === undefined ? undefined : string(value.targetId, "targetId"); if (Object.keys(value).some(key => !["attachment", "category", "targetId"].includes(key))) throw new ReleaseTestingValidationError("上传附件时不能填写其他字段"); return service.addAttachment(params.id!, attachment, category, targetId, request.principal!); }, 201) }));
@@ -370,7 +377,7 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
             testSupports: people(value.testSupports, "testSupports"), developers: people(value.developers, "developers"), priority: priority(value.priority),
             plannedSubmitDate: dateField(value.plannedSubmitDate, "预计提测日期"), plannedCompletionDate: dateField(value.plannedCompletionDate, "预计完成日期"), actualCompletionDate: dateField(value.actualCompletionDate, "实际完成日期"),
             expectedUpdatedAt: optionalText(value.expectedUpdatedAt, "expectedUpdatedAt"), targetId: value.targetId === undefined ? undefined : string(value.targetId, "targetId"), linkedTargets: list(value.linkedTargets, "linkedTargets"),
-            requirement: requirementContent(value.requirement), submissions: platformSubmissions(value.submissions), testing: platformTesting(value.testing),
+            requirement: requirementContent(value.requirement), submissions: platformSubmissions(value.submissions), testing: platformTesting(value.testing), selfTesting: platformSelfTesting(value.selfTesting),
             progressStatus: workflowProgressStatus(value.progressStatus), progressPercent: progressPercent(value.progressPercent), blockers: list(value.blockers, "blockers"),
           }, request.principal!);
           });

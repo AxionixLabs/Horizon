@@ -1,4 +1,4 @@
-import { supportsProgressStatus } from "./types.js";
+import { supportsProgressStatus, WORKFLOW_STAGE_CATALOG } from "./types.js";
 import { taskWorkflow, workflowProfile, profileAllowsStage, type WorkflowProfile } from "./workflow-profiles.js";
 import type { DeliveryProject, ReleaseCandidate, SoftwareTarget, WorkflowBoard } from "./types.js";
 import { TARGET_PLATFORM_IDS } from "./catalog.js";
@@ -23,7 +23,7 @@ export function parseTaskQuery(params: URLSearchParams): TaskQuery {
     if (query[key].length > 160) throw new TaskQueryError("筛选内容过长");
   }
   const choices = { view: TASK_VIEWS, sort: TASK_SORTS, platform: ["", ...TARGET_PLATFORM_IDS], business: ["", ...PROJECT_BUSINESSES.map(value => value.id)],
-    stage: ["", "development-ready", "development-running", "to-submit", "test-ready", "test-running", "pre-release-running", "install-running", "report-preparation", "pending-signature", "pending-release", "launched"], priority: ["", "P0", "P1", "P2", "P3"], attention: ["", "blocked", "paused", "ready"] };
+    stage: ["", ...WORKFLOW_STAGE_CATALOG.filter(stage => stage.id !== "release-flow").map(stage => stage.id), "report-preparation", "pending-signature", "pending-release", "launched"], priority: ["", "P0", "P1", "P2", "P3"], attention: ["", "blocked", "paused", "ready"] };
   for (const [key, values] of Object.entries(choices)) {
     const value = params.get(key);
     if (value === null) continue;
@@ -39,6 +39,14 @@ export function parseTaskQuery(params: URLSearchParams): TaskQuery {
   if (params.has("mine") && !["true", "false"].includes(params.get("mine")!)) throw new TaskQueryError("人员筛选无效");
   query.mine = params.get("mine") === "true";
   return query;
+}
+
+/** Scope-aware filter labels use the same stage catalog as task advancement. */
+export function taskStageOptions(projects: readonly DeliveryProject[], projectId = "", business = "") {
+  const profiles = [...new Set(projects.filter(project => (!projectId || project.id === projectId) && (!business || project.business === business)).map(project => project.business))].map(workflowProfile);
+  const stages = [...new Map(profiles.flatMap(profile => profile.stages).filter(stage => stage.id !== "release-flow").map(stage => [stage.id, { value: stage.id, label: stage.shortLabel }])).values()];
+  const release = profiles.some(profile => profile.reports) ? { "report-preparation": "报告准备", "pending-signature": "待签发", "pending-release": "待发布", launched: "已上线" } : { "pending-release": "待发布", launched: "已上线" };
+  return [...stages, ...Object.entries(release).map(([value, label]) => ({ value, label }))];
 }
 
 export interface TaskQueryScope { query: TaskQuery; projectIds?: string[]; targetIds?: string[]; actorOwnerIds: string[]; administrator: boolean; }
@@ -71,7 +79,7 @@ export function taskSignal(task: ReleaseCandidate, profile: WorkflowProfile = wo
 }
 
 export function taskSummary(task: ReleaseCandidate): ReleaseCandidate {
-  const { requirement: _requirement, submissions: _submissions, testing: _testing, stageCorrections: _corrections,
+  const { requirement: _requirement, submissions: _submissions, testing: _testing, selfTesting: _selfTesting, stageCorrections: _corrections,
     attachmentRevisions: _revisions, attachmentRevision: _revision, submissionAttachmentId: _attachment, ...summary } = task;
   return structuredClone(summary);
 }

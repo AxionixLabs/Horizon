@@ -13,9 +13,7 @@ const permissionLabels: Record<string, string> = {
   "management:read": "任务查看", "task:create": "新建任务（管理员）", "task:delete": "删除任务（仅超级管理员）",
   "task:progress:write": "任务推进（管理员）", "task:status:write": "测试进度状态", "task:assignees:write": "任务人员（管理员）",
   "task:content:write": "任务内容编辑", "task:evidence:upload": "附件上传", "task:reorder": "任务排序",
-  "project:manage": "项目管理（管理员）", "settings:read": "设置访问（管理员）", "settings:write": "设置编辑（管理员）",
-  "report:read": "报告查看", "report:generate": "报告生成", "report:rules:write": "报告规则编辑（管理员）",
-  "weekly-report:read": "智能周报访问", "weekly-report:operate": "智能周报写回与连接修复",
+  "report:read": "报告查看", "report:generate": "报告生成",
   "audit:read": "审计查看", "notification:manage": "通知管理（管理员）",
 };
 
@@ -84,9 +82,9 @@ export function GroupSettings({ accounts }: { accounts?: User[] }) {
   return <div className="access-settings" id="settings-access">
     {loadError && <div className="access-load-error" role="alert"><span>读取权限设置失败，请重试</span><button type="button" className="btn" onClick={() => setReload(value => value + 1)}>重新读取</button></div>}
     <section className="access-groups" aria-labelledby="access-groups-title"><header className="access-heading"><div><h3 id="access-groups-title">权限分组</h3><p>按组授权，让成员获得对应页面和操作权限</p></div><span>{loading ? "读取中…" : `${groups.length} 个分组`}</span></header>
-      <form className="group-create" noValidate onSubmit={event => { event.preventDefault(); void create(); }}><label htmlFor="new-group-name">分组名称<input id="new-group-name" ref={nameInput} value={name} maxLength={80} disabled={creating || loading || loadError} aria-invalid={!!nameError} aria-describedby="new-group-help" onChange={event => { setName(event.target.value); setNameError(""); }} placeholder="例如：周报白名单" /></label><button type="submit" className="btn primary" disabled={creating || loading || loadError} aria-busy={creating}>{creating ? "创建中…" : "新增分组"}</button><p id="new-group-help" className="group-create-help" data-error={!!nameError} aria-live="polite">{nameError || "创建后选择成员与权限，保存后生效"}</p></form>
+      <form className="group-create" noValidate onSubmit={event => { event.preventDefault(); void create(); }}><label htmlFor="new-group-name">分组名称<input id="new-group-name" ref={nameInput} value={name} maxLength={80} disabled={creating || loading || loadError} aria-invalid={!!nameError} aria-describedby="new-group-help" onChange={event => { setName(event.target.value); setNameError(""); }} placeholder="例如：报告管理组" /></label><button type="submit" className="btn primary" disabled={creating || loading || loadError} aria-busy={creating}>{creating ? "创建中…" : "新增分组"}</button><p id="new-group-help" className="group-create-help" data-error={!!nameError} aria-live="polite">{nameError || "创建后选择成员与权限，保存后生效"}</p></form>
       <div className="group-list">{groups.map(group => <GroupEditor key={group.id} group={group} users={users} accountsReady={!!accounts} options={options} onSaved={saved => { setGroups(current => current.map(item => item.id === saved.id ? saved : item)); void refreshAuth(); }} onRemoved={id => { setGroups(current => current.filter(item => item.id !== id)); void refreshAuth(); }} />)}</div>
-      {!loading && !loadError && !groups.length && <div className="access-empty"><Icon name="lock" /><div><strong>还没有权限分组</strong><p>建立分组后，可为指定成员开放智能周报等权限</p></div></div>}
+      {!loading && !loadError && !groups.length && <div className="access-empty"><Icon name="lock" /><div><strong>还没有权限分组</strong><p>建立分组后，可为指定成员分配权限</p></div></div>}
     </section>
   </div>;
 }

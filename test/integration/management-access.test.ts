@@ -7,7 +7,7 @@ import { qaAppConfig } from "../helpers/qa-snapshot-fixture.js";
 
 it("authenticates management operations before parsing bodies or accessing queues and requires a session for report data", async () => {
   const token = "test-admin-secret".repeat(3);
-  const config = { ...qaAppConfig, weeklyReport: { enabled: true, encryptionKey: Buffer.alloc(32) }, access: { trustedWebhookIps: [] }, auth: { sessionTtlMs: 3600000, cookieName: "relayhub_session", secureCookie: false, bootstrapUsername: "admin", bootstrapPassword: "test-admin-password" } };
+  const config = { ...qaAppConfig, access: { trustedWebhookIps: [] }, auth: { sessionTtlMs: 3600000, cookieName: "relayhub_session", secureCookie: false, bootstrapUsername: "admin", bootstrapPassword: "test-admin-password" } };
   const app = createDefaultRelayApplication(config), server = createRelayServer(config, app);
   await app.initialize();
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -36,8 +36,12 @@ it("authenticates management operations before parsing bodies or accessing queue
     assert.equal((await fetch(base + "/api/v1/test-reports/list")).status, 401);
     assert.equal((await fetch(base + "/api/v1/test-reports/list", { headers: { cookie } })).status, 200);
     const weeklyRedirect = await fetch(base + "/weekly-reports?connectionId=00000000-0000-0000-0000-000000000000", { redirect: "manual" });
-    assert.equal(weeklyRedirect.status, 302);
-    assert.equal(weeklyRedirect.headers.get("location"), "/management?returnTo=%2Fweekly-reports%3FconnectionId%3D00000000-0000-0000-0000-000000000000");
+    assert.equal(weeklyRedirect.status, 404);
+    assert.equal(weeklyRedirect.headers.get("location"), null);
+    for (const path of ["status", "config", "preview", "apply", "mcp-repair/start", "mcp-repair/poll"]) {
+      const method = ["status", "config"].includes(path) ? "GET" : "POST";
+      assert.equal((await fetch(`${base}/api/v1/weekly-reports/${path}`, { method, headers: { cookie } })).status, 404);
+    }
     assert.equal((await fetch(base + "/reports/qa?profile=web", { headers: { cookie } })).status, 200);
     assert.equal((await fetch(base + "/api/v1/runtime")).status, 200);
     const management = await fetch(base + "/management");

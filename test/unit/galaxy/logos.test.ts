@@ -14,9 +14,10 @@ test("host-provided images map to independent orbits without brand defaults", ()
   assert.equal(new Set(app.planets.map(planet => planet.logoUrl)).size, 7);
   assert.ok(app.planets.some(planet => planet.label === "Neewer Mic"));
   assert.ok(app.planets.every(planet => planet.logoUrl === `/project-images/${planet.action.kind === "project" ? planet.action.projectId : ""}.webp` && !planet.mark));
-  assert.equal(app.planets.filter(planet => planet.ring).length, 4);
-  assert.equal(new Set(app.planets.flatMap(planet => planet.ring ? [planet.ring.style] : [])).size,4);
-  assert.ok(app.planets.some(planet => planet.ring && planet.radius < 1));
+  for (const planet of app.planets) {
+    const project = supplied.projects.find(project => planet.id === `project:${project.id}`)!;
+    assert.deepEqual(planet.ring, project.planet!.ring ?? undefined);
+  }
   assert.deepEqual(systems.flatMap(system => system.planets).filter(planet => planet.material).map(planet => planet.material).sort(), ["mineral", "verdant"]);
   for (const logoDataUrl of ["data:image/png;base64,new-image", "", "/updated.jpeg"]) {
     const next = mapper.update({ model: { ...supplied, projects: supplied.projects.map(project => ({ ...project, logoDataUrl })) }, entries: moduleEntries, scope: { kind: "all" } }).find(system => system.id === "app")!;

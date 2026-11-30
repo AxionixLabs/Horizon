@@ -277,18 +277,18 @@ it("keeps the workspace available when logout fails and allows retrying from the
   } finally { await f.close(); }
 });
 
-it("uses real login cookies, locks member controls and clears the workspace across logout", { skip: !executablePath }, async () => {
+it("locks data settings for members and administrators and unlocks them only for super administrators", { skip: !executablePath }, async () => {
   const f = await fixture();
   try {
-    let identityReads = 0;
-    f.page.on("request", request => { if (/\/api\/v1\/auth\/(users|groups)$/.test(request.url())) identityReads++; });
+    let settingsReads = 0;
+    f.page.on("request", request => { if (/\/api\/v1\/(auth\/(users|groups)|management\/(targets|compatibility-matrix|personnel))(?:\?|$)/.test(request.url())) settingsReads++; });
     await f.page.goto(f.base + "/management#tasks", { waitUntil: "networkidle" });
     assert.equal(await f.page.locator("#app-shell").count(), 0);
     await login(f.page, "member");
     await f.page.locator("[data-task-open]").first().waitFor();
     assert.equal(await f.page.locator("#new-candidate").count(), 0, "members must not see the create-task entry");
     assert.equal(await f.page.locator('.platform-sidebar a[href="#settings"].is-locked').count(), 1);
-    assert.equal(await f.page.locator('.platform-sidebar a[href="#weekly"].is-locked').count(), 1);
+    assert.equal(await f.page.locator('.platform-sidebar a[href="#weekly"]').count(), 0);
     assert.equal(await f.page.locator('.task-sort-handle[draggable="true"]').count(), 0);
     await f.page.locator('[data-platform-focus="home-ios"]').click();    await f.page.locator('[data-detail-platform="home-ios"]').click();
     assert.equal(await f.page.locator("#task-progress-select > button").isDisabled(), true);
@@ -301,14 +301,26 @@ it("uses real login cookies, locks member controls and clears the workspace acro
     await f.page.getByRole("heading", { name: "登录", exact: true }).waitFor();
     assert.equal(await f.page.locator(".task-card").count(), 0);
     await login(f.page, "admin");
-    await f.page.locator("#settings-platform").waitFor();
-    assert.equal(await f.page.locator("#settings-access").count(), 0);
-    assert.equal(await f.page.locator("#settings-personnel").count(), 0);
-    assert.equal(await f.page.getByRole("heading", { name: "人员与权限", exact: true }).count(), 0);
-    assert.equal(await f.page.locator("#settings-compatibility").count(), 1);
-    assert.equal(identityReads, 0, "ordinary users and admins must not load identity management data");
-    assert.equal(await f.page.locator('.platform-sidebar a[href="#weekly"].is-locked').count(), 1);
+    await f.page.getByText("仅超级管理员可访问和修改设置。", { exact: true }).waitFor();
+    assert.equal(await f.page.locator('.platform-sidebar a[href="#settings"].is-locked').getAttribute("aria-disabled"), "true");
+    assert.equal(await f.page.locator("#settings-workspace").count(), 0);
+    await f.page.reload({ waitUntil: "networkidle" });
+    await f.page.getByText("数据设置暂不可用", { exact: true }).waitFor();
+    assert.equal(await f.page.locator("#settings-workspace").count(), 0);
+    assert.equal(settingsReads, 0, "locked settings must not mount or fetch configuration data");
+    await mkdir(".artifacts/settings-permissions", { recursive: true });
+    await f.page.screenshot({ path: ".artifacts/settings-permissions/admin-locked.png" });
+    assert.equal(await f.page.locator('.platform-sidebar a[href="#weekly"]').count(), 0);
+    await f.page.getByRole("link", { name: "任务管理", exact: true }).click();
+    await f.page.locator("[data-task-open]").first().waitFor();
     assert.equal(await f.page.locator("#new-candidate").isEnabled(), true);
+    await accountAction(f.page, "退出登录");
+    await login(f.page, "root");
+    await f.page.locator('.platform-sidebar a[href="#settings"]').click();
+    await f.page.locator("#settings-platform").waitFor();
+    assert.equal(await f.page.locator("#settings-compatibility").count(), 1);
+    assert.equal(await f.page.locator("#settings-personnel").count(), 1);
+    assert.equal(await f.page.locator('.platform-sidebar a[href="#settings"].is-locked').count(), 0);
   } finally { await f.close(); }
 });
 
@@ -329,12 +341,12 @@ it("edits a custom permission group with the shared controls and keeps narrow la
     await f.page.getByRole("option", { name: "普通人员 · member", exact: true }).click();
     await f.page.keyboard.press("Escape");
     await f.page.locator(`#group-permissions-${group.id}-select > button`).click();
-    await f.page.getByRole("option", { name: "智能周报访问", exact: true }).click();
+    await f.page.getByRole("option", { name: "审计查看", exact: true }).click();
     await f.page.keyboard.press("Escape");
     await Promise.all([f.page.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/groups/${group.id}`)), f.page.getByRole("button", { name: "保存分组" }).click()]);
     const saved = (await f.security.listGroups())[0]!;
     assert.deepEqual(saved.memberIds, [f.member.id]);
-    assert.deepEqual(saved.permissions, ["weekly-report:read"]);
+    assert.deepEqual(saved.permissions, ["audit:read"]);
     for (const width of [1440, 390]) {
       await f.page.setViewportSize({ width, height: 1000 });
       assert.equal(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

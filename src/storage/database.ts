@@ -64,7 +64,6 @@ export class PostgresDatabase implements SqlExecutor {
         WHERE status IN ('sent', 'skipped', 'cancelled', 'failed')
           AND completed_at < now() - interval '180 days'`);
       await client.query("DELETE FROM domain_events WHERE created_at < now() - interval '365 days'");
-      await client.query("DELETE FROM weekly_report_runs WHERE created_at < now() - interval '365 days'");
       await client.query("DELETE FROM agent_runs WHERE status NOT IN ('queued', 'running') AND updated_at < now() - interval '180 days'");
       await client.query("DELETE FROM zentao_statistics_runs WHERE report_date < to_char(now() AT TIME ZONE 'Asia/Shanghai' - interval '365 days', 'YYYY-MM-DD')");
       await client.query("DELETE FROM relay_leases WHERE leased_until < now() - interval '1 day'");

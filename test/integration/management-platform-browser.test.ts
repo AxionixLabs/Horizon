@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
 import { after, before, describe, it } from "node:test";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { createRelayApplication } from "../../src/application.js";
@@ -48,6 +49,104 @@ describe("React platform settings", { skip: !executablePath }, () => {
     }
     return { page, base, context, service, errors, writes, async close() { await context.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };
   }
+
+  it("enforces galaxy capacity while allowing existing platforms and keeps the dialog stable", async () => {
+    const f = await fixture();
+    try {
+      for (let i = 2; i < 10; i++) await f.service.createProject({ name: `App ${i}`, business: "app", owner: "QA" });
+      for (let i = 0; i < 8; i++) await f.service.createProject({ name: `Efficiency ${i}`, business: "productivity", owner: "QA" });
+      const { page } = f;
+      await page.reload({ waitUntil: "networkidle" });
+      await page.locator("#platform-add").click();
+      await page.locator("#target-add-project").fill("New project");
+      assert.equal(await page.locator("#target-add-submit").isDisabled(), true);
+      assert.match(await page.locator(".target-add-capacity").innerText(), /最多 10 颗/);
+      const original = await page.locator("#target-add-modal").boundingBox();
+      await page.locator("#target-add-business-select .custom-select-trigger").click();
+      assert.equal(await page.locator('#target-add-business-options [data-value="app"]').isDisabled(), true);
+      assert.equal(await page.locator('#target-add-business-options [data-value="productivity"]').isDisabled(), true);
+      await page.locator('#target-add-business-options [data-value="web"]').click();
+      assert.equal(await page.locator("#target-add-submit").isEnabled(), true);
+      assert.deepEqual(await page.locator("#target-add-modal").boundingBox(), original);
+      await mkdir(".artifacts/galaxy-project-config", { recursive: true });
+      for (const width of [1440, 390]) {
+        await resizeViewport(page, { width, height: 900 });
+        const box = await page.locator("#target-add-modal").boundingBox();
+        assert.ok(box && box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 900);
+        await page.screenshot({ path: `.artifacts/galaxy-project-config/capacity-${width}.png` });
+      }
+      await page.locator("#target-add-submit").click();
+      await page.locator("#target-add-modal").waitFor({ state: "hidden" });
+      const created = (await f.service.board()).projects.find(p => p.name === "New project")!;
+      assert.ok(created.planet); assert.equal(created.business, "web");
+      await resizeViewport(page, { width: 1440, height: 900 });
+      await page.getByRole("button", { name: "为 Neewer Home 新增平台", exact: true }).click();
+      await page.locator("#target-add-platform-select .custom-select-trigger").click();
+      await page.locator('#target-add-platform-options [data-value="server"]').click();
+      assert.equal(await page.locator("#target-add-submit").isEnabled(), true);
+      await page.locator("#target-add-submit").click();
+      await page.locator("#target-add-modal").waitFor({ state: "hidden" });
+      assert.equal((await f.service.board()).projects.filter(p => p.business === "app").length, 10);
+      await page.reload({ waitUntil: "networkidle" });
+      assert.deepEqual((await f.service.board()).projects.find(p => p.id === created.id)?.planet, created.planet);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("edits existing project personalization with cancel, validation, stable tabs and durable saves", async () => {
+    const f = await fixture();
+    try {
+      const { page } = f, before = (await f.service.board()).projects[0]!;
+      const open = () => page.getByRole("button", { name: "配置 Neewer Home 个性配置", exact: true }).click();
+      const dialog = page.locator("#project-personalization-modal");
+      await open(); await page.getByLabel("星体大小", { exact: true }).fill("25");
+      await dialog.getByRole("button", { name: "取消", exact: true }).click();
+      assert.deepEqual((await f.service.board()).projects[0]!.planet, before.planet);
+      await open(); await page.getByLabel("星体大小", { exact: true }).fill("");
+      await page.getByLabel("星体大小", { exact: true }).fill("25");
+      await page.getByLabel("轨道距离", { exact: true }).fill("0.64");
+      await dialog.getByRole("button", { name: "保存", exact: true }).click();
+      await page.getByText("轨道距离与其他星体过近，请至少间隔 0.11", { exact: true }).waitFor();
+      assert.deepEqual((await f.service.board()).projects[0]!.planet, before.planet);
+      await page.getByLabel("轨道距离", { exact: true }).fill("0.92");
+      await page.getByRole("tab", { name: "外观", exact: true }).click();
+      await page.getByLabel("星体颜色", { exact: true }).fill("#336699");
+      await page.getByRole("tab", { name: "星环", exact: true }).click();
+      await page.locator("#personalization-ring-select .custom-select-trigger").click();
+      await page.locator('#personalization-ring-options [data-value="double"]').click();
+      await page.getByLabel("星环倾角", { exact: true }).fill("30");
+      await mkdir(".artifacts/galaxy-project-config", { recursive: true });
+      for (const width of [1440, 390, 320]) {
+        await resizeViewport(page, { width, height: 850 });
+        const bounds = await dialog.boundingBox(), footer = await dialog.locator("footer").boundingBox();
+        assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y >= 0 && bounds.y + bounds.height <= 850);
+        for (const label of ["布局", "外观", "星环"]) {
+          await page.getByRole("tab", { name: label, exact: true }).click();
+          await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+          assert.deepEqual(await dialog.boundingBox(), bounds); assert.deepEqual(await dialog.locator("footer").boundingBox(), footer);
+          assert.equal(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth), true);
+          if (width !== 320) await page.screenshot({ path: `.artifacts/galaxy-project-config/personalization-${width}-${label}.png`, animations: "disabled" });
+        }
+      }
+      await page.route("**/api/v1/management/projects/" + before.id, route => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "个性配置保存测试失败" }) }));
+      await dialog.getByRole("button", { name: "保存", exact: true }).click();
+      await page.getByText("个性配置保存测试失败", { exact: true }).waitFor();
+      await page.getByRole("tab", { name: "布局", exact: true }).click();
+      assert.equal(await page.getByLabel("星体大小", { exact: true }).inputValue(), "25");
+      await page.unroute("**/api/v1/management/projects/" + before.id);
+      await dialog.getByRole("button", { name: "保存", exact: true }).click();
+      await dialog.waitFor({ state: "hidden" });
+      const saved = (await f.service.board()).projects[0]!;
+      assert.equal(saved.planet!.size, 25); assert.equal(saved.planet!.color, "#336699"); assert.equal(saved.planet!.ring?.style, "double");
+      assert.equal(saved.planet!.orbitRadius, .92); assert.ok(Math.abs(saved.planet!.ring!.tilt - Math.PI / 6) < .00001);
+      await page.reload({ waitUntil: "networkidle" }); await open();
+      assert.equal(await page.getByLabel("星体大小", { exact: true }).inputValue(), "25");
+      const response = await page.request.patch(`${f.base}/api/v1/management/projects/${before.id}`, { data: { planet: { ...saved.planet, size: -1 }, expectedUpdatedAt: saved.updatedAt } });
+      assert.equal(response.status(), 400);
+      assert.deepEqual((await f.service.board()).projects[0]!.planet, saved.planet);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
 
   it("edits project regression as free text, survives reload and clear, and keeps long drafts on failed saves", async () => {
     const f = await fixture();

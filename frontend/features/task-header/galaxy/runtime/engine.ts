@@ -1,6 +1,8 @@
 import { loadTextures } from "../render/assets.js";
 import { createDeepSpace } from "../render/deep-space.js";
 import { createDistantSky } from "../render/distant-sky.js";
+import { createBlackHoleRenderer } from "../render/black-hole.js";
+import { createBlackHoleAnchor } from "../ui/black-hole-anchor.js";
 import { advanceOrbit, focusOpacity } from "../math/orbit-motion.js";
 import { PERFORMANCE } from "../model/config.js";
 import { GalaxyModel } from "../model/model.js";
@@ -41,6 +43,8 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
   });
   const background = createDeepSpace(root);
   const distantSky = createDistantSky(root);
+  const blackHole = createBlackHoleRenderer(), blackHoleAnchor = createBlackHoleAnchor(root, blackHole.canvas, blackHole.debrisCanvas, callbacks.openAttention);
+  let blackHoleTime = 0;
   const annotation = createPlanetAnnotation(root);
   const flushLayout = () => {
     if (pendingSize) {
@@ -50,6 +54,7 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
         if (width !== box.width || height !== box.height || dpr !== nextDpr) {
           width = box.width; height = box.height; dpr = nextDpr;
           distantSky.resize(width, height);
+          blackHoleAnchor.resize(width, height);
           root.classList.toggle("is-compact", width < 650);
           for (const view of views.values()) layoutDirty.add(view);
         }
@@ -111,6 +116,8 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
       if (moving && ambientActive && drawMotion || maintenance || !director.distantEvent) {
         drew = distantSky.render(director.distantEvent, budget.economy || width < 650, director.events.some(event => event.kind === "storm" || event.kind === "comet"));
       }
+      if (moving && ambientActive) { blackHoleTime += elapsed / 1000; unsettled = true; }
+      if (drawMotion || maintenance || !moving) drew = blackHole.render(blackHoleTime, activity.reducedMotion, director.tidalEvent, budget.economy || width < 650, director.events.some(event => event.kind === "storm")) || drew;
       for (const view of views.values()) {
         if (!view.inView) continue;
         const held = view.system.id === hovered || view.system.id === focused || view.system.id === dragging, animate = moving && !held;
@@ -235,6 +242,7 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
     update(next) { guarded(() => {
       const dataChanged = input.model !== next.model || input.entries !== next.entries;
       input = next;
+      blackHoleAnchor.update(next.model.projects.reduce((sum, project) => sum + (project.attentionCount ?? 0), 0), Boolean(next.attentionOpen));
       if (!dataChanged) { for (const view of views.values()) updateSelection(view, next.scope); requestDraw(); return; }
       const systems = model.update(next), ids = new Set<string>(systems.map(system => system.id));
       assets.syncLogos(systems.flatMap(system => system.planets.flatMap(planet => planet.logoUrl ? [planet.logoUrl] : [])));
@@ -260,6 +268,7 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
       if (disposed || failed) return;
       const changed = activity.reducedMotion !== next.reducedMotion;
       activity = next;
+      blackHoleAnchor.setActive(next.active);
       if (!next.active || next.paused || next.reducedMotion) coasts.clear();
       if (!next.active) { unbind.cancel(); hovered = ""; focused = ""; hoveredNode = ""; focusedNode = ""; dragging = ""; annotation.hide(); stop(); return; }
       if (next.reducedMotion) { aim.x = 0; aim.y = 0; }
@@ -268,7 +277,7 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
     },
     reset,
     dispose() {
-      if (disposed) return; disposed = true; scheduler.dispose(); unbind.dispose(); observer.disconnect(); resizeObserver.disconnect(); assets.dispose(); background.dispose(); distantSky.dispose();
+      if (disposed) return; disposed = true; scheduler.dispose(); unbind.dispose(); observer.disconnect(); resizeObserver.disconnect(); assets.dispose(); background.dispose(); distantSky.dispose(); blackHoleAnchor.dispose(); blackHole.dispose();
       for (const view of views.values()) { try { disposeSystemView(view); } catch { view.group.remove(); } }
       views.clear(); shapes.clear(); layoutDirty.clear(); orientations.clear(); coasts.clear(); director.clear(); model.dispose(); annotation.dispose();
     },

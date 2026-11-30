@@ -1,3 +1,4 @@
+import { taskWorkflow } from "../release-testing/workflow-profiles.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { ReleaseTestingRepository, ReleaseCandidate, SoftwareTarget, PlatformProgress } from "../release-testing/types.js";
 import { orderedTargetIds, TARGET_PLATFORM_IDS } from "../release-testing/catalog.js";
@@ -146,6 +147,10 @@ export class TestReportService {
     return value;
   }
 
+  private async requireReportWorkflow(task: ReleaseCandidate): Promise<void> {
+    if (!taskWorkflow(task, await this.releaseRepository.listProjects()).reports) throw new TestReportValidationError("当前业务无需测试报告或签发");
+  }
+
   async generate(candidateId: string, ruleSetId?: string, targetIds?: string[], actor?: ReportGenerator): Promise<TestReport> {
     return this.repository.withTaskLock(candidateId, this.releaseRepository, async (reports, tasks) => {
       await requireReportOwner(tasks, candidateId, actor);
@@ -156,6 +161,7 @@ export class TestReportService {
   private async generateLocked(candidateId: string, ruleSetId?: string, requestedTargets?: string[], actor?: ReportGenerator): Promise<TestReport> {
     const candidate = await this.releaseRepository.findCandidate(candidateId);
     if (!candidate) throw new TestReportNotFoundError(candidateId);
+    await this.requireReportWorkflow(candidate);
     const targetIds = requestedTargets ?? candidate.linkedTargets;
     if (!Array.isArray(targetIds) || !targetIds.length || targetIds.some(id => typeof id !== "string" || !candidate.linkedTargets.includes(id)) || new Set(targetIds).size !== targetIds.length) {
       throw new TestReportValidationError("请选择任务内的报告平台，平台不能为空或重复");
@@ -238,6 +244,7 @@ export class TestReportService {
     if (!report) throw new TestReportNotFoundError(reportId);
     const candidate = await this.releaseRepository.findCandidate(report.candidateId);
     if (!candidate) throw new TestReportNotFoundError(report.candidateId);
+    await this.requireReportWorkflow(candidate);
     if (await this.replacement(report)) throw new TestReportValidationError("这份报告覆盖的平台已有新报告，请打开最新报告签发");
     const blocked = signingBlock(report, candidate);
     if (blocked) throw new TestReportValidationError(blocked);
@@ -276,6 +283,7 @@ export class TestReportService {
       const service = new TestReportService(reports, tasks, this.zentao);
       const report = await reports.findReport(reportId), task = await tasks.findCandidate(existing.candidateId);
       if (!report || !task) throw new TestReportNotFoundError(reportId);
+      await service.requireReportWorkflow(task);
       if (await service.replacement(report)) throw new TestReportValidationError("这份报告已有新版，请打开最新报告修正");
       if (report.approvalState !== "draft") throw new TestReportValidationError("仅草稿报告可编辑，请先撤回申请或创建修订版");
       const blocked = contentBlock(report, task);
@@ -318,6 +326,7 @@ export class TestReportService {
       if (!report) throw new TestReportNotFoundError(reportId);
       const task = await tasks.findCandidate(report.candidateId);
       if (!task) throw new TestReportNotFoundError(report.candidateId);
+      await service.requireReportWorkflow(task);
       if (await service.replacement(report)) throw new TestReportValidationError("这份报告已被更新，请打开最新报告");
       const blocked = signingBlock(report, task);
       if (blocked) throw new TestReportValidationError(blocked);
@@ -358,6 +367,7 @@ export class TestReportService {
       const service = new TestReportService(reports, tasks, this.zentao);
       const report = await reports.findReport(reportId), task = await tasks.findCandidate(existing.candidateId);
       if (!report || !task) throw new TestReportNotFoundError(reportId);
+      await service.requireReportWorkflow(task);
       service.checkReviewRevision(report, expectedRevision);
       if (await service.replacement(report)) throw new TestReportValidationError("请打开当前报告版本操作");
       const issue = contentBlock(report, task), at = now();
@@ -397,6 +407,7 @@ export class TestReportService {
       const service = new TestReportService(reports, tasks, this.zentao);
       const previous = await reports.findReport(reportId), task = await tasks.findCandidate(existing.candidateId);
       if (!previous || !task) throw new TestReportNotFoundError(reportId);
+      await service.requireReportWorkflow(task);
       service.checkReviewRevision(previous, expectedRevision);
       if (previous.approvalState !== "returned" || await service.replacement(previous)) throw new TestReportValidationError("仅当前已打回报告可以创建修订版");
       const issue = contentBlock(previous, task);
@@ -449,6 +460,7 @@ export class TestReportService {
   async getWorkspace(candidateId: string, actor: TaskActor): Promise<ReportTaskWorkspace> {
     const task = await this.releaseRepository.findCandidate(candidateId);
     if (!task) throw new TestReportNotFoundError(candidateId);
+    await this.requireReportWorkflow(task);
     const [projects, targets, records, canGenerate] = await Promise.all([
       this.releaseRepository.listProjects(), this.releaseRepository.listTargets(), this.repository.listTaskReportRecords(candidateId),
       isStoredTaskOwner(this.releaseRepository, candidateId, actor),
@@ -486,7 +498,9 @@ export class TestReportService {
     delete report.signingBlockedReason; delete report.latestReportId; delete report.invalidReason; delete report.actions;
     const candidate = await this.releaseRepository.findCandidate(report.candidateId);
     const replacement = await this.replacement(report);
+    const reportWorkflow = candidate ? taskWorkflow(candidate, await this.releaseRepository.listProjects()).reports : false;
     if (!candidate) report.invalidReason = "原任务已删除，此报告仅供查阅";
+    else if (!reportWorkflow) report.invalidReason = "项目所属业务不使用测试报告，此报告仅供查阅";
     else if (replacement) {
       report.latestReportId = replacement.id;
       report.invalidReason = replacement.id ? "报告范围内已有更新，请打开最新报告" : "最新报告已删除，此报告仅供查阅";
@@ -498,7 +512,7 @@ export class TestReportService {
     report.actions = {
       edit: owner && available && report.approvalState === "draft",
       submit: owner && available && report.approvalState === "draft",
-      withdraw: owner && !replacement && report.approvalState === "pending-signature" && Boolean(report.application),
+      withdraw: owner && reportWorkflow && !replacement && report.approvalState === "pending-signature" && Boolean(report.application),
       revise: owner && available && report.approvalState === "returned",
       sign: administrator && !report.signingBlockedReason,
       return: administrator && !report.signingBlockedReason,
@@ -524,18 +538,19 @@ export class TestReportService {
       const deletedAt = now();
       if (report.approvalState === "signed" || report.approvalState === "pending-signature") {
         const task = await tasks.findCandidate(report.candidateId);
+        const profile = task ? taskWorkflow(task, await tasks.listProjects()) : undefined;
         let changed = false;
         for (const targetId of report.targetIds) {
           if (!task?.linkedTargets.includes(targetId)) continue;
           const progress = task.targetProgress?.[targetId];
           if (progress?.currentProgress === "release-flow" && ["pending-release", "pending-signature"].includes(progress.releaseState ?? "") && progress.releaseReportId === report.id) {
-            progress.releaseState = "report-preparation";
+            if (profile?.reports) progress.releaseState = "report-preparation";
             delete progress.releaseReportId;
             progress.updatedAt = deletedAt;
             changed = true;
           }
         }
-        if (task && changed) { aggregatePlatformProgress(task); task.updatedAt = deletedAt; await tasks.saveCandidate(task); }
+        if (task && changed) { aggregatePlatformProgress(task, profile); task.updatedAt = deletedAt; await tasks.saveCandidate(task); }
       }
       // Keep a content-free marker so a previous signed report can never become current again.
       await reports.deleteReport({ id, candidateId: report.candidateId, projectId: report.projectId,

@@ -84,7 +84,20 @@ export function updateSystemView(view: SystemView, system: StarSystem, scope: Se
       node = { planet, button, attention, hit: 16, position: { x: 0, y: 0, depth: 0, perspective: 1 }, light: { x: 1, y: 0, z: 0 }, sprite: createPlanetSprite(), z: 0, selected: false, transform: "", hitX: NaN, hitY: NaN, focus: 0, ringPose: ringOrientation(planet.ring, view.orientation), orbitBack: null, orbitFront: null,
         body: { id: planet.id, material: planet.material, x: 0, y: 0, radius: 0, depth: 0, readyCount: 0, orbitAngle: planet.angle, orbitRadius: planet.radius, orbitSpeed: planet.speed, magneticTilt: 0, hasRing: Boolean(planet.ring) } };
       view.planets.set(planet.id, node); view.group.append(button, attention); structureChanged = true;
-    } else if (visualKeys.some(key => node!.planet[key] !== planet[key]) || node.planet.ring?.key !== planet.ring?.key || (node.planet.taskCount > 0) !== (planet.taskCount > 0) || node.planet.readyCount !== planet.readyCount || node.planet.blockedCount !== planet.blockedCount || node.planet.pausedCount !== planet.pausedCount) view.dirty = true;
+    } else {
+      // Configuration changes are infrequent; compare here, never in the animation loop.
+      const ringChanged = JSON.stringify(node.planet.ring) !== JSON.stringify(planet.ring);
+      const appearanceChanged = JSON.stringify(node.planet.appearance) !== JSON.stringify(planet.appearance);
+      const geometryChanged = visualKeys.some(key => node!.planet[key] !== planet[key]);
+      if (ringChanged && node.planet.ring) {
+        const images = view.ringImages.get(node.planet.ring.key);
+        if (images) disposePlanetRings(images);
+        view.ringImages.delete(node.planet.ring.key);
+      }
+      if (appearanceChanged) node.sprite.phase = -1;
+      if (ringChanged || geometryChanged) view.cacheKey = "";
+      if (ringChanged || appearanceChanged || geometryChanged || (node.planet.taskCount > 0) !== (planet.taskCount > 0) || node.planet.readyCount !== planet.readyCount || node.planet.blockedCount !== planet.blockedCount || node.planet.pausedCount !== planet.pausedCount) view.dirty = true;
+    }
     if (planet.ring && !view.ringImages.has(planet.ring.key)) view.ringImages.set(planet.ring.key, createPlanetRings(planet.ring));
     node.planet = planet; node.body.material = planet.material; node.body.hasRing = Boolean(planet.ring);
     node.body.ocean = planet.appearance?.material === "ocean" || planet.material === "verdant";

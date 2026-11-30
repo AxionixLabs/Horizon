@@ -117,7 +117,7 @@ export function createRelayHttpServer(config: Pick<Config, "releaseId" | "access
             // external browser, where the RelayHub session cookie is absent.
             // Keep the report protected, but send the browser to the login
             // screen instead of exposing an API-shaped AUTH_REQUIRED payload.
-            if ((denied.status === 401 || principal?.passwordChangeRequired) && request.method === "GET" && (["/reports/qa", "/weekly-reports"].includes(url.pathname) || /^\/api\/v1\/test-reports\/[A-Za-z0-9_-]{8,128}\/page$/.test(url.pathname))) {
+            if ((denied.status === 401 || principal?.passwordChangeRequired) && request.method === "GET" && (url.pathname === "/reports/qa" || /^\/api\/v1\/test-reports\/[A-Za-z0-9_-]{8,128}\/page$/.test(url.pathname))) {
               redirectToLogin(response, url); return;
             }
             json(response, denied.status, denied.body, denied.headers); return;

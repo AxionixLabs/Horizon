@@ -11,18 +11,20 @@ const pages = {
   requirement: { id: "detail-requirement", label: "需求内容", countId: "detail-requirement-count" },
   files: { id: "detail-file-panel", label: "提测内容", countId: "detail-file-count" },
   plan: { id: "detail-plan-panel", label: "测试方案", countId: "detail-plan-count" },
+  "self-test": { id: "detail-self-test-panel", label: "自测内容", countId: "" },
   records: { id: "detail-record-panel", label: "阶段证据", countId: "detail-record-count" },
 } satisfies Record<View, { id: string; label: string; countId: string }>;
 const allPages = Object.keys(pages) as View[];
 
-export function DetailNavigation({ active, counts, busy = false, testing = true, onChange }: {
+export function DetailNavigation({ active, counts, busy = false, testing = true, selfTesting = false, onChange }: {
   active: View;
   counts: Partial<Record<View, number>>;
   busy?: boolean;
   testing?: boolean;
+  selfTesting?: boolean;
   onChange: (view: View) => void;
 }) {
-  const pageOrder = allPages.filter(page => testing || (page !== "files" && page !== "plan"));
+  const pageOrder = allPages.filter(page => page === "self-test" ? selfTesting : testing || (page !== "files" && page !== "plan"));
   return <div className="detail-tabs" role="tablist" aria-label="任务详情导航" inert={busy}>
     {pageOrder.map((view, index) => <button
       key={view}
@@ -43,11 +45,11 @@ export function DetailNavigation({ active, counts, busy = false, testing = true,
         onChange(next);
         document.getElementById(`detail-${next}-tab`)?.focus({ preventScroll: true });
       }}
-    >{pages[view].label}{counts[view] !== undefined && <small id={pages[view].countId} title={String(counts[view])}>{counts[view]}</small>}</button>)}
+    >{view === "records" && selfTesting ? "阶段记录" : pages[view].label}{counts[view] !== undefined && <small id={pages[view].countId} title={String(counts[view])}>{counts[view]}</small>}</button>)}
   </div>;
 }
 
-export function DetailPage({ view, active, children, footer, platformSelector, platform }: { view: View; active: View; children: ReactNode; footer?: ReactNode; platformSelector?: ReactNode; platform?: TargetPlatform }) {
+export function DetailPage({ view, active, children, footer, platformSelector, platform, label }: { label?: string; view: View; active: View; children: ReactNode; footer?: ReactNode; platformSelector?: ReactNode; platform?: TargetPlatform }) {
   const page = pages[view];
   const scrollRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -58,12 +60,12 @@ export function DetailPage({ view, active, children, footer, platformSelector, p
     id={page.id}
     data-detail-view={view}
     role="tabpanel"
-    aria-label={page.label}
+    aria-label={label ?? page.label}
     aria-labelledby={`detail-${view}-tab`}
     hidden={active !== view}
   >
     <div className="detail-page-scroll" ref={scrollRef}>
-      <div className="detail-page-heading"><h3>{page.label}</h3></div>
+      <div className="detail-page-heading"><h3>{label ?? page.label}</h3></div>
       {active === view && platformSelector}
       {platform ? <div className="detail-page-body detail-platform-surface" data-platform-kind={platform}>{children}</div> : children}
     </div>
@@ -71,17 +73,18 @@ export function DetailPage({ view, active, children, footer, platformSelector, p
   </section>;
 }
 
-export function DetailTextField({ id, label, value, placeholder, disabled, onChange }: {
+export function DetailTextField({ id, label, value, placeholder, disabled, maxLength, onChange }: {
   id: string;
   label: string;
   value: string;
   placeholder: string;
+  maxLength?: number;
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
   return <label className="detail-textarea-label" htmlFor={id}>
     {label}
-    <textarea id={id} value={value} placeholder={placeholder} disabled={disabled} onChange={event => onChange(event.target.value)} />
+    <textarea id={id} maxLength={maxLength} value={value} placeholder={placeholder} disabled={disabled} onChange={event => onChange(event.target.value)} />
   </label>;
 }
 

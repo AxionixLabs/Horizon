@@ -1,5 +1,5 @@
 import { taskWorkflow } from "../../../src/release-testing/workflow-profiles.js";
-import type { EvidenceRecord, PlatformProgress, PlatformSubmission, PlatformTesting, ReleaseCandidate, RequirementContent, TaskAssignees, WorkflowBoard, WorkflowProgress, WorkflowProgressStatus } from "../../../src/release-testing/types.js";
+import type { EvidenceRecord, PlatformProgress, PlatformSubmission, PlatformTesting, PlatformSelfTesting, ReleaseCandidate, RequirementContent, TaskAssignees, WorkflowBoard, WorkflowProgress, WorkflowProgressStatus } from "../../../src/release-testing/types.js";
 import { WORKFLOW_PROGRESS_LABELS } from "../../../src/release-testing/types.js";
 import { taskProgressLabel } from "./board-model.js";
 
@@ -14,11 +14,11 @@ export interface Draft {
 }
 
 export type Library = "records" | "files" | "plan" | "requirement";
-export type View = "execute" | Library;
+export type View = "execute" | "self-test" | Library;
 export type DetailRecord = { kind: EvidenceRecord["kind"] | "stage" | "current-stage" | "correction"; title: string; meta: string; date?: string };
 
-export function contentFingerprint({ requirement, submissions, testing }: { requirement: RequirementContent; submissions: Record<string, PlatformSubmission>; testing: Record<string, PlatformTesting> }) {
-  return JSON.stringify({ requirement, submissions, testing });
+export function contentFingerprint({ requirement, submissions, testing, selfTesting }: { requirement: RequirementContent; submissions: Record<string, PlatformSubmission>; testing: Record<string, PlatformTesting>; selfTesting?: Record<string, PlatformSelfTesting> }) {
+  return JSON.stringify({ requirement, submissions, testing, selfTesting });
 }
 
 export const pageSizes = { records: 7, files: 6 } as const;
@@ -58,6 +58,6 @@ export function recordsFor(board: WorkflowBoard, task: ReleaseCandidate, platfor
     kind: "correction", title: `阶段调整：${taskProgressLabel(board, value.before, profile)} → ${profile.stages.find(stage => stage.id === value.progress)?.label ?? WORKFLOW_PROGRESS_LABELS[value.progress]}`,
     meta: `${value.actor.displayName} · ${value.reason}`, date: value.createdAt,
   }));
-  return corrections.concat(stages, board.evidence.filter(value => value.candidateId === task.id).map(value => ({ kind: value.kind, title: value.title, meta: `${board.stages.find(stage => stage.id === value.stage)?.label ?? value.stage} · 证据`, date: value.createdAt })));
+  return corrections.concat(stages, board.evidence.filter(value => value.candidateId === task.id).map(value => ({ kind: value.kind, title: value.title, meta: `${profile.stages.find(stage => stage.id === value.stage)?.label ?? WORKFLOW_PROGRESS_LABELS[value.stage]} · 证据`, date: value.createdAt })));
 }
 

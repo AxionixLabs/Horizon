@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import type { DeliveryProject, SoftwareTarget, WorkflowBoard } from "../../../src/release-testing/types.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
-import { PROJECT_BUSINESSES, type ProjectBusiness } from "../../../src/release-testing/project-business.js";
+import { PROJECT_BUSINESSES, projectCapacityError, type ProjectBusiness } from "../../../src/release-testing/project-business.js";
 import { Select } from "../../shared/Select.js";
 import { requestJson } from "../../shared/api.js";
 import { PlatformIcon, ProjectLogo } from "../../shared/BrandIcon.js";
@@ -13,8 +13,11 @@ import { SettingsAddButton, SettingsDeleteButton } from "./SettingsActionButton.
 import { PlatformDialog } from "./PlatformDialog.js";
 import { ProjectLogoDialog } from "./ProjectLogoDialog.js";
 import { RegressionScopeDialog } from "./RegressionScopeDialog.js";
+import type { ProjectPlanetConfiguration } from "../../../src/release-testing/project-planet.js";
 import { appendTarget, projectTargets, reorderBusinessProjects, reorderTargets } from "./platform-model.js";
 import "./platform-settings.css";
+
+const ProjectPersonalizationDialog = lazy(() => import("./ProjectPersonalizationDialog.js").then(module => ({ default: module.ProjectPersonalizationDialog })));
 
 type Scope = { kind: "projects" } | { kind: "platforms"; projectId: string };
 type Action = (board: WorkflowBoard) => Promise<void>;
@@ -25,8 +28,9 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
   const [adding, setAdding] = useState<{ projectId?: string }>(), [logoId, setLogoId] = useState("");
   const [rename, setRename] = useState<{ id: string; name: string }>();
   const [scopeId, setScopeId] = useState("");
+  const [personalizationId, setPersonalizationId] = useState("");
   const [business, setBusiness] = useState<ProjectBusiness | "">("");
-  useEffect(() => { if (!active) { setAdding(undefined); setLogoId(""); setScopeId(""); } }, [active]);
+  useEffect(() => { if (!active) { setAdding(undefined); setLogoId(""); setScopeId(""); setPersonalizationId(""); } }, [active]);
   const renameInput = useRef<HTMLInputElement>(null), cancelRename = useRef(false);
   const drag = useRef<{ scope: Scope; id: string } | null>(null), [dragging, setDragging] = useState(""), [over, setOver] = useState("");
   const releaseDrag = useRef<(() => void) | undefined>(undefined);
@@ -51,7 +55,7 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
     const saved = await requestJson<SoftwareTarget[]>("/api/v1/management/targets", { method: "PATCH", body: JSON.stringify({ targets, newProjectBusiness }) });
     store.updateBoard(current => ({ ...current, targets: saved }));
   };
-  const patchProject = async (id: string, patch: { name?: string; business?: ProjectBusiness; logoDataUrl?: string | null }) => {
+  const patchProject = async (id: string, patch: { name?: string; business?: ProjectBusiness; logoDataUrl?: string | null; planet?: ProjectPlanetConfiguration; expectedUpdatedAt?: string }) => {
     const saved = await requestJson<DeliveryProject>(`/api/v1/management/projects/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) });
     store.updateBoard(current => ({ ...current, projects: current.projects.map(project => project.id === id ? saved : project) }));
   };
@@ -106,6 +110,7 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
   const classes = (id: string) => `${dragging === id ? " dragging" : ""}${over === id ? " drop-target" : ""}`;
   const logoProject = board.projects.find(project => project.id === logoId);
   const scopeProject = board.projects.find(project => project.id === scopeId);
+  const personalizationProject = board.projects.find(project => project.id === personalizationId);
   const visibleProjects = board.projects.filter(project => !business || project.business === business);
   return <SettingsSection id="platform" title="平台配置" description="管理业务、项目与适配平台" actions={() => <SettingsAddButton id="platform-add" disabled={busy || !active} onClick={event => { event.preventDefault(); setAdding({}); }}>新增平台</SettingsAddButton>}>{open => <>
     <div className="settings-platform-help"><p>拖动项目调整顺序；在项目内拖动平台调整适配平台顺序。也可聚焦拖动柄后按 Alt + ↑ / ↓。</p></div>
@@ -117,8 +122,8 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
         <header className="target-group-head"><button className="target-group-grip" type="button" aria-label={`调整 ${project.name} 顺序`} title="拖动排序，或按 Alt + ↑ / ↓" aria-disabled={busy} onKeyDown={event => keyboard({ kind: "projects" }, project.id, event)}>⠿</button>
           <button className="target-group-logo" data-group-logo={project.name} aria-label={`编辑 ${project.name} 图标`} disabled={busy} onClick={() => setLogoId(project.id)}><ProjectLogo project={project} /></button>
           <div className="target-group-identity">{rename?.id === project.id ? <input ref={renameInput} autoFocus className="target-group-project-input" data-project-rename-input={project.id} aria-label="输入项目名称" value={rename.name} maxLength={120} disabled={busy} onChange={event => setRename({ id: project.id, name: event.target.value })} onBlur={() => void commitRename()} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void commitRename(); } if (event.key === "Escape") { cancelRename.current = true; setRename(undefined); } }} /> : <button className="target-group-project-name" data-project-rename={project.id} title="点击修改项目名称" disabled={busy} onClick={() => { cancelRename.current = false; setRename({ id: project.id, name: project.name }); }}>{project.name}</button>}
-          <span className="target-group-count">{projectTargets(board, project.id).length} 个平台</span><div className="target-group-business"><Select id={`project-business-${project.id}`} label={`${project.name} 所属业务`} value={project.business} disabled={busy || !active} options={PROJECT_BUSINESSES.map(item => ({ value: item.id, label: item.label }))} onChange={value => { if (value !== project.business) void run(() => patchProject(project.id, { business: value as ProjectBusiness }), "业务分类已保存。"); }} /></div></div>
-          <div className="target-group-actions"><button type="button" className="target-group-regression" aria-label={`配置 ${project.name} 通用回归范围`} disabled={busy || !active} onClick={() => setScopeId(project.id)}>通用回归范围</button>
+          <span className="target-group-count">{projectTargets(board, project.id).length} 个平台</span><div className="target-group-business"><Select id={`project-business-${project.id}`} label={`${project.name} 所属业务`} value={project.business} disabled={busy || !active} options={PROJECT_BUSINESSES.map(item => ({ value: item.id, label: item.label, disabled: item.id !== project.business && Boolean(projectCapacityError(board.projects, item.id)), description: item.id !== project.business && projectCapacityError(board.projects, item.id) ? "星系已满" : undefined }))} onChange={value => { if (value !== project.business) void run(() => patchProject(project.id, { business: value as ProjectBusiness }), "业务分类已保存。"); }} /></div></div>
+          <div className="target-group-actions"><button type="button" className="target-group-regression" aria-label={`配置 ${project.name} 个性配置`} title="个性配置" disabled={busy || !active} onClick={() => setPersonalizationId(project.id)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M4 7h7m4 0h5M4 17h3m4 0h9" /><circle cx="13" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg><span>个性配置</span></button><button type="button" className="target-group-regression" aria-label={`配置 ${project.name} 通用回归范围`} title="通用回归范围" disabled={busy || !active} onClick={() => setScopeId(project.id)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M8 5H5v16h14V5h-3M8 11h8M8 16h6" /><rect x="8" y="3" width="8" height="4" rx="1" /></svg><span>通用回归范围</span></button>
           <SettingsDeleteButton className="target-group-delete" data-project-delete={project.id} aria-label={`删除 ${project.name}`} disabled={busy} onClick={() => void run(async () => {
             await requestJson(`/api/v1/management/projects/${encodeURIComponent(project.id)}`, { method: "DELETE" });
             store.updateBoard(current => ({ ...current, projects: current.projects.filter(item => item.id !== project.id), targets: current.targets.filter(item => !project.targets.includes(item.id)) }));
@@ -138,8 +143,13 @@ export function PlatformSettings({ board, store, active }: { board: WorkflowBoar
       {!board.projects.length && <div className="settings-empty"><strong>尚未配置项目平台</strong><span>点击右上角「新增平台」，添加项目与适配平台</span></div>}
       {Boolean(board.projects.length) && !visibleProjects.length && <div className="settings-empty"><strong>此业务暂无项目</strong><span>点击右上角「新增平台」，添加该业务下的项目</span></div>}
     </div>
-    {active && adding && <PlatformDialog projects={board.projects} initialBusiness={business || "app"} project={board.projects.find(project => project.id === adding.projectId)} busy={busy} onClose={() => setAdding(undefined)} onSave={(name, platform, newProjectBusiness) => run(current => saveTargets(appendTarget(current, name, platform, adding.projectId), newProjectBusiness), "项目平台已新增。") } />}
+    {active && adding && <PlatformDialog projects={board.projects} initialBusiness={business || "app"} project={board.projects.find(project => project.id === adding.projectId)} busy={busy} onClose={() => setAdding(undefined)} onSave={(name, platform, newProjectBusiness) => run(async current => {
+      if (platform) { await saveTargets(appendTarget(current, name, platform, adding.projectId), newProjectBusiness); return; }
+      const saved = await requestJson<DeliveryProject>("/api/v1/management/projects", { method: "POST", body: JSON.stringify({ name: name.trim(), owner: "未设置", business: newProjectBusiness, targets: [] }) });
+      store.updateBoard(value => ({ ...value, projects: [...value.projects, saved] }));
+    }, platform ? "项目平台已新增。" : "项目已新增。") } />}
     {active && open && logoProject && <ProjectLogoDialog project={logoProject} busy={busy} notify={notify} onClose={() => setLogoId("")} onSave={logoDataUrl => run(() => patchProject(logoProject.id, { logoDataUrl }), "项目图标已更新。")} />}
+    {active && open && personalizationProject && <Suspense fallback={null}><ProjectPersonalizationDialog key={personalizationProject.id} project={personalizationProject} projects={board.projects} busy={busy} onClose={() => setPersonalizationId("")} onSave={patch => run(() => patchProject(personalizationProject.id, patch), "个性配置已保存。")} /></Suspense>}
     {active && open && scopeProject && <RegressionScopeDialog key={scopeProject.id} project={scopeProject} busy={busy} onClose={() => setScopeId("")} onSave={content => run(async () => {
       const saved = await requestJson<DeliveryProject>(`/api/v1/management/projects/${encodeURIComponent(scopeProject.id)}/regression-scope`, { method: "PATCH", body: JSON.stringify({ content }) });
       store.updateBoard(current => ({ ...current, projects: current.projects.map(project => project.id === saved.id ? saved : project) }));

@@ -16,6 +16,20 @@ function sortByOrder<T extends { id: string; sortOrder?: number; createdAt: stri
 }
 
 export class InMemoryReleaseTestingRepository implements ReleaseTestingRepository {
+  withProjectCatalogLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+    const key = "project-catalog";
+    const result = (this.pending.get(key) ?? Promise.resolve()).then(async () => {
+      const projects = structuredClone(this.projects), targets = structuredClone(this.targets);
+      try { return await run(this); }
+      catch (error) {
+        this.projects.clear(); for (const [id, project] of projects) this.projects.set(id, project);
+        this.targets = targets; throw error;
+      }
+    });
+    const settled = result.catch(() => undefined);
+    this.pending.set(key, settled);
+    return result.finally(() => { if (this.pending.get(key) === settled) this.pending.delete(key); });
+  }
   async queryTasks(scope: TaskQueryScope): Promise<TaskPage> { return queryTaskPage([...this.candidates.values()], scope, await this.listProjects()); }
   async listTaskSignals(): Promise<TaskSignal[]> { const projects = await this.listProjects(); return [...this.candidates.values()].sort(sortByOrder).map(task => taskSignal(task, taskWorkflow(task, projects))); }
   async taskOrder(projectId: string) { return [...this.candidates.values()].filter(task => task.projectId === projectId).sort(sortByOrder).map(({ id, sortOrder, createdAt, updatedAt }) => ({ id, sortOrder, createdAt, updatedAt })); }
@@ -124,6 +138,18 @@ interface PersonnelSettingsRow { data: TestPersonnel[] }
 
 export class PostgresReleaseTestingRepository implements ReleaseTestingRepository {
   constructor(private readonly database: SqlExecutor & { withConnection?<T>(run: (client: SqlExecutor) => Promise<T>): Promise<T> }, private readonly inTransaction = false) {}
+
+  async withProjectCatalogLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+    if (!this.database.withConnection) throw new Error("Project changes require a transaction connection");
+    return this.database.withConnection(async client => {
+      await client.query("BEGIN");
+      try {
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["release-testing:project-catalog"]);
+        const result = await run(new PostgresReleaseTestingRepository(client, true));
+        await client.query("COMMIT"); return result;
+      } catch (error) { await client.query("ROLLBACK"); throw error; }
+    });
+  }
 
   async queryTasks(scope: TaskQueryScope): Promise<TaskPage> {
     const query = taskPageSql(scope);

@@ -1,3 +1,4 @@
+import { taskStageOptions } from "../../../src/release-testing/task-catalog.js";
 import { useMemo, useSyncExternalStore } from "react";
 import type { TaskQuery, TaskWorkspaceBoard } from "../../../src/release-testing/task-catalog.js";
 import { PROJECT_BUSINESSES } from "../../../src/release-testing/project-business.js";
@@ -17,7 +18,10 @@ export function useTaskWorkspace(board: TaskWorkspaceBoard, store: BoardStore, n
   const platforms = [...new Map(board.targets.filter(target => targetIds.has(target.id)).map(target => [target.platform, target])).values()];
   const headerModel = useMemo(() => createHeaderModel(board, board.taskOverview), [board.projects, board.taskOverview]);
   return { query, loading, error, change, project, scope, headerModel, platforms, title: project?.name ?? business?.label ?? "全部任务",
-    selectScope: (scope: WorkspaceScope) => change({ projectId: scope.kind === "project" ? scope.projectId : "", business: scope.kind === "business" ? scope.business : "", platform: "" }),
+    selectScope: (scope: WorkspaceScope) => {
+      const projectId = scope.kind === "project" ? scope.projectId : "", business = scope.kind === "business" ? scope.business : "";
+      change({ projectId, business, platform: "", stage: taskStageOptions(board.projects, projectId, business).some(option => option.value === query.stage) ? query.stage : "" });
+    },
     selectPlatform: (platform: string) => change({ platform }),
   };
 }

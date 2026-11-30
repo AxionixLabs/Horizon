@@ -59,7 +59,7 @@ export function taskPageSql(scope: TaskQueryScope): { text: string; values: unkn
       jsonb_build_object('all', count(*) FILTER (WHERE NOT archived AND (blocked OR paused OR ready)), 'blocked', count(*) FILTER (WHERE NOT archived AND blocked), 'paused', count(*) FILTER (WHERE NOT archived AND paused), 'ready', count(*) FILTER (WHERE NOT archived AND ready)) AS "attentionCounts" FROM filtered),
     bounds AS (SELECT counts, "attentionCounts", (counts->>'${query.view}')::int AS total,
       LEAST(${page}::int, GREATEST(1, ceil((counts->>'${query.view}')::numeric / ${pageSize}::int)::int)) AS page FROM totals),
-    selected AS (SELECT data - ARRAY['requirement','submissions','testing','stageCorrections','attachmentRevisions','attachmentRevision','submissionAttachmentId']::text[] AS item
+    selected AS (SELECT data - ARRAY['requirement','submissions','testing','selfTesting','stageCorrections','attachmentRevisions','attachmentRevision','submissionAttachmentId']::text[] AS item
       FROM filtered WHERE ${view[query.view]} ORDER BY ${order}
       LIMIT ${pageSize}::int OFFSET (SELECT (page - 1) * ${pageSize}::int FROM bounds))
     SELECT COALESCE((SELECT jsonb_agg(item) FROM selected), '[]'::jsonb) AS items, total, page, ${pageSize}::int AS "pageSize", counts, "attentionCounts" FROM bounds` };

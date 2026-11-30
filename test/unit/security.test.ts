@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { loadAuthConfig } from "../../src/security/auth-config.js";
-import { hasPermission } from "../../src/security/types.js";
+import { GROUP_PERMISSION_KEYS, hasPermission } from "../../src/security/types.js";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SecurityService } from "../../src/security/service.js";
@@ -11,6 +11,37 @@ import type { AuthConfig } from "../../src/security/auth-config.js";
 const config: AuthConfig = { sessionTtlMs: 3_600_000, cookieName: "relayhub_session", secureCookie: false };
 
 describe("security roles and groups", () => {
+  it("reserves all settings permissions for super administrators, including persisted and injected grants", async () => {
+    const repository = new InMemorySecurityRepository();
+    const service = new SecurityService(config, repository);
+    const settings = ["settings:read", "settings:write", "project:manage", "report:rules:write"] as const;
+    const timestamp = new Date().toISOString();
+    for (const role of ["member", "admin", "super_admin"] as const) {
+      const user = newAuthUser({ username: role, displayName: role, passwordHash: hashPassword("settings-password"), roles: [role], active: true });
+      await repository.saveUser(user);
+      const login = await service.login(role, "settings-password");
+      await repository.saveGroup({ id: role, name: role, description: "", permissions: [...settings, "audit:read"], memberIds: [user.id], createdAt: timestamp, updatedAt: timestamp });
+      const principal = await service.authenticate({ method: "GET", url: new URL("http://localhost"), headers: { cookie: login.cookie.split(";", 1)[0] } });
+      assert(principal);
+      for (const permission of settings) {
+        assert.equal(login.principal.permissions.includes(permission), role === "super_admin");
+        assert.equal(principal.permissions.includes(permission), role === "super_admin");
+        assert.equal(hasPermission({ ...principal, permissions: [...settings] }, permission), role === "super_admin");
+        assert.equal(service.authorize(principal, { access: "authenticated", requiredPermissions: [permission] })?.status, role === "super_admin" ? undefined : 403);
+      }
+      assert.equal(principal.permissions.includes("audit:read"), true);
+      assert.equal(principal.permissions.includes("task:create"), role !== "member");
+    }
+    for (const permission of settings) {
+      assert.equal(GROUP_PERMISSION_KEYS.includes(permission), false);
+      await assert.rejects(service.createGroup(permission, "", [permission]), /不可由分组授予/);
+      await assert.rejects(service.updateGroup("admin", { permissions: [permission] }), /不可由分组授予/);
+    }
+    assert((await service.listGroups()).every(group => group.permissions.length === 1 && group.permissions[0] === "audit:read"));
+    await service.updateGroup("admin", { name: "普通管理员组" });
+    assert.deepEqual((await repository.findGroup("admin"))?.permissions, ["audit:read"]);
+  });
+
   it("keeps lifecycle permissions restricted to administrator roles", async () => {
     const repository = new InMemorySecurityRepository();
     const user = newAuthUser({ username: "member", displayName: "普通成员", passwordHash: hashPassword("member-password"), roles: ["member"], active: true });
@@ -19,12 +50,12 @@ describe("security roles and groups", () => {
     const login = await service.login("member", "member-password");
     assert.equal(login.principal.permissions.includes("management:read"), true);
     assert.equal(login.principal.permissions.includes("task:create"), false);
-    await service.createGroup("周报白名单", "", ["weekly-report:read", "task:create"]);
+    await service.createGroup("审计白名单", "", ["audit:read", "task:create"]);
     const group = (await repository.listGroups())[0]!;
     await service.updateGroup(group.id, { memberIds: [user.id] });
     const principal = await service.authenticate({ method: "GET", url: new URL("http://localhost"), headers: { cookie: login.cookie.split(";", 1)[0] } });
     assert(principal);
-    assert.equal(principal.permissions.includes("weekly-report:read"), true);
+    assert.equal(principal.permissions.includes("audit:read"), true);
     assert.equal(principal.permissions.includes("task:create"), false);
     assert.equal(service.authorize(principal, { access: "authenticated", requiredPermissions: ["task:create"] })?.status, 403);
   });
@@ -105,10 +136,10 @@ it("expires and revokes sessions, reflects disabled accounts, and bounds login a
 
 it("validates group data and rejects role-administration delegation", async () => {
   const service = new SecurityService(config);
-  const group = await service.createGroup("周报", "说明", ["weekly-report:operate"]);
-  assert.deepEqual(group.permissions, ["weekly-report:operate", "weekly-report:read"]);
+  const group = await service.createGroup("报告", "说明", ["report:generate"]);
+  assert.deepEqual(group.permissions, ["report:generate"]);
   assert.equal((await service.updateGroup(group.id, { description: "" })).description, "");
-  await assert.rejects(service.createGroup("周报", "", []), /已存在/);
+  await assert.rejects(service.createGroup("报告", "", []), /已存在/);
   await service.createGroup("另一组", "", []);
   await assert.rejects(service.updateGroup(group.id, { name: "另一组" }), /已存在/);
   await assert.rejects(service.updateGroup(group.id, { memberIds: ["missing"] }), /成员不存在/);

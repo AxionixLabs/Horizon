@@ -1,4 +1,11 @@
 import type { HeaderModel, HeaderNavigation } from "../../frontend/features/task-header/contracts.js";
+import { createProjectPlanet } from "../../src/release-testing/project-planet.js";
+
+function configureProjects(projects: HeaderModel["projects"]): HeaderModel["projects"] {
+  const configured: Array<HeaderModel["projects"][number]> = [];
+  for (const project of projects) configured.push({ ...project, planet: createProjectPlanet(project.id, project.business, configured) });
+  return configured;
+}
 
 export const appProjects = [
   { id: "home", name: "Neewer Home" },
@@ -30,10 +37,10 @@ export const tasks: DemoTask[] = [
   ];
 export const model: HeaderModel = {
   taskCount: tasks.length,
-  projects: sourceSystems.flatMap(system => system.projects.map(project => {
+  projects: configureProjects(sourceSystems.flatMap(system => system.projects.map(project => {
     const members = tasks.filter(task => task.project === project.id);
     return { id: project.id, name: project.name, business: system.id, logoDataUrl: project.logoDataUrl ?? "", taskCount: members.length, readyCount: members.filter(task => task.status === "completed").length, attentionCount: members.filter(task => ["blocked", "paused", "completed"].includes(task.status)).length, blockedCount: members.filter(task => task.status === "blocked").length, pausedCount: 0, signals: members.map(task => ({ id: task.id, status: task.status === "blocked" ? "blocked" as const : "normal" as const })) };
-  })),
+  }))),
   businesses: sourceSystems.map(system => ({ id: system.id, label: system.name, projectIds: system.projects.map(project => project.id), taskCount: tasks.filter(task => task.system === system.id).length })),
 };
 export const moduleEntries: HeaderNavigation["entries"] = [{ id: "plants", title: "植间来信", available: true }, { id: "assets", title: "资产管理", available: true }];
@@ -45,7 +52,7 @@ export function scenarioModel(scenario: Scenario): HeaderModel {
   let projects = copy.projects;
   if (scenario === "empty") projects = [];
   if (scenario === "single") projects = copy.projects.slice(0, 1);
-  if (scenario === "many") projects = Array.from({ length: 100 }, (_, index) => ({ ...copy.projects[index % copy.projects.length]!, id: `many-${index}`, name: `项目 ${index + 1}`, taskCount: index % 6 }));
+  if (scenario === "many") projects = [...configureProjects(Array.from({ length: 100 }, (_, index) => ({ ...copy.projects[index % copy.projects.length]!, id: `many-${index}`, name: `项目 ${index + 1}`, taskCount: index % 6 })))];
   const businesses = copy.businesses;
   return { projects, taskCount: projects.reduce((sum, project) => sum + project.taskCount, 0), businesses: businesses.map(business => ({ ...business, projectIds: projects.filter(project => project.business === business.id).map(project => project.id), taskCount: projects.filter(project => project.business === business.id).reduce((sum, project) => sum + project.taskCount, 0) })) };
 }

@@ -45,3 +45,10 @@ export function TestingFields({ value, disabled, systems, target, onChange, onTo
       placeholder="记录本轮覆盖的功能、环境、结论和问题" disabled={disabled} onChange={content => onChange({ content })} />
   </div>;
 }
+
+export function SelfTestingFields({ value, disabled, onChange }: { value: string; disabled: boolean; onChange: (value: string) => void }) {
+  return <div className="detail-page-fields self-test-fields">
+    <DetailTextField id="self-testing-content" label="测试内容" value={value} maxLength={20_000}
+      placeholder="可选，记录自测覆盖的功能、验证步骤、结果和问题" disabled={disabled} onChange={onChange} />
+  </div>;
+}

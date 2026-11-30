@@ -3,6 +3,7 @@ import { it } from "node:test";
 import { releaseFlowHttp, flowActor, flowTargets } from "../helpers/release-flow-http.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { CORRECTABLE_PROGRESS_IDS, type ReleaseCandidate } from "../../src/release-testing/types.js";
+import { profileAllowsStage, workflowProfile } from "../../src/release-testing/workflow-profiles.js";
 import { GROUP_PERMISSION_KEYS, hasPermission } from "../../src/security/types.js";
 import { scopedTaskFingerprint } from "../../src/release-testing/task-approval.js";
 
@@ -75,7 +76,7 @@ it("resets the selected platform, preserves evidence and records all allowed cor
       }
       for (const other of flowTargets.slice(1)) assert.deepEqual(task.targetProgress![other], original.targetProgress![other]);
     }
-    assert.deepEqual(new Set(task.stageCorrections!.map(value => value.progress)), new Set(CORRECTABLE_PROGRESS_IDS));
+    assert.deepEqual(new Set(task.stageCorrections!.map(value => value.progress)), new Set(CORRECTABLE_PROGRESS_IDS.filter(stage => profileAllowsStage(workflowProfile("app"), stage))));
     assert.equal(task.stageCorrections![1]!.before.progressStatus, "paused");
     assert.deepEqual(task.stageCorrections![1]!.before.blockers, ["支援插单"]);
     assert.equal((await f.repository.listAttachments(task.id)).length, 1);

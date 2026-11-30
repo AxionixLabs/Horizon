@@ -27,15 +27,16 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal button:focus-visible, #evidence-modal input:focus-visible, #evidence-modal textarea:focus-visible, #evidence-modal a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 #evidence-modal button:disabled { cursor: default; opacity: .48; }
 #evidence-modal .detail-header { display: grid; grid-template-columns: minmax(0,1fr) var(--detail-report-entry-width) 36px; gap: 12px; padding: 16px 24px 12px; border-bottom: 1px solid var(--detail-line); }
+#evidence-modal .detail-header[data-reports="false"] { grid-template-columns: minmax(0,1fr) 36px; }
 #evidence-modal .detail-heading-copy { min-width: 0; }
 #evidence-modal h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-height: 48px; margin: 8px 0 0; font-size: 22px; line-height: 24px; letter-spacing: 0; font-weight: 600; }
-#evidence-modal .detail-close { grid-column: 3; grid-row: 1; box-sizing: border-box; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 1px solid var(--detail-line); border-radius: 8px; background: var(--panel); color: var(--detail-secondary); }
+#evidence-modal .detail-close { grid-column: -2; grid-row: 1; box-sizing: border-box; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 1px solid var(--detail-line); border-radius: 8px; background: var(--panel); color: var(--detail-secondary); }
 #evidence-modal .detail-close > span { position: relative; display: block; width: 16px; height: 16px; flex: none; font-size: 0; line-height: 1; }
 #evidence-modal .detail-close > span::before, #evidence-modal .detail-close > span::after { content: ''; position: absolute; top: 50%; left: 50%; width: 1.5px; height: 18px; border-radius: 2px; background: currentColor; }
 #evidence-modal .detail-close > span::before { transform: translate(-50%,-50%) rotate(45deg); }
 #evidence-modal .detail-close > span::after { transform: translate(-50%,-50%) rotate(-45deg); }
 #evidence-modal .detail-icon { width: 18px; height: 18px; flex: none; stroke: currentColor; stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-#evidence-modal .detail-route { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); align-items: start; gap: 0; min-width: 0; max-width: 100%; box-sizing: border-box; overflow: hidden; padding: 8px 24px; margin: 0; list-style: none; border-bottom: 1px solid var(--detail-line); }
+#evidence-modal .detail-route { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); align-items: start; gap: 0; min-width: 0; max-width: 100%; box-sizing: border-box; overflow: hidden; padding: 8px 24px; margin: 0; list-style: none; border-bottom: 1px solid var(--detail-line); }
 #evidence-modal .detail-stop { position: relative; display: grid; grid-template-rows: 28px auto; min-width: 0; color: var(--detail-muted); font-size: 12px; text-align: center; }
 #evidence-modal .detail-stop-line { position: relative; z-index: 1; display: grid; place-items: center; height: 28px; margin: 0; }
 #evidence-modal .detail-stop-connector { position: absolute; z-index: 0; top: 14px; left: calc(50% + 14px); right: calc(-50% + 14px); height: 1px; background: var(--route-color,var(--detail-line)); }
@@ -147,6 +148,9 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-textarea-label, #evidence-modal .detail-input-label { display: grid; min-width: 0; gap: 5px; color: var(--detail-secondary); font-size: 12px; font-weight: 560; }
 #evidence-modal .detail-textarea-label textarea { width: 100%; min-height: 82px; resize: vertical; border: 1px solid var(--detail-line); border-radius: 8px; padding: 9px 11px; color: var(--detail-ink); background: var(--panel); font-size: 13px; line-height: 18px; }
 #evidence-modal .detail-textarea-label textarea::placeholder { color: var(--muted); }
+#evidence-modal .self-test-fields { flex: 1; }
+#evidence-modal .self-test-fields .detail-textarea-label { grid-template-rows: auto minmax(200px,1fr); }
+#evidence-modal .self-test-fields textarea { height: 100%; }
 #evidence-modal .detail-input-label input { box-sizing: border-box; min-width: 0; width: 100%; height: var(--detail-control-height); border: 1px solid var(--detail-line); border-radius: 8px; padding: 8px 11px; color: var(--detail-ink); background: var(--panel); font-size: 13px; }
 #evidence-modal .detail-input-control { position: relative; display: block; min-width: 0; }
 #evidence-modal .detail-input-control.has-action input { padding-right: 64px; }

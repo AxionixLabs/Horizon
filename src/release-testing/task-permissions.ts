@@ -28,9 +28,9 @@ export async function requireReportOwner(repository: ReleaseTestingRepository, i
   if (!await isStoredTaskOwner(repository, id, actor)) throw new TaskAccessDeniedError("仅当前任务主责可以生成、编辑和申请签发报告");
 }
 
-/** Ownership is checked separately; members can hand off completed internal tests for signing. */
+/** Ownership is checked separately; launch and submission confirmation remain administrator actions. */
 export function canAdvanceTaskStage(actor: TaskActor | undefined, progress: WorkflowProgress | undefined): boolean {
-  return isTaskAdministrator(actor) || Boolean(actor && progress && ["test-ready", "test-running", "pre-release-running", "install-running", "development-ready", "development-running"].includes(progress));
+  return isTaskAdministrator(actor) || Boolean(actor && progress && ["test-ready", "test-running", "pre-release-running", "install-running", "development-ready", "development-running", "self-testing"].includes(progress));
 }
 
 /** Ownership is an exact account-to-directory binding, never a display-name match. */

@@ -30,9 +30,4 @@ it("keeps notification infrastructure independent from business rules and busine
       assert.doesNotMatch(text, /from ["'][^"']*(?:dingtalk\.js|channels\/dingtalk)/, `${directory}/${entry}`);
     }
   }
-  for (const entry of await readdir("src/weekly-report", { recursive: true })) {
-    if (!entry.endsWith(".ts")) continue;
-    const text = await readFile(join("src/weekly-report", entry), "utf8");
-    assert.doesNotMatch(text, /from ["'][^"']*(?:task-sync|reporting\/calendar)/, `weekly-report/${entry}`);
-  }
 });

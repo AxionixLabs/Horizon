@@ -8,6 +8,7 @@ function snapshotFor(task: ReleaseCandidate | undefined, targetId: string, targe
   const content = {
     requirement: requirementForEditor(task?.requirement),
     submissions: task?.submissions ?? {},
+    selfTesting: Object.fromEntries(Object.entries(task?.selfTesting ?? {}).filter(([id]) => task?.linkedTargets.includes(id))),
     testing: withDefaultCompatibility(task?.testing, targets.filter(target => task?.linkedTargets.includes(target.id)), matrix ?? []),
   };
   return { draft, ...content, revision: task?.updatedAt,
@@ -40,5 +41,9 @@ export function useTaskDetailDraft(task: ReleaseCandidate | undefined, targetId:
     setEditor(value => ({ ...value, testing: { ...value.testing,
       [targetId]: { ...value.testing[targetId], ...change, updatedAt: new Date().toISOString() } } }));
   };
-  return { ...editor, dirty, loadTask, updateDraft, updateRequirement, updateSubmission, updateTesting };
+  const updateSelfTesting = (content: string) => {
+    if (!targetId) return;
+    setEditor(value => ({ ...value, selfTesting: { ...value.selfTesting, [targetId]: { content } } }));
+  };
+  return { ...editor, dirty, loadTask, updateDraft, updateRequirement, updateSubmission, updateTesting, updateSelfTesting };
 }

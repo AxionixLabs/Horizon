@@ -34,13 +34,13 @@ describe("HTTP authentication", () => {
     await repository.saveUser(member);
     const service = new SecurityService(auth, repository);
     const app = createRelayApplication([createSecurityModule(service)]).setAuthenticator(service);
-    app.http.register({ id: "auth-test.weekly", method: "GET", access: "authenticated", requiredPermissions: ["weekly-report:read"], match: exactPath("/auth-test/weekly"), handle: () => ({ status: 200, body: { ok: true } }) });
+    app.http.register({ id: "auth-test.audit", method: "GET", access: "authenticated", requiredPermissions: ["audit:read"], match: exactPath("/auth-test/audit"), handle: () => ({ status: 200, body: { ok: true } }) });
     const server = createRelayHttpServer(config, app); server.listen(0, "127.0.0.1"); await once(server, "listening"); const address = server.address(); assert(address && typeof address === "object"); const url = `http://127.0.0.1:${address.port}`;
     try {
-      assert.equal((await call(`${url}/auth-test/weekly`)).status, 401);
+      assert.equal((await call(`${url}/auth-test/audit`)).status, 401);
       const login = await call(`${url}/api/v1/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "member", password: "member-password" }) });
       assert.equal(login.status, 200); const cookie = String(login.headers["set-cookie"]?.[0] ?? "").split(";", 1)[0]; assert(cookie);
-      assert.equal((await call(`${url}/auth-test/weekly`, { headers: { cookie } })).status, 403);
+      assert.equal((await call(`${url}/auth-test/audit`, { headers: { cookie } })).status, 403);
       const me = await call(`${url}/api/v1/auth/me`, { headers: { cookie } }); assert.equal(me.status, 200); assert.equal(me.body.user.username, "member");
       const groups = await call(`${url}/api/v1/auth/groups`, { headers: { cookie } }); assert.equal(groups.status, 403);
     } finally { server.close(); await once(server, "close"); await app.dispose(); }
@@ -116,7 +116,7 @@ it("enforces the role matrix on real management routes and revokes group access 
   const task = await tasks.createCandidate({ projectId: project.id, title: "受保护任务", owner: "主责", assignees: { ownerId: "member", supportIds: [], relatedIds: [] }, linkedTargets: ["app-neewer-home-ios"] });
   await repository.saveAttachment({ id: "attachment", candidateId: task.id, fileName: "proof.txt", mediaType: "text/plain", size: 4, data: Buffer.from("test"), createdAt: new Date().toISOString() });
   const app = createRelayApplication([createSecurityModule(security), createReleaseTestingModule(repository)]).setAuthenticator(security);
-  app.http.register({ id: "weekly-fixture", access: "authenticated", requiredPermissions: ["weekly-report:read"], method: "GET", match: exactPath("/weekly-fixture"), handle: () => ({ status: 200, body: { ok: true } }) });
+  app.http.register({ id: "audit-fixture", access: "authenticated", requiredPermissions: ["audit:read"], method: "GET", match: exactPath("/audit-fixture"), handle: () => ({ status: 200, body: { ok: true } }) });
   await app.initialize();
   const server = createRelayHttpServer(config, app).listen(0, "127.0.0.1");
   await once(server, "listening"); const address = server.address(); assert(address && typeof address === "object");
@@ -190,6 +190,12 @@ it("enforces the role matrix on real management routes and revokes group access 
     assert.equal((await call(base + "/api/v1/management/board", { headers: { cookie: member } })).status, 200);
     const personnelBefore = await repository.listPersonnel();
     const identityRoutes = [
+      ["GET", "/api/v1/management/targets"], ["PATCH", "/api/v1/management/targets"],
+      ["DELETE", "/api/v1/management/targets/app-neewer-home-ios"],
+      ["GET", "/api/v1/management/compatibility-matrix"], ["PATCH", "/api/v1/management/compatibility-matrix"],
+      ["POST", "/api/v1/management/projects"], ["PATCH", `/api/v1/management/projects/${project.id}`],
+      ["DELETE", `/api/v1/management/projects/${project.id}`], ["PATCH", "/api/v1/management/projects/order"],
+      ["PATCH", `/api/v1/management/projects/${project.id}/regression-scope`],
       ["GET", "/api/v1/management/personnel"], ["GET", "/api/v1/management/personnel/lookup?name=admin"],
       ["GET", "/api/v1/management/personnel/sync/missing"], ["POST", "/api/v1/management/personnel/sync"],
       ["POST", "/api/v1/management/personnel"], ["POST", "/api/v1/management/personnel/admin/refresh"],
@@ -204,16 +210,16 @@ it("enforces the role matrix on real management routes and revokes group access 
     assert.deepEqual(await repository.listPersonnel(), personnelBefore);
     assert.equal((await call(base + "/api/v1/management/personnel", { headers: { cookie: root } })).status, 200);
     for (const path of ["/api/v1/management/targets", "/api/v1/management/compatibility-matrix"]) {
-      assert.equal((await call(base + path, { headers: { cookie: admin } })).status, 200);
+      assert.equal((await call(base + path, { headers: { cookie: root } })).status, 200);
     }
     assert.equal((await call(base + "/api/v1/auth/groups", { headers: { cookie: admin } })).status, 403);
-    assert.equal((await call(base + "/weekly-fixture", { headers: { cookie: admin } })).status, 403);
-    const created = await call(base + "/api/v1/auth/groups", { method: "POST", headers: { cookie: root }, body: JSON.stringify({ name: "白名单", permissions: ["weekly-report:read", "task:create", "task:progress:write", "settings:read", "task:content:write"] }) });
+    assert.equal((await call(base + "/audit-fixture", { headers: { cookie: admin } })).status, 403);
+    const created = await call(base + "/api/v1/auth/groups", { method: "POST", headers: { cookie: root }, body: JSON.stringify({ name: "白名单", permissions: ["audit:read", "task:create", "task:progress:write", "task:content:write"] }) });
     assert.equal(created.status, 201);
     const groupPath = base + "/api/v1/auth/groups/" + created.body.id;
     assert.equal((await call(groupPath, { method: "PATCH", headers: { cookie: root }, body: JSON.stringify({ memberIds: Object.values(userIds) }) })).status, 200);
-    assert.equal((await call(base + "/weekly-fixture", { headers: { cookie: member } })).status, 200);
-    assert.equal((await call(base + "/weekly-fixture", { headers: { cookie: admin } })).status, 200);
+    assert.equal((await call(base + "/audit-fixture", { headers: { cookie: member } })).status, 200);
+    assert.equal((await call(base + "/audit-fixture", { headers: { cookie: admin } })).status, 200);
     assert.equal((await call(base + "/api/v1/management/personnel", { headers: { cookie: admin } })).status, 403);
     assert.equal((await call(base + "/api/v1/management/personnel", { headers: { cookie: member } })).status, 403);
     assert.equal((await call(base + "/api/v1/management/tasks", { method: "POST", headers: { cookie: member }, body: "invalid" })).status, 403);
@@ -225,7 +231,7 @@ it("enforces the role matrix on real management routes and revokes group access 
     assert.equal((await call(base + "/api/v1/auth/users", { method: "POST", headers: { cookie: root, origin: "https://evil.example", "sec-fetch-site": "cross-site" }, body: "invalid" })).status, 403);
     assert.equal((await call(base + "/api/v1/auth/login", { method: "POST", headers: { origin: "null" }, body: "invalid" })).status, 403);
     assert.equal((await call(groupPath, { method: "DELETE", headers: { cookie: root } })).status, 204);
-    assert.equal((await call(base + "/weekly-fixture", { headers: { cookie: member } })).status, 403);
+    assert.equal((await call(base + "/audit-fixture", { headers: { cookie: member } })).status, 403);
     assert.equal((await call(base + `/api/v1/management/tasks/${task.id}`, { method: "DELETE", headers: { cookie: member } })).status, 403);
     assert.equal((await call(base + `/api/v1/management/tasks/${task.id}`, { method: "DELETE", headers: { cookie: admin } })).status, 403);
     assert(await repository.findCandidate(task.id));
@@ -248,7 +254,7 @@ it("restricts password resets to super admins and requires a new password before
   const repository = new InMemorySecurityRepository();
   const service = new SecurityService({ ...auth, bootstrapUsername: "root", bootstrapPassword: "root-password-123" }, repository);
   const app = createRelayApplication([createSecurityModule(service)]).setAuthenticator(service);
-  for (const path of ["/protected", "/reports/qa", "/weekly-reports"]) app.http.register({ id: path, method: "GET", access: "authenticated", match: exactPath(path), handle: () => ({ status: 200, body: { ok: true } }) });
+  for (const path of ["/protected", "/reports/qa"]) app.http.register({ id: path, method: "GET", access: "authenticated", match: exactPath(path), handle: () => ({ status: 200, body: { ok: true } }) });
   await app.initialize();
   const member = newAuthUser({ username: "member", displayName: "成员", passwordHash: hashPassword("member-password-123"), roles: ["member"], active: true });
   const admin = newAuthUser({ username: "admin", displayName: "管理员", passwordHash: hashPassword("admin-password-123"), roles: ["admin"], active: true });
@@ -291,7 +297,7 @@ it("restricts password resets to super admins and requires a new password before
     assert.equal((await call(base + "/api/v1/auth/me", { headers: { cookie: temporaryCookie } })).body.user.passwordChangeRequired, true);
     const blocked = await call(base + "/protected", { headers: { cookie: temporaryCookie } });
     assert.equal(blocked.status, 403); assert.equal(blocked.body.code, "PASSWORD_CHANGE_REQUIRED");
-    for (const report of ["/reports/qa", "/weekly-reports"]) assert.equal((await call(base + report, { headers: { cookie: temporaryCookie } })).status, 302);
+    for (const report of ["/reports/qa"]) assert.equal((await call(base + report, { headers: { cookie: temporaryCookie } })).status, 302);
     assert.equal((await post("/api/v1/auth/password", { currentPassword: "wrong", newPassword: "my-new-password-123" }, temporaryCookie)).status, 400);
     assert.equal((await post("/api/v1/auth/password", { currentPassword: reset.body.temporaryPassword, newPassword: "my-new-password-123" }, temporaryCookie)).status, 204);
     assert.equal((await call(base + "/protected", { headers: { cookie: temporaryCookie } })).status, 401);

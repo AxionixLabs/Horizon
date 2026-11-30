@@ -1,60 +1,71 @@
 import { makeLayer } from "../render/canvas.js";
 import { CORONA_RADIUS, CORONA_SAMPLES, coronaProfile } from "./corona-profile.js";
+import { createCoronaMotion } from "./corona-motion.js";
+import type { CoronaStrand } from "./corona-motion.js";
 import type { GalaxyEffectDefinition } from "./types.js";
 
-/** Three independently shaped coronae; cached radiation plus bounded plasma knots. */
+/** Batch tapered ribbons into one fill; economic mode keeps every strand at half resolution. */
+function ribbon(c: CanvasRenderingContext2D, strand: CoronaStrand, width: number, step: number) {
+  const { points, widths } = strand;
+  for (let side = 1; side >= -1; side -= 2) {
+    for (let n = 0; n <= CORONA_SAMPLES; n += step) {
+      const i = side === 1 ? n : CORONA_SAMPLES - n;
+      const before = Math.max(0, i - step), after = Math.min(CORONA_SAMPLES, i + step);
+      const dx = points[after * 2]! - points[before * 2]!, dy = points[after * 2 + 1]! - points[before * 2 + 1]!;
+      const offset = width * strand.width * strand.brightness * widths[i]! * side / (Math.hypot(dx, dy) || 1);
+      const x = points[i * 2]! - dy * offset, y = points[i * 2 + 1]! + dx * offset;
+      if (side === 1 && n === 0) c.moveTo(x, y); else c.lineTo(x, y);
+    }
+  }
+  c.closePath();
+}
+
+/** Soft radiation is cached; the visible corona evolves independently around anchored feet. */
 export const prominence: GalaxyEffectDefinition = {
   id: "stellar-prominence", layer: "corona",
   create(systemId, seed) {
-    const profile = coronaProfile(systemId, seed), color = profile.color.join(",");
-    const { image, context: c } = makeLayer(256, 256, 1);
-    c.translate(128, 128); c.lineCap = "round";
-    for (const path of profile.paths) {
-      if (profile.family !== "magnetic-arcs") {
-        // Open field lines form tapered plumes, with a wider, broken crown on the gold star.
-        c.fillStyle = `rgba(${color},${profile.family === "crown" ? .095 : .065})`;
-        c.beginPath();
-        for (const side of [1, -1]) {
-          for (let step = 0; step <= CORONA_SAMPLES; step++) {
-            const i = side === 1 ? step : CORONA_SAMPLES - step;
-            const x = path.points[i*2]!, y = path.points[i*2+1]!, radius = Math.hypot(x,y);
-            const width = (profile.family === "crown" ? 7 : 3.8) * (1-i/CORONA_SAMPLES) ** 1.4;
-            const px = x-y/radius*width*side, py = y+x/radius*width*side;
-            if (side === 1 && step === 0) c.moveTo(px,py); else c.lineTo(px,py);
-          }
-        }
-        c.closePath(); c.fill();
-      }
-      for (const [width, alpha] of [[8, .04], [3, .14], [1, .58]]) {
-        for (let i = 1; i <= CORONA_SAMPLES; i++) {
-          const t = i / CORONA_SAMPLES;
-          const taper = profile.family === "magnetic-arcs" ? .45 + .55 * Math.sin(t * Math.PI) : 1 - t * .9;
-          c.lineWidth = width! * path.width * taper;
-          c.strokeStyle = `rgba(${color},${alpha! * (profile.family === "magnetic-arcs" ? .9 : taper)})`;
-          c.beginPath(); c.moveTo(path.points[(i-1)*2]!,path.points[(i-1)*2+1]!);
-          c.lineTo(path.points[i*2]!,path.points[i*2+1]!); c.stroke();
-        }
-      }
-    }
+    const profile = coronaProfile(systemId, seed), motion = createCoronaMotion(profile, seed), color = profile.color.join(",");
+    const { image, context } = makeLayer(256, 256, 1);
+    const glow = context.createRadialGradient(128, 128, CORONA_RADIUS * .8, 128, 128, CORONA_RADIUS * 2.7);
+    glow.addColorStop(0, `rgba(${color},.14)`); glow.addColorStop(.3, `rgba(${color},.045)`); glow.addColorStop(1, `rgba(${color},0)`);
+    context.fillStyle = glow; context.fillRect(0, 0, 256, 256);
     return {
       render(frame) {
         if (!frame.takeBudget(1)) return;
         const flare = frame.events?.find(event => event.kind === "flare");
-        const energy = flare && !frame.reducedMotion ? Math.sin(Math.PI * flare.age / flare.duration) ** 2 : 0;
-        const t = frame.reducedMotion ? 0 : frame.time, c = frame.context, scale = frame.star.radius / CORONA_RADIUS;
+        const energy = flare && !frame.reducedMotion ? Math.sin(Math.PI * Math.max(0, Math.min(1, flare.age / flare.duration))) ** 2 : 0;
+        const time = frame.reducedMotion ? 0 : frame.time, economy = frame.quality === "economy";
+        const c = frame.context, scale = frame.star.radius / CORONA_RADIUS;
         c.translate(frame.star.x, frame.star.y); c.rotate(profile.rotation); c.scale(scale, scale);
-        c.globalAlpha = .80 + energy * .20; c.drawImage(image, -128, -128);
-        const knots = frame.takeBudget(frame.quality === "economy" ? 2 : profile.family === "magnetic-arcs" ? 3 : 4);
+        c.globalAlpha = 1; c.drawImage(image, -128, -128);
+        const layers = frame.takeBudget(2);
+        if (!layers) return;
+        const strands = motion.sample(time, energy, flare?.seed, economy), step = economy ? 4 : 2;
+        if (layers === 2) {
+          c.fillStyle = `rgba(${color},${profile.family === "crown" ? .12 : .095})`; c.beginPath();
+          for (const strand of strands) ribbon(c, strand, profile.family === "crown" ? 6 : 3.8, step);
+          c.fill();
+        }
+        c.fillStyle = `rgba(${color},.62)`; c.beginPath();
+        for (const strand of strands) ribbon(c, strand, profile.family === "crown" ? .65 : .5, step);
+        c.fill();
+        const streams = frame.takeBudget(economy ? 2 : 3);
         c.strokeStyle = `rgb(${color})`; c.lineCap = "round";
-        for (let k = 0; k < knots; k++) {
-          const path = profile.paths[k * 2 % profile.paths.length]!;
-          const progress = (t * path.speed + k * .237 + seed % 19 / 19) % 1;
-          const position = progress * (CORONA_SAMPLES - 3), index = Math.floor(position), mix = position - index;
-          const x = path.points[index*2]! * (1-mix) + path.points[(index+1)*2]! * mix;
-          const y = path.points[index*2+1]! * (1-mix) + path.points[(index+1)*2+1]! * mix;
-          c.globalAlpha = Math.sin(progress * Math.PI) ** 2 * (.54 + energy * .46);
-          c.lineWidth = path.width * (1.3 + energy * .8);
-          c.beginPath(); c.moveTo(x,y); c.lineTo(path.points[(index+2)*2]!,path.points[(index+2)*2+1]!); c.stroke();
+        for (let k = 0; k < streams; k++) {
+          const strand = strands[k * 2 % strands.length]!, progress = strand.flow;
+          // A short continuous train slides along the changing path; ends fade before wrapping.
+          const from = progress * (CORONA_SAMPLES - 8), to = from + 7;
+          c.globalAlpha = Math.min(1, Math.sin(progress * Math.PI) ** 2 * strand.brightness);
+          c.lineWidth = strand.width * (profile.family === "magnetic-arcs" ? 1.4 : 1.05);
+          c.beginPath();
+          for (let n = 0; n <= 4; n++) {
+            const position = from + (to - from) * n / 4;
+            const index = Math.floor(position / step) * step, mix = (position - index) / step, next = Math.min(CORONA_SAMPLES, index + step);
+            const x = strand.points[index * 2]! * (1 - mix) + strand.points[next * 2]! * mix;
+            const y = strand.points[index * 2 + 1]! * (1 - mix) + strand.points[next * 2 + 1]! * mix;
+            if (n === 0) c.moveTo(x, y); else c.lineTo(x, y);
+          }
+          c.stroke();
         }
       },
       dispose() { image.width = 1; image.height = 1; },

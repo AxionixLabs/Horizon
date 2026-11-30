@@ -41,6 +41,12 @@ export function planetSprite(sprite: PlanetSprite, planet: Planet, textures: Tex
     c.save(); c.beginPath(); c.arc(0,0,28,0,Math.PI*2); c.clip(); c.globalCompositeOperation = "color";
     c.fillStyle = planet.color; c.fillRect(-28,-28,56,56); c.restore();
   }
+  if (planet.appearance && !planet.material) {
+    c.save(); c.beginPath(); c.arc(0, 0, 28, 0, Math.PI * 2); c.clip();
+    const tone = c.createLinearGradient(-20, -20, 24, 24);
+    tone.addColorStop(0, planet.appearance.light); tone.addColorStop(1, planet.appearance.dark);
+    c.globalAlpha = .22; c.fillStyle = tone; c.fillRect(-28, -28, 56, 56); c.restore();
+  }
   c.rotate(TEXTURE_LIGHT_ANGLE); c.globalCompositeOperation = "source-atop";
   c.drawImage(textures.phases, phase * PHASE_SIZE, 0, PHASE_SIZE, PHASE_SIZE, -28, -28, 56, 56);
   c.restore();

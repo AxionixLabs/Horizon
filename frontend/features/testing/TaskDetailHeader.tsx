@@ -16,7 +16,7 @@ export function TaskDetailHeader({ task, project, reportEntry, showReports = tru
   onReports: () => void;
 }) {
   const projectName = project?.name ?? task.projectId;
-  return <header className="detail-header" inert={busy}>
+  return <header className="detail-header" data-reports={showReports} inert={busy}>
     <div className="detail-heading-copy">
       <div className="detail-context">
         {project ? <ProjectLogo project={project} /> : <Icon name="tasks" />}

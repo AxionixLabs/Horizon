@@ -70,7 +70,7 @@ export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
     titleId="modal-title" descriptionId="new-task-description" initialFocus={title} onClose={close}
   >
     <div className="modal-head">
-      <div><h2 id="modal-title">新建任务</h2><p className="modal-subtitle" id="new-task-description">先建立任务骨架，需求、研发提测和测试分别在任务页面完成。</p></div>
+      <div><h2 id="modal-title">新建任务</h2><p className="modal-subtitle" id="new-task-description">先建立任务，需求内容与各平台进度可在详情中补充。</p></div>
       <button type="button" className="close" id="close-modal" aria-label="关闭" disabled={busy} onClick={close}>×</button>
     </div>
     <form id="candidate-form" noValidate onSubmit={event => void submit(event)} aria-busy={busy}>
