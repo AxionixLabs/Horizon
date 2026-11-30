@@ -15,6 +15,7 @@ const permissionLabels: Record<string, string> = {
   "task:content:write": "任务内容编辑", "task:evidence:upload": "附件上传", "task:reorder": "任务排序",
   "report:read": "报告查看", "report:generate": "报告生成",
   "audit:read": "审计查看", "notification:manage": "通知管理（管理员）",
+  "plants:read": "植间来信访问",
 };
 
 function GroupEditor({ group, users, accountsReady, options, onSaved, onRemoved }: { group: Group; users: User[]; accountsReady: boolean; options: string[]; onSaved: (group: Group) => void; onRemoved: (id: string) => void }) {

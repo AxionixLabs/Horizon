@@ -3,6 +3,7 @@ import type { HeaderSceneProps } from "./contracts.js";
 import { HeaderSceneSlot, type HeaderSceneSource } from "./HeaderSceneSlot.js";
 import { useHeaderActivity } from "./useHeaderActivity.js";
 import { useHeaderPresentation } from "./useHeaderPresentation.js";
+import { HeaderAccessNotice } from "./HeaderAccessNotice.js";
 import "./header-host.css";
 
 export type HeaderHostProps = Pick<HeaderSceneProps, "model" | "scope" | "selectScope" | "navigation" | "openProjectAttention" | "interactionPaused"> & HeaderSceneSource & {
@@ -17,11 +18,15 @@ export function HeaderHost({ id, active, scene, loadScene, leadingContent, ...sc
   const [opened, setOpened] = useState(false);
   const [controlsHost, setControlsHost] = useState<HTMLDivElement | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [access, setAccess] = useState<{ id: string; anchor: HTMLElement } | null>(null);
   const root = useRef<HTMLElement>(null);
   const content = useRef<HTMLElement>(null);
   const sceneSlot = useRef<HTMLDivElement>(null);
   const contentId = useId();
   const activity = useHeaderActivity(root, active && !collapsed);
+  const accessEntry = sceneProps.navigation.entries.find(entry => entry.id === access?.id);
+  const notice = activity.active && accessEntry && access?.anchor.isConnected ? access : null;
+  useEffect(() => { if (!notice) setAccess(null); }, [notice]);
   const presentation = useHeaderPresentation(content, active, activity.reducedMotion);
   const retry = useCallback(() => setAttempt(value => value + 1), []);
   useEffect(() => { if (!active) setCollapsed(true); }, [active]);
@@ -58,9 +63,15 @@ export function HeaderHost({ id, active, scene, loadScene, leadingContent, ...sc
       <div className="task-hero-clip"><article ref={content} className="task-header-content" data-layout={leadingContent && !presentation.enlarged ? "split" : "full"}>
         {leadingContent && <div className="task-header-leading" hidden={presentation.enlarged}>{leadingContent}</div>}
         <div ref={sceneSlot} className="task-header-scene">
-          {opened && <HeaderSceneSlot key={attempt} {...source} {...sceneProps} {...activity} controlsHost={controlsHost} enlarged={presentation.enlarged} retry={retry} />}
+          {opened && <HeaderSceneSlot key={attempt} {...source} {...sceneProps} {...activity}
+            showModuleAccess={(id, anchor) => setAccess(current => current?.id === id && current.anchor === anchor ? current : { id, anchor })}
+            interactionPaused={sceneProps.interactionPaused || Boolean(notice)}
+            controlsHost={controlsHost} enlarged={presentation.enlarged} retry={retry} />}
         </div>
       </article></div>
     </div>
+    {notice && <HeaderAccessNotice key={`${notice.id}/${accessEntry!.available}`} title={accessEntry!.title} anchor={notice.anchor} authorized={accessEntry!.available}
+      reducedMotion={activity.reducedMotion} prepare={() => sceneProps.navigation.prepareModule?.(notice.id) ?? Promise.resolve()}
+      onContinue={() => { sceneProps.navigation.openModule(notice.id); setAccess(null); }} onClose={() => setAccess(null)} />}
   </section>;
 }

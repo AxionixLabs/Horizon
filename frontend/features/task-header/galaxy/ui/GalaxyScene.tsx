@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { HeaderSceneProps } from "../../contracts.js";
 import { DailySky } from "./DailySky.js";
@@ -24,6 +24,10 @@ export function GalaxyScene(props: GalaxySceneProps) {
     let instance: GalaxyEngine | null = null;
     try {
       instance = createGalaxyEngine(root.current, latest.current.effects ?? defaultEffects, {
+        showModuleAccess: (id, anchor) => {
+          if (latest.current.showModuleAccess) latest.current.showModuleAccess(id, anchor);
+          else if (latest.current.navigation.entries.some(entry => entry.id === id && entry.available)) latest.current.navigation.openModule(id);
+        },
         openProjectAttention: (id, anchor) => latest.current.openProjectAttention?.(id, anchor),
         selectScope: next => latest.current.selectScope(next), openModule: id => latest.current.navigation.openModule(id), onError: () => latest.current.onError(),
         onReady: () => latest.current.onReady(),
@@ -34,7 +38,7 @@ export function GalaxyScene(props: GalaxySceneProps) {
   }, []);
   useLayoutEffect(() => { engine.current?.setEffects(effects); }, [effects]);
   useLayoutEffect(() => { engine.current?.update({ model, scope, entries: navigation.entries }); }, [model, scope, navigation.entries]);
-  useEffect(() => { engine.current?.setActivity({ active, reducedMotion, paused: paused || Boolean(props.interactionPaused) }); }, [active, reducedMotion, paused, props.interactionPaused]);
+  useLayoutEffect(() => { engine.current?.setActivity({ active, reducedMotion, paused: paused || Boolean(props.interactionPaused) }); }, [active, reducedMotion, paused, props.interactionPaused]);
   const icon = (path: string) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>;
   const controls = <div className="galaxy-controls">
     <button type="button" aria-label={paused ? "开启动效" : "暂停动态"} aria-pressed={paused} onClick={() => setPaused(value => !value)}>{icon(paused || reducedMotion ? "m8 5 11 7-11 7Z" : "M9 5v14M15 5v14")}</button>

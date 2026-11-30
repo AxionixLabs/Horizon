@@ -56,6 +56,7 @@ it("previews without sending, removes real recipients, edits content and keeps t
     await page.locator("#preview-task-notification").click();
     await page.locator("#task-notification-dialog").waitFor();
     await page.getByRole("button", { name: "发送通知 · 3 人", exact: true }).waitFor();
+    assert.equal(await page.locator(".task-notification-header > div > span").innerText(), "AstraQA App");
     assert.equal(await page.locator("#task-notification-people-select .select-selected-tag").count(), 3);
     assert.doesNotMatch(await page.locator(".task-notification-bubble").innerText(), /通知人员：|操作人：/);
     assert.equal(await page.locator(".task-notification-bubble").getByRole("separator").count(), 2);

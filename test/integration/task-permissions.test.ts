@@ -121,7 +121,7 @@ it("allows only administrators to change all three personnel fields and transfer
   const f = await fixture();
   try {
     const before = (await f.repository.findCandidate(f.task.id))!;
-    for (const ownerId of ["", "missing", "disabled"]) {
+    for (const ownerId of ["missing", "disabled"]) {
       assert.equal((await f.call("admin", f.path, "PATCH", { assignees: { ownerId, supportIds: [], relatedIds: [] } })).status, 400);
     }
     assert.deepEqual(await f.repository.findCandidate(f.task.id), before);

@@ -1,0 +1,30 @@
+.assignment-owner-field { position: relative; min-width: 0; align-self: start; }
+.assignment-owner-field > .select-field > span:first-child { padding-right: 94px; }
+.assignment-owner-field .assignment-notify-choice, #evidence-modal .assignment-owner-field .assignment-notify-choice { position: absolute; top: 0; right: 0; display: inline-flex; align-items: center; gap: 5px; margin: 0; color: var(--muted); font-size: 11px; line-height: 18px; font-weight: 500; cursor: pointer; }
+.assignment-owner-field .assignment-notify-choice input, #evidence-modal .assignment-owner-field .assignment-notify-choice input { width: 13px; height: 13px; min-height: 0; padding: 0; margin: 0; flex: none; accent-color: var(--blue); box-shadow: none; }
+.assignment-notice-line { display: flex; align-items: center; gap: 6px; height: 28px; min-width: 0; color: var(--muted); font-size: 11px; }
+.assignment-notice-state { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assignment-notice-line[data-state=sent] { color: var(--green, #347b60); }
+.assignment-notice-line:is([data-state=failed], [data-state=enqueue_failed]) { color: var(--orange, #9b662d); }
+.assignment-owner-field .assignment-notice-line button { border: 0; background: transparent; color: inherit; padding: 0 3px; min-height: 24px; font: inherit; flex: none; cursor: pointer; }
+.assignment-owner-field .assignment-notice-line button:disabled { cursor: not-allowed; opacity: .5; }
+.assignment-notice-retry { text-decoration: underline; text-underline-offset: 3px; }
+.assignment-notice-history { margin-left: auto; width: 24px; display: grid; place-items: center; }
+.assignment-notice-history svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.assignment-notice-spinner { width: 10px; height: 10px; box-sizing: border-box; border: 1.5px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; border-radius: 50%; flex: none; animation: assignment-spin .8s linear infinite; }
+.assignment-history-popover { position: fixed; inset: auto; margin: 0; padding: 0; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); box-shadow: 0 14px 40px #0002; font-family: inherit; }
+.assignment-history-popover::backdrop { background: transparent; }
+.assignment-history-heading { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.assignment-history-heading button { border: 0; background: none; color: var(--muted); width: 24px; height: 24px; font-size: 20px; cursor: pointer; }
+.assignment-history-popover ol { list-style: none; padding: 0 14px; margin: 0; }
+.assignment-history-popover li { padding: 12px 0; font-size: 12px; }
+.assignment-history-popover li + li { border-top: 1px solid var(--line); }
+.assignment-history-popover li > div { display: flex; justify-content: space-between; gap: 10px; }
+.assignment-history-popover li strong { overflow-wrap: anywhere; }
+.assignment-history-popover li span { flex: none; color: var(--muted); font-size: 11px; }
+.assignment-history-popover li[data-state=sent] span { color: var(--green, #347b60); }
+.assignment-history-popover li:is([data-state=failed], [data-state=enqueue_failed]) span { color: var(--orange, #9b662d); }
+.assignment-history-popover p { margin: 6px 0 3px; color: var(--muted); font-size: 11px; }
+.assignment-history-popover time { color: var(--muted); font-size: 10px; }
+@keyframes assignment-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .assignment-notice-spinner { animation: none; } }

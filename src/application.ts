@@ -30,6 +30,7 @@ import { InMemoryLogSubmissionRepository, PostgresLogSubmissionRepository } from
 import { createDeskflowUpdateModule } from "./deskflow-update/module.js";
 import { createDingTalkMcpSessionModule } from "./dingtalk-mcp/module.js";
 import { createReleaseTestingModule } from "./release-testing/module.js";
+import { createAssignmentNotificationModule } from "./release-testing/assignment-module.js";
 import { createTaskNotificationModule } from "./release-testing/notification-module.js";
 import { InMemoryReleaseTestingRepository, PostgresReleaseTestingRepository } from "./release-testing/repository.js";
 import { observeReleaseRepository } from "./release-testing/observable-repository.js";
@@ -67,7 +68,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
   modules.push(
     createSecurityModule(securityService),
     createEventHistoryModule(eventRepository),
-    createApplicationNotificationModule(config, notificationRepository),
+    createApplicationNotificationModule(config, notificationRepository, releaseTestingRepository),
     createAiModule(config),
   );
   if (config.zentaoBugsEvents) {
@@ -84,6 +85,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createManagementUiModule(),
     createTestManagementModule(testRunRepository),
     createReleaseTestingModule(releaseTestingRepository, config.releaseTesting),
+    createAssignmentNotificationModule(releaseTestingRepository, notificationRepository, config.releaseTesting?.assignmentNotifications),
     createTaskNotificationModule(releaseTestingRepository, notificationRepository, config.releaseTesting?.notifications ?? { enabled: false }, testReportRepository),
     createConfiguredTestReportsModule(config, { repository: testReportRepository, releaseRepository: releaseTestingRepository }),
     createReleaseArtifactModule(config,

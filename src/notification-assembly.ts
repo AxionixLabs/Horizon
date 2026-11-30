@@ -10,21 +10,29 @@ import { publicationNotificationRules } from "./publication-review/notification-
 import { formatGitPush } from "./git-push-formatter.js";
 import type { RelayModule } from "./core/module.js";
 import { zentaoWebhookNotificationRules } from "./zentao-webhook/notification-rules.js";
+import { assignmentNotificationRules } from "./release-testing/assignment-rules.js";
+import { assignmentDeliveryGuard } from "./release-testing/assignment-service.js";
+import type { ReleaseTestingRepository } from "./release-testing/types.js";
+import { createDefaultNotificationCenter } from "./notifications/defaults.js";
 import { taskNotificationRules } from "./release-testing/notification-rules.js";
 
 export function applicationNotificationRules(config: Config) {
   return [...gitNotificationRules(), ...pipelineNotificationRules(), ...qaNotificationRules(),
     ...webTaskNotificationRules(), ...publicationNotificationRules(config.publicationReview),
-    ...taskNotificationRules(),
+    ...taskNotificationRules(), ...assignmentNotificationRules(),
     ...zentaoWebhookNotificationRules(Boolean(config.zentaoWebhook), Boolean(config.zentaoWebhook?.connectorUrl))];
 }
 
-export function createDefaultNotificationService(config: Config, repository?: NotificationTaskRepository) {
-  return createNotificationService(config, applicationNotificationRules(config), repository);
+export function createApplicationNotificationCenter(config: Config, releaseRepository?: ReleaseTestingRepository) {
+  return createDefaultNotificationCenter(config, assignmentDeliveryGuard(releaseRepository, config.releaseTesting?.assignmentNotifications?.enabled ?? false));
 }
 
-export function createApplicationNotificationModule(config: Config, repository?: NotificationTaskRepository): RelayModule {
-  const module = createNotificationModule(config, repository, applicationNotificationRules(config));
+export function createDefaultNotificationService(config: Config, repository?: NotificationTaskRepository, releaseRepository?: ReleaseTestingRepository) {
+  return createNotificationService(config, applicationNotificationRules(config), repository, assignmentDeliveryGuard(releaseRepository, config.releaseTesting?.assignmentNotifications?.enabled ?? false));
+}
+
+export function createApplicationNotificationModule(config: Config, repository?: NotificationTaskRepository, releaseRepository?: ReleaseTestingRepository): RelayModule {
+  const module = createNotificationModule(config, repository, applicationNotificationRules(config), assignmentDeliveryGuard(releaseRepository, config.releaseTesting?.assignmentNotifications?.enabled ?? false));
   return { ...module, register(context) {
     const cleanup = module.register(context);
     const removePreview = context.capabilities.register({ name: "notifications.preview-push", access: "read",

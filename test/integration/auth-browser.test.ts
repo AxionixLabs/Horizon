@@ -391,6 +391,143 @@ it("locks data settings for members and administrators and unlocks them only for
   } finally { await f.close(); }
 });
 
+it("hides restricted plant menus and shows an accessible access notice from the retained planet", { skip: !executablePath }, async () => {
+  const f = await fixture();
+  try {
+    const errors: string[] = [], loaded: string[] = [];
+    f.page.on("pageerror", error => errors.push(error.message));
+    f.page.on("request", request => { if (/\/PlantsPage-[^/]+\.js/.test(request.url())) loaded.push(request.url()); });
+    await f.page.goto(f.base + "/management#plants");
+    await login(f.page, "member");
+    await f.page.getByRole("heading", { name: "植间来信暂不可用" }).waitFor();
+    const link = f.page.locator('.platform-sidebar a[href="#plants"]');
+    assert.equal(await link.count(), 0);
+    assert.equal(await f.page.locator('[data-module-placeholder="plants"]').count(), 0);
+    assert.equal(loaded.length, 0, "direct links do not even load the locked module");
+    await f.page.getByRole("link", { name: "平台总览", exact: true }).click();
+    await f.page.locator(".platform-module-grid").waitFor();
+    assert.equal(await f.page.locator(".module-plants").count(), 0);
+    await f.page.getByRole("link", { name: "任务管理", exact: true }).click();
+    await f.page.locator('#app-shell[data-view="tasks"]').waitFor();
+    await f.page.getByRole("button", { name: "展开门头", exact: true }).click();
+    const planet = f.page.locator('[data-node="module:plants"]'); await planet.waitFor();
+    assert.equal(await planet.isEnabled(), true);
+    assert.match(await planet.getAttribute("aria-label") ?? "", /未授权/);
+    assert.equal(await planet.locator(".galaxy-planet-hit").evaluate(node => getComputedStyle(node, "::before").content), "none");
+    await mkdir(".artifacts/plants-access", { recursive: true });
+    await planet.scrollIntoViewIfNeeded();
+    const bounds = await f.page.locator(".task-header-content").boundingBox(), scroll = await f.page.evaluate(() => scrollY);
+    await planet.click();
+    const notice = f.page.getByRole("dialog", { name: "植间来信 未授权", exact: true }); await notice.waitFor();
+    assert.deepEqual(await f.page.locator(".task-header-content").boundingBox(), bounds);
+    assert.equal(await f.page.evaluate(() => scrollY), scroll);
+    assert.equal(await notice.evaluate(node => getComputedStyle(node).animationName), "none");
+    await f.page.screenshot({ path: ".artifacts/plants-access/denied-desktop.png" });
+    await f.page.keyboard.press("Escape");
+    assert.equal(await notice.count(), 0); assert.equal(await planet.evaluate(node => node === document.activeElement), true);
+    await planet.press("Enter"); await notice.waitFor();
+    await f.page.evaluate(() => document.querySelector<HTMLButtonElement>('[data-node="module:plants"]')!.click());
+    assert.equal(await notice.count(), 1, "repeated activation keeps one notice");
+    await notice.getByRole("button", { name: "返回星图" }).click();
+    await planet.click(); await notice.waitFor();
+    await f.page.getByRole("button", { name: "收起门头", exact: true }).click();
+    assert.equal(await notice.count(), 0);
+    assert.equal(new URL(f.page.url()).hash, "#tasks");
+    assert.equal(loaded.length, 0);
+
+    await accountAction(f.page, "退出登录"); await login(f.page, "admin");
+    assert.equal(await link.count(), 0, "administrator role alone cannot open plants");
+    await f.page.evaluate(() => { location.hash = "plants"; });
+    await f.page.getByRole("heading", { name: "植间来信暂不可用" }).waitFor();
+    await accountAction(f.page, "退出登录"); await login(f.page, "member");
+    const group = await f.security.createGroup("植间来信成员", "", ["plants:read"]);
+    await f.security.updateGroup(group.id, { memberIds: [f.member.id] });
+    await f.page.reload();
+    await f.page.locator('[data-module-placeholder="plants"]').waitFor();
+    assert.equal(await link.getAttribute("aria-disabled"), null);
+    await f.page.getByRole("link", { name: "返回任务管理", exact: true }).click();
+    await f.page.getByRole("button", { name: "展开门头", exact: true }).click();
+    await planet.waitFor(); assert.equal(await planet.isEnabled(), true);
+    assert.equal(await planet.locator(".galaxy-planet-hit").evaluate(node => getComputedStyle(node, "::before").content), "none");
+    await planet.click();
+    await f.page.locator('[data-module-placeholder="plants"]').waitFor();
+
+    await f.security.updateGroup(group.id, { memberIds: [] });
+    await f.page.reload();
+    await f.page.getByRole("heading", { name: "植间来信暂不可用" }).waitFor();
+    assert.equal(await f.page.locator('[data-module-placeholder="plants"]').count(), 0);
+    await f.page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    const mobile = await f.context.browser()!.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: "reduce", storageState: await f.context.storageState() });
+    const touch = await mobile.newPage();
+    await touch.goto(f.base + "/management#tasks");
+    await touch.getByRole("button", { name: "展开门头", exact: true }).tap();
+    await touch.locator('[data-node="module:plants"]').tap();
+    const mobileNotice = touch.getByRole("dialog", { name: "植间来信 未授权", exact: true }); await mobileNotice.waitFor();
+    const mobileBounds = await mobileNotice.boundingBox(); assert.ok(mobileBounds && mobileBounds.x >= 12 && mobileBounds.x + mobileBounds.width <= 378 && mobileBounds.y >= 0 && mobileBounds.y + mobileBounds.height <= 844);
+    await touch.screenshot({ path: ".artifacts/plants-access/denied-mobile.png" });
+    await mobileNotice.getByRole("button", { name: "返回星图" }).tap(); assert.equal(await mobileNotice.count(), 0);
+    await mobile.close();
+    await accountAction(f.page, "退出登录"); await login(f.page, "root");
+    await f.page.locator('[data-module-placeholder="plants"]').waitFor();
+    assert.deepEqual(errors, []);
+  } finally { await f.close(); }
+});
+
+it("preloads authorized planet pages during the pass animation, cancels late results and navigates once without a loading flash", { skip: !executablePath }, async () => {
+  const f = await fixture();
+  let release = () => {};
+  try {
+    await f.page.emulateMedia({ reducedMotion: "no-preference" });
+    await f.page.goto(f.base + "/management#tasks"); await login(f.page, "root");
+    await f.page.getByRole("button", { name: "展开门头", exact: true }).click();
+    const planet = f.page.locator('[data-node="module:plants"]'); await planet.waitFor();
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    let requested = () => {};
+    const requestedPage = new Promise<void>(resolve => { requested = resolve; });
+    await f.page.route("**/PlantsPage-*.js", async route => { requested(); await pending; await route.continue(); });
+    await planet.click(); await requestedPage;
+    const pass = f.page.getByRole("dialog", { name: "植间来信 已授权", exact: true }); await pass.waitFor();
+    await f.page.evaluate(() => document.querySelector<HTMLButtonElement>('[data-node="module:plants"]')!.click());
+    assert.equal(await pass.count(), 1);
+    await f.page.waitForTimeout(900);
+    assert.equal(new URL(f.page.url()).hash, "#tasks", "animation cannot navigate before the page is ready");
+    await mkdir(".artifacts/plants-access", { recursive: true });
+    await f.page.screenshot({ path: ".artifacts/plants-access/authorized-desktop.png" });
+    await pass.getByRole("button", { name: "取消", exact: true }).click();
+    const loaded = f.page.waitForResponse(response => /\/PlantsPage-[^/]+\.js/.test(response.url())); release(); await loaded;
+    await f.page.waitForTimeout(200);
+    assert.equal(new URL(f.page.url()).hash, "#tasks", "a late preload result cannot reopen a cancelled entry");
+    await f.page.evaluate(() => {
+      const state = { navigations: 0, fallback: false }; (window as unknown as { accessTest: typeof state }).accessTest = state;
+      window.addEventListener("hashchange", () => { if (location.hash === "#plants") state.navigations++; });
+      new MutationObserver(() => { if (document.querySelector("#platform-content")?.textContent?.includes("正在载入植间来信")) state.fallback = true; }).observe(document.body, { childList: true, subtree: true });
+    });
+    await planet.focus(); const started = Date.now(); await planet.press("Enter");
+    await pass.waitFor();
+    await f.page.locator('[data-module-placeholder="plants"]').waitFor();
+    assert.ok(Date.now() - started >= 600, "normal motion finishes the passage rather than jumping immediately");
+    assert.deepEqual(await f.page.evaluate(() => (window as unknown as { accessTest: { navigations: number; fallback: boolean } }).accessTest), { navigations: 1, fallback: false });
+    assert.equal(await pass.count(), 0);
+  } finally { release(); await f.close(); }
+});
+
+it("keeps a failed module preload in the access panel without navigation or a stuck scene", { skip: !executablePath }, async () => {
+  const f = await fixture();
+  try {
+    await f.page.goto(f.base + "/management#tasks"); await login(f.page, "root");
+    await f.page.getByRole("button", { name: "展开门头", exact: true }).click();
+    await f.page.route("**/PlantsPage-*.js", route => route.abort("failed"));
+    const planet = f.page.locator('[data-node="module:plants"]'); await planet.click();
+    const notice = f.page.getByRole("dialog", { name: "植间来信 暂时无法进入", exact: true }); await notice.waitFor();
+    assert.equal(new URL(f.page.url()).hash, "#tasks");
+    assert.equal(await notice.getByRole("button", { name: "重试", exact: true }).isEnabled(), true);
+    await notice.getByRole("button", { name: "返回星图" }).click();
+    assert.equal(await notice.count(), 0); assert.equal(await planet.evaluate(node => node === document.activeElement), true);
+    assert.equal(await f.page.locator(".task-header-unavailable").count(), 0);
+  } finally { await f.close(); }
+});
+
 it("edits a custom permission group with the shared controls and keeps narrow layouts contained", { skip: !executablePath }, async () => {
   const f = await fixture();
   try {
@@ -409,11 +546,12 @@ it("edits a custom permission group with the shared controls and keeps narrow la
     await f.page.keyboard.press("Escape");
     await f.page.locator(`#group-permissions-${group.id}-select > button`).click();
     await f.page.getByRole("option", { name: "审计查看", exact: true }).click();
+    await f.page.getByRole("option", { name: "植间来信访问", exact: true }).click();
     await f.page.keyboard.press("Escape");
     await Promise.all([f.page.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/groups/${group.id}`)), f.page.getByRole("button", { name: "保存分组" }).click()]);
     const saved = (await f.security.listGroups())[0]!;
     assert.deepEqual(saved.memberIds, [f.member.id]);
-    assert.deepEqual(saved.permissions, ["audit:read"]);
+    assert.deepEqual(saved.permissions, ["audit:read", "plants:read"]);
     for (const width of [1440, 390]) {
       await f.page.setViewportSize({ width, height: 1000 });
       assert.equal(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

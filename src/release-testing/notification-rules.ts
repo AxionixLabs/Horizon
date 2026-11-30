@@ -1,8 +1,10 @@
 import type { NotificationRule, RenderedMessage } from "../notifications/types.js";
 import { taskNotificationActions, taskNotificationLines, type TaskNotificationContent } from "./notification-model.js";
+import { TASK_NOTIFICATION_DESTINATIONS } from "./notification-destinations.js";
+import type { ProjectBusiness } from "./project-business.js";
 
 export const TASK_NOTIFICATION_RULE = "task-progress-notification";
-export const TASK_NOTIFICATION_CHANNEL = "dingtalk-zentao-test";
+export const taskNotificationRuleId = (business: ProjectBusiness) => `${TASK_NOTIFICATION_RULE}-${business}`;
 const escape = (value: string) => value.replace(/[\\`*_{}\[\]()#+.!<>@~-]/g, "\\$&");
 
 export function renderTaskNotification(content: TaskNotificationContent): RenderedMessage {
@@ -18,6 +20,9 @@ export function renderTaskNotification(content: TaskNotificationContent): Render
 }
 
 export function taskNotificationRules(): NotificationRule[] {
-  return [{ id: TASK_NOTIFICATION_RULE, name: "测试任务进度通知", sources: ["api"], eventTypes: ["task_notification"],
-    channels: [TASK_NOTIFICATION_CHANNEL], render: event => renderTaskNotification((event.payload as { content: TaskNotificationContent }).content) }];
+  return Object.entries(TASK_NOTIFICATION_DESTINATIONS).map(([business, destination]) => ({
+    id: taskNotificationRuleId(business as ProjectBusiness), name: "任务进度通知", sources: ["api"], eventTypes: ["task_notification"],
+    channels: [destination.channel], matches: event => (event.payload as { business: ProjectBusiness }).business === business,
+    render: event => renderTaskNotification((event.payload as { content: TaskNotificationContent }).content),
+  }));
 }

@@ -15,7 +15,7 @@ export function TaskNotificationHistory({ records, busy, onReload, onRetry }: { 
           <span className="task-notification-record-heading">
             <time dateTime={record.createdAt}>{new Date(record.createdAt).toLocaleString("zh-CN", { hour12: false })}</time>
             <strong>{text.title}</strong>
-            <span>提醒范围：{taskNotificationAudience(record.content)}</span>
+            <span>{record.destination} · 提醒范围：{taskNotificationAudience(record.content)}</span>
           </span>
           <span className="task-notification-record-status" data-status={record.status}>{notificationStatusLabels[record.status]}</span>
           <svg className="task-notification-record-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>

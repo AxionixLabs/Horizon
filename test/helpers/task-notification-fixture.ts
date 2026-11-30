@@ -5,7 +5,8 @@ import { InMemoryNotificationTaskRepository } from "../../src/notifications/repo
 import { NotificationService, InlineNotificationQueue } from "../../src/notifications/queue.js";
 import { NotificationCenter } from "../../src/notifications/notification-center.js";
 import { NotificationRuleEngine } from "../../src/notifications/rule-engine.js";
-import { taskNotificationRules, TASK_NOTIFICATION_CHANNEL } from "../../src/release-testing/notification-rules.js";
+import { taskNotificationRules } from "../../src/release-testing/notification-rules.js";
+import { TASK_NOTIFICATION_DESTINATIONS } from "../../src/release-testing/notification-destinations.js";
 import { TaskNotificationService } from "../../src/release-testing/notification-service.js";
 import type { RenderedMessage } from "../../src/notifications/types.js";
 import { InMemoryTestReportRepository } from "../../src/test-reports/repository.js";
@@ -13,6 +14,7 @@ import { InMemoryTestReportRepository } from "../../src/test-reports/repository.
 export async function taskNotificationFixture() {
   const repository = new InMemoryReleaseTestingRepository(), tasks = new ReleaseTestingService(repository);
   const notifications = new InMemoryNotificationTaskRepository(), messages: RenderedMessage[] = [];
+  const channels: string[] = [];
   const now = new Date().toISOString();
   await repository.savePersonnel([
     { id: "owner", name: "同名", userId: "dd-owner", enabled: true, department: "测试一组", createdAt: now, updatedAt: now },
@@ -27,14 +29,14 @@ export async function taskNotificationFixture() {
   await tasks.updateCandidate(task.id, { targetId: "android", progressStatus: "completed" });
   await tasks.updateCandidate(task.id, { targetId: "ios", progressPercent: 80 });
   let failure = false;
-  const delivery = new NotificationService(new NotificationRuleEngine(taskNotificationRules()), new InlineNotificationQueue(new NotificationCenter([
-    { name: TASK_NOTIFICATION_CHANNEL, async send(message) {
+  const delivery = new NotificationService(new NotificationRuleEngine(taskNotificationRules()), new InlineNotificationQueue(new NotificationCenter(Object.values(TASK_NOTIFICATION_DESTINATIONS).map(({ channel }) => (
+    { name: channel, async send(message) {
       if (failure) throw new Error("upstream-secret-url-must-not-leak");
-      messages.push(message); return { channel: TASK_NOTIFICATION_CHANNEL, status: "sent", sentAt: new Date().toISOString() };
-    } },
-  ])), notifications);
+      channels.push(channel); messages.push(message); return { channel, status: "sent", sentAt: new Date().toISOString() };
+    } }
+  )))), notifications);
   const config = { enabled: true, publicUrl: "http://relay.test/management" };
   const reports = new InMemoryTestReportRepository();
   const service = new TaskNotificationService(repository, notifications, event => delivery.handle(event).then(() => undefined), config, reports);
-  return { repository, reports, tasks, task, notifications, messages, delivery, service, config, setFailure(value: boolean) { failure = value; } };
+  return { repository, reports, tasks, task, notifications, messages, channels, delivery, service, config, setFailure(value: boolean) { failure = value; } };
 }

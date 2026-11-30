@@ -1,9 +1,11 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { moduleDestination, moduleEntries } from "./module-navigation.js";
+import { prepareModulePage } from "./module-pages.js";
 
 interface ModuleNavigation {
   entries: ReturnType<typeof moduleEntries>;
   openModule(id: string): boolean;
+  prepareModule(id: string): Promise<void>;
 }
 const NavigationContext = createContext<ModuleNavigation | null>(null);
 
@@ -15,6 +17,10 @@ export function ModuleNavigationProvider({ permissions, paths, onUnavailable, ch
 }) {
   const navigation = useMemo<ModuleNavigation>(() => ({
     entries: moduleEntries(permissions),
+    async prepareModule(id) {
+      if (!moduleDestination(id, permissions, paths)) throw new Error("当前账号无法打开此模块");
+      await prepareModulePage(id);
+    },
     openModule(id) {
       const destination = moduleDestination(id, permissions, paths);
       if (!destination) { onUnavailable(); return false; }

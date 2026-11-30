@@ -7,10 +7,12 @@ export class NotificationDeliveryError extends Error {
   }
 }
 
+export type NotificationDeliveryGuard = (task: NotificationTask) => Promise<string | undefined>;
+
 export class NotificationCenter {
   private readonly channels = new Map<string, NotificationChannel>();
 
-  constructor(channels: Iterable<NotificationChannel>) {
+  constructor(channels: Iterable<NotificationChannel>, private readonly guard?: NotificationDeliveryGuard) {
     for (const channel of channels) this.channels.set(channel.name, channel);
   }
 
@@ -24,6 +26,8 @@ export class NotificationCenter {
         error: `notification channel '${task.channel}' is not configured` };
     }
     try {
+      const reason = await this.guard?.(task);
+      if (reason) return { channel: task.channel, status: "skipped", sentAt: new Date().toISOString(), reason };
       return await channel.send(task.message, task.event);
     } catch (error) {
       return { channel: task.channel, status: "failed", sentAt: new Date().toISOString(),

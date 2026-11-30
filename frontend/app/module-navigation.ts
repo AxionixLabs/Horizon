@@ -1,5 +1,10 @@
 import { modules, resolvePage } from "./modules.js";
 
+/** Page menus may hide a restricted module while its scene object stays discoverable. */
+export function visibleModules(permissions: readonly string[]) {
+  return modules.filter(module => !module.hideWhenUnavailable || !module.permission || permissions.includes(module.permission));
+}
+
 export function moduleEntries(permissions: readonly string[]) {
   return modules.map(module => ({ id: module.id, title: module.title, available: !module.permission || permissions.includes(module.permission) }));
 }

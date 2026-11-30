@@ -4,7 +4,7 @@ import { attentionQueue, taskAttention } from "../../frontend/features/testing/t
 import { selectWorkspace } from "../../frontend/features/testing/workspace-model.js";
 import { createHeaderModel } from "../../frontend/features/testing/header-model.js";
 import { createHeaderVisualIdentity } from "../../frontend/features/task-header/visual-identity.js";
-import { moduleDestination, moduleEntries } from "../../frontend/app/module-navigation.js";
+import { moduleDestination, moduleEntries, visibleModules } from "../../frontend/app/module-navigation.js";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { rolePermissions } from "../../src/security/types.js";
@@ -84,13 +84,25 @@ it("resolves registered navigation by current permissions and rejects external o
   assert.equal(moduleEntries(admin).find(entry => entry.id === "settings")?.available, false);
   assert.equal(moduleDestination("settings", admin), undefined);
   assert.equal(moduleDestination("settings", rolePermissions(["super_admin"])), "#settings");
-  for (const id of ["plants", "assets"]) {
-    assert.equal(moduleDestination(id, admin), `#${id}`);
-    assert.equal(moduleDestination(id, member), `#${id}`);
-    assert.equal(moduleDestination(id, []), undefined);
-    assert.equal(moduleDestination(id, member, { [id]: `#${id}?view=overview` }), `#${id}?view=overview`);
-    assert.equal(moduleDestination(id, member, { [id]: "#settings" }), `#${id}`);
+  for (const permissions of [member, admin, []]) {
+    assert.equal(visibleModules(permissions).some(module => module.id === "plants"), false);
+    assert.equal(visibleModules(permissions).some(module => module.id === "settings"), true, "other locked navigation remains visible");
+    assert.equal(moduleEntries(permissions).find(entry => entry.id === "plants")?.available, false);
+    assert.equal(moduleDestination("plants", permissions, { plants: "#plants?view=overview" }), undefined);
   }
+  for (const permissions of [rolePermissions(["super_admin"]), [...member, "plants:read"], [...admin, "plants:read"]]) {
+    assert.equal(visibleModules(permissions).some(module => module.id === "plants"), true);
+    assert.equal(moduleEntries(permissions).find(entry => entry.id === "plants")?.available, true);
+    assert.equal(moduleDestination("plants", permissions), "#plants");
+    assert.equal(moduleDestination("plants", permissions, { plants: "#plants?view=overview" }), "#plants?view=overview");
+    assert.equal(moduleDestination("plants", permissions, { plants: "#settings" }), "#plants");
+  }
+  for (const permissions of [member, admin]) {
+    assert.equal(moduleDestination("assets", permissions), "#assets");
+    assert.equal(moduleDestination("assets", permissions, { assets: "#assets?view=overview" }), "#assets?view=overview");
+    assert.equal(moduleDestination("assets", permissions, { assets: "#settings" }), "#assets");
+  }
+  assert.equal(moduleDestination("assets", []), undefined);
   assert.equal(moduleDestination("weekly", admin), undefined);
   for (const path of ["https://example.org/", "javascript:alert(1)", "#settings", "//example.org/"]) {
     assert.equal(moduleDestination("tasks", member, { tasks: path }), "#tasks");
@@ -219,7 +231,7 @@ it("aggregates attention across all linked platforms and keeps full counts beyon
   assert.equal(project.taskCount, 30);
   assert.equal(model.taskCount, 30);
   assert.deepEqual(board, before);
-  assert.deepEqual(Object.keys(project).sort(), ["id", "name", "business", "logoDataUrl", "visualIdentity", "taskCount", "blockedCount", "pausedCount", "readyCount", "attentionCount", "signals"].sort(), "only the display projection reaches scenes");
+  assert.deepEqual(Object.keys(project).sort(), ["id", "name", "business", "logoDataUrl", "visualIdentity", "planet", "taskCount", "blockedCount", "pausedCount", "readyCount", "attentionCount", "signals"].sort(), "only the display projection reaches scenes");
 });
 
 it("keeps empty projects and business groups available without fabricating projects or task signals", async () => {

@@ -239,7 +239,12 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
       lastInteracted = view.system.id;
       if (button.dataset.system) { callbacks.selectScope({ kind: "business", business: view.system.id }); return; }
       const planet = view.planets.get(button.dataset.attentionNode ?? button.dataset.node ?? "")?.planet;
-      if (!planet?.available) return;
+      if (!planet) return;
+      if (planet.action.kind === "module" && callbacks.showModuleAccess) {
+        callbacks.showModuleAccess(planet.action.moduleId, button);
+        return;
+      }
+      if (!planet.available) return;
       if (button.dataset.attentionNode) {
         if (planet.action.kind === "project") callbacks.openProjectAttention?.(planet.action.projectId, button);
         return;

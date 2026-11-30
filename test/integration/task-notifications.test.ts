@@ -16,9 +16,53 @@ import { createRelayHttpServer } from "../../src/server.js";
 import { newAuthUser } from "../../src/security/repository.js";
 import { hashPassword } from "../../src/security/password.js";
 import type { TaskNotificationInput } from "../../src/release-testing/notification-model.js";
+import type { ProjectBusiness } from "../../src/release-testing/project-business.js";
 
 const actor = { id: "admin", name: "管理员" };
 const input = (revision: string): TaskNotificationInput => ({ requestId: randomUUID(), revision, personIds: ["owner"], platformIds: ["android"], note: "本轮已完成" });
+
+it("routes confirmed previews to the project business group and freezes the destination across retries and duplicate requests", async () => {
+  const f = await taskNotificationFixture();
+  const routes: [ProjectBusiness, string, string][] = [["app", "AstraQA App", "dingtalk-astra-qa-app"], ["web", "AstraQA Web", "dingtalk-astra-qa-web"], ["productivity", "AstraQA", "dingtalk"]];
+  try {
+    let previous = await f.service.preview(f.task.id);
+    let sentCount = 0;
+    for (const [business, label, channel] of routes) {
+      await f.repository.saveProject({ ...(await f.repository.listProjects())[0]!, business });
+      const preview = await f.service.preview(f.task.id);
+      assert.equal(preview.destination, label);
+      assert.equal(preview.business, business);
+      assert.equal(f.messages.length, sentCount, "opening a preview never sends");
+      if (previous.business !== business) {
+        await assert.rejects(f.service.send(f.task.id, input(previous.revision), actor), /已变化/);
+      }
+      const data = input(preview.revision);
+      f.setFailure(true);
+      const failed = await f.service.send(f.task.id, data, actor);
+      assert.equal(failed.status, "failed");
+      assert.equal(failed.destination, label);
+      assert.equal((await f.notifications.findById(failed.id))!.task.channel, channel);
+      f.setFailure(false);
+      const sent = await f.service.retry(f.task.id, failed.id, id => f.delivery.retry(id));
+      assert.equal(sent.status, "sent"); assert.equal(sent.destination, label);
+      assert.equal(f.channels.at(-1), channel);
+      assert.deepEqual(f.messages.at(-1)!.atUserIds, ["dd-owner"]);
+      assert.equal((await f.service.send(f.task.id, data, actor)).id, sent.id);
+      assert.equal(f.messages.length, ++sentCount);
+      previous = preview;
+    }
+    assert.deepEqual((await f.service.history(f.task.id)).map(record => record.destination).sort(), routes.map(route => route[1]).sort());
+
+    const data = input(previous.revision);
+    f.setFailure(true);
+    const failed = await f.service.send(f.task.id, data, actor);
+    await f.repository.saveProject({ ...(await f.repository.listProjects())[0]!, business: "web" });
+    f.setFailure(false);
+    await assert.rejects(f.service.retry(f.task.id, failed.id, id => f.delivery.retry(id)), /已变化/);
+    assert.equal((await f.service.send(f.task.id, data, actor)).id, failed.id, "same confirmed request stays bound to its original notification");
+    assert.equal(f.messages.length, sentCount);
+  } finally { await f.delivery.close(); }
+});
 
 it("keeps notification platforms in configured order despite task selection, reselection and delivery order", async () => {
   const f = await taskNotificationFixture();
@@ -210,7 +254,7 @@ it("preserves text at the exact limits and rejects oversized edited or generated
 it("validates notification configuration and explicit personnel associations", async () => {
   assert.deepEqual(loadReleaseTestingConfig({}), {});
   for (const env of [{ TASK_NOTIFICATION_ENABLED: "yes" }, { TASK_NOTIFICATION_ENABLED: "true" }, { TASK_NOTIFICATION_PUBLIC_URL: "file:///tmp/a" }, { TASK_NOTIFICATION_PUBLIC_URL: "https://user:pass@example.com" }]) assert.throws(() => loadReleaseTestingConfig(env));
-  assert.equal(loadReleaseTestingConfig({ TASK_NOTIFICATION_ENABLED: "true", TASK_NOTIFICATION_PUBLIC_URL: "https://relay.test/management", ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN: "fake", ZENTAO_WEBHOOK_TEST_SECRET: "fake" }).notifications?.enabled, true);
+  assert.equal(loadReleaseTestingConfig({ TASK_NOTIFICATION_ENABLED: "true", TASK_NOTIFICATION_PUBLIC_URL: "https://relay.test/management", ASTRA_QA_APP_ACCESS_TOKEN: "fake", ASTRA_QA_APP_SECRET: "fake" }).notifications?.enabled, true);
   const f = await taskNotificationFixture(), personnel = await f.repository.listPersonnel();
   const normalized = normalizeAssignees(JSON.stringify({ ownerId: "support", supportIds: [], relatedIds: ["related", "related"] }), personnel);
   assert.equal(normalized.assignees.ownerId, "support"); assert.equal(normalized.developers.length, 1);

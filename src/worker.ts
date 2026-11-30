@@ -1,5 +1,6 @@
 import { loadConfig } from "./config.js";
-import { createDefaultNotificationCenter } from "./notifications/defaults.js";
+import { createApplicationNotificationCenter } from "./notification-assembly.js";
+import { PostgresReleaseTestingRepository } from "./release-testing/repository.js";
 import { createNotificationWorker } from "./notifications/worker.js";
 import { InMemoryNotificationTaskRepository, PostgresNotificationTaskRepository } from "./notifications/repository.js";
 import { PostgresDatabase } from "./storage/database.js";
@@ -16,7 +17,7 @@ const repository = database
   : new InMemoryNotificationTaskRepository();
 const worker = createNotificationWorker(
   config.notificationQueue,
-  createDefaultNotificationCenter(config),
+  createApplicationNotificationCenter(config, database ? new PostgresReleaseTestingRepository(database) : undefined),
   repository,
 );
 await worker.waitUntilReady();

@@ -1,3 +1,6 @@
+import { recordAssignment } from "./assignment-notice.js";
+import { recordTaskActivity } from "./task-activity.js";
+import type { ReleaseTestingConfig } from "./config.js";
 import { normalizeAssignees } from "./task-assignees.js";
 import { DEFAULT_TASK_QUERY, resolveTaskScope, taskOverview, taskSignal, type TaskDetailData, type TaskQuery, type TaskWorkspaceBoard } from "./task-catalog.js";
 import { withDefaultCompatibility } from "./compatibility.js";
@@ -100,8 +103,8 @@ function advanceProgress(progress: ProgressLike, input: { note?: string }, profi
 }
 
 let lastTimestamp = 0;
-function now(): string {
-  const timestamp = Math.max(Date.now(), lastTimestamp + 1);
+function now(previous?: string): string {
+  const timestamp = Math.max(Date.now(), lastTimestamp + 1, previous ? Date.parse(previous) + 1 : 0);
   lastTimestamp = timestamp;
   return new Date(timestamp).toISOString();
 }
@@ -210,13 +213,14 @@ export class ReleaseTestingAmbiguousPersonnelError extends ReleaseTestingValidat
 }
 
 export interface ReleaseTestingServiceOptions {
+  assignmentNotifications?: ReleaseTestingConfig["assignmentNotifications"];
   resolveDingTalkUserIds?: (name: string) => Promise<string[]>;
   resolveDingTalkUsers?: (name: string) => Promise<DingTalkContactCandidate[]>;
   syncDingTalkDirectory?: (rootDepartmentName: string, onProgress?: (progress: DingTalkDirectorySyncProgress) => void) => Promise<DingTalkDirectorySnapshot>;
 }
 
-type CandidateUpdate = { expectedUpdatedAt?: string; title?: string; owner?: string; assignees?: unknown; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; requirement?: RequirementContent; submissions?: Record<string, PlatformSubmission>; testing?: Record<string, PlatformTesting>; selfTesting?: Record<string, PlatformSelfTesting>; linkedTargets?: string[]; targetId?: string; progressStatus?: WorkflowProgressStatus; progressPercent?: number; blockers?: string[] };
-export const CANDIDATE_UPDATE_FIELDS = ["expectedUpdatedAt", "title", "owner", "assignees", "taskType", "testSupports", "developers", "priority", "plannedSubmitDate", "plannedCompletionDate", "actualCompletionDate", "requirement", "submissions", "testing", "selfTesting", "linkedTargets", "targetId", "progressStatus", "progressPercent", "blockers"] as const satisfies ReadonlyArray<keyof CandidateUpdate>;
+type CandidateUpdate = { notifyOwner?: boolean; expectedUpdatedAt?: string; title?: string; owner?: string; assignees?: unknown; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; requirement?: RequirementContent; submissions?: Record<string, PlatformSubmission>; testing?: Record<string, PlatformTesting>; selfTesting?: Record<string, PlatformSelfTesting>; linkedTargets?: string[]; targetId?: string; progressStatus?: WorkflowProgressStatus; progressPercent?: number; blockers?: string[] };
+export const CANDIDATE_UPDATE_FIELDS = ["notifyOwner", "expectedUpdatedAt", "title", "owner", "assignees", "taskType", "testSupports", "developers", "priority", "plannedSubmitDate", "plannedCompletionDate", "actualCompletionDate", "requirement", "submissions", "testing", "selfTesting", "linkedTargets", "targetId", "progressStatus", "progressPercent", "blockers"] as const satisfies ReadonlyArray<keyof CandidateUpdate>;
 
 export class ReleaseTestingService {
   private async configuredProjects(): Promise<DeliveryProject[]> {
@@ -528,7 +532,7 @@ export class ReleaseTestingService {
 
   async deleteTarget(id: string): Promise<SoftwareTarget[]> { const targets = await this.repository.listTargets(); if (!targets.some(target => target.id === id)) throw new ReleaseTestingValidationError("适配对象不存在"); return this.saveTargets(targets.filter(target => target.id !== id)); }
 
-  async createCandidate(input: { projectId: string; title: string; owner?: string; assignees?: unknown; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; linkedTargets?: string[] }): Promise<ReleaseCandidate> {
+  async createCandidate(input: { notifyOwner?: boolean; projectId: string; title: string; owner?: string; assignees?: unknown; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; linkedTargets?: string[] }, actor?: TaskActor): Promise<ReleaseCandidate> {
     const projects = await this.repository.listProjects(); const project = projects.find(item => item.id === input.projectId); if (!project) throw new ReleaseTestingValidationError("项目不存在"); if (!input.title?.trim()) throw new ReleaseTestingValidationError("任务标题不能为空");
     const plannedSubmitDate = validDate(input.plannedSubmitDate, "预计提测日期"); const plannedCompletionDate = validDate(input.plannedCompletionDate, "预计完成日期"); const actualCompletionDate = validDate(input.actualCompletionDate, "实际完成日期");
     const catalog = await this.repository.listTargets();
@@ -544,7 +548,13 @@ export class ReleaseTestingService {
     if (input.assignees !== undefined) Object.assign(candidate, await normalizeAssignees(input.assignees, await this.repository.listPersonnel()));
     else if (!candidate.owner) candidate.assignees = { ownerId: "", supportIds: [], relatedIds: [] };
     if (profile.testing) candidate.testing = withDefaultCompatibility(undefined, catalog.filter(target => normalizedTargets.includes(target.id)), await this.repository.listCompatibilityMatrix());
-    candidate.targetProgress = Object.fromEntries(normalizedTargets.map(targetId => [targetId, platformProgressFrom(candidate)])); await this.repository.saveCandidate(candidate); return candidate;
+    candidate.targetProgress = Object.fromEntries(normalizedTargets.map(targetId => [targetId, platformProgressFrom(candidate)]));
+    await recordAssignment(candidate, undefined, this.repository, this.options.assignmentNotifications, input.notifyOwner, actor);
+    await this.repository.withCandidateLock(candidate.id, async repository => {
+      await repository.saveCandidate(candidate);
+      await recordTaskActivity(repository, undefined, candidate, actor);
+    });
+    return candidate;
   }
 
   async updateCandidate(id: string, input: CandidateUpdate, actor?: TaskActor): Promise<ReleaseCandidate> {
@@ -553,13 +563,13 @@ export class ReleaseTestingService {
       if (actor) {
         await requireTaskOperator(repository, id, actor);
         if (!isTaskAdministrator(actor) && input.linkedTargets !== undefined) throw new TaskAccessDeniedError("只有管理员可以修改适配平台");
-        if (!isTaskAdministrator(actor) && [input.owner, input.assignees, input.testSupports, input.developers].some(value => value !== undefined)) throw new TaskAccessDeniedError("只有管理员可以修改任务人员");
+        if (!isTaskAdministrator(actor) && [input.owner, input.assignees, input.testSupports, input.developers, input.notifyOwner].some(value => value !== undefined)) throw new TaskAccessDeniedError("只有管理员可以修改任务人员");
       }
-      return new ReleaseTestingService(repository, this.options).updateCandidateLocked(id, input);
+      return new ReleaseTestingService(repository, this.options).updateCandidateLocked(id, input, actor);
     });
   }
 
-  private async updateCandidateLocked(id: string, input: CandidateUpdate): Promise<ReleaseCandidate> {
+  private async updateCandidateLocked(id: string, input: CandidateUpdate, actor?: TaskActor): Promise<ReleaseCandidate> {
     const candidate = await this.repository.findCandidate(id);
     if (!candidate) throw new ReleaseTestingNotFoundError(id);
     if (input.expectedUpdatedAt !== undefined && input.expectedUpdatedAt !== candidate.updatedAt) throw new ReleaseTestingValidationError("任务已被更新，请重新打开任务后操作");
@@ -572,7 +582,9 @@ export class ReleaseTestingService {
     if (input.title !== undefined && !input.title.trim()) throw new ReleaseTestingValidationError("任务标题不能为空");
     if (input.priority !== undefined && !["P0", "P1", "P2", "P3"].includes(input.priority)) throw new ReleaseTestingValidationError("优先级无效");
     if (input.progressStatus !== undefined && !["in-progress", "blocked", "paused", "completed"].includes(input.progressStatus)) throw new ReleaseTestingValidationError("进度状态无效");
-    const timestamp = now();
+    const timestamp = now(candidate.updatedAt);
+    const beforeActivity = structuredClone(candidate);
+    const previousAssignment = { owner: candidate.owner, assignees: candidate.assignees };
     const previousPeople = JSON.stringify([candidate.owner, candidate.testSupports, candidate.developers]);
     if (input.taskType !== undefined && !TASK_TYPES.includes(input.taskType)) throw new ReleaseTestingValidationError("任务类型无效");
     if (input.title !== undefined) candidate.title = input.title.trim();
@@ -637,7 +649,9 @@ export class ReleaseTestingService {
     if (profile.reports) invalidatePendingRelease(candidate, timestamp, candidate.linkedTargets.filter(id => beforeContent.has(id) && beforeContent.get(id) !== scopedTaskFingerprint(candidate, [id], false)));
     aggregatePlatformProgress(candidate, profile);
     candidate.updatedAt = timestamp;
+    await recordAssignment(candidate, previousAssignment, this.repository, this.options.assignmentNotifications, input.notifyOwner, actor);
     await this.repository.saveCandidate(candidate);
+    await recordTaskActivity(this.repository, beforeActivity, candidate, actor, hasProgressInput ? input.targetId : undefined);
     return candidate;
   }
 
@@ -649,7 +663,7 @@ export class ReleaseTestingService {
         const task = await repository.findCandidate(id);
         if (!canAdvanceTaskStage(actor, task?.targetProgress?.[input.targetId]?.currentProgress)) throw new TaskAccessDeniedError("任务主责可以推进测试或开发阶段；提测确认和上线由管理员操作");
       }
-      return new ReleaseTestingService(repository, this.options).advanceCandidateLocked(id, input);
+      return new ReleaseTestingService(repository, this.options).advanceCandidateLocked(id, input, actor);
     });
   }
 
@@ -669,7 +683,7 @@ export class ReleaseTestingService {
       const progress = candidate.targetProgress![input.targetId]!;
       if (progress.currentProgress === next) throw new ReleaseTestingValidationError("所选平台已经处于该阶段");
       const before = structuredClone(progress);
-      const timestamp = now();
+      const timestamp = now(candidate.updatedAt);
       const profile = taskWorkflow(candidate, await repository.listProjects());
       if (!profileAllowsStage(profile, next)) throw new ReleaseTestingValidationError("该阶段不属于当前业务流程");
       const progressIds = profile.stages.map(stage => stage.id);
@@ -704,7 +718,7 @@ export class ReleaseTestingService {
     });
   }
 
-  private async advanceCandidateLocked(id: string, input: { expectedUpdatedAt: string; targetId: string; note?: string }): Promise<ReleaseCandidate> {
+  private async advanceCandidateLocked(id: string, input: { expectedUpdatedAt: string; targetId: string; note?: string }, actor?: TaskActor): Promise<ReleaseCandidate> {
     const candidate = await this.repository.findCandidate(id);
     if (!candidate) throw new ReleaseTestingNotFoundError(id);
     if (input.expectedUpdatedAt !== candidate.updatedAt) throw new ReleaseTestingValidationError("任务已被更新，请重新打开任务后推进");
@@ -712,12 +726,14 @@ export class ReleaseTestingService {
     aggregatePlatformProgress(candidate, profile);
     const advancement = platformAdvanceState(candidate, input.targetId, profile);
     if (advancement.reason) throw new ReleaseTestingValidationError(advancement.reason);
-    const timestamp = new Date(Math.max(Date.now(), Date.parse(candidate.updatedAt) + 1)).toISOString();
+    const beforeActivity = structuredClone(candidate);
+    const timestamp = now(candidate.updatedAt);
     advanceProgress(advancement.progress!, input, profile);
     advancement.progress!.updatedAt = timestamp;
     aggregatePlatformProgress(candidate, profile);
     candidate.updatedAt = timestamp;
     await this.repository.saveCandidate(candidate);
+    await recordTaskActivity(this.repository, beforeActivity, candidate, actor, input.targetId, "advance", input.note);
     return candidate;
   }
 

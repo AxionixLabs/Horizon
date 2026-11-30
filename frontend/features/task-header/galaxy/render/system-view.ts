@@ -112,8 +112,10 @@ export function updateSystemView(view: SystemView, system: StarSystem, scope: Se
     if (node.attention.textContent !== countLabel) node.attention.textContent = countLabel;
     attribute(node.attention, "aria-label", `${planet.label} 注意队列，${planet.attentionCount} 项任务，${summary}`);
     attribute(node.attention, "title", `${planet.label} · ${summary}`);
-    if (node.button.disabled === planet.available) node.button.disabled = !planet.available;
-    attribute(node.button, "aria-label", planet.action.kind === "module" ? `进入${planet.label}页面${planet.available ? "" : "，暂无访问权限"}` : `查看 ${planet.label} 任务${summary ? `，${summary}` : ""}`);
+    const restrictedModule = planet.action.kind === "module" && !planet.available;
+    node.button.disabled = !planet.available && !restrictedModule;
+    if (planet.action.kind === "module") attribute(node.button, "aria-haspopup", "dialog"); else node.button.removeAttribute("aria-haspopup");
+    attribute(node.button, "aria-label", planet.action.kind === "module" ? (restrictedModule ? `${planet.label}，未授权，查看访问提示` : `进入${planet.label}页面`) : `查看 ${planet.label} 任务${summary ? `，${summary}` : ""}`);
     if (node.button.firstElementChild!.textContent !== planet.mark) node.button.firstElementChild!.textContent = planet.mark;
   }
   const liveRings = new Set(system.planets.flatMap(planet => planet.ring ? [planet.ring.key] : []));

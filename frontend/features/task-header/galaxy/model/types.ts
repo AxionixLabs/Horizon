@@ -57,6 +57,7 @@ export interface EngineInput extends Pick<HeaderSceneProps, "model" | "scope"> {
 }
 export interface Activity { active: boolean; reducedMotion: boolean; paused: boolean }
 export interface EngineCallbacks {
+  showModuleAccess?(moduleId: string, anchor: HTMLElement): void;
   openProjectAttention?(projectId: string, anchor: HTMLElement): void;
   selectScope(scope: Selection): void;
   openModule(id: string): boolean;

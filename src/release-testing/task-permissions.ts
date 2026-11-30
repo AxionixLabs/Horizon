@@ -1,6 +1,9 @@
 import type { ReleaseCandidate, ReleaseTestingRepository, TestPersonnel, WorkflowProgress } from "./types.js";
 
 export interface TaskActor {
+  id?: string;
+  displayName?: string;
+  username?: string;
   roles: readonly string[];
   personnelUserId?: string;
 }

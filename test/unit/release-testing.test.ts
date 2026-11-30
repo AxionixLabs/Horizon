@@ -222,7 +222,9 @@ describe("test management platform", () => {
     const advanced = await advanceTask(service, task.id, {});
     assert.equal(advanced.currentProgress, "test-ready");
     assert.equal(advanced.checkpoints["to-submit"].status, "passed");
-    assert.equal((await service.board()).evidence.length, 0);
+    const evidence = (await service.board()).evidence;
+    assert(evidence.some(item => item.activity?.type === "advance"));
+    assert.equal(evidence.filter(item => item.kind !== "task-change").length, 0);
   });
 
   it("walks every lifecycle progress into the signed release flow", async () => {

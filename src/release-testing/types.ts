@@ -229,6 +229,7 @@ export interface PlatformSelfTesting {
 export interface TaskAssignees { ownerId: string; supportIds: string[]; relatedIds: string[]; }
 
 export interface ReleaseCandidate {
+  assignmentNotice?: import("./assignment-model.js").AssignmentNotice;
   id: string;
   projectId: string;
   title: string;
@@ -290,7 +291,9 @@ export interface TaskAttachment extends TaskAttachmentSummary {
 export interface EvidenceRecord {
   id: string;
   candidateId: string;
-  kind: "log" | "screenshot" | "video" | "test-run" | "defect" | "document";
+  kind: "log" | "screenshot" | "video" | "test-run" | "defect" | "document" | "task-change";
+  targetId?: string;
+  activity?: import("./task-activity.js").TaskActivity;
   title: string;
   source?: string;
   stage: WorkflowProgress;
@@ -326,9 +329,11 @@ export interface ReleaseTestingRepository {
   saveProject(project: DeliveryProject): Promise<void>;
   deleteProject(id: string): Promise<void>;
   listCandidates(): Promise<ReleaseCandidate[]>;
+  pendingAssignments(limit: number): Promise<ReleaseCandidate[]>;
   findCandidate(id: string): Promise<ReleaseCandidate | undefined>;
   saveCandidate(candidate: ReleaseCandidate): Promise<void>;
   listEvidence(candidateId?: string): Promise<EvidenceRecord[]>;
+  appendEvidence(evidence: EvidenceRecord): Promise<void>;
   listAttachments(candidateId?: string): Promise<TaskAttachmentSummary[]>;
   saveAttachment(attachment: TaskAttachment): Promise<void>;
   readAttachment(id: string): Promise<TaskAttachment | undefined>;

@@ -1,5 +1,6 @@
 import { taskWorkflow } from "../../../src/release-testing/workflow-profiles.js";
-import type { EvidenceRecord, PlatformProgress, PlatformSubmission, PlatformTesting, PlatformSelfTesting, ReleaseCandidate, RequirementContent, TaskAssignees, WorkflowBoard, WorkflowProgress, WorkflowProgressStatus } from "../../../src/release-testing/types.js";
+import type { TargetPlatformId } from "../../../src/release-testing/catalog.js";
+import type { EvidenceRecord, PlatformSubmission, PlatformTesting, PlatformSelfTesting, ReleaseCandidate, RequirementContent, TaskAssignees, WorkflowBoard, WorkflowProgress, WorkflowProgressStatus } from "../../../src/release-testing/types.js";
 import { WORKFLOW_PROGRESS_LABELS } from "../../../src/release-testing/types.js";
 import { taskProgressLabel } from "./board-model.js";
 
@@ -15,7 +16,8 @@ export interface Draft {
 
 export type Library = "records" | "files" | "plan" | "requirement";
 export type View = "execute" | "self-test" | Library;
-export type DetailRecord = { kind: EvidenceRecord["kind"] | "stage" | "current-stage" | "correction"; title: string; meta: string; date?: string };
+export type DetailRecord = { id: string; kind: EvidenceRecord["kind"] | "correction"; title: string; meta: string; date?: string;
+  scope?: string; actor?: string; platform?: TargetPlatformId; changes?: Array<{ label: string; before: string; after: string }>; note?: string };
 
 export function contentFingerprint({ requirement, submissions, testing, selfTesting }: { requirement: RequirementContent; submissions: Record<string, PlatformSubmission>; testing: Record<string, PlatformTesting>; selfTesting?: Record<string, PlatformSelfTesting> }) {
   return JSON.stringify({ requirement, submissions, testing, selfTesting });
@@ -46,18 +48,32 @@ export function fingerprint(draft: Draft) {
   return JSON.stringify(draft);
 }
 
-export function recordsFor(board: WorkflowBoard, task: ReleaseCandidate, platformProgress: Pick<ReleaseCandidate, "currentProgress" | "checkpoints"> | PlatformProgress = task, targetId = ""): DetailRecord[] {
+export function recordsFor(board: WorkflowBoard, task: ReleaseCandidate, targetId = ""): DetailRecord[] {
   const profile = taskWorkflow(task, board.projects);
-  const stages: DetailRecord[] = profile.stages.filter(stage => stage.selectable !== false && (platformProgress.checkpoints[stage.id]?.status === "passed" || stage.id === platformProgress.currentProgress)).reverse().map(stage => ({
-    kind: stage.id === platformProgress.currentProgress ? "current-stage" as const : "stage" as const,
-    title: stage.label,
-    meta: stage.id === platformProgress.currentProgress ? "当前阶段" : "阶段已完成",
-    date: platformProgress.checkpoints[stage.id]?.decidedAt,
+  const corrections: DetailRecord[] = (task.stageCorrections ?? []).filter(value => value.targetId === targetId).map(value => ({
+    id: value.id, kind: "correction", title: "调整阶段", actor: value.actor.displayName, scope: "当前平台",
+    meta: `${taskProgressLabel(board, value.before, profile)} → ${profile.stages.find(stage => stage.id === value.progress)?.label ?? WORKFLOW_PROGRESS_LABELS[value.progress]}`,
+    note: value.reason, date: value.createdAt,
   }));
-  const corrections: DetailRecord[] = (task.stageCorrections ?? []).filter(value => value.targetId === targetId).reverse().map(value => ({
-    kind: "correction", title: `阶段调整：${taskProgressLabel(board, value.before, profile)} → ${profile.stages.find(stage => stage.id === value.progress)?.label ?? WORKFLOW_PROGRESS_LABELS[value.progress]}`,
-    meta: `${value.actor.displayName} · ${value.reason}`, date: value.createdAt,
-  }));
-  return corrections.concat(stages, board.evidence.filter(value => value.candidateId === task.id).map(value => ({ kind: value.kind, title: value.title, meta: `${profile.stages.find(stage => stage.id === value.stage)?.label ?? WORKFLOW_PROGRESS_LABELS[value.stage]} · 证据`, date: value.createdAt })));
+  const evidence: DetailRecord[] = board.evidence.filter(value => value.candidateId === task.id && (!value.targetId || value.targetId === targetId)).map(value => {
+    const activity = value.activity;
+    const base = { id: value.id, kind: value.kind, title: value.title, date: value.createdAt };
+    if (!activity) return { ...base, meta: `${profile.stages.find(stage => stage.id === value.stage)?.label ?? WORKFLOW_PROGRESS_LABELS[value.stage]} · 证据` };
+    if (activity.type === "owner") return { ...base, actor: activity.actor.name, scope: "整个任务", meta: `${activity.before.name || "未分配"} → ${activity.after.name || "未分配"}`,
+      changes: [{ label: "任务主责", before: activity.before.name || "未分配", after: activity.after.name || "未分配" }] };
+    const { before, after } = activity;
+    const statuses = { "in-progress": after.stage === "development-running" ? "开发中" : after.stage === "self-testing" ? "自测中" : "测试中", paused: "已暂停", blocked: "待修复", completed: "已完成" };
+    const changes = [
+      ...(before.stageLabel !== after.stageLabel ? [{ label: "阶段", before: before.stageLabel, after: after.stageLabel }] : []),
+      ...(activity.type !== "advance" && before.status !== after.status ? [{ label: "状态", before: statuses[before.status], after: statuses[after.status] }] : []),
+      ...(activity.type !== "advance" && before.percent !== after.percent ? [{ label: "进度", before: `${before.percent}%`, after: `${after.percent}%` }] : []),
+      ...(JSON.stringify(before.blockers) !== JSON.stringify(after.blockers) ? [{ label: before.status === "paused" || after.status === "paused" ? "暂停原因" : "阻塞说明", before: before.blockers.join("；") || "无", after: after.blockers.join("；") || "无" }] : []),
+    ];
+    const meta = activity.type === "advance" ? `${before.stageLabel} → ${after.stageLabel}`
+      : `${before.percent === after.percent ? `${after.percent}%` : `${before.percent}% → ${after.percent}%`} · ${before.status === after.status ? statuses[after.status] : `${statuses[before.status]} → ${statuses[after.status]}`}${after.blockers.length ? ` · ${after.blockers.join("；")}` : ""}`;
+    return { ...base, actor: activity.actor.name, scope: `${activity.platformLabel} · ${after.stageLabel}`, platform: activity.platform,
+      meta, changes, note: activity.note };
+  });
+  return corrections.concat(evidence).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || b.id.localeCompare(a.id));
 }
 

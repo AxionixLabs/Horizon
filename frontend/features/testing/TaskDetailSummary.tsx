@@ -2,6 +2,8 @@ import type { ReleaseCandidate, SoftwareTarget, TaskAssignees, TestPersonnel } f
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
 import { Select, type SelectOption } from "../../shared/Select.js";
+import { AssignmentNoticeField } from "./AssignmentNoticeField.js";
+import type { ProjectBusiness } from "../../../src/release-testing/project-business.js";
 import { PersonSelect } from "../../shared/PersonSelect.js";
 import { ProgressControl } from "./ProgressControl.js";
 import { TASK_PERSON_LABELS } from "./task-labels.js";
@@ -32,17 +34,20 @@ export function DetailPeople({ task }: { task: ReleaseCandidate }) {
   </dl>;
 }
 
-export function DetailPeopleEditor({ personnel, value, disabled, onChange }: {
+export function DetailPeopleEditor({ personnel, value, disabled, onChange, assignment }: {
   personnel: TestPersonnel[];
   value?: TaskAssignees;
+  assignment: { taskId: string; version: string; business: ProjectBusiness; savedOwnerId: string; notify: boolean; onNotify: (value: boolean) => void };
   disabled: boolean;
   onChange: (value: TaskAssignees) => void;
 }) {
   const selected = value ?? { ownerId: "", supportIds: [], relatedIds: [] };
   const options = taskPersonnelOptions(personnel, [selected.ownerId, ...selected.supportIds, ...selected.relatedIds]);
   return <div className="detail-people detail-people-editor" id="detail-people">
+    <AssignmentNoticeField {...assignment} ownerId={selected.ownerId} changed={selected.ownerId !== assignment.savedOwnerId} disabled={disabled}>
     <PersonSelect id="detail-owner" label={TASK_PERSON_LABELS.owner} value={selected.ownerId} options={[{ value: "", label: "待分配" }, ...options]} placeholder="待分配" disabled={disabled}
       onChange={ownerId => onChange({ ...selected, ownerId })} />
+    </AssignmentNoticeField>
     <PersonSelect id="detail-supports" label={TASK_PERSON_LABELS.support} multiple value={selected.supportIds} options={options} disabled={disabled}
       onChange={supportIds => onChange({ ...selected, supportIds })} />
     <PersonSelect id="detail-related" label={TASK_PERSON_LABELS.related} multiple value={selected.relatedIds} options={options} disabled={disabled}

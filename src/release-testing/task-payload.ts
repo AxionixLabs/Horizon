@@ -6,7 +6,7 @@ export const MAX_TASK_BODY_BYTES = 22 * 1024 * 1024;
 const MAX_FIELD_BYTES = 64 * 1024;
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 const ALLOWED_FIELDS = new Set([
-  "projectId", "title", "owner", "taskType", "testSupports", "developers", "priority", "assignees",
+  "notifyOwner", "projectId", "title", "owner", "taskType", "testSupports", "developers", "priority", "assignees",
   "plannedSubmitDate", "plannedCompletionDate", "actualCompletionDate", "linkedTargets", "category", "targetId",
 ]);
 
@@ -42,6 +42,7 @@ function parseJson(body: Buffer): ParsedTaskCreate {
     for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
       if (key === "attachment") continue;
       if (typeof item === "string") fields[key] = item;
+      else if (key === "notifyOwner") fields[key] = JSON.stringify(item);
       else if (key === "assignees") fields[key] = JSON.stringify(item);
       else if (Array.isArray(item) && item.every(entry => typeof entry === "string")) fields[key] = JSON.stringify(item);
     }

@@ -1,4 +1,4 @@
-export type EventType = "push" | "pull_request" | "pipeline" | "test_run" | "release" | "qa_digest" | "qa_web_digest" | "web_tasks" | "publication_review" | "zentao_bug_created" | "zentao_bug_updated" | "task_notification";
+export type EventType = "push" | "pull_request" | "pipeline" | "test_run" | "release" | "qa_digest" | "qa_web_digest" | "web_tasks" | "publication_review" | "zentao_bug_created" | "zentao_bug_updated" | "task_assignment" | "task_notification";
 
 export type EventSource = "github" | "gitlab" | "jenkins" | "api" | "zentao" | "dingtalk_table";
 

@@ -5,6 +5,7 @@ import { createNotificationService } from "./defaults.js";
 import { InMemoryNotificationTaskRepository, type NotificationTaskRepository } from "./repository.js";
 import { NotificationTaskNotFoundError, NotificationTaskStateError } from "./queue.js";
 import { NotificationRecovery } from "./recovery.js";
+import type { NotificationDeliveryGuard } from "./notification-center.js";
 import type { NotificationRule } from "./types.js";
 
 function limit(value: unknown): number {
@@ -28,8 +29,9 @@ export function createNotificationModule(
   config: Config,
   repository: NotificationTaskRepository = new InMemoryNotificationTaskRepository(),
   rules: NotificationRule[] = [],
+  guard?: NotificationDeliveryGuard,
 ): RelayModule {
-  const notificationService = createNotificationService(config, rules, repository);
+  const notificationService = createNotificationService(config, rules, repository, guard);
   const recovery = new NotificationRecovery(notificationService, config.notificationQueue.recoveryIntervalMs);
   return {
     name: "notifications",

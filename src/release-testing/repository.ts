@@ -86,6 +86,10 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
       .map(value => structuredClone(value));
   }
 
+  async pendingAssignments(limit: number): Promise<ReleaseCandidate[]> {
+    return structuredClone([...this.candidates.values()].filter(task => task.assignmentNotice?.state === "pending").slice(0, limit));
+  }
+
   async findCandidate(id: string): Promise<ReleaseCandidate | undefined> {
     const value = this.candidates.get(id);
     return value ? structuredClone(value) : undefined;
@@ -106,6 +110,10 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
       .filter(value => !candidateId || value.candidateId === candidateId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map(value => structuredClone(value));
+  }
+
+  async appendEvidence(evidence: EvidenceRecord): Promise<void> {
+    if (!this.evidence.has(evidence.id)) this.evidence.set(evidence.id, structuredClone(evidence));
   }
 
   async listAttachments(candidateId?: string): Promise<TaskAttachmentSummary[]> {
@@ -220,6 +228,11 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
     return result.rows.map(row => row.data).sort(sortByOrder);
   }
 
+  async pendingAssignments(limit: number): Promise<ReleaseCandidate[]> {
+    const result = await this.database.query<{ data: ReleaseCandidate }>("SELECT data FROM release_testing_candidates WHERE data->'assignmentNotice'->>'state' = 'pending' ORDER BY updated_at LIMIT $1", [limit]);
+    return result.rows.map(row => row.data);
+  }
+
   async findCandidate(id: string): Promise<ReleaseCandidate | undefined> {
     const result = await this.database.query<CandidateRow>("SELECT data FROM release_testing_candidates WHERE id = $1", [id]);
     return result.rows[0]?.data;
@@ -237,6 +250,12 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
       ? await this.database.query<EvidenceRow>("SELECT data FROM release_testing_evidence WHERE candidate_id = $1 ORDER BY created_at DESC", [candidateId])
       : await this.database.query<EvidenceRow>("SELECT data FROM release_testing_evidence ORDER BY created_at DESC");
     return result.rows.map(row => row.data);
+  }
+
+  async appendEvidence(evidence: EvidenceRecord): Promise<void> {
+    await this.database.query(`INSERT INTO release_testing_evidence (id, candidate_id, data, created_at)
+      VALUES ($1, $2, $3::jsonb, $4) ON CONFLICT (id) DO NOTHING`,
+    [evidence.id, evidence.candidateId, JSON.stringify(evidence), evidence.createdAt]);
   }
 
   async listAttachments(candidateId?: string): Promise<TaskAttachmentSummary[]> {

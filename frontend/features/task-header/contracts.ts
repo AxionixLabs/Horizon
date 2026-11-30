@@ -36,6 +36,7 @@ export interface HeaderModel {
 export interface HeaderNavigation {
   readonly entries: readonly { readonly id: string; readonly title: string; readonly available: boolean }[];
   openModule(id: string): boolean;
+  prepareModule?(id: string): Promise<void>;
 }
 
 export interface HeaderSceneProps {
@@ -43,6 +44,8 @@ export interface HeaderSceneProps {
   readonly scope: WorkspaceScope;
   selectScope(scope: WorkspaceScope): void;
   readonly navigation: HeaderNavigation;
+  /** Display-only access feedback; the host owns confirmation and navigation. */
+  showModuleAccess?(moduleId: string, anchor: HTMLElement): void;
   /** False while folded, offscreen, on another page or in a background tab. */
   readonly active: boolean;
   readonly reducedMotion: boolean;

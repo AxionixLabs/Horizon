@@ -1,5 +1,6 @@
 import type { NotificationTaskStatus } from "../notifications/types.js";
 import type { TargetPlatformId } from "./catalog.js";
+import type { ProjectBusiness } from "./project-business.js";
 
 export interface TaskNotificationPerson {
   id: string;
@@ -27,6 +28,7 @@ export interface TaskNotificationPreview {
   revision: string;
   enabled: boolean;
   destination: string;
+  business: ProjectBusiness;
   project: string;
   title: string;
   priority: string;
@@ -74,6 +76,7 @@ export interface TaskNotificationContent {
 }
 export interface TaskNotificationReceipt {
   id: string;
+  destination: string;
   status: NotificationTaskStatus;
   createdAt: string;
   content: TaskNotificationContent;

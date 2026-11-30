@@ -1,0 +1,37 @@
+#evidence-modal #detail-record-panel { --detail-page-padding: 12px var(--detail-page-padding-inline) 6px; --detail-section-gap: 10px; }
+#evidence-modal #detail-record-panel .detail-page-heading { display: none; }
+#evidence-modal #detail-record-panel .detail-platform-surface { padding: 2px 10px; }
+#evidence-modal #detail-record-panel .detail-page-footer { padding-top: 6px; padding-bottom: 8px; }
+#evidence-modal .task-evidence-timeline { margin: 0; padding: 0; list-style: none; }
+#evidence-modal .task-evidence-timeline .detail-record { display: block; height: auto; padding: 0; border: 0; }
+#evidence-modal .task-evidence-entry { min-width: 0; border-bottom: 1px solid var(--detail-line); }
+#evidence-modal .task-evidence-entry > summary { display: grid; grid-template-columns: 20px minmax(0,1fr) 12px; gap: 8px; align-items: start; padding: 8px 0; cursor: pointer; list-style: none; border-radius: 6px; }
+#evidence-modal .task-evidence-entry > summary::-webkit-details-marker { display: none; }
+#evidence-modal .task-evidence-entry > summary:hover { background: var(--detail-surface); }
+#evidence-modal .task-evidence-entry > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+#evidence-modal .task-evidence-marker { display: grid; place-items: center; width: 20px; height: 20px; color: var(--detail-muted); }
+#evidence-modal .task-evidence-marker svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.4; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+#evidence-modal .task-evidence-marker .platform-icon { width: 20px; height: 20px; }
+#evidence-modal .task-evidence-copy { display: grid; gap: 1px; min-width: 0; }
+#evidence-modal .task-evidence-heading { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+#evidence-modal .task-evidence-heading > strong { flex: 1; font-weight: 600; }
+#evidence-modal .task-evidence-heading > time { flex: none; font-size: 11px; color: var(--detail-muted); font-variant-numeric: tabular-nums; }
+#evidence-modal .task-evidence-summary { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; color: var(--detail-secondary); }
+#evidence-modal .task-evidence-context { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; color: var(--detail-muted); }
+#evidence-modal .task-evidence-chevron { width: 14px; height: 14px; margin-top: 4px; stroke: var(--detail-muted); stroke-width: 1.4; fill: none; transition: transform .15s ease; }
+#evidence-modal .task-evidence-entry[open] .task-evidence-chevron { transform: rotate(90deg); }
+#evidence-modal .task-evidence-expanded { padding: 0 20px 10px 28px; overflow-wrap: anywhere; }
+#evidence-modal .task-evidence-expanded p { margin: 0; font-size: 13px; white-space: pre-wrap; }
+#evidence-modal .task-evidence-changes { display: grid; gap: 8px; }
+#evidence-modal .task-evidence-change { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 8px; }
+#evidence-modal .task-evidence-change h4 { grid-column: 1/-1; margin: 0; font-size: 12px; font-weight: 500; color: var(--detail-secondary); }
+#evidence-modal .task-evidence-change > div { display: grid; grid-template-columns: 36px minmax(0,1fr); gap: 6px; align-items: baseline; min-width: 0; padding: 6px 8px; border: 1px solid var(--detail-line); border-radius: 5px; background: var(--detail-surface); }
+#evidence-modal .task-evidence-change > div:last-child { background: var(--panel); }
+#evidence-modal .task-evidence-change small { margin: 0; font-size: 11px; }
+#evidence-modal .task-evidence-note { margin-top: 10px !important; padding-left: 10px; border-left: 2px solid var(--detail-line); color: var(--detail-secondary); }
+@media (max-width:540px) {
+  #evidence-modal .task-evidence-entry > summary { gap: 8px; grid-template-columns: 20px minmax(0,1fr) 12px; }
+  #evidence-modal .task-evidence-expanded { padding-left: 28px; padding-right: 0; }
+  #evidence-modal .task-evidence-change { grid-template-columns: minmax(0,1fr); }
+}
+@media (prefers-reduced-motion:reduce) { #evidence-modal .task-evidence-chevron { transition: none; } }

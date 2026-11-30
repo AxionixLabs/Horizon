@@ -8,7 +8,7 @@ export const PERMISSION_KEYS = [
   "task:content:write", "task:evidence:upload", "task:reorder", "project:manage",
   "settings:read", "settings:write", "report:read", "report:generate", "report:sign", "report:delete", "report:rules:write",
   "identity:manage", "group:manage", "audit:read",
-  "notification:manage",
+  "notification:manage", "plants:read",
 ] as const;
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
 
