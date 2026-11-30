@@ -22,6 +22,7 @@ describe("project constellation", { skip: !executablePath }, () => {
 
   async function expandHero(page: Page) {
     await page.getByRole("button", { name: "展开门头", exact: true }).click();
+    await page.waitForFunction(() => document.querySelector(".project-constellation") || document.querySelector(".task-header-unavailable strong"));
     await page.locator(".task-hero-panel").evaluate(async node => { await Promise.all(node.getAnimations().map(animation => animation.finished)); });
   }
 
@@ -116,9 +117,8 @@ describe("project constellation", { skip: !executablePath }, () => {
       const { page, service } = f;
       const toggle = page.locator(".task-hero-toggle"), panel = page.locator(".task-hero-panel");
       await page.locator(".task-header-content").waitFor({ state: "hidden" });
-      const path = page.locator(".constellation-meridian").first(), angle = await path.getAttribute("d");
-      await page.waitForTimeout(120);
-      assert.equal(await path.getAttribute("d"), angle, "a folded chart does not keep animating");
+      const path = page.locator(".constellation-meridian").first();
+      assert.equal(await path.count(), 0, "a never-opened chart does not mount its renderer");
       await page.locator(".project-switcher-trigger").click();
       const project = (await service.board()).projects[1]!;
       await page.locator(`.project-switcher-item[data-project-id="${project.id}"]`).click();
@@ -148,14 +148,13 @@ describe("project constellation", { skip: !executablePath }, () => {
         assert.ok(await panel.evaluate(node => getComputedStyle(node).transitionDuration.split(",").every(value => parseFloat(value) < .001)), "reduced motion removes folding animation");
         await page.evaluate(() => scrollTo(0, 0));
         await page.screenshot({ path: `.artifacts/task-hero/folded-${width}.png`, fullPage: true });
-        await toggle.click();
-        await page.locator(".task-header-content").waitFor({ state: "visible" });
+        await expandHero(page);
         const card = (await page.locator(".task-header-content").boundingBox())!;
         const controls = await page.locator(".task-hero-toolbar button").evaluateAll(buttons => buttons.map(node => {
           const box = node.getBoundingClientRect();
           return { x: box.x, y: box.y, right: box.right, bottom: box.bottom, width: box.width, height: box.height };
         }));
-        assert.equal(controls.length, 3);
+        assert.equal(controls.length, 4);
         for (const control of controls) {
           assert.ok(control.x >= card.x && control.right <= card.x + card.width && control.y >= card.y && control.bottom <= card.y + card.height, "every control belongs inside the card");
           assert.equal(control.y, controls[0]!.y);
@@ -225,7 +224,7 @@ describe("project constellation", { skip: !executablePath }, () => {
   });
 
   it("contains asynchronous scene failures, retains task attention and recovers without rebuilding the list", async () => {
-    const f = await fixture();
+    const f = await fixture(false, "no-preference");
     try {
       const { page, service } = f;
       const task = (await service.board()).candidates[0]!;
@@ -252,6 +251,16 @@ describe("project constellation", { skip: !executablePath }, () => {
       const initial = await path.getAttribute("d");
       await page.waitForFunction(value => document.querySelector(".constellation-meridian")?.getAttribute("d") !== value, initial);
       assert.equal(await page.locator("#execution").getAttribute("data-identity"), "retained");
+      await page.locator(".task-hero-size").click();
+      await page.locator(".task-header-content").evaluate(async element => { await Promise.all(element.getAnimations().map(animation => animation.finished)); });
+      await path.evaluate(node => { node.setAttribute = () => { throw new Error("Injected enlarged draw failure"); }; });
+      await page.locator(".task-header-unavailable").waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator(".task-header-content").evaluate(async element => { await Promise.all(element.getAnimations().map(animation => animation.finished)); });
+      assert.deepEqual(await page.locator("#execution").boundingBox(), beforeFailure, "enlarged failure does not retain an oversized fallback when returning to normal");
+      await page.getByRole("button", { name: "重新加载星图", exact: true }).click();
+      await path.waitFor({ state: "attached" });
+      assert.equal(await page.locator("#execution").getAttribute("data-identity"), "retained");
       assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
   });
@@ -274,6 +283,188 @@ describe("project constellation", { skip: !executablePath }, () => {
       await page.locator(".detail-close").click();
       await page.getByRole("button", { name: "收起门头", exact: true }).click();
       assert.equal(await page.locator(".task-hero-toggle").getAttribute("aria-expanded"), "false");
+      await page.unroute("**/assets/ProjectConstellation-*.js");
+      await expandHero(page);
+      await page.getByRole("button", { name: "重新加载星图", exact: true }).click();
+      await page.locator(".project-constellation").waitFor();
+    } finally { await f.close(); }
+  });
+
+  it("loads only on first expansion and keeps the mounted scene through folds, navigation and refresh", async () => {
+    let requests = 0;
+    const f = await fixture(false, "reduce", false, async page => {
+      page.on("request", request => { if (/\/assets\/ProjectConstellation-[^/]+\.js$/.test(request.url())) requests++; });
+    });
+    try {
+      const { page } = f;
+      assert.equal(requests, 0);
+      assert.equal(await page.locator(".project-constellation").count(), 0);
+      await page.locator("#refresh").click();
+      assert.equal(requests, 0, "refresh while folded does not load scene assets");
+      await expandHero(page);
+      assert.equal(requests, 1);
+      await page.getByRole("button", { name: "暂停星图旋转" }).click();
+      const node = page.locator(".project-constellation"), path = page.locator(".constellation-meridian").first();
+      await node.evaluate(element => { (element as HTMLElement).dataset.instance = "original"; });
+      const angle = await path.getAttribute("d");
+      await page.getByRole("button", { name: "收起门头", exact: true }).click();
+      await page.locator('.platform-sidebar a[href="#settings"]').click();
+      await page.locator('.platform-sidebar a[href="#tasks"]').click();
+      await page.locator("#refresh").click();
+      await expandHero(page);
+      assert.equal(requests, 1);
+      assert.equal(await node.getAttribute("data-instance"), "original");
+      assert.equal(await path.getAttribute("d"), angle);
+      await page.reload({ waitUntil: "networkidle" });
+      assert.equal(requests, 1, "a new folded page does not request the scene again");
+      assert.equal(await node.count(), 0);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("recovers a synchronous renderer error and ignores callbacks from the disposed attempt", async () => {
+    const f = await fixture(false, "reduce", true, async page => {
+      await page.route("**/assets/ProjectConstellation-*.js", route => route.fulfill({ contentType: "text/javascript", body: `
+        export function ProjectConstellation(props) {
+          if (!window.sceneCanRender) { window.oldSceneError = props.onError; throw new Error("Injected renderer failure"); }
+          window.currentSceneError = props.onError;
+          return "Recovered renderer";
+        }
+      ` }));
+    });
+    try {
+      const { page } = f;
+      const list = page.locator("#execution");
+      await list.evaluate(element => { (element as HTMLElement).dataset.instance = "original"; });
+      const bounds = await list.boundingBox();
+      const retry = page.getByRole("button", { name: "重新加载星图", exact: true });
+      await retry.waitFor();
+      await page.evaluate("window.sceneCanRender = true");
+      await retry.click();
+      await page.getByText("Recovered renderer", { exact: true }).waitFor();
+      await page.evaluate("window.oldSceneError()");
+      assert.equal(await retry.count(), 0, "the failed instance cannot poison the new renderer");
+      await page.evaluate("window.currentSceneError()");
+      await retry.waitFor();
+      await retry.click();
+      await page.getByText("Recovered renderer", { exact: true }).waitFor();
+      assert.equal(await list.getAttribute("data-instance"), "original");
+      assert.deepEqual(await list.boundingBox(), bounds);
+      assert.equal(await page.getByText("页面未能正常载入", { exact: true }).count(), 0);
+      assert.ok(f.errors.every(error => error.includes("Injected renderer failure")), f.errors.join("\n"));
+    } finally { await f.close(); }
+  });
+
+  it("enlarges within host bounds, keeps the scene instance and restores size, focus and scroll on Escape", async () => {
+    const f = await fixture(false, "no-preference");
+    try {
+      const { page, service } = f;
+      const project = (await service.board()).projects[0]!;
+      for (let index = 0; index < 12; index++) await service.createCandidate({ projectId: project.id, title: `半屏检查 ${index}`, owner: "负责人", linkedTargets: project.targets });
+      await page.locator("#refresh").click();
+      await page.getByRole("button", { name: "暂停星图旋转" }).click();
+      const node = page.locator(".project-constellation"), path = page.locator(".constellation-meridian").first();
+      await node.evaluate(element => { (element as HTMLElement).dataset.instance = "original"; });
+      const angle = await path.getAttribute("d");
+      await page.evaluate(() => scrollTo(0, 40));
+      const original = await page.locator(".task-hero").boundingBox();
+      const size = page.locator(".task-hero-size");
+      const frames = await page.evaluate(async () => {
+        const root = document.querySelector(".task-hero")!, content = document.querySelector(".task-header-content")!, board = document.querySelector("#execution")!;
+        const frames: { height: number; contentHeight: number; gap: number; scroll: number }[] = [];
+        document.querySelector<HTMLButtonElement>(".task-hero-size")!.click();
+        const start = performance.now();
+        do {
+          await new Promise<number>(resolve => requestAnimationFrame(resolve));
+          const bounds = root.getBoundingClientRect();
+          frames.push({ height: bounds.height, contentHeight: content.getBoundingClientRect().height, gap: board.getBoundingClientRect().top - bounds.bottom, scroll: scrollY });
+        } while (performance.now() - start < 450);
+        return frames;
+      });
+      assert.ok(new Set(frames.map(frame => Math.round(frame.height))).size > 4, "size changes have intermediate frames");
+      for (const frame of frames) {
+        assert.ok(Math.abs(frame.height - frame.contentHeight) < 1, "scene content stays inside its host throughout resizing");
+        assert.ok(Math.abs(frame.gap - frames[0]!.gap) < 1, "tasks follow the actual animated content without overlap");
+        assert.equal(frame.scroll, 40);
+      }
+      const enlarged = (await page.locator(".task-header-content").boundingBox())!;
+      assert.equal(enlarged.height, 500, "host owns half the 1000px viewport");
+      assert.equal(await node.getAttribute("data-instance"), "original");
+      assert.equal(await path.getAttribute("d"), angle);
+      assert.equal(await page.evaluate(() => scrollY), 40);
+      assert.equal(await page.locator(".task-header-leading").isVisible(), false);
+      await page.keyboard.press("Escape");
+      await page.locator(".task-header-content").evaluate(async element => { await Promise.all(element.getAnimations().map(animation => animation.finished)); });
+      assert.deepEqual(await page.locator(".task-hero").boundingBox(), original);
+      assert.equal(await page.evaluate(() => scrollY), 40);
+      assert.equal(await size.evaluate(button => button === document.activeElement), true);
+      assert.equal(await page.locator(".task-header-leading").isVisible(), true);
+      for (const width of [1440, 768, 390, 320]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.evaluate(() => scrollTo(0, 0));
+        await size.click();
+        await page.locator(".task-header-content").evaluate(async element => { await Promise.all(element.getAnimations().map(animation => animation.finished)); });
+        const content = (await page.locator(".task-header-content").boundingBox())!, scene = (await node.boundingBox())!;
+        assert.equal(content.height, 400);
+        assert.ok(scene.x >= content.x && scene.x + scene.width <= content.x + content.width + 1);
+        assert.ok(scene.y >= content.y && scene.y + scene.height <= content.y + content.height + 1);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        await page.locator(".task-hero").screenshot({ path: `.artifacts/task-hero/enlarged-${width}.png` });
+        await page.keyboard.press("Escape");
+        await page.locator(".task-header-content").evaluate(async element => { await Promise.all(element.getAnimations().map(animation => animation.finished)); });
+      }
+      await size.click();
+      await page.getByRole("button", { name: "收起门头", exact: true }).click();
+      assert.equal(await page.locator(".task-hero").getAttribute("data-enlarged"), "false");
+      await expandHero(page);
+      assert.equal(await node.getAttribute("data-instance"), "original");
+      assert.equal(await path.getAttribute("d"), angle);
+      await page.evaluate(async () => {
+        const button = document.querySelector<HTMLButtonElement>(".task-hero-size")!;
+        for (let index = 0; index < 3; index++) {
+          button.click();
+          await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        }
+      });
+      await page.locator(".task-header-content").evaluate(async element => { await Promise.all(element.getAnimations().map(animation => animation.finished)); });
+      assert.equal(await page.locator(".task-hero").getAttribute("data-enlarged"), "true");
+      await page.keyboard.press("Escape");
+      await page.locator(".task-header-content").evaluate(async element => { await Promise.all(element.getAnimations().map(animation => animation.finished)); });
+      assert.equal(await node.getAttribute("data-instance"), "original");
+      assert.equal(await path.getAttribute("d"), angle);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("respects reduced motion and inner Escape handlers, then returns from another page folded at normal size", async () => {
+    const f = await fixture();
+    try {
+      const { page } = f;
+      const hero = page.locator(".task-hero"), size = page.locator(".task-hero-size");
+      await page.getByRole("button", { name: "暂停星图旋转" }).click();
+      await page.locator(".project-constellation").evaluate(element => { (element as HTMLElement).dataset.instance = "original"; });
+      await size.click();
+      assert.equal(await page.locator(".task-header-content").evaluate(element => element.getAnimations().length), 0, "reduced-motion sizing is immediate");
+      assert.equal((await hero.boundingBox())!.height, 500);
+      await page.locator(".project-switcher-trigger").click();
+      await page.locator(".project-switcher-menu:popover-open").waitFor();
+      await page.keyboard.press("Escape");
+      assert.equal(await page.locator(".project-switcher-menu:popover-open").count(), 0);
+      assert.equal(await hero.getAttribute("data-enlarged"), "true", "Escape dismisses the open popover first");
+      await page.locator("[data-task-open]").first().click();
+      await page.locator("#evidence-modal").waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator("#evidence-modal").waitFor({ state: "hidden" });
+      assert.equal(await hero.getAttribute("data-enlarged"), "true", "Escape dismisses the task dialog first");
+      await page.locator('.platform-sidebar a[href="#settings"]').click();
+      await page.locator('.platform-sidebar a[href="#tasks"]').click();
+      assert.equal(await hero.getAttribute("data-enlarged"), "false");
+      assert.equal(await hero.getAttribute("data-collapsed"), "true");
+      await expandHero(page);
+      assert.equal(await page.locator(".project-constellation").getAttribute("data-instance"), "original");
+      assert.equal(await page.getByRole("button", { name: "开启星图旋转" }).count(), 1);
+      assert.equal(await page.locator(".task-header-leading").isVisible(), true);
+      assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
   });
 
@@ -387,6 +578,8 @@ describe("project constellation", { skip: !executablePath }, () => {
       await moving();
       await page.getByRole("button", { name: "重置星图视角" }).click();
       await moving();
+      await page.keyboard.press("Tab");
+      assert.equal(await page.locator(".task-hero-size").evaluate(element => element === document.activeElement), true);
       await page.keyboard.press("Tab");
       assert.equal(await page.locator(".task-hero-toggle").evaluate(element => element === document.activeElement), true);
       await page.keyboard.press("Tab");

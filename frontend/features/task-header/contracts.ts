@@ -42,6 +42,8 @@ export interface HeaderSceneProps {
   readonly active: boolean;
   readonly reducedMotion: boolean;
   readonly controlsHost: HTMLElement | null;
+  /** Host-owned size mode; the scene should fit its container in either mode. */
+  readonly enlarged?: boolean;
   /** Report asynchronous drawing/resource failures to the local boundary. */
   onError(): void;
 }
