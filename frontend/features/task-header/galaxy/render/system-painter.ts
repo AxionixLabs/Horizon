@@ -1,3 +1,4 @@
+import { paintAttention } from "./attention-markers.js";
 import { rgba } from "../math/geometry.js";
 import { paintBody } from "./body-renderer.js";
 import { stellarDirection } from "../math/celestial-light.js";
@@ -36,7 +37,7 @@ export function paintSystem(view: SystemView, textures: Textures, economy: boole
   // Match canvas painter order. Numeric depth changing alone is not a new stacking order.
   for (let index = 0; index < nodes.length; index++) {
     const node = nodes[index]!, z = node.position.depth < 0 ? 200 - nodes.length + index : 201 + index;
-    if (z !== node.z) { node.z = z; node.button.style.zIndex = String(z); }
+    if (z !== node.z) { node.z = z; node.button.style.zIndex = String(z); node.attention.style.zIndex = String(z + 1); }
   }
   frame.time = time; frame.delta = Math.max(0, view.time - view.lastEffectTime); frame.reducedMotion = reducedMotion;
   frame.quality = economy ? "economy" : "normal"; frame.width = view.width; frame.height = view.height; frame.scale = scale;
@@ -49,6 +50,7 @@ export function paintSystem(view: SystemView, textures: Textures, economy: boole
   const drawPlanet = (node: PlanetView) => {
     const { planet, position: p } = node, r = planet.size * scale * p.perspective, x = view.cx + p.x * scale, y = view.cy + p.y * scale;
     paintBody(view,node,textures,time,reducedMotion);
+    paintAttention(c, planet, x, y, r, time, reducedMotion);
     if (planet.taskCount > 0 && !planet.ring) {
       const size = (r + 5) * 1.5; c.drawImage(view.taskRing, x - size, y - size, size * 2, size * 2);
       const a = time * .5 + planet.angle; c.fillStyle = rgba(view.system.color, .9); c.fillRect(x + Math.cos(a) * (r + 5) - 1, y + Math.sin(a) * (r + 5) * .5 - 1, 2, 2);
@@ -60,6 +62,12 @@ export function paintSystem(view: SystemView, textures: Textures, economy: boole
       const transform = `translate3d(${hitX.toFixed(2)}px,${hitY.toFixed(2)}px,0)`;
       if (node.transform !== transform) { node.transform = transform; node.button.style.transform = transform; }
       node.hitX = hitX; node.hitY = hitY;
+    }
+    if (planet.attentionCount) {
+      const badgeX = Math.max(6 - view.x, Math.min(x + r + 7, view.viewport.width - view.x - 42));
+      const badgeY = Math.max(6 - view.y, Math.min(y - r - 20, view.viewport.height - view.y - 32));
+      const badgeTransform = `translate3d(${badgeX.toFixed(2)}px,${badgeY.toFixed(2)}px,0)`;
+      if (node.attention.style.transform !== badgeTransform) node.attention.style.transform = badgeTransform;
     }
   };
   for (const node of nodes) if (node.position.depth < 0) drawPlanet(node);

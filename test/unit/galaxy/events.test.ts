@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { EventDirector } from "../../../frontend/features/task-header/galaxy/effects/event-director.js";
 
-const sources = (time: number, pending = true) => ["app", "web", "productivity"].map(id => ({ id, time, available: true, bodies: Array.from({ length: 3 }, (_, i) => ({ id: `${id}-${i}`, pendingSignatureCount: pending ? 1 : 0 })) }));
+const sources = (time: number, pending = true) => ["app", "web", "productivity"].map(id => ({ id, time, available: true, bodies: Array.from({ length: 3 }, (_, i) => ({ id: `${id}-${i}`, readyCount: pending ? 1 : 0 })) }));
 function simulate(seed: number) {
   const director = new EventDirector(seed), sequence: string[] = [], seen = new Set(), visited = new Set();
   for (let i = 0; i < 6000; i++) {
@@ -37,7 +37,7 @@ test("pause freezes event age; removed tasks cancel; reduced motion schedules no
   director.update(sources(4), .1, false, true); assert.deepEqual(director.events, []);
   director.update([], .1, false, false); assert.deepEqual(director.events, []);
 });
-test("ambient events never imply a task is pending signature", () => {
+test("ambient events never imply a stage is ready to advance", () => {
   const director = new EventDirector(123);
   for (let i = 0; i < 2000; i++) { director.update(sources(i/10, false), .1, false, false); assert.ok(director.events.every(event => event.kind !== "storm")); }
 });

@@ -32,7 +32,7 @@ describe("React personnel settings", { skip: !executablePath }, () => {
     await context.route("**/*", async route => {
       if (await fulfillAuthenticatedFrontend(route)) return;
       const request = route.request(), path = new URL(request.url()).pathname;
-      if (path === "/api/v1/management/board") { reads++; return route.fulfill({ status: flags.failRead ? 503 : 200, json: flags.failRead ? { error: "刷新暂时失败" } : await service.board() }); }
+      if (path === "/api/v1/management/board") { reads++; return route.fulfill({ status: flags.failRead ? 503 : 200, json: flags.failRead ? { error: "刷新暂时失败" } : await service.workspace() }); }
       if (path.startsWith("/api/v1/management/personnel")) {
         const value = request.method() === "POST" ? request.postDataJSON() as { name: string; role: "tester" | "developer"; userId?: string; department?: string; position?: string; jobNumber?: string } : undefined;
         requests.push({ method: request.method(), value });

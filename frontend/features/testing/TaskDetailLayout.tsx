@@ -13,14 +13,16 @@ const pages = {
   plan: { id: "detail-plan-panel", label: "测试方案", countId: "detail-plan-count" },
   records: { id: "detail-record-panel", label: "阶段证据", countId: "detail-record-count" },
 } satisfies Record<View, { id: string; label: string; countId: string }>;
-const pageOrder = Object.keys(pages) as View[];
+const allPages = Object.keys(pages) as View[];
 
-export function DetailNavigation({ active, counts, busy = false, onChange }: {
+export function DetailNavigation({ active, counts, busy = false, testing = true, onChange }: {
   active: View;
   counts: Partial<Record<View, number>>;
   busy?: boolean;
+  testing?: boolean;
   onChange: (view: View) => void;
 }) {
+  const pageOrder = allPages.filter(page => testing || (page !== "files" && page !== "plan"));
   return <div className="detail-tabs" role="tablist" aria-label="任务详情导航" inert={busy}>
     {pageOrder.map((view, index) => <button
       key={view}

@@ -47,7 +47,7 @@ export function ProjectSwitcher({ board, model, project, title, scope, order, se
       </div>
       <div className="project-switcher-list" aria-busy={order.saving}>
         <button type="button" className={`project-switcher-item project-switcher-all-item${scope.kind === "all" ? " is-selected" : ""}`} data-project-id={ALL_PROJECTS_ID} aria-pressed={scope.kind === "all"} aria-describedby={`${id}-help`} onClick={() => { selectScope({ kind: "all" }); menu.current?.hidePopover(); trigger.current?.focus(); }}>
-          <span className="project-switcher-all-mark" aria-hidden="true">◎</span><span>全部任务</span><small>{board.candidates.length} 项</small><span aria-hidden="true" />
+          <span className="project-switcher-all-mark" aria-hidden="true">◎</span><span>全部任务</span><small>{model.taskCount} 项</small><span aria-hidden="true" />
         </button>
         {board.projects.map(value => <button key={value.id} type="button" className={`project-switcher-item${order.className(value.id)}`} data-project-id={value.id} data-project-drag={value.name} aria-pressed={scope.kind === "project" && value.id === scope.projectId} aria-describedby={`${id}-help`} {...order.bind({ kind: "projects" }, value.id)} onKeyDown={event => order.keyboard({ kind: "projects" }, value.id, event)} onClick={() => { selectScope({ kind: "project", projectId: value.id }); menu.current?.hidePopover(); trigger.current?.focus(); }}>
           <ProjectLogo project={value} /><span>{value.name}</span><small>{model.projects.find(project => project.id === value.id)?.taskCount ?? 0} 项</small><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M6 4h.01M12 4h.01M6 9h.01M12 9h.01M6 14h.01M12 14h.01" /></svg>

@@ -166,7 +166,7 @@ test("inline platform selection defaults to the first platform, protects drafts 
     failUploadName = "";
     await page.locator("#upload-test-plan").click();
     await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.includes("测试附件已上传"));
-    const attachments = (await f.json<{ attachments: Array<{ fileName: string; category: string; targetId?: string }> }>("/api/v1/management/board")).attachments;
+    const attachments = (await f.json<{ attachments: Array<{ fileName: string; category: string; targetId?: string }> }>(`/api/v1/management/tasks/${task.id}`)).attachments;
     assert.deepEqual(attachments.filter(file => ["first-plan.pdf", "retry-plan.pdf"].includes(file.fileName)).map(file => ({ fileName: file.fileName, category: file.category, targetId: file.targetId })).sort((a, b) => a.fileName.localeCompare(b.fileName)), [
       { fileName: "first-plan.pdf", category: "testing", targetId: "home-ios" },
       { fileName: "retry-plan.pdf", category: "testing", targetId: "home-ios" },

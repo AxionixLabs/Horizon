@@ -40,10 +40,12 @@ export class GalaxyModel {
         const extra = slot - style.slots.length;
         const [angle, radius] = style.slots[slot] ?? [extra * 2.399963 + .7, outerRadius + (extra + 1) * OUTER_ORBIT_GAP];
         const hash = project.visualIdentity?.seed ?? hashId(project.id);
+        const count = (value: number | undefined) => Number.isSafeInteger(value) ? Math.max(0, Math.min(project.taskCount, value!)) : 0;
         return { id: `project:${project.id}`, label: project.name, action: { kind: "project", projectId: project.id }, available: true,
           angle, radius, size: (4 + 6 * Math.pow(radius, 1.5)) * PLANET_SCALE, speed: orbitalSpeed(radius, style.stellarMass),
           spinPeriod: 74 + hash % 84, texture: hash % 20, taskCount: project.taskCount,
-          pendingSignatureCount: Number.isSafeInteger(project.pendingSignatureCount) ? Math.max(0, Math.min(project.taskCount, project.pendingSignatureCount!)) : 0,
+          readyCount: count(project.readyCount), blockedCount: count(project.blockedCount), pausedCount: count(project.pausedCount),
+          attentionCount: count(project.attentionCount),
           color: PLANET_COLORS[business.id]?.[slot % PLANET_COLORS[business.id]!.length] ?? PALETTE[hash % PALETTE.length]!, logoUrl: project.logoDataUrl || undefined,
           ring: ringProfile(business.id, slot), appearance: bodyAppearance(business.id, slot),
           mark: project.logoDataUrl ? "" : /\d+$/.test(project.name) ? String(Number(project.name.match(/\d+$/)![0])) : project.name.match(/^[a-z]/i)?.[0].toUpperCase() ?? "" };
@@ -51,7 +53,7 @@ export class GalaxyModel {
       for (const { preset, entry } of modules) {
         planets.push({ id: `module:${entry.id}`, label: entry.title, action: { kind: "module", moduleId: entry.id }, available: entry.available,
           angle: preset.angle, radius: preset.radius, size: preset.size * PLANET_SCALE, speed: orbitalSpeed(preset.radius, style.stellarMass),
-          material: preset.material, texture: 0, spinPeriod: preset.spinPeriod, taskCount: 0, pendingSignatureCount: 0, color: preset.color, mark: "" });
+          material: preset.material, texture: 0, spinPeriod: preset.spinPeriod, taskCount: 0, readyCount: 0, blockedCount: 0, pausedCount: 0, attentionCount: 0, color: preset.color, mark: "" });
       }
       systems.push({ ...style, id: business.id, name: business.label, planets, rings: [...new Set(planets.map(planet => planet.radius))].sort((a, b) => a - b) });
     }

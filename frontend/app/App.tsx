@@ -84,7 +84,7 @@ function PlatformApp() {
       <header className="platform-topbar">
         <div className="platform-breadcrumb"><span>RelayHub</span><span aria-hidden="true">/</span><strong>{current.title}</strong></div>
         <div className="platform-toolbar">
-          <button className="platform-sync-status" type="button" data-state={orderPending ? "order" : sync} disabled={!orderPending || loading} title={orderPending ? "远端顺序已变更，点击应用最新排序" : `${syncLabel}：自动同步保留当前页面和未保存内容`} aria-label={orderPending ? "应用最新排序" : syncLabel} onClick={() => void refresh()}><i aria-hidden="true" /><span>{orderPending ? "应用新排序" : syncLabel}</span></button>
+          <button className="platform-sync-status" type="button" data-state={orderPending ? "order" : sync} disabled={!orderPending || loading} title={orderPending ? "任务列表有变化，点击更新当前页" : `${syncLabel}：自动同步保留当前页面和未保存内容`} aria-label={orderPending ? "应用列表更新" : syncLabel} onClick={() => void refresh()}><i aria-hidden="true" /><span>{orderPending ? "更新列表" : syncLabel}</span></button>
           <div className="platform-task-actions" hidden={locked || !["tasks", "settings"].includes(page) || !board}>
             <button className="btn" id="refresh" disabled={loading} data-loading={loading || undefined} aria-busy={loading || undefined} aria-label={loading ? "正在刷新任务列表" : "刷新任务列表"} title={loading ? "正在刷新任务列表" : "刷新任务列表"} onClick={() => void refresh()}>刷新</button>
             {canCreateTask && <button className="btn primary" id="new-candidate" onClick={() => { if (!board?.projects.length) notify("需要新建项目。", true); else setNewTaskOpen(true); }}>新建任务</button>}

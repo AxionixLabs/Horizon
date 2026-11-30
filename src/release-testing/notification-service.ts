@@ -1,3 +1,4 @@
+import { taskWorkflow } from "./workflow-profiles.js";
 import { createHash } from "node:crypto";
 import type { DomainEvent } from "../events/types.js";
 import type { NotificationTaskRepository } from "../notifications/repository.js";
@@ -38,10 +39,11 @@ export class TaskNotificationService {
   async preview(id: string): Promise<TaskNotificationPreview> {
     const task = structuredClone(await this.repository.findCandidate(id));
     if (!task) throw new TaskNotificationError("任务不存在", 404);
-    aggregatePlatformProgress(task);
     const [projects, targets, personnel] = await Promise.all([this.repository.listProjects(), this.repository.listTargets(), this.repository.listPersonnel()]);
     const project = projects.find(item => item.id === task.projectId);
     if (!project) throw new TaskNotificationError("项目不存在", 404);
+    const profile = taskWorkflow(task, projects);
+    aggregatePlatformProgress(task, profile);
     const assignments = task.assignees;
     const available = personnel.filter(person => person.enabled && /^[A-Za-z0-9_.@-]{1,160}$/.test(person.userId));
     const roles = new Map<string, Set<string>>(), unresolved = new Set<string>();
@@ -69,7 +71,7 @@ export class TaskNotificationService {
     const publicUrl = this.config.publicUrl ?? "http://localhost/management";
     const reportIds = [...new Set(task.linkedTargets.flatMap(targetId => {
       const progress = task.targetProgress?.[targetId];
-      return progress?.currentProgress === "release-flow" && ["pending-release", "launched"].includes(progress.releaseState ?? "") && progress.releaseReportId ? [progress.releaseReportId] : [];
+      return profile.reports && progress?.currentProgress === "release-flow" && ["pending-release", "launched"].includes(progress.releaseState ?? "") && progress.releaseReportId ? [progress.releaseReportId] : [];
     }))];
     const reports = new Map(await Promise.all(reportIds.map(async reportId => [reportId, await this.reports.findReport(reportId)] as const)));
     const platforms = (task.linkedTargets.length ? orderedTargetIds(task.linkedTargets, targets) : [""]).map(targetId => {
@@ -78,7 +80,7 @@ export class TaskNotificationService {
       const report = progress?.currentProgress === "release-flow" && ["pending-release", "launched"].includes(progress.releaseState ?? "") ? reports.get(progress.releaseReportId ?? "") : undefined;
       const signedReport = report?.approvalState === "signed" && report.candidateId === id && report.signedTargetIds?.includes(targetId);
       return { id: targetId, platform: target?.platform, label: target ? platformLabel(target.platform) : "任务整体",
-        ...notificationStageText(progress, { reason: platformAdvanceState(task, targetId).reason }),
+        ...notificationStageText(progress, { reason: platformAdvanceState(task, targetId, profile).reason }, profile),
         ...(statusApplies ? { status: labels[progress.progressStatus], percent: progress.progressPercent ?? (progress.progressStatus === "completed" ? 100 : 0) } : {}),
         blockers: statusApplies ? progress.blockers : [],
         ...(signedReport ? { report: { id: report.id, url: new URL(`/api/v1/test-reports/${encodeURIComponent(report.id)}/page`, publicUrl).href } } : {}) };

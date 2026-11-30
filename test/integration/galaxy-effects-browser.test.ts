@@ -31,6 +31,7 @@ test("six ambient effects render deterministically, preserve logos, fit budgets 
       const g = window.effectsGallery;
       const local = ["ocean", "clouds", "glint", "probe"] as const;
       return {
+        attention: (["blocked", "paused", "ready"] as const).map(kind => ({ kind, first: g.attention(kind, 1), next: g.attention(kind, 2), still: g.attention(kind, 1, true), later: g.attention(kind, 20, true) })),
         samples: local.map(kind => { const age = kind === "glint" ? 2.3 : kind === "clouds" ? 12 : 7; return { kind, first: g.sample(kind, age), replay: g.sample(kind, age), changed: g.sample(kind, age + .6), reduced: g.sample(kind, age, true), economy: g.sample(kind, age, false, false, true) }; }),
         logos: [g.sample("ocean", 7, false, true), g.sample("clouds", 12, false, true)],
         distant: (["wanderer", "echo"] as const).map(kind => ({ kind, first: g.distant(kind, 10), replay: g.distant(kind, 10), busy: g.distant(kind, 10, true), start: g.distant(kind, 0), end: g.distant(kind, 20) })),
@@ -40,6 +41,13 @@ test("six ambient effects render deterministically, preserve logos, fit budgets 
       assert.ok(sample.first.nonzero > 0, sample.kind); assert.deepEqual(sample.first, sample.replay, sample.kind);
       assert.notEqual(sample.first.hash, sample.changed.hash, sample.kind);
       assert.equal(sample.reduced.nonzero, 0, sample.kind); assert.ok(sample.economy.spent <= 24 && sample.first.spent <= 48);
+    }
+    for (const signal of result.attention) {
+      assert.ok(signal.first.nonzero > 0 && signal.still.nonzero > 0, signal.kind);
+      assert.notEqual(signal.first.hash, signal.next.hash, `${signal.kind} has visible movement`);
+      assert.deepEqual(signal.still, signal.later, `${signal.kind} is stable under reduced motion`);
+      assert.equal(signal.first.center, false, "signals never obscure the project logo");
+      assert.equal(signal.first.opacity, 1, "markers leave the next painter's opacity intact");
     }
     assert.ok(result.logos.every(sample => sample.nonzero === 0), "surface effects never paint on uploaded logos");
     for (const sample of result.distant) {

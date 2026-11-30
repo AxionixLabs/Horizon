@@ -43,7 +43,7 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       return canvas.toDataURL("image/png");
     }), prefix);
   }
-  async function fixture(options: { empty?: boolean; motion?: boolean; prepare?: (page: Page) => Promise<void> } = {}) {
+  async function fixture(options: { empty?: boolean; motion?: boolean; attention?: boolean; prepare?: (page: Page) => Promise<void> } = {}) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: options.motion ? "no-preference" : "reduce" });
     const page = await context.newPage(); page.setDefaultTimeout(10000);
     const logos = await images(page);
@@ -58,6 +58,29 @@ describe("production galaxy header", { skip: !executablePath }, () => {
         const project = (await service.board()).projects.find(project => project.name === name)!;
         await service.createCandidate({ projectId: project.id, title: `${name}连接回归`, owner: "负责人", linkedTargets: project.targets });
       }
+    }
+    if (options.attention) {
+      const board = await service.board(), home = board.candidates.find(task => task.title.startsWith("Neewer Home"))!;
+      await service.saveTargets([...board.targets,
+        { id: "home-android", name: "Neewer Home", kind: "app", platform: "android", enabled: true },
+        { id: "home-server", name: "Neewer Home", kind: "server", platform: "server", enabled: true },
+      ]);
+      const initial = home.targetProgress!["target-0"]!;
+      home.linkedTargets = ["target-0", "home-android", "home-server"];
+      home.targetProgress = {
+        "target-0": { ...structuredClone(initial), currentProgress: "test-running", progressStatus: "blocked", blockers: ["登录重连后无法恢复设备状态"] },
+        "home-android": { ...structuredClone(initial), currentProgress: "pre-release-running", progressStatus: "paused", blockers: ["插入紧急需求，等待恢复测试"] },
+        "home-server": { ...structuredClone(initial), currentProgress: "install-running", progressStatus: "completed", progressPercent: 100 },
+      };
+      await repository.saveCandidate(home);
+      const studio = board.candidates.find(task => task.title.startsWith("Neewer Studio"))!;
+      studio.targetProgress!["target-1"]!.currentProgress = "pre-release-running";
+      studio.targetProgress!["target-1"]!.progressStatus = "completed";
+      await repository.saveCandidate(studio);
+      const erp = board.candidates.find(task => task.title.startsWith("ERP"))!;
+      erp.targetProgress!["target-0"]!.currentProgress = "release-flow";
+      erp.targetProgress!["target-0"]!.releaseState = "pending-signature";
+      await repository.saveCandidate(erp);
     }
     const app = createRelayApplication([createManagementUiModule(), createReleaseTestingModule(repository), createTestReportsModule({ releaseRepository: repository })]);
     await app.initialize();
@@ -76,8 +99,131 @@ describe("production galaxy header", { skip: !executablePath }, () => {
     });
     await options.prepare?.(page);
     await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
-    return { page, service, logos, errors, requests, async close() { await context.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };
+    return { page, service, repository, logos, errors, requests, async close() { await context.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };
   }
+
+  it("shares a bounded attention queue between the toolbar and planets without shifting tasks or advancing them", async () => {
+    const f = await fixture({ attention: true });
+    try {
+      const { page, service } = f;
+      const before = await service.board(), home = before.candidates.find(task => task.title.startsWith("Neewer Home"))!;
+      const trigger = page.locator(".attention-trigger"), popup = page.getByRole("dialog", { name: "注意队列", exact: true });
+      assert.equal(await trigger.locator("small").innerText(), "2", "mixed platforms count once; signature remains in its own inbox");
+      const bounds = await page.locator(".task-card-grid").boundingBox();
+      await trigger.click(); await popup.waitFor();
+      assert.deepEqual(await page.locator(".task-card-grid").boundingBox(), bounds);
+      await page.waitForFunction(() => document.querySelectorAll(".attention-task").length === 2);
+      assert.equal(await popup.locator(".attention-task").count(), 2);
+      await page.waitForFunction(() => document.querySelectorAll(".attention-platform").length === 4);
+      assert.equal(await popup.locator(".attention-platform").count(), 4);
+      await mkdir(".artifacts/galaxy-attention", { recursive: true });
+      await page.screenshot({ path: ".artifacts/galaxy-attention/queue-desktop.png" });
+      await popup.getByRole("button", { name: /^待推进/ }).click();
+      await page.waitForFunction(() => document.querySelectorAll(".attention-platform").length === 2);
+      assert.equal(await popup.locator(".attention-platform").count(), 2);
+      await page.keyboard.press("Escape");
+      assert.equal(await popup.count(), 0);
+      assert.ok(await trigger.evaluate(element => element === document.activeElement));
+      await page.locator('[data-platform-filter="android"]').click();
+      await trigger.click();
+      await page.waitForFunction(() => document.querySelectorAll(".attention-platform").length === 1);
+      assert.equal(await popup.locator(".attention-platform").count(), 1);
+      assert.match(await popup.locator(".attention-platform").innerText(), /已暂停/);
+      await popup.locator(".attention-platform").click();
+      await page.locator('[data-detail-platform-context="home-android"]').waitFor();
+      assert.match(await page.locator("#evidence-title").innerText(), /Neewer Home/);
+      await page.getByRole("button", { name: "关闭任务详情", exact: true }).click();
+      await page.locator('[data-platform-filter="all"]').click();
+      await expand(page);
+      const badge = page.locator(`[data-attention-node="project:${home.projectId}"]`);
+      assert.equal(await badge.innerText(), "1");
+      assert.match(await badge.getAttribute("aria-label") ?? "", /待修复.*已暂停.*待推进/);
+      await badge.click();
+      await page.waitForFunction(() => document.querySelectorAll(".attention-task").length === 1);
+      assert.equal(await popup.locator(".attention-task").count(), 1);
+      await page.waitForFunction(() => document.querySelectorAll(".attention-platform").length === 3);
+      assert.equal(await popup.locator(".attention-platform").count(), 3, "project badge ignores the toolbar's platform restriction");
+      assert.equal(await page.locator(".task-card").count(), 3, "opening an alert does not change workspace selection");
+      await page.screenshot({ path: ".artifacts/galaxy-attention/galaxy-desktop.png" });
+      await page.keyboard.press("Escape");
+      assert.ok(await badge.evaluate(element => element === document.activeElement));
+      await page.getByRole("button", { name: "收起门头", exact: true }).click();
+      await page.setViewportSize({ width: 390, height: 844 }); await settle(page);
+      await trigger.click(); await popup.waitFor();
+      const mobile = await popup.boundingBox();
+      assert.ok(mobile && mobile.x >= 11 && mobile.x + mobile.width <= 379 && mobile.y >= 0 && mobile.y + mobile.height <= 844);
+      assert.equal(await popup.evaluate(node => node.scrollWidth <= node.clientWidth), true);
+      assert.equal(await popup.locator(".attention-signal").evaluateAll(nodes => nodes.flatMap(node => node.getAnimations({ subtree: true })).length), 0, "reduced motion keeps static semantic icons");
+      await page.screenshot({ path: ".artifacts/galaxy-attention/queue-mobile.png" });
+      assert.deepEqual((await service.board()).candidates, before.candidates, "read-only navigation never mutates workflow");
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("keeps paused tasks orbiting, holds the scene while reading and resumes after closing the queue", async () => {
+    const f = await fixture({ attention: true, motion: true });
+    try {
+      const { page, service, repository } = f;
+      const board = await service.board(), home = board.candidates.find(task => task.title.startsWith("Neewer Home"))!;
+      await expand(page); await page.mouse.move(0, 0);
+      const planet = page.locator(`[data-node="project:${home.projectId}"]`);
+      const position = () => planet.evaluate(node => (node as HTMLElement).style.transform);
+      const first = await position(); await settle(page);
+      assert.notEqual(await position(), first, "a paused business platform does not pause its planet");
+      const badge = page.locator(`[data-attention-node="project:${home.projectId}"]`), hit = await badge.boundingBox();
+      assert.ok(hit);
+      await page.mouse.move(hit.x + hit.width / 2, hit.y + hit.height / 2); await settle(page);
+      await badge.click();
+      const popup = page.getByRole("dialog", { name: "注意队列", exact: true });
+      await popup.waitFor(); await page.mouse.move(0, 0); await settle(page);
+      assert.ok(await popup.locator(".attention-platform .attention-signal").evaluateAll(nodes => nodes.every(node => node.getAnimations({ subtree: true }).length > 0)), "each kind has its own animated symbol");
+      const held = await position(); await settle(page); assert.equal(await position(), held);
+      await popup.getByRole("button", { name: "关闭注意队列" }).click();
+      await page.locator(".task-hero-toggle").focus(); await page.mouse.move(0, 0); await settle(page);
+      assert.notEqual(await position(), held);
+      for (const progress of Object.values(home.targetProgress!)) { progress.progressStatus = "in-progress"; progress.blockers = []; }
+      await repository.saveCandidate(home);
+      await page.locator("#refresh").click();
+      await page.waitForFunction(id => document.querySelector(`[data-node="project:${id}"]`)?.getAttribute("data-ready") === "0", home.projectId);
+      assert.equal(await page.locator(`[data-attention-node="project:${home.projectId}"]`).isVisible(), false);
+      assert.equal(await page.locator(".attention-trigger small").innerText(), "1");
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("paginates long queues, keeps their width stable and clamps the page after live removals", async () => {
+    const f = await fixture({ attention: true });
+    try {
+      const { page, service, repository } = f;
+      const task = (await service.board()).candidates.find(task => task.title.startsWith("Neewer Home"))!;
+      const clones = Array.from({ length: 8 }, (_, index) => ({ ...structuredClone(task), id: `attention-${index}`, title: `较长的任务名称 ${index} · ${"跨平台回归".repeat(10)}` }));
+      for (const clone of clones) {
+        clone.targetProgress!["home-android"]!.blockers = ["这是暂停原因，需要完整保留且在窄屏自动换行。".repeat(20)];
+        await repository.saveCandidate(clone);
+      }
+      await page.locator("#refresh").click();
+      await page.waitForFunction(() => document.querySelector(".attention-trigger small")?.textContent === "10");
+      await page.locator(".attention-trigger").click();
+      const popup = page.getByRole("dialog", { name: "注意队列", exact: true });
+      await page.waitForFunction(() => document.querySelectorAll(".attention-task").length === 6);
+      assert.equal(await popup.locator(".attention-task").count(), 6);
+      const first = await popup.boundingBox(); assert.ok(first && first.height <= 520);
+      assert.equal(await popup.locator(".attention-list").evaluate(node => node.scrollHeight > node.clientHeight && node.scrollWidth <= node.clientWidth), true);
+      await popup.getByRole("button", { name: "下一页事项" }).click();
+      await page.waitForFunction(() => document.querySelectorAll(".attention-task").length === 4);
+      assert.equal(await popup.locator(".attention-task").count(), 4);
+      assert.equal((await popup.boundingBox())?.width, first.width);
+      for (const clone of clones) await repository.deleteCandidate(clone.id);
+      // Refresh through the normal board load without a pointer/focus leaving the open queue.
+      await page.locator("#refresh").evaluate(button => (button as HTMLButtonElement).click());
+      await page.waitForFunction(() => document.querySelector(".attention-trigger small")?.textContent === "2");
+      await page.waitForFunction(() => document.querySelectorAll(".attention-task").length === 2);
+      assert.equal(await popup.locator(".attention-task").count(), 2);
+      assert.match(await popup.locator(".attention-footer").innerText(), /1 \/ 1/);
+      assert.equal(await popup.getByRole("button", { name: "上一页事项" }).isDisabled(), true);
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
 
   it("loads only on expansion and shares real project/business filters with the task list", async () => {
     const f = await fixture();
@@ -94,8 +240,10 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       const node = page.locator(`[data-node="project:${home.id}"]`);
       await node.click();
       assert.equal(await node.getAttribute("aria-pressed"), "true");
+      await page.waitForFunction(() => document.querySelectorAll(".task-card").length === 1);
       assert.equal(await page.locator(".task-card").count(), 1);
       await page.locator('[data-system="web"]').click();
+      await page.locator('#execution[aria-busy="false"]').waitFor();
       assert.match(await page.locator(".task-card").innerText(), /Q7/);
       assert.equal(await page.locator('[data-platform-filter="all"]').getAttribute("aria-pressed"), "true");
       const positions = await page.locator(".galaxy-system").evaluateAll(nodes => nodes.map(node => (node as HTMLElement).style.transform));

@@ -3,14 +3,38 @@ import { it } from "node:test";
 import { requestJson, ApiError } from "../../frontend/shared/api.js";
 import { createBoardStore, loadBoard } from "../../frontend/features/testing/board-store.js";
 import { movedIds } from "../../frontend/features/testing/board-model.js";
-import type { WorkflowBoard } from "../../src/release-testing/types.js";
+import { DEFAULT_TASK_QUERY, type TaskWorkspaceBoard as WorkflowBoard } from "../../src/release-testing/task-catalog.js";
 
-const board = (count = 0): WorkflowBoard => ({ stages: [], projects: [], candidates: [], targets: [], evidence: [], attachments: [], metrics: { activeCandidates: count, blockedCandidates: 0, awaitingReview: 0, readyToLaunch: 0 } });
+const board = (count = 0): WorkflowBoard => ({ taskQuery: { ...DEFAULT_TASK_QUERY }, taskPage: { attentionCounts: { all: 0, blocked: 0, paused: 0, ready: 0 }, page: 1, pageSize: 24, total: count, counts: { active: count, actionable: 0, history: 0, archived: 0, all: count, attention: 0 } }, taskOverview: { total: count, projects: [] }, stages: [], projects: [], candidates: [], targets: [], evidence: [], attachments: [], metrics: { activeCandidates: count, blockedCandidates: 0, awaitingReview: 0, readyToLaunch: 0 } });
 const deferred = <T>() => {
   let resolve!: (value: T) => void, reject!: (reason: Error) => void;
   const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
   return { promise, resolve, reject };
 };
+
+it("ignores detail responses after switching or closing and protects a confirmed detail write", async () => {
+  const fetchBefore = globalThis.fetch;
+  const replies = [deferred<Response>(), deferred<Response>(), deferred<Response>(), deferred<Response>()];
+  let index = 0;
+  globalThis.fetch = async () => replies[index++]!.promise;
+  const store = createBoardStore(async () => board());
+  const response = (id: string, title = id) => new Response(JSON.stringify({ task: { id, title }, evidence: [], attachments: [] }), { headers: { "content-type": "application/json" } });
+  const settle = () => new Promise<void>(resolve => setImmediate(resolve));
+  try {
+    await store.refresh();
+    store.selectDetail("a"); store.selectDetail("b");
+    replies[1]!.resolve(response("b")); await settle();
+    replies[0]!.resolve(response("a")); await settle();
+    assert.equal(store.getSnapshot().detail?.task.id, "b");
+    const reading = store.refreshDetail();
+    store.updateTask({ ...store.getSnapshot().detail!.task, title: "已保存" });
+    replies[2]!.resolve(response("b", "保存前")); await reading;
+    assert.equal(store.getSnapshot().detail?.task.title, "已保存");
+    store.selectDetail("c"); store.selectDetail("");
+    replies[3]!.resolve(response("c")); await settle();
+    assert.equal(store.getSnapshot().detail, undefined);
+  } finally { store.dispose(); globalThis.fetch = fetchBefore; }
+});
 
 it("keeps the newest board and joins superseded reads instead of reverting saved state", async () => {
   const reads = [deferred<WorkflowBoard>(), deferred<WorkflowBoard>(), deferred<WorkflowBoard>()];

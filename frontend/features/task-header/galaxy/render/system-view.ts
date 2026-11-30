@@ -18,7 +18,7 @@ import type { CosmicEvent } from "../effects/event-director.js";
 import type { Layout, Orientation, Planet, Point, Selection, StarSystem } from "../model/types.js";
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
-export interface PlanetView { planet: Planet; button: HTMLButtonElement; hit: number; position: Point; light: { x:number; y:number; z:number }; body: Mutable<EffectBody>; sprite: PlanetSprite; z: number; selected: boolean; transform: string; hitX: number; hitY: number; focus: number; ringPose: ReturnType<typeof ringOrientation>; orbitBack: Path2D | null; orbitFront: Path2D | null }
+export interface PlanetView { planet: Planet; button: HTMLButtonElement; attention: HTMLButtonElement; hit: number; position: Point; light: { x:number; y:number; z:number }; body: Mutable<EffectBody>; sprite: PlanetSprite; z: number; selected: boolean; transform: string; hitX: number; hitY: number; focus: number; ringPose: ReturnType<typeof ringOrientation>; orbitBack: Path2D | null; orbitFront: Path2D | null }
 const visualKeys = ["radius", "angle", "size", "speed", "spinPeriod", "texture", "material", "color", "logoUrl"] as const;
 function attribute(element: HTMLElement, name: string, value: string) { if (element.getAttribute(name) !== value) element.setAttribute(name, value); }
 
@@ -72,26 +72,35 @@ export function updateSystemView(view: SystemView, system: StarSystem, scope: Se
   attribute(view.star, "aria-label", `查看 ${system.name} 星系任务`);
   let structureChanged = false;
   const ids = new Set(system.planets.map(planet => planet.id));
-  for (const [id, node] of view.planets) if (!ids.has(id)) { disposePlanetSprite(node.sprite); node.button.remove(); view.planets.delete(id); structureChanged = true; }
+  for (const [id, node] of view.planets) if (!ids.has(id)) { disposePlanetSprite(node.sprite); node.button.remove(); node.attention.remove(); view.planets.delete(id); structureChanged = true; }
   for (const planet of system.planets) {
     let node = view.planets.get(planet.id);
     if (!node) {
       const button = document.createElement("button"); button.type = "button"; button.className = "galaxy-planet";
       button.dataset.node = planet.id;
+      const attention = document.createElement("button"); attention.type = "button"; attention.className = "galaxy-attention";
+      attention.dataset.attentionNode = planet.id; attention.setAttribute("aria-haspopup", "dialog");
       const hit = document.createElement("span"); hit.className = "galaxy-planet-hit"; hit.setAttribute("aria-hidden", "true"); button.append(hit);
-      node = { planet, button, hit: 16, position: { x: 0, y: 0, depth: 0, perspective: 1 }, light: { x: 1, y: 0, z: 0 }, sprite: createPlanetSprite(), z: 0, selected: false, transform: "", hitX: NaN, hitY: NaN, focus: 0, ringPose: ringOrientation(planet.ring, view.orientation), orbitBack: null, orbitFront: null,
-        body: { id: planet.id, material: planet.material, x: 0, y: 0, radius: 0, depth: 0, pendingSignatureCount: 0, orbitAngle: planet.angle, orbitRadius: planet.radius, orbitSpeed: planet.speed, magneticTilt: 0, hasRing: Boolean(planet.ring) } };
-      view.planets.set(planet.id, node); view.group.append(button); structureChanged = true;
-    } else if (visualKeys.some(key => node!.planet[key] !== planet[key]) || node.planet.ring?.key !== planet.ring?.key || (node.planet.taskCount > 0) !== (planet.taskCount > 0) || node.planet.pendingSignatureCount !== planet.pendingSignatureCount) view.dirty = true;
+      node = { planet, button, attention, hit: 16, position: { x: 0, y: 0, depth: 0, perspective: 1 }, light: { x: 1, y: 0, z: 0 }, sprite: createPlanetSprite(), z: 0, selected: false, transform: "", hitX: NaN, hitY: NaN, focus: 0, ringPose: ringOrientation(planet.ring, view.orientation), orbitBack: null, orbitFront: null,
+        body: { id: planet.id, material: planet.material, x: 0, y: 0, radius: 0, depth: 0, readyCount: 0, orbitAngle: planet.angle, orbitRadius: planet.radius, orbitSpeed: planet.speed, magneticTilt: 0, hasRing: Boolean(planet.ring) } };
+      view.planets.set(planet.id, node); view.group.append(button, attention); structureChanged = true;
+    } else if (visualKeys.some(key => node!.planet[key] !== planet[key]) || node.planet.ring?.key !== planet.ring?.key || (node.planet.taskCount > 0) !== (planet.taskCount > 0) || node.planet.readyCount !== planet.readyCount || node.planet.blockedCount !== planet.blockedCount || node.planet.pausedCount !== planet.pausedCount) view.dirty = true;
     if (planet.ring && !view.ringImages.has(planet.ring.key)) view.ringImages.set(planet.ring.key, createPlanetRings(planet.ring));
     node.planet = planet; node.body.material = planet.material; node.body.hasRing = Boolean(planet.ring);
     node.body.ocean = planet.appearance?.material === "ocean" || planet.material === "verdant";
     node.body.hasLogo = Boolean(planet.logoUrl); node.body.spinPeriod = planet.spinPeriod;
-    node.body.pendingSignatureCount = planet.pendingSignatureCount;
+    node.body.readyCount = planet.readyCount;
     node.body.orbitAngle = planet.angle; node.body.orbitRadius = planet.radius; node.body.orbitSpeed = planet.speed;
-    attribute(node.button, "data-pending-signature", String(planet.pendingSignatureCount));
+    attribute(node.button, "data-ready", String(planet.readyCount));
+    const summary = [[planet.blockedCount, "待修复"], [planet.pausedCount, "已暂停"], [planet.readyCount, "待推进"]].filter(([count]) => count).map(([count, label]) => `${count} 项${label}`).join("，");
+    node.attention.hidden = !planet.attentionCount;
+    node.attention.dataset.kind = planet.blockedCount ? "blocked" : planet.pausedCount ? "paused" : "ready";
+    const countLabel = planet.attentionCount > 99 ? "99+" : String(planet.attentionCount);
+    if (node.attention.textContent !== countLabel) node.attention.textContent = countLabel;
+    attribute(node.attention, "aria-label", `${planet.label} 注意队列，${planet.attentionCount} 项任务，${summary}`);
+    attribute(node.attention, "title", `${planet.label} · ${summary}`);
     if (node.button.disabled === planet.available) node.button.disabled = !planet.available;
-    attribute(node.button, "aria-label", planet.action.kind === "module" ? `进入${planet.label}页面${planet.available ? "" : "，暂无访问权限"}` : `查看 ${planet.label} 任务${planet.pendingSignatureCount ? `，${planet.pendingSignatureCount} 项待签发` : ""}`);
+    attribute(node.button, "aria-label", planet.action.kind === "module" ? `进入${planet.label}页面${planet.available ? "" : "，暂无访问权限"}` : `查看 ${planet.label} 任务${summary ? `，${summary}` : ""}`);
     if (node.button.firstElementChild!.textContent !== planet.mark) node.button.firstElementChild!.textContent = planet.mark;
   }
   const liveRings = new Set(system.planets.flatMap(planet => planet.ring ? [planet.ring.key] : []));

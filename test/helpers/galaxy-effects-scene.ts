@@ -1,4 +1,5 @@
 import { createDistantSky } from "../../frontend/features/task-header/galaxy/render/distant-sky.js";
+import { paintAttention } from "../../frontend/features/task-header/galaxy/render/attention-markers.js";
 import { planetWeather } from "../../frontend/features/task-header/galaxy/effects/planet-weather.js";
 import { probe } from "../../frontend/features/task-header/galaxy/effects/probe.js";
 import { paintRingGlints } from "../../frontend/features/task-header/galaxy/render/ring-glints.js";
@@ -26,7 +27,7 @@ function sample(kind: CosmicEventKind | "ocean", age: number, reducedMotion = fa
   let remaining = economy ? 24 : 48;
   const frame: EffectFrame = { context: c, time: age, delta: .016, quality: economy ? "economy" : "normal", reducedMotion, width: 320, height: 240, scale: 1,
     star: { x: 45, y: 100, radius: 12, color: [180, 220, 240] },
-    bodies: [{ id: "ocean", x: 175, y: 120, radius: 42, depth: 1, pendingSignatureCount: 0, ocean: true, hasLogo: logo, hasRing: true, magneticTilt: -.3, orbitAngle: 1, orbitRadius: 1, orbitSpeed: .1, lightX: -.6, lightY: -.4, lightZ: Math.sqrt(.48) }],
+    bodies: [{ id: "ocean", x: 175, y: 120, radius: 42, depth: 1, readyCount: 0, ocean: true, hasLogo: logo, hasRing: true, magneticTilt: -.3, orbitAngle: 1, orbitRadius: 1, orbitSpeed: .1, lightX: -.6, lightY: -.4, lightZ: Math.sqrt(.48) }],
     orbits: [], projectOrbit: (_angle, _radius, result) => result,
     events: kind === "ocean" ? [] : [{ kind, systemId: "app", bodyId: "ocean", age, duration: kind === "clouds" ? 22 : kind === "glint" ? 5 : 12, seed: kind === "clouds" ? 8 : 28, angle: 1, startTime: 0 }],
     takeBudget(count) { const granted = Math.min(count, remaining); remaining -= granted; return granted; },
@@ -58,6 +59,12 @@ function decorate() {
 function dispose() {
   weather.dispose?.(); visitor.dispose?.(); disposePlanetRings(rings); for (const renderer of sky) renderer.dispose();
 }
-export const effectsGallery = { sample, distant, decorate, dispose, resizeSky: (w: number, h: number) => sky.forEach(renderer => renderer.resize(w, h)) };
+const markerCanvas = document.createElement("canvas"); markerCanvas.width = markerCanvas.height = 100;
+function attention(kind: "blocked" | "paused" | "ready", time: number, reduced = false) {
+  const c = markerCanvas.getContext("2d", { willReadFrequently: true })!; c.clearRect(0, 0, 100, 100);
+  paintAttention(c, { angle: 1, blockedCount: Number(kind === "blocked"), pausedCount: Number(kind === "paused"), readyCount: Number(kind === "ready") }, 50, 50, 20, time, reduced);
+  return { ...pixels(markerCanvas), center: c.getImageData(36, 36, 28, 28).data.some(value => value !== 0), opacity: c.globalAlpha };
+}
+export const effectsGallery = { sample, distant, attention, decorate, dispose, resizeSky: (w: number, h: number) => sky.forEach(renderer => renderer.resize(w, h)) };
 declare global { interface Window { effectsGallery: typeof effectsGallery } }
 window.effectsGallery = effectsGallery;

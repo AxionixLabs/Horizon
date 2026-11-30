@@ -8,10 +8,10 @@ type Scope = { kind: "projects" } | { kind: "tasks"; projectId: string };
 type Drag = { id: string; scope: Scope };
 const sameScope = (left: Scope, right: Scope) => left.kind === right.kind && (left.kind !== "tasks" || right.kind === "tasks" && left.projectId === right.projectId);
 
-/** Read complete ID sets from the latest board, never from the visible DOM. */
+/** Task ordering uses relative anchors instead of replacing an entire project order. */
 export function useBoardOrder(store: BoardStore, notify: (message: string, error?: boolean) => void) {
   const { permissions } = useAuth();
-  const allowed = (scope: Scope) => permissions.includes(scope.kind === "projects" ? "project:manage" : "task:reorder");
+  const allowed = (scope: Scope) => permissions.includes(scope.kind === "projects" ? "project:manage" : "task:reorder") && (scope.kind === "projects" || store.getSnapshot().query.sort === "manual" && store.getSnapshot().query.view !== "archived");
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const drag = useRef<Drag | undefined>(undefined);
@@ -25,21 +25,22 @@ export function useBoardOrder(store: BoardStore, notify: (message: string, error
     return scope.kind === "projects" ? board?.projects.map(item => item.id) ?? [] : board?.candidates.filter(item => item.projectId === scope.projectId).map(item => item.id) ?? [];
   };
   const reset = () => { drag.current = undefined; setDragging(""); setOver(""); releaseDrag.current?.(); releaseDrag.current = undefined; };
-  const move = async (scope: Scope, source: string, target: string) => {
+  const move = async (scope: Scope, source: string, target: string, placement?: "first" | "last") => {
     if (!allowed(scope) || busy.current) return;
-    const ids = movedIds(idsFor(scope), source, target);
+    const ids = placement ? idsFor(scope) : movedIds(idsFor(scope), source, target);
     if (!ids) return;
     busy.current = true;
     const release = store.holdUpdates();
     setSaving(true);
     const label = scope.kind === "projects" ? "项目集" : "任务";
     try {
-      await requestJson(`/api/v1/management/${scope.kind}/order`, { method: "PATCH", body: JSON.stringify(scope.kind === "tasks" ? { projectId: scope.projectId, ids } : { ids }) });
-      try { await store.refresh(); notify(`${label}顺序已保存。`); }
+      const current = idsFor(scope);
+      await requestJson(`/api/v1/management/${scope.kind}/${scope.kind === "tasks" ? "move" : "order"}`, { method: "PATCH", body: JSON.stringify(scope.kind === "tasks" ? { projectId: scope.projectId, id: source, anchorId: target, placement: placement ?? (current.indexOf(source) < current.indexOf(target) ? "after" : "before") } : { ids }) });
+      try { await store.refresh({ background: true }); notify(`${label}顺序已保存。`); }
       catch { notify(`${label}顺序已保存，列表暂未刷新，请点击刷新确认。`, true); }
     } catch (error) {
       let message = error instanceof Error ? error.message : "排序未完成，请刷新后重试。";
-      try { await store.refresh(); } catch { message += "；列表暂未刷新，请检查连接。"; }
+      try { await store.refresh({ background: true }); } catch { message += "；列表暂未刷新，请检查连接。"; }
       notify(message, true);
     } finally { busy.current = false; setSaving(false); release(); }
   };
@@ -80,7 +81,7 @@ export function useBoardOrder(store: BoardStore, notify: (message: string, error
     const target = ids[index + (event.key === "ArrowUp" ? -1 : 1)];
     if (index >= 0 && target) void move(scope, id, target);
   };
-  return { saving, bind, keyboard, move, className: (id: string) => `${dragging === id ? " dragging" : ""}${over === id ? " drop-target" : ""}` };
+  return { saving, allowed, bind, keyboard, move, className: (id: string) => `${dragging === id ? " dragging" : ""}${over === id ? " drop-target" : ""}` };
 }
 
 export type BoardOrder = ReturnType<typeof useBoardOrder>;

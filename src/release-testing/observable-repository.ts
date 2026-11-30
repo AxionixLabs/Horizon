@@ -1,5 +1,6 @@
 import { InvalidationFeed } from "../core/invalidation-feed.js";
 import type { CompatibilitySystem, DeliveryProject, ReleaseCandidate, ReleaseTestingRepository, SoftwareTarget, TaskAttachment, TestPersonnel } from "./types.js";
+import type { TaskQueryScope } from "./task-catalog.js";
 
 /** Decorates persistence, so HTTP, capabilities and report signing share the same commit boundary. */
 export class ObservableReleaseTestingRepository implements ReleaseTestingRepository {
@@ -13,6 +14,15 @@ export class ObservableReleaseTestingRepository implements ReleaseTestingReposit
     return result;
   }
   listProjects() { return this.source.listProjects(); }
+  queryTasks(scope: TaskQueryScope) { return this.source.queryTasks(scope); }
+  listTaskSignals() { return this.source.listTaskSignals(); }
+  taskOrder(projectId: string) { return this.source.taskOrder(projectId); }
+  async withProjectTaskLock<T>(projectId: string, run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+    let dirty = false;
+    const result = await this.source.withProjectTaskLock(projectId, repository => run(new ObservableReleaseTestingRepository(repository, this.changes, () => { dirty = true; })));
+    if (dirty) this.changed();
+    return result;
+  }
   listCandidates() { return this.source.listCandidates(); }
   findCandidate(id: string) { return this.source.findCandidate(id); }
   listEvidence(candidateId?: string) { return this.source.listEvidence(candidateId); }

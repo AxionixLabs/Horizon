@@ -14,7 +14,7 @@ export const probe: GalaxyEffectDefinition = {
   create() {
     return { render(frame) {
       const event = frame.events?.find(event => event.kind === "probe");
-      const body = event && frame.bodies.find(body => body.id === event.bodyId && body.pendingSignatureCount === 0);
+      const body = event && frame.bodies.find(body => body.id === event.bodyId && body.readyCount === 0);
       if (!event || !body || body.radius < 4 || frame.reducedMotion || frame.takeBudget(4) < 4) return;
       const pass = probePass(event.age, event.duration, event.seed), tilt = body.magneticTilt;
       const ox = Math.cos(pass.angle) * body.radius * pass.radius, oy = Math.sin(pass.angle) * body.radius * pass.radius * .72;

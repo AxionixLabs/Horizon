@@ -1,3 +1,4 @@
+import { taskWorkflow } from "../../../src/release-testing/workflow-profiles.js";
 import type { EvidenceRecord, PlatformProgress, PlatformSubmission, PlatformTesting, ReleaseCandidate, RequirementContent, TaskAssignees, WorkflowBoard, WorkflowProgress, WorkflowProgressStatus } from "../../../src/release-testing/types.js";
 import { WORKFLOW_PROGRESS_LABELS } from "../../../src/release-testing/types.js";
 import { taskProgressLabel } from "./board-model.js";
@@ -46,14 +47,15 @@ export function fingerprint(draft: Draft) {
 }
 
 export function recordsFor(board: WorkflowBoard, task: ReleaseCandidate, platformProgress: Pick<ReleaseCandidate, "currentProgress" | "checkpoints"> | PlatformProgress = task, targetId = ""): DetailRecord[] {
-  const stages: DetailRecord[] = board.stages.filter(stage => stage.selectable !== false && (platformProgress.checkpoints[stage.id]?.status === "passed" || stage.id === platformProgress.currentProgress)).reverse().map(stage => ({
+  const profile = taskWorkflow(task, board.projects);
+  const stages: DetailRecord[] = profile.stages.filter(stage => stage.selectable !== false && (platformProgress.checkpoints[stage.id]?.status === "passed" || stage.id === platformProgress.currentProgress)).reverse().map(stage => ({
     kind: stage.id === platformProgress.currentProgress ? "current-stage" as const : "stage" as const,
     title: stage.label,
     meta: stage.id === platformProgress.currentProgress ? "当前阶段" : "阶段已完成",
     date: platformProgress.checkpoints[stage.id]?.decidedAt,
   }));
   const corrections: DetailRecord[] = (task.stageCorrections ?? []).filter(value => value.targetId === targetId).reverse().map(value => ({
-    kind: "correction", title: `阶段调整：${taskProgressLabel(board, value.before)} → ${WORKFLOW_PROGRESS_LABELS[value.progress]}`,
+    kind: "correction", title: `阶段调整：${taskProgressLabel(board, value.before, profile)} → ${profile.stages.find(stage => stage.id === value.progress)?.label ?? WORKFLOW_PROGRESS_LABELS[value.progress]}`,
     meta: `${value.actor.displayName} · ${value.reason}`, date: value.createdAt,
   }));
   return corrections.concat(stages, board.evidence.filter(value => value.candidateId === task.id).map(value => ({ kind: value.kind, title: value.title, meta: `${board.stages.find(stage => stage.id === value.stage)?.label ?? value.stage} · 证据`, date: value.createdAt })));

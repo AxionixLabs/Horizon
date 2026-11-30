@@ -37,6 +37,7 @@ npm run dev
 - [发布制品 API（APK/IPA）](docs/RELEASE_ARTIFACTS_API.md)
 - [任务进度通知与预览](docs/TASK_NOTIFICATIONS.md)
 - [管理平台实时同步与草稿保护](docs/LIVE_SYNC.md)
+- [任务分页、筛选与归档](docs/TASK_WORKSPACE.md)
 - [超管调整测试阶段](docs/TASK_STAGE_CORRECTION.md)
 - [项目通用回归范围与报告取值](docs/PROJECT_REPORT_SCOPE.md)
 - [项目业务分类与存量配置](docs/PROJECT_BUSINESS.md)

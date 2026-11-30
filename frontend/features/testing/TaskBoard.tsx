@@ -1,47 +1,80 @@
-import type { WorkflowBoard } from "../../../src/release-testing/types.js";
+import { useEffect, useRef, useState } from "react";
+import { TaskAttention, type AttentionRequest } from "./TaskAttention.js";
+import type { TaskWorkspaceBoard } from "../../../src/release-testing/task-catalog.js";
+import { taskSignal } from "../../../src/release-testing/task-catalog.js";
+import type { ReleaseCandidate } from "../../../src/release-testing/types.js";
+import { isTaskAdministrator, isTaskOwner } from "../../../src/release-testing/task-permissions.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
+import { useAuth } from "../../app/auth.js";
+import { useFeedback } from "../../shared/FeedbackProvider.js";
+import { requestJson } from "../../shared/api.js";
 import type { BoardStore } from "./board-store.js";
 import { TaskCard } from "./TaskCard.js";
+import { TaskList } from "./TaskList.js";
 import { TaskHero } from "./TaskHero.js";
 import { ProjectSwitcher } from "./ProjectSwitcher.js";
 import { useBoardOrder } from "./useBoardOrder.js";
 import { useTaskWorkspace } from "./useTaskWorkspace.js";
+import { TaskCatalogControls, TaskCatalogPager, type TaskLayout } from "./TaskCatalogControls.js";
 import "./task-board.css";
+import "./task-catalog.css";
 
 interface Props {
-  board: WorkflowBoard;
-  active: boolean;
-  store: BoardStore;
-  selectedId: string;
-  openTask: (id: string, targetId?: string) => void;
-  notify: (message: string, error?: boolean) => void;
-  onSettings?: (id: string) => void;
-  onDelete?: (id: string) => void;
-  deletingId?: string;
+  board: TaskWorkspaceBoard; active: boolean; store: BoardStore; selectedId: string;
+  openTask: (id: string, targetId?: string) => void; notify: (message: string, error?: boolean) => void;
+  onSettings?: (id: string) => void; onDelete?: (id: string) => void; deletingId?: string;
 }
 
 export function TaskBoard({ board, active, store, selectedId, openTask, notify, onSettings, onDelete, deletingId }: Props) {
-  const workspace = useTaskWorkspace(board);
-  const { scope, project, title, items, platforms: projectPlatforms, platform: activePlatformFilter, visibleItems, stats, selectScope, selectPlatform } = workspace;
-  const hasProjects = board.projects.length > 0;
+  const [attention, setAttention] = useState<AttentionRequest | null>(null);
+  const [archivingId, setArchivingId] = useState("");
+  const { user } = useAuth(), feedback = useFeedback();
+  const workspace = useTaskWorkspace(board, store, notify);
+  const { scope, project, title, query, change, loading, error, platforms, selectScope, selectPlatform } = workspace;
+  const layout: TaskLayout = query.pageSize === 50 ? "list" : "cards";
   const order = useBoardOrder(store, notify);
-  const inspect = (id: string, targetId?: string) => {
+  const results = useRef<HTMLDivElement>(null);
+  const appliedQuery = JSON.stringify(board.taskQuery);
+  useEffect(() => { if (results.current) results.current.scrollTop = 0; }, [appliedQuery]);
+  const canArchive = (task: ReleaseCandidate) => (Boolean(task.archivedAt) || taskSignal(task).completed) && (isTaskAdministrator(user) || isTaskOwner(user, task, board.personnel ?? []));
+  const archive = async (id: string) => {
     const task = board.candidates.find(task => task.id === id);
-    if (!task) return;
-    openTask(id, targetId);
+    if (!task || archivingId || !canArchive(task)) return;
+    const restoring = Boolean(task.archivedAt);
+    if (!restoring && !await feedback.confirm("归档任务", `归档“${task.title}”？报告和证据会保留，可随时恢复。`, "归档")) return;
+    const release = store.holdUpdates();
+    setArchivingId(id);
+    try {
+      const updated = await requestJson<ReleaseCandidate>(`/api/v1/management/tasks/${encodeURIComponent(id)}/archive`, { method: "POST", body: JSON.stringify({ archived: !restoring, expectedUpdatedAt: task.updatedAt }) });
+      store.updateTask(updated);
+      notify(restoring ? "任务已恢复到历史任务" : "任务已归档");
+      await store.refresh({ background: true });
+    } catch (error) { notify(error instanceof Error ? error.message : "操作未完成", true); }
+    finally { setArchivingId(""); release(); }
   };
+  const actionProps = (task: ReleaseCandidate) => ({ onSettings: task.archivedAt ? undefined : onSettings, onDelete, deletingId: deletingId || archivingId, onArchive: canArchive(task) ? (id: string) => { void archive(id); } : undefined });
   return <>
-    <TaskHero active={active} model={workspace.headerModel} scope={scope} selectScope={selectScope} />
-    <section className="board-grid" id="execution" aria-busy={order.saving}>
-      <p className="board-sr-only" id="board-sort-help">拖动调整顺序，或聚焦后按 Alt 加上、下方向键移动。</p>
-      <div className="threads">
-        <div className="project-board">
-          <section className="project-workspace"><div className="workspace-head"><div className="workspace-controls"><ProjectSwitcher board={board} model={workspace.headerModel} project={project} title={title} scope={scope} order={order} selectScope={selectScope} /><div className="platform-filter" role="group" aria-label="按适配平台筛选任务"><button type="button" className={`platform-filter-button${!activePlatformFilter ? " active" : ""}`} data-platform-filter="all" aria-pressed={!activePlatformFilter} onClick={() => selectPlatform("")}>全部 <small>{items.length}</small></button>{projectPlatforms.map(target => <button type="button" className={`platform-filter-button${activePlatformFilter === target.platform ? " active" : ""}`} key={target.platform} data-platform-filter={target.platform} aria-pressed={activePlatformFilter === target.platform} onClick={() => selectPlatform(target.platform)}><PlatformIcon platform={target.platform} /><span>{platformLabel(target.platform)}</span><small>{workspace.platformCounts.get(target.platform) ?? 0}</small></button>)}</div></div><div className="workspace-summary" id="workspace-summary" hidden={!visibleItems.length} aria-label={scope.kind === "all" ? "全部项目统计" : `${title}统计`}>{[[visibleItems.length, "任务总数"], [stats.active, "测试中"], [stats.pending, "待处理"], [`${stats.progress}%`, "整体完成度"]].map(([value, label]) => <div className="workspace-stat" key={label}><strong>{value}</strong><span>{label}</span></div>)}</div></div>
-            <div className="thread-grid" id="thread-grid">{visibleItems.length ? <div className="task-card-grid">{visibleItems.map(task => <TaskCard key={task.id} board={board} task={task} selected={task.id === selectedId} order={order} focusPlatform={activePlatformFilter} openTask={inspect} onSettings={onSettings} onDelete={onDelete} deletingId={deletingId} />)}</div> : <div className="empty"><strong>{!hasProjects ? "还没有项目集" : activePlatformFilter ? `没有关联 ${platformLabel(activePlatformFilter)} 的任务` : "还没有任务"}</strong>{!hasProjects ? "先创建项目集，再建立测试任务。" : activePlatformFilter ? "切换到全部或其他平台查看任务。" : scope.kind !== "all" ? "创建任务后，这里会展示当前范围的任务卡片。" : "创建任务后，这里会展示全部项目的任务。"}</div>}</div>
-          </section>
+    <TaskHero active={active} model={workspace.headerModel} scope={scope} selectScope={selectScope} interactionPaused={Boolean(attention)} openProjectAttention={(projectId, anchor) => setAttention(current => current?.anchor === anchor ? null : { projectId, anchor })} />
+    <section className="board-grid" id="execution" aria-busy={loading || order.saving}>
+      <p className="board-sr-only" id="board-sort-help">拖动调整顺序，或聚焦后按 Alt 加上、下方向键移动。仅自定义顺序可调整。</p>
+      <div className="threads"><div className="project-board"><section className="project-workspace">
+        <div className="workspace-head"><div className="workspace-controls">
+          <ProjectSwitcher board={board} model={workspace.headerModel} project={project} title={title} scope={scope} order={order} selectScope={selectScope} />
+          <div className="platform-filter" role="group" aria-label="按适配平台筛选任务"><button type="button" className={`platform-filter-button${!query.platform ? " active" : ""}`} data-platform-filter="all" aria-pressed={!query.platform} onClick={() => selectPlatform("")}>全部</button>{platforms.map(target => <button type="button" className={`platform-filter-button${query.platform === target.platform ? " active" : ""}`} key={target.platform} data-platform-filter={target.platform} aria-pressed={query.platform === target.platform} onClick={() => selectPlatform(target.platform)}><PlatformIcon platform={target.platform} /><span>{platformLabel(target.platform)}</span></button>)}</div>
+        </div><TaskAttention board={board} query={query} title={title} request={attention} setRequest={setAttention} active={active} openTask={openTask} /></div>
+        <TaskCatalogControls board={board} query={query} layout={layout} change={change} setLayout={value => change({ pageSize: value === "list" ? 50 : 24 })} />
+        {error && <div className="task-catalog-error" role="alert">{error}<button type="button" onClick={() => change({ page: query.page })}>重新加载</button></div>}
+        <div ref={results} className="task-catalog-results" data-loading={loading || undefined}>
+          {loading && <span className="task-catalog-loading" role="status">正在读取任务…</span>}
+          <div className="thread-grid" id="thread-grid" inert={loading || Boolean(error)}>
+            {board.candidates.length ? layout === "cards" ? <div className="task-card-grid">{board.candidates.map(task => <TaskCard key={task.id} board={board} task={task} selected={task.id === selectedId} order={order} focusPlatform={query.platform} openTask={openTask} {...actionProps(task)} />)}</div>
+              : <TaskList board={board} order={order} openTask={openTask} actions={actionProps} />
+              : <div className="empty"><strong>{board.projects.length ? "当前视图暂无任务" : "还没有项目"}</strong>{board.projects.length ? "切换视图或调整筛选条件。" : "在设置中添加项目后即可新建任务。"}</div>}
+          </div>
         </div>
-      </div>
+        <TaskCatalogPager board={board} loading={loading} change={change} />
+      </section></div></div>
     </section>
   </>;
 }

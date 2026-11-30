@@ -41,9 +41,9 @@ test("rare visits have repeatable paths, bounded concurrency, long cooldowns and
 
 test("new local events respect surface eligibility, per-kind cooldowns, task priority and removed targets", () => {
   const bodies = [
-    { id: "ocean", ocean: true, hasRing: true, pendingSignatureCount: 0 },
-    { id: "logo", ocean: true, hasLogo: true, hasRing: true, pendingSignatureCount: 0 },
-    { id: "pending", ocean: true, hasRing: true, pendingSignatureCount: 1 },
+    { id: "ocean", ocean: true, hasRing: true, readyCount: 0 },
+    { id: "logo", ocean: true, hasLogo: true, hasRing: true, readyCount: 0 },
+    { id: "pending", ocean: true, hasRing: true, readyCount: 1 },
   ];
   const source = (time: number) => [{ id: "app", time, available: true, visible: true, bodies }];
   assert.ok(!ambientCandidates(source(0)[0]!).some(candidate => candidate.kind === "clouds" && candidate.bodyId === "logo"));

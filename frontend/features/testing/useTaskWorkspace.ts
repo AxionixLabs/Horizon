@@ -1,17 +1,23 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { WorkflowBoard } from "../../../src/release-testing/types.js";
+import { useMemo, useSyncExternalStore } from "react";
+import type { TaskQuery, TaskWorkspaceBoard } from "../../../src/release-testing/task-catalog.js";
+import { PROJECT_BUSINESSES } from "../../../src/release-testing/project-business.js";
 import { ALL_WORKSPACE, type WorkspaceScope } from "../../shared/workspace-scope.js";
-import { resolveWorkspaceScope, selectWorkspace } from "./workspace-model.js";
 import { createHeaderModel } from "./header-model.js";
+import type { BoardStore } from "./board-store.js";
 
-/** Owns selection independently of any header renderer or task-list presentation. */
-export function useTaskWorkspace(board: WorkflowBoard) {
-  const [scope, setScope] = useState<WorkspaceScope>(ALL_WORKSPACE);
-  const [platform, setPlatform] = useState("");
-  const workspace = useMemo(() => selectWorkspace(board, scope, platform), [board, scope, platform]);
-  useEffect(() => { if (workspace.scope !== scope) setScope(workspace.scope); }, [workspace.scope, scope]);
-  useEffect(() => { if (workspace.platform !== platform) setPlatform(workspace.platform); }, [workspace.platform, platform]);
-  const selectScope = useCallback((next: WorkspaceScope) => { setScope(resolveWorkspaceScope(board, next)); setPlatform(""); }, [board.projects]);
-  const headerModel = useMemo(() => createHeaderModel(board), [board.projects, board.candidates]);
-  return { ...workspace, headerModel, selectScope, selectPlatform: setPlatform };
+/** The server owns the result set; scope changes never filter a single page locally. */
+export function useTaskWorkspace(board: TaskWorkspaceBoard, store: BoardStore, notify: (message: string, error?: boolean) => void) {
+  const { query, loading, error } = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const change = (next: Partial<TaskQuery>) => { void store.setQuery({ page: 1, ...next }).catch(error => notify(error instanceof Error ? error.message : "任务读取失败", true)); };
+  const project = board.projects.find(project => project.id === query.projectId);
+  const business = PROJECT_BUSINESSES.find(business => business.id === query.business);
+  const scope: WorkspaceScope = project ? { kind: "project", projectId: project.id } : business ? { kind: "business", business: business.id } : ALL_WORKSPACE;
+  const projects = board.projects.filter(item => (!query.projectId || item.id === query.projectId) && (!query.business || item.business === query.business));
+  const targetIds = new Set(projects.flatMap(project => project.targets));
+  const platforms = [...new Map(board.targets.filter(target => targetIds.has(target.id)).map(target => [target.platform, target])).values()];
+  const headerModel = useMemo(() => createHeaderModel(board, board.taskOverview), [board.projects, board.taskOverview]);
+  return { query, loading, error, change, project, scope, headerModel, platforms, title: project?.name ?? business?.label ?? "全部任务",
+    selectScope: (scope: WorkspaceScope) => change({ projectId: scope.kind === "project" ? scope.projectId : "", business: scope.kind === "business" ? scope.business : "", platform: "" }),
+    selectPlatform: (platform: string) => change({ platform }),
+  };
 }

@@ -240,6 +240,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.screenshot({ path: ".artifacts/task-detail-ios-scope.png", fullPage: true });
       await page.locator("#close-evidence").click();
       await page.locator('[data-platform-filter="all"]').click();
+      await page.waitForFunction(() => document.querySelectorAll(".task-card").length === 5);
       assert.equal(await page.locator(".task-card").count(), 5);
       assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
@@ -302,6 +303,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
             assert.equal(await page.locator(".platform-theme > button").textContent(), theme.name);
             if (view === "tasks") {
               await page.locator("[data-task-open]").first().click();
+              await page.locator("#close-evidence").waitFor();
               const current = await geometry(".evidence-dialog, .detail-header, .detail-content, .detail-footer");
               detail ??= current;
               assert.deepEqual(current, detail, `task detail moved in ${theme.id}`);
@@ -350,7 +352,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       const studio = (await service.board()).projects.find(project => project.name === "Neewer Studio")!;
       const task = await service.createCandidate({ projectId: studio.id, title: "独立项目回归", owner: "主责", linkedTargets: studio.targets });
       let boardReads = 0, orderWrites = 0;
-      page.on("request", request => { if (request.url().endsWith("/management/board")) boardReads++; if (request.url().endsWith("/order")) orderWrites++; });
+      page.on("request", request => { if (request.url().endsWith("/management/board")) boardReads++; if (/\/(order|move)$/.test(request.url())) orderWrites++; });
       await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
       assert.equal(boardReads, 1, "mounting the legacy dialogs must not fetch the board again");
       const original = (await service.board()).candidates.filter(value => value.projectId !== studio.id).map(value => value.id);
@@ -393,7 +395,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
     } finally { await f.close(); }
   });
 
-  it("recovers a stale complete-set rejection and prevents duplicate sorting while saving", async () => {
+  it("keeps concurrent additions during relative sorting and prevents duplicate sorting while saving", async () => {
     const f = await fixture();
     try {
       const { page, base, service } = f;
@@ -402,23 +404,23 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       const ids = before.candidates.map(task => task.id);
       const added = await service.createCandidate({ projectId: home.id, title: "其他窗口新建", owner: "主责", linkedTargets: home.targets });
       await page.locator(`[data-task-id="${ids[2]}"] .task-sort-handle`).dragTo(page.locator(`[data-task-id="${ids[0]}"]`));
-      await page.waitForFunction(() => document.querySelector("#notice")?.textContent?.includes("任务排序必须"));
-      assert.deepEqual((await service.board()).candidates.map(task => task.id), [...ids, added.id]);
+      await page.waitForFunction(() => document.querySelector("#notice")?.textContent?.includes("任务顺序已保存"));
+      assert.deepEqual((await service.board()).candidates.map(task => task.id), [ids[2], ids[0], ids[1], added.id]);
       assert.equal(await page.locator("[data-task-id]").count(), 4);
       let release!: () => void;
       const gate = new Promise<void>(resolve => { release = resolve; });
-      const writes: { projectId: string; ids: string[] }[] = [];
-      await page.route("**/api/v1/management/tasks/order", async route => { writes.push(route.request().postDataJSON()); await gate; await route.continue(); });
+      const writes: { projectId: string; id: string; anchorId: string; placement: string }[] = [];
+      await page.route("**/api/v1/management/tasks/move", async route => { writes.push(route.request().postDataJSON()); await gate; await route.continue(); });
       const last = page.locator(`[data-task-id="${added.id}"]`);
       await last.locator(".task-sort-handle").dragTo(page.locator(`[data-task-id="${ids[0]}"]`));
       await page.waitForFunction(() => document.querySelector("#execution")?.getAttribute("aria-busy") === "true");
       assert.equal(await last.locator(".task-sort-handle").getAttribute("draggable"), "false");
       await last.locator(".task-sort-handle").press("Alt+ArrowUp");
       assert.equal(writes.length, 1);
-      assert.deepEqual(writes[0], { projectId: home.id, ids: [added.id, ...ids] });
+      assert.deepEqual(writes[0], { projectId: home.id, id: added.id, anchorId: ids[0], placement: "before" });
       release();
-      await page.waitForFunction(id => document.querySelector("[data-task-id]")?.getAttribute("data-task-id") === id, added.id);
-      assert.deepEqual((await service.board()).candidates.map(task => task.id), [added.id, ...ids]);
+      await page.waitForFunction(id => document.querySelectorAll("[data-task-id]")[1]?.getAttribute("data-task-id") === id, added.id);
+      assert.deepEqual((await service.board()).candidates.map(task => task.id), [ids[2], added.id, ids[0], ids[1]]);
       const transfer = await page.evaluateHandle(() => new DataTransfer());
       await last.dispatchEvent("drop", { dataTransfer: transfer }); // External drags have no trusted source.
       assert.equal(writes.length, 1);

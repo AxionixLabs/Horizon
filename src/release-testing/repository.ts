@@ -1,4 +1,7 @@
+import { taskWorkflow } from "./workflow-profiles.js";
 import type { SqlExecutor } from "../storage/database.js";
+import { queryTaskPage, taskSignal, type TaskQueryScope, type TaskPage, type TaskSignal } from "./task-catalog.js";
+import { TASK_FACTS_SQL, taskPageSql } from "./task-catalog-sql.js";
 import { DEFAULT_COMPATIBILITY_MATRIX } from "./compatibility.js";
 import { DEFAULT_TARGETS, type CompatibilitySystem, type DeliveryProject, type EvidenceRecord, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type TaskAttachment, type TaskAttachmentSummary, type TestPersonnel } from "./types.js";
 
@@ -13,6 +16,16 @@ function sortByOrder<T extends { id: string; sortOrder?: number; createdAt: stri
 }
 
 export class InMemoryReleaseTestingRepository implements ReleaseTestingRepository {
+  async queryTasks(scope: TaskQueryScope): Promise<TaskPage> { return queryTaskPage([...this.candidates.values()], scope, await this.listProjects()); }
+  async listTaskSignals(): Promise<TaskSignal[]> { const projects = await this.listProjects(); return [...this.candidates.values()].sort(sortByOrder).map(task => taskSignal(task, taskWorkflow(task, projects))); }
+  async taskOrder(projectId: string) { return [...this.candidates.values()].filter(task => task.projectId === projectId).sort(sortByOrder).map(({ id, sortOrder, createdAt, updatedAt }) => ({ id, sortOrder, createdAt, updatedAt })); }
+  withProjectTaskLock<T>(projectId: string, run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+    const key = `project:${projectId}`;
+    const result = (this.pending.get(key) ?? Promise.resolve()).then(() => run(this));
+    const settled = result.catch(() => undefined);
+    this.pending.set(key, settled);
+    return result.finally(() => { if (this.pending.get(key) === settled) this.pending.delete(key); });
+  }
   private readonly pending = new Map<string, Promise<unknown>>();
   withCandidateLock<T>(id: string, run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
     const result = (this.pending.get(id) ?? Promise.resolve()).then(async () => {
@@ -110,15 +123,40 @@ interface CompatibilitySettingsRow { data: CompatibilitySystem[] }
 interface PersonnelSettingsRow { data: TestPersonnel[] }
 
 export class PostgresReleaseTestingRepository implements ReleaseTestingRepository {
-  constructor(private readonly database: SqlExecutor & { withConnection?<T>(run: (client: SqlExecutor) => Promise<T>): Promise<T> }) {}
+  constructor(private readonly database: SqlExecutor & { withConnection?<T>(run: (client: SqlExecutor) => Promise<T>): Promise<T> }, private readonly inTransaction = false) {}
+
+  async queryTasks(scope: TaskQueryScope): Promise<TaskPage> {
+    const query = taskPageSql(scope);
+    return (await this.database.query<TaskPage>(query.text, query.values)).rows[0]!;
+  }
+  async listTaskSignals(): Promise<TaskSignal[]> {
+    return (await this.database.query<TaskSignal>(`SELECT id, project_id AS "projectId", archived, completed, blocked, paused, ready,
+      awaiting_review AS "awaitingReview", ready_to_launch AS "readyToLaunch" FROM (${TASK_FACTS_SQL}) source ORDER BY COALESCE((data->>'sortOrder')::double precision, 9007199254740991), data->>'createdAt', id`)).rows;
+  }
+  async taskOrder(projectId: string) {
+    return (await this.database.query<Pick<ReleaseCandidate, "id" | "sortOrder" | "createdAt" | "updatedAt">>(`SELECT id, (data->>'sortOrder')::double precision AS "sortOrder", data->>'createdAt' AS "createdAt", data->>'updatedAt' AS "updatedAt"
+      FROM release_testing_candidates WHERE project_id = $1 ORDER BY COALESCE((data->>'sortOrder')::double precision, 9007199254740991), data->>'createdAt', id`, [projectId])).rows;
+  }
+  async withProjectTaskLock<T>(projectId: string, run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+    if (!this.database.withConnection) throw new Error("Task ordering requires a transaction connection");
+    return this.database.withConnection(async client => {
+      await client.query("BEGIN");
+      try {
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`task-order:${projectId}`]);
+        const result = await run(new PostgresReleaseTestingRepository(client, true));
+        await client.query("COMMIT"); return result;
+      } catch (error) { await client.query("ROLLBACK"); throw error; }
+    });
+  }
 
   async withCandidateLock<T>(id: string, run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+    if (this.inTransaction) { await this.database.query("SELECT id FROM release_testing_candidates WHERE id = $1 FOR UPDATE", [id]); return run(this); }
     if (!this.database.withConnection) throw new Error("Task changes require a transaction connection");
     return this.database.withConnection(async client => {
       await client.query("BEGIN");
       try {
         await client.query("SELECT id FROM release_testing_candidates WHERE id = $1 FOR UPDATE", [id]);
-        const result = await run(new PostgresReleaseTestingRepository(client));
+        const result = await run(new PostgresReleaseTestingRepository(client, true));
         await client.query("COMMIT");
         return result;
       } catch (error) {

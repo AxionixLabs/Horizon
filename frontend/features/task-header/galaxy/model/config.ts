@@ -26,7 +26,7 @@ export const SYSTEM_COMPOSITION: Record<BusinessId, {
 export const OUTER_ORBIT_GAP = .14;
 /** Increase the body, not its orbit: preserve depth and inner-to-outer size ordering. */
 export const PLANET_SCALE = 1.6;
-/** Fixed envelope avoids changing framing when a pending-signature signal changes. */
+/** Fixed envelope avoids changing framing when a stage-readiness signal changes. */
 export const PLANET_EFFECT_EXTENT = 2.55;
 export const PERFORMANCE = { maxPixels: 2_400_000, maxDpr: 1.5, maxEffectPrimitives: 48 } as const;
 export const MODULE_PLANETS = [

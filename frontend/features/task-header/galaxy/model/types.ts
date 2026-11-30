@@ -34,7 +34,10 @@ export interface Planet {
   readonly appearance?: BodyAppearance;
   readonly ring?: RingProfile;
   readonly taskCount: number;
-  readonly pendingSignatureCount: number;
+  readonly readyCount: number;
+  readonly blockedCount: number;
+  readonly pausedCount: number;
+  readonly attentionCount: number;
   readonly color: string;
   readonly mark: string;
 }
@@ -54,6 +57,7 @@ export interface EngineInput extends Pick<HeaderSceneProps, "model" | "scope"> {
 }
 export interface Activity { active: boolean; reducedMotion: boolean; paused: boolean }
 export interface EngineCallbacks {
+  openProjectAttention?(projectId: string, anchor: HTMLElement): void;
   selectScope(scope: Selection): void;
   openModule(id: string): boolean;
   onError(): void;

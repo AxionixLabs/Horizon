@@ -15,10 +15,11 @@ export interface HeaderProject {
   readonly taskCount: number;
   readonly blockedCount: number;
   readonly pausedCount: number;
-  /** Optional for standalone scenes; the task workspace always supplies both fields. */
-  readonly pendingSignatureCount?: number;
+  /** Counts are unique tasks, including tasks with different platform states. */
+  readonly readyCount?: number;
+  readonly attentionCount?: number;
   readonly visualIdentity?: HeaderVisualIdentity;
-  readonly signals: readonly { readonly id: string; readonly status: "blocked" | "paused" | "normal" }[];
+  readonly signals: readonly { readonly id: string; readonly status: "blocked" | "paused" | "ready" | "normal" }[];
 }
 
 /** Display-only projection. Scenes never receive the board store or task mutations. */
@@ -44,6 +45,10 @@ export interface HeaderSceneProps {
   readonly controlsHost: HTMLElement | null;
   /** Host-owned size mode; the scene should fit its container in either mode. */
   readonly enlarged?: boolean;
+  /** Read-only intent; the task workspace owns the queue and task navigation. */
+  openProjectAttention?(projectId: string, anchor: HTMLElement): void;
+  /** Hold the scene while its anchored queue is being read, independent of task status. */
+  readonly interactionPaused?: boolean;
   /** Report asynchronous drawing/resource failures to the local boundary. */
   onError(): void;
 }

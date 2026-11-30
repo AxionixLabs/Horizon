@@ -2,7 +2,7 @@
 .board-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
 .react-task-board .task-sort-handle:focus-visible, .react-task-board .task-card-open:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 .react-task-board .task-sort-handle { padding: 0; }
-.task-sort-menu { position: fixed; inset: auto; margin: 0; width: 128px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); box-shadow: 0 8px 24px #17242b20; }
+.task-sort-menu { position: fixed; inset: auto; margin: 0; width: 176px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); box-shadow: 0 8px 24px #17242b20; }
 .task-sort-menu button { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 8px 10px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
 .task-sort-menu button:hover:not(:disabled) { background: var(--mist); }
 .task-sort-menu button:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }

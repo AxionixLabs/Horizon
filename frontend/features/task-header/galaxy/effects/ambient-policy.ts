@@ -10,7 +10,7 @@ export function ambientCandidates(source:EventSource,previous?:CosmicEventKind):
   for(const body of rings)candidates.push({kind:"glint",weight:4/rings.length,bodyId:body.id});
   const oceans = source.bodies.filter(body => !body.hasLogo && (body.ocean || body.material === "verdant"));
   for (const body of oceans) candidates.push({ kind: "clouds", weight: 3 / oceans.length, bodyId: body.id });
-  const visitors = source.bodies.filter(body => body.pendingSignatureCount === 0);
+  const visitors = source.bodies.filter(body => body.readyCount === 0);
   for (const body of visitors) candidates.push({ kind: "probe", weight: .7 / visitors.length, bodyId: body.id });
   for(const body of verdant)candidates.push({kind:"meteor",weight:4/verdant.length,bodyId:body.id},{kind:"lightning",weight:3/verdant.length,bodyId:body.id});
   if((source.id==="web"||source.id==="productivity")&&beltOrbit(source.orbits??[]).center)candidates.push({kind:"collision",weight:1.2});

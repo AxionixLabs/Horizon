@@ -9,7 +9,7 @@ export const auroraEnvelope = (age: number, duration: number) => smooth((age-STO
 /** Both wind and aurora read the same scene event, so arrival and glow cannot diverge. */
 export function sampleStorm(frame: Pick<EffectFrame, "time" | "bodies" | "reducedMotion" | "events">) {
   const event = frame.events?.find(event => event.kind === "storm");
-  const index = frame.reducedMotion ? frame.bodies.findIndex(body => body.pendingSignatureCount > 0) : frame.bodies.findIndex(body => body.id === event?.bodyId && body.pendingSignatureCount > 0);
+  const index = frame.reducedMotion ? frame.bodies.findIndex(body => body.readyCount > 0) : frame.bodies.findIndex(body => body.id === event?.bodyId && body.readyCount > 0);
   return { index, age: frame.reducedMotion ? 3 : event?.age ?? -1, duration: event?.duration ?? 7,
     seed: event?.seed ?? 0, startTime: event?.startTime ?? frame.time };
 }

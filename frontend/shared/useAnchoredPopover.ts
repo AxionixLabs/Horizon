@@ -21,7 +21,7 @@ export function useAnchoredPopover(open: boolean, root: RefObject<HTMLElement | 
       popup.style.left = `${Math.max(left + 12, Math.min(align === "end" ? bounds.right - menuWidth : bounds.left, left + width - menuWidth - 12))}px`;
       popup.style.top = `${upward ? bounds.top - popup.offsetHeight - 8 : bounds.bottom + 8}px`;
     };
-    const outside = (event: Event) => { if (!root.current?.contains(event.target as Node)) close.current(); };
+    const outside = (event: Event) => { if (!root.current?.contains(event.target as Node) && !anchor.contains(event.target as Node)) close.current(); };
     const scroll = (event: Event) => { if (!popup.contains(event.target as Node)) position(); };
     const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;

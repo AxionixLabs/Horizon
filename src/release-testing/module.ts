@@ -4,6 +4,7 @@ import type { RelayModule } from "../core/module.js";
 import { CANDIDATE_UPDATE_FIELDS, ReleaseTestingAmbiguousPersonnelError, ReleaseTestingNotFoundError, ReleaseTestingService, ReleaseTestingValidationError } from "./service.js";
 import { InMemoryReleaseTestingRepository } from "./repository.js";
 import { TARGET_PLATFORM_IDS } from "./catalog.js";
+import { parseTaskQuery, TaskQueryError } from "./task-catalog.js";
 import { isProjectBusiness, PROJECT_BUSINESSES, type ProjectBusiness } from "./project-business.js";
 import { TASK_TYPES, type ReleaseTestingRepository, type SoftwareTarget, type TargetKind, type TargetPlatform, type TaskType, type TestPriority, type WorkflowProgressStatus, type RequirementContent, type RequirementSourceKind, type PlatformSubmission, type PlatformTesting } from "./types.js";
 import { MAX_TASK_BODY_BYTES, parseTaskCreate, TaskUploadInputError, type ParsedTaskCreate } from "./task-payload.js";
@@ -188,7 +189,7 @@ function api(operation: () => Promise<unknown>, successStatus = 200): Promise<Ap
     if (error instanceof TaskAccessDeniedError) return { status: 403, body: { error: error.message } };
     if (error instanceof ReleaseTestingNotFoundError) return { status: 404, body: { error: error.message } };
     if (error instanceof ReleaseTestingAmbiguousPersonnelError) return { status: 409, body: { error: error.message, candidates: error.candidates } };
-    if (error instanceof ReleaseTestingValidationError) return { status: 400, body: { error: error.message } };
+    if (error instanceof ReleaseTestingValidationError || error instanceof TaskQueryError) return { status: 400, body: { error: error.message } };
     throw error;
   });
 }
@@ -225,6 +226,7 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
               : route.id.includes("task.advance") ? ["management:read"]
                 : route.id.includes("task.reorder") ? ["task:reorder"]
                   : route.id.includes("task.update") ? ["management:read"]
+                    : route.id.includes("task.archive") ? ["management:read"]
                     : route.id.includes("attachment.upload") ? ["management:read"]
                       : route.id.includes("attachment.download") ? ["management:read"]
                         : route.id.startsWith("test-management.personnel.") ? ["identity:manage"]
@@ -315,7 +317,18 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
         },
       }));
       const boardMatch = (pathname: string) => pathname === "/api/v1/management/board" ? {} : undefined;
-      cleanups.push(registerManagement({ id: "test-management.board", method: "GET", match: boardMatch, handle: () => api(() => service.board()) }));
+      cleanups.push(registerManagement({ id: "test-management.board", method: "GET", match: boardMatch, handle: request => api(() => service.workspace(parseTaskQuery(request.url.searchParams), request.principal!)) }));
+      cleanups.push(registerManagement({ id: "test-management.task.detail", method: "GET", match: pathname => { const match = /^\/api\/v1\/management\/tasks\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(() => service.taskDetail(params.id!)) }));
+      cleanups.push(registerManagement({ id: "test-management.task.archive", method: "POST", match: pathname => { const match = /^\/api\/v1\/management\/tasks\/([^/]+)\/archive$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (request, params) => api(() => {
+        const value = object(request.body, "archive");
+        if (typeof value.archived !== "boolean") throw new ReleaseTestingValidationError("归档状态无效");
+        return service.archiveTask(params.id!, value.archived, string(value.expectedUpdatedAt, "expectedUpdatedAt"), request.principal!);
+      }) }));
+      cleanups.push(registerManagement({ id: "test-management.task.reorder.move", method: "PATCH", match: pathname => pathname === "/api/v1/management/tasks/move" ? {} : undefined, handle: request => api(() => {
+        const value = object(request.body, "task move");
+        if (value.placement !== "before" && value.placement !== "after" && value.placement !== "first" && value.placement !== "last") throw new ReleaseTestingValidationError("排序位置无效");
+        return service.moveTask(string(value.projectId, "projectId"), string(value.id, "id"), value.placement === "first" || value.placement === "last" ? "" : string(value.anchorId, "anchorId"), value.placement);
+      }) }));
       cleanups.push(registerManagement({ id: "test-management.project.create", method: "POST", match: pathname => pathname === "/api/v1/management/projects" ? {} : undefined, handle: request => api(() => { const value = object(request.body, "project"); return service.createProject({ name: string(value.name, "name"), owner: string(value.owner, "owner"), business: projectBusiness(value.business), apps: list(value.apps, "apps"), targets: list(value.targets, "targets"), logoDataUrl: optionalLogo(value.logoDataUrl) }); }, 201) }));
       cleanups.push(registerManagement({ id: "test-management.project.rename", method: "PATCH", match: pathname => { const match = /^\/api\/v1\/management\/projects\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (request, params) => api(() => { const value = object(request.body, "project"); const hasName = Object.hasOwn(value, "name"); const hasLogo = Object.hasOwn(value, "logoDataUrl"); const hasBusiness = Object.hasOwn(value, "business"); if (!hasName && !hasLogo && !hasBusiness) throw new ReleaseTestingValidationError("项目更新内容不能为空"); return service.updateProject(params.id!, { ...(hasName ? { name: string(value.name, "name") } : {}), ...(hasBusiness ? { business: projectBusiness(value.business) } : {}), ...(hasLogo ? { logoDataUrl: optionalLogo(value.logoDataUrl) } : {}) }); }) }));
       cleanups.push(registerManagement({ id: "test-management.project.delete", method: "DELETE", match: pathname => { const match = /^\/api\/v1\/management\/projects\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(() => service.deleteProject(params.id!)) }));

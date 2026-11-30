@@ -8,7 +8,7 @@ import { InMemoryTestReportRepository } from "../../src/test-reports/repository.
 import { loadAuthConfig } from "../../src/security/auth-config.js";
 import { SecurityService } from "../../src/security/service.js";
 import { rolePermissions } from "../../src/security/types.js";
-import type { ReleaseCandidate, WorkflowBoard } from "../../src/release-testing/types.js";
+import type { ReleaseCandidate } from "../../src/release-testing/types.js";
 import type { TestReport } from "../../src/test-reports/types.js";
 import type { ZentaoBug } from "../../src/reporting/zentao.js";
 import { fixtureStage } from "./release-testing-fixture.js";
@@ -44,9 +44,8 @@ export async function releaseFlowHttp(sourceBugs: ZentaoBug[] = []) {
   }
   const project = await json<{ id: string }>("/api/v1/management/projects", "POST", { name: "Neewer Home", owner: "负责人", targets: flowTargets }, "root", 201);
   const read = async (id: string) => {
-    const board = await json<WorkflowBoard>("/api/v1/management/board");
-    const task = board.candidates.find(item => item.id === id);
-    assert(task); return task;
+    const detail = await json<{ task: ReleaseCandidate }>(`/api/v1/management/tasks/${id}`);
+    return detail.task;
   };
   const create = (targets = flowTargets, title = "发布全链路验收") => json<ReleaseCandidate>("/api/v1/management/tasks", "POST", { projectId: project.id, title, owner: "负责人", assignees: { ownerId: "owner-person", supportIds: [], relatedIds: [] }, linkedTargets: targets }, "root", 201);
   const update = (id: string, body: unknown, actor = "root", status = 200) => json<ReleaseCandidate>(`/api/v1/management/tasks/${id}`, "PATCH", body, actor, status);

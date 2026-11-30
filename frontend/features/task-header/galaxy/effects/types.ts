@@ -6,7 +6,7 @@ export interface EffectBody {
   readonly id: string; readonly material?: "verdant" | "mineral";
   readonly ocean?: boolean; readonly hasLogo?: boolean; readonly spinPeriod?: number;
   readonly x: number; readonly y: number; readonly radius: number; readonly depth: number;
-  readonly pendingSignatureCount: number;
+  readonly readyCount: number;
   readonly orbitAngle: number; readonly orbitRadius: number; readonly orbitSpeed: number;
   readonly magneticTilt: number; readonly hasRing?: boolean; readonly lightX?: number; readonly lightY?: number; readonly lightZ?: number;
 }

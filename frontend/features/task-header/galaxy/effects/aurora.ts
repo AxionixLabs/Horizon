@@ -4,7 +4,7 @@ import { streamEnergy, stormProfile } from "./storm-profile.js";
 import type { GalaxyEffectDefinition } from "./types.js";
 
 export const planetaryAurora: GalaxyEffectDefinition = {
-  id: "pending-signature-aurora", layer: "foreground",
+  id: "stage-ready-aurora", layer: "foreground",
   create(id, seed) {
     const profile = stormProfile(id), atlas = createAuroraAtlas(seed, profile);
     return {
@@ -18,7 +18,7 @@ export const planetaryAurora: GalaxyEffectDefinition = {
         const energy = frame.reducedMotion ? .7 : streamEnergy((timeline.age-1)*profile.tempo,timeline.seed+seed,3);
         const c = frame.context, phase = frame.reducedMotion ? 0 : (frame.time * (1.4+profile.tempo) % AURORA_FRAMES + AURORA_FRAMES) % AURORA_FRAMES;
         const current = Math.floor(phase), mix = count === 1 ? 0 : phase - current;
-        const opacity = envelope * (.48+energy*.52) * Math.min(1, .82 + Math.log2(body.pendingSignatureCount + 1) * .12);
+        const opacity = envelope * (.48+energy*.52) * Math.min(1, .82 + Math.log2(body.readyCount + 1) * .12);
         // Foreground planets and the star still occlude a far-side aurora.
         if (body.depth < 0) {
           c.beginPath(); c.rect(0, 0, frame.width, frame.height);

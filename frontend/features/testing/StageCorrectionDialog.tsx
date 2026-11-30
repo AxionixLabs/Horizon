@@ -11,6 +11,7 @@ export interface StageCorrectionSelection {
   targetId: string;
   platformLabel: string;
   fromLabel: string;
+  toLabel?: string;
   progress: CorrectableProgress;
   expectedUpdatedAt: string;
 }
@@ -36,8 +37,8 @@ export function StageCorrectionDialog({ selection, onSaved, onClose }: { selecti
   };
   return createPortal(<Dialog id="stage-correction-dialog" titleId="stage-correction-title" descriptionId="stage-correction-description" className="stage-correction-dialog" backdropClassName="stage-correction-backdrop" initialFocus={input} onClose={close}>
     <header><h2 id="stage-correction-title">调整平台阶段</h2><button className="btn" type="button" aria-label="关闭阶段调整" disabled={busy} onClick={close}>×</button></header>
-    <p className="stage-correction-route"><strong>{selection.platformLabel}</strong><span>{selection.fromLabel}</span><span aria-hidden="true">→</span><strong>{WORKFLOW_PROGRESS_LABELS[selection.progress]}</strong></p>
-    <p id="stage-correction-description">当前平台将从所选阶段重新开始，进度归零，下游完成标记失效。其他平台保留测试进度；原报告仅供历史查阅，发布前须重新生成并签发。</p>
+    <p className="stage-correction-route"><strong>{selection.platformLabel}</strong><span>{selection.fromLabel}</span><span aria-hidden="true">→</span><strong>{selection.toLabel ?? WORKFLOW_PROGRESS_LABELS[selection.progress]}</strong></p>
+    <p id="stage-correction-description">当前平台将从所选阶段重新开始，进度归零，下游完成标记失效。其他平台保留执行进度；原报告仅供历史查阅，发布前须重新生成并签发。</p>
     <form onSubmit={event => { event.preventDefault(); void submit(); }}>
       <label htmlFor="stage-correction-reason">调整原因<span>必填</span></label>
       <textarea id="stage-correction-reason" ref={input} value={reason} maxLength={500} aria-required="true" aria-describedby="stage-correction-error" disabled={busy} placeholder="说明本次跳转或回退的原因" onChange={event => { setReason(event.target.value); setError(""); }} />

@@ -29,7 +29,10 @@ export function bindInteractions(root: HTMLElement, actions: InteractionActions)
   let pendingMove: { clientX: number; clientY: number; shiftKey: boolean; timeStamp: number } | null = null;
   let pendingHover: Pick<PointerEvent, "clientX" | "clientY" | "target"> | null = null;
   const systemFor = (target: EventTarget | null) => target instanceof Element && root.contains(target) && target.closest("button") ? target.closest<HTMLElement>("[data-scene]")?.dataset.scene ?? "" : "";
-  const nodeFor = (target: EventTarget | null) => target instanceof Element && root.contains(target) ? target.closest<HTMLButtonElement>("button[data-node]")?.dataset.node ?? "" : "";
+  const nodeFor = (target: EventTarget | null) => {
+    const button = target instanceof Element && root.contains(target) ? target.closest<HTMLButtonElement>("button") : null;
+    return button?.dataset.attentionNode ?? button?.dataset.node ?? "";
+  };
   const pick = (event: Pick<PointerEvent, "clientX" | "clientY" | "target">, box?: DOMRect) => {
     const direct = systemFor(event.target); if (direct) return direct;
     box ??= root.getBoundingClientRect(); return actions.pick(event.clientX - box.left, event.clientY - box.top);
@@ -68,6 +71,7 @@ export function bindInteractions(root: HTMLElement, actions: InteractionActions)
   };
   listen("pointerdown", event => {
     pendingHover = null;
+    if (event.target instanceof Element && event.target.closest("[data-attention-node]")) { suppressClick = false; return; }
     if (event.pointerType === "touch" && dragging && touches.size === 1 && actions.canMove()) {
       // Commit the last one-finger pose before taking the two-finger baseline.
       flushGesture();

@@ -29,8 +29,8 @@ it("synchronizes two browsers without replacing drafts, jumping order or moving 
     const order = () => reader.locator(".task-card").evaluateAll(nodes => nodes.map(node => node.getAttribute("data-task-id")));
     const before = await order();
     await writer.evaluate(async ({ projectId, ids }) => { await fetch("/api/v1/management/tasks/order", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ projectId, ids }) }); }, { projectId: f.project.id, ids: [second.id, task.id] });
-    await reader.getByRole("button", { name: "应用最新排序" }).waitFor(); assert.deepEqual(await order(), before);
-    await reader.getByRole("button", { name: "应用最新排序" }).click();
+    await reader.getByRole("button", { name: "应用列表更新" }).waitFor(); assert.deepEqual(await order(), before);
+    await reader.getByRole("button", { name: "应用列表更新" }).click();
     await reader.waitForFunction(id => document.querySelector(".task-card")?.getAttribute("data-task-id") === id, second.id);
     const handle = reader.locator(`[data-task-id="${task.id}"] .task-sort-handle`);
     await handle.dispatchEvent("dragstart", { dataTransfer: await reader.evaluateHandle(() => new DataTransfer()) });

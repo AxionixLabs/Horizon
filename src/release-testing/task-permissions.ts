@@ -30,13 +30,13 @@ export async function requireReportOwner(repository: ReleaseTestingRepository, i
 
 /** Ownership is checked separately; members can hand off completed internal tests for signing. */
 export function canAdvanceTaskStage(actor: TaskActor | undefined, progress: WorkflowProgress | undefined): boolean {
-  return isTaskAdministrator(actor) || Boolean(actor && progress && ["test-ready", "test-running", "pre-release-running", "install-running"].includes(progress));
+  return isTaskAdministrator(actor) || Boolean(actor && progress && ["test-ready", "test-running", "pre-release-running", "install-running", "development-ready", "development-running"].includes(progress));
 }
 
 /** Ownership is an exact account-to-directory binding, never a display-name match. */
-export function canOperateTask(actor: TaskActor | undefined, task: Pick<ReleaseCandidate, "assignees"> | undefined,
+export function canOperateTask(actor: TaskActor | undefined, task: Pick<ReleaseCandidate, "assignees" | "archivedAt"> | undefined,
   personnel: readonly Pick<TestPersonnel, "id" | "userId" | "enabled">[]): boolean {
-  if (!actor || !task) return false;
+  if (!actor || !task || task.archivedAt) return false;
   if (isTaskAdministrator(actor)) return true;
   return isTaskOwner(actor, task, personnel);
 }
@@ -47,7 +47,6 @@ export async function requireTaskOperator(repository: ReleaseTestingRepository, 
 }
 
 export async function canOperateStoredTask(repository: ReleaseTestingRepository, id: string, actor: TaskActor): Promise<boolean> {
-  if (isTaskAdministrator(actor)) return true;
   const [task, personnel] = await Promise.all([repository.findCandidate(id), repository.listPersonnel()]);
   return canOperateTask(actor, task, personnel);
 }

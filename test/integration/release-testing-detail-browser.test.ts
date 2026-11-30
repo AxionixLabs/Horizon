@@ -1,3 +1,4 @@
+import { workspaceFixture } from "../helpers/task-catalog-fixture.js";
 import { seedTaskStage } from "../helpers/release-testing-fixture.js";
 import { advanceTask, prepareTaskStage, updatePlatformStatuses } from "../helpers/release-testing-fixture.js";
 import assert from "node:assert/strict";
@@ -56,7 +57,11 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       const path = new URL(request.url()).pathname;
       if (path === "/api/v1/test-reports") return route.fulfill({ json: null });
       if (await fulfillAuthenticatedFrontend(route)) return;
-      if (path === "/api/v1/management/board") return route.fulfill({ status: flags.failRead ? 503 : 200, json: flags.failRead ? { error: "列表暂不可用" } : board });
+      if (path === "/api/v1/management/board") return route.fulfill({ status: flags.failRead ? 503 : 200, json: flags.failRead ? { error: "列表暂不可用" } : workspaceFixture(board, request.url()) });
+      if (request.method() === "GET" && path.startsWith("/api/v1/management/tasks/")) {
+        const detail = board.candidates.find(value => value.id === path.split("/").at(-1));
+        return route.fulfill({ status: flags.failRead ? 503 : detail ? 200 : 404, json: flags.failRead ? { error: "列表暂不可用" } : detail ? { task: detail, evidence: board.evidence.filter(item => item.candidateId === detail.id), attachments: board.attachments.filter(item => item.candidateId === detail.id) } : { error: "任务已删除" } });
+      }
       if (path === "/api/v1/management/tasks" && request.method() === "POST") {
         const form = await new Response(new Uint8Array(request.postDataBuffer()!), { headers: { "content-type": request.headers()["content-type"]! } }).formData();
         const value = Object.fromEntries([...form].map(([key, entry]) => [key, String(entry)]));
@@ -122,8 +127,9 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
   }
 
   async function refresh(page: Page) {
+    const open = await page.locator("#evidence-modal").isVisible();
     await Promise.all([
-      page.waitForResponse(response => response.url().endsWith("/api/v1/management/board")),
+      page.waitForResponse(response => response.request().method() === "GET" && (open ? /\/management\/tasks\/[^/]+$/.test(new URL(response.url()).pathname) : new URL(response.url()).pathname === "/api/v1/management/board")),
       page.evaluate(() => document.querySelector<HTMLButtonElement>("#refresh")?.click()),
     ]);
   }
@@ -408,6 +414,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.match(await page.locator("#detail-requirement-files .detail-record a").first().textContent() ?? "", /提测单-7.pdf$/);
       board.attachments = board.attachments.filter(file => file.category !== "requirement" || file.id === "requirement-file-0");
       await refresh(page);
+      await page.waitForFunction(() => document.querySelectorAll("#detail-requirement-files .detail-record").length === 1);
       assert.equal(await page.locator("#detail-requirement-files .detail-record").count(), 1);
       assert.equal(await page.locator('[data-detail-list="requirement-files"][data-detail-page="-1"]').isDisabled(), true);
       assert.equal(await page.locator('[data-detail-list="requirement-files"][data-detail-page="1"]').isDisabled(), true);
@@ -453,6 +460,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await repository.saveCandidate(task); board.candidates = (await service.board()).candidates; await refresh(page);
       await page.locator("#close-evidence").click();
       await page.locator("[data-task-open]").first().click();
+      await page.locator("#close-evidence").waitFor();
       assert.equal(await page.locator("#advance-stage, #detail-route, #task-progress").count(), 3);
       assert.equal(await page.locator("#detail-overall-progress").count(), 0);
       const frame = await stableFrame(page);

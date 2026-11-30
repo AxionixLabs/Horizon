@@ -1,14 +1,14 @@
 import { useAuth } from "../../app/auth.js";
-import type { WorkflowBoard } from "../../../src/release-testing/types.js";
+import type { TaskWorkspaceBoard } from "../../../src/release-testing/task-catalog.js";
 import { moduleDestination } from "../../app/module-navigation.js";
 import { modules } from "../../app/modules.js";
 import { Icon } from "../../shared/Icon.js";
 
-export function HomePage({ board, modulePaths = {} }: { board: WorkflowBoard; modulePaths?: Record<string, string> }) {
+export function HomePage({ board, modulePaths = {} }: { board: TaskWorkspaceBoard; modulePaths?: Record<string, string> }) {
   const { permissions } = useAuth();
   const allowed = (permission?: string) => !permission || permissions.includes(permission);
   const counts = [
-    ["项目集", board.projects.length], ["测试任务", board.candidates.length],
+    ["项目集", board.projects.length], ["测试任务", board.taskOverview.total],
     ["适配平台", board.targets.filter(target => target.enabled).length],
     ["已配置人员", (board.personnel || []).filter(person => person.enabled).length],
   ];

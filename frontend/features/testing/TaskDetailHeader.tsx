@@ -5,10 +5,11 @@ import { Icon } from "../../shared/Icon.js";
 import { dateLabel } from "./task-detail-model.js";
 import { TaskReportAction, type ReportEntryState } from "./TaskReportAction.js";
 
-export function TaskDetailHeader({ task, project, reportEntry, busy, closeRef, onClose, onReports }: {
+export function TaskDetailHeader({ task, project, reportEntry, showReports = true, busy, closeRef, onClose, onReports }: {
   task: ReleaseCandidate;
   project?: DeliveryProject;
   reportEntry: ReportEntryState;
+  showReports?: boolean;
   busy: boolean;
   closeRef: Ref<HTMLButtonElement>;
   onClose: () => void;
@@ -24,8 +25,8 @@ export function TaskDetailHeader({ task, project, reportEntry, busy, closeRef, o
       <h2 id="evidence-title" title={task.title}>{task.title}</h2>
       <div className="detail-dates"><span>创建于 {dateLabel(task.createdAt)}</span><span>更新于 {dateLabel(task.updatedAt)}</span></div>
     </div>
-    <TaskReportAction id="task-report-entry" label="测试报告" disabled={!reportEntry.available}
-      actionable={reportEntry.actionable} title={!reportEntry.available ? "暂无可查看或生成的报告" : "在新标签页打开报告工作页"} onClick={onReports} />
+    {showReports && <TaskReportAction id="task-report-entry" label="测试报告" disabled={!reportEntry.available}
+      actionable={reportEntry.actionable} title={!reportEntry.available ? "暂无可查看或生成的报告" : "在新标签页打开报告工作页"} onClick={onReports} />}
     <button className="detail-close" id="close-evidence" ref={closeRef} type="button" aria-label="关闭任务详情" onClick={onClose}>
       <span aria-hidden="true">×</span>
     </button>
@@ -33,11 +34,11 @@ export function TaskDetailHeader({ task, project, reportEntry, busy, closeRef, o
 }
 
 export function TaskDetailRoute({ stages, progress }: {
-  stages: WorkflowBoard["stages"];
+  stages: Readonly<WorkflowBoard["stages"]>;
   progress: Pick<ReleaseCandidate, "currentProgress" | "checkpoints" | "progressStatus" | "releaseState"> | PlatformProgress;
 }) {
   const activeIndex = stages.findIndex(stage => stage.id === progress.currentProgress);
-  const releaseLabel = progress.releaseState === "launched" ? "已上线" : progress.releaseState === "pending-release" ? "待发布" : progress.releaseState === "pending-signature" ? "待签发" : "报告准备";
+  const releaseLabel = progress.releaseState === "launched" ? "已上线" : progress.releaseState === "pending-release" ? "待发布" : progress.releaseState === "pending-signature" ? "待签发" : stages.at(-1)?.shortLabel ?? "待发布";
   return <ol className="detail-route" id="detail-route" aria-label="平台流程">
     {stages.map((stage, index) => {
       const passed = progress.checkpoints[stage.id]?.status === "passed";

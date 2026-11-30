@@ -1,5 +1,6 @@
 import type { TargetPlatformId } from "./catalog.js";
 import type { ProjectBusiness } from "./project-business.js";
+import type { TaskPage, TaskQueryScope, TaskSignal } from "./task-catalog.js";
 
 export type TargetKind = "app" | "pc" | "server" | "ai";
 export type TargetPlatform = TargetPlatformId;
@@ -73,12 +74,14 @@ export type WorkflowProgress =
   | "test-running"
   | "pre-release-running"
   | "install-running"
+  | "development-ready"
+  | "development-running"
   | "release-flow";
 
 /** The single task-level flow after internal testing. */
 export type ReleaseFlowState = "report-preparation" | "pending-signature" | "pending-release" | "launched";
 
-export const CORRECTABLE_PROGRESS_IDS = ["to-submit", "test-ready", "test-running", "pre-release-running", "install-running"] as const;
+export const CORRECTABLE_PROGRESS_IDS = ["to-submit", "test-ready", "test-running", "pre-release-running", "install-running", "development-ready", "development-running"] as const;
 export type CorrectableProgress = typeof CORRECTABLE_PROGRESS_IDS[number];
 
 export function isCorrectableProgress(value: unknown): value is CorrectableProgress {
@@ -88,7 +91,7 @@ export function isCorrectableProgress(value: unknown): value is CorrectableProgr
 export type WorkflowProgressStatus = "in-progress" | "blocked" | "paused" | "completed";
 
 export function supportsProgressStatus(progress: WorkflowProgress): boolean {
-  return progress === "test-running" || progress === "pre-release-running" || progress === "install-running";
+  return progress === "test-running" || progress === "pre-release-running" || progress === "install-running" || progress === "development-running";
 }
 
 export interface WorkflowStage {
@@ -107,7 +110,11 @@ export const WORKFLOW_STAGES: WorkflowStage[] = [
   { id: "release-flow", label: "报告准备", shortLabel: "报告准备", selectable: false },
 ];
 
-export const WORKFLOW_PROGRESS_LABELS = Object.fromEntries(WORKFLOW_STAGES.map(stage => [stage.id, stage.label])) as Record<WorkflowProgress, string>;
+export const WORKFLOW_STAGE_CATALOG: WorkflowStage[] = [...WORKFLOW_STAGES,
+  { id: "development-ready", label: "待开发", shortLabel: "待开发", selectable: true },
+  { id: "development-running", label: "开发中", shortLabel: "开发中", selectable: true },
+];
+export const WORKFLOW_PROGRESS_LABELS = Object.fromEntries(WORKFLOW_STAGE_CATALOG.map(stage => [stage.id, stage.label])) as Record<WorkflowProgress, string>;
 
 export type StageStatus = "pending" | "in-progress" | "passed" | "blocked" | "skipped";
 
@@ -236,6 +243,7 @@ export interface ReleaseCandidate {
   linkedApps: string[];
   linkedTargets: string[];
   sortOrder?: number;
+  archivedAt?: string;
   currentProgress: WorkflowProgress;
   /** Only used while currentProgress is release-flow. */
   releaseState?: ReleaseFlowState;
@@ -297,6 +305,10 @@ export interface WorkflowBoard {
 }
 
 export interface ReleaseTestingRepository {
+  queryTasks(scope: TaskQueryScope): Promise<TaskPage>;
+  listTaskSignals(): Promise<TaskSignal[]>;
+  withProjectTaskLock<T>(projectId: string, run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T>;
+  taskOrder(projectId: string): Promise<Array<Pick<ReleaseCandidate, "id" | "sortOrder" | "createdAt" | "updatedAt">>>;
   withCandidateLock<T>(id: string, run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T>;
   deleteCandidate(id: string): Promise<void>;
   listProjects(): Promise<DeliveryProject[]>;

@@ -9,7 +9,7 @@ export interface CosmicEvent {
   readonly startTime: number; readonly duration: number; readonly seed: number; readonly angle: number;
   age: number;
 }
-export interface EventSource { readonly id: string; readonly time: number; readonly available: boolean; readonly visible?: boolean; readonly orbits?: readonly number[]; readonly bodies: readonly Pick<EffectBody, "id" | "pendingSignatureCount" | "hasRing" | "material" | "ocean" | "hasLogo">[] }
+export interface EventSource { readonly id: string; readonly time: number; readonly available: boolean; readonly visible?: boolean; readonly orbits?: readonly number[]; readonly bodies: readonly Pick<EffectBody, "id" | "readyCount" | "hasRing" | "material" | "ocean" | "hasLogo">[] }
 
 /** Scene-wide concurrency, task priority and seeded variation; no wall-clock timers. */
 export class EventDirector {
@@ -40,21 +40,21 @@ export class EventDirector {
     const hadStorm = this.active.some(event => event.kind === "storm");
     this.active = this.active.filter(event => {
       const source = sources.find(source => source.id === event.systemId);
-      if (!source || source.visible === false || event.kind === "storm" && !source.bodies.some(body => body.id === event.bodyId && body.pendingSignatureCount > 0)) return false;
+      if (!source || source.visible === false || event.kind === "storm" && !source.bodies.some(body => body.id === event.bodyId && body.readyCount > 0)) return false;
       if(event.bodyId&&event.kind!=="storm"&&!ambientCandidates(source).some(candidate=>candidate.kind===event.kind&&candidate.bodyId===event.bodyId))return false;
       if(event.kind==="collision"&&!ambientCandidates(source).some(candidate=>candidate.kind==="collision"))return false;
       event.age = source.time - event.startTime;
       return event.age >= 0 && event.age < event.duration;
     });
     if (hadStorm && !this.active.some(event => event.kind === "storm")) this.nextStorm = this.clock + STORM_CADENCE.rest[0] + this.random()*(STORM_CADENCE.rest[1]-STORM_CADENCE.rest[0]);
-    const pendingSignal = sources.some(source => source.bodies.some(body => body.pendingSignatureCount > 0));
-    this.distant.update(elapsed, sources.some(source => source.visible !== false), ambientActive && sources.some(source => source.available), pendingSignal && this.clock >= this.nextStorm || this.active.some(event => event.kind === "storm" || event.kind === "comet"), reducedMotion);
+    const readySignal = sources.some(source => source.bodies.some(body => body.readyCount > 0));
+    this.distant.update(elapsed, sources.some(source => source.visible !== false), ambientActive && sources.some(source => source.available), readySignal && this.clock >= this.nextStorm || this.active.some(event => event.kind === "storm" || event.kind === "comet"), reducedMotion);
     if (reducedMotion) { this.active = []; this.nextStorm = this.clock; return; }
     const available = sources.filter(source => source.available);
     if (!available.length) return;
     let strong = this.active.some(event => event.kind === "storm" || event.kind === "comet");
     if (!strong && this.clock >= this.nextStorm) {
-      const targets = available.flatMap(source => source.bodies.filter(body => body.pendingSignatureCount > 0).map(body => ({ source, body, key: `${source.id}/${body.id}` }))).sort((a,b) => a.key.localeCompare(b.key));
+      const targets = available.flatMap(source => source.bodies.filter(body => body.readyCount > 0).map(body => ({ source, body, key: `${source.id}/${body.id}` }))).sort((a,b) => a.key.localeCompare(b.key));
       const target = targets.find(target => target.key > this.previousTarget) ?? targets[0];
       if (target) {
         // A business signal replaces ambient events on its own host.
@@ -67,7 +67,7 @@ export class EventDirector {
     if (!strong && this.clock >= this.nextComet) {
       const hosts = free(), varied = hosts.filter(source => source.id !== this.previousHost), options = varied.length ? varied : hosts;
       const host = options[Math.floor(this.random()*options.length)];
-      const pending = available.some(source => source.bodies.some(body => body.pendingSignatureCount > 0));
+      const pending = available.some(source => source.bodies.some(body => body.readyCount > 0));
       const duration = pending ? 4.2 + this.random()*1.8 : 7 + this.random()*2;
       // Decorative visits must fit inside the business signal's rest window.
       if (host && (!pending || this.clock + duration < this.nextStorm)) {

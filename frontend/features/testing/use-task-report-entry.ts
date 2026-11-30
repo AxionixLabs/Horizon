@@ -5,12 +5,12 @@ import { requestJson } from "../../shared/api.js";
 import type { ReportEntryState } from "./TaskReportAction.js";
 
 /** The fixed header entry owns no report content; generation lives in its own page. */
-export function useTaskReportEntry(taskId: string, updatedAt: string | undefined): ReportEntryState {
+export function useTaskReportEntry(taskId: string, updatedAt: string | undefined, enabled = true): ReportEntryState {
   const { permissions } = useAuth();
   const canRead = permissions.includes("report:read"), canSign = permissions.includes("report:sign");
   const [entry, setEntry] = useState<ReportEntryState>({ available: false, actionable: false });
   useEffect(() => {
-    if (!canRead) { setEntry({ available: false, actionable: false }); return; }
+    if (!canRead || !enabled) { setEntry({ available: false, actionable: false }); return; }
     const controller = new AbortController();
     let reading = false;
     const read = async () => {
@@ -32,6 +32,6 @@ export function useTaskReportEntry(taskId: string, updatedAt: string | undefined
     window.addEventListener("focus", refresh);
     const timer = window.setInterval(refresh, 15000);
     return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener("focus", refresh); };
-  }, [taskId, updatedAt, canRead, canSign]);
+  }, [taskId, updatedAt, canRead, canSign, enabled]);
   return entry;
 }

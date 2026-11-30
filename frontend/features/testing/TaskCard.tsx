@@ -1,3 +1,4 @@
+import { taskWorkflow } from "../../../src/release-testing/workflow-profiles.js";
 import type { CSSProperties } from "react";
 import type { ReleaseCandidate, WorkflowBoard } from "../../../src/release-testing/types.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
@@ -20,11 +21,13 @@ interface Props {
   openTask: (id: string, targetId?: string) => void;
   onSettings?: (id: string) => void;
   onDelete?: (id: string) => void;
+  onArchive?: (id: string) => void;
   deletingId?: string;
 }
 
-export function TaskCard({ board, task, selected, order, focusPlatform, openTask, onSettings, onDelete, deletingId }: Props) {
-  const hasReport = useReportInbox().byTask.has(task.id);
+export function TaskCard({ board, task, selected, order, focusPlatform, openTask, onSettings, onDelete, onArchive, deletingId }: Props) {
+  const reportsEnabled = taskWorkflow(task, board.projects).reports;
+  const hasReport = useReportInbox().byTask.has(task.id) && reportsEnabled;
   const allTargets = targetsForTask(board, task);
   const targets = focusPlatform ? allTargets.filter(target => target.platform === focusPlatform) : allTargets;
   const scope = { kind: "tasks" as const, projectId: task.projectId };
@@ -33,8 +36,9 @@ export function TaskCard({ board, task, selected, order, focusPlatform, openTask
     <div className="task-card-head"><div className="task-card-kind">
       <TaskSortControl task={task} board={board} order={order} />
       <span className="thread-kind" title={task.taskType}>{task.taskType}</span>
-    </div>{(onSettings || onDelete || hasReport) && <div className="task-card-actions">
-      <TaskReportIndicator taskId={task.id} board={board} />
+    </div>{(onSettings || onDelete || onArchive || hasReport) && <div className="task-card-actions">
+      {onArchive && <button type="button" className="task-archive-action" disabled={Boolean(deletingId)} onClick={() => onArchive(task.id)} aria-label={`${task.archivedAt ? "恢复" : "归档"}任务：${task.title}`}>{task.archivedAt ? "恢复" : "归档"}</button>}
+      {reportsEnabled && <TaskReportIndicator taskId={task.id} board={board} />}
       {onSettings && <button type="button" data-task-settings={task.id} aria-label={`通用设置：${task.title}`} title="通用设置" disabled={Boolean(deletingId)} onClick={() => onSettings(task.id)}><Icon name="settings" /></button>}
       {onDelete && <button type="button" className="task-card-delete" data-task-delete={task.id} aria-label={`删除任务：${task.title}`} title="删除任务" disabled={Boolean(deletingId)} aria-busy={deletingId === task.id} onClick={() => onDelete(task.id)}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" /></svg></button>}
     </div>}</div>
@@ -49,7 +53,7 @@ export function TaskCard({ board, task, selected, order, focusPlatform, openTask
         const progress = task.targetProgress?.[target.id] ?? task;
         const percent = projectStats(board, [{ ...task, checkpoints: progress.checkpoints }]).progress;
         return <button type="button" key={target.id} className={`task-platform-chip ${progressClass(board, progress.currentProgress, progress.progressStatus)}`} data-platform-focus={target.id} aria-label={`查看 ${platformLabel(target.platform)}`} title={`打开任务 · ${platformLabel(target.platform)}`} onClick={() => openTask(task.id, target.id)}>
-          <span className="platform-chip-mark" aria-hidden="true"><PlatformIcon platform={target.platform} /></span><span className="platform-chip-copy"><strong>{platformLabel(target.platform)}</strong><small>{taskProgressLabel(board, progress)}</small><span aria-hidden="true">›</span></span><span className="platform-chip-bar"><i style={{ "--platform-progress": `${percent}%` } as CSSProperties} /></span>
+          <span className="platform-chip-mark" aria-hidden="true"><PlatformIcon platform={target.platform} /></span><span className="platform-chip-copy"><strong>{platformLabel(target.platform)}</strong><small>{taskProgressLabel(board, progress, taskWorkflow(task, board.projects))}</small><span aria-hidden="true">›</span></span><span className="platform-chip-bar"><i style={{ "--platform-progress": `${percent}%` } as CSSProperties} /></span>
         </button>;
       }) : <span className="task-platform-empty">未选择适配平台</span>}</div>
     </div>

@@ -245,10 +245,10 @@ describe("test management task API", () => {
           assert.equal(rejected.status, 400, `${field}: ${value}`);
         }
       }
-      const persisted = await fetch(`${base}/api/v1/management/board`).then(response => response.json()) as { candidates: ReleaseCandidate[] };
-      assert.deepEqual(persisted.candidates.find(task => task.id === created.id)?.testing, updatedTask.testing);
-      assert.equal(persisted.candidates.find(task => task.id === created.id)?.plannedCompletionDate, updatedTask.plannedCompletionDate);
-      assert.equal(persisted.candidates.find(task => task.id === created.id)?.actualCompletionDate, updatedTask.actualCompletionDate);
+      const persisted = await fetch(`${base}/api/v1/management/tasks/${created.id}`).then(response => response.json()) as { task: ReleaseCandidate };
+      assert.deepEqual(persisted.task.testing, updatedTask.testing);
+      assert.equal(persisted.task.plannedCompletionDate, updatedTask.plannedCompletionDate);
+      assert.equal(persisted.task.actualCompletionDate, updatedTask.actualCompletionDate);
 
       const clearedResponse = await fetch(`${base}/api/v1/management/tasks/${created.id}`, {
         method: "PATCH", headers: { "content-type": "application/json" },
@@ -266,7 +266,7 @@ describe("test management task API", () => {
       assert.equal(advancedResponse.status, 400);
       assert.match((await advancedResponse.json()).error, /targetId is required/);
 
-      const boardResponse = await fetch(`${base}/api/v1/management/board`);
+      const boardResponse = await fetch(`${base}/api/v1/management/tasks/${created.id}`);
       const board = await boardResponse.json() as { attachments: Array<{ id: string; fileName: string; size: number }> };
       assert.deepEqual(board.attachments.map(value => ({ fileName: value.fileName, size: value.size })), [{ fileName: "NF07-提测单.docx", size: 16 }]);
       const download = await fetch(`${base}/api/v1/management/task-attachments/${attached.submissionAttachmentId}`);

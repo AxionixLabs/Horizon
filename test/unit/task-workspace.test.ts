@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { attentionQueue, taskAttention } from "../../frontend/features/testing/task-attention-model.js";
 import { selectWorkspace } from "../../frontend/features/testing/workspace-model.js";
 import { createHeaderModel } from "../../frontend/features/testing/header-model.js";
 import { createHeaderVisualIdentity } from "../../frontend/features/task-header/visual-identity.js";
@@ -122,33 +123,58 @@ it("keeps visual identities stable across refreshes, renames, sorting, business 
   }
 });
 
-it("counts tasks awaiting signature across platforms even when their overview is at an earlier stage", async () => {
+it("counts completed stages awaiting advancement per task, excludes release flow and blocked completion", async () => {
   const { board, home, multi, ios } = await fixture();
   board.candidates = [multi, ios];
   const android = multi.targetProgress!.android!, apple = multi.targetProgress!.ios!;
-  android.currentProgress = "release-flow";
-  android.releaseState = "pending-signature";
-  apple.currentProgress = "test-running";
-  multi.currentProgress = "test-running";
+  android.currentProgress = "pre-release-running";
+  android.progressStatus = "completed";
+  multi.currentProgress = "test-ready";
   const project = () => createHeaderModel(board).projects.find(item => item.id === home.id)!;
-  assert.equal(project().pendingSignatureCount, 1);
-  apple.currentProgress = "release-flow";
-  apple.releaseState = "pending-signature";
-  assert.equal(project().pendingSignatureCount, 1, "two platforms in one task still count once");
-  ios.targetProgress!.ios!.currentProgress = "release-flow";
-  ios.targetProgress!.ios!.releaseState = "pending-signature";
-  assert.equal(project().pendingSignatureCount, 2, "independent tasks count separately");
+  assert.equal(project().readyCount, 1, "overview does not hide a later completed platform");
+  apple.currentProgress = "test-running";
+  apple.progressStatus = "completed";
+  assert.equal(project().readyCount, 1, "two ready platforms still count once");
+  ios.targetProgress!.ios!.currentProgress = "install-running";
+  ios.targetProgress!.ios!.progressStatus = "completed";
+  assert.equal(project().readyCount, 2);
   board.candidates = [multi];
-  for (const releaseState of ["pending-release", "launched", "report-preparation"] as const) {
-    apple.releaseState = android.releaseState = releaseState;
-    assert.equal(project().pendingSignatureCount, 0, `${releaseState} is not awaiting signature`);
+  android.blockers = ["遗留阻塞"];
+  apple.progressStatus = "in-progress";
+  assert.equal(project().readyCount, 0, "completion with a blocker cannot advertise advancement");
+  android.currentProgress = "release-flow";
+  for (const releaseState of ["pending-signature", "pending-release", "launched", "report-preparation"] as const) {
+    android.releaseState = releaseState;
+    assert.equal(project().readyCount, 0, `${releaseState} belongs to the report flow, not this queue`);
   }
-  apple.releaseState = "pending-signature";
-  apple.currentProgress = "install-running";
-  assert.equal(project().pendingSignatureCount, 0, "a stage correction must stop the signal even if old release metadata remains");
 });
 
-it("ignores unlinked and missing platform records and never infers signature from overview metadata", async () => {
+it("filters attention by the actual platform and deduplicates mixed-state tasks without modifying them", async () => {
+  const { board, multi, ios } = await fixture();
+  multi.targetProgress!.android!.currentProgress = "test-running";
+  multi.targetProgress!.android!.progressStatus = "paused";
+  multi.targetProgress!.ios!.currentProgress = "pre-release-running";
+  multi.targetProgress!.ios!.progressStatus = "completed";
+  ios.targetProgress!.ios!.currentProgress = "test-running";
+  ios.targetProgress!.ios!.progressStatus = "blocked";
+  multi.linkedTargets.push("ios");
+  board.candidates = [multi, ios];
+  const before = structuredClone(board);
+  assert.deepEqual(taskAttention(multi).map(signal => signal.kind), ["ready", "paused"]);
+  const all = attentionQueue(board, board.candidates);
+  assert.deepEqual(all.map(entry => entry.task.id), [ios.id, multi.id], "blocked tasks take precedence without changing board order");
+  const android = attentionQueue(board, board.candidates, "android");
+  assert.equal(android.length, 1);
+  assert.deepEqual(android[0]!.signals.map(signal => signal.kind), ["paused"]);
+  assert.equal(attentionQueue(board, board.candidates, "macos").length, 0);
+  const project = createHeaderModel(board).projects.find(project => project.id === multi.projectId)!;
+  assert.equal(project.attentionCount, 2, "a task with two different alerts still counts once");
+  assert.equal(project.readyCount, 1);
+  assert.equal(project.pausedCount, 1);
+  assert.deepEqual(board, before);
+});
+
+it("ignores unlinked and missing platform records and never infers attention from overview metadata", async () => {
   const { board, home, multi } = await fixture();
   board.candidates = [multi];
   multi.currentProgress = "release-flow";
@@ -161,22 +187,22 @@ it("ignores unlinked and missing platform records and never infers signature fro
   multi.linkedTargets = ["ios", "missing"];
   const project = () => createHeaderModel(board).projects.find(item => item.id === home.id)!;
   assert.equal(project().taskCount, 1);
-  assert.equal(project().pendingSignatureCount, 0);
+  assert.equal(project().readyCount, 0);
   assert.equal(project().blockedCount, 0);
   assert.equal(project().pausedCount, 0);
   multi.linkedTargets = [];
-  assert.equal(project().pendingSignatureCount, 0);
+  assert.equal(project().readyCount, 0);
   multi.linkedTargets = ["android"];
   multi.targetProgress = undefined;
-  assert.equal(project().pendingSignatureCount, 0);
+  assert.equal(project().readyCount, 0);
 });
 
 it("aggregates attention across all linked platforms and keeps full counts beyond the marker budget", async () => {
   const { board, home, multi } = await fixture();
   board.candidates = Array.from({ length: 30 }, (_, index) => ({ ...structuredClone(multi), id: `task-${index}` }));
   const last = board.candidates.at(-1)!;
-  last.targetProgress!.ios!.currentProgress = "release-flow";
-  last.targetProgress!.ios!.releaseState = "pending-signature";
+  last.targetProgress!.ios!.currentProgress = "test-running";
+  last.targetProgress!.ios!.progressStatus = "completed";
   const first = board.candidates[0]!;
   first.targetProgress!.ios!.currentProgress = "test-running";
   first.targetProgress!.ios!.progressStatus = "blocked";
@@ -184,7 +210,7 @@ it("aggregates attention across all linked platforms and keeps full counts beyon
   first.targetProgress!.android!.progressStatus = "paused";
   const before = structuredClone(board);
   const model = createHeaderModel(board), project = model.projects.find(item => item.id === home.id)!;
-  assert.equal(project.pendingSignatureCount, 1, "signature count is not limited to visible markers");
+  assert.equal(project.readyCount, 1, "readiness count is not limited to visible markers");
   assert.equal(project.blockedCount, 1);
   assert.equal(project.pausedCount, 1, "a different platform can be paused in the same task");
   assert.deepEqual(project.signals[0], { id: first.id, status: "blocked" }, "blocked takes display priority without erasing paused count");
@@ -192,7 +218,7 @@ it("aggregates attention across all linked platforms and keeps full counts beyon
   assert.equal(project.taskCount, 30);
   assert.equal(model.taskCount, 30);
   assert.deepEqual(board, before);
-  assert.deepEqual(Object.keys(project).sort(), ["id", "name", "business", "logoDataUrl", "visualIdentity", "taskCount", "blockedCount", "pausedCount", "pendingSignatureCount", "signals"].sort(), "only the display projection reaches scenes");
+  assert.deepEqual(Object.keys(project).sort(), ["id", "name", "business", "logoDataUrl", "visualIdentity", "taskCount", "blockedCount", "pausedCount", "readyCount", "attentionCount", "signals"].sort(), "only the display projection reaches scenes");
 });
 
 it("keeps empty projects and business groups available without fabricating projects or task signals", async () => {
@@ -203,6 +229,6 @@ it("keeps empty projects and business groups available without fabricating proje
   assert.equal(empty.businesses.length, 3);
   assert.ok(empty.businesses.every(business => business.taskCount === 0 && business.projectIds.length === 0));
   const model = createHeaderModel({ projects: board.projects, candidates: [] });
-  assert.ok(model.projects.every(project => project.taskCount === 0 && project.pendingSignatureCount === 0 && project.signals.length === 0 && project.visualIdentity));
+  assert.ok(model.projects.every(project => project.taskCount === 0 && project.readyCount === 0 && project.signals.length === 0 && project.visualIdentity));
   assert.deepEqual(model.projects.map(project => project.id), board.projects.map(project => project.id));
 });

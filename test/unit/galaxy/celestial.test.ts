@@ -49,7 +49,7 @@ test("transits use disk overlap, not arbitrary timed darkening",()=>{
 });
 test("all ambient types have eligible hosts, respect budgets, avoid repeats and cancel removed targets",()=>{
   const systems=new GalaxyModel().update({model,entries:moduleEntries,scope:{kind:"all"}});
-  const source=(time:number)=>systems.map(system=>({id:system.id,time,available:true,orbits:system.rings,bodies:system.planets.map(p=>({id:p.id,material:p.material,hasRing:Boolean(p.ring),pendingSignatureCount:0}))}));
+  const source=(time:number)=>systems.map(system=>({id:system.id,time,available:true,orbits:system.rings,bodies:system.planets.map(p=>({id:p.id,material:p.material,hasRing:Boolean(p.ring),readyCount:0}))}));
   const director=new EventDirector(9713),seen=new Set<string>(),previous=new Map<string,string>(),seenSeeds=new Set<number>();
   for(let i=0;i<12000;i++){
     const sources=source(i/10);director.update(sources,.1,i>10000,false);
