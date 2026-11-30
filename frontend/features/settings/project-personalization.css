@@ -1,0 +1,46 @@
+.project-personalization-dialog { width:min(800px,100%); height:min(644px,calc(100dvh - 40px)); display:flex; flex-direction:column; overflow:hidden; border:1px solid var(--line); border-radius:18px; background:var(--panel); color:var(--ink); box-shadow:0 24px 70px rgba(16,29,34,.22); }
+.project-personalization-dialog > header { flex:0 0 auto; }
+.project-personalization-dialog h2 { margin:0; }
+.personalization-form { display:flex; flex:1; flex-direction:column; min-height:0; margin:0; padding:0; gap:0; }
+.personalization-body { display:grid; grid-template-columns:240px minmax(0,1fr); flex:1; min-height:0; }
+.personalization-aside { display:flex; flex-direction:column; align-items:center; min-width:0; padding:12px; border-right:1px solid var(--line-soft); background:var(--mist); }
+.personalization-aside strong { width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:center; font-size:14px; font-weight:500; }
+.personalization-aside > span { margin-top:8px; color:var(--muted); font-size:12px; }
+.personalization-preview { width:100%; color:var(--muted); }
+.personalization-preview canvas, .personalization-preview svg { display:block; width:100%; height:auto; }
+.personalization-preview canvas { border-radius:12px; background:#142332; }
+.personalization-editor { min-width:0; min-height:0; display:flex; flex-direction:column; }
+.personalization-tabs { display:flex; flex:0 0 auto; gap:24px; margin:0 24px; border-bottom:1px solid var(--line-soft); }
+.personalization-tabs button { padding:16px 0 12px; border:0; border-bottom:2px solid transparent; background:none; color:var(--muted); font-size:14px; transition:color .15s ease; }
+.personalization-tabs button[aria-selected=true] { color:var(--blue); border-bottom-color:var(--blue); }
+.personalization-fields, .personalization-ring-fields fieldset { border:0; margin:0; min-width:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start; gap:20px 16px; }
+.personalization-fields { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:20px 24px; scrollbar-width:thin; }
+.personalization-ring-fields fieldset { padding:0; }
+.personalization-ring-fields { grid-column:1 / -1; }
+.personalization-ring-fields[aria-disabled=true] { opacity:.45; }
+.personalization-wide { grid-column:1 / -1; }
+.personalization-field { display:grid; gap:8px; min-width:0; color:var(--muted); font-size:13px; }
+.personalization-number, .personalization-color { display:flex; align-items:center; gap:8px; height:40px; padding:0 12px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--ink); }
+.personalization-number input { width:100%; min-width:0; padding:0; border:0; outline:0; background:none; color:inherit; font:inherit; font-variant-numeric:tabular-nums; }
+.personalization-number:focus-within, .personalization-color:focus-within { outline:2px solid var(--blue); outline-offset:2px; }
+.personalization-number > span { color:var(--muted); }
+.personalization-color input { padding:0; width:24px; height:24px; flex:0 0 24px; border:0; background:none; cursor:pointer; }
+.personalization-color output { font-size:12px; font-variant-numeric:tabular-nums; }
+.personalization-hint { display:flex; flex-wrap:wrap; gap:8px; margin:0; color:var(--muted); font-size:12px; line-height:1.5; }
+.personalization-hint button { padding:0; border:0; background:none; color:var(--blue); text-decoration:underline; text-underline-offset:3px; font:inherit; }
+.personalization-message { flex:0 0 auto; min-height:44px; padding:8px 24px; color:var(--muted); font-size:12px; line-height:20px; }
+.personalization-message[data-error=true] { color:var(--red); }
+.project-personalization-dialog :disabled { cursor:not-allowed; }
+@media(max-width:640px) {
+  .project-personalization-dialog { height:min(740px,calc(100dvh - 24px)); }
+  .personalization-body { grid-template-columns:minmax(0,1fr); grid-template-rows:104px minmax(0,1fr); }
+  .personalization-aside { display:grid; grid-template-columns:108px minmax(0,1fr); grid-template-rows:1fr 1fr; column-gap:16px; padding:8px 20px; border-right:0; border-bottom:1px solid var(--line-soft); }
+  .personalization-preview { grid-row:1 / 3; height:88px; }
+  .personalization-preview canvas { height:88px; width:96px; }
+  .personalization-preview svg { display:none; }
+  .personalization-aside strong { align-self:end; text-align:left; }
+  .personalization-aside > span { align-self:start; margin-top:4px; }
+  .personalization-tabs { margin-inline:20px; }
+  .personalization-fields { padding:16px 20px; gap:12px; }
+  .personalization-message { padding-inline:20px; }
+}
