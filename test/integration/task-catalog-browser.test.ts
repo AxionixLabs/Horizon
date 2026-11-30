@@ -9,6 +9,68 @@ import { fulfillFrontend } from "../helpers/frontend-route.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "/usr/bin/chromium"].find(existsSync);
 
+it("scrolls task results with the wheel and continues onto the page at either boundary or with a single card", { skip: !executablePath, timeout: 30_000 }, async () => {
+  const f = await catalogFixture(60), browser = await chromium.launch({ executablePath, headless: true });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
+  page.setDefaultTimeout(3000);
+  try {
+    await page.route("**/*", async route => {
+      if (new URL(route.request().url()).pathname === "/api/v1/auth/me") { const user = flowActor(); return route.fulfill({ json: { user, permissions: user.permissions, groups: [] } }); }
+      if (!await fulfillFrontend(route)) await route.continue();
+    });
+    await page.goto(`${f.base}/management#tasks`, { waitUntil: "networkidle" });
+    await page.waitForFunction(() => document.querySelectorAll(".task-card").length === 24);
+    const results = page.locator(".task-catalog-results");
+    const pointAtResults = async () => {
+      const point = await results.evaluate(element => {
+        const box = element.getBoundingClientRect(), top = Math.max(0, box.top), bottom = Math.min(innerHeight, box.bottom);
+        return { x: box.left + box.width / 2, y: (top + bottom) / 2, visible: bottom > top };
+      });
+      assert(point.visible);
+      await page.mouse.move(point.x, point.y);
+    };
+    for (const layout of ["cards", "list"]) {
+      if (layout === "list") {
+        await page.getByRole("button", { name: "列表视图", exact: true }).click();
+        await page.waitForFunction(() => document.querySelectorAll(".task-list-row").length === 50);
+      }
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await results.evaluate(element => { element.scrollTop = 0; });
+      await pointAtResults();
+      await page.mouse.wheel(0, 220);
+      await page.waitForFunction(() => document.querySelector(".task-catalog-results")!.scrollTop > 0);
+      assert.equal(await page.evaluate(() => window.scrollY), 0, `${layout}: the results scroll first`);
+      await page.mouse.wheel(0, -220);
+      await page.waitForFunction(() => document.querySelector(".task-catalog-results")!.scrollTop === 0);
+
+      await results.evaluate(element => { element.scrollTop = element.scrollHeight; });
+      await pointAtResults();
+      await page.mouse.wheel(0, 500);
+      await page.waitForFunction(() => window.scrollY > 0);
+      await results.evaluate(element => { element.scrollTop = 0; });
+      const before = await page.evaluate(() => window.scrollY);
+      await pointAtResults();
+      await page.mouse.wheel(0, -500);
+      await page.waitForFunction(value => window.scrollY < value, before);
+    }
+    await page.getByRole("button", { name: "卡片视图", exact: true }).click();
+    await page.getByRole("searchbox", { name: "搜索任务" }).fill("task-0059");
+    await page.getByRole("button", { name: "搜索任务", exact: true }).click();
+    await page.waitForFunction(() => document.querySelectorAll(".task-card").length === 1);
+    await page.setViewportSize({ width: 1440, height: 800 });
+    assert(await results.evaluate(element => element.scrollHeight === element.clientHeight), "one card needs no inner scroll");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    assert(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight), "the page can still scroll");
+    await pointAtResults();
+    await page.mouse.wheel(0, 300);
+    await page.waitForFunction(() => window.scrollY > 0);
+    const before = await page.evaluate(() => window.scrollY);
+    await pointAtResults();
+    await page.mouse.wheel(0, -300);
+    await page.waitForFunction(value => window.scrollY < value, before);
+  } finally { await browser.close(); await f.close(); }
+});
+
 it("keeps a thousand-task workspace bounded, searchable and stable across pagination, views and detail reads", { skip: !executablePath, timeout: 60_000 }, async () => {
   const f = await catalogFixture(), browser = await chromium.launch({ executablePath, headless: true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" }); page.setDefaultTimeout(8000);

@@ -111,6 +111,7 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       await expand(page);
       const hole = page.locator(".galaxy-black-hole"), popup = page.getByRole("dialog", { name: "注意队列", exact: true });
       assert.match(await hole.getAttribute("aria-label") ?? "", /全部项目.*2 项/);
+      assert.equal(await hole.innerText(), "", "the black hole has no visible queue caption");
       await page.locator(`[data-node="project:${studio.id}"]`).focus();
       await page.keyboard.press("Enter");
       await page.waitForFunction(() => document.querySelectorAll(".task-card").length === 1);

@@ -70,7 +70,7 @@ describe("integrated frozen reports", { skip: !executablePath }, () => {
       const share = await page.getByRole("link", { name: "独立页面 / 打印" }).getAttribute("href");
       assert.match(share!, /scope=[a-f0-9]{24}/); assert.match(share!, /all=1/); assert.match(share!, /date=2026-11-20/); assert.doesNotMatch(share!, /compare=/);
       await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "发布报告", exact: true }).click();
-      await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "QA 日报", exact: true }).click();
+      await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "缺陷日报", exact: true }).click();
       assert.equal(await page.locator(".qa-project[open]").count(), 2);
       await page.getByRole("button", { name: "展开全部", exact: true }).click();
       assert.equal(await page.locator(".qa-project[open]").count(), 4);
@@ -84,7 +84,7 @@ describe("integrated frozen reports", { skip: !executablePath }, () => {
       let release!: () => void; flags.slowQa = new Promise<void>(resolve => { release = resolve; });
       await page.getByRole("button", { name: "重新读取", exact: true }).click();
       await page.getByRole("button", { name: "Web 日报", exact: true }).click();
-      await page.getByRole("heading", { name: "QA 日报", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "缺陷日报", exact: true }).waitFor();
       await page.locator(".qa-project-name").filter({ hasText: "项目管理系统" }).waitFor();
       release(); await page.waitForTimeout(100);
       assert.equal(await page.locator(".qa-project-name").filter({ hasText: "Neewer Home" }).count(), 0);
@@ -248,7 +248,7 @@ describe("integrated frozen reports", { skip: !executablePath }, () => {
       assert.equal(await page.locator(".rd-toc").isVisible(), false);
       await page.pdf({ path: `${output}/release-print.pdf`, format: "A4", printBackground: true });
       await page.goto("http://127.0.0.1/reports/qa");
-      assert.equal(await page.locator("h1").innerText(), "QA 日报");
+      assert.equal(await page.locator("h1").innerText(), "缺陷日报");
       assert.equal(await page.locator("nav").isVisible(), false);
       await page.pdf({ path: `${output}/qa-print.pdf`, format: "A4", printBackground: true });
       assert.equal(calls.filter(call => call.method !== "GET").length, 0);

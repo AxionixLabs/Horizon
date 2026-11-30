@@ -18,7 +18,7 @@ const time = (value: string) => shanghaiDateTime(new Date(value)).replace("T", "
 
 /** Script-free, printable version of the same seven-day project review. */
 export function renderQaPage(view: QaRecentReport, showAll = false): string {
-  const { snapshot } = view, title = "QA 日报";
+  const { snapshot } = view, title = "缺陷日报";
   const params = { profile: view.profile, scope: view.scope, ...(snapshot ? { date: snapshot.date } : {}) };
   const path = (extra: Record<string, string>) => html(`/reports/qa?${new URLSearchParams({ ...params, ...(showAll ? { all: "1" } : {}), ...extra })}`);
   const days = Array.from({ length: 7 }, (_, i) => previousDate(view.window.to, 6 - i)).map(date => {

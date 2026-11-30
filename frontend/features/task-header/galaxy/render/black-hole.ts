@@ -1,6 +1,7 @@
 import { makeLayer } from "./canvas.js";
+import { accretionPose, createAccretionDisk } from "./accretion-disk.js";
 import { createTidalDebris } from "./tidal-debris.js";
-import { disruptionPhase, type TidalDisruption } from "../effects/tidal-disruption.js";
+import { disruptionPhase, disruptionSize, type TidalDisruption } from "../effects/tidal-disruption.js";
 
 const TAU = Math.PI * 2;
 const WIDTH = 160, HEIGHT = 112;
@@ -12,32 +13,12 @@ export function blackHolePlacement(width: number, height: number) {
     y: Math.max(8, Math.min(height - HEIGHT * scale - 8, height * (compact ? .13 : .20) - HEIGHT * scale / 2)), scale };
 }
 
-/** A warm filament texture is built once. Motion only composites the bounded rasters. */
-function accretionTexture() {
-  const layer = makeLayer(256, 256, 1), pixels = layer.context.createImageData(256, 256);
-  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
-    const dx = (x - 127.5) / 128, dy = (y - 127.5) / 128, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
-    if (r < .22 || r > .98) continue;
-    const edge = Math.min(1, (r - .22) * 30) * Math.max(0, Math.min(1, (.98 - r) * 6));
-    const bands = .55 + .23 * Math.sin(r * 72 + a * 3 + Math.sin(a * 2 + r * 12) * 2.1)
-      + .14 * Math.sin(r * 130 - a * 7) + .08 * Math.sin(a * 18 + r * 32);
-    const filaments = .68 + .32 * Math.sin(a * 7 + r * 30) ** 2;
-    const heat = Math.exp(-(r - .25) * 2.4), i = (y * 256 + x) * 4;
-    pixels.data[i] = 230 + heat * 25;
-    pixels.data[i + 1] = 155 + heat * 90;
-    pixels.data[i + 2] = 100 + heat * 125;
-    pixels.data[i + 3] = 255 * Math.min(1, edge * (.2 + heat * .8) * bands * filaments * 1.6);
-  }
-  layer.context.putImageData(pixels, 0, 0);
-  return layer;
-}
-
 export function createBlackHoleRenderer() {
-  const layer = makeLayer(WIDTH, HEIGHT, 2), disk = accretionTexture(), lens = makeLayer(WIDTH, HEIGHT, 2);
+  const layer = makeLayer(WIDTH, HEIGHT, 2), disk = createAccretionDisk(), lens = makeLayer(WIDTH, HEIGHT, 2);
   layer.image.className = "galaxy-black-hole-core";
   const debris = createTidalDebris();
   const c = lens.context;
-  c.translate(80, 51); c.rotate(-.16);
+  c.translate(80, 51);
   const halo = c.createRadialGradient(0, 0, 12, 0, 0, 41);
   halo.addColorStop(0, "#ffe5c500"); halo.addColorStop(.18, "#e6b57c12"); halo.addColorStop(.4, "#ce90691b"); halo.addColorStop(1, "#d8a37c00");
   c.fillStyle = halo; c.fillRect(-48, -48, 96, 96);
@@ -56,41 +37,41 @@ export function createBlackHoleRenderer() {
   shadow.addColorStop(0, "#020508"); shadow.addColorStop(.84, "#020508"); shadow.addColorStop(1, "#02050800");
   c.fillStyle = shadow; c.beginPath(); c.arc(0, 0, 16.8, 0, TAU); c.fill();
   c.strokeStyle = "#e9cba064"; c.lineWidth = .55; c.beginPath(); c.arc(0, 0, 15.3, Math.PI * 1.08, TAU * .97); c.stroke();
-  const doppler = layer.context.createLinearGradient(14, 51, 146, 51);
+  const doppler = layer.context.createLinearGradient(-66, 0, 66, 0);
   doppler.addColorStop(0, "#01040880"); doppler.addColorStop(.4, "#01040836"); doppler.addColorStop(.7, "#01040800"); doppler.addColorStop(1, "#01040818");
-  let lastTime = NaN, priority = 1;
-  const drawDisk = (time: number) => {
-    const c = layer.context;
-    c.save(); c.scale(1, .26); c.rotate(time * .075); c.drawImage(disk.image, -65, -65, 130, 130); c.restore();
-  };
+  let lastTime = NaN, lastKey = "", priority = 1;
   return {
     canvas: layer.image,
     debrisCanvas: debris.canvas,
     render(time: number, reduced: boolean, event?: TidalDisruption, economy = false, subdued = false) {
       const phase = reduced ? 0 : time;
-      if (phase === lastTime) return false;
+      const encounter = reduced ? undefined : event;
+      const key = `${phase}/${reduced}/${economy}/${subdued}/${encounter ? `${encounter.seed}/${encounter.style}/${encounter.jetStyle}/${encounter.starScale}/${encounter.age}/${encounter.duration}` : "none"}`;
+      if (key === lastKey) return false;
+      lastKey = key;
       const delta = Number.isFinite(lastTime) ? Math.max(0, Math.min(.1, phase - lastTime)) : 0;
       priority += ((subdued ? .5 : 1) - priority) * (1 - Math.exp(-delta * 3));
       lastTime = phase;
-      const heat = reduced || !event ? 0 : disruptionPhase(event.age).heat * priority;
-      debris.render(reduced ? undefined : event, economy, priority);
+      const pose = accretionPose(phase), drawDisk = () => disk.draw(layer.context, phase, pose.inclination);
+      const heat = encounter ? disruptionPhase(encounter).heat * disruptionSize(encounter.starScale).brightness * priority : 0;
+      debris.render(encounter, economy, priority, pose);
       const c = layer.context; c.clearRect(0, 0, WIDTH, HEIGHT);
-      c.save(); c.translate(80, 51); c.rotate(-.16); drawDisk(phase); c.restore();
-      c.drawImage(lens.image, 0, 0, WIDTH, HEIGHT);
+      c.save(); c.translate(80, 51); c.rotate(pose.angle); drawDisk();
+      c.drawImage(lens.image, -80, -51, WIDTH, HEIGHT); c.restore();
       // Only the near half is in front of the central shadow. The center itself stays dark.
-      c.save(); c.translate(80, 51); c.rotate(-.16);
-      c.beginPath(); c.rect(-70, 0, 140, 28); c.clip(); drawDisk(phase);
-      c.globalCompositeOperation = "source-atop"; c.fillStyle = doppler; c.fillRect(-68, 0, 136, 28);
+      c.save(); c.translate(80, 51); c.rotate(pose.angle);
+      c.beginPath(); c.rect(-70, 0, 140, 36); c.clip(); drawDisk();
+      c.globalCompositeOperation = "source-atop"; c.fillStyle = doppler; c.fillRect(-68, 0, 136, 36);
       c.restore();
       if (heat > 0) {
-        c.save(); c.translate(80, 51); c.rotate(-.16); c.globalCompositeOperation = "lighter";
-        c.save(); c.beginPath(); c.rect(-70, 0, 140, 28); c.clip();
-        c.globalAlpha = heat * .6; drawDisk(phase * 1.4); c.restore();
+        c.save(); c.translate(80, 51); c.rotate(pose.angle); c.globalCompositeOperation = "lighter";
+        c.save(); c.beginPath(); c.rect(-70, 0, 140, 36); c.clip();
+        c.globalAlpha = heat * .6; drawDisk(); c.restore();
         c.globalAlpha = heat * .48; c.strokeStyle = "#fff2d4"; c.lineWidth = .8;
         c.beginPath(); c.ellipse(0, 0, 18, 18, 0, Math.PI * 1.03, TAU); c.stroke(); c.restore();
       }
       return true;
     },
-    dispose() { debris.dispose(); for (const image of [layer.image, disk.image, lens.image]) { image.width = 1; image.height = 1; } },
+    dispose() { debris.dispose(); disk.dispose(); for (const image of [layer.image, lens.image]) { image.width = 1; image.height = 1; } },
   };
 }

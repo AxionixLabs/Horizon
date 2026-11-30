@@ -1,24 +1,31 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { TidalDisruptions, disruptionPhase } from "../../../frontend/features/task-header/galaxy/effects/tidal-disruption.js";
+import { TidalDisruptions, createDisruption, disruptionPhase, disruptionSize, type DisruptionStyle, type JetStyle } from "../../../frontend/features/task-header/galaxy/effects/tidal-disruption.js";
+import { accretionAngle, accretionPose } from "../../../frontend/features/task-header/galaxy/render/accretion-disk.js";
 import { EventDirector } from "../../../frontend/features/task-header/galaxy/effects/event-director.js";
 
 test("tidal encounters vary by seed, freeze without catching up and respect quiet intervals", () => {
   function simulate(seed: number) {
-    const events = new TidalDisruptions(seed), seen: { seed: number; time: number }[] = [];
+    const events = new TidalDisruptions(seed), seen: { seed: number; time: number; style: DisruptionStyle; jet: JetStyle }[] = [];
     let previous: number | undefined;
     for (let i = 0; i < 12000; i++) {
       events.update(.1, true, false, false);
       const event = events.event;
       if (event && event.seed !== previous) {
-        seen.push({ seed: event.seed, time: i / 10 }); previous = event.seed;
+        seen.push({ seed: event.seed, time: i / 10, style: event.style, jet: event.jetStyle }); previous = event.seed;
         const frozen = structuredClone(event);
         for (let j = 0; j < 20; j++) events.update(3600, false, false, false);
         assert.deepEqual(events.event, frozen);
       }
     }
     assert.ok(seen.length > 5 && seen[0]!.time >= 18 && seen[0]!.time <= 32);
-    for (let i = 1; i < seen.length; i++) assert.ok(seen[i]!.time - seen[i - 1]!.time >= 110);
+    for (let i = 1; i < seen.length; i++) {
+      assert.ok(seen[i]!.time - seen[i - 1]!.time >= 110);
+      assert.notEqual(seen[i]!.style, seen[i - 1]!.style, "adjacent encounters never repeat their silhouette");
+    }
+    for (let i = 0; i + 2 < seen.length; i += 3) assert.equal(new Set(seen.slice(i, i + 3).map(event => event.style)).size, 3);
+    const jets = seen.filter(event => event.style === "jet");
+    for (let i = 1; i < jets.length; i++) assert.notEqual(jets[i]!.jet, jets[i - 1]!.jet);
     return seen;
   }
   assert.deepEqual(simulate(713), simulate(713)); assert.notDeepEqual(simulate(713), simulate(714));
@@ -32,19 +39,46 @@ test("tidal encounters vary by seed, freeze without catching up and respect quie
 });
 
 test("the star dies into a stream before the jets ignite, then every layer fades continuously to zero", () => {
-  for (const age of [0, 28, 100]) assert.deepEqual(disruptionPhase(age), { star: 0, stretch: age ? 1 : 0, stream: 0, heat: 0, jet: 0 });
-  assert.ok(disruptionPhase(3).star === 1 && disruptionPhase(3).stream === 0);
-  assert.ok(disruptionPhase(10).stream === 1 && disruptionPhase(10).jet === 0);
-  assert.ok(disruptionPhase(16).star === 0 && disruptionPhase(16).jet === 1);
-  let previous = disruptionPhase(0);
-  for (let i = 1; i <= 2800; i++) {
-    const next = disruptionPhase(i / 100);
-    for (const key of ["star", "stretch", "stream", "heat", "jet"] as const) {
-      assert.ok(next[key] >= 0 && next[key] <= 1);
-      assert.ok(Math.abs(next[key] - previous[key]) < .01);
+  for (const style of ["stream", "fan", "jet"] as const) for (const size of [.7, 1.1, 1.5]) {
+    const event = createDisruption(713, style, "knotted", size);
+    const phase = (age: number) => disruptionPhase({ ...event, age: age * event.duration / 28 });
+    for (const age of [0, 28, 100]) assert.deepEqual(phase(age), { star: 0, stretch: age ? 1 : 0, stream: 0, heat: 0, jet: 0 });
+    assert.ok(phase(3).star === 1 && phase(3).stream === 0);
+    assert.ok(phase(10).stream === 1 && phase(10).jet === 0);
+    assert.ok(phase(16).star === 0 && phase(16).jet === (style === "jet" ? 1 : 0));
+    let previous = phase(0);
+    for (let i = 1; i <= 2800; i++) {
+      const next = phase(i / 100);
+      for (const key of ["star", "stretch", "stream", "heat", "jet"] as const) {
+        assert.ok(next[key] >= 0 && next[key] <= 1);
+        assert.ok(Math.abs(next[key] - previous[key]) < .01);
+      }
+      previous = next;
     }
-    previous = next;
   }
+});
+
+test("star size scales event energy monotonically within a fixed rendering budget", () => {
+  const small = disruptionSize(.7), large = disruptionSize(1.5);
+  for (const key of ["length", "width", "brightness", "fragments", "lifetime"] as const) assert.ok(large[key] > small[key]);
+  assert.deepEqual(disruptionSize(100), large); assert.deepEqual(disruptionSize(-1), small);
+  assert.ok(large.fragments <= 36 && large.length <= 172 && large.brightness <= 1);
+  for (const style of ["stream", "fan", "jet"] as const) {
+    const short = createDisruption(1, style, "pencil", .7), long = createDisruption(1, style, "pencil", 1.5);
+    assert.ok(short.duration < long.duration && long.duration <= 41);
+  }
+});
+
+test("disk layers rotate faster inside and their shared jet orientation precesses without jumps", () => {
+  assert.ok(accretionAngle(1, 23) > accretionAngle(1, 37) && accretionAngle(1, 37) > accretionAngle(1, 54));
+  let previous = accretionPose(0), min = previous.angle, max = previous.angle;
+  for (let i = 1; i <= 12000; i++) {
+    const pose = accretionPose(i / 100);
+    assert.ok(Math.abs(pose.angle - previous.angle) < .001 && Math.abs(pose.inclination - previous.inclination) < .001);
+    assert.ok(pose.inclination >= .15 && pose.inclination <= .41);
+    min = Math.min(min, pose.angle); max = Math.max(max, pose.angle); previous = pose;
+  }
+  assert.ok(min < -.3 && max > .3, "the disk changes its leaning direction rather than staying tilted one way");
 });
 
 test("the shared director avoids overlapping decorative visits but preserves business storm priority", () => {

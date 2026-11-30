@@ -1,43 +1,84 @@
 import { createBlackHoleRenderer } from "../../frontend/features/task-header/galaxy/render/black-hole.js";
 import { DEBRIS_SIZE } from "../../frontend/features/task-header/galaxy/render/tidal-debris.js";
+import { createDisruption, type DisruptionStyle, type JetStyle } from "../../frontend/features/task-header/galaxy/effects/tidal-disruption.js";
 
 const renderer = createBlackHoleRenderer();
 const probe = document.createElement("canvas"); probe.width = 500; probe.height = 400;
 const c = probe.getContext("2d", { willReadFrequently: true })!;
-function draw(age: number, reduced = false, economy = false) {
-  renderer.render(age, reduced, { seed: 713, duration: 28, age }, economy);
+function draw(age: number, reduced = false, economy = false, style: DisruptionStyle = "jet", jet: JetStyle = "knotted", size = 1.1, time = age, ambient = false) {
+  const event = createDisruption(713, style, jet, size); event.age = age * event.duration / 28;
+  renderer.render(time, reduced, ambient ? undefined : event, economy);
   c.clearRect(0, 0, 500, 400);
   c.drawImage(renderer.debrisCanvas, 0, 0, 500, 400);
   c.drawImage(renderer.canvas, DEBRIS_SIZE.x - 80, DEBRIS_SIZE.y - 51, 160, 112);
 }
-function sample(age: number, reduced = false, economy = false) {
-  draw(age, reduced, economy);
+function sample(age: number, reduced = false, economy = false, style: DisruptionStyle = "jet", jet: JetStyle = "knotted", size = 1.1, time = age) {
+  draw(age, reduced, economy, style, jet, size, time);
   const pixels = c.getImageData(0, 0, 500, 400).data;
-  let hash = 0, outside = 0;
+  let hash = 0, outside = 0, border = 0, energy = 0;
   for (let i = 0; i < pixels.length; i += 4) {
     hash = Math.imul(hash ^ pixels[i]!, 31) ^ pixels[i + 1]! ^ pixels[i + 2]! ^ pixels[i + 3]!;
     const x = i / 4 % 500, y = Math.floor(i / 4 / 500);
-    if (pixels[i + 3]! > 20 && Math.hypot(x - 250, y - 200) > 70) outside++;
+    if (Math.hypot(x - 250, y - 200) > 70) {
+      if (pixels[i + 3]! > 20) outside++;
+      energy += (pixels[i]! + pixels[i + 1]! + pixels[i + 2]!) * pixels[i + 3]! / 255;
+    }
+    if ((x < 2 || x > 497 || y < 2 || y > 397) && pixels[i + 3]! > 5) border++;
   }
-  return { hash, outside, core: [...c.getImageData(250, 192, 1, 1).data] };
+  return { hash, outside, energy, border, core: [...c.getImageData(250, 192, 1, 1).data] };
 }
-function gallery() {
-  for (const age of [0, 4, 8, 12, 17, 24]) {
-    draw(age);
-    const target = document.querySelector<HTMLCanvasElement>(`#phase-${age}`)!;
+function gallery(mode: "events" | "jets" | "motion") {
+  const styles = ["stream", "fan", "jet"] as const, labels = ["长丝撕裂", "扇状回落", "吸积喷流"];
+  const jets = ["pencil", "knotted", "precessing"] as const, jetLabels = ["细束", "结节脉冲", "弯曲射流"];
+  for (let i = 0; i < 9; i++) {
+    const row = Math.floor(i / 3), column = i % 3;
+    let title = "";
+    if (mode === "events") {
+      const age = [4, 10, 18][column]!;
+      draw(age, false, false, styles[row]!, "knotted", 1.25);
+      title = `${labels[row]} · ${["接近", "撕裂", "回落"][column]}`;
+    } else if (mode === "jets") {
+      const size = [.7, 1.1, 1.5][column]!;
+      draw(18, false, false, "jet", jets[row]!, size, 18);
+      title = `${jetLabels[row]} · ${["小恒星", "中恒星", "大恒星"][column]}`;
+    } else {
+      const time = [0, .6, 1.2, 15, 30, 45, 60, 75, 90][i]!;
+      draw(0, false, false, "jet", "pencil", 1, time, true);
+      title = `${time}s · 吸积盘方位`;
+    }
+    document.querySelector(`#label-${i}`)!.textContent = title;
+    const target = document.querySelector<HTMLCanvasElement>(`#phase-${i}`)!;
+    target.getContext("2d")!.clearRect(0, 0, 500, 400);
     target.getContext("2d")!.drawImage(probe, 0, 0);
   }
 }
-function benchmark(economy: boolean) {
+function diskMotion() {
+  const frames = [0, .6, 1.2].map(time => {
+    renderer.render(time, false);
+    return renderer.canvas.getContext("2d")!.getImageData(0, 0, renderer.canvas.width, renderer.canvas.height).data;
+  });
+  return frames.slice(1).map(pixels => {
+    let active = 0, changed = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (Math.max(pixels[i + 3]!, frames[0]![i + 3]!) <= 20) continue;
+      active++;
+      if ([0, 1, 2, 3].reduce((sum, channel) => sum + Math.abs(pixels[i + channel]! - frames[0]![i + channel]!), 0) > 35) changed++;
+    }
+    return changed / active;
+  });
+}
+function benchmark(economy: boolean, style: DisruptionStyle, jet: JetStyle) {
   const times: number[] = [];
+  const event = createDisruption(713, style, jet, 1.5);
   for (let i = 0; i < 300; i++) {
     const start = performance.now();
-    renderer.render(14 + i / 60, false, { seed: 713, age: 14 + i / 60, duration: 28 }, economy);
+    event.age = (14 + i / 60) * event.duration / 28;
+    renderer.render(14 + i / 60, false, event, economy);
     if (i > 30) times.push(performance.now() - start);
   }
   times.sort((a, b) => a - b);
   return { median: times[Math.floor(times.length / 2)], p95: times[Math.floor(times.length * .95)] };
 }
-export const blackHoleGallery = { sample, gallery, benchmark, dispose: renderer.dispose };
+export const blackHoleGallery = { sample, gallery, benchmark, diskMotion, dispose: renderer.dispose };
 declare global { interface Window { blackHoleGallery: typeof blackHoleGallery } }
 window.blackHoleGallery = blackHoleGallery;

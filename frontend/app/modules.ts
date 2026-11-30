@@ -17,10 +17,10 @@ export interface PlatformModule {
 export const modules: readonly PlatformModule[] = [
   { id: "home", title: "平台总览", description: "业务入口与数据概况", group: "工作台", icon: "home", href: "#home", page: "home" },
   { id: "tasks", title: "任务管理", description: "项目集、测试进度与交付记录", group: "工作台", icon: "tasks", href: "#tasks", page: "tasks", permission: "management:read" },
-  { id: "qa", title: "QA 日报", description: "App 与 Web 未闭环缺陷回顾", group: "工作台", icon: "report", href: "#qa", page: "qa", permission: "report:read" },
+  { id: "qa", title: "缺陷日报", description: "App 与 Web 未闭环缺陷回顾", group: "工作台", icon: "report", href: "#qa", page: "qa", permission: "report:read" },
   { id: "reports", title: "发布报告", description: "冻结报告、缺陷清单与下载", group: "工作台", icon: "report", href: "#reports", page: "reports", permission: "report:read" },
   { id: "plants", title: "植间来信", description: "植物养护空间 · 待开发", group: "工作台", icon: "plant", href: "#plants", page: "plants", permission: "management:read" },
-  { id: "assets", title: "资产管理", description: "手机、平板与电脑 · 待开发", group: "数据与配置", icon: "devices", href: "#assets", page: "assets", permission: "management:read" },
+  { id: "assets", title: "资产管理", description: "手机、平板与电脑 · 待开发", group: "工作台", icon: "devices", href: "#assets", page: "assets", permission: "management:read" },
   { id: "settings", title: "数据设置", description: "项目平台与人员配置", group: "数据与配置", icon: "settings", href: "#settings", page: "settings", permission: "settings:read" },
 ];
 
