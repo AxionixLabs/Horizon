@@ -58,3 +58,5 @@
 .react-select .personnel-selection-count { margin-right: auto; }
 .react-select .personnel-menu-foot button { border: 0; padding: 4px; background: transparent; color: var(--blue); font-size: 12px; cursor: pointer; }
 .react-select .personnel-menu-foot button:disabled { color: var(--muted); opacity: .5; cursor: default; }
+.select-hint { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.select-hint[data-invalid=true] { color: var(--red); }

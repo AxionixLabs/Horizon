@@ -39,7 +39,10 @@ it("manually confirms owner notifications in the shared preview, preserves layou
   };
   try {
     await page.goto(base + "/management#tasks"); await login("root");
-    await page.locator("#new-candidate").click(); await page.locator("#candidate-title").fill("派发通知页面验收");
+    await page.locator("#new-candidate").click();
+    await page.locator("#project-id-select .custom-select-trigger").click();
+    await page.locator("#project-id-select [data-value]").first().click();
+    await page.locator("#candidate-title").fill("派发通知页面验收");
     const footer = await page.locator(".new-task-backdrop .form-foot").boundingBox();
     await page.locator("#candidate-owner-select > button").click(); await page.locator('#candidate-owner-options [data-value="owner"]').click();
     assert.equal(await page.getByRole("checkbox", { name: "群内通知" }).count(), 0);

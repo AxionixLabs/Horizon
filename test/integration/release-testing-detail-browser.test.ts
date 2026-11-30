@@ -858,6 +858,8 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     try {
       await page.locator("#close-evidence").click();
       await page.locator("#new-candidate").click();
+      await page.locator("#project-id-select .custom-select-trigger").click();
+      await page.locator("#project-id-select [data-value]").first().click();
       await page.locator("#candidate-title").fill("人员选择回归");
       assert.equal(creations.length, 0);
       assert.notEqual(await page.locator("#candidate-owner-select .custom-select-trigger").getAttribute("aria-invalid"), "true", "主责可暂不分配");

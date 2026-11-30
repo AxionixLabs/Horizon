@@ -240,7 +240,9 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.reload({ waitUntil: "networkidle" });
       await page.locator('.platform-sidebar a[href="#tasks"]').click();
       await page.locator("#new-candidate").click();
-      assert.equal(await page.locator("#project-id").inputValue(), project.id);
+      assert.equal(await page.locator("#project-id").inputValue(), "");
+      await page.locator("#project-id-select .custom-select-trigger").click();
+      await page.locator(`#project-id-select [data-value="${project.id}"]`).click();
       assert.equal(await page.locator("#candidate-apps input").count(), 0);
       await page.locator("#candidate-title").fill("暂不绑定平台的任务");
       await page.locator("#candidate-owner-select .custom-select-trigger").click();
@@ -732,6 +734,8 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       const { page, base, service } = f;
       await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
       await page.locator("#new-candidate").click();
+      await page.locator("#project-id-select .custom-select-trigger").click();
+      await page.locator("#project-id-select [data-value]").first().click();
       await page.locator("#candidate-title").fill("仅创建一次");
       await page.locator("#candidate-owner-select .custom-select-trigger").click();
       await page.locator('#candidate-owner-options [data-person-id="tester-1"]').click();
@@ -767,6 +771,8 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       const { page, base, service, repository } = f;
       await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
       await page.locator("#new-candidate").click();
+      await page.locator("#project-id-select .custom-select-trigger").click();
+      await page.locator("#project-id-select [data-value]").first().click();
       await page.locator("#candidate-title").fill("配置变动时保留");
       await page.locator("#candidate-owner-select .custom-select-trigger").click();
       await page.locator('#candidate-owner-options [data-person-id="tester-1"]').click();
@@ -802,6 +808,8 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       let writes = 0;
       await page.route("**/api/v1/management/tasks", async route => { writes++; await route.fetch(); await route.fulfill({ status: 201, contentType: "application/json", body: "{" }); });
       await page.locator("#new-candidate").click();
+      await page.locator("#project-id-select .custom-select-trigger").click();
+      await page.locator("#project-id-select [data-value]").first().click();
       await page.locator("#candidate-title").fill("创建响应损坏");
       await page.locator("#candidate-owner-select .custom-select-trigger").click();
       await page.locator('#candidate-owner-options [data-person-id="tester-1"]').click();

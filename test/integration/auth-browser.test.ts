@@ -62,6 +62,8 @@ it("creates without personnel and locks unassigned task controls until an admini
     await f.page.goto(f.base + "/management#tasks");
     await login(f.page, "admin");
     await f.page.locator("#new-candidate").click();
+    await f.page.locator("#project-id-select .custom-select-trigger").click();
+    await f.page.locator("#project-id-select [data-value]").first().click();
     await f.page.locator("#candidate-title").fill("先建任务后分配");
     assert.equal(await f.page.locator("#candidate-owner").inputValue(), "");
     assert.equal(await f.page.locator("#candidate-owner-select > button").getAttribute("aria-required"), null);

@@ -14,9 +14,8 @@ export function projectTargets(board: WorkflowBoard, id: string) {
   const project = board.projects.find(value => value.id === id);
   return board.targets.filter(target => target.enabled && project?.targets.includes(target.id));
 }
-export function initialTaskDraft(board: WorkflowBoard): NewTaskDraft {
-  const projectId = board.projects[0]?.id ?? "";
-  return { projectId, title: "", taskType: "需求测试", ownerId: "", supportIds: [], relatedIds: [], priority: "P1", targetIds: projectTargets(board, projectId).map(target => target.id) };
+export function initialTaskDraft(_board: WorkflowBoard): NewTaskDraft {
+  return { projectId: "", title: "", taskType: "需求测试", ownerId: "", supportIds: [], relatedIds: [], priority: "P1", targetIds: [] };
 }
 export function reconcileTaskDraft(board: WorkflowBoard, draft: NewTaskDraft) {
   const people = new Set((board.personnel ?? []).filter(person => person.enabled).map(person => person.id));
