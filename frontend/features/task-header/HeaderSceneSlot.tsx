@@ -1,4 +1,4 @@
-import { Component, Suspense, lazy, useMemo, type ComponentType, type ReactNode } from "react";
+import { Component, Suspense, lazy, useCallback, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import type { HeaderSceneProps } from "./contracts.js";
 
 export type HeaderSceneLoader = () => Promise<{ default: ComponentType<HeaderSceneProps> }>;
@@ -21,10 +21,24 @@ class SceneBoundary extends Component<{ children: (onError: () => void) => React
   }
 }
 
-export function HeaderSceneSlot({ scene, loadScene, retry, ...props }: HeaderSceneSource & Omit<HeaderSceneProps, "onError"> & { retry: () => void }) {
+export function HeaderSceneSlot({ scene, loadScene, retry, ...props }: HeaderSceneSource & Omit<HeaderSceneProps, "onError" | "onReady"> & { retry: () => void }) {
   // Recreated only when the host starts a new attempt, not on model updates or folds.
   const Scene = useMemo(() => scene ?? lazy(loadScene!), [scene, loadScene]);
-  return <SceneBoundary retry={retry}>{onError => <Suspense fallback={<div className="task-header-unavailable" role="status">正在载入星图…</div>}>
-    <Scene {...props} onError={onError} />
-  </Suspense>}</SceneBoundary>;
+  const [ready, setReady] = useState(false), [revealed, setRevealed] = useState(false);
+  const onReady = useCallback(() => setReady(true), []);
+  return <SceneBoundary retry={retry}>{onError => <div className="task-header-reveal" data-ready={ready} data-active={props.active} data-reduced-motion={props.reducedMotion} aria-busy={!ready}>
+    <div className="task-header-renderer" inert={!ready}>
+      <Suspense fallback={null}><Scene {...props} onReady={onReady} onError={onError} /></Suspense>
+    </div>
+    {(!ready || !revealed && !props.reducedMotion) && <div className="task-header-loading" role="status" aria-hidden={ready} onTransitionEnd={event => {
+      if (ready && event.target === event.currentTarget && event.propertyName === "opacity") setRevealed(true);
+    }}>
+      <div className="task-header-loading-orbits" aria-hidden="true">
+        <span className="task-header-loading-orbit"><i /></span>
+        <span className="task-header-loading-orbit"><i /></span>
+        <span className="task-header-loading-star" />
+      </div>
+      <span>正在载入星图</span>
+    </div>}
+  </div>}</SceneBoundary>;
 }

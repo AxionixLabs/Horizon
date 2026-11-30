@@ -21,7 +21,7 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
   const model = new GalaxyModel(), views = new Map<string, SystemView>(), shapes = new Map<string, string>(), layoutDirty = new Set<SystemView>();
   let input: EngineInput = { model: { projects: [], businesses: [], taskCount: 0 }, scope: { kind: "all" }, entries: [] };
   let effects = initialEffects, activity: Activity = { active: false, paused: false, reducedMotion: false };
-  let disposed = false, failed = false, lastTime = 0, width = 0, height = 0, dpr = 1;
+  let disposed = false, failed = false, ready = false, lastTime = 0, width = 0, height = 0, dpr = 1;
   let pendingSize: { width: number; height: number } | null = null;
   let hovered = "", focused = "", hoveredNode = "", focusedNode = "", dragging = "", lastInteracted = "";
   const budget = new RenderBudget();
@@ -153,6 +153,7 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
         annotation.update(labelNode.planet.label, labelView.x+labelNode.body.x, labelView.y+labelNode.body.y,
           labelNode.body.radius, width, height, labelView.system.color);
       } else annotation.hide();
+      if (!ready && drew && width > 0 && height > 0) { ready = true; callbacks.onReady?.(); }
       if (drew && !maintenance) budget.sample(performance.now() - start);
       if (unsettled) scheduler.request();
       else lastTime = 0;

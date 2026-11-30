@@ -61,6 +61,7 @@ export interface EngineCallbacks {
   openAttention?(anchor: HTMLElement, preview: boolean): void;
   selectScope(scope: Selection): void;
   openModule(id: string): boolean;
+  onReady?(): void;
   onError(): void;
 }
 export interface GalaxyEngine {

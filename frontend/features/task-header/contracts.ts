@@ -56,6 +56,8 @@ export interface HeaderSceneProps {
   readonly attentionOpen?: boolean;
   /** Hold the scene while its anchored queue is being read, independent of task status. */
   readonly interactionPaused?: boolean;
+  /** Reveal the scene after its first usable frame, independently of decorative assets. */
+  onReady(): void;
   /** Report asynchronous drawing/resource failures to the local boundary. */
   onError(): void;
 }

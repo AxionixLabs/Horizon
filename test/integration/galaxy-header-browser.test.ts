@@ -471,6 +471,7 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       await page.locator('.platform-sidebar a[href="#tasks"]').click();
       await expand(page);
       assert.equal(await page.locator(".galaxy-space").getAttribute("data-instance"), "retained");
+      assert.equal(await page.locator(".task-header-loading").count(), 0, "reopening the retained scene does not replay loading");
       assert.equal(await page.getByRole("button", { name: "开启动效", exact: true }).count(), 1);
       assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
@@ -624,6 +625,79 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       assert.equal(await f.page.locator(".task-card").count(), 0);
       assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
+  });
+
+  it("crossfades the loader into the first usable frame without waiting for the background or moving the task list", async () => {
+    let releaseScene = () => {}, releaseBackground = () => {};
+    const sceneGate = new Promise<void>(resolve => { releaseScene = resolve; });
+    const backgroundGate = new Promise<void>(resolve => { releaseBackground = resolve; });
+    const f = await fixture({ motion: true, prepare: async page => {
+      await page.route("**/assets/galaxy-*.js", async route => { await sceneGate; await route.continue(); });
+      await page.route("**/assets/galaxy-background-*.webp", async route => { await backgroundGate; await route.continue(); });
+    } });
+    try {
+      const { page } = f;
+      await page.getByRole("button", { name: "展开门头", exact: true }).click();
+      const loader = page.locator(".task-header-loading"), reveal = page.locator(".task-header-reveal");
+      await loader.waitFor(); await settle(page);
+      assert.equal(await reveal.getAttribute("aria-busy"), "true");
+      const orbit = page.locator(".task-header-loading-orbit i").first();
+      assert.equal(await orbit.evaluate(node => getComputedStyle(node).animationPlayState), "running");
+      await mkdir(".artifacts/galaxy-integration", { recursive: true });
+      await page.screenshot({ path: ".artifacts/galaxy-integration/loading-orbits-1440.png", fullPage: true });
+      await page.getByRole("button", { name: "收起门头", exact: true }).click(); await settle(page);
+      assert.equal(await orbit.evaluate(node => getComputedStyle(node).animationPlayState), "paused");
+      await page.getByRole("button", { name: "展开门头", exact: true }).click(); await settle(page);
+      assert.equal(await orbit.evaluate(node => getComputedStyle(node).animationPlayState), "running");
+      const bounds = await reveal.boundingBox(), taskBounds = await page.locator(".task-card").first().boundingBox();
+      releaseScene();
+      await page.waitForFunction(() => {
+        const node = document.querySelector(".task-header-renderer");
+        const opacity = node ? Number(getComputedStyle(node).opacity) : 0;
+        return opacity > 0 && opacity < 1;
+      });
+      assert.equal(await reveal.getAttribute("aria-busy"), "false");
+      assert.equal(await page.locator(".galaxy-scene").getAttribute("data-background-state"), "loading");
+      await loader.waitFor({ state: "detached" });
+      assert.equal(await page.locator(".task-header-renderer").evaluate(node => (node as HTMLElement).inert), false);
+      assert.deepEqual(await reveal.boundingBox(), bounds);
+      assert.deepEqual(await page.locator(".task-card").first().boundingBox(), taskBounds);
+      await page.screenshot({ path: ".artifacts/galaxy-integration/loading-first-frame.png", fullPage: true });
+      releaseBackground();
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".galaxy-background")!).opacity === "1");
+      assert.deepEqual(await reveal.boundingBox(), bounds);
+      assert.deepEqual(await page.locator(".task-card").first().boundingBox(), taskBounds);
+      await page.screenshot({ path: ".artifacts/galaxy-integration/loading-complete.png", fullPage: true });
+      assert.deepEqual(f.errors, []);
+    } finally { releaseScene(); releaseBackground(); await f.close(); }
+  });
+
+  it("keeps mobile loading static for reduced motion and reveals the scene even when its background fails", async () => {
+    let releaseScene = () => {};
+    const sceneGate = new Promise<void>(resolve => { releaseScene = resolve; });
+    const f = await fixture({ prepare: async page => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.route("**/assets/galaxy-*.js", async route => { await sceneGate; await route.continue(); });
+      await page.route("**/assets/galaxy-background-*.webp", route => route.abort());
+    } });
+    try {
+      const { page } = f;
+      await page.getByRole("button", { name: "展开门头", exact: true }).click();
+      const reveal = page.locator(".task-header-reveal");
+      await page.locator(".task-header-loading").waitFor();
+      assert.equal(await page.locator(".task-header-loading-orbits").evaluate(node => node.getAnimations({ subtree: true }).length), 0);
+      const bounds = await reveal.boundingBox();
+      await mkdir(".artifacts/galaxy-integration", { recursive: true });
+      await page.screenshot({ path: ".artifacts/galaxy-integration/loading-orbits-390.png", fullPage: true });
+      releaseScene();
+      await page.waitForFunction(() => document.querySelector(".task-header-reveal")?.getAttribute("data-ready") === "true");
+      await page.waitForFunction(() => document.querySelector(".galaxy-scene")?.getAttribute("data-background-state") === "failed");
+      assert.equal(await page.locator(".task-header-loading").count(), 0);
+      assert.equal(await page.locator(".task-header-renderer").evaluate(node => getComputedStyle(node).opacity), "1");
+      assert.deepEqual(await reveal.boundingBox(), bounds);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      assert.deepEqual(f.errors, []);
+    } finally { releaseScene(); await f.close(); }
   });
 
   it("keeps a stable gradient placeholder while the background image loads", async () => {

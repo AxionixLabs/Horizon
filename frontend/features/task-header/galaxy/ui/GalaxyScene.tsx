@@ -27,6 +27,7 @@ export function GalaxyScene(props: GalaxySceneProps) {
         openProjectAttention: (id, anchor) => latest.current.openProjectAttention?.(id, anchor),
         openAttention: (anchor, preview) => latest.current.openAttention?.(anchor, preview),
         selectScope: next => latest.current.selectScope(next), openModule: id => latest.current.navigation.openModule(id), onError: () => latest.current.onError(),
+        onReady: () => latest.current.onReady(),
       });
       engine.current = instance;
     } catch { latest.current.onError(); }

@@ -1,6 +1,6 @@
 /* Keep the entire row available to the scene; loading and failures keep its size. */
 .galaxy-header .task-header-content { border-color: #203440; background: #09141c; box-shadow: none; }
-.galaxy-header .task-header-scene { --galaxy-height: clamp(360px, 42dvh, 560px); min-height: var(--galaxy-height); }
+.galaxy-header .task-header-scene { --galaxy-height: clamp(360px, 42dvh, 560px); --header-scene-background: radial-gradient(ellipse at 52% 44%, #173342 0%, #0d202c 38%, #09141c 76%); min-height: var(--galaxy-height); }
 .galaxy-header .task-header-unavailable { min-height: var(--header-scene-height, var(--galaxy-height)); }
 .galaxy-header .task-hero-toolbar { --header-muted: #a7b8ba; z-index: 3; }
 .galaxy-header .galaxy-controls { gap: 4px; }
