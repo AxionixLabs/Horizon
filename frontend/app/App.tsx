@@ -6,6 +6,8 @@ const TestingWorkspace = lazy(() => import("../features/testing/TestingWorkspace
 const WeeklyPage = lazy(() => import("../features/weekly/WeeklyPage.js").then(module => ({ default: module.WeeklyPage })));
 const QaPage = lazy(() => import("../features/reports/QaPage.js").then(module => ({ default: module.QaPage })));
 const ReleaseReportPage = lazy(() => import("../features/reports/ReleaseReportPage.js").then(module => ({ default: module.ReleaseReportPage })));
+const PlantsPage = lazy(() => import("../features/plants/PlantsPage.js").then(module => ({ default: module.PlantsPage })));
+const AssetsPage = lazy(() => import("../features/assets/AssetsPage.js").then(module => ({ default: module.AssetsPage })));
 import { createBoardStore } from "../features/testing/board-store.js";
 import { useBoardSync } from "../features/testing/use-board-sync.js";
 import "./sync-status.css";
@@ -94,7 +96,9 @@ function PlatformApp() {
       {locked ? <PermissionLocked title={`${current.title}暂不可用`} /> : <>{board && <><div hidden={page !== "home"}><HomePage board={board} modulePaths={modulePaths} /></div>{(visited.has("tasks") || visited.has("settings")) && <Suspense fallback={<div className="platform-loading" role="status">正在载入业务视图…</div>}><TestingWorkspace board={board} view={page} store={store} linkedTaskId={linkedTaskId} consumeLinkedTask={consumeLinkedTask} newTaskOpen={newTaskOpen} closeNewTask={() => setNewTaskOpen(false)} /></Suspense>}</>}
       {visited.has("weekly") && auth.permissions.includes("weekly-report:read") && <div hidden={page !== "weekly"}><Suspense fallback={<p role="status">正在载入周报…</p>}><WeeklyPage active={page === "weekly"} /></Suspense></div>}
       {visited.has("qa") && auth.permissions.includes("report:read") && <div hidden={page !== "qa"}><Suspense fallback={<p role="status">正在载入日报…</p>}><QaPage active={page === "qa"} /></Suspense></div>}
-      {visited.has("reports") && auth.permissions.includes("report:read") && <div hidden={page !== "reports"}><Suspense fallback={<p role="status">正在载入报告…</p>}><ReleaseReportPage /></Suspense></div>}</>}
+      {visited.has("reports") && auth.permissions.includes("report:read") && <div hidden={page !== "reports"}><Suspense fallback={<p role="status">正在载入报告…</p>}><ReleaseReportPage /></Suspense></div>}
+      {page === "plants" && <Suspense fallback={<p role="status">正在载入植间来信…</p>}><PlantsPage /></Suspense>}
+      {page === "assets" && <Suspense fallback={<p role="status">正在载入资产管理…</p>}><AssetsPage /></Suspense>}</>}
     </main>
   </div>{passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}</ReportInboxProvider></ModuleNavigationProvider></PageBoundary>;
 }

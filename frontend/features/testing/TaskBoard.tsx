@@ -32,7 +32,7 @@ export function TaskBoard({ board, active, store, selectedId, openTask, notify, 
     openTask(id, targetId);
   };
   return <>
-    <TaskHero board={board} active={active} model={workspace.headerModel} scope={scope} selectScope={selectScope} openTask={inspect} />
+    <TaskHero active={active} model={workspace.headerModel} scope={scope} selectScope={selectScope} />
     <section className="board-grid" id="execution" aria-busy={order.saving}>
       <p className="board-sr-only" id="board-sort-help">拖动调整顺序，或聚焦后按 Alt 加上、下方向键移动。</p>
       <div className="threads">

@@ -1,0 +1,40 @@
+.galaxy-scene { position: relative; height: var(--galaxy-height, 560px); min-width: 0; overflow: hidden; background: #09141c; color: #e5edef; isolation: isolate; touch-action: pan-y; }
+.galaxy-background { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.galaxy-depth-dust { opacity: .18; }
+.galaxy-credit { position: absolute; right: 16px; bottom: 10px; z-index: 2; display: flex; gap: 6px; align-items: center; color: #9aa9b5; font: 10px/1.4 sans-serif; }
+.galaxy-credit a { color: inherit; text-decoration: none; }
+.galaxy-credit a:hover, .galaxy-credit a:focus-visible { color: #e8f0f7; text-decoration: underline; }
+.galaxy-scene::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 32px 72px #0710187a, inset 0 -40px 64px #0710187a; }
+.galaxy-space { position: absolute; inset: 0; z-index: 1; overflow: clip; user-select: none; -webkit-user-select: none; cursor: default; }
+.galaxy-space.has-drag-target { cursor: grab; }
+.galaxy-depth { position: absolute; inset: -24px; pointer-events: none; z-index: 0; contain: layout style; }
+.galaxy-depth canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; will-change: transform; pointer-events: none; }
+.galaxy-space.is-dragging, .galaxy-space.is-dragging button { cursor: grabbing; }
+.galaxy-planet, .galaxy-star { touch-action: none; }
+.galaxy-system { position: absolute; top: 0; left: 0; pointer-events: none; will-change: transform; contain: layout style; }
+.galaxy-system canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.galaxy-space button { box-sizing: border-box; position: absolute; top: 0; left: 0; display: grid; place-items: center; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #edf7f6; white-space: nowrap; pointer-events: auto; cursor: pointer; will-change: transform; }
+.galaxy-space button:active { translate: none; }
+.galaxy-space button:focus-visible, .galaxy-controls button:focus-visible, .galaxy-space:focus-visible { outline: 2px solid #6faab8; outline-offset: 3px; }
+.galaxy-space button:disabled { cursor: not-allowed; }
+.galaxy-star { z-index: 200; }
+.galaxy-planet-hit { box-sizing: border-box; width: 100%; height: 100%; display: grid; place-items: center; border: 1px solid transparent; border-radius: 50%; font: 10px Consolas, monospace; text-shadow: 0 1px 5px #061018, 0 0 6px #061018; transition: border-color .18s, background .18s; }
+.galaxy-planet:hover:not(:disabled) .galaxy-planet-hit, .galaxy-planet[aria-pressed=true] .galaxy-planet-hit { border-color: #b9d4da99; background: #b9d4da0a; }
+.galaxy-space.is-compact .galaxy-planet-hit { font-size: 0; }
+.galaxy-annotation { position: absolute; inset: 0; z-index: 1000; pointer-events: none; opacity: 0; transition: opacity .14s ease; }
+.galaxy-annotation.is-visible { opacity: 1; }
+.galaxy-annotation svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.galaxy-annotation path { fill: none; stroke: currentColor; stroke-width: .8; opacity: .7; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .22s ease; }
+.galaxy-annotation.is-visible path { stroke-dashoffset: 0; }
+.galaxy-annotation-label { position: absolute; top: 0; left: 0; width: max-content; height: 22px; box-sizing: border-box; border-bottom: 1px solid currentColor; font: 12px/18px "Segoe UI", sans-serif; white-space: nowrap; text-shadow: 0 1px 4px #02080f, 0 0 8px #02080f; }
+.galaxy-annotation-label span { display: block; overflow: hidden; text-overflow: ellipsis; color: #edf4f7; opacity: 0; translate: 0 4px; transition: opacity .18s .04s, translate .22s ease; }
+.galaxy-annotation.is-visible .galaxy-annotation-label span { opacity: 1; translate: 0 0; }
+.galaxy-controls { display: flex; gap: 6px; }
+.galaxy-controls button { display: grid; place-items: center; width: 32px; height: 32px; min-width: 0; padding: 0; border: 1px solid #ffffff18; border-radius: 6px; background: #0d1b24c4; color: #9eafb9; cursor: pointer; }
+.galaxy-controls button:hover { color: #fff; border-color: #ffffff40; }
+.galaxy-controls button[aria-pressed=true] { color: #f1efe4; background: #ffffff10; }
+.galaxy-controls svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.galaxy-scene[data-enlarged=true] { height: 100%; min-height: 0; }
+@media (max-width: 700px) { .galaxy-scene { height: var(--galaxy-height, 640px); } .galaxy-scene[data-enlarged=true] { height: 100%; } .galaxy-controls { gap: 4px; } .galaxy-controls button { width: 28px; height: 28px; } }
+@media (prefers-reduced-motion: reduce) { .galaxy-planet-hit { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .galaxy-annotation, .galaxy-annotation path, .galaxy-annotation-label span { transition: none; } }

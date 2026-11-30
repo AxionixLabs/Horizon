@@ -81,7 +81,13 @@ it("resolves registered navigation by current permissions and rejects external o
   assert.equal(moduleEntries(member).find(entry => entry.id === "settings")?.available, false);
   assert.equal(moduleDestination("settings", member), undefined);
   assert.equal(moduleDestination("settings", admin), "#settings");
-  assert.equal(moduleDestination("plants", admin), undefined);
+  for (const id of ["plants", "assets"]) {
+    assert.equal(moduleDestination(id, admin), `#${id}`);
+    assert.equal(moduleDestination(id, member), `#${id}`);
+    assert.equal(moduleDestination(id, []), undefined);
+    assert.equal(moduleDestination(id, member, { [id]: `#${id}?view=overview` }), `#${id}?view=overview`);
+    assert.equal(moduleDestination(id, member, { [id]: "#settings" }), `#${id}`);
+  }
   assert.equal(moduleDestination("weekly", admin), undefined);
   assert.equal(moduleDestination("weekly", [...admin, "weekly-report:read"], { weekly: "#weekly?view=preview" }), "#weekly?view=preview");
   for (const path of ["https://example.org/", "javascript:alert(1)", "#settings", "//example.org/"]) {
