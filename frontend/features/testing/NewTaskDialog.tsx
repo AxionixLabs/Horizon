@@ -78,7 +78,7 @@ export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
         <div className="form-grid">
           <Select id="project-id" label="项目" value={draft.projectId}
             options={board.projects.map(project => ({ value: project.id, label: project.name, icon: <ProjectLogo project={project} /> }))}
-            placeholder="选择项目" required invalid={invalid === "project-id"} hint={invalid === "project-id" ? "请选择项目" : undefined} disabled={busy}
+            placeholder="选择项目" required invalid={invalid === "project-id"} disabled={busy}
             onChange={id => { setDraft(current => ({ ...current, projectId: id, targetIds: projectTargets(board, id).map(target => target.id) })); setInvalid(""); }} />
           <Select id="candidate-task-type" label="任务类型" value={draft.taskType}
             options={TASK_TYPES.map(value => ({ value, label: value }))} disabled={busy} onChange={value => update("taskType", value as TaskType)} />

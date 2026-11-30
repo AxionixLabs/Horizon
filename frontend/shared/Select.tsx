@@ -13,7 +13,6 @@ export type SelectProps = {
   searchable?: boolean;
   required?: boolean;
   invalid?: boolean;
-  hint?: string;
   disabled?: boolean;
   selectionUnit?: string;
   selectionSummary?: string;
@@ -79,6 +78,5 @@ export function Select(props: SelectProps) {
         {searchable && <div className="personnel-menu-foot"><span className="personnel-selection-count">{props.selectionSummary ?? `已选 ${selected.length} ${props.selectionUnit || "项"}`}</span><button type="button" data-personnel-clear disabled={!selected.length} onClick={() => { if (props.multiple) props.onChange([]); else props.onChange(""); }}>清空</button><button type="button" data-personnel-done onClick={() => close(true)}>完成</button></div>}
       </div>
     </div>
-    {props.hint && <p className="select-hint" data-invalid={props.invalid || undefined} role={props.invalid ? "alert" : undefined}>{props.hint}</p>}
   </div>;
 }

@@ -1,7 +1,7 @@
 .task-hero .task-header-content { border: 1px solid var(--nav); border-radius: 18px; background: var(--nav); color: #f3f6f3; min-height: 186px; display: grid; overflow: hidden; box-shadow: 0 16px 35px rgba(30,48,52,.12); }
 .task-hero .task-header-content[data-layout=split] { grid-template-columns: minmax(0, 1.25fr) minmax(300px, .75fr); }
 /* One card, one control group. The fold button keeps its anchor in both states. */
-.task-hero { --hero-fold-duration: 360ms; --hero-fold-easing: cubic-bezier(.22,.8,.25,1); --header-enlarged-height: clamp(320px, 50dvh, 720px); position: relative; isolation: isolate; min-width: 0; margin-bottom: 16px; overflow-anchor: none; }
+.task-hero { --hero-fold-duration: 360ms; --hero-fold-easing: cubic-bezier(.22,.8,.25,1); --header-enlarged-height: clamp(360px, 100dvh, 1440px); position: relative; isolation: isolate; min-width: 0; margin-bottom: 16px; overflow-anchor: none; }
 .task-hero-toolbar { --header-ink: #edf2ee; --header-muted: var(--nav-muted); --header-line: #ffffff20; --header-accent: var(--hero-accent); position: absolute; z-index: 1; top: 8px; right: 12px; display: flex; align-items: center; height: 28px; }
 .task-header-tools { display: flex; align-items: center; padding-right: 8px; margin-right: 8px; border-right: 1px solid var(--header-line); opacity: 1; visibility: visible; transition: opacity .16s ease, visibility 0s linear; }
 .task-header-tools:empty { display: none; }
