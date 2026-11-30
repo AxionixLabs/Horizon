@@ -96,21 +96,14 @@ function advanceInput(value: Json, capability = false) {
   return { expectedUpdatedAt: string(value.expectedUpdatedAt, "expectedUpdatedAt"), targetId: string(value.targetId, "targetId"), note: optionalText(value.note, "note") };
 }
 
-function notifyOwner(value: unknown): boolean | undefined {
-  if (value === undefined) return undefined;
-  if (value === true || value === "true") return true;
-  if (value === false || value === "false") return false;
-  throw new ReleaseTestingValidationError("群内通知选项无效");
-}
-
 function taskInput(body: unknown) {
   const value = object(body, "test task") as Json & { attachment?: ParsedTaskCreate["attachment"] };
-  if (Object.keys(value).some(key => !["notifyOwner", "projectId", "title", "owner", "assignees", "taskType", "testSupports", "developers", "priority", "plannedSubmitDate", "plannedCompletionDate", "actualCompletionDate", "linkedTargets", "attachment"].includes(key))) throw new ReleaseTestingValidationError("新建任务包含不支持的字段");
+  if (Object.keys(value).some(key => !["projectId", "title", "owner", "assignees", "taskType", "testSupports", "developers", "priority", "plannedSubmitDate", "plannedCompletionDate", "actualCompletionDate", "linkedTargets", "attachment"].includes(key))) throw new ReleaseTestingValidationError("新建任务包含不支持的字段");
   const attachment = value.attachment;
   if (attachment) throw new ReleaseTestingValidationError("请先创建任务，再在任务详情上传提测单");
   return {
     projectId: string(value.projectId, "projectId"), title: string(value.title, "title"),
-    notifyOwner: notifyOwner(value.notifyOwner), assignees: value.assignees, owner: optionalText(value.owner, "owner"), taskType: taskType(value.taskType), testSupports: people(value.testSupports, "testSupports"), developers: people(value.developers, "developers"), priority: priority(value.priority),
+    assignees: value.assignees, owner: optionalText(value.owner, "owner"), taskType: taskType(value.taskType), testSupports: people(value.testSupports, "testSupports"), developers: people(value.developers, "developers"), priority: priority(value.priority),
     plannedSubmitDate: dateField(value.plannedSubmitDate, "预计提测日期"), plannedCompletionDate: dateField(value.plannedCompletionDate, "预计完成日期"), actualCompletionDate: dateField(value.actualCompletionDate, "实际完成日期"),
     linkedTargets: people(value.linkedTargets, "linkedTargets"),
   };
@@ -322,7 +315,7 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
           validateTaskUpdate(value, true);
           return service.updateCandidate(string(value.id, "id"), {
             title: typeof value.title === "string" ? value.title : undefined,
-            notifyOwner: notifyOwner(value.notifyOwner), assignees: value.assignees, owner: typeof value.owner === "string" ? value.owner : undefined, taskType: taskType(value.taskType),
+            assignees: value.assignees, owner: typeof value.owner === "string" ? value.owner : undefined, taskType: taskType(value.taskType),
             testSupports: people(value.testSupports, "testSupports"), developers: people(value.developers, "developers"), priority: priority(value.priority),
             plannedSubmitDate: dateField(value.plannedSubmitDate, "预计提测日期"), plannedCompletionDate: dateField(value.plannedCompletionDate, "预计完成日期"), actualCompletionDate: dateField(value.actualCompletionDate, "实际完成日期"),
             expectedUpdatedAt: optionalText(value.expectedUpdatedAt, "expectedUpdatedAt"), targetId: value.targetId === undefined ? undefined : string(value.targetId, "targetId"), linkedTargets: list(value.linkedTargets, "linkedTargets"),
@@ -381,7 +374,7 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
           return api(async () => {
           return service.updateCandidate(params.id!, {
             title: typeof value.title === "string" ? value.title : undefined,
-            notifyOwner: notifyOwner(value.notifyOwner), assignees: value.assignees, owner: typeof value.owner === "string" ? value.owner : undefined, taskType: taskType(value.taskType),
+            assignees: value.assignees, owner: typeof value.owner === "string" ? value.owner : undefined, taskType: taskType(value.taskType),
             testSupports: people(value.testSupports, "testSupports"), developers: people(value.developers, "developers"), priority: priority(value.priority),
             plannedSubmitDate: dateField(value.plannedSubmitDate, "预计提测日期"), plannedCompletionDate: dateField(value.plannedCompletionDate, "预计完成日期"), actualCompletionDate: dateField(value.actualCompletionDate, "实际完成日期"),
             expectedUpdatedAt: optionalText(value.expectedUpdatedAt, "expectedUpdatedAt"), targetId: value.targetId === undefined ? undefined : string(value.targetId, "targetId"), linkedTargets: list(value.linkedTargets, "linkedTargets"),

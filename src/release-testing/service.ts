@@ -219,8 +219,8 @@ export interface ReleaseTestingServiceOptions {
   syncDingTalkDirectory?: (rootDepartmentName: string, onProgress?: (progress: DingTalkDirectorySyncProgress) => void) => Promise<DingTalkDirectorySnapshot>;
 }
 
-type CandidateUpdate = { notifyOwner?: boolean; expectedUpdatedAt?: string; title?: string; owner?: string; assignees?: unknown; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; requirement?: RequirementContent; submissions?: Record<string, PlatformSubmission>; testing?: Record<string, PlatformTesting>; selfTesting?: Record<string, PlatformSelfTesting>; linkedTargets?: string[]; targetId?: string; progressStatus?: WorkflowProgressStatus; progressPercent?: number; blockers?: string[] };
-export const CANDIDATE_UPDATE_FIELDS = ["notifyOwner", "expectedUpdatedAt", "title", "owner", "assignees", "taskType", "testSupports", "developers", "priority", "plannedSubmitDate", "plannedCompletionDate", "actualCompletionDate", "requirement", "submissions", "testing", "selfTesting", "linkedTargets", "targetId", "progressStatus", "progressPercent", "blockers"] as const satisfies ReadonlyArray<keyof CandidateUpdate>;
+type CandidateUpdate = { expectedUpdatedAt?: string; title?: string; owner?: string; assignees?: unknown; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; requirement?: RequirementContent; submissions?: Record<string, PlatformSubmission>; testing?: Record<string, PlatformTesting>; selfTesting?: Record<string, PlatformSelfTesting>; linkedTargets?: string[]; targetId?: string; progressStatus?: WorkflowProgressStatus; progressPercent?: number; blockers?: string[] };
+export const CANDIDATE_UPDATE_FIELDS = ["expectedUpdatedAt", "title", "owner", "assignees", "taskType", "testSupports", "developers", "priority", "plannedSubmitDate", "plannedCompletionDate", "actualCompletionDate", "requirement", "submissions", "testing", "selfTesting", "linkedTargets", "targetId", "progressStatus", "progressPercent", "blockers"] as const satisfies ReadonlyArray<keyof CandidateUpdate>;
 
 export class ReleaseTestingService {
   private async configuredProjects(): Promise<DeliveryProject[]> {
@@ -532,7 +532,7 @@ export class ReleaseTestingService {
 
   async deleteTarget(id: string): Promise<SoftwareTarget[]> { const targets = await this.repository.listTargets(); if (!targets.some(target => target.id === id)) throw new ReleaseTestingValidationError("适配对象不存在"); return this.saveTargets(targets.filter(target => target.id !== id)); }
 
-  async createCandidate(input: { notifyOwner?: boolean; projectId: string; title: string; owner?: string; assignees?: unknown; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; linkedTargets?: string[] }, actor?: TaskActor): Promise<ReleaseCandidate> {
+  async createCandidate(input: { projectId: string; title: string; owner?: string; assignees?: unknown; taskType?: TaskType; testSupports?: string[]; developers?: string[]; priority?: TestPriority; plannedSubmitDate?: string; plannedCompletionDate?: string; actualCompletionDate?: string; linkedTargets?: string[] }, actor?: TaskActor): Promise<ReleaseCandidate> {
     const projects = await this.repository.listProjects(); const project = projects.find(item => item.id === input.projectId); if (!project) throw new ReleaseTestingValidationError("项目不存在"); if (!input.title?.trim()) throw new ReleaseTestingValidationError("任务标题不能为空");
     const plannedSubmitDate = validDate(input.plannedSubmitDate, "预计提测日期"); const plannedCompletionDate = validDate(input.plannedCompletionDate, "预计完成日期"); const actualCompletionDate = validDate(input.actualCompletionDate, "实际完成日期");
     const catalog = await this.repository.listTargets();
@@ -549,7 +549,7 @@ export class ReleaseTestingService {
     else if (!candidate.owner) candidate.assignees = { ownerId: "", supportIds: [], relatedIds: [] };
     if (profile.testing) candidate.testing = withDefaultCompatibility(undefined, catalog.filter(target => normalizedTargets.includes(target.id)), await this.repository.listCompatibilityMatrix());
     candidate.targetProgress = Object.fromEntries(normalizedTargets.map(targetId => [targetId, platformProgressFrom(candidate)]));
-    await recordAssignment(candidate, undefined, this.repository, this.options.assignmentNotifications, input.notifyOwner, actor);
+    await recordAssignment(candidate, undefined, this.repository, this.options.assignmentNotifications, actor);
     await this.repository.withCandidateLock(candidate.id, async repository => {
       await repository.saveCandidate(candidate);
       await recordTaskActivity(repository, undefined, candidate, actor);
@@ -563,7 +563,7 @@ export class ReleaseTestingService {
       if (actor) {
         await requireTaskOperator(repository, id, actor);
         if (!isTaskAdministrator(actor) && input.linkedTargets !== undefined) throw new TaskAccessDeniedError("只有管理员可以修改适配平台");
-        if (!isTaskAdministrator(actor) && [input.owner, input.assignees, input.testSupports, input.developers, input.notifyOwner].some(value => value !== undefined)) throw new TaskAccessDeniedError("只有管理员可以修改任务人员");
+        if (!isTaskAdministrator(actor) && [input.owner, input.assignees, input.testSupports, input.developers].some(value => value !== undefined)) throw new TaskAccessDeniedError("只有管理员可以修改任务人员");
       }
       return new ReleaseTestingService(repository, this.options).updateCandidateLocked(id, input, actor);
     });
@@ -649,7 +649,7 @@ export class ReleaseTestingService {
     if (profile.reports) invalidatePendingRelease(candidate, timestamp, candidate.linkedTargets.filter(id => beforeContent.has(id) && beforeContent.get(id) !== scopedTaskFingerprint(candidate, [id], false)));
     aggregatePlatformProgress(candidate, profile);
     candidate.updatedAt = timestamp;
-    await recordAssignment(candidate, previousAssignment, this.repository, this.options.assignmentNotifications, input.notifyOwner, actor);
+    await recordAssignment(candidate, previousAssignment, this.repository, this.options.assignmentNotifications, actor);
     await this.repository.saveCandidate(candidate);
     await recordTaskActivity(this.repository, beforeActivity, candidate, actor, hasProgressInput ? input.targetId : undefined);
     return candidate;

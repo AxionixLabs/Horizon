@@ -43,8 +43,8 @@ export function hasPermission(principal: ApiPrincipal | undefined, permission: s
   return principal.permissions.includes(permission);
 }
 
-/** Super-administrator operations cannot be delegated through a group. */
-export const GROUP_PERMISSION_KEYS = PERMISSION_KEYS.filter(value => !SUPER_ADMIN_PERMISSIONS.has(value));
+/** Independent additions only; role and task-ownership rules cannot be reconfigured by groups. */
+export const GROUP_PERMISSION_KEYS: readonly PermissionKey[] = ["plants:read", "task:reorder", "audit:read"];
 
 export function isRole(value: unknown): value is RoleKey {
   return typeof value === "string" && (ROLE_KEYS as readonly string[]).includes(value);

@@ -26,11 +26,10 @@ export function reconcileTaskDraft(board: WorkflowBoard, draft: NewTaskDraft) {
   const scopeChanged = next.projectId !== draft.projectId || next.targetIds.length !== draft.targetIds.length;
   return { draft: peopleChanged || scopeChanged ? next : draft, peopleChanged, scopeChanged };
 }
-export function taskFormData(board: WorkflowBoard, draft: NewTaskDraft, notifyOwner = true) {
+export function taskFormData(board: WorkflowBoard, draft: NewTaskDraft) {
   const names = (ids: string[]) => ids.map(id => board.personnel!.find(person => person.id === id)!.name);
   const body = new FormData();
   for (const field of ["projectId", "taskType", "title", "priority"] as const) body.set(field, draft[field].trim());
-  body.set("notifyOwner", String(notifyOwner));
   body.set("owner", draft.ownerId ? names([draft.ownerId])[0]! : "");
   body.set("assignees", JSON.stringify({ ownerId: draft.ownerId, supportIds: draft.supportIds, relatedIds: draft.relatedIds }));
   body.set("testSupports", JSON.stringify(names(draft.supportIds)));

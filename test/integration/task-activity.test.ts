@@ -24,13 +24,13 @@ it("persists each changed progress save, pause reason and owner as immutable, pl
     const reason = (await f.repository.listEvidence(task.id))[0]!;
     assert(reason.activity?.type === "progress");
     assert.deepEqual(reason.activity.before.blockers, ["等待设备"]); assert.deepEqual(reason.activity.after.blockers, ["等待固件"]);
-    const changed = await f.updateOwner(task.id, "next", false);
+    const changed = await f.updateOwner(task.id, "next");
     assert.equal(changed.targetProgress!.android!.progressStatus, "paused");
     assert.deepEqual(changed.targetProgress!.android!.blockers, ["等待固件"]);
     const assignment = (await f.repository.listEvidence(task.id))[0]!;
     assert.equal(assignment.targetId, undefined); assert.equal(assignment.title, "更换主责");
     assert(assignment.activity?.type === "owner"); assert.equal(assignment.activity.before.name, "肖强"); assert.equal(assignment.activity.after.name, "张三");
-    await f.assignments.flush(); assert.equal(f.messages.length, 0, "muted assignments still leave operation history");
+    await f.assignments.flush(); assert.equal(f.messages.length, 0, "assignments leave history without notifying");
     const restarted = new ReleaseTestingService(f.repository);
     await restarted.updateCandidate(task.id, { targetId: "android", progressStatus: "in-progress", blockers: [] }, assignmentActor);
     const rows = await f.repository.listEvidence(task.id);
@@ -89,6 +89,7 @@ it("freezes paused reasons in reassignment notifications while preserving their 
     await prepareTaskStage(f.tasks, task.id, { progress: "test-running" });
     await f.tasks.updateCandidate(task.id, { targetId: "android", progressStatus: "paused", blockers: ["设备未到位"] }, assignmentActor);
     await f.updateOwner(task.id, "next");
+    await f.notify(task.id);
     await f.tasks.updateCandidate(task.id, { targetId: "android", blockers: ["正在协调设备"] }, assignmentActor);
     await f.assignments.flush();
     assert.equal(f.messages.length, 1);

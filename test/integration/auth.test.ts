@@ -214,7 +214,9 @@ it("enforces the role matrix on real management routes and revokes group access 
     }
     assert.equal((await call(base + "/api/v1/auth/groups", { headers: { cookie: admin } })).status, 403);
     assert.equal((await call(base + "/audit-fixture", { headers: { cookie: admin } })).status, 403);
-    const created = await call(base + "/api/v1/auth/groups", { method: "POST", headers: { cookie: root }, body: JSON.stringify({ name: "白名单", permissions: ["audit:read", "task:create", "task:progress:write", "task:content:write"] }) });
+    const obsolete = await call(base + "/api/v1/auth/groups", { method: "POST", headers: { cookie: root }, body: JSON.stringify({ name: "旧授权", permissions: ["audit:read", "task:create", "task:progress:write", "task:content:write"] }) });
+    assert.equal(obsolete.status, 400, "obsolete group grants cannot be submitted by an old page");
+    const created = await call(base + "/api/v1/auth/groups", { method: "POST", headers: { cookie: root }, body: JSON.stringify({ name: "白名单", permissions: ["audit:read"] }) });
     assert.equal(created.status, 201);
     const groupPath = base + "/api/v1/auth/groups/" + created.body.id;
     assert.equal((await call(groupPath, { method: "PATCH", headers: { cookie: root }, body: JSON.stringify({ memberIds: Object.values(userIds) }) })).status, 200);

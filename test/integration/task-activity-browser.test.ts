@@ -16,7 +16,7 @@ import { listenForBrowser } from "../helpers/browser-server.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "/usr/bin/chromium"].find(existsSync);
 it("shows saved progress and reassignment history with readable expanded reasons and a stable footer", { skip: !executablePath, timeout: 60000 }, async () => {
-  const f = await assignmentFixture(), task = await f.create(f.appProject.id, "owner", false);
+  const f = await assignmentFixture(), task = await f.create(f.appProject.id, "owner");
   await prepareTaskStage(f.tasks, task.id, { progress: "test-running" });
   const security = new SecurityService(loadAuthConfig({ AUTH_BOOTSTRAP_USERNAME: "root", AUTH_BOOTSTRAP_PASSWORD: "test-password-123" }));
   const app = createRelayApplication([createSecurityModule(security), createManagementUiModule(), createReleaseTestingModule(f.repository),

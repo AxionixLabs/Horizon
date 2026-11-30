@@ -25,11 +25,12 @@ test("plant access is explicitly granted by groups and revoked on the same sessi
   const call = async (path: string, cookie = "", method = "GET", body?: unknown) => fetch(base + path, {
     method, headers: { cookie, "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  const access = async (cookie: string) => {
+  const permissions = async (cookie: string) => {
     const response = await call("/me", cookie); assert.equal(response.status, 200);
     const body = await response.json() as { permissions: string[] };
-    return body.permissions.includes("plants:read");
+    return body.permissions.sort();
   };
+  const access = async (cookie: string) => (await permissions(cookie)).includes("plants:read");
   try {
     const cookies: Record<string, string> = {};
     for (const username of ["root", "member", "admin", "outsider"]) {
@@ -38,15 +39,19 @@ test("plant access is explicitly granted by groups and revoked on the same sessi
       assert.equal(await access(cookies[username]!), username === "root");
     }
     const root = cookies.root!;
+    const baseline = { member: await permissions(cookies.member!), admin: await permissions(cookies.admin!), outsider: await permissions(cookies.outsider!) };
     const catalog = await call("/groups", root);
-    assert.ok(((await catalog.json()) as { permissions: string[] }).permissions.includes("plants:read"));
+    assert.deepEqual(((await catalog.json()) as { permissions: string[] }).permissions, ["plants:read", "task:reorder", "audit:read"]);
     const input = { name: "植间来信成员", permissions: ["plants:read"] };
     for (const cookie of [cookies.member!, cookies.admin!]) assert.equal((await call("/groups", cookie, "POST", input)).status, 403);
     const created = await call("/groups", root, "POST", input); assert.equal(created.status, 201);
     const group = await created.json() as { id: string };
     const path = `/groups/${group.id}`;
     assert.equal((await call(path, root, "PATCH", { memberIds: [member.id, admin.id] })).status, 200);
-    for (const username of ["member", "admin"]) assert.equal(await access(cookies[username]!), true);
+    for (const username of ["member", "admin"] as const) {
+      assert.deepEqual(await permissions(cookies[username]!), [...baseline[username], "plants:read"].sort(), "only the selected extra permission is added");
+    }
+    assert.deepEqual(await permissions(cookies.outsider!), baseline.outsider);
     assert.equal(await access(cookies.outsider!), false);
     const persisted = await repository.findGroup(group.id);
     assert.deepEqual(persisted?.permissions, ["plants:read"]);
@@ -55,9 +60,11 @@ test("plant access is explicitly granted by groups and revoked on the same sessi
     await security.updateGroup(second.id, { memberIds: [member.id] });
     assert.equal((await call(path, root, "PATCH", { memberIds: [] })).status, 200);
     assert.equal(await access(cookies.admin!), false);
+    assert.deepEqual(await permissions(cookies.admin!), baseline.admin, "removing the group keeps all administrator permissions");
     assert.equal(await access(cookies.member!), true, "another group still grants access");
     assert.equal((await call(`/groups/${second.id}`, root, "PATCH", { permissions: [] })).status, 200);
     assert.equal(await access(cookies.member!), false);
+    assert.deepEqual(await permissions(cookies.member!), baseline.member, "unchecking the permission keeps all member permissions");
     assert.equal((await call(path, root, "PATCH", { memberIds: [member.id] })).status, 200);
     assert.equal(await access(cookies.member!), true);
     assert.equal((await call(path, root, "DELETE")).status, 204);

@@ -87,7 +87,7 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
   }
 
   async pendingAssignments(limit: number): Promise<ReleaseCandidate[]> {
-    return structuredClone([...this.candidates.values()].filter(task => task.assignmentNotice?.state === "pending").slice(0, limit));
+    return structuredClone([...this.candidates.values()].filter(task => task.assignmentNotice?.state === "confirmed").slice(0, limit));
   }
 
   async findCandidate(id: string): Promise<ReleaseCandidate | undefined> {
@@ -229,7 +229,7 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
   }
 
   async pendingAssignments(limit: number): Promise<ReleaseCandidate[]> {
-    const result = await this.database.query<{ data: ReleaseCandidate }>("SELECT data FROM release_testing_candidates WHERE data->'assignmentNotice'->>'state' = 'pending' ORDER BY updated_at LIMIT $1", [limit]);
+    const result = await this.database.query<{ data: ReleaseCandidate }>("SELECT data FROM release_testing_candidates WHERE data->'assignmentNotice'->>'state' = 'confirmed' ORDER BY updated_at LIMIT $1", [limit]);
     return result.rows.map(row => row.data);
   }
 

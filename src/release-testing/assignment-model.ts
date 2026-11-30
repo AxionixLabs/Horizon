@@ -18,16 +18,17 @@ export interface AssignmentContent {
   actorId?: string;
   taskUrl: string;
 }
-/** Saved atomically with the assignment; the producer only publishes this frozen content. */
+/** A saved assignment is ready; only explicit confirmation queues it. */
 export interface AssignmentNotice {
   id: string;
   createdAt: string;
-  state: "pending" | "recorded" | "muted" | "disabled";
+  state: "ready" | "confirmed" | "recorded";
   content: AssignmentContent;
 }
 export interface AssignmentReceipt {
   id: string;
-  status: NotificationTaskStatus | "muted" | "disabled";
+  intentId: string;
+  status: NotificationTaskStatus | "ready" | "disabled";
   createdAt: string;
   updatedAt: string;
   owner: string;
@@ -35,8 +36,23 @@ export interface AssignmentReceipt {
   destination: string;
   current: boolean;
   canRetry: boolean;
+  content: AssignmentContent;
 }
+export interface AssignmentPreview {
+  revision: string;
+  enabled: boolean;
+  destination: string;
+  content: AssignmentContent;
+}
+export interface AssignmentSendInput { requestId: string; revision: string; }
 export interface AssignmentStatus {
   current?: AssignmentReceipt;
   history: AssignmentReceipt[];
+}
+
+export function assignmentText(content: AssignmentContent) {
+  return { title: `任务派发｜${content.project}`, body: [content.title + "\n", `${content.taskType} · ${content.priority}`,
+    ...(content.platforms.length ? [`平台：${content.platforms.join(" / ")}`] : []),
+    ...(content.pausedPlatforms ?? []).map(item => `${item.platform} · 已暂停：${item.reasons.join("；")}`),
+    ...(content.previousOwner ? [`主责调整：${content.previousOwner} → ${content.ownerName}`] : []), `通知人：${content.sender}`].join("\n") };
 }

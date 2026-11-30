@@ -3,7 +3,7 @@ import type { ApiPrincipal, ApiRequest, ApiResponse, RequestAuthenticator, Resol
 import type { AuthConfig } from "./auth-config.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { InMemorySecurityRepository, newAuthUser, type AuthGroup, type AuthUser, type SecurityRepository } from "./repository.js";
-import { GROUP_PERMISSION_KEYS, hasPermission, isPermission, isRole, rolePermissions, RESTRICTED_ROLE_PERMISSIONS, type PermissionKey, type RoleKey } from "./types.js";
+import { GROUP_PERMISSION_KEYS, hasPermission, isPermission, isRole, rolePermissions, type PermissionKey, type RoleKey } from "./types.js";
 import { accountUsernameForPerson, type AccountUsernamePerson } from "./account-username.js";
 import { randomUUID } from "node:crypto";
 
@@ -48,8 +48,14 @@ export class SecurityService implements RequestAuthenticator {
 
   async initialize(): Promise<void> {
     const { bootstrapUsername, bootstrapPassword } = this.config;
-    if (!bootstrapUsername || !bootstrapPassword) return;
     await this.repository.withLock(async repository => {
+      for (const group of await repository.listGroups()) {
+        const remaining = group.permissions.filter(permission => GROUP_PERMISSION_KEYS.includes(permission));
+        if (remaining.length !== group.permissions.length) {
+          await repository.saveGroup({ ...group, permissions: remaining, updatedAt: new Date().toISOString() });
+        }
+      }
+      if (!bootstrapUsername || !bootstrapPassword) return;
       // Bootstrap only an empty installation. Changing environment values cannot add administrators.
       if ((await repository.listUsers()).length) return;
       await repository.saveUser(newAuthUser({ username: this.username(bootstrapUsername), displayName: bootstrapUsername,
@@ -82,7 +88,6 @@ export class SecurityService implements RequestAuthenticator {
     const granted = new Set<string>(rolePermissions(user.roles));
     for (const group of groups) for (const permission of group.permissions) {
       if (!GROUP_PERMISSION_KEYS.includes(permission)) continue;
-      if (RESTRICTED_ROLE_PERMISSIONS.has(permission) && !user.roles.some(role => role === "admin" || role === "super_admin")) continue;
       granted.add(permission);
     }
     return { kind: "user", id: user.id, username: user.username, displayName: user.displayName, ...(user.personnelUserId ? { personnelUserId: user.personnelUserId } : {}),

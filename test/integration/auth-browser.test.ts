@@ -528,35 +528,66 @@ it("keeps a failed module preload in the access panel without navigation or a st
   } finally { await f.close(); }
 });
 
-it("edits a custom permission group with the shared controls and keeps narrow layouts contained", { skip: !executablePath }, async () => {
+it("adds only explicit extra group permissions with distinct removable names and stable narrow layouts", { skip: !executablePath }, async () => {
   const f = await fixture();
   try {
+    const names = ["陈仕奇", "蒋芊", "肖强", "曾娜", "测试成员五", "测试成员六"];
+    const members = names.map(name => newAuthUser({ username: name, displayName: name, passwordHash: f.member.passwordHash, roles: ["member"], active: true }));
+    for (const member of members) await f.accounts.saveUser(member);
     await f.page.goto(f.base + "/management#settings", { waitUntil: "networkidle" });
     await mkdir(".artifacts/auth", { recursive: true });
-    await f.page.screenshot({ path: ".artifacts/auth/login.png" });
     await login(f.page, "root");
     await f.page.locator("#settings-personnel > summary").click();
     await f.page.getByRole("tab", { name: "权限分组", exact: true }).click();
-    await f.page.getByLabel("分组名称", { exact: true }).fill("日报阅读组");
+    await f.page.getByLabel("分组名称", { exact: true }).fill("植间来信");
     await f.page.getByRole("button", { name: "新增分组", exact: true }).click();
     await f.page.locator(".group-card").waitFor();
     const group = (await f.security.listGroups())[0]!;
-    await f.page.locator(`#group-members-${group.id}-select > button`).click();
-    await f.page.getByRole("option", { name: "普通人员 · member", exact: true }).click();
+    const picker = f.page.locator(`#group-members-${group.id}-select`);
+    const control = picker.locator(".select-tag-control");
+    const before = await control.boundingBox();
+    await picker.getByRole("button", { name: /添加人员/ }).click();
+    for (const member of members) {
+      const item = picker.locator(`[role=option][data-value="${member.id}"]`);
+      assert.equal(await item.locator(".select-option-copy > span").innerText(), member.displayName);
+      assert.equal(await item.locator(".select-option-copy > small").innerText(), "普通人员");
+      await item.click();
+    }
+    const distinctAccount = picker.locator(`[role=option][data-value="${f.member.id}"]`);
+    assert.match(await distinctAccount.innerText(), /登录名：member/);
     await f.page.keyboard.press("Escape");
-    await f.page.locator(`#group-permissions-${group.id}-select > button`).click();
-    await f.page.getByRole("option", { name: "审计查看", exact: true }).click();
-    await f.page.getByRole("option", { name: "植间来信访问", exact: true }).click();
-    await f.page.keyboard.press("Escape");
-    await Promise.all([f.page.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/groups/${group.id}`)), f.page.getByRole("button", { name: "保存分组" }).click()]);
+    assert.deepEqual(await picker.locator(".select-selected-tag > span").allTextContents(), names);
+    assert.equal((await control.boundingBox())!.height, before!.height, "selecting more members does not grow the field");
+    assert.equal(await f.page.getByRole("checkbox").count(), 1, "only the primary grant is expanded");
+    await f.page.getByRole("checkbox", { name: "访问植间来信", exact: true }).check();
+    const save = async () => {
+      await Promise.all([f.page.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/groups/${group.id}`)), f.page.getByRole("button", { name: "保存分组", exact: true }).click()]);
+      await f.page.waitForFunction(() => document.querySelector('.group-card')?.getAttribute('aria-busy') === 'false');
+      await f.page.getByRole("button", { name: "关闭提示", exact: true }).click();
+    };
+    await save();
     const saved = (await f.security.listGroups())[0]!;
-    assert.deepEqual(saved.memberIds, [f.member.id]);
-    assert.deepEqual(saved.permissions, ["audit:read", "plants:read"]);
+    assert.deepEqual(saved.memberIds, members.map(member => member.id));
+    assert.deepEqual(saved.permissions, ["plants:read"], "saving the group never adds unchecked grants");
     for (const width of [1440, 390]) {
       await f.page.setViewportSize({ width, height: 1000 });
+      await f.page.evaluate(() => document.documentElement.dataset.theme = "amber");
+      await f.page.locator(".group-card").scrollIntoViewIfNeeded();
       assert.equal(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-      await f.page.screenshot({ path: `.artifacts/auth/access-${width}.png`, fullPage: true });
+      assert.equal((await control.boundingBox())!.height, before!.height);
+      await f.page.locator("#settings-access").screenshot({ path: `.artifacts/auth/extra-access-${width}.png` });
     }
+    await f.page.locator(".group-other-permissions > summary").click();
+    await f.page.getByRole("checkbox", { name: "查询事件记录", exact: true }).check();
+    await f.page.getByRole("checkbox", { name: "访问植间来信", exact: true }).uncheck();
+    await picker.getByRole("button", { name: "移除陈仕奇", exact: true }).click();
+    await save();
+    const updated = (await f.security.listGroups())[0]!;
+    assert.deepEqual(updated.memberIds, members.slice(1).map(member => member.id));
+    assert.deepEqual(updated.permissions, ["audit:read"], "unchecking one grant preserves other selected grants");
+    await f.page.setViewportSize({ width: 1440, height: 1000 });
+    await f.page.evaluate(() => document.documentElement.dataset.theme = "blueprint");
+    await f.page.locator("#settings-access").screenshot({ path: ".artifacts/auth/extra-access-expanded.png" });
   } finally { await f.close(); }
 });
 

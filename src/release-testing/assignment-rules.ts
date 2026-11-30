@@ -1,16 +1,13 @@
 import { TASK_NOTIFICATION_DESTINATIONS } from "./notification-destinations.js";
 import type { NotificationRule, RenderedMessage } from "../notifications/types.js";
-import type { AssignmentContent } from "./assignment-model.js";
+import { assignmentText, type AssignmentContent } from "./assignment-model.js";
 
 export const ASSIGNMENT_RULE = "task-assignment";
 const escape = (value: string) => value.replace(/[\r\n]+/g, " ").replace(/[\\`*_{}\[\]()#+.!<>@~-]/g, "\\$&");
 export function renderAssignment(content: AssignmentContent): RenderedMessage {
-  return { title: `任务派发｜${content.project}`,
-    markdown: [`### 任务派发｜${escape(content.project)}`, escape(content.title), "---",
-      `主责：@${content.userId}`, `${escape(content.taskType)} · ${escape(content.priority)}`,
-      ...(content.platforms.length ? [`平台：${content.platforms.map(escape).join(" / ")}`] : []),
-      ...(content.pausedPlatforms ?? []).map(item => `${escape(item.platform)} · 已暂停：${item.reasons.map(escape).join("；")}`), "---",
-      content.previousOwner ? `${escape(content.sender)}将主责由${escape(content.previousOwner)}调整为${escape(content.ownerName)}` : `${escape(content.sender)}分配了此任务`].join("\n\n"),
+  const text = assignmentText(content);
+  return { title: text.title,
+    markdown: [`### ${escape(text.title)}`, text.body.split("\n").filter(Boolean).map(escape).join("\n\n"), "---", `主责：@${content.userId}`].join("\n\n"),
     atAll: false, atUserIds: [content.userId], actions: [{ title: "查看任务", url: content.taskUrl, openIn: "browser" }] };
 }
 export function assignmentNotificationRules(): NotificationRule[] {

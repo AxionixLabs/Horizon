@@ -24,8 +24,6 @@ interface Props {
 const priorities = [["P0", "最高"], ["P1", "高"], ["P2", "中"], ["P3", "低"]] as const;
 export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
   const [draft, setDraft] = useState(() => initialTaskDraft(board));
-  const [notifyOwner, setNotifyOwner] = useState(true);
-  useEffect(() => setNotifyOwner(true), [draft.ownerId]);
   const [busy, setBusy] = useState(false), [invalid, setInvalid] = useState("");
   const draftRef = useRef(draft), saving = useRef(false), title = useRef<HTMLInputElement>(null);
   draftRef.current = draft;
@@ -48,7 +46,7 @@ export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
     if (!draft.title.trim()) { fail("candidate-title", "请填写任务标题。"); return; }
     saving.current = true; setBusy(true);
     try {
-      const value = await requestJson<unknown>("/api/v1/management/tasks", { method: "POST", body: taskFormData(current, draft, notifyOwner) });
+      const value = await requestJson<unknown>("/api/v1/management/tasks", { method: "POST", body: taskFormData(current, draft) });
       const id = value && typeof value === "object" && "id" in value && typeof value.id === "string" ? value.id : "";
       onClose();
       if (id) onCreated(id);
@@ -87,7 +85,7 @@ export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
         </div>
         <label>任务标题<input ref={title} id="candidate-title" placeholder="例如：CT90C-2 多客户端适配" required value={draft.title} disabled={busy} aria-invalid={invalid === "candidate-title" || undefined} onChange={event => update("title", event.target.value)} /></label>
         <div className="form-grid">
-          <AssignmentNoticeField business={board.projects.find(project => project.id === draft.projectId)?.business ?? "app"} ownerId={draft.ownerId} changed notify={notifyOwner} onNotify={setNotifyOwner} disabled={busy}>
+          <AssignmentNoticeField ownerId={draft.ownerId} changed disabled={busy}>
           <PersonSelect id="candidate-owner" label={TASK_PERSON_LABELS.owner} value={draft.ownerId} options={[{ value: "", label: "待分配" }, ...people]} placeholder="待分配"
             emptyMessage="请先在设置中添加人员" disabled={busy} invalid={invalid === "candidate-owner"} onChange={value => update("ownerId", value)} />
           </AssignmentNoticeField>

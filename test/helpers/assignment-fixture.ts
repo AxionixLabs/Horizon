@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { InMemoryReleaseTestingRepository } from "../../src/release-testing/repository.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import { InMemoryNotificationTaskRepository } from "../../src/notifications/repository.js";
@@ -29,10 +30,14 @@ export async function assignmentFixture() {
     messages.push({ channel, message }); return { channel, status: "sent" as const, sentAt: new Date().toISOString() };
   } })), assignmentDeliveryGuard(repository));
   const delivery = new NotificationService(new NotificationRuleEngine(assignmentNotificationRules()), new InlineNotificationQueue(center), notifications);
-  const assignments = new AssignmentNotificationService(repository, notifications, event => delivery.handle(event).then(() => undefined), true, id => delivery.retry(id));
+  const assignments = new AssignmentNotificationService(repository, notifications, event => delivery.handle(event).then(() => undefined), true, id => delivery.retry(id), config.publicUrl);
   return { repository, config, tasks, notifications, messages, center, delivery, assignments, appProject, webProject, productivityProject,
+    notify: async (id: string, service = assignments) => {
+      const preview = await service.preview(id, assignmentActor);
+      return service.send(id, { requestId: randomUUID(), revision: preview.revision }, assignmentActor);
+    },
     setFailure(value: boolean) { fail = value; },
-    create: (projectId = appProject.id, ownerId = "owner", notifyOwner = true) => tasks.createCandidate({ projectId, title: "FX100 固件适配", assignees: assignmentPeople(ownerId), notifyOwner }, assignmentActor),
-    updateOwner: (id: string, ownerId: string, notifyOwner = true) => tasks.updateCandidate(id, { assignees: assignmentPeople(ownerId), notifyOwner }, assignmentActor),
+    create: (projectId = appProject.id, ownerId = "owner") => tasks.createCandidate({ projectId, title: "FX100 固件适配", assignees: assignmentPeople(ownerId) }, assignmentActor),
+    updateOwner: (id: string, ownerId: string) => tasks.updateCandidate(id, { assignees: assignmentPeople(ownerId) }, assignmentActor),
   };
 }

@@ -1,7 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { Dialog } from "../../shared/Dialog.js";
-import { Icon } from "../../shared/Icon.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
 import { PersonSelect } from "../../shared/PersonSelect.js";
 import { ApiError, requestJson } from "../../shared/api.js";
@@ -10,10 +7,9 @@ import { useAuth } from "../../app/auth.js";
 import { taskNotificationText, taskNotificationTextIssue, type TaskNotificationContent, type TaskNotificationDraft, type TaskNotificationPreview, type TaskNotificationReceipt } from "../../../src/release-testing/notification-model.js";
 import { TaskNotificationMessage } from "./TaskNotificationMessage.js";
 import { TaskNotificationHistory, notificationStatusLabels as statusLabels } from "./TaskNotificationHistory.js";
-import "./task-notification.css";
+import { NotificationPreviewDialog } from "./NotificationPreviewDialog.js";
 
 const ALL_PEOPLE = "task-notification:all";
-const pages = [{ id: "preview", label: "通知预览" }, { id: "history", label: "最近通知" }] as const;
 export function TaskNotificationDialog({ taskId, onClose }: { taskId: string; onClose: () => void }) {
   const { user } = useAuth();
   const [preview, setPreview] = useState<TaskNotificationPreview>();
@@ -97,16 +93,13 @@ export function TaskNotificationDialog({ taskId, onClose }: { taskId: string; on
     else { setAtAll(false); setPeople(values.filter(id => id !== ALL_PEOPLE)); }
   };
   const sendLabel = atAll ? "发送通知 · @所有人" : content?.recipients.length ? `发送通知 · ${content.recipients.length} 人` : "发送通知";
-  return createPortal(<Dialog id="task-notification-dialog" titleId="task-notification-title" className="task-notification-dialog" backdropClassName="task-notification-backdrop" onClose={() => { if (!locked.current) onClose(); }}>
-    <header className="task-notification-header"><div><h2 id="task-notification-title">任务通知</h2><span>{preview?.destination ?? "钉钉通知"}</span></div><button type="button" className="task-notification-close" aria-label="关闭通知预览" disabled={busy} onClick={onClose}><Icon name="close" /></button></header>
-    <div className="task-notification-nav" role="tablist" aria-label="任务通知导航">{pages.map((item, index) => <button type="button" key={item.id} id={`task-notification-tab-${item.id}`} role="tab" aria-selected={page === item.id} aria-controls={`task-notification-page-${item.id}`} tabIndex={page === item.id ? 0 : -1} onClick={() => setPage(item.id)} onKeyDown={event => {
-      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-      event.preventDefault();
-      const next = event.key === "Home" ? 0 : event.key === "End" ? pages.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + pages.length) % pages.length;
-      setPage(pages[next]!.id);
-      document.getElementById(`task-notification-tab-${pages[next]!.id}`)?.focus({ preventScroll: true });
-    }}>{item.label}</button>)}</div>
-    <div id="task-notification-page-preview" className="task-notification-body" role="tabpanel" aria-labelledby="task-notification-tab-preview" hidden={page !== "preview"} aria-busy={busy}>
+  return <NotificationPreviewDialog title="任务通知" destination={preview?.destination} page={page} onPage={setPage} busy={busy}
+    onClose={() => { if (!locked.current) onClose(); }} canSend={canSend} received={!!receipt}
+    sendDisabled={!canSend || busy || !!receipt || !preview?.enabled || !content || !platforms.length || !validMessage}
+    sendLabel={receipt ? statusLabels[receipt.status]! : sendLabel} sending={busy && submitted} onSend={() => void send()}
+    error={error || (page === "preview" ? textIssue : "")}
+    status={page === "history" ? "展开记录可查看当次发送内容和提醒范围" : receipt ? statusLabels[receipt.status] : preview && !canSend ? "仅管理员和任务主责可以发送通知" : "确认名单和内容后发送"}
+    history={<TaskNotificationHistory records={history} busy={busy} onReload={() => void refresh("history")} onRetry={canSend ? record => void retry(record) : undefined} />}>
       <section className="task-notification-editor" aria-label="通知设置">
         {preview && content ? <><fieldset disabled={frozen}><legend>通知平台</legend><div className="task-notification-platforms">{preview.platforms.map(platform => <button type="button" key={platform.id} aria-pressed={platforms.includes(platform.id)} onClick={() => setPlatforms(current => current.includes(platform.id) ? current.filter(id => id !== platform.id) : [...current, platform.id])}><PlatformIcon platform={platform.platform ?? "custom"} /><span>{platform.label}</span></button>)}</div></fieldset>
           <PersonSelect id="task-notification-people" label="通知人员" multiple removableTags value={atAll ? [ALL_PEOPLE] : people} onChange={selectPeople} disabled={frozen} selectionSummary={atAll ? "已选 @所有人" : undefined} placeholder="不 @ 任何人，点击添加" options={[{ value: ALL_PEOPLE, label: "@所有人", description: "清空个人名单，提醒群内所有人" }, ...preview.people.map(person => ({ value: person.id, label: person.name, description: [person.roles.join("、"), person.description].filter(Boolean).join(" · ") }))]} />
@@ -117,10 +110,5 @@ export function TaskNotificationDialog({ taskId, onClose }: { taskId: string; on
         </> : <div><p className="task-notification-hint">{busy ? "正在读取任务与通知人员…" : "暂未读取到通知内容"}</p>{!busy && <button className="btn" type="button" onClick={() => void refresh("initial")}>重新读取通知</button>}</div>}
       </section>
       <section className="task-notification-preview" aria-label="消息预览"><div className="task-notification-preview-heading"><h3>消息预览</h3><span>{canSend ? "标题、正文可直接编辑" : "仅预览"}</span></div>{content && <TaskNotificationMessage content={content} sender={preview!.destination} time={previewTime.current} readOnly={frozen} onChange={setDraft} />}</section>
-    </div>
-    <section id="task-notification-page-history" className="task-notification-history-page" role="tabpanel" aria-labelledby="task-notification-tab-history" hidden={page !== "history"} aria-busy={busy}>
-      <TaskNotificationHistory records={history} busy={busy} onReload={() => void refresh("history")} onRetry={canSend ? record => void retry(record) : undefined} />
-    </section>
-    <footer className="task-notification-footer"><p role="status" data-error={!!error || (page === "preview" && !!textIssue)}>{error || (page === "history" ? "展开记录可查看当次发送内容和提醒范围" : receipt ? statusLabels[receipt.status] : preview && !canSend ? "仅管理员和任务主责可以发送通知" : textIssue || "确认名单和内容后发送")}</p><div><button type="button" className="btn" disabled={busy} onClick={onClose}>{!canSend || page === "history" || receipt ? "关闭" : "暂不发送"}</button>{page === "history" ? <button type="button" className="btn primary" onClick={() => setPage("preview")}>返回预览</button> : <button type="button" className="btn primary" disabled={!canSend || busy || !!receipt || !preview?.enabled || !content || !platforms.length || !validMessage} title={!canSend ? "仅管理员和任务主责可以发送通知" : undefined} aria-busy={busy && submitted} onClick={() => void send()}>{receipt ? statusLabels[receipt.status] : sendLabel}</button>}</div></footer>
-  </Dialog>, document.body);
+  </NotificationPreviewDialog>;
 }

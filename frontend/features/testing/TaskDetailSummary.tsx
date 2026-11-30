@@ -3,7 +3,6 @@ import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
 import { Select, type SelectOption } from "../../shared/Select.js";
 import { AssignmentNoticeField } from "./AssignmentNoticeField.js";
-import type { ProjectBusiness } from "../../../src/release-testing/project-business.js";
 import { PersonSelect } from "../../shared/PersonSelect.js";
 import { ProgressControl } from "./ProgressControl.js";
 import { TASK_PERSON_LABELS } from "./task-labels.js";
@@ -37,7 +36,7 @@ export function DetailPeople({ task }: { task: ReleaseCandidate }) {
 export function DetailPeopleEditor({ personnel, value, disabled, onChange, assignment }: {
   personnel: TestPersonnel[];
   value?: TaskAssignees;
-  assignment: { taskId: string; version: string; business: ProjectBusiness; savedOwnerId: string; notify: boolean; onNotify: (value: boolean) => void };
+  assignment: { taskId: string; version: string; savedOwnerId: string };
   disabled: boolean;
   onChange: (value: TaskAssignees) => void;
 }) {

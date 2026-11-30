@@ -10,6 +10,26 @@ import type { AuthConfig } from "../../src/security/auth-config.js";
 
 const config: AuthConfig = { sessionTtlMs: 3_600_000, cookieName: "relayhub_session", secureCookie: false };
 
+it("clears obsolete stored group grants on startup without changing members, roles or valid extra grants", async () => {
+  const repository = new InMemorySecurityRepository();
+  const user = newAuthUser({ username: "member", displayName: "成员", passwordHash: hashPassword("member-password"), roles: ["member"], active: true });
+  await repository.saveUser(user);
+  const timestamp = "2026-11-01T00:00:00.000Z";
+  await repository.saveGroup({ id: "old", name: "植间来信", description: "养护成员", permissions: ["management:read", "task:create", "task:content:write", "report:generate", "plants:read"], memberIds: [user.id], createdAt: timestamp, updatedAt: timestamp });
+  const service = new SecurityService(config, repository);
+  await service.initialize();
+  const saved = await repository.findGroup("old");
+  assert.deepEqual(saved?.permissions, ["plants:read"]);
+  assert.deepEqual(saved?.memberIds, [user.id]);
+  assert.equal(saved?.name, "植间来信");
+  assert.equal(saved?.description, "养护成员");
+  assert.equal(saved?.createdAt, timestamp);
+  assert.notEqual(saved?.updatedAt, timestamp);
+  assert.deepEqual(await repository.findUser(user.id), user);
+  await service.initialize();
+  assert.deepEqual(await repository.findGroup("old"), saved, "another startup does not rewrite clean groups");
+});
+
 describe("security roles and groups", () => {
   it("reserves all settings permissions for super administrators, including persisted and injected grants", async () => {
     const repository = new InMemorySecurityRepository();
@@ -50,7 +70,8 @@ describe("security roles and groups", () => {
     const login = await service.login("member", "member-password");
     assert.equal(login.principal.permissions.includes("management:read"), true);
     assert.equal(login.principal.permissions.includes("task:create"), false);
-    await service.createGroup("审计白名单", "", ["audit:read", "task:create"]);
+    await assert.rejects(service.createGroup("无效授权", "", ["task:create"]), /不可由分组/);
+    await service.createGroup("审计白名单", "", ["audit:read"]);
     const group = (await repository.listGroups())[0]!;
     await service.updateGroup(group.id, { memberIds: [user.id] });
     const principal = await service.authenticate({ method: "GET", url: new URL("http://localhost"), headers: { cookie: login.cookie.split(";", 1)[0] } });
@@ -136,14 +157,14 @@ it("expires and revokes sessions, reflects disabled accounts, and bounds login a
 
 it("validates group data and rejects role-administration delegation", async () => {
   const service = new SecurityService(config);
-  const group = await service.createGroup("报告", "说明", ["report:generate"]);
-  assert.deepEqual(group.permissions, ["report:generate"]);
+  const group = await service.createGroup("植间来信", "说明", ["plants:read"]);
+  assert.deepEqual(group.permissions, ["plants:read"]);
   assert.equal((await service.updateGroup(group.id, { description: "" })).description, "");
-  await assert.rejects(service.createGroup("报告", "", []), /已存在/);
+  await assert.rejects(service.createGroup("植间来信", "", []), /已存在/);
   await service.createGroup("另一组", "", []);
   await assert.rejects(service.updateGroup(group.id, { name: "另一组" }), /已存在/);
   await assert.rejects(service.updateGroup(group.id, { memberIds: ["missing"] }), /成员不存在/);
-  for (const permissions of [["identity:manage"], ["group:manage"], ["task:delete"], ["unknown"]]) await assert.rejects(service.updateGroup(group.id, { permissions }), /不可由分组/);
+  for (const permissions of [["identity:manage"], ["group:manage"], ["task:delete"], ["report:generate"], ["task:content:write"], ["management:read"], ["unknown"]]) await assert.rejects(service.updateGroup(group.id, { permissions }), /不可由分组/);
   await assert.rejects(service.updateGroup("missing", {}), /不存在/);
   await service.deleteGroup(group.id);
   await assert.rejects(service.deleteGroup(group.id), /不存在/);

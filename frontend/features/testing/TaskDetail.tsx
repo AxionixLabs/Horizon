@@ -70,8 +70,6 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
   const controlsBusy = busy && !saving;
   const busyRef = useRef(false);
   const { draft, requirement, submissions, testing, selfTesting, revision, dirty, loadTask, updateDraft, updateRequirement, updateSubmission, updateTesting, updateSelfTesting } = useTaskDetailDraft(task, activeTargetId, busy, board.targets, board.compatibilityMatrix);
-  const [notifyOwner, setNotifyOwner] = useState(true);
-  useEffect(() => setNotifyOwner(true), [draft?.assignees?.ownerId]);
   const [message, setMessage] = useState(selectedTargetId ? "修改后点击保存，仅更新当前平台进度" : "请选择平台后操作进度");
   const [messageKind, setMessageKind] = useState<"" | "error">("");
   const hasUnsavedChanges = dirty || Object.values(fileQueues).some(files => files.length > 0);
@@ -166,7 +164,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
       const updated = await requestJson<ReleaseCandidate>(`/api/v1/management/tasks/${encodeURIComponent(task.id)}`, { method: "PATCH", body: JSON.stringify({ targetId: targetIdForSave,
         expectedUpdatedAt: revision,
         ...(canSaveStatus ? { progressStatus: draft.progressStatus, progressPercent: draft.progressPercent, blockers: draft.blockers.split(/[；;\n]/).map(value => value.trim()).filter(Boolean) } : {}),
-        ...(peopleChanged ? { assignees: draft.assignees, notifyOwner } : {}),
+        ...(peopleChanged ? { assignees: draft.assignees } : {}),
         ...(draft.plannedCompletionDate !== (task.plannedCompletionDate ?? "") ? { plannedCompletionDate: draft.plannedCompletionDate } : {}),
         ...(draft.actualCompletionDate !== (task.actualCompletionDate ?? "") ? { actualCompletionDate: draft.actualCompletionDate } : {}),
         requirement, ...(profile.testing ? { submissions, testing } : {}),
@@ -269,7 +267,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
           </div>
           <section className="detail-summary-group detail-task-fields" aria-label="任务全局信息">
             {canConfigure ? <DetailPeopleEditor personnel={board.personnel ?? []} value={draft.assignees} disabled={controlsBusy}
-              assignment={{ taskId, version: task.updatedAt, business: profile.id, savedOwnerId: task.assignees?.ownerId ?? "", notify: notifyOwner, onNotify: setNotifyOwner }}
+              assignment={{ taskId, version: task.updatedAt, savedOwnerId: task.assignees?.ownerId ?? "" }}
               onChange={assignees => updateDraft({ assignees })} /> : <DetailPeople task={task} />}
             <DetailCompletionFields draft={draft} disabled={!canEdit || controlsBusy} onChange={updateDraft} />
           </section>
