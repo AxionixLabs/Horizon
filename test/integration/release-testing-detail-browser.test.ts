@@ -735,11 +735,14 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       const actualBox = await actual.boundingBox();
       const ownerBox = await page.locator("#detail-owner-select .custom-select-trigger").boundingBox();
       const supportBox = await page.locator("#detail-supports-select .select-tag-control").boundingBox();
-      assert.ok(plannedBox && actualBox && ownerBox && supportBox);
+      const relatedBox = await page.locator("#detail-related-select .select-tag-control").boundingBox();
+      const priorityBox = await page.locator("#task-priority-select .custom-select-trigger").boundingBox();
+      assert.ok(plannedBox && actualBox && ownerBox && supportBox && relatedBox && priorityBox);
       assert.equal(plannedBox.y, actualBox.y);
       assert.ok(Math.abs(plannedBox.width - actualBox.width) < 1);
-      assert.ok(Math.abs(plannedBox.x - ownerBox.x) < 1 && Math.abs(plannedBox.width - ownerBox.width) < 1);
-      assert.ok(Math.abs(actualBox.x - supportBox.x) < 1 && Math.abs(actualBox.width - supportBox.width) < 1);
+      assert.ok(Math.abs(priorityBox.x - ownerBox.x) < 1 && Math.abs(priorityBox.width - ownerBox.width) < 1);
+      assert.ok(Math.abs(plannedBox.x - supportBox.x) < 1 && Math.abs(plannedBox.width - supportBox.width) < 1);
+      assert.ok(Math.abs(actualBox.x - relatedBox.x) < 1 && Math.abs(actualBox.width - relatedBox.width) < 1);
       mkdirSync(".artifacts/task-summary", { recursive: true });
       await page.screenshot({ path: ".artifacts/task-summary/dates-desktop.png" });
       await page.locator('[data-detail-tab="plan"]').click();

@@ -10,12 +10,15 @@ import { taskPersonnelOptions } from "./task-personnel.js";
 import type { Draft } from "./task-detail-model.js";
 import { DetailInput } from "./TaskDetailLayout.js";
 
-export function DetailCompletionFields({ draft, disabled, onChange }: {
+export function DetailCompletionFields({ draft, disabled, priorityDisabled, onChange }: {
   draft: Draft;
   disabled: boolean;
+  priorityDisabled: boolean;
   onChange: (change: Partial<Draft>) => void;
 }) {
-  return <div className="detail-fields" role="group" aria-label="任务全局完成时间">
+  return <div className="detail-fields detail-schedule-fields" role="group" aria-label="任务优先级与完成时间">
+    <Select id="task-priority" label="优先级" value={draft.priority} disabled={priorityDisabled}
+      options={["P0", "P1", "P2", "P3"].map(value => ({ value, label: value }))} onChange={priority => onChange({ priority: priority as Draft["priority"] })} />
     <DetailInput id="task-planned-completion" label="预计完成时间" type="date" value={draft.plannedCompletionDate}
       disabled={disabled} onChange={plannedCompletionDate => onChange({ plannedCompletionDate })} />
     <DetailInput id="task-actual-completion" label="实际完成时间" type="date" value={draft.actualCompletionDate}

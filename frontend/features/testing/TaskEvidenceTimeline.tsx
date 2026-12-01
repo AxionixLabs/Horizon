@@ -3,7 +3,7 @@ import { dateLabel, type DetailRecord } from "./task-detail-model.js";
 import "./task-evidence-timeline.css";
 
 export function TaskEvidenceTimeline({ items, id, emptyTitle }: { items: DetailRecord[]; id: string; emptyTitle: string }) {
-  if (!items.length) return <div id={id} className="detail-empty"><strong>{emptyTitle}</strong><span>进度保存、人员变更和阶段推进会自动留痕</span></div>;
+  if (!items.length) return <div id={id} className="detail-empty"><strong>{emptyTitle}</strong><span>名称、优先级、进度、人员和阶段变更会自动留痕</span></div>;
   return <ol id={id} className="task-evidence-timeline" aria-label="阶段操作时间线">
     {items.map(item => <li key={item.id} className="detail-record" data-record-kind={item.kind}>
       <details className="task-evidence-entry">

@@ -84,11 +84,11 @@ test("inline platform selection defaults to the first platform, protects drafts 
         });
         assert.equal(peopleGap, 16, `${width}: ${id} keeps the normal gap between platform progress and global people`);
         const columns = await page.locator(".detail-summary-fields").evaluate(panel =>
-          [".detail-progress-section .detail-fields > *", ".detail-people > *", '[aria-label="任务全局完成时间"] > *'].map(selector => [...panel.querySelectorAll(selector)].map(node => {
+          [".detail-progress-section .detail-fields > *", ".detail-people > *", '[aria-label="任务优先级与完成时间"] > *'].map(selector => [...panel.querySelectorAll(selector)].map(node => {
             const { x, width } = node.getBoundingClientRect(); return { x, width };
           })));
         assert.deepEqual(columns[0], columns[1], `${width}: progress and people share the same column edges`);
-        assert.deepEqual(columns[2], columns[1]!.slice(0, 2), `${width}: global dates align with the personnel columns`);
+        assert.deepEqual(columns[2], columns[1], `${width}: priority and dates align with the personnel columns`);
         assert.equal(await page.locator("#advance-stage .platform-icon").getAttribute("src"), await select(id).locator(".platform-icon").getAttribute("src"));
         assert.equal(await page.locator("#advance-stage").innerText(), "推进至待测试");
         assert.equal(await page.locator(".detail-footer").evaluate(el => el.scrollWidth <= el.clientWidth), true, `${width}: footer fits`);

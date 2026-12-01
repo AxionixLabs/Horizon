@@ -591,6 +591,7 @@ export class ReleaseTestingService {
     return this.repository.withCandidateLock(id, async repository => {
       if (actor) {
         await requireTaskOperator(repository, id, actor);
+        if (!isTaskAdministrator(actor) && (input.title !== undefined || input.priority !== undefined)) throw new TaskAccessDeniedError("只有管理员可以修改任务名称和优先级");
         if (!isTaskAdministrator(actor) && input.linkedTargets !== undefined) throw new TaskAccessDeniedError("只有管理员可以修改适配平台");
         if (!isTaskAdministrator(actor) && [input.owner, input.assignees, input.testSupports, input.developers].some(value => value !== undefined)) throw new TaskAccessDeniedError("只有管理员可以修改任务人员");
       }

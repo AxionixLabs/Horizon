@@ -13,6 +13,8 @@ export interface ActivityProgress {
 }
 interface ActivityBase { actor: { id?: string; name: string }; }
 export type TaskActivity = ActivityBase & (
+  | { type: "title"; before: string; after: string }
+  | { type: "priority"; before: string; after: string }
   | { type: "owner"; before: { id?: string; name: string }; after: { id?: string; name: string } }
   | { type: "progress" | "advance"; platform: TargetPlatformId; platformLabel: string; before: ActivityProgress; after: ActivityProgress; note?: string }
 );
@@ -29,6 +31,11 @@ export async function recordTaskActivity(repository: ReleaseTestingRepository, b
   actor?: TaskActor, targetId?: string, action: "progress" | "advance" = "progress", note?: string): Promise<void> {
   const identity = { id: actor?.id, name: actor?.displayName?.trim() || actor?.username?.trim() || actor?.id || "系统" };
   const entries: EvidenceRecord[] = [];
+  if (before) for (const field of ["title", "priority"] as const) {
+    if (before[field] !== after[field]) entries.push({ id: randomUUID(), candidateId: after.id, kind: "task-change",
+      title: field === "title" ? "修改任务名称" : "调整优先级", stage: after.currentProgress, createdAt: after.updatedAt,
+      activity: { type: field, actor: identity, before: before[field], after: after[field] } });
+  }
   const oldOwner = { id: before?.assignees?.ownerId || undefined, name: before?.owner || "" };
   const newOwner = { id: after.assignees?.ownerId || undefined, name: after.owner || "" };
   // IDs distinguish same-name people; a directory rename alone is not a reassignment.
