@@ -425,7 +425,7 @@ describe("test management platform", () => {
     const project = await service.createProject({ name: "Neewer Home", owner: "owner", targets: ["app-neewer-home-android"] });
     const task = await service.createCandidate({ projectId: project.id, title: "插入需求", owner: "tester" });
     await prepareTaskStage(service, task.id, { progress: "test-running" });
-    await assert.rejects(() => updatePlatformStatuses(service, task.id, { progressStatus: "paused" }), /阻塞说明/);
+    await assert.rejects(() => updatePlatformStatuses(service, task.id, { progressStatus: "paused" }), /暂停原因/);
     const paused = await updatePlatformStatuses(service, task.id, { progressStatus: "paused", blockers: ["插入需求待确认"] });
     assert.equal(paused.progressStatus, "paused");
     await assert.rejects(() => advanceTask(service, task.id, {}), /已暂停/);

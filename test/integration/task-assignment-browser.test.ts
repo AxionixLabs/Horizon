@@ -55,7 +55,7 @@ it("manually confirms owner notifications in the shared preview, preserves layou
     const task = (await f.repository.listCandidates()).find(task => task.title === "派发通知页面验收")!;
     await page.locator(`[data-task-open="${task.id}"]`).click();
     await page.locator("#evidence-modal").waitFor();
-    await page.waitForFunction(() => document.querySelector(".assignment-notice-state")?.textContent === "待通知");
+    await page.waitForFunction(() => document.querySelector(".assignment-notify-anchor [role=status]")?.textContent === "待通知");
     await f.assignments.flush(); assert.equal(f.messages.length, 0);
     await page.getByRole("button", { name: "通知主责", exact: true }).click();
     await page.getByRole("button", { name: "确认发送", exact: true }).waitFor();
@@ -104,7 +104,7 @@ it("manually confirms owner notifications in the shared preview, preserves layou
     await page.waitForFunction(() => document.querySelector(".task-notification-record-status")?.textContent === "已发送");
     assert.equal(f.messages.length, 1);
     await page.getByRole("button", { name: "关闭通知预览", exact: true }).click();
-    await page.waitForFunction(() => document.querySelector(".assignment-notice-state")?.textContent?.includes("已发送"));
+    await page.waitForFunction(() => document.querySelector(".assignment-notify-anchor [role=status]")?.textContent?.includes("已发送"));
     await page.getByRole("button", { name: "派发通知更多操作", exact: true }).click();
     await page.getByRole("button", { name: "再次通知", exact: true }).click();
     await page.getByRole("button", { name: "确认发送", exact: true }).click();
@@ -132,14 +132,16 @@ it("manually confirms owner notifications in the shared preview, preserves layou
       assert(field && field.x >= 0 && field.x + field.width <= width);
       assert(await page.locator(".assignment-owner-field").evaluate(node => node.scrollWidth <= node.clientWidth));
       const action = page.getByRole("button", { name: "通知主责", exact: true });
-      assert(await action.isDisabled()); assert.equal(await action.getAttribute("title"), "请先保存分配");
+      assert(await action.isDisabled());
+      await page.locator(".assignment-notify-anchor").focus();
+      await page.getByRole("tooltip").filter({ hasText: "保存后可手动通知" }).waitFor();
       const button = await action.boundingBox(), picker = await page.locator("#detail-owner-select > button").boundingBox();
       assert(button && picker && button.y + button.height <= picker.y, "manual entry stays in the label row");
       await page.locator("#evidence-modal").screenshot({ path: `.artifacts/task-assignment-manual/detail-${width}.png` });
     }
     await resize(1440);
     await page.locator("#save-state").click();
-    await page.waitForFunction(() => document.querySelector(".assignment-notice-state")?.textContent === "待通知");
+    await page.waitForFunction(() => document.querySelector(".assignment-notify-anchor [role=status]")?.textContent === "待通知");
     await f.assignments.flush(); assert.equal(f.messages.length, 3);
     await page.context().clearCookies();
     const url = new URL(f.messages[0]!.message.actions![0]!.url);

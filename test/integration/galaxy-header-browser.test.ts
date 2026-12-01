@@ -353,6 +353,7 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       await page.keyboard.press("Escape");
       assert.equal(await popup.count(), 0);
       assert.ok(await trigger.evaluate(element => element === document.activeElement));
+      await page.getByRole("button", { name: "展开平台筛选", exact: true }).click();
       await page.locator('[data-platform-filter="android"]').click();
       await trigger.click();
       await page.waitForFunction(() => document.querySelectorAll(".attention-platform").length === 1);

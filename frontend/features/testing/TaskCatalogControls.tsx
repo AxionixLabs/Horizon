@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { taskStageOptions, parseTaskQuery, type TaskQuery, type TaskWorkspaceBoard } from "../../../src/release-testing/task-catalog.js";
 import { Select } from "../../shared/Select.js";
+import { TaskActionableTab } from "./TaskActionableTab.js";
 
 export type TaskLayout = "cards" | "list";
 export const TASK_VIEW_LABELS = { active: "当前任务", actionable: "待我处理", history: "历史任务", archived: "已归档" } as const;
@@ -34,7 +35,9 @@ export function TaskCatalogControls({ board, query, layout, change, setLayout }:
   };
   const filtered = Boolean(query.q || query.ownerId || query.unassigned || query.priority || query.stage || query.mine || query.platform);
   return <div className="task-catalog-controls">
-    <div className="task-catalog-view-row"><nav className="task-catalog-views" aria-label="任务工作区">{Object.entries(TASK_VIEW_LABELS).map(([view, label]) => <button type="button" key={view} aria-current={query.view === view ? "page" : undefined}
+    <div className="task-catalog-view-row"><nav className="task-catalog-views" aria-label="任务工作区">{Object.entries(TASK_VIEW_LABELS).map(([view, label]) => view === "actionable"
+      ? <TaskActionableTab key={view} board={board} selected={query.view === view} onClick={() => change({ view, sort: "manual", pageSize: 24 })} />
+      : <button type="button" key={view} aria-current={query.view === view ? "page" : undefined}
       onClick={() => change({ view: view as TaskQuery["view"], sort: view === "history" || view === "archived" ? "updated" : "manual", pageSize: view === "history" || view === "archived" ? 50 : 24 })}>{label}<small>{board.taskPage.counts[view as keyof typeof TASK_VIEW_LABELS]}</small></button>)}</nav>
       <div className="task-layout-switch" role="group" aria-label="任务显示方式"><button type="button" aria-label="卡片视图" title="卡片视图" aria-pressed={layout === "cards"} onClick={() => setLayout("cards")}><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="12" y="3" width="5" height="5" rx="1"/><rect x="3" y="12" width="5" height="5" rx="1"/><rect x="12" y="12" width="5" height="5" rx="1"/></svg></button><button type="button" aria-label="列表视图" title="列表视图" aria-pressed={layout === "list"} onClick={() => setLayout("list")}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button></div>
     </div>

@@ -7,6 +7,7 @@ import type { TestReportRepository } from "../test-reports/types.js";
 import { supportsProgressStatus, type ReleaseTestingRepository } from "./types.js";
 import { aggregatePlatformProgress, platformAdvanceState } from "./workflow.js";
 import { notificationStageText } from "./notification-workflow.js";
+import { progressBlockersLabel, workflowStatusLabels } from "./workflow-labels.js";
 import { orderedTargetIds, platformLabel } from "./catalog.js";
 import { taskNotificationText, taskNotificationTextIssue, type TaskNotificationContent, type TaskNotificationDraft, type TaskNotificationInput, type TaskNotificationPreview, type TaskNotificationReceipt } from "./notification-model.js";
 import { taskNotificationRuleId } from "./notification-rules.js";
@@ -29,7 +30,6 @@ export function parseTaskNotificationDraft(value: unknown): TaskNotificationDraf
   return draft;
 }
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
-const labels = { "in-progress": "测试中", blocked: "待修复", paused: "已暂停", completed: "已完成" };
 const taskScope = (id: string) => `test-management/${id}`;
 interface Payload { business: ProjectBusiness; content: TaskNotificationContent; confirmation: string; revision: string; }
 export class TaskNotificationService {
@@ -83,7 +83,7 @@ export class TaskNotificationService {
       const signedReport = report?.approvalState === "signed" && report.candidateId === id && report.signedTargetIds?.includes(targetId);
       return { id: targetId, platform: target?.platform, label: target ? platformLabel(target.platform) : "任务整体",
         ...notificationStageText(progress, { reason: platformAdvanceState(task, targetId, profile).reason }, profile),
-        ...(statusApplies ? { status: labels[progress.progressStatus], percent: progress.progressPercent ?? (progress.progressStatus === "completed" ? 100 : 0) } : {}),
+        ...(statusApplies ? { status: workflowStatusLabels(progress.currentProgress)[progress.progressStatus], blockersLabel: progressBlockersLabel(progress.progressStatus), percent: progress.progressPercent ?? (progress.progressStatus === "completed" ? 100 : 0) } : {}),
         blockers: statusApplies ? progress.blockers : [],
         ...(signedReport ? { report: { id: report.id, url: new URL(`/api/v1/test-reports/${encodeURIComponent(report.id)}/page`, publicUrl).href } } : {}) };
     });

@@ -1,27 +1,42 @@
 import type { SqlExecutor } from "../storage/database.js";
 import { defaultRuleSets } from "./rules.js";
 import type { DeletedTestReport, ReportRuleSet, TestReport, TestReportList, TestReportListQuery, TestReportRepository } from "./types.js";
+import { reportContains, reportScopes } from "./scopes.js";
 import { summarizeReport } from "./report-list.js";
 import type { ReleaseTestingRepository } from "../release-testing/types.js";
 import { PostgresReleaseTestingRepository } from "../release-testing/repository.js";
 
 interface JsonRow<T> { data: T }
 type ReportRecord = TestReport | DeletedTestReport;
+function scopesSql(alias = "test_report_runs"): string {
+  return `coalesce(${alias}.data->'scopes', jsonb_build_array(jsonb_build_object('candidateId', ${alias}.candidate_id, 'targetIds', ${alias}.data->'targetIds')))`;
+}
+function taskSql(parameter = "$1", alias = "test_report_runs"): string {
+  return `EXISTS (SELECT 1 FROM jsonb_array_elements(${scopesSql(alias)}) member WHERE member->>'candidateId' = ${parameter})`;
+}
 function snapshot(record: ReportRecord | undefined): TestReport | undefined {
   return record && !("deletedAt" in record) ? record : undefined;
 }
 
 export class InMemoryTestReportRepository implements TestReportRepository {
   withTaskLock<T>(candidateId: string, tasks: ReleaseTestingRepository, run: (reports: TestReportRepository, tasks: ReleaseTestingRepository) => Promise<T>): Promise<T> {
-    return tasks.withCandidateLock(candidateId, async scopedTasks => {
-      const before = structuredClone([...this.reports.values()].filter(report => report.candidateId === candidateId));
-      try { return await run(this, scopedTasks); }
-      catch (error) {
-        for (const [id, report] of this.reports) if (report.candidateId === candidateId) this.reports.delete(id);
-        for (const report of before) this.reports.set(report.id, report);
-        throw error;
-      }
-    });
+    return this.withTaskLocks([candidateId], tasks, run);
+  }
+  withTaskLocks<T>(candidateIds: string[], tasks: ReleaseTestingRepository, run: (reports: TestReportRepository, tasks: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+    const ids = [...new Set(candidateIds)].sort();
+    const affected = (report: ReportRecord) => reportScopes(report).some(scope => ids.includes(scope.candidateId));
+    const lock = (index: number, repository: ReleaseTestingRepository): Promise<T> => index < ids.length
+      ? repository.withCandidateLock(ids[index]!, scoped => lock(index + 1, scoped))
+      : (async () => {
+        const before = structuredClone([...this.reports.values()].filter(affected));
+        try { return await run(this, repository); }
+        catch (error) {
+          for (const [id, report] of this.reports) if (affected(report)) this.reports.delete(id);
+          for (const report of before) this.reports.set(report.id, report);
+          throw error;
+        }
+      })();
+    return lock(0, tasks);
   }
   private readonly ruleSets = new Map<string, ReportRuleSet>();
   private readonly reports = new Map<string, ReportRecord>();
@@ -50,7 +65,7 @@ export class InMemoryTestReportRepository implements TestReportRepository {
   }
 
   async findReportBySource(candidateId: string, ruleSetId: string, sourceFingerprint: string): Promise<TestReport | undefined> {
-    const value = [...this.reports.values()].map(snapshot).find(report => report && report.candidateId === candidateId
+    const value = [...this.reports.values()].map(snapshot).find(report => report && reportContains(report, candidateId)
       && report.ruleSetId === ruleSetId && report.sourceFingerprint === sourceFingerprint);
     return value ? structuredClone(value) : undefined;
   }
@@ -60,7 +75,7 @@ export class InMemoryTestReportRepository implements TestReportRepository {
     const projects = new Map<string, string>();
     const entries = sorted.flatMap(report => {
       if ("deletedAt" in report) return [];
-      const isLatest = report.targetIds.some(targetId => this.latestRecord(report.candidateId, targetId)?.id === report.id);
+      const isLatest = reportScopes(report).some(scope => scope.targetIds.some(targetId => this.latestRecord(scope.candidateId, targetId)?.id === report.id));
       if (!projects.has(report.projectId)) projects.set(report.projectId, report.projectName);
       return [summarizeReport(report, isLatest)];
     });
@@ -80,14 +95,14 @@ export class InMemoryTestReportRepository implements TestReportRepository {
   }
 
   private latestRecord(candidateId: string, targetId?: string): ReportRecord | undefined {
-    return [...this.reports.values()].filter(report => report.candidateId === candidateId && (!targetId || report.targetIds.includes(targetId)))
+    return [...this.reports.values()].filter(report => reportContains(report, candidateId, targetId))
       .sort((left, right) => right.generatedAt.localeCompare(left.generatedAt) || right.id.localeCompare(left.id))[0];
   }
 
   async latestReportTime(candidateId: string): Promise<string | undefined> { return this.latestRecord(candidateId)?.generatedAt; }
 
   async listTaskReportRecords(candidateId: string): Promise<ReportRecord[]> {
-    return structuredClone([...this.reports.values()].filter(report => report.candidateId === candidateId)
+    return structuredClone([...this.reports.values()].filter(report => reportContains(report, candidateId))
       .sort((a, b) => b.generatedAt.localeCompare(a.generatedAt) || b.id.localeCompare(a.id)));
   }
 
@@ -103,14 +118,20 @@ export class InMemoryTestReportRepository implements TestReportRepository {
 export class PostgresTestReportRepository implements TestReportRepository {
   constructor(private readonly database: SqlExecutor & { withConnection?<T>(run: (client: SqlExecutor) => Promise<T>): Promise<T> }) {}
 
-  async withTaskLock<T>(candidateId: string, _tasks: ReleaseTestingRepository, run: (reports: TestReportRepository, tasks: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+  withTaskLock<T>(candidateId: string, tasks: ReleaseTestingRepository, run: (reports: TestReportRepository, tasks: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+    return this.withTaskLocks([candidateId], tasks, run);
+  }
+
+  async withTaskLocks<T>(candidateIds: string[], _tasks: ReleaseTestingRepository, run: (reports: TestReportRepository, tasks: ReleaseTestingRepository) => Promise<T>): Promise<T> {
     if (!this.database.withConnection) throw new Error("Report changes require a transaction connection");
     return this.database.withConnection(async client => {
       await client.query("BEGIN");
       try {
-        await client.query("SELECT id FROM release_testing_candidates WHERE id = $1 FOR UPDATE", [candidateId]);
+        await client.query("SELECT id FROM release_testing_candidates WHERE id = ANY($1::text[]) ORDER BY id FOR UPDATE", [[...new Set(candidateIds)].sort()]);
         // Also serialize changes to reports whose original task has been removed.
-        await client.query("SELECT id FROM test_report_runs WHERE candidate_id = $1 ORDER BY id FOR UPDATE", [candidateId]);
+        await client.query(`SELECT id FROM test_report_runs WHERE EXISTS (
+          SELECT 1 FROM jsonb_array_elements(${scopesSql()}) member WHERE member->>'candidateId' = ANY($1::text[])
+        ) ORDER BY id FOR UPDATE`, [candidateIds]);
         const result = await run(new PostgresTestReportRepository(client), new PostgresReleaseTestingRepository(client));
         await client.query("COMMIT");
         return result;
@@ -146,7 +167,7 @@ export class PostgresTestReportRepository implements TestReportRepository {
 
   async findReportBySource(candidateId: string, ruleSetId: string, sourceFingerprint: string): Promise<TestReport | undefined> {
     const result = await this.database.query<JsonRow<TestReport>>(`SELECT data FROM test_report_runs
-      WHERE candidate_id = $1 AND data->>'ruleSetId' = $2 AND data->>'sourceFingerprint' = $3
+      WHERE ${taskSql()} AND data->>'ruleSetId' = $2 AND data->>'sourceFingerprint' = $3
       ORDER BY generated_at DESC LIMIT 1`, [candidateId, ruleSetId, sourceFingerprint]);
     return result.rows[0]?.data;
   }
@@ -161,18 +182,19 @@ export class PostgresTestReportRepository implements TestReportRepository {
 
   async findLatestReport(candidateId: string, targetId?: string): Promise<TestReport | undefined> {
     const result = await this.database.query<JsonRow<ReportRecord>>(`SELECT data FROM test_report_runs
-      WHERE candidate_id = $1 AND ($2::text IS NULL OR data->'targetIds' ? $2) ORDER BY generated_at DESC, id DESC LIMIT 1`, [candidateId, targetId ?? null]);
+      WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(${scopesSql()}) member
+        WHERE member->>'candidateId' = $1 AND ($2::text IS NULL OR member->'targetIds' ? $2)) ORDER BY generated_at DESC, id DESC LIMIT 1`, [candidateId, targetId ?? null]);
     return snapshot(result.rows[0]?.data);
   }
 
   async latestReportTime(candidateId: string): Promise<string | undefined> {
     const result = await this.database.query<{ generatedAt: string }>(`SELECT data->>'generatedAt' AS "generatedAt" FROM test_report_runs
-      WHERE candidate_id = $1 ORDER BY generated_at DESC, id DESC LIMIT 1`, [candidateId]);
+      WHERE ${taskSql()} ORDER BY generated_at DESC, id DESC LIMIT 1`, [candidateId]);
     return result.rows[0]?.generatedAt;
   }
 
   async listTaskReportRecords(candidateId: string): Promise<ReportRecord[]> {
-    const result = await this.database.query<JsonRow<ReportRecord>>("SELECT data FROM test_report_runs WHERE candidate_id = $1 ORDER BY generated_at DESC, id DESC", [candidateId]);
+    const result = await this.database.query<JsonRow<ReportRecord>>(`SELECT data FROM test_report_runs WHERE ${taskSql()} ORDER BY generated_at DESC, id DESC`, [candidateId]);
     return result.rows.map(row => row.data);
   }
 
@@ -188,11 +210,14 @@ export class PostgresTestReportRepository implements TestReportRepository {
     }>(`WITH ranked AS (
       SELECT current.id, current.candidate_id, current.project_id, current.generated_at, current.data,
         EXISTS (
-          SELECT 1 FROM jsonb_array_elements_text(current.data->'targetIds') AS scope(target_id)
+          SELECT 1 FROM jsonb_array_elements(${scopesSql("current")}) member,
+            jsonb_array_elements_text(member->'targetIds') AS scope(target_id)
           WHERE NOT EXISTS (
-            SELECT 1 FROM test_report_runs newer WHERE newer.candidate_id = current.candidate_id
+            SELECT 1 FROM test_report_runs newer,
+              jsonb_array_elements(${scopesSql("newer")}) newer_member
+            WHERE newer_member->>'candidateId' = member->>'candidateId'
               AND (newer.generated_at, newer.id) > (current.generated_at, current.id)
-              AND newer.data->'targetIds' ? scope.target_id
+              AND newer_member->'targetIds' ? scope.target_id
           )
         ) AS is_latest
       FROM test_report_runs current

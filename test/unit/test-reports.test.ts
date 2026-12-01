@@ -33,7 +33,7 @@ test("Postgres report and task writes use one locked transaction and roll back t
   assert.equal(await reports.withTaskLock("task", tasks, callback), "saved");
   assert.equal(commands[0], "BEGIN");
   assert.match(commands[1]!, /FOR UPDATE/);
-  assert.match(commands[2]!, /test_report_runs.*FOR UPDATE/);
+  assert.match(commands[2]!, /test_report_runs.*FOR UPDATE/s);
   assert.match(commands[3]!, /INSERT INTO test_report_runs/);
   assert.match(commands[4]!, /INSERT INTO release_testing_candidates/);
   assert.equal(commands.at(-1), "COMMIT");

@@ -105,7 +105,7 @@ it("previews real platform states and stable personnel identities without sendin
   const paused = await f.service.preview(f.task.id);
   assert.equal(paused.platforms[1]!.status, "已暂停");
   const pausedMessage = await f.service.send(f.task.id, { ...input(paused.revision), platformIds: ["ios"], note: "等待恢复" }, actor);
-  assert.match(renderTaskNotification(pausedMessage.content).markdown, /iOS[^\n]+\n\n阻塞说明：插入需求\n\n等待恢复/);
+  assert.match(renderTaskNotification(pausedMessage.content).markdown, /iOS[^\n]+\n\n暂停原因：插入需求\n\n等待恢复/);
   await f.tasks.updateCandidate(f.task.id, { owner: "同名" });
   assert.deepEqual((await f.service.preview(f.task.id)).selectedPersonIds, ["owner", "support", "related"], "saving the same name retains confirmed identities even with duplicate names");
   assert.equal(f.messages.length, 1);

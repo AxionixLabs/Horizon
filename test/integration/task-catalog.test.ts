@@ -38,6 +38,33 @@ it("pages 1000 tasks with full counts, bounded summaries, exact filters and inde
   } finally { await f.close(); }
 });
 
+it("counts actionable P0 tasks across pages and views using the same actor, filter and platform scope", async () => {
+  const f = await catalogFixture(40);
+  try {
+    const task = await f.read("task-0031");
+    task.priority = "P0";
+    const ios = task.targetProgress!["home-ios"]!;
+    ios.currentProgress = "release-flow"; ios.releaseState = "pending-signature";
+    await f.repository.saveCandidate(task);
+    const read = (query = "", actor = "root") => f.json<TaskWorkspaceBoard>(`/api/v1/management/board?${query}`, "GET", undefined, actor);
+    const first = await read();
+    assert(!first.candidates.some(item => item.id === task.id), "urgent task is outside the first page");
+    assert.equal(first.taskPage.counts.actionable, 4);
+    assert.equal(first.taskPage.actionableP0Count, 1, "two actionable platforms count as one task");
+    for (const query of ["page=2", "view=history", "view=archived", "view=actionable&pageSize=1", "priority=P0", "platform=android", "platform=ios"]) {
+      assert.equal((await read(query)).taskPage.actionableP0Count, 1, query);
+    }
+    for (const query of ["platform=server", "priority=P1", "q=task-0002", "projectId=missing", "unassigned=true"]) {
+      assert.equal((await read(query)).taskPage.actionableP0Count, 0, query);
+    }
+    assert.equal((await read("", "member")).taskPage.actionableP0Count, 0);
+    assert.equal((await read("platform=android", "admin")).taskPage.actionableP0Count, 0);
+    assert.equal((await read("platform=ios", "admin")).taskPage.actionableP0Count, 1);
+    await f.repository.saveCandidate({ ...task, archivedAt: task.updatedAt });
+    assert.equal((await read()).taskPage.actionableP0Count, 0, "archived tasks never raise a pending reminder");
+  } finally { await f.close(); }
+});
+
 it("archives only complete tasks, preserves content, enforces ownership and supports restore", async () => {
   const f = await catalogFixture(30);
   try {
@@ -97,11 +124,14 @@ it("PostgreSQL pagination and aggregate signals match the memory repository", { 
     for (const project of projects) await repo.saveProject(project);
     tasks[1]!.owner = "";
     tasks[1]!.assignees = { ownerId: "", supportIds: [], relatedIds: [] };
+    tasks[1]!.priority = tasks[31]!.priority = "P0";
     for (const task of tasks) { await repo.saveCandidate(task); await f.repository.saveCandidate(task); }
     for (const params of ["", "page=2", "view=history", "view=archived", "view=all&page=999", "view=attention&attention=blocked", "view=attention&platform=ios", "view=attention&platform=android&attention=blocked", "platform=ios&stage=test-running", "view=actionable", "unassigned=true", "unassigned=true&view=actionable", "mine=true", "stage=test-running", "platform=ios&priority=P1", "sort=priority", "sort=updated", "sort=created", "q=%25%27", `projectId=${f.project.id}`]) {
       const query = parseTaskQuery(new URLSearchParams(params));
-      const scope = resolveTaskScope(query, projects, targets, ["owner-person"], true);
-      assert.deepEqual(await repo.queryTasks(scope), queryTaskPage(tasks, scope, projects), params);
+      for (const [actorOwnerIds, administrator] of [[["owner-person"], true], [[], true], [["owner-person"], false], [[], false]] as const) {
+        const scope = resolveTaskScope(query, projects, targets, [...actorOwnerIds], administrator);
+        assert.deepEqual(await repo.queryTasks(scope), queryTaskPage(tasks, scope, projects), `${params}; admin=${administrator}; owner=${actorOwnerIds}`);
+      }
     }
     assert.deepEqual((await repo.listTaskSignals()).sort((a, b) => a.id.localeCompare(b.id)), (await f.repository.listTaskSignals()).sort((a, b) => a.id.localeCompare(b.id)));
     const service = new ReleaseTestingService(repo);

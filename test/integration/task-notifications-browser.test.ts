@@ -173,11 +173,11 @@ it("previews without sending, removes real recipients, edits content and keeps t
     }
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByLabel("通知正文", { exact: true }).fill("这是本次手动编辑的测试结论");
-    await page.getByRole("button", { name: "移除研发", exact: true }).focus();
+    await page.locator("#task-notification-people-select").getByRole("button", { name: "移除研发", exact: true }).focus();
     await page.keyboard.press("Enter");
     assert.equal(await page.locator("#task-notification-people-select .custom-select-trigger").evaluate(element => element === document.activeElement), true);
-    await page.getByRole("button", { name: "移除同名", exact: true }).first().click();
-    await page.getByRole("button", { name: "移除同名", exact: true }).click();
+    await page.locator("#task-notification-people-select").getByRole("button", { name: "移除同名", exact: true }).first().click();
+    await page.locator("#task-notification-people-select").getByRole("button", { name: "移除同名", exact: true }).click();
     assert.equal(await page.getByRole("button", { name: "发送通知", exact: true }).isEnabled(), true);
     assert.equal(await page.locator(".task-notification-mentions").count(), 0);
     assert.equal(await page.locator(".task-notification-bubble").getByRole("separator").count(), 1);
@@ -221,7 +221,7 @@ it("previews without sending, removes real recipients, edits content and keeps t
     assert.equal(await page.getByLabel("通知标题", { exact: true }).inputValue(), "预览期间更新的任务");
     const template = await page.getByLabel("通知正文", { exact: true }).inputValue();
     assert.match(template, /Android[\s\S]*iOS/);
-    assert.match(template, /测试环境 · 进行中 80%/);
+    assert.match(template, /测试环境 · 测试中 80%/);
     await page.getByLabel("通知标题", { exact: true }).fill("");
     assert.equal(await page.getByRole("button", { name: "发送通知 · 1 人", exact: true }).isDisabled(), true);
     await page.getByLabel("通知标题", { exact: true }).fill("气泡内修改的通知标题");

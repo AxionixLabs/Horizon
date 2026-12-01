@@ -16,11 +16,15 @@
 .workspace-controls .platform-filter { margin-top: 0; }
 #project-workspace-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .platform-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.platform-filter-options { display: contents; }
 .platform-filter-button { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: var(--panel); font: inherit; font-size: 11px; cursor: pointer; transition: border-color .16s ease, color .16s ease, background-color .16s ease; }
 .platform-filter-button small { color: var(--quiet); font-size: 10px; }
 .platform-filter-button .platform-icon { width: 15px; height: 15px; }
 .platform-filter-button:hover { border-color: color-mix(in srgb, var(--theme-primary) 42%, var(--line)); color: var(--ink); }
 .platform-filter-button.active { border-color: color-mix(in srgb, var(--theme-primary) 58%, var(--line)); color: var(--ink); background: color-mix(in srgb, var(--theme-primary) 9%, var(--panel)); box-shadow: inset 0 -2px 0 var(--theme-primary); }
+.platform-filter-toggle { border-color: transparent; background: transparent; white-space: nowrap; }
+.platform-filter-toggle .platform-icon-line { width: 12px; height: 12px; transform: rotate(90deg); }
+.platform-filter-toggle[aria-expanded=true] .platform-icon-line { transform: rotate(270deg); }
 .workspace-summary { display: flex; align-items: stretch; gap: 8px; padding: 0; animation: board-reveal .22s ease-out both; }
 .workspace-summary[hidden] { display: none; }
 .workspace-stat { min-width: 74px; min-height: 48px; display: flex; flex-direction: column; justify-content: center; border: 1px solid var(--line); border-radius: 10px; padding: 6px 9px; background: var(--panel); }

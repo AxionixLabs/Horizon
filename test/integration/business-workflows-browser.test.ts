@@ -62,8 +62,10 @@ for (const business of ["web", "productivity"] as const) {
         await page.locator("#detail-execute-tab").click();
         await page.locator("#advance-stage").click();
         await page.waitForFunction(() => document.querySelector("#detail-route .is-current .detail-stop-label")?.textContent === "开发中");
+        assert.equal(await page.locator("#task-progress-status-value").innerText(), "开发中");
         await status(page, "已完成"); await save(page); await page.locator("#advance-stage").click();
         await page.waitForFunction(() => document.querySelector("#detail-route .is-current .detail-stop-label")?.textContent === "自测");
+        assert.equal(await page.locator("#task-progress-status-value").innerText(), "自测中");
         assert.equal(await page.locator("#advance-stage").isDisabled(), true);
         await status(page, "已暂停"); await page.locator("#task-blockers").fill("等待依赖服务"); await save(page);
         assert.equal(await page.locator("#advance-stage").isDisabled(), true);
@@ -77,6 +79,7 @@ for (const business of ["web", "productivity"] as const) {
         await page.waitForFunction(() => document.querySelector("#detail-route .is-current .detail-stop-label")?.textContent === "待测试");
         await page.locator("#advance-stage").click();
         await page.waitForFunction(() => document.querySelector("#detail-route .is-current .detail-stop-label")?.textContent === "测试环境");
+        assert.equal(await page.locator("#task-progress-status-value").innerText(), "测试中");
         await status(page, "已完成"); await save(page); await page.locator("#advance-stage").click();
         await page.waitForFunction(() => document.querySelector("#advance-stage")?.textContent?.includes("确认已上线"));
         await page.getByRole("tab", { name: /测试方案/ }).click();

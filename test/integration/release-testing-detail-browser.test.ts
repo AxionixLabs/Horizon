@@ -142,6 +142,83 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
     });
   }
 
+  it("keeps validation beside its field and expands long operation errors without moving the layout", async () => {
+    const { page, context, writes, errors } = await fixture();
+    const longError = "保存失败：当前任务已由其他人员修改，请载入最新内容后重新确认。".repeat(8) + "<script>不会执行</script>";
+    const frame = () => page.locator(".detail-header, .detail-tabs, #stream-body, .detail-footer, #save-state, #advance-stage").evaluateAll(nodes => nodes.map(node => {
+      const { x, y, width, height } = node.getBoundingClientRect(); return { x, y, width, height };
+    }));
+    try {
+      await page.route("**/api/v1/management/tasks/*", async route => {
+        if (route.request().method() === "PATCH") return route.fulfill({ status: 503, json: { error: longError } });
+        await route.fallback();
+      });
+      mkdirSync(".artifacts/task-feedback", { recursive: true });
+      for (const width of [1440, 768, 390, 320]) {
+        await page.setViewportSize({ width, height: 1000 });
+        await page.locator("#task-title").fill("反馈布局验证");
+        const before = await frame();
+        await page.locator("#task-title").fill(""); await page.locator("#save-state").click();
+        assert.equal(await page.locator("#task-title-error").innerText(), "任务名称不能为空");
+        assert.equal(await page.locator("#detail-feedback").innerText(), "");
+        assert.equal(await page.locator("#task-title").evaluate(node => node === document.activeElement), true);
+        await page.getByRole("tooltip").filter({ hasText: "任务名称不能为空" }).waitFor();
+        assert.deepEqual(await frame(), before);
+        await page.locator("#task-title").fill("反馈布局验证");
+        assert.equal(await page.locator("#task-title-error").count(), 0);
+        await page.locator("#task-progress-status-select > button").click();
+        await page.getByRole("option", { name: "已暂停", exact: true }).click();
+        await page.locator("#task-blockers").fill("");
+        await page.locator("#detail-requirement-tab").click();
+        await page.locator("#save-state").click();
+        assert.equal(await page.locator("#detail-execute-tab").getAttribute("aria-selected"), "true");
+        assert.equal(await page.locator("#task-blockers").evaluate(node => node === document.activeElement), true);
+        assert.equal(await page.locator("#task-blockers").getAttribute("aria-invalid"), "true");
+        await page.getByRole("tooltip").filter({ hasText: "暂停状态必须填写暂停原因" }).waitFor();
+        assert.equal(await page.locator("#detail-feedback").innerText(), "");
+        assert.deepEqual(await frame(), before);
+        if (width === 1440 || width === 390) await page.locator("#evidence-modal").screenshot({ path: `.artifacts/task-feedback/validation-${width}.png` });
+        const blockerBox = await page.locator(".detail-blockers").boundingBox();
+        await page.locator("#task-blockers").fill("等待环境恢复");
+        assert.equal(await page.locator("#task-blockers-error").innerText(), "");
+        assert.deepEqual(await page.locator(".detail-blockers").boundingBox(), blockerBox);
+        await page.locator(".detail-advance-slot").focus();
+        assert.match(await page.locator("#detail-feedback").innerText(), /请先保存/);
+        await page.locator("#save-state").click();
+        await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.startsWith("保存失败："));
+        assert.deepEqual(await frame(), before, "the floating receipt occupies no layout space");
+        await page.getByRole("button", { name: "展开操作反馈", exact: true }).click();
+        const popup = page.getByRole("region", { name: "操作反馈详情", exact: true });
+        assert.equal(await popup.locator("p").innerText(), longError);
+        assert.equal(await popup.locator("script").count(), 0);
+        assert.deepEqual(await frame(), before);
+        const box = await popup.boundingBox(); assert(box && box.x >= 0 && box.x + box.width <= width);
+        assert(box.y >= 0 && box.y + box.height <= 1000);
+        if (width === 1440 || width === 390) {
+          for (const theme of ["blueprint", "ocean"]) {
+            await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+            await page.locator("#evidence-modal").screenshot({ path: `.artifacts/task-feedback/error-${theme}-${width}.png` });
+          }
+        }
+        await page.keyboard.press("Escape");
+        assert.equal(await popup.isVisible(), false);
+        assert.equal(await page.locator("#evidence-modal").isVisible(), true);
+        assert.equal(await page.getByRole("button", { name: "展开操作反馈", exact: true }).evaluate(node => node === document.activeElement), true);
+        await page.getByRole("button", { name: "关闭操作反馈", exact: true }).click();
+        assert.equal(await page.locator(".task-operation-feedback").isVisible(), false);
+        await page.locator("#save-state").click();
+        await page.locator(".task-operation-feedback:not([hidden])").waitFor();
+        assert.equal(await page.locator("#detail-feedback").innerText(), longError, "an identical retried error opens a new receipt");
+        await page.locator(".task-status-trigger").click();
+        assert.match(await page.getByRole("region", { name: "任务状态详情" }).innerText(), /尚未分配主责/);
+        assert.deepEqual(await frame(), before);
+        await page.keyboard.press("Escape");
+      }
+      assert.deepEqual(writes, [], "invalid drafts never reach the service");
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
   it("saves with only a spinner while keeping controls painted, blocking edits and preserving failed drafts", async () => {
     const { page, context, flags, writes, errors } = await fixture();
     let releaseWrite = () => {}, releaseRead = () => {};
@@ -201,6 +278,8 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
         assert.equal(writes.length, count + 1, "duplicate clicks cannot produce duplicate saves");
         assert.equal(await page.locator("#stream-body").evaluate(el => el.hasAttribute("inert")), false);
       }
+      await page.locator(".task-operation-feedback").waitFor({ state: "hidden", timeout: 7000 });
+      assert.deepEqual(await stableFrame(page), frame, "the success receipt disappears without moving controls");
       assert.deepEqual(errors, []);
     } finally { releaseWrite(); releaseRead(); await context.close(); }
   });

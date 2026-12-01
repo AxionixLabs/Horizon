@@ -1,4 +1,5 @@
 import { taskWorkflow } from "../../../src/release-testing/workflow-profiles.js";
+import { workflowStatusLabels } from "../../../src/release-testing/workflow-labels.js";
 import type { TargetPlatformId } from "../../../src/release-testing/catalog.js";
 import type { EvidenceRecord, PlatformSubmission, PlatformTesting, PlatformSelfTesting, ReleaseCandidate, RequirementContent, TaskAssignees, WorkflowBoard, WorkflowProgress, WorkflowProgressStatus } from "../../../src/release-testing/types.js";
 import { WORKFLOW_PROGRESS_LABELS } from "../../../src/release-testing/types.js";
@@ -66,15 +67,15 @@ export function recordsFor(board: WorkflowBoard, task: ReleaseCandidate, targetI
     if (activity.type === "owner") return { ...base, actor: activity.actor.name, scope: "整个任务", meta: `${activity.before.name || "未分配"} → ${activity.after.name || "未分配"}`,
       changes: [{ label: "任务主责", before: activity.before.name || "未分配", after: activity.after.name || "未分配" }] };
     const { before, after } = activity;
-    const statuses = { "in-progress": after.stage === "development-running" ? "开发中" : after.stage === "self-testing" ? "自测中" : "测试中", paused: "已暂停", blocked: "待修复", completed: "已完成" };
+    const beforeStatus = workflowStatusLabels(before.stage)[before.status], afterStatus = workflowStatusLabels(after.stage)[after.status];
     const changes = [
       ...(before.stageLabel !== after.stageLabel ? [{ label: "阶段", before: before.stageLabel, after: after.stageLabel }] : []),
-      ...(activity.type !== "advance" && before.status !== after.status ? [{ label: "状态", before: statuses[before.status], after: statuses[after.status] }] : []),
+      ...(activity.type !== "advance" && before.status !== after.status ? [{ label: "状态", before: beforeStatus, after: afterStatus }] : []),
       ...(activity.type !== "advance" && before.percent !== after.percent ? [{ label: "进度", before: `${before.percent}%`, after: `${after.percent}%` }] : []),
       ...(JSON.stringify(before.blockers) !== JSON.stringify(after.blockers) ? [{ label: before.status === "paused" || after.status === "paused" ? "暂停原因" : "阻塞说明", before: before.blockers.join("；") || "无", after: after.blockers.join("；") || "无" }] : []),
     ];
     const meta = activity.type === "advance" ? `${before.stageLabel} → ${after.stageLabel}`
-      : `${before.percent === after.percent ? `${after.percent}%` : `${before.percent}% → ${after.percent}%`} · ${before.status === after.status ? statuses[after.status] : `${statuses[before.status]} → ${statuses[after.status]}`}${after.blockers.length ? ` · ${after.blockers.join("；")}` : ""}`;
+      : `${before.percent === after.percent ? `${after.percent}%` : `${before.percent}% → ${after.percent}%`} · ${before.status === after.status ? afterStatus : `${beforeStatus} → ${afterStatus}`}${after.blockers.length ? ` · ${after.blockers.join("；")}` : ""}`;
     return { ...base, actor: activity.actor.name, scope: `${activity.platformLabel} · ${after.stageLabel}`, platform: activity.platform,
       meta, changes, note: activity.note };
   });

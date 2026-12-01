@@ -88,7 +88,7 @@ export function startReportGeneration(root: HTMLElement, signal: AbortSignal, pr
       overlay.dataset.phase = "ready";
       overlay.querySelector("h2")!.textContent = fresh ? "新报告已成稿" : "报告已就绪";
       const version = report.version ?? 1;
-      status.textContent = fresh ? `第 ${version} 版 · 待主责确认` : `内容未变 · 沿用第 ${version} 版`;
+      status.textContent = fresh ? `第 ${version} 版 · 待申请签发` : `内容未变 · 沿用第 ${version} 版`;
       await wait(600);
       if (disposed || signal.aborted) return false;
       try { sessionStorage.setItem(receiptKey, JSON.stringify({ id: report.id, version, fresh, at: Date.now() })); } catch { /* Optional visual receipt. */ }

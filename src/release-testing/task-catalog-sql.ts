@@ -58,11 +58,12 @@ export function taskPageSql(scope: TaskQueryScope): { text: string; values: unkn
   const pageSize = bind(query.pageSize), page = bind(query.page);
   return { values, text: `WITH source AS (${taskFactsSql(targetParam)}), filtered AS (SELECT * FROM source WHERE ${where.join(" AND ")}),
     totals AS (SELECT jsonb_build_object(${Object.entries(view).map(([key, expression]) => `'${key}', count(*) FILTER (WHERE ${expression})`).join(", ")}) AS counts,
+      (count(*) FILTER (WHERE (${actionable}) AND data->>'priority' = 'P0'))::int AS "actionableP0Count",
       jsonb_build_object('all', count(*) FILTER (WHERE NOT archived AND (blocked OR paused OR ready)), 'blocked', count(*) FILTER (WHERE NOT archived AND blocked), 'paused', count(*) FILTER (WHERE NOT archived AND paused), 'ready', count(*) FILTER (WHERE NOT archived AND ready)) AS "attentionCounts" FROM filtered),
-    bounds AS (SELECT counts, "attentionCounts", (counts->>'${query.view}')::int AS total,
+    bounds AS (SELECT counts, "attentionCounts", "actionableP0Count", (counts->>'${query.view}')::int AS total,
       LEAST(${page}::int, GREATEST(1, ceil((counts->>'${query.view}')::numeric / ${pageSize}::int)::int)) AS page FROM totals),
     selected AS (SELECT data - ARRAY['requirement','submissions','testing','selfTesting','stageCorrections','attachmentRevisions','attachmentRevision','submissionAttachmentId']::text[] AS item
       FROM filtered WHERE ${view[query.view]} ORDER BY ${order}
       LIMIT ${pageSize}::int OFFSET (SELECT (page - 1) * ${pageSize}::int FROM bounds))
-    SELECT COALESCE((SELECT jsonb_agg(item) FROM selected), '[]'::jsonb) AS items, total, page, ${pageSize}::int AS "pageSize", counts, "attentionCounts" FROM bounds` };
+    SELECT COALESCE((SELECT jsonb_agg(item) FROM selected), '[]'::jsonb) AS items, total, page, ${pageSize}::int AS "pageSize", counts, "attentionCounts", "actionableP0Count" FROM bounds` };
 }

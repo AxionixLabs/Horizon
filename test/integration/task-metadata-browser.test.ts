@@ -48,9 +48,13 @@ it("edits names and priorities in the task draft with responsive layout, loss pr
     assert.equal(await page.locator("#task-title").evaluate(node => node === document.activeElement), true);
     await page.locator("#task-title").fill("   "); await page.locator("#save-state").click();
     assert.equal(await page.locator("#task-title-error").innerText(), "任务名称不能为空");
+    assert.equal(await page.locator("#task-title").evaluate(node => node === document.activeElement), true);
+    assert.equal(await page.locator("#detail-feedback").innerText(), "");
     assert.equal((await f.read(task.id)).title, task.title);
     await priority("P0"); await page.locator("#task-planned-completion").fill("2026-12-15");
     await page.locator("#task-title").fill(task.title);
+    assert.equal(await page.locator("#task-title-error").count(), 0);
+    assert.equal(await page.locator("#detail-feedback").innerText(), "");
     assert.equal(await page.locator("#task-priority").inputValue(), "P0");
     assert.equal(await page.locator("#task-planned-completion").inputValue(), "2026-12-15");
     assert.equal(await page.locator("#evidence-title").innerText(), task.title);
@@ -92,8 +96,11 @@ it("edits names and priorities in the task draft with responsive layout, loss pr
     await page.locator("#close-evidence").click(); await page.locator("#confirm-accept").click();
     await prepareTaskStage(new ReleaseTestingService(f.repository), task.id, { progress: "release-flow" });
     const report = await f.generate(task.id, 201, "root", ["home-android"]); await f.submit(report.id);
-    await open(); await priority("P1");
-    assert.match(await page.locator(".detail-metadata-notice").innerText(), /Android将退回报告准备/);
+    await open();
+    const headerBeforeWarning = await page.locator(".detail-header").boundingBox();
+    await priority("P1");
+    assert.match(await page.locator("#detail-task-status").innerText(), /Android将退回报告准备/);
+    assert.deepEqual(await page.locator(".detail-header").boundingBox(), headerBeforeWarning, "report warnings share the fixed metadata line");
     await mkdir(".artifacts/task-metadata", { recursive: true });
     for (const width of [1440, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 });

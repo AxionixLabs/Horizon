@@ -283,6 +283,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await service.createCandidate({ projectId: home.id, title: "iOS 专属窗口", owner: "主责", linkedTargets: ["home-ios"] });
       await service.createCandidate({ projectId: home.id, title: "Android 专属窗口", owner: "主责", linkedTargets: ["home-android"] });
       await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
+      await page.getByRole("button", { name: "展开平台筛选", exact: true }).click();
       await page.locator('[data-platform-filter="ios"]').click();
       await page.screenshot({ path: ".artifacts/task-board-ios-filter.png", fullPage: true });
       assert.equal(await page.locator(".task-card").count(), 4);
@@ -292,7 +293,8 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.locator("[data-task-open]").first().click();
       await page.locator("#evidence-modal").waitFor({ state: "visible" });
       assert.equal(await page.locator('[data-detail-platform][aria-pressed=true]').getAttribute("data-detail-platform"), await page.locator('[data-detail-platform]').first().getAttribute("data-detail-platform"));
-      assert.match(await page.locator(".detail-context").innerText(), /Neewer Home · .+ · P[0-3]/);
+      assert.match(await page.locator(".detail-context").innerText(), /^Neewer Home · .+$/);
+      assert.match(await page.locator("#task-priority").inputValue(), /^P[0-3]$/);
       assert.equal(await page.locator("#advance-stage").count(), 1);
       await page.locator("#close-evidence").click();
       await page.locator('.task-card [data-platform-focus="home-ios"]').first().click();

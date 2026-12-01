@@ -1,3 +1,4 @@
+import { reportScopes } from "./scopes.js";
 import type { TestReport, TestReportSummary } from "./types.js";
 import { createHash } from "node:crypto";
 
@@ -11,7 +12,7 @@ export function reportDeletionVersion(report: TestReport): string {
 /** The directory never sends the frozen document, BUG content or correction history. */
 export function summarizeReport(report: TestReport, isLatest: boolean): TestReportSummary {
   return {
-    id: report.id, candidateId: report.candidateId, projectId: report.projectId, projectName: report.projectName,
+    id: report.id, candidateId: report.candidateId, requirementCount: reportScopes(report).length, projectId: report.projectId, projectName: report.projectName,
     reportTitle: report.model.document.reportTitle, taskTitle: report.model.document.taskTitle, owner: report.model.document.owner,
     platforms: [...new Set(report.model.platformResults.map(result => result.platform))], generatedAt: report.generatedAt,
     approvalState: report.approvalState!,

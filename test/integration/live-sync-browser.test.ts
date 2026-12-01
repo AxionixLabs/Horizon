@@ -44,7 +44,7 @@ it("synchronizes two browsers without replacing drafts, jumping order or moving 
     await box.fill("我的未保存草稿"); await box.focus();
     const controlFrame = await save.boundingBox();
     await writer.locator("#requirement-summary").fill("另一位管理员保存的需求"); await writer.locator("#save-state").click();
-    await reader.locator(".detail-reload-link").waitFor();
+    await reader.getByRole("button", { name: "任务状态：有新修改", exact: true }).waitFor();
     assert.equal(await box.inputValue(), "我的未保存草稿"); assert.equal(await box.evaluate(node => node === document.activeElement), true);
     assert.deepEqual(await save.boundingBox(), controlFrame);
     await mkdir(".artifacts/live-sync", { recursive: true });
@@ -56,6 +56,7 @@ it("synchronizes two browsers without replacing drafts, jumping order or moving 
     assert.equal((await f.read(task.id)).requirement?.summary, "另一位管理员保存的需求");
     const [conflict] = await Promise.all([reader.waitForResponse(response => response.url().endsWith(`/tasks/${task.id}`) && response.request().method() === "PATCH"), save.click()]);
     assert.equal(conflict.status(), 400); assert.equal(await box.inputValue(), "我的未保存草稿");
+    await reader.getByRole("button", { name: "任务状态：有新修改", exact: true }).click();
     await reader.getByRole("button", { name: "载入最新", exact: true }).click();
     await reader.getByRole("button", { name: "放弃并载入", exact: true }).click();
     await reader.waitForFunction(() => (document.querySelector("#requirement-summary") as HTMLTextAreaElement)?.value === "另一位管理员保存的需求");
@@ -64,7 +65,7 @@ it("synchronizes two browsers without replacing drafts, jumping order or moving 
     assert.deepEqual(await save.boundingBox(), controlFrame);
     await box.fill("删除后也要保留的草稿");
     await f.raw(`/api/v1/management/tasks/${task.id}`, "DELETE");
-    await reader.getByText("任务已被删除，当前内容仅保留供查看，无法再保存", { exact: true }).waitFor();
+    await reader.getByRole("button", { name: "任务状态：已删除", exact: true }).waitFor();
     assert.equal(await box.inputValue(), "删除后也要保留的草稿"); assert.equal(await save.isDisabled(), true);
     await mkdir(".artifacts/live-sync", { recursive: true });
     await reader.screenshot({ path: ".artifacts/live-sync/deleted-draft.png" });

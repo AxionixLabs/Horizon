@@ -6,6 +6,7 @@ import type { ReleaseCandidate } from "../../../src/release-testing/types.js";
 import { isTaskAdministrator, isTaskOwner } from "../../../src/release-testing/task-permissions.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
+import { Icon } from "../../shared/Icon.js";
 import { useAuth } from "../../app/auth.js";
 import { useFeedback } from "../../shared/FeedbackProvider.js";
 import { requestJson } from "../../shared/api.js";
@@ -29,6 +30,7 @@ interface Props {
 export function TaskBoard({ board, active, store, selectedId, openTask, notify, onSettings, onDelete, deletingId }: Props) {
   const [attention, setAttention] = useState<AttentionRequest | null>(null);
   const [archivingId, setArchivingId] = useState("");
+  const [platformsExpanded, setPlatformsExpanded] = useState(false);
   const { user } = useAuth(), feedback = useFeedback();
   const workspace = useTaskWorkspace(board, store, notify);
   const { scope, project, title, query, change, loading, error, platforms, selectScope, selectPlatform } = workspace;
@@ -61,7 +63,13 @@ export function TaskBoard({ board, active, store, selectedId, openTask, notify, 
       <div className="threads"><div className="project-board"><section className="project-workspace">
         <div className="workspace-head"><div className="workspace-controls">
           <ProjectSwitcher board={board} model={workspace.headerModel} project={project} title={title} scope={scope} order={order} selectScope={selectScope} />
-          <div className="platform-filter" role="group" aria-label="按适配平台筛选任务"><button type="button" className={`platform-filter-button${!query.platform ? " active" : ""}`} data-platform-filter="all" aria-pressed={!query.platform} onClick={() => selectPlatform("")}>全部</button>{platforms.map(target => <button type="button" className={`platform-filter-button${query.platform === target.platform ? " active" : ""}`} key={target.platform} data-platform-filter={target.platform} aria-pressed={query.platform === target.platform} onClick={() => selectPlatform(target.platform)}><PlatformIcon platform={target.platform} /><span>{platformLabel(target.platform)}</span></button>)}</div>
+          <div className="platform-filter" role="group" aria-label="按适配平台筛选任务">
+            <button type="button" className={`platform-filter-button${!query.platform ? " active" : ""}`} data-platform-filter="all" aria-pressed={!query.platform} onClick={() => selectPlatform("")}>全部</button>
+            <div id="task-platform-filter-options" className="platform-filter-options">{platforms.map(target => <button type="button" className={`platform-filter-button${query.platform === target.platform ? " active" : ""}`} key={target.platform}
+              hidden={!platformsExpanded && query.platform !== target.platform} data-platform-filter={target.platform} aria-pressed={query.platform === target.platform} onClick={() => selectPlatform(target.platform)}><PlatformIcon platform={target.platform} /><span>{platformLabel(target.platform)}</span></button>)}</div>
+            {platforms.length > 0 && <button type="button" className="platform-filter-button platform-filter-toggle" aria-expanded={platformsExpanded} aria-controls="task-platform-filter-options"
+              aria-label={platformsExpanded ? "收起平台筛选" : "展开平台筛选"} onClick={() => setPlatformsExpanded(value => !value)}>{platformsExpanded ? "收起" : "展开"}<Icon name="chevron" /></button>}
+          </div>
         </div><TaskAttention board={board} query={query} title={title} request={attention} setRequest={setAttention} active={active} openTask={openTask} /></div>
         <TaskCatalogControls board={board} query={query} layout={layout} change={change} setLayout={value => change({ pageSize: value === "list" ? 50 : 24 })} />
         {error && <div className="task-catalog-error" role="alert">{error}<button type="button" onClick={() => change({ page: query.page })}>重新加载</button></div>}

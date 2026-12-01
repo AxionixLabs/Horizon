@@ -17,6 +17,8 @@
 .task-notification-editor { position: sticky; top: 0; align-self: start; display: grid; align-content: start; gap: 16px; min-width: 0; }
 .task-notification-editor fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
 .task-notification-editor legend { font-weight: 500; color: var(--secondary); }
+#task-notification-people-label { display: block; }
+#task-notification-people-label > small { margin-inline-start: 8px; }
 .task-notification-platforms { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .task-notification-platforms button { display: inline-flex; align-items: center; justify-content: center; flex: none; gap: 6px; min-height: 32px; margin: 0; padding: 5px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--secondary); font: inherit; font-size: 13px; line-height: 20px; white-space: nowrap; }
 .task-notification-platforms button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-pale); color: var(--ink); }

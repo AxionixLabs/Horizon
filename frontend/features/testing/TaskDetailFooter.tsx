@@ -1,36 +1,39 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import robotAvatar from "../../assets/task-robot.png";
+import { TaskDetailFeedback, type DetailFeedbackKind } from "./TaskDetailFeedback.js";
 import "./task-save-attention.css";
 
-export function TaskDetailFooter({ message, error, platform, stage, busy, saving, dirty, canSave, canNotify, progressAction, onSave, onNotify, onReload }: {
+export function TaskDetailFooter({ message, kind, sequence, busy, saving, dirty, canSave, canNotify, progressAction, progressHint, onSave, onNotify }: {
   message: string;
-  error: boolean;
-  platform?: string;
-  stage?: string;
+  kind: DetailFeedbackKind;
+  sequence: number;
   busy: boolean;
   saving: boolean;
   dirty: boolean;
   canSave: boolean;
   canNotify: boolean;
   progressAction: ReactNode;
+  progressHint?: string;
   onSave: () => void;
   onNotify: () => void;
-  onReload?: () => void;
 }) {
-  return <footer className="detail-footer">
-    <div className="detail-footer-context">
-      <div className="detail-footer-context-row">
-        <p className="detail-footer-platform" title={platform ? `${platform} · ${stage ?? ""}` : "未选择平台"}>
-          <span>当前平台</span><strong>{platform ?? "未选择"}</strong>{stage && <span>· {stage}</span>}
-        </p>
-        {canNotify && <span className="detail-notify-slot" inert={busy}><button id="preview-task-notification" type="button" disabled={busy && !saving} onClick={onNotify}>{dirty ? "保存并预览通知" : "预览通知"}</button></span>}
-      </div>
-      <div className="detail-feedback-line"><p className="detail-feedback" id="detail-feedback" data-kind={error ? "error" : ""} role="status" aria-live="polite" title={message}>{message}</p>{onReload && <button type="button" disabled={busy} className="detail-reload-link" onClick={onReload}>载入最新</button>}</div>
-    </div>
+  const [hintSource, setHintSource] = useState<"advance" | "notify">();
+  const hint = hintSource === "advance" ? progressHint : hintSource === "notify" && dirty ? "保存修改后预览通知" : "";
+  useEffect(() => { setHintSource(undefined); }, [message]);
+  return <footer className="detail-footer"
+    onMouseLeave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setHintSource(undefined); }}
+    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setHintSource(undefined); }}>
+    <TaskDetailFeedback key={`${sequence}:${!busy && hint || ""}:${message}`} message={busy ? message : hint || message} kind={!busy && hint ? "info" : kind} />
     <div className="detail-footer-actions">
-      <button className={`detail-button${dirty && canSave && (!busy || saving) ? " save-needs-attention" : ""}`} id="save-state" type="button" disabled={!canSave || busy || !dirty} aria-busy={saving} title={dirty ? "有未保存的修改" : "保存"} onClick={onSave}>
+      <span className="detail-notify-slot" inert={busy}>{canNotify && <button className="detail-button" id="preview-task-notification" type="button" disabled={busy && !saving}
+        onMouseEnter={() => setHintSource("notify")} onFocus={() => setHintSource("notify")}
+        onClick={() => { setHintSource(undefined); onNotify(); }}><img className="detail-notify-logo" src={robotAvatar} alt="" aria-hidden="true" width={18} height={18} draggable={false} /><span>预览通知</span></button>}</span>
+      <button className={`detail-button${dirty && canSave && (!busy || saving) ? " save-needs-attention" : ""}`} id="save-state" type="button" disabled={!canSave || busy || !dirty} aria-busy={saving} onFocus={() => setHintSource(undefined)} onClick={onSave}>
         {saving && <span className="detail-save-spinner" aria-hidden="true" />}<span>保存</span>
       </button>
-      <div className="detail-advance-slot" inert={busy}>{progressAction}</div>
+      <div className="detail-advance-slot" inert={busy} tabIndex={progressHint ? 0 : undefined} aria-label={progressHint ? `推进说明：${progressHint}` : undefined}
+        onMouseEnter={() => setHintSource("advance")} onPointerDown={() => setHintSource("advance")}
+        onFocus={() => setHintSource("advance")}>{progressAction}</div>
     </div>
   </footer>;
 }

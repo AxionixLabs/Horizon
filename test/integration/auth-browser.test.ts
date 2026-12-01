@@ -89,7 +89,7 @@ it("creates without personnel and locks unassigned task controls until an admini
     assert.equal(await f.page.getByRole("button", { name: "进度减少 1%", exact: true }).isDisabled(), true);
     assert.equal(await f.page.getByRole("button", { name: "进度增加 1%", exact: true }).isDisabled(), true);
     assert.equal(await f.page.locator("#advance-stage").isDisabled(), true);
-    assert.match(await f.page.locator("#detail-feedback").innerText(), /尚未分配主责/);
+    assert.match(await f.page.locator("#detail-task-status").innerText(), /尚未分配主责/);
     await f.page.screenshot({ path: ".artifacts/unassigned-task/member-locked.png" });
     await f.page.locator(".detail-close").click();
     await accountAction(f.page, "退出登录");
@@ -256,8 +256,13 @@ it("lets the bound task owner edit per-platform percentages and advance complete
     assert.equal(await blockers.isVisible(), true);
     assert.equal(await blockers.getAttribute("aria-required"), "true");
     await f.page.locator("#save-state").click();
-    assert.match(await f.page.locator("#detail-feedback").textContent() ?? "", /暂停状态必须填写阻塞说明$/);
+    assert.match(await f.page.locator("#task-blockers-error").innerText(), /暂停状态必须填写/);
+    assert.equal(await blockers.getAttribute("aria-invalid"), "true");
+    assert.equal(await blockers.evaluate(node => node === document.activeElement), true);
+    assert.equal(await f.page.locator("#detail-feedback").innerText(), "");
     await f.page.locator("#task-blockers").fill("支援插入需求");
+    assert.equal(await f.page.locator("#task-blockers-error").innerText(), "");
+    assert.equal(await blockers.getAttribute("aria-invalid"), null);
     await save();
     for (const width of [1440, 390]) {
       await f.page.setViewportSize({ width, height: 1000 });
