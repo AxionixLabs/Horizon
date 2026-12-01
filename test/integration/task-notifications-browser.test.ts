@@ -36,7 +36,7 @@ it("previews without sending, removes real recipients, edits content and keeps t
     await page.getByLabel("账号", { exact: true }).fill("root"); await page.getByLabel("密码", { exact: true }).fill("test-password-123");
     await page.getByRole("button", { name: "登录", exact: true }).click();
     await page.locator("#evidence-modal").waitFor();
-    assert.deepEqual(await page.locator(".task-platform-chip .platform-chip-copy > strong").allTextContents(), ["Android", "iOS"]);
+    assert.deepEqual(await page.locator(".task-platform-chip").evaluateAll(nodes => nodes.map(node => node.getAttribute("aria-label"))), ["查看 Android", "查看 iOS"]);
     assert.deepEqual(await page.locator(".detail-platform-entry > strong").allTextContents(), ["Android", "iOS"]);
     assert.equal(await page.locator("#advance-stage").count(), 1);
     await page.locator('[data-detail-platform="android"]').click();

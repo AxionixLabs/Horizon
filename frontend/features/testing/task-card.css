@@ -34,20 +34,20 @@
 .task-card-meta small { flex: none; color: var(--muted); font-size: 11px; line-height: 1.4; white-space: nowrap; }
 .task-card-meta strong { min-width: 0; overflow: hidden; color: var(--ink); font-size: 12px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .task-card-evidence strong { font-variant-numeric: tabular-nums; }
-.task-platforms { padding: 16px 20px 14px 22px; }
-.task-platforms.empty { padding-bottom: 16px; color: var(--muted); text-align: center; }
-.task-platforms-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; color: var(--ink); font-size: 11px; font-weight: 650; }
-.task-platforms-head small { color: var(--quiet); font-size: 10px; font-weight: 400; }
-.task-platform-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(142px, 1fr)); gap: 8px; }
-.task-platform-chip { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr); grid-template-rows: 26px 11px; min-width: 0; column-gap: 8px; border: 1px solid var(--line); color: var(--ink); padding: 9px 10px; text-align: left; transition: border-color .16s ease, background-color .16s ease, opacity .16s ease; border-radius: 11px; background: color-mix(in srgb, var(--surface-alt) 52%, var(--panel)); }
-.task-platform-chip:hover { border-color: color-mix(in srgb, var(--theme-primary) 55%, var(--line)); background: color-mix(in srgb, var(--theme-primary) 5%, var(--panel)); }
-.task-platform-chip:focus-visible { position: relative; z-index: 1; }
-.platform-chip-mark { display: grid; grid-row: 1; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: transparent; }
-.platform-chip-mark .platform-icon { width: 22px; height: 22px; }
-.platform-chip-copy { display: flex; align-items: center; align-self: center; width: 100%; height: 26px; min-width: 0; gap: 6px; font-size: 11px; line-height: 20px; }
-.platform-chip-copy strong { min-width: 0; flex: 1 1 auto; overflow: hidden; font-size: inherit; line-height: inherit; text-overflow: ellipsis; white-space: nowrap; }
-.platform-chip-copy small { min-width: 0; flex: 0 1 auto; overflow: hidden; color: var(--muted); font-size: inherit; line-height: inherit; text-overflow: ellipsis; white-space: nowrap; }
-.platform-chip-bar { grid-column: 1 / -1; grid-row: 2; height: 3px; margin-top: 8px; overflow: hidden; border-radius: 3px; background: var(--line-soft); }
+.task-platforms { padding: 8px 20px 8px 22px; }
+.task-platforms.empty { color: var(--muted); }
+/* Compact platform rows. Design method: unslop by Damir Sokolovsky (@heydamir), CC BY 4.0. */
+.task-platform-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; }
+.task-platform-chip { position: relative; display: flex; align-items: center; justify-content: flex-start; min-width: 0; height: 24px; gap: 4px; border: 1px solid var(--line); color: var(--ink); padding: 0 4px; text-align: left; transition: background-color .16s ease; border-radius: 6px; background: transparent; }
+.task-platform-chip:only-child { grid-column: 1 / -1; }
+.task-platform-chip:hover { background: color-mix(in srgb, var(--theme-primary) 5%, var(--panel)); }
+.task-platform-chip:focus-visible { z-index: 1; outline: 2px solid var(--blue); outline-offset: 2px; }
+.platform-chip-mark { display: grid; flex: none; place-items: center; width: 14px; height: 16px; }
+.platform-chip-mark .platform-icon { width: 14px; height: 14px; }
+.platform-chip-copy { display: flex; flex: none; align-items: center; font-size: 11px; font-weight: 400; line-height: 16px; }
+.platform-chip-copy small { flex: none; color: var(--muted); font-size: inherit; line-height: inherit; white-space: nowrap; }
+.platform-chip-progress { display: flex; flex: 1 1 0; align-items: center; min-width: 8px; height: 3px; }
+.platform-chip-bar { width: 100%; height: 3px; overflow: hidden; border-radius: 2px; background: var(--line-soft); pointer-events: none; }
 .platform-chip-bar i { display: block; width: var(--platform-progress, 0%); height: 100%; background: var(--card-accent); }
 .task-platform-empty { display: flex; align-items: center; min-height: 34px; gap: 8px; color: var(--quiet); font-size: 11px; }
 .task-platform-empty::before { content: ""; width: 7px; height: 7px; flex: 0 0 7px; border: 1px solid var(--line); border-radius: 50%; }
@@ -61,7 +61,7 @@
 .task-platform-chip.completed { --card-accent: var(--green); }
 .task-platform-chip.blocked { --card-accent: var(--red); }
 .task-platform-chip.paused { --card-accent: var(--amber, #a87324); }
-.platform-chip-copy > span { flex: none; color: var(--muted); }
+.task-platform-chip:is(.blocked, .paused, .completed) .platform-chip-copy small { color: var(--card-accent); }
 .task-card-actions { display: flex; flex: none; align-items: center; gap: 4px; margin-left: auto; }
 .task-card-actions > button { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 6px; border: 1px solid transparent; border-radius: 6px; color: var(--muted); background: transparent; transition: color .16s ease, background-color .16s ease, border-color .16s ease; }
 .task-card-actions > button svg { width: 16px; height: 16px; }

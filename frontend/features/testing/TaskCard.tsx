@@ -51,13 +51,15 @@ export function TaskCard({ board, task, selected, order, focusPlatform, openTask
       <span className="task-card-owner"><span className="task-card-separator" aria-hidden="true">·</span><strong aria-label={`${TASK_PERSON_LABELS.owner}：${task.owner || "待分配"}`} title={task.owner || "待分配"}>{task.owner || "待分配"}</strong></span>
       <span className="task-card-evidence"><span className="task-card-separator" aria-hidden="true">·</span><small>证据</small><strong>{task.evidenceCount} 份</strong></span>
     </div>
-    <div className={`task-platforms${targets.length ? "" : " empty"}`}><div className="task-platforms-head"><span>适配平台</span><small>{targets.length ? "查看适配详情" : onSettings ? "在设置中配置" : ""}</small></div>
+    <div className={`task-platforms${targets.length ? "" : " empty"}`} role="group" aria-label="适配平台">
       <div className="task-platform-chips">{targets.length ? targets.map(target => {
         const progress = task.targetProgress?.[target.id] ?? task;
         const percent = platformTestingPercent(task.targetProgress?.[target.id], profile);
         const showProgress = isTestingStage(progress.currentProgress) && profile.stages.some(stage => stage.id === progress.currentProgress);
-        return <button type="button" key={target.id} className={`task-platform-chip ${progressClass(board, progress.currentProgress, progress.progressStatus)}`} data-platform-focus={target.id} aria-label={`查看 ${platformLabel(target.platform)}`} title={`打开任务 · ${platformLabel(target.platform)}`} onClick={() => openTask(task.id, target.id)}>
-          <span className="platform-chip-mark" aria-hidden="true"><PlatformIcon platform={target.platform} /></span><span className="platform-chip-copy"><strong>{platformLabel(target.platform)}</strong><small>{taskProgressLabel(board, progress, profile)}</small><span aria-hidden="true">›</span></span>{showProgress && <span className="platform-chip-bar"><i style={{ "--platform-progress": `${percent}%` } as CSSProperties} /></span>}
+        return <button type="button" key={target.id} className={`task-platform-chip ${progressClass(board, progress.currentProgress, progress.progressStatus)}`} data-platform-focus={target.id} aria-label={`查看 ${platformLabel(target.platform)}`} title={`${platformLabel(target.platform)} · ${taskProgressLabel(board, progress, profile)}`} onClick={() => openTask(task.id, target.id)}>
+          <span className="platform-chip-mark" aria-hidden="true"><PlatformIcon platform={target.platform} /></span>
+          <span className="platform-chip-progress" aria-hidden="true">{showProgress && <span className="platform-chip-bar"><i style={{ "--platform-progress": `${percent}%` } as CSSProperties} /></span>}</span>
+          <span className="platform-chip-copy"><small>{taskProgressLabel(board, progress, profile)}</small></span>
         </button>;
       }) : <span className="task-platform-empty">未选择适配平台</span>}</div>
     </div>
