@@ -21,13 +21,13 @@ test("rare visits have repeatable paths, bounded concurrency, long cooldowns and
       assert.ok(point.opacity >= 0 && point.opacity <= 1);
       if (seen.has(event.seed)) continue;
       const previous = last.get(event.kind);
-      if (previous !== undefined) assert.ok(event.startTime - previous >= (event.kind === "echo" ? 240 : 120));
+      if (previous !== undefined) assert.ok(event.startTime - previous >= (event.kind === "vacuum" ? 60 : event.kind === "echo" ? 240 : 120));
       last.set(event.kind, event.startTime); seen.add(event.seed); sequence.push(`${event.kind}:${event.seed}:${event.startTime}`);
       const frozen = structuredClone(event);
       for (let j = 0; j < 20; j++) sky.update(3600, true, false, false, false);
       assert.deepEqual(sky.event, frozen);
     }
-    assert.ok(sequence.some(entry => entry.startsWith("echo")) && sequence.some(entry => entry.startsWith("wanderer")));
+    for (const kind of ["echo", "wanderer", "vacuum"]) assert.ok(sequence.some(entry => entry.startsWith(kind)));
     return sequence;
   };
   assert.deepEqual(simulate(56), simulate(56)); assert.notDeepEqual(simulate(56), simulate(57));

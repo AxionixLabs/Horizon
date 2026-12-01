@@ -1,6 +1,7 @@
 import { createBlackHoleRenderer } from "../../frontend/features/task-header/galaxy/render/black-hole.js";
 import { DEBRIS_SIZE } from "../../frontend/features/task-header/galaxy/render/tidal-debris.js";
 import { createDisruption, type DisruptionStyle, type JetStyle } from "../../frontend/features/task-header/galaxy/effects/tidal-disruption.js";
+import { accretionPose } from "../../frontend/features/task-header/galaxy/render/accretion-disk.js";
 
 const renderer = createBlackHoleRenderer();
 const { width, height, x: centerX, y: centerY } = DEBRIS_SIZE;
@@ -17,16 +18,21 @@ function sample(age: number, reduced = false, economy = false, style: Disruption
   draw(age, reduced, economy, style, jet, size, time);
   const pixels = c.getImageData(0, 0, width, height).data;
   let hash = 0, outside = 0, border = 0, energy = 0;
+  const angle = accretionPose(reduced ? 0 : time).angle, jetSides = [0, 0];
   for (let i = 0; i < pixels.length; i += 4) {
     hash = Math.imul(hash ^ pixels[i]!, 31) ^ pixels[i + 1]! ^ pixels[i + 2]! ^ pixels[i + 3]!;
     const x = i / 4 % width, y = Math.floor(i / 4 / width);
+    const dx = x - centerX, dy = y - centerY;
+    const polarX = dx * Math.cos(angle) + dy * Math.sin(angle), polarY = -dx * Math.sin(angle) + dy * Math.cos(angle);
+    // Probe cool light beyond both disk poles, excluding the warm debris and core.
+    if (Math.abs(polarX) < 65 && Math.abs(polarY) > 75 && pixels[i + 2]! > pixels[i]! && pixels[i + 3]! > 8) jetSides[polarY > 0 ? 0 : 1]!++;
     if (Math.hypot(x - centerX, y - centerY) > 70) {
       if (pixels[i + 3]! > 20) outside++;
       energy += (pixels[i]! + pixels[i + 1]! + pixels[i + 2]!) * pixels[i + 3]! / 255;
     }
     if ((x < 2 || x > width - 3 || y < 2 || y > height - 3) && pixels[i + 3]! > 5) border++;
   }
-  return { hash, outside, energy, border, core: [...c.getImageData(centerX, centerY - 8, 1, 1).data] };
+  return { hash, outside, energy, border, jetSides, core: [...c.getImageData(centerX, centerY - 8, 1, 1).data] };
 }
 function gallery(mode: "events" | "jets" | "motion") {
   const styles = ["stream", "fan", "jet"] as const, labels = ["长丝撕裂", "扇状回落", "吸积喷流"];
@@ -37,7 +43,7 @@ function gallery(mode: "events" | "jets" | "motion") {
     if (mode === "events") {
       const age = [4, 10, 18][column]!;
       draw(age, false, false, styles[row]!, "knotted", 1.25);
-      title = `${labels[row]} · ${["接近", "撕裂", "回落"][column]}`;
+      title = `${labels[row]} · ${["接近", "撕裂", "射线暴"][column]}`;
     } else if (mode === "jets") {
       const size = [.7, 1.1, 1.5][column]!;
       draw(18, false, false, "jet", jets[row]!, size, 18);

@@ -40,7 +40,7 @@ function sample(kind: CosmicEventKind | "ocean", age: number, reducedMotion = fa
   c.restore();
   return { ...pixels(canvas), spent: (economy ? 24 : 48) - remaining };
 }
-function distant(kind: DistantEventKind, age: number, busy = false, economy = false) {
+function distant(kind: Exclude<DistantEventKind, "vacuum">, age: number, busy = false, economy = false) {
   const renderer = sky[kind === "wanderer" ? 0 : 1]!;
   renderer.render({ kind, age, duration: 20, seed: 17, startTime: 0 }, economy, busy);
   return pixels(document.querySelector<HTMLCanvasElement>(`#${kind} canvas`)!);

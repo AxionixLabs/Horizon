@@ -21,6 +21,9 @@ test("decoration alternates active and quiet windows, freezes on hold and rests 
   let elapsed = 0;
   while (!rest.canStart) { rest.advance(.1, true); elapsed += .1; }
   assert.ok(elapsed >= 4 && elapsed <= 8.1);
+  assert.equal(rest.canStartMajor, false, "local details get a turn before the next major event");
+  for (let i = 0; i < 61; i++) rest.advance(.1, true);
+  assert.equal(rest.canStartMajor, true);
 });
 
 test("twelve minutes keep focal events separated, local kinds distinct and all event families reachable", () => {
@@ -48,7 +51,7 @@ test("twelve minutes keep focal events separated, local kinds distinct and all e
     previous = current;
   }
   assert.ok(starts > 10 && seen.size >= 12, `at least one local event per simulated minute: ${starts} focal events, ${seen.size} local events`); assert.equal(hosts.size, 3);
-  for (const family of ["comet", "tidal", "wanderer", "echo"]) assert.ok(families.has(family), family);
+  for (const family of ["comet", "tidal", "wanderer", "echo", "vacuum"]) assert.ok(families.has(family), family);
 });
 
 test("inspection defers local decoration while business reminders remain independent of quiet windows", () => {

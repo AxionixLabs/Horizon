@@ -47,6 +47,9 @@ test("black-hole disruption renders distinct continuous phases, keeps its shadow
         rays: (["pencil", "knotted", "precessing"] as const).map(jet => ({
           small: g.sample(18, false, false, "jet", jet, .7), large: g.sample(18, false, false, "jet", jet, 1.5),
         })),
+        bursts: (["stream", "fan", "jet"] as const).flatMap(style =>
+          (["pencil", "knotted", "precessing"] as const).flatMap(jet => [.7, 1.5].flatMap(size =>
+            [false, true].map(economy => ({ style, jet, size, economy, peak: g.sample(18, false, economy, style, jet, size), end: g.sample(28, false, economy, style, jet, size) }))))),
         bounds: (["stream", "fan", "jet"] as const).flatMap(style => [4, 8, 12, 18, 24, 28].flatMap(age =>
           [0, 15, 45, 75].map(time => g.sample(age, false, false, style, "precessing", 1.5, time)))),
       };
@@ -55,6 +58,11 @@ test("black-hole disruption renders distinct continuous phases, keeps its shadow
     assert.equal(new Set(variants.deaths.map(value => value.hash)).size, 3);
     assert.equal(new Set(variants.rays.map(value => value.large.hash)).size, 3);
     for (const ray of variants.rays) assert.ok(ray.large.energy > ray.small.energy * 1.5, "larger stars feed a visibly stronger, longer burst");
+    for (const burst of variants.bursts) {
+      const label = `${burst.style}/${burst.jet}/${burst.size}/${burst.economy ? "economy" : "normal"}`;
+      assert.ok(burst.peak.jetSides.every(pixels => pixels > 10), `${label} must visibly render both jets`);
+      assert.deepEqual(burst.end.jetSides, [0, 0], `${label} must fade out both jets at the end`);
+    }
     assert.ok(variants.bounds.every(value => value.border === 0), "largest stars and beams never hit the fixed canvas edge");
     const benchmark = await page.evaluate(() => Object.fromEntries((["stream", "fan", "jet"] as const).flatMap(style =>
       ([false, true] as const).map(economy => [`${style}-${economy ? "economy" : "normal"}`, window.blackHoleGallery.benchmark(economy, style, "precessing")]))));

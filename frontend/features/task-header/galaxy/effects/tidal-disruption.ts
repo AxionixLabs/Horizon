@@ -1,9 +1,9 @@
 import { variation } from "./variation.js";
 
 export const DISRUPTION_PROFILES = {
-  stream: { duration: 32, turns: 7.6, spread: .65, inclination: .24, heat: .6, jet: 0 },
-  fan: { duration: 34, turns: 5.1, spread: 3.4, inclination: .42, heat: .9, jet: 0 },
-  jet: { duration: 28, turns: 5.9, spread: 1, inclination: .3, heat: 1, jet: 1 },
+  stream: { duration: 32, turns: 7.6, spread: .65, inclination: .24, heat: .6 },
+  fan: { duration: 34, turns: 5.1, spread: 3.4, inclination: .42, heat: .9 },
+  jet: { duration: 28, turns: 5.9, spread: 1, inclination: .3, heat: 1 },
 } as const;
 export type DisruptionStyle = keyof typeof DISRUPTION_PROFILES;
 export type JetStyle = "pencil" | "knotted" | "precessing";
@@ -42,7 +42,8 @@ export function disruptionPhase(event: TidalDisruption) {
     stretch: smoothRange(age, 4, 10),
     stream: smoothRange(age, 5, 10) * (1 - smoothRange(age, 19, 26)),
     heat: smoothRange(age, 9, 15) * (1 - smoothRange(age, 20, 28)) * profile.heat,
-    jet: smoothRange(age, 13, 16) * (1 - smoothRange(age, 20, 26)) * profile.jet,
+    // Every disruption feeds a burst; star size and jet shape vary its visual energy.
+    jet: smoothRange(age, 13, 16) * (1 - smoothRange(age, 20, 26)),
   };
 }
 
@@ -76,7 +77,7 @@ export class TidalDisruptions {
     const style = this.remaining.shift()!; this.previous = style;
     const jets = (["pencil", "knotted", "precessing"] as const).filter(jet => jet !== this.previousJet);
     const jetStyle = jets[Math.floor(variation(seed, 206) * jets.length)]!;
-    if (style === "jet") this.previousJet = jetStyle;
+    this.previousJet = jetStyle;
     this.current = createDisruption(seed, style, jetStyle);
     this.next = this.time + 110 + variation(seed, 1) * 80;
   }

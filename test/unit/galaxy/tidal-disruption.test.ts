@@ -22,10 +22,9 @@ test("tidal encounters vary by seed, freeze without catching up and respect quie
     for (let i = 1; i < seen.length; i++) {
       assert.ok(seen[i]!.time - seen[i - 1]!.time >= 110);
       assert.notEqual(seen[i]!.style, seen[i - 1]!.style, "adjacent encounters never repeat their silhouette");
+      assert.notEqual(seen[i]!.jet, seen[i - 1]!.jet, "every encounter has a burst, with no adjacent repeated jet shape");
     }
     for (let i = 0; i + 2 < seen.length; i += 3) assert.equal(new Set(seen.slice(i, i + 3).map(event => event.style)).size, 3);
-    const jets = seen.filter(event => event.style === "jet");
-    for (let i = 1; i < jets.length; i++) assert.notEqual(jets[i]!.jet, jets[i - 1]!.jet);
     return seen;
   }
   assert.deepEqual(simulate(713), simulate(713)); assert.notDeepEqual(simulate(713), simulate(714));
@@ -45,7 +44,7 @@ test("the star dies into a stream before the jets ignite, then every layer fades
     for (const age of [0, 28, 100]) assert.deepEqual(phase(age), { star: 0, stretch: age ? 1 : 0, stream: 0, heat: 0, jet: 0 });
     assert.ok(phase(3).star === 1 && phase(3).stream === 0);
     assert.ok(phase(10).stream === 1 && phase(10).jet === 0);
-    assert.ok(phase(16).star === 0 && phase(16).jet === (style === "jet" ? 1 : 0));
+    assert.ok(phase(16).star === 0 && phase(16).jet === 1, `${style} must reach a full burst after the star is torn apart`);
     let previous = phase(0);
     for (let i = 1; i <= 2800; i++) {
       const next = phase(i / 100);

@@ -7,6 +7,7 @@ export class AmbientCadence {
   private quiet = false;
   private windowEnd = 28;
   private restUntil = 0;
+  private majorRestUntil = 0;
   private majorActive = false;
   constructor(private readonly seed: number) {}
 
@@ -21,10 +22,15 @@ export class AmbientCadence {
   }
 
   observeMajor(active: boolean) {
-    if (this.majorActive && !active) this.restUntil = this.time + 4 + variation(this.seed, ++this.serial + 400) * 4;
+    if (this.majorActive && !active) {
+      this.restUntil = this.time + 4 + variation(this.seed, ++this.serial + 400) * 4;
+      // Leave a short opening for local details before another long visit claims the scene.
+      this.majorRestUntil = this.restUntil + 6;
+    }
     this.majorActive = active;
   }
 
   get now() { return this.time; }
   get canStart() { return !this.quiet && this.time >= this.restUntil; }
+  get canStartMajor() { return this.canStart && this.time >= this.majorRestUntil; }
 }

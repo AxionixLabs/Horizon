@@ -56,7 +56,7 @@ export class EventDirector {
     const majorActive = () => Boolean(this.tidal.event || this.distant.event || this.active.some(event => event.kind === "comet"));
     const hadMajor = majorActive();
     this.cadence.observeMajor(hadMajor);
-    const ambientBusy = strongBusy || hadMajor || !this.cadence.canStart;
+    const ambientBusy = strongBusy || hadMajor || !this.cadence.canStartMajor;
     this.tidal.update(elapsed, blackHoleActive && sources.some(source => source.visible !== false), ambientBusy, reducedMotion);
     this.distant.update(elapsed, sources.some(source => source.visible !== false), ambientActive && sources.some(source => source.available), ambientBusy || Boolean(this.tidal.event), reducedMotion);
     this.cadence.observeMajor(majorActive());
@@ -75,7 +75,7 @@ export class EventDirector {
       }
     }
     const free = () => available.filter(source => !this.active.some(event => event.systemId === source.id));
-    if (ambientActive && this.cadence.canStart && !strong && !majorActive() && this.cadence.now >= this.nextComet) {
+    if (ambientActive && this.cadence.canStartMajor && !strong && !majorActive() && this.cadence.now >= this.nextComet) {
       const hosts = free(), varied = hosts.filter(source => source.id !== this.previousHost), options = varied.length ? varied : hosts;
       const host = options[Math.floor(this.random()*options.length)];
       const pending = available.some(source => source.bodies.some(body => body.readyCount > 0));

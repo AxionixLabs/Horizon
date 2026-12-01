@@ -1,9 +1,12 @@
 import { makeLayer } from "./canvas.js";
 import { envelope, variation } from "../effects/variation.js";
 import type { DistantEvent } from "../effects/distant-events.js";
+import { vacuumPhase } from "../effects/vacuum-transition.js";
+import { createVacuumRenderer } from "./vacuum-transition.js";
 
 /** Normalized path remains the same after a viewport resize. */
 export function distantPosition(event: DistantEvent) {
+  if (event.kind === "vacuum") return vacuumPhase(event.age, event.duration, event.transition);
   const progress = Math.max(0, Math.min(1, event.age / event.duration));
   const reverse = variation(event.seed, 4) > .5;
   return {
@@ -16,6 +19,7 @@ export function distantPosition(event: DistantEvent) {
 /** One bounded background canvas for the entire scene, never one per system. */
 export function createDistantSky(root: HTMLElement) {
   const layer = makeLayer(1, 1, 1), orb = makeLayer(48, 48, 1), glow = makeLayer(64, 64, 1);
+  const vacuum = createVacuumRenderer(layer.context);
   layer.image.className = "galaxy-distant-events"; layer.image.setAttribute("aria-hidden", "true"); root.append(layer.image);
   const shade = orb.context.createRadialGradient(17, 14, 1, 24, 24, 22);
   shade.addColorStop(0, "#4a5862"); shade.addColorStop(.38, "#192732"); shade.addColorStop(1, "#060d15");
@@ -33,7 +37,7 @@ export function createDistantSky(root: HTMLElement) {
     },
     render(event: DistantEvent | undefined, economy: boolean, busy: boolean) {
       if (disposed) return false;
-      const key = event ? `${event.seed}:${event.age}:${economy}:${busy}` : "empty";
+      const key = event ? `${event.kind}:${event.seed}:${event.age}:${event.duration}:${economy}:${busy}` : "empty";
       if (key === last) return false;
       last = key;
       const c = layer.context; c.clearRect(0, 0, width, height);
@@ -45,6 +49,7 @@ export function createDistantSky(root: HTMLElement) {
         priority += (target - priority) * (1 - Math.exp(-delta * 3.5));
       }
       previousSeed = event.seed; previousAge = event.age;
+      if (event.kind === "vacuum") { vacuum.draw(event, width, height, economy, priority); return true; }
       const position = distantPosition(event), x = position.x * width, y = position.y * height;
       const alpha = position.opacity * priority;
       c.save();
@@ -79,6 +84,7 @@ export function createDistantSky(root: HTMLElement) {
     },
     dispose() {
       disposed = true; layer.image.remove();
+      vacuum.dispose();
       for (const image of [layer.image, orb.image, glow.image]) { image.width = 1; image.height = 1; }
     },
   };
