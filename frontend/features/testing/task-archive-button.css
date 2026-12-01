@@ -1,0 +1,8 @@
+.react-task-board .task-archive-button[aria-disabled=true],
+.react-task-board .task-archive-button[aria-disabled=true]:hover {
+  color: var(--muted);
+  opacity: .5;
+  background: transparent;
+  border-color: transparent;
+  cursor: not-allowed;
+}

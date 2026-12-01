@@ -9,7 +9,7 @@ import { fulfillFrontend } from "../helpers/frontend-route.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "/usr/bin/chromium"].find(existsSync);
 
-it("scrolls task results with the wheel and continues onto the page at either boundary or with a single card", { skip: !executablePath, timeout: 30_000 }, async () => {
+it("scrolls the page over task cards and lists, expands all paged results and returns to their start after pagination", { skip: !executablePath, timeout: 45_000 }, async () => {
   const f = await catalogFixture(60), browser = await chromium.launch({ executablePath, headless: true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
   page.setDefaultTimeout(3000);
@@ -20,6 +20,7 @@ it("scrolls task results with the wheel and continues onto the page at either bo
     });
     await page.goto(`${f.base}/management#tasks`, { waitUntil: "networkidle" });
     await page.waitForFunction(() => document.querySelectorAll(".task-card").length === 24);
+    assert.equal(await page.evaluate(() => window.scrollY), 0, "initial load leaves the page at the top");
     const results = page.locator(".task-catalog-results");
     const pointAtResults = async () => {
       const point = await results.evaluate(element => {
@@ -34,24 +35,48 @@ it("scrolls task results with the wheel and continues onto the page at either bo
         await page.getByRole("button", { name: "列表视图", exact: true }).click();
         await page.waitForFunction(() => document.querySelectorAll(".task-list-row").length === 50);
       }
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await results.evaluate(element => { element.scrollTop = 0; });
-      await pointAtResults();
-      await page.mouse.wheel(0, 220);
-      await page.waitForFunction(() => document.querySelector(".task-catalog-results")!.scrollTop > 0);
-      assert.equal(await page.evaluate(() => window.scrollY), 0, `${layout}: the results scroll first`);
-      await page.mouse.wheel(0, -220);
-      await page.waitForFunction(() => document.querySelector(".task-catalog-results")!.scrollTop === 0);
-
-      await results.evaluate(element => { element.scrollTop = element.scrollHeight; });
-      await pointAtResults();
-      await page.mouse.wheel(0, 500);
-      await page.waitForFunction(() => window.scrollY > 0);
-      await results.evaluate(element => { element.scrollTop = 0; });
-      const before = await page.evaluate(() => window.scrollY);
-      await pointAtResults();
-      await page.mouse.wheel(0, -500);
-      await page.waitForFunction(value => window.scrollY < value, before);
+      for (const width of [1440, 390, 320]) {
+        await page.setViewportSize({ width, height: 1000 });
+        const geometry = await results.evaluate(element => {
+          const bounds = element.getBoundingClientRect(), style = getComputedStyle(element);
+          const last = element.querySelector(".task-card:last-child, .task-list-row:last-child")!.getBoundingClientRect();
+          return { overflow: element.scrollHeight > element.clientHeight, scrollable: ["auto", "scroll"].includes(style.overflowY), height: bounds.height, containsLast: last.bottom <= bounds.bottom };
+        });
+        assert.equal(geometry.overflow, false, `${layout} at ${width}: all results fit their container`);
+        assert.equal(geometry.scrollable, false);
+        assert(geometry.height > 1000 && geometry.containsLast, `${layout} at ${width}: the page includes every result`);
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        await results.evaluate(element => element.scrollIntoView({ block: "start", behavior: "instant" }));
+        const before = await page.evaluate(() => window.scrollY);
+        await pointAtResults();
+        await page.mouse.wheel(0, 220);
+        await page.waitForFunction(value => window.scrollY > value, before);
+        assert.equal(await results.evaluate(element => element.scrollTop), 0, `${layout}: the wheel scrolls the page directly`);
+        const after = await page.evaluate(() => window.scrollY);
+        await page.mouse.wheel(0, -220);
+        await page.waitForFunction(value => window.scrollY < value, after);
+      }
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      const first = await page.locator("[data-task-id]").first().getAttribute("data-task-id");
+      for (const [button, expectedPage] of [["下一页任务", "2"], ["上一页任务", "1"]]) {
+        await page.getByRole("button", { name: button, exact: true }).click();
+        await page.waitForFunction(value => document.querySelector<HTMLInputElement>('[aria-label="任务页码"]')?.value === value, expectedPage);
+        await page.waitForFunction(() => {
+          const bounds = document.querySelector(".task-catalog-results")!.getBoundingClientRect();
+          return bounds.top >= -1 && bounds.top < innerHeight - 150;
+        });
+        if (expectedPage === "2") assert.notEqual(await page.locator("[data-task-id]").first().getAttribute("data-task-id"), first);
+        else assert.equal(await page.locator("[data-task-id]").first().getAttribute("data-task-id"), first);
+      }
+      // Refresh without Playwright scrolling the top toolbar into view.
+      await results.evaluate(element => element.scrollIntoView({ block: "start", behavior: "instant" }));
+      await page.evaluate(() => window.scrollBy(0, 200));
+      const beforeRefresh = await page.evaluate(() => window.scrollY);
+      const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/management/board");
+      await page.locator("#refresh").evaluate(element => (element as HTMLButtonElement).click());
+      await refreshed;
+      await page.locator('#execution[aria-busy="false"]').waitFor();
+      assert.equal(await page.evaluate(() => window.scrollY), beforeRefresh, "refreshing the same query preserves reading position");
     }
     await page.getByRole("button", { name: "卡片视图", exact: true }).click();
     await page.getByRole("searchbox", { name: "搜索任务" }).fill("task-0059");

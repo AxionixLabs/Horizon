@@ -41,8 +41,8 @@
 .task-save-view-popover label { display: grid; gap: 8px; min-width: 0; flex: 1; font-size: 12px; }
 .task-save-view-popover input { min-height: 0; width: 100%; min-width: 0; height: 36px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-alt); color: var(--ink); padding: 8px; }
 .task-save-view-popover button { height: 36px; border: 0; border-radius: 6px; background: var(--theme-primary); color: #fff; padding: 0 12px; cursor: pointer; }
-.task-catalog-results { position: relative; min-height: 240px; max-height: clamp(360px, 60dvh, 800px); overflow: auto; scrollbar-gutter: stable; background: var(--surface-alt); }
-/* One surface covers the content, unused height and reserved scrollbar gutter. */
+.task-catalog-results { position: relative; min-height: 240px; background: var(--surface-alt); }
+/* Cards grow with the page; lists and empty results use the panel surface. */
 .task-catalog-results[data-layout="list"], .task-catalog-results[data-empty] { background: var(--panel); }
 .task-catalog-results[data-loading] .thread-grid { opacity: .45; }
 .task-catalog-loading { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); z-index: 2; border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; background: var(--panel); color: var(--ink); font-size: 12px; box-shadow: 0 4px 16px #0001; }

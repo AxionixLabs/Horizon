@@ -278,9 +278,7 @@ export class ReleaseTestingService {
     return this.repository.withCandidateLock(id, async repository => {
       const task = await repository.findCandidate(id);
       if (!task) throw new ReleaseTestingNotFoundError(id);
-      // Restoring has the same ownership policy as archiving, even though archived content is read-only.
-      const people = await repository.listPersonnel();
-      if (!isTaskAdministrator(actor) && !people.some(person => person.enabled && person.userId === actor.personnelUserId && person.id === task.assignees?.ownerId)) throw new TaskAccessDeniedError();
+      if (!isTaskAdministrator(actor)) throw new TaskAccessDeniedError("仅管理员可以归档或恢复任务");
       if (!revision || revision !== task.updatedAt) throw new ReleaseTestingValidationError("任务已更新，请刷新后重试");
       if (archived && !taskSignal(task).completed) throw new ReleaseTestingValidationError("全部平台上线后才能归档任务");
       if (Boolean(task.archivedAt) === archived) return task;

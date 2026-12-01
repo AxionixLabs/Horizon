@@ -65,18 +65,25 @@ it("counts actionable P0 tasks across pages and views using the same actor, filt
   } finally { await f.close(); }
 });
 
-it("archives only complete tasks, preserves content, enforces ownership and supports restore", async () => {
+it("allows only administrators to archive complete tasks and restore them while preserving content", async () => {
   const f = await catalogFixture(30);
   try {
     const task = await f.read("task-0010");
     await f.repository.saveAttachment({ id: "kept-evidence", candidateId: task.id, fileName: "验收记录.txt", mediaType: "text/plain", size: 3, data: Buffer.from("abc"), createdAt: task.updatedAt });
     const archive = (id: string, revision: string, archived = true, actor = "root", status = 200) => f.json<ReleaseCandidate>(`/api/v1/management/tasks/${id}/archive`, "POST", { archived, expectedUpdatedAt: revision }, actor, status);
+    const service = new ReleaseTestingService(f.repository);
+    const owner = { roles: ["member"], personnelUserId: "owner-user" };
+    await assert.rejects(service.archiveTask(task.id, true, task.updatedAt, owner), /仅管理员可以归档或恢复任务/);
+    assert.equal((await f.read(task.id)).archivedAt, undefined);
     await archive(task.id, task.updatedAt, true, "member", 403);
     await archive(task.id, "stale", true, "root", 400);
     const incomplete = await f.read("task-0001");
     await archive(incomplete.id, incomplete.updatedAt, true, "root", 400);
-    const archived = await archive(task.id, task.updatedAt);
+    const archived = await archive(task.id, task.updatedAt, true, "admin");
     assert(archived.archivedAt); assert.equal(archived.requirement?.summary, task.requirement?.summary);
+    await assert.rejects(service.archiveTask(task.id, false, archived.updatedAt, owner), /仅管理员可以归档或恢复任务/);
+    await archive(task.id, archived.updatedAt, false, "member", 403);
+    assert.equal((await f.read(task.id)).archivedAt, archived.archivedAt);
     await f.update(task.id, { title: "不能编辑归档任务" }, "root", 403);
     assert.equal((await f.repository.listAttachments(task.id)).length, 1);
     const restored = await archive(task.id, archived.updatedAt, false);
