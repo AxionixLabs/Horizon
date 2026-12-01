@@ -207,6 +207,7 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
   const observable = observeReleaseRepository(repository);
   repository = observable;
   const service = new ReleaseTestingService(repository, {
+    initialGalaxyProjectUrls: options.initialGalaxyProjectUrls,
     assignmentNotifications: options.assignmentNotifications,
     resolveDingTalkUserIds: options.resolveDingTalkUserIds
       ?? (options.contactMcpUrl ? createDingTalkContactResolver(options.contactMcpUrl) : undefined),
@@ -326,6 +327,7 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
       }));
       const boardMatch = (pathname: string) => pathname === "/api/v1/management/board" ? {} : undefined;
       cleanups.push(registerManagement({ id: "test-management.board", method: "GET", match: boardMatch, handle: request => api(() => service.workspace(parseTaskQuery(request.url.searchParams), request.principal!)) }));
+      cleanups.push(registerManagement({ id: "test-management.galaxy-links.update", method: "PATCH", match: pathname => pathname === "/api/v1/management/galaxy-links" ? {} : undefined, handle: request => api(() => service.saveGalaxyLinks(request.body)) }));
       cleanups.push(registerManagement({ id: "test-management.defaults.update", method: "PATCH", match: pathname => {
         const match = /^\/api\/v1\/management\/task-defaults\/([^/]+)$/.exec(pathname);
         return match?.[1] ? { business: match[1] } : undefined;

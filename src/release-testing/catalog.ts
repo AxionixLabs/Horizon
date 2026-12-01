@@ -1,10 +1,12 @@
 export const TARGET_PLATFORM_IDS = [
-  "android", "ios", "android-tablet", "ipados", "windows", "macos", "harmonyos", "chrome", "server", "ai", "custom",
+  "android", "ios", "android-tablet", "ipados", "windows", "macos", "harmonyos", "q7", "q8", "q9", "p1", "server", "ai", "custom",
 ] as const;
 
 export type TargetPlatformId = typeof TARGET_PLATFORM_IDS[number];
 
-export const TARGET_KIND_LABELS = { app: "App", pc: "PC", browser: "浏览器", server: "Server", ai: "AI" } as const;
+export const TARGET_KIND_LABELS = { app: "App", pc: "PC", erp: "ERP", server: "Server", ai: "AI" } as const;
+
+export const ERP_PLATFORM_IDS = ["q7", "q8", "q9", "p1"] as const;
 
 export const PLATFORM_DEFINITIONS = [
   { id: "ios", label: "iOS", kind: "app" },
@@ -14,7 +16,10 @@ export const PLATFORM_DEFINITIONS = [
   { id: "macos", label: "macOS", kind: "pc" },
   { id: "windows", label: "Windows", kind: "pc" },
   { id: "harmonyos", label: "HarmonyOS", kind: "app" },
-  { id: "chrome", label: "Chrome", kind: "browser" },
+  { id: "q7", label: "Q7", kind: "erp" },
+  { id: "q8", label: "Q8", kind: "erp" },
+  { id: "q9", label: "Q9", kind: "erp" },
+  { id: "p1", label: "P1", kind: "erp" },
   { id: "server", label: "Server", kind: "server" },
   { id: "ai", label: "AI", kind: "ai" },
   { id: "custom", label: "自定义", kind: "app" },

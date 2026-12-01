@@ -4,6 +4,7 @@ import { queryTaskPage, taskSignal, type TaskQueryScope, type TaskPage, type Tas
 import { TASK_FACTS_SQL, taskPageSql } from "./task-catalog-sql.js";
 import { DEFAULT_COMPATIBILITY_MATRIX } from "./compatibility.js";
 import { emptyTaskDefaults } from "./task-defaults.js";
+import { defaultGalaxyLinks, type GalaxyLinks } from "./galaxy-links.js";
 import type { TaskDefaults } from "./types.js";
 import type { ProjectBusiness } from "./project-business.js";
 import { DEFAULT_TARGETS, type CompatibilitySystem, type DeliveryProject, type EvidenceRecord, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type TaskAttachment, type TaskAttachmentSummary, type TestPersonnel } from "./types.js";
@@ -22,11 +23,11 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
   withProjectCatalogLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
     const key = "project-catalog";
     const result = (this.pending.get(key) ?? Promise.resolve()).then(async () => {
-      const projects = structuredClone(this.projects), targets = structuredClone(this.targets);
+      const projects = structuredClone(this.projects), targets = structuredClone(this.targets), galaxyLinks = structuredClone(this.galaxyLinks);
       try { return await run(this); }
       catch (error) {
         this.projects.clear(); for (const [id, project] of projects) this.projects.set(id, project);
-        this.targets = targets; throw error;
+        this.targets = targets; this.galaxyLinks = galaxyLinks; throw error;
       }
     });
     const settled = result.catch(() => undefined);
@@ -71,6 +72,7 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
   private compatibilityMatrix: CompatibilitySystem[] = structuredClone(DEFAULT_COMPATIBILITY_MATRIX);
   private personnel: TestPersonnel[] = [];
   private taskDefaults: TaskDefaults = emptyTaskDefaults();
+  private galaxyLinks: GalaxyLinks = defaultGalaxyLinks();
 
   async listProjects(): Promise<DeliveryProject[]> {
     return [...this.projects.values()].sort(sortByOrder).map(value => ({ ...structuredClone(value), business: value.business ?? "app" }));
@@ -139,6 +141,8 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
   async listPersonnel(): Promise<TestPersonnel[]> { return structuredClone(this.personnel); }
   async savePersonnel(personnel: TestPersonnel[]): Promise<void> { this.personnel = structuredClone(personnel); }
   async getTaskDefaults(): Promise<TaskDefaults> { return structuredClone(this.taskDefaults); }
+  async getGalaxyLinks(): Promise<GalaxyLinks> { return structuredClone(this.galaxyLinks); }
+  async saveGalaxyLinks(links: GalaxyLinks): Promise<void> { this.galaxyLinks = structuredClone(links); }
   async saveTaskDefaultRelatedIds(business: ProjectBusiness, relatedIds: string[]): Promise<void> { this.taskDefaults[business] = { relatedIds: [...relatedIds] }; }
 }
 
@@ -319,6 +323,16 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
   async getTaskDefaults(): Promise<TaskDefaults> {
     const result = await this.database.query<{ data: Partial<TaskDefaults> }>("SELECT data FROM release_testing_settings WHERE key = 'task-defaults'");
     return { ...emptyTaskDefaults(), ...result.rows[0]?.data };
+  }
+
+  async getGalaxyLinks(): Promise<GalaxyLinks> {
+    const result = await this.database.query<{ data: GalaxyLinks }>("SELECT data FROM release_testing_settings WHERE key = 'galaxy-links'");
+    return result.rows[0]?.data ?? defaultGalaxyLinks();
+  }
+
+  async saveGalaxyLinks(links: GalaxyLinks): Promise<void> {
+    await this.database.query(`INSERT INTO release_testing_settings (key, data, updated_at)
+      VALUES ('galaxy-links', $1::jsonb, now()) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`, [JSON.stringify(links)]);
   }
 
   async saveTaskDefaultRelatedIds(business: ProjectBusiness, relatedIds: string[]): Promise<void> {

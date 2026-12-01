@@ -19,7 +19,10 @@
 .galaxy-space button:active { translate: none; }
 .galaxy-space button:focus-visible, .galaxy-controls button:focus-visible, .galaxy-space:focus-visible { outline: 2px solid #6faab8; outline-offset: 3px; }
 .galaxy-space button:disabled { cursor: not-allowed; }
-.galaxy-black-hole { position: absolute; top: 0; left: 0; z-index: 1; width: 160px; height: 112px; border-radius: 16px; contain: layout style; touch-action: pan-y; cursor: default; }
+.galaxy-black-hole { position: absolute; top: 0; left: 0; z-index: 1; width: 160px; height: 112px; border-radius: 16px; contain: layout style; touch-action: pan-y; }
+.galaxy-supernova-link { position: absolute; top: 0; left: 0; z-index: 1; border-radius: 50%; touch-action: pan-y; }
+.galaxy-black-hole[href], .galaxy-supernova-link[href] { cursor: pointer; }
+.galaxy-black-hole:focus-visible, .galaxy-supernova-link:focus-visible { outline: 2px solid #6faab8; outline-offset: 3px; }
 .galaxy-black-hole canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: .88; transition: opacity .2s ease; }
 .galaxy-black-hole .galaxy-tidal-debris { opacity: 1; transition: none; }
 .galaxy-black-hole:hover canvas { opacity: 1; }

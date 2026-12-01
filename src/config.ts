@@ -210,7 +210,7 @@ export function loadConfig(): Config {
     ...(zentaoBugsEvents ? { zentaoBugsEvents } : {}),
     ...(deskflowUpdate ? { deskflowUpdate } : {}),
     ...(dingTalkMcpSession ? { dingTalkMcpSession } : {}),
-    ...(releaseTesting.contactMcpUrl ? { releaseTesting } : {}),
+    ...(releaseTesting.contactMcpUrl || releaseTesting.initialGalaxyProjectUrls ? { releaseTesting } : {}),
     timeoutMs,
     notificationQueue,
     storage,

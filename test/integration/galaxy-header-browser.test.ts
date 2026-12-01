@@ -205,14 +205,15 @@ describe("production galaxy header", { skip: !executablePath }, () => {
     } finally { await f.close(); }
   });
 
-  it("shows only a planet-style queue count on black-hole hover without opening a card or changing scope", async () => {
+  it("opens the configured black-hole page without queue counts or changing scope", async () => {
     const f = await fixture({ attention: true });
     try {
       const { page, service, repository } = f;
       const before = await service.board(), studio = before.projects.find(project => project.name === "Neewer Studio")!;
       await expand(page);
       const hole = page.locator(".galaxy-black-hole"), popup = page.getByRole("dialog", { name: "注意队列", exact: true });
-      assert.match(await hole.getAttribute("aria-label") ?? "", /队列 2 项/);
+      assert.equal(await hole.getAttribute("href"), "https://api.appserverx.com/");
+      assert.doesNotMatch(await hole.getAttribute("aria-label") ?? "", /队列|任务/);
       assert.equal(await hole.innerText(), "", "no permanent caption");
       await page.locator(`[data-node="project:${studio.id}"]`).focus();
       await page.keyboard.press("Enter");
@@ -223,7 +224,7 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       await hole.hover();
       const label = page.locator(".galaxy-annotation.is-visible");
       await label.waitFor();
-      assert.equal(await label.innerText(), "2");
+      assert.equal(await label.innerText(), "黑洞");
       const labelBox = await label.locator(".galaxy-annotation-label").boundingBox(), controls = await page.locator(".galaxy-controls").boundingBox();
       assert.ok(labelBox && controls && labelBox.y > controls.y + controls.height, "the label stays clear of scene controls");
       assert.equal(await popup.count(), 0);
@@ -231,17 +232,18 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       assert.deepEqual(await page.locator(".task-catalog-results").boundingBox(), layout);
       await mkdir(".artifacts/galaxy-black-hole", { recursive: true });
       await page.locator(".galaxy-scene").screenshot({ path: ".artifacts/galaxy-black-hole/hover-desktop.png" });
-      await hole.click();
-      assert.equal(await popup.count(), 0, "clicking the decoration never opens the removed queue card");
-      await page.mouse.move(0, 0); await label.waitFor({ state: "hidden" });
+      await page.context().route("https://api.appserverx.com/**", route => route.fulfill({ body: "API destination" }));
+      const opened = page.context().waitForEvent("page"); await hole.click();
+      const destination = await opened; await destination.waitForLoadState(); assert.equal(destination.url(), "https://api.appserverx.com/"); await destination.close();
+      assert.equal(await popup.count(), 0, "the external link never opens the queue card");
+      await page.locator(".task-hero-toggle").focus(); await page.mouse.move(0, 0); await label.waitFor({ state: "hidden" });
       assert.equal(await page.locator(".task-card").count(), 1);
       assert.deepEqual((await service.board()).candidates, before.candidates);
-      // Count is global, even when the task list is filtered to another project.
+      // Task changes do not replace the external destination with a queue count.
       const home = before.candidates.find(task => task.title.startsWith("Neewer Home"))!;
       for (const progress of Object.values(home.targetProgress!)) { progress.progressStatus = "in-progress"; progress.blockers = []; }
       await repository.saveCandidate(home); await page.locator("#refresh").click();
-      await page.waitForFunction(() => document.querySelector(".galaxy-black-hole")?.getAttribute("aria-label")?.includes("队列 1 项"));
-      await hole.hover(); await label.waitFor(); assert.equal(await label.innerText(), "1");
+      await hole.hover(); await label.waitFor(); assert.equal(await label.innerText(), "黑洞");
       await page.locator(".attention-trigger").click(); await popup.waitFor();
       await page.waitForFunction(() => document.querySelectorAll(".attention-task").length === 1);
       assert.match(await popup.locator(".attention-heading p").innerText(), /Neewer Studio/);
@@ -307,16 +309,19 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       await page.setViewportSize({ width: 390, height: 844 }); await settle(page);
       await hole.scrollIntoViewIfNeeded();
       const box = await hole.boundingBox(); assert.ok(box && box.x >= 0 && box.x + box.width <= 390);
-      assert.match(await hole.getAttribute("aria-label") ?? "", /0 项任务/);
+      assert.doesNotMatch(await hole.getAttribute("aria-label") ?? "", /队列|任务/);
       await hole.dispatchEvent("pointerenter", { pointerType: "touch", buttons: 0 }); await page.waitForTimeout(300);
       assert.equal(await page.locator(".attention-popover").count(), 0, "touch does not open a hover preview");
       await hole.hover();
       const label = page.locator(".galaxy-annotation.is-visible"); await label.waitFor();
-      assert.equal(await label.innerText(), "0");
+      assert.equal(await label.innerText(), "黑洞");
       const labelBounds = await label.locator(".galaxy-annotation-label").boundingBox();
       assert.ok(labelBounds && labelBounds.x >= 0 && labelBounds.x + labelBounds.width <= 390);
       await page.screenshot({ path: ".artifacts/galaxy-black-hole/hover-mobile.png" });
-      await hole.click(); assert.equal(await page.locator(".attention-popover").count(), 0);
+      await page.context().route("https://api.appserverx.com/**", route => route.fulfill({ body: "API destination" }));
+      const opened = page.context().waitForEvent("page"); await hole.click();
+      const destination = await opened; await destination.waitForLoadState(); assert.equal(destination.url(), "https://api.appserverx.com/"); await destination.close();
+      assert.equal(await page.locator(".attention-popover").count(), 0);
       await page.locator(".attention-trigger").click();
       const popup = page.getByRole("dialog", { name: "注意队列", exact: true }); await popup.waitFor();
       await popup.getByText("当前范围暂无需要处理的事项", { exact: true }).waitFor();
@@ -777,6 +782,9 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       await page.addInitScript(() => {
         const draw = CanvasRenderingContext2D.prototype.drawImage;
         CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, image: CanvasImageSource, ...args: number[]) {
+          if (this.canvas.classList.contains("galaxy-distant-events") && image instanceof HTMLCanvasElement && image.width === 96 && image.height === 96) {
+            window.galaxyDraws.supernovaPrelude = { source: [image.width, image.height], args };
+          }
           if (this.canvas.classList.contains("galaxy-distant-events") && image instanceof HTMLCanvasElement && image.width === 320 && image.height === 320) {
             window.galaxyDraws.supernova = { source: [image.width, image.height], args };
           }
@@ -787,8 +795,22 @@ describe("production galaxy header", { skip: !executablePath }, () => {
     try {
       const { page } = f; await expand(page); await page.mouse.move(0, 0);
       const task = page.locator(".task-card").first(), before = await task.boundingBox();
+      for (let i = 0; i < 600 && !await page.evaluate(() => Boolean(window.galaxyDraws.supernovaPrelude)); i++) await page.evaluate(() => window.galaxyAdvance(10));
+      assert.ok(await page.evaluate(() => Boolean(window.galaxyDraws.supernovaPrelude)), "a visible stellar surface precedes the explosion in the formal scene");
+      await page.evaluate(() => window.galaxyAdvance(45));
+      const precursorDiameter = await page.evaluate(() => window.galaxyDraws.supernovaPrelude!.args[2]!);
+      assert.ok(precursorDiameter >= 4 && precursorDiameter <= 11, "the precursor remains visible as a distant point, smaller than foreground stars");
+      await mkdir(".artifacts/galaxy-supernova", { recursive: true });
+      await page.locator(".galaxy-scene").screenshot({ path: ".artifacts/galaxy-supernova/prelude-production.png" });
+      assert.deepEqual(await task.boundingBox(), before);
       for (let i = 0; i < 120 && !await page.evaluate(() => Boolean(window.galaxyDraws.supernova)); i++) await page.evaluate(() => window.galaxyAdvance(50));
       assert.ok(await page.evaluate(() => Boolean(window.galaxyDraws.supernova)), "the formal director eventually draws the supernova gas layers");
+      const nova = page.locator(".galaxy-supernova-link").first();
+      assert.equal(await nova.getAttribute("href"), "https://www.appserverx.com/");
+      await page.context().route("https://www.appserverx.com/**", route => route.fulfill({ body: "Supernova destination" }));
+      const opened = page.context().waitForEvent("page"); await nova.focus(); await nova.press("Enter");
+      const destination = await opened; await destination.waitForLoadState(); assert.equal(destination.url(), "https://www.appserverx.com/"); await destination.close();
+      await page.locator(".task-hero-toggle").focus();
       await page.evaluate(() => window.galaxyAdvance(300));
       await mkdir(".artifacts/galaxy-supernova", { recursive: true });
       await page.locator(".galaxy-scene").screenshot({ path: ".artifacts/galaxy-supernova/production.png" });
@@ -806,6 +828,7 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       assert.ok(await page.evaluate(() => Boolean(window.galaxyDraws.supernova)), "the nebula remains after the main explosion releases its slot");
       assert.notEqual(await pixels(), paused);
       await page.emulateMedia({ reducedMotion: "reduce" }); await settle(page); await page.evaluate(() => window.galaxyAdvance(2));
+      assert.equal(await page.locator(".galaxy-supernova-link").count(), 0, "invisible supernovae leave no clickable area");
       assert.equal(await layer.evaluate(node => {
         const canvas = node as HTMLCanvasElement; return canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data.some(value => value !== 0);
       }), false);

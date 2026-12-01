@@ -1,5 +1,6 @@
 import type { TargetPlatformId, TARGET_KIND_LABELS } from "./catalog.js";
 import type { ProjectBusiness } from "./project-business.js";
+import type { GalaxyLinks } from "./galaxy-links.js";
 import type { TaskPage, TaskQueryScope, TaskSignal } from "./task-catalog.js";
 
 export type TargetKind = keyof typeof TARGET_KIND_LABELS;
@@ -311,6 +312,7 @@ export interface WorkflowBoard {
   compatibilityMatrix?: CompatibilitySystem[];
   personnel?: TestPersonnel[];
   taskDefaults?: TaskDefaults;
+  galaxyLinks?: GalaxyLinks;
   metrics: {
     activeCandidates: number;
     blockedCandidates: number;
@@ -346,5 +348,7 @@ export interface ReleaseTestingRepository {
   listPersonnel(): Promise<TestPersonnel[]>;
   savePersonnel(personnel: TestPersonnel[]): Promise<void>;
   getTaskDefaults(): Promise<TaskDefaults>;
+  getGalaxyLinks(): Promise<GalaxyLinks>;
+  saveGalaxyLinks(links: GalaxyLinks): Promise<void>;
   saveTaskDefaultRelatedIds(business: ProjectBusiness, relatedIds: string[]): Promise<void>;
 }

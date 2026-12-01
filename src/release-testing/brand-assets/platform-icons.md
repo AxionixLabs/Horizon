@@ -14,4 +14,15 @@ SVG 路径取自 [Simple Icons 11.15.0](https://github.com/simple-icons/simple-i
 | HarmonyOS | [harmonyos.svg](https://github.com/simple-icons/simple-icons/blob/11.15.0/icons/harmonyos.svg) | HarmonyOS 的 HMOS 标识 |
 | Server | 本项目绘制的机架图标 | 服务端适配平台 |
 | AI | 本项目绘制的智能节点图标 | AI 适配平台 |
+| Q7 / Q8 / Q9 / P1 | 本项目绘制的编号标识 | ERP 适配平台，使用不同底色区分 |
+| 浏览器 | 本项目绘制的窗口图标 | 兼容矩阵分类，不作为适配平台 |
 | 自定义 / 未知平台 | 本项目绘制的四格线框 | 通用占位图标，不冒用品牌 |
+
+浏览器兼容项 PNG 保存在 `frontend/assets/compatibility/browser-*.png`，透明背景，统一视觉尺寸：
+
+| 浏览器 | 官方资源 |
+| --- | --- |
+| Chrome | [Google Chrome](https://www.google.com/chrome/) 的彩色标志，由原 SVG 转为 PNG |
+| Edge | [Microsoft Edge 官方图标](https://edgecdn-embza6g8cacagcbn.z01.azurefd.net/welcome/static/favicon.png) |
+| Safari | [Apple Safari 官方图标](https://www.apple.com/v/safari/u/images/overview/privacy_icon_safari__gdqq6axl0d6y_large_2x.png) |
+| Firefox | [Firefox 官方图标](https://www.firefox.com/media/img/favicons/firefox/browser/favicon-196x196.59e3822720be.png) |

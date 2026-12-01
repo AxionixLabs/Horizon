@@ -23,11 +23,14 @@ export interface HeaderProject {
   readonly attentionCount?: number;
   readonly visualIdentity?: HeaderVisualIdentity;
   readonly planet?: ProjectPlanetConfiguration;
+  readonly launchUrl?: string;
   readonly signals: readonly { readonly id: string; readonly status: "blocked" | "paused" | "ready" | "normal" }[];
 }
 
 /** Display-only projection. Scenes never receive the board store or task mutations. */
 export interface HeaderModel {
+  readonly blackHoleUrl?: string;
+  readonly supernovaUrl?: string;
   readonly projects: readonly HeaderProject[];
   readonly businesses: readonly { readonly id: ProjectBusiness; readonly label: string; readonly projectIds: readonly string[]; readonly taskCount: number }[];
   readonly taskCount: number;
@@ -36,6 +39,7 @@ export interface HeaderModel {
 export interface HeaderNavigation {
   readonly entries: readonly { readonly id: string; readonly title: string; readonly available: boolean }[];
   openModule(id: string): boolean;
+  openExternal?(url: string): void;
   prepareModule?(id: string): Promise<void>;
 }
 

@@ -24,6 +24,12 @@ test("supernovae evolve into visible varied remnants without handoff flashes, la
     const page = await browser.newPage({ viewport: { width: 1080, height: 600 } }), errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.addInitScript(() => {
+      // Pixel assertions require a stable raster backend during repeated readbacks.
+      const context = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, options?: unknown) {
+        return Reflect.apply(context, this, [kind, kind === "2d" && this.width === 1 && this.height === 1
+          ? { ...(options as CanvasRenderingContext2DSettings), willReadFrequently: true } : options]);
+      } as typeof context;
       const create = document.createElement.bind(document), canvases: HTMLCanvasElement[] = [];
       document.createElement = ((tag: string, options?: ElementCreationOptions) => {
         const node = create(tag, options); if (node instanceof HTMLCanvasElement) canvases.push(node); return node;
@@ -44,6 +50,18 @@ test("supernovae evolve into visible varied remnants without handoff flashes, la
       assert.ok(samples[6]!.nonzero > 2500 && samples[7]!.nonzero > 2500, "a resolved cloud outlives the explosion");
       assert.ok(samples.every(sample => sample.brightFraction < .035), "the bright core stays local");
       hashes.add(samples[6]!.hash);
+      const prelude = await page.evaluate(style => {
+        const g = window.supernovaGallery;
+        return [1.5, 3.5, 5, 6.5, 8.3, 10.5].map(age => { g.seek(style, age); return { age, ...g.pixels() }; });
+      }, style);
+      assert.ok(prelude[2]!.energy > prelude[0]!.energy * 5, "buildup must visibly brighten beyond the first distant star");
+      assert.ok(prelude[2]!.outerEnergy > prelude[0]!.outerEnergy * 4, "the distant corona visibly grows without enlarging the stellar disk");
+      assert.ok(prelude[4]!.energy < prelude[2]!.energy * .3, "collapse visibly dims before the ignition");
+      assert.ok(prelude[5]!.energy > prelude[2]!.energy * 4, "the blast still clearly exceeds the brighter precursor");
+      for (const [name, age] of [["emerge", 1.5], ["swell", 3.5], ["unstable", 5], ["collapse", 6.5], ["hush", 8.3], ["ignition", 10.5]] as const) {
+        await page.evaluate(({ style, age }) => window.supernovaGallery.seek(style, age), { style, age });
+        await page.screenshot({ path: `.artifacts/galaxy-supernova/${style}-prelude-${name}.png` });
+      }
       const handoff = await page.evaluate(style => {
         const g = window.supernovaGallery;
         g.seek(style, 50); const live = g.pixels(); g.draw(style, 50, false, true); const retired = g.pixels();

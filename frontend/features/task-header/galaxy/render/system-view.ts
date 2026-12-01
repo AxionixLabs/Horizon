@@ -62,7 +62,7 @@ export function updateSelection(view: SystemView, scope: Selection) {
   for (const node of view.nodes) {
     const selected = node.planet.action.kind === "project" && scope.kind === "project" && scope.projectId === node.planet.action.projectId;
     if (node.selected !== selected) { node.selected = selected; view.dirty = true; }
-    attribute(node.button, "aria-pressed", String(selected));
+    if (node.planet.action.kind === "external") node.button.removeAttribute("aria-pressed"); else attribute(node.button, "aria-pressed", String(selected));
   }
 }
 
@@ -106,7 +106,7 @@ export function updateSystemView(view: SystemView, system: StarSystem, scope: Se
     node.body.orbitAngle = planet.angle; node.body.orbitRadius = planet.radius; node.body.orbitSpeed = planet.speed;
     attribute(node.button, "data-ready", String(planet.readyCount));
     const summary = [[planet.blockedCount, "待修复"], [planet.pausedCount, "已暂停"], [planet.readyCount, "待推进"]].filter(([count]) => count).map(([count, label]) => `${count} 项${label}`).join("，");
-    node.attention.hidden = !planet.attentionCount;
+    node.attention.hidden = planet.action.kind !== "project" || !planet.attentionCount;
     node.attention.dataset.kind = planet.blockedCount ? "blocked" : planet.pausedCount ? "paused" : "ready";
     const countLabel = planet.attentionCount > 99 ? "99+" : String(planet.attentionCount);
     if (node.attention.textContent !== countLabel) node.attention.textContent = countLabel;
@@ -115,7 +115,9 @@ export function updateSystemView(view: SystemView, system: StarSystem, scope: Se
     const restrictedModule = planet.action.kind === "module" && !planet.available;
     node.button.disabled = !planet.available && !restrictedModule;
     if (planet.action.kind === "module") attribute(node.button, "aria-haspopup", "dialog"); else node.button.removeAttribute("aria-haspopup");
-    attribute(node.button, "aria-label", planet.action.kind === "module" ? (restrictedModule ? `${planet.label}，未授权，查看访问提示` : `进入${planet.label}页面`) : `查看 ${planet.label} 任务${summary ? `，${summary}` : ""}`);
+    if (planet.action.kind === "external") attribute(node.button, "role", "link"); else node.button.removeAttribute("role");
+    attribute(node.button, "aria-label", planet.action.kind === "external" ? `${planet.label}，${planet.available ? "在新标签页打开" : "未配置访问地址"}` : planet.action.kind === "module" ? (restrictedModule ? `${planet.label}，未授权，查看访问提示` : `进入${planet.label}页面`) : `查看 ${planet.label} 任务${summary ? `，${summary}` : ""}`);
+    if (planet.action.kind === "external") attribute(node.button, "title", planet.available ? `打开 ${planet.label}` : "请在设置 → 星图跳转中配置访问地址"); else node.button.removeAttribute("title");
     if (node.button.firstElementChild!.textContent !== planet.mark) node.button.firstElementChild!.textContent = planet.mark;
   }
   const liveRings = new Set(system.planets.flatMap(planet => planet.ring ? [planet.ring.key] : []));

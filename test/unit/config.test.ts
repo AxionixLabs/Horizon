@@ -11,7 +11,7 @@ const ENVIRONMENT_KEYS = [
   "ZENTAO_WEBHOOK_ENABLED", "ZENTAO_WEBHOOK_TOKEN", "ZENTAO_WEBHOOK_TRUSTED_IPS", "ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN", "ZENTAO_WEBHOOK_TEST_SECRET",
   "ZENTAO_WEBHOOK_CONNECTOR_URL",
   "ZENTAO_BUGS_URL", "ZENTAO_BUGS_SUBMISSION_DIR", "ZENTAO_BUGS_SUBMISSION_KEY", "ZENTAO_BUGS_NOTIFY_WEBHOOK_URL",
-  "DINGTALK_CONTACT_MCP_URL",
+  "DINGTALK_CONTACT_MCP_URL", "GALAXY_PROJECT_LINKS_JSON",
   "APP_HOST",
   "APP_PORT",
   "ASTRA_QA_ACCESS_TOKEN",
@@ -66,6 +66,10 @@ function withEnvironment(values: Partial<Record<(typeof ENVIRONMENT_KEYS)[number
 }
 
 describe("configuration", () => {
+  it("passes optional galaxy link initialization to the module without requiring a contact integration", () => {
+    withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", GALAXY_PROJECT_LINKS_JSON: '{"New Tool":"https://tools.example.test/"}' },
+      () => assert.deepEqual(loadConfig().releaseTesting?.initialGalaxyProjectUrls, { "new tool": "https://tools.example.test/" }));
+  });
   it("enables DeskFlow updates only with a complete GitLab release configuration", () => {
     withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret" },
       () => assert.equal(loadConfig().deskflowUpdate, undefined));

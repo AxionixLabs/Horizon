@@ -21,7 +21,7 @@ describe("test management platform", () => {
     const repository = new InMemoryReleaseTestingRepository();
     const service = new ReleaseTestingService(repository);
     const initial = await service.listCompatibilityMatrix();
-    assert.deepEqual(initial.map(system => system.id), ["ios", "ipados", "android", "android-tablet", "harmonyos", "macos", "windows"]);
+    assert.deepEqual(initial.map(system => system.id), ["ios", "ipados", "android", "android-tablet", "harmonyos", "macos", "windows", "browser"]);
     assert.deepEqual(initial.find(system => system.id === "ios")?.versions.map(version => version.label), ["15", "16", "17", "18", "26", "27"]);
     assert.equal(initial.some(system => ["server", "ai", "python", "node"].includes(system.id)), false);
     assert.equal((await service.board()).compatibilityMatrix?.find(system => system.id === "ios")?.versions.find(version => version.label === "17")?.enabled, true);

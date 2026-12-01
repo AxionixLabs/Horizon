@@ -55,5 +55,5 @@
 .platform-theme-preview { background: var(--paper); border-color: var(--line); }
 .platform-theme-preview i { background: var(--nav); }
 .platform-theme-preview b { background: var(--accent); }
-:root[data-theme="ocean"] .platform-icon,
-:root[data-theme="amber"] .platform-icon { filter: brightness(0) invert(.88); }
+:root[data-theme="ocean"] .platform-icon:not(.is-color),
+:root[data-theme="amber"] .platform-icon:not(.is-color) { filter: brightness(0) invert(.88); }

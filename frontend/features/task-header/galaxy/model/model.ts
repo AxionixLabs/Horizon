@@ -24,7 +24,8 @@ export class GalaxyModel {
       const planets: Planet[] = members.map(project => {
         const config = project.planet!, radius = config.orbitRadius;
         const count = (value: number | undefined) => Number.isSafeInteger(value) ? Math.max(0, Math.min(project.taskCount, value!)) : 0;
-        return { id: `project:${project.id}`, label: project.name, action: { kind: "project", projectId: project.id }, available: true,
+        const external = project.business === "productivity";
+        return { id: `project:${project.id}`, label: project.name, action: external ? { kind: "external", url: project.launchUrl ?? "" } : { kind: "project", projectId: project.id }, available: !external || Boolean(project.launchUrl),
           angle: config.orbitAngle, radius, size: config.size, speed: orbitalSpeed(radius, style.stellarMass),
           spinPeriod: config.spinPeriod, texture: config.texture, taskCount: project.taskCount,
           readyCount: count(project.readyCount), blockedCount: count(project.blockedCount), pausedCount: count(project.pausedCount),

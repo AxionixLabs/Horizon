@@ -23,7 +23,21 @@ export const smooth = (from: number, to: number, value: number) => {
   const t = Math.max(0, Math.min(1, (value - from) / (to - from)));
   return t * t * (3 - 2 * t);
 };
-export const supernovaRadius = (width: number, height: number, scale: number) => Math.min(width * .28, height * .42, 360) * scale;
+// Keep a distant angular footprint even when the header is expanded to a large screen.
+export const supernovaRadius = (width: number, height: number, scale: number) => Math.min(width * .18, height * .26, 190) * scale;
+
+/** A readable local buildup: swelling envelope, inward collapse, then a compact blue-white core. */
+export function supernovaPrelude(event: SupernovaVisit) {
+  const t = Math.max(0, event.age / event.duration), swell = smooth(.025, .105, t);
+  const collapse = smooth(.115, .168, t), cool = smooth(.125, .178, t);
+  const beat = .5 + .32 * Math.sin(t * 92 + t * t * 180 + event.design.phase)
+    + .18 * Math.sin(t * 151 - event.design.phase);
+  return { visible: smooth(0, .045, t) * (1 - smooth(.18, .245, t)), swell, collapse, cool, beat,
+    radius: (1 + swell * .9 + swell * beat * .16) * (1 - collapse * .78),
+    corona: smooth(.02, .07, t) * (1 - smooth(.12, .173, t)),
+    infall: smooth(.108, .137, t) * (1 - smooth(.17, .195, t)),
+    hush: smooth(.135, .165, t) * (1 - smooth(.175, .205, t)) };
+}
 
 const EVOLUTION = {
   shell: { speed: 5.2, delay: .045, cloud: [.28, .78], fade: .48, shock: .72 },

@@ -9,7 +9,7 @@ export interface Point { x: number; y: number; depth: number; perspective: numbe
 export interface Quaternion { x: number; y: number; z: number; w: number }
 export interface Orientation extends Quaternion { zoom: number }
 export interface Layout { x: number; y: number; scale: number; alpha: number; depth: number; parallax: number }
-export type NodeAction = { kind: "project"; projectId: string } | { kind: "module"; moduleId: string };
+export type NodeAction = { kind: "project"; projectId: string } | { kind: "module"; moduleId: string } | { kind: "external"; url: string };
 export interface RingProfile {
   readonly key: string;
   readonly style: "ice" | "dust" | "rubble" | "double" | "silk";
@@ -57,6 +57,7 @@ export interface EngineInput extends Pick<HeaderSceneProps, "model" | "scope"> {
 }
 export interface Activity { active: boolean; reducedMotion: boolean; paused: boolean }
 export interface EngineCallbacks {
+  openExternal?(url: string): void;
   showModuleAccess?(moduleId: string, anchor: HTMLElement): void;
   openProjectAttention?(projectId: string, anchor: HTMLElement): void;
   selectScope(scope: Selection): void;

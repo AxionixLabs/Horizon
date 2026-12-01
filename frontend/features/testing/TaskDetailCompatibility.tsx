@@ -16,13 +16,14 @@ export function DetailCompatibility({ systems, target, selectedIds, disabled, on
       <span>{selectedIds.size} 项已选</span>
     </div>
     <div className="detail-compatibility-groups">
-      {orderedCompatibilityMatrix(systems).map(system => <div className="detail-compatibility-options" role="group" aria-label={system.label} key={system.id}>
+      {orderedCompatibilityMatrix(systems).map(system => <div className={`detail-compatibility-options${system.id === "browser" ? " is-browser" : ""}`} role="group" aria-label={system.label} key={system.id}>
         {system.versions.map(version => {
           const selected = selectedIds.has(version.id);
           const asset = compatibilityVersionIconUrl(system.id, version.label);
           return <label className={`detail-compatibility-option${selected ? " is-selected" : ""}${disabled || !version.enabled ? " is-disabled" : ""}`} key={version.id} title={`${system.label} ${version.label}`}>
             <input aria-label={`${system.label} ${version.label}`} type="checkbox" data-version={version.id} checked={selected} disabled={disabled || !version.enabled} onChange={() => onToggle(version.id)} />
             <span className="detail-compatibility-logo">{asset ? <img src={asset} alt="" aria-hidden="true" /> : <span aria-hidden="true">{version.label}</span>}</span>
+            {system.id === "browser" && <span className="detail-compatibility-label">{version.label}</span>}
           </label>;
         })}
       </div>)}

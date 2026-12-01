@@ -22,14 +22,17 @@ function seek(style: SupernovaStyle, age: number, economy = false, variant = 0) 
 function pixels() {
   const canvas = root.querySelector<HTMLCanvasElement>(".galaxy-distant-events")!;
   const data = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data;
-  let hash = 0, nonzero = 0, energy = 0, bright = 0;
+  let hash = 0, nonzero = 0, energy = 0, bright = 0, outerEnergy = 0;
   for (let i = 0; i < data.length; i += 4) {
     hash = Math.imul(hash ^ data[i]!, 31) ^ data[i + 1]! ^ data[i + 2]! ^ data[i + 3]!;
     if (data[i + 3]) nonzero++;
     const light = (data[i]! + data[i + 1]! + data[i + 2]!) * data[i + 3]! / 255;
     energy += light; if (light > 250) bright++;
+    const x = i / 4 % canvas.width - canvas.width * .5, y = Math.floor(i / 4 / canvas.width) - canvas.height * .48;
+    const distanceSquared = x * x + y * y;
+    if (distanceSquared >= 225 && distanceSquared < 5625) outerEnergy += light;
   }
-  return { hash, nonzero, energy, brightFraction: bright / (data.length / 4) };
+  return { hash, nonzero, energy, outerEnergy, brightFraction: bright / (data.length / 4) };
 }
 function resize(width: number, height: number) { root.style.width = `${width}px`; root.style.height = `${height}px`; renderer.resize(width, height); }
 function benchmark() {

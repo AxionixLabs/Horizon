@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createSupernova, supernovaEjectaPhase, supernovaEjectaTraits, supernovaFlow, supernovaPhase, supernovaRadius, type SupernovaDesign, type SupernovaVisit } from "../../../frontend/features/task-header/galaxy/effects/supernova.js";
+import { createSupernova, supernovaEjectaPhase, supernovaEjectaTraits, supernovaFlow, supernovaPhase, supernovaPrelude, supernovaRadius, type SupernovaDesign, type SupernovaVisit } from "../../../frontend/features/task-header/galaxy/effects/supernova.js";
 import { DistantEvents } from "../../../frontend/features/task-header/galaxy/effects/distant-events.js";
 
 test("deep-sky locations avoid foreground bodies and vary without repeating the preceding morphology", () => {
@@ -11,6 +11,9 @@ test("deep-sky locations avoid foreground bodies and vary without repeating the 
     const design = createSupernova(seed, previous, field);
     assert.deepEqual(design, createSupernova(seed, previous, field));
     const radius = supernovaRadius(field.width, field.height, design.scale);
+    for (const [width, height] of [[390, 600], [1080, 420], [3840, 2160]] as const) {
+      assert.ok(supernovaRadius(width, height, design.scale) * 2 <= Math.min(width * .4, height * .6, 420), "distant clouds must not grow to foreground-system scale in fullscreen");
+    }
     for (const body of field.obstacles) assert.ok(Math.hypot(design.x * field.width - body.x, design.y * field.height - body.y) > body.radius + radius * .4);
     assert.ok(design.x > .1 && design.x < .9 && design.y > .1 && design.y < .9);
     if (previous) {
@@ -116,5 +119,28 @@ test("nebula materials drift independently with bounded continuous motion and gr
       for (const key of ["x", "y", "angle", "shear", "spread", "erosion"] as const) assert.ok(Math.abs(flow[key] - previous[layer]![key]) < .001);
     }
     previous = flows;
+  }
+});
+
+test("the visible prelude swells, cools and contracts before ignition, then fades continuously into the blast", () => {
+  for (const duration of [45, 50, 60]) for (const seed of [1, 32, 713]) {
+    const event: SupernovaVisit = { kind: "supernova", seed, design: createSupernova(seed), startTime: 0, duration, age: 0 };
+    const at = (t: number) => supernovaPrelude({ ...event, age: duration * t });
+    assert.equal(at(0).visible, 0);
+    assert.ok(at(.1).visible === 1 && at(.1).radius > 1.8 && at(.1).corona === 1);
+    assert.ok(at(.166).radius < at(.1).radius * .3 && at(.166).cool > .8 && at(.166).hush === 1);
+    assert.ok(at(.14).infall > .9 && at(.17).corona < .02);
+    assert.equal(at(.245).visible, 0);
+    assert.deepEqual(at(.14), at(.14), "frozen age retains exactly the same buildup");
+    let previous = at(0);
+    for (let frame = 1; frame <= duration * 60 * .3; frame++) {
+      const next = supernovaPrelude({ ...event, age: frame / 60 });
+      for (const key of ["visible", "swell", "collapse", "cool", "corona", "infall", "hush"] as const) {
+        assert.ok(next[key] >= 0 && next[key] <= 1);
+        assert.ok(Math.abs(next[key] - previous[key]) < .035, `${key} cannot flash between frames`);
+      }
+      assert.ok(Math.abs(next.radius - previous.radius) < .04);
+      previous = next;
+    }
   }
 });

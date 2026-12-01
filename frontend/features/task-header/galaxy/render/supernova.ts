@@ -1,12 +1,14 @@
 import { smooth, supernovaEjectaPhase, supernovaFlow, supernovaPhase, supernovaRadius, type SupernovaVisit } from "../effects/supernova.js";
 import { makeLayer } from "./canvas.js";
 import { createSupernovaStructure } from "./supernova-structure.js";
+import { createSupernovaPrecursor } from "./supernova-precursor.js";
 import { SUPERNOVA_PALETTES } from "./supernova-texture.js";
 
 const TAU = Math.PI * 2;
 /** Cached cloud layers and paths share one evolving expansion; the remnant never swaps to an unrelated image. */
 export function createSupernovaRenderer(c: CanvasRenderingContext2D) {
   const cache = new Map<number, ReturnType<typeof createSupernovaStructure>>();
+  const precursor = createSupernovaPrecursor();
   const halo = makeLayer(128, 128, 1), core = makeLayer(64, 64, 1);
   for (const [layer, color] of [[halo, "#85bddd"], [core, "#ffd6a0"]] as const) {
     const size = layer.image.width, center = size / 2;
@@ -32,11 +34,9 @@ export function createSupernovaRenderer(c: CanvasRenderingContext2D) {
       const phase = supernovaPhase(event), design = event.design, palette = SUPERNOVA_PALETTES[design.palette]!;
       if (!phase.opacity) return;
       const size = supernovaRadius(width, height, design.scale), radius = size * phase.expansion;
-      const alpha = phase.opacity * structure.priority, time = event.age;
+      const alpha = phase.opacity * structure.priority * .86, time = event.age;
       c.save(); c.translate(design.x * width, design.y * height);
-      // The distant point brightens and tightens before it releases its envelope.
-      const starSize = (18 + Math.sin(time * 2.2) * 2 + smooth(.03, .13, phase.t) * 12) * (1 - phase.collapse * .68);
-      c.globalAlpha = alpha * phase.star; c.drawImage(core.image, -starSize, -starSize, starSize * 2, starSize * 2);
+      precursor.draw(c, event, size, alpha, economy, core.image, halo.image);
       if (phase.flash > 0) {
         const flare = size * (.20 + phase.flash * .60);
         c.globalAlpha = alpha * phase.flash * .88; c.drawImage(halo.image, -flare, -flare, flare * 2, flare * 2);
@@ -126,6 +126,7 @@ export function createSupernovaRenderer(c: CanvasRenderingContext2D) {
       c.restore();
     },
     dispose() {
+      precursor.dispose();
       for (const structure of cache.values()) { structure.texture.dispose(); structure.puff.width = structure.puff.height = 1; } cache.clear();
       halo.image.width = halo.image.height = core.image.width = core.image.height = 1;
     },

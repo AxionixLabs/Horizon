@@ -231,7 +231,7 @@ it("aggregates attention across all linked platforms and keeps full counts beyon
   assert.equal(project.taskCount, 30);
   assert.equal(model.taskCount, 30);
   assert.deepEqual(board, before);
-  assert.deepEqual(Object.keys(project).sort(), ["id", "name", "business", "logoDataUrl", "visualIdentity", "planet", "taskCount", "blockedCount", "pausedCount", "readyCount", "attentionCount", "signals"].sort(), "only the display projection reaches scenes");
+  assert.deepEqual(Object.keys(project).sort(), ["id", "name", "business", "logoDataUrl", "visualIdentity", "planet", "launchUrl", "taskCount", "blockedCount", "pausedCount", "readyCount", "attentionCount", "signals"].sort(), "only the display projection reaches scenes");
 });
 
 it("keeps empty projects and business groups available without fabricating projects or task signals", async () => {

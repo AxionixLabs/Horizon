@@ -3,6 +3,7 @@ import { recordTaskActivity } from "./task-activity.js";
 import type { ReleaseTestingConfig } from "./config.js";
 import { normalizeAssignees } from "./task-assignees.js";
 import { availableTaskDefaults, availableDefaultRelatedIds } from "./task-defaults.js";
+import { configuredGalaxyLinks, updateGalaxyLinks, GalaxyLinksValidationError } from "./galaxy-links.js";
 import { DEFAULT_TASK_QUERY, resolveTaskScope, taskOverview, taskSignal, type TaskDetailData, type TaskQuery, type TaskWorkspaceBoard } from "./task-catalog.js";
 import { withDefaultCompatibility } from "./compatibility.js";
 import { canAdvanceTaskStage, isTaskAdministrator, requireTaskOperator, TaskAccessDeniedError, type TaskActor } from "./task-permissions.js";
@@ -214,6 +215,7 @@ export class ReleaseTestingAmbiguousPersonnelError extends ReleaseTestingValidat
 }
 
 export interface ReleaseTestingServiceOptions {
+  initialGalaxyProjectUrls?: ReleaseTestingConfig["initialGalaxyProjectUrls"];
   assignmentNotifications?: ReleaseTestingConfig["assignmentNotifications"];
   resolveDingTalkUserIds?: (name: string) => Promise<string[]>;
   resolveDingTalkUsers?: (name: string) => Promise<DingTalkContactCandidate[]>;
@@ -247,7 +249,7 @@ export class ReleaseTestingService {
     const { items, ...taskPage } = await this.repository.queryTasks(scope);
     items.forEach(task => aggregatePlatformProgress(task, taskWorkflow(task, projects)));
     const current = signals.filter(task => !task.archived);
-    return { stages: WORKFLOW_STAGES, projects, targets, compatibilityMatrix, personnel, taskDefaults: availableTaskDefaults(taskDefaults, personnel), candidates: items, evidence: [], attachments: [],
+    return { stages: WORKFLOW_STAGES, projects, targets, compatibilityMatrix, personnel, taskDefaults: availableTaskDefaults(taskDefaults, personnel), galaxyLinks: await configuredGalaxyLinks(this.repository, projects, this.options.initialGalaxyProjectUrls), candidates: items, evidence: [], attachments: [],
       taskPage, taskQuery: { ...query, page: taskPage.page }, taskOverview: taskOverview(signals, projects),
       metrics: { activeCandidates: current.filter(task => !task.completed).length, blockedCandidates: current.filter(task => task.blocked).length,
         awaitingReview: current.filter(task => task.awaitingReview).length, readyToLaunch: current.filter(task => task.readyToLaunch).length } };
@@ -333,7 +335,12 @@ export class ReleaseTestingService {
       blockedCandidates: candidates.filter(candidate => candidate.progressStatus === "blocked").length,
       awaitingReview: candidates.filter(candidate => candidate.currentProgress === "release-flow" && candidate.releaseState === "pending-signature").length,
       readyToLaunch: candidates.filter(candidate => candidate.currentProgress === "release-flow" && candidate.releaseState === "pending-release").length,
-    }, personnel, taskDefaults: availableTaskDefaults(taskDefaults, personnel) };
+    }, personnel, taskDefaults: availableTaskDefaults(taskDefaults, personnel), galaxyLinks: await configuredGalaxyLinks(this.repository, projects, this.options.initialGalaxyProjectUrls) };
+  }
+
+  async saveGalaxyLinks(input: unknown) {
+    try { return await updateGalaxyLinks(this.repository, input); }
+    catch (error) { if (error instanceof GalaxyLinksValidationError) throw new ReleaseTestingValidationError(error.message); throw error; }
   }
 
   async listPersonnel(): Promise<TestPersonnel[]> { return this.repository.listPersonnel(); }

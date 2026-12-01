@@ -61,7 +61,7 @@ test("missing module registrations are absent; registered inaccessible modules s
 test("empty, single and oversized inputs preserve source records while rendering at most ten planets per system", () => {
   for (const scenario of ["default", "empty", "single", "many"] as const) {
     const data = scenarioModel(scenario), systems = new GalaxyModel().update(input(data));
-    const projects = systems.flatMap(system => system.planets).filter(planet => planet.action.kind === "project");
+    const projects = systems.flatMap(system => system.planets).filter(planet => planet.action.kind !== "module");
     const visible = data.businesses.reduce((count, business) => count + Math.min(business.id === "productivity" ? 8 : 10, data.projects.filter(project => project.business === business.id).length), 0);
     assert.equal(projects.length, visible);
     assert.equal(new Set(projects.map(planet => planet.id)).size, visible);

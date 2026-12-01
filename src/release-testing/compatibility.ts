@@ -1,4 +1,5 @@
 import type { CompatibilityCategory, CompatibilitySystem, CompatibilityVersion, PlatformTesting, SoftwareTarget } from "./types.js";
+import { ERP_PLATFORM_IDS } from "./catalog.js";
 
 function versions(systemId: string, labels: string[]): CompatibilityVersion[] {
   return labels.map((label, sortOrder) => ({ id: `${systemId}-${label.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "")}`, label, enabled: true, sortOrder }));
@@ -8,7 +9,7 @@ function system(id: string, label: string, category: CompatibilityCategory, targ
   return { id, label, category, targetPlatforms, enabled: true, sortOrder, versions: versions(id, labels) };
 }
 
-/** First-run official terminal catalog. Names and versions are fixed; only enabled state is configurable. */
+/** First-run system and browser catalog. Only enabled state is configurable. */
 export const DEFAULT_COMPATIBILITY_MATRIX: CompatibilitySystem[] = [
   system("ios", "iOS", "mobile", ["ios"], ["15", "16", "17", "18", "26", "27"], 0),
   system("ipados", "iPadOS", "tablet", ["ipados"], ["15", "16", "17", "18", "26", "27"], 0),
@@ -17,6 +18,7 @@ export const DEFAULT_COMPATIBILITY_MATRIX: CompatibilitySystem[] = [
   system("harmonyos", "HarmonyOS", "mobile", ["harmonyos"], ["2", "3", "4", "5", "NEXT"], 4),
   system("macos", "macOS", "desktop", ["macos"], ["12", "13", "14", "15", "26", "27"], 5),
   system("windows", "Windows", "desktop", ["windows"], ["10", "11"], 6),
+  system("browser", "浏览器", "desktop", [...ERP_PLATFORM_IDS], ["Chrome", "Edge", "Safari", "Firefox"], 7),
 ];
 
 export function cloneCompatibilityMatrix(matrix = DEFAULT_COMPATIBILITY_MATRIX): CompatibilitySystem[] {

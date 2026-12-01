@@ -173,6 +173,9 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-compatibility-option input:focus-visible + .detail-compatibility-logo { outline: 2px solid var(--blue); outline-offset: 2px; }
 #evidence-modal .detail-compatibility-logo { display: grid; place-items: center; width: 24px; height: 24px; overflow: hidden; border-radius: 4px; color: var(--detail-muted); font-size: 10px; line-height: 1; text-align: center; }
 #evidence-modal .detail-compatibility-logo img { display: block; width: 24px; height: 24px; object-fit: contain; border-radius: 4px; }
+#evidence-modal .detail-compatibility-options.is-browser { width: 100%; gap: 8px; }
+#evidence-modal .is-browser .detail-compatibility-option { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: auto; min-width: 100px; height: 38px; padding: 6px 10px; box-sizing: border-box; }
+#evidence-modal .detail-compatibility-label { font-size: 12px; line-height: 18px; font-weight: 550; }
 /* Shared identity and platform entries across all work pages. */
 #evidence-modal .detail-context { display: flex; align-items: center; gap: 8px; height: 28px; color: var(--detail-secondary); font-size: 12px; }
 #evidence-modal .detail-context .project-logo { width: 24px; height: 24px; flex: 0 0 24px; border-radius: 6px; }
@@ -187,7 +190,10 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal [data-platform-kind=macos] { --platform-tone: #7d8598; }
 #evidence-modal [data-platform-kind=windows] { --platform-tone: #008db8; }
 #evidence-modal [data-platform-kind=harmonyos] { --platform-tone: #bf6e63; }
-#evidence-modal [data-platform-kind=chrome] { --platform-tone: #4285f4; }
+#evidence-modal [data-platform-kind=q7] { --platform-tone: #147d75; }
+#evidence-modal [data-platform-kind=q8] { --platform-tone: #286f9e; }
+#evidence-modal [data-platform-kind=q9] { --platform-tone: #ad6629; }
+#evidence-modal [data-platform-kind=p1] { --platform-tone: #76608e; }
 #evidence-modal [data-platform-kind=server] { --platform-tone: #4f7f93; }
 #evidence-modal [data-platform-kind=ai] { --platform-tone: #b78c32; }
 #evidence-modal .detail-platform-entry { display: flex; align-items: center; gap: 6px; height: 36px; min-width: 0; padding: 6px 8px; border: 1px solid color-mix(in srgb,var(--platform-tone) 24%,var(--detail-line)); border-radius: 8px; background: transparent; color: var(--detail-ink); text-align: left; }

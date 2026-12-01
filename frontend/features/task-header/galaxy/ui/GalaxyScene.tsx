@@ -24,6 +24,7 @@ export function GalaxyScene(props: GalaxySceneProps) {
     let instance: GalaxyEngine | null = null;
     try {
       instance = createGalaxyEngine(root.current, latest.current.effects ?? defaultEffects, {
+        openExternal: url => latest.current.navigation.openExternal?.(url),
         showModuleAccess: (id, anchor) => {
           if (latest.current.showModuleAccess) latest.current.showModuleAccess(id, anchor);
           else if (latest.current.navigation.entries.some(entry => entry.id === id && entry.available)) latest.current.navigation.openModule(id);
@@ -47,7 +48,7 @@ export function GalaxyScene(props: GalaxySceneProps) {
   </div>;
   return <section className="galaxy-scene" data-enlarged={Boolean(props.enlarged)} data-background-state={backgroundState} aria-busy={backgroundState === "loading"} aria-label="项目星系">
     <DailySky active={active} fullscreen={fullscreen ?? props.enlarged} reducedMotion={reducedMotion} onStateChange={setBackgroundState} />
-    <div ref={root} className="galaxy-space" tabIndex={0} role="group" aria-label="项目星系，点击筛选，拖动自由旋转当前星系，Shift 拖动侧转，滚轮或双指缩放，双指旋转，方向键调整视角，Home 键复位当前星系" />
+    <div ref={root} className="galaxy-space" tabIndex={0} role="group" aria-label="项目星系，点击查看项目或访问页面，拖动自由旋转当前星系，Shift 拖动侧转，滚轮或双指缩放，双指旋转，方向键调整视角，Home 键复位当前星系" />
     {controlsHost && createPortal(controls, controlsHost)}
   </section>;
 }

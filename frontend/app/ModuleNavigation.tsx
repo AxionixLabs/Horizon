@@ -5,6 +5,7 @@ import { prepareModulePage } from "./module-pages.js";
 interface ModuleNavigation {
   entries: ReturnType<typeof moduleEntries>;
   openModule(id: string): boolean;
+  openExternal(url: string): void;
   prepareModule(id: string): Promise<void>;
 }
 const NavigationContext = createContext<ModuleNavigation | null>(null);
@@ -17,6 +18,12 @@ export function ModuleNavigationProvider({ permissions, paths, onUnavailable, ch
 }) {
   const navigation = useMemo<ModuleNavigation>(() => ({
     entries: moduleEntries(permissions),
+    openExternal(url) {
+      try {
+        const target = new URL(url);
+        if (["http:", "https:"].includes(target.protocol) && !target.username && !target.password) window.open(target.href, "_blank", "noopener,noreferrer");
+      } catch { /* An unavailable destination never changes the current workspace. */ }
+    },
     async prepareModule(id) {
       if (!moduleDestination(id, permissions, paths)) throw new Error("当前账号无法打开此模块");
       await prepareModulePage(id);

@@ -1,0 +1,14 @@
+.galaxy-links-form { --galaxy-link-columns: minmax(160px, 240px) minmax(0, 1fr); display: grid; gap: 20px; }
+.galaxy-links-form fieldset { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.galaxy-links-form label { display: grid; grid-template-columns: var(--galaxy-link-columns); align-items: center; gap: 16px; }
+.galaxy-links-form input { min-width: 0; width: 100%; }
+.galaxy-project-link { display: grid; grid-template-columns: var(--galaxy-link-columns); align-items: end; gap: 16px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.galaxy-project-link > label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.galaxy-links-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.galaxy-links-footer p { margin: 0; color: var(--muted); font-size: 12px; }
+.galaxy-links-footer > div { display: flex; gap: 8px; flex: none; }
+@media (max-width: 680px) {
+  .galaxy-project-link { grid-template-columns: minmax(0, 1fr); }
+  .galaxy-links-form label { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .galaxy-links-footer { align-items: flex-start; flex-direction: column; }
+}

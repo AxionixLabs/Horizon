@@ -2,6 +2,7 @@ import { InvalidationFeed } from "../core/invalidation-feed.js";
 import type { CompatibilitySystem, DeliveryProject, EvidenceRecord, ReleaseCandidate, ReleaseTestingRepository, SoftwareTarget, TaskAttachment, TestPersonnel } from "./types.js";
 import type { TaskQueryScope } from "./task-catalog.js";
 import type { ProjectBusiness } from "./project-business.js";
+import type { GalaxyLinks } from "./galaxy-links.js";
 
 /** Decorates persistence, so HTTP, capabilities and report signing share the same commit boundary. */
 export class ObservableReleaseTestingRepository implements ReleaseTestingRepository {
@@ -41,6 +42,8 @@ export class ObservableReleaseTestingRepository implements ReleaseTestingReposit
   listCompatibilityMatrix() { return this.source.listCompatibilityMatrix(); }
   listPersonnel() { return this.source.listPersonnel(); }
   getTaskDefaults() { return this.source.getTaskDefaults(); }
+  getGalaxyLinks() { return this.source.getGalaxyLinks(); }
+  async saveGalaxyLinks(value: GalaxyLinks) { await this.source.saveGalaxyLinks(value); this.changed(); }
   async saveTaskDefaultRelatedIds(business: ProjectBusiness, relatedIds: string[]) { await this.source.saveTaskDefaultRelatedIds(business, relatedIds); this.changed(); }
   async saveProject(value: DeliveryProject) { await this.source.saveProject(value); this.changed(); }
   async deleteProject(id: string) { await this.source.deleteProject(id); this.changed(); }

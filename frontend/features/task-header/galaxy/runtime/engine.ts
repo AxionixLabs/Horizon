@@ -3,6 +3,7 @@ import { createDeepSpace } from "../render/deep-space.js";
 import { createDistantSky } from "../render/distant-sky.js";
 import { blackHolePlacement, createBlackHoleRenderer } from "../render/black-hole.js";
 import { createBlackHoleAnchor } from "../ui/black-hole-anchor.js";
+import { createSupernovaLinks } from "../ui/supernova-links.js";
 import { advanceOrbit, focusOpacity } from "../math/orbit-motion.js";
 import { PERFORMANCE } from "../model/config.js";
 import { GalaxyModel } from "../model/model.js";
@@ -43,7 +44,11 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
   });
   const background = createDeepSpace(root);
   const distantSky = createDistantSky(root);
-  let blackHoleHeld = false, blackHoleCount = 0;
+  let blackHoleHeld = false, supernovaHeld = false;
+  const supernovaLinks = createSupernovaLinks(root, held => {
+    if (supernovaHeld === held) return;
+    supernovaHeld = held; requestDraw();
+  });
   const blackHole = createBlackHoleRenderer(eventSeed), blackHoleAnchor = createBlackHoleAnchor(root, blackHole.canvas, blackHole.debrisCanvas, held => {
     if (blackHoleHeld === held) return;
     blackHoleHeld = held; requestDraw();
@@ -122,13 +127,14 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
         if (view.inView && moving && !held) advanceOrbit(view, elapsed); else view.gain = 0;
         sources.push({ id: view.system.id, time: view.time, available: moving && view.inView && !held, visible: view.inView, bodies: view.frame.bodies,orbits:view.system.rings });
       }
-      const ambientActive = !hovered && !focused && !dragging;
+      const ambientActive = !hovered && !focused && !dragging && !supernovaHeld;
       const blackHoleMoving = moving && !blackHoleHeld;
       director.update(sources, moving ? elapsed / 1000 : 0, budget.economy || width < 650, activity.reducedMotion, ambientActive, blackHoleMoving, distantField);
       // Inspection holds the entire distant image, including brightness and quality changes.
       // Layout and an emptied event still repaint so resizing and reduced motion remain correct.
       if (moving && ambientActive && drawMotion || maintenance || !director.distantEvent && !director.distantRemnants.length) {
         drew = distantSky.render(director.distantEvent, budget.economy || width < 650, director.events.some(event => event.kind === "storm" || event.kind === "comet"), director.distantRemnants);
+        supernovaLinks.update([...(director.distantEvent?.kind === "supernova" ? [director.distantEvent] : []), ...director.distantRemnants], width, height);
       }
       if (blackHoleMoving) { blackHoleTime += elapsed / 1000; unsettled = true; }
       if (!blackHoleHeld && drawMotion || maintenance || !moving) drew = blackHole.render(blackHoleTime, activity.reducedMotion, director.tidalEvent, budget.economy || width < 650, director.events.some(event => event.kind === "storm")) || drew;
@@ -162,13 +168,17 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
         if (animate || focusPending) unsettled = true;
       }
       const labelView = !dragging && views.get(hovered || focused);
-      const labelNode = labelView && labelView.planets.get(hovered ? hoveredNode : focusedNode);
+      const labelNodeId = hovered ? hoveredNode : focusedNode;
+      const labelNode = labelView && labelView.planets.get(labelNodeId);
       if (blackHoleHeld) {
         const { x, y, scale } = blackHolePlacement(width, height);
-        annotation.update(String(blackHoleCount), x + 80 * scale, y + 51 * scale, 52 * scale, width, height, [224, 201, 166], "below");
+        annotation.update("黑洞", x + 80 * scale, y + 51 * scale, 52 * scale, width, height, [224, 201, 166], "below");
       } else if (labelView && labelNode && labelView.inView) {
         annotation.update(labelNode.planet.label, labelView.x+labelNode.body.x, labelView.y+labelNode.body.y,
           labelNode.body.radius, width, height, labelView.system.color);
+      } else if (labelView && !labelNodeId && labelView.inView) {
+        annotation.update(labelView.system.name, labelView.x + labelView.cx, labelView.y + labelView.cy,
+          labelView.coreRadius, width, height, labelView.system.color);
       } else annotation.hide();
       if (!ready && drew && width > 0 && height > 0) { ready = true; callbacks.onReady?.(); }
       if (drew && !maintenance) budget.sample(performance.now() - start);
@@ -258,15 +268,16 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
         if (planet.action.kind === "project") callbacks.openProjectAttention?.(planet.action.projectId, button);
         return;
       }
-      if (planet.action.kind === "project") callbacks.selectScope({ kind: "project", projectId: planet.action.projectId }); else callbacks.openModule(planet.action.moduleId);
+      if (planet.action.kind === "external") callbacks.openExternal?.(planet.action.url);
+      else if (planet.action.kind === "project") callbacks.selectScope({ kind: "project", projectId: planet.action.projectId }); else callbacks.openModule(planet.action.moduleId);
     },
   });
   return {
     update(next) { guarded(() => {
       const dataChanged = input.model !== next.model || input.entries !== next.entries;
       input = next;
-      blackHoleCount = next.model.projects.reduce((sum, project) => sum + (project.attentionCount ?? 0), 0);
-      blackHoleAnchor.update(blackHoleCount);
+      blackHoleAnchor.update(next.model.blackHoleUrl);
+      supernovaLinks.setUrl(next.model.supernovaUrl);
       if (!dataChanged) { for (const view of views.values()) updateSelection(view, next.scope); requestDraw(); return; }
       const systems = model.update(next), ids = new Set<string>(systems.map(system => system.id));
       assets.syncLogos(systems.flatMap(system => system.planets.flatMap(planet => planet.logoUrl ? [planet.logoUrl] : [])));
@@ -294,14 +305,14 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
       activity = next;
       blackHoleAnchor.setActive(next.active);
       if (!next.active || next.paused || next.reducedMotion) coasts.clear();
-      if (!next.active) { unbind.cancel(); hovered = ""; focused = ""; hoveredNode = ""; focusedNode = ""; dragging = ""; annotation.hide(); stop(); return; }
+      if (!next.active) { unbind.cancel(); supernovaLinks.release(); hovered = ""; focused = ""; hoveredNode = ""; focusedNode = ""; dragging = ""; annotation.hide(); stop(); return; }
       if (next.reducedMotion) { aim.x = 0; aim.y = 0; }
       if (next.reducedMotion || next.paused) for (const target of orientations.values()) target.smooth = false;
       lastTime = 0; requestDraw(changed);
     },
     reset,
     dispose() {
-      if (disposed) return; disposed = true; scheduler.dispose(); unbind.dispose(); observer.disconnect(); resizeObserver.disconnect(); assets.dispose(); background.dispose(); distantSky.dispose(); blackHoleAnchor.dispose(); blackHole.dispose();
+      if (disposed) return; disposed = true; scheduler.dispose(); unbind.dispose(); observer.disconnect(); resizeObserver.disconnect(); assets.dispose(); background.dispose(); distantSky.dispose(); supernovaLinks.dispose(); blackHoleAnchor.dispose(); blackHole.dispose();
       for (const view of views.values()) { try { disposeSystemView(view); } catch { view.group.remove(); } }
       views.clear(); shapes.clear(); layoutDirty.clear(); orientations.clear(); coasts.clear(); director.clear(); model.dispose(); annotation.dispose();
     },

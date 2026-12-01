@@ -43,14 +43,26 @@ describe("React compatibility matrix settings", { skip: !executablePath }, () =>
       assert.deepEqual(await page.locator('[data-compatibility-system="android"] [data-compatibility-version]').evaluateAll(nodes => nodes.map(node => node.getAttribute("data-compatibility-version"))), androidVersions);
       assert.equal(await ios.locator(".compatibility-version").count(), 6);
       assert.ok(await ios.locator(".compatibility-version-logo img").count() >= 4);
+      const browsers = page.locator('[data-compatibility-system="browser"]');
+      assert.deepEqual(await browsers.locator('[data-compatibility-version]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-compatibility-version'))), ['Chrome', 'Edge', 'Safari', 'Firefox']);
+      assert(await browsers.locator('.compatibility-version-logo img').evaluateAll(nodes => nodes.length === 4 && nodes.every(node => (node as HTMLImageElement).complete && (node as HTMLImageElement).naturalWidth > 0)));
+      await browsers.screenshot({ path: '.artifacts/erp-browsers/matrix-desktop.png' });
+      await page.evaluate(() => document.documentElement.dataset.theme = 'ocean');
+      await browsers.screenshot({ path: '.artifacts/erp-browsers/matrix-dark.png' });
+      await page.evaluate(() => document.documentElement.dataset.theme = 'blueprint');
       await page.screenshot({ path: ".artifacts/compatibility-settings-desktop.png", fullPage: true });
 
       assert.equal(await page.locator(".compatibility-add, .compatibility-version-edit, .compatibility-version-remove, input[type=file]").count(), 0);
       assert.equal(await page.locator('[aria-labelledby="compatibility-tablet"]').count(), 1);
       await page.setViewportSize({ width: 390, height: 1000 });
+      await browsers.screenshot({ path: '.artifacts/erp-browsers/matrix-mobile.png' });
       await page.screenshot({ path: ".artifacts/compatibility-settings-mobile.png", fullPage: true });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), false);
       await page.setViewportSize({ width: 1440, height: 1000 });
+      const firefox = browsers.getByRole('button', { name: '停用 浏览器 Firefox', exact: true });
+      await firefox.click();
+      await browsers.getByRole('button', { name: '启用 浏览器 Firefox', exact: true }).waitFor();
+      assert.equal((await service.listCompatibilityMatrix()).find(system => system.id === 'browser')?.versions.find(version => version.label === 'Firefox')?.enabled, false);
       const version17 = ios.locator('[data-compatibility-version="17"] .compatibility-version-main');
       await version17.click();
       await page.waitForTimeout(80);
