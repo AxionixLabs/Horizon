@@ -43,19 +43,24 @@ it("edits names and priorities in the task draft with responsive layout, loss pr
   try {
     await open();
     assert.doesNotMatch(await page.locator(".detail-context").innerText(), /P[0-3]/);
-    await page.getByRole("button", { name: "编辑任务名称", exact: true }).click();
+    assert.equal(await page.locator(".detail-title-field button").count(), 0, "title editing has no extra buttons");
+    await page.getByRole("textbox", { name: "任务名称", exact: true }).click();
     assert.equal(await page.locator("#task-title").evaluate(node => node === document.activeElement), true);
     await page.locator("#task-title").fill("   "); await page.locator("#save-state").click();
     assert.equal(await page.locator("#task-title-error").innerText(), "任务名称不能为空");
     assert.equal((await f.read(task.id)).title, task.title);
     await priority("P0"); await page.locator("#task-planned-completion").fill("2026-12-15");
-    await page.getByRole("button", { name: "取消改名", exact: true }).click();
+    await page.locator("#task-title").fill(task.title);
     assert.equal(await page.locator("#task-priority").inputValue(), "P0");
     assert.equal(await page.locator("#task-planned-completion").inputValue(), "2026-12-15");
     assert.equal(await page.locator("#evidence-title").innerText(), task.title);
-    await page.getByRole("button", { name: "编辑任务名称", exact: true }).click();
     const title = "Neewer Home · 跨平台连接稳定性与设备兼容回归";
+    await page.locator("#task-title").fill("多行粘贴\n标题");
+    assert.equal(await page.locator("#task-title").inputValue(), "多行粘贴 标题");
     await page.locator("#task-title").fill(title);
+    await page.locator("#task-title").press("Enter");
+    assert.equal(await page.locator("#task-title").evaluate(node => node === document.activeElement), false);
+    assert.equal((await f.read(task.id)).title, task.title, "Enter leaves the title draft without saving");
     await page.locator("#detail-requirement-tab").click();
     await page.locator("#detail-requirement textarea").fill("保留同一次编辑的需求草稿");
     await page.locator("#detail-execute-tab").click();
@@ -67,7 +72,7 @@ it("edits names and priorities in the task draft with responsive layout, loss pr
     assert.equal(await page.locator("#task-priority").inputValue(), "P0");
     const payload = await save();
     assert.equal(payload.title, title); assert.equal(payload.priority, "P0"); assert.equal(payload.expectedUpdatedAt, task.updatedAt);
-    assert.equal(await page.locator("#task-title").count(), 0, "successful save collapses the name editor");
+    assert.equal(await page.locator("#task-title").inputValue(), title, "saved title remains directly editable");
     const saved = await f.read(task.id);
     assert.equal(saved.title, title); assert.equal(saved.priority, "P0");
     assert.equal(saved.plannedCompletionDate, "2026-12-15"); assert.equal(saved.requirement?.summary, "保留同一次编辑的需求草稿");
@@ -79,7 +84,6 @@ it("edits names and priorities in the task draft with responsive layout, loss pr
     assert.match(await card.innerText(), /跨平台连接稳定性/);
     assert.equal(await card.getByLabel("优先级 P0", { exact: true }).count(), 1);
     await open();
-    await page.getByRole("button", { name: "编辑任务名称", exact: true }).click();
     await page.locator("#task-title").fill("保留我的并发草稿");
     await f.update(task.id, { priority: "P2" }, "admin");
     await save(400);
@@ -90,10 +94,26 @@ it("edits names and priorities in the task draft with responsive layout, loss pr
     const report = await f.generate(task.id, 201, "root", ["home-android"]); await f.submit(report.id);
     await open(); await priority("P1");
     assert.match(await page.locator(".detail-metadata-notice").innerText(), /Android将退回报告准备/);
-    await page.getByRole("button", { name: "编辑任务名称", exact: true }).click();
     await mkdir(".artifacts/task-metadata", { recursive: true });
     for (const width of [1440, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 });
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      await page.locator("#close-evidence").focus();
+      const frame = () => page.locator(".detail-header, .detail-tabs, .detail-footer, #stream-body").evaluateAll(nodes => nodes.map(node => {
+        const { x, y, width, height } = node.getBoundingClientRect(); return { x, y, width, height };
+      }));
+      const beforeFocus = await frame();
+      await page.getByRole("textbox", { name: "任务名称", exact: true }).focus();
+      assert.deepEqual(await frame(), beforeFocus, "focusing the title never moves or covers the task summary");
+      await page.locator("#task-title").fill(title.repeat(4));
+      assert.deepEqual(await frame(), beforeFocus, "long names stay inside the fixed title area");
+      const titleStyle = await page.locator("#task-title").evaluate(node => {
+        const style = getComputedStyle(node), dates = document.querySelector(".detail-dates")!;
+        return { outline: style.outlineStyle, shadow: style.boxShadow, top: style.borderTopWidth, bottom: style.borderBottomWidth,
+          overlaps: node.getBoundingClientRect().bottom > dates.getBoundingClientRect().top, fits: node.scrollWidth <= node.clientWidth };
+      });
+      assert.deepEqual(titleStyle, { outline: "none", shadow: "none", top: "0px", bottom: "1px", overlaps: false, fits: true });
+      await page.locator("#task-title").fill(title);
       const fields = page.locator(".detail-schedule-fields"); await fields.scrollIntoViewIfNeeded();
       assert.equal(await fields.evaluate(node => node.scrollWidth <= node.clientWidth), true);
       assert.equal(await page.locator(".detail-header").evaluate(node => node.scrollWidth <= node.clientWidth), true);
@@ -110,15 +130,14 @@ it("edits names and priorities in the task draft with responsive layout, loss pr
     await page.setViewportSize({ width: 1440, height: 1000 }); await save();
     assert.equal((await f.read(task.id)).targetProgress!["home-android"]!.releaseState, "report-preparation");
     actor = "owner"; await open();
-    assert.equal(await page.getByRole("button", { name: "编辑任务名称", exact: true }).count(), 0);
+    assert.equal(await page.locator("#task-title").count(), 0);
     assert.equal(await page.locator("#task-priority-select > button").isDisabled(), true);
     assert.equal(await page.locator("#task-planned-completion").isDisabled(), false);
     const current = await f.read(task.id);
     await f.repository.saveCandidate({ ...current, archivedAt: new Date().toISOString() }); actor = "root"; await open();
-    assert.equal(await page.getByRole("button", { name: "编辑任务名称", exact: true }).count(), 0);
+    assert.equal(await page.locator("#task-title").count(), 0);
     assert.equal(await page.locator("#task-priority-select > button").isDisabled(), true);
     const emptyTask = await f.create([], "未关联平台的任务"); await open(emptyTask.id);
-    await page.getByRole("button", { name: "编辑任务名称", exact: true }).click();
     await page.locator("#task-title").fill("未关联平台也能修改名称"); await priority("P0"); await save(200, emptyTask.id);
     await page.locator("#detail-records-tab").click();
     assert.match(await page.locator("#detail-records").innerText(), /修改任务名称/);

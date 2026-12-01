@@ -30,14 +30,13 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-header[data-reports="false"] { grid-template-columns: minmax(0,1fr) 36px; }
 #evidence-modal .detail-heading-copy { min-width: 0; }
 #evidence-modal h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-height: 48px; margin: 8px 0 0; font-size: 22px; line-height: 24px; letter-spacing: 0; font-weight: 600; }
-#evidence-modal .detail-title-row { position: relative; display: flex; align-items: flex-start; gap: 12px; min-width: 0; margin-top: 8px; }
-#evidence-modal .detail-title-row h2 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
-#evidence-modal .detail-title-row .detail-title-sr { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); }
-#evidence-modal .detail-title-row input { flex: 1; min-width: 0; width: 100%; height: 48px; padding: 6px 10px; border: 1px solid var(--detail-line); border-radius: 8px; background: var(--panel); color: var(--detail-ink); font-size: 18px; }
-#evidence-modal .detail-title-row input[aria-invalid=true] { border-color: var(--red); }
-#evidence-modal .detail-title-action { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 4px; min-height: 32px; padding: 4px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--detail-secondary); font-size: 12px; white-space: nowrap; }
-#evidence-modal .detail-title-action:hover { color: var(--detail-ink); background: var(--detail-surface); }
-#evidence-modal .detail-title-action svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#evidence-modal .detail-title-field { --title-font-size: 22px; --title-line-height: 24px; position: relative; min-width: 0; margin: 8px 0 4px; }
+#evidence-modal .detail-title-field h2, #evidence-modal .detail-title-field textarea { box-sizing: border-box; min-width: 0; width: 100%; min-height: 0; height: calc(2 * var(--title-line-height) + 6px); margin: 0; padding: 0 0 5px; border: 0; border-bottom: 1px solid transparent; border-radius: 0; color: var(--detail-ink); background: transparent; font-family: inherit; font-size: var(--title-font-size); font-weight: 600; line-height: var(--title-line-height); letter-spacing: 0; overflow-wrap: anywhere; }
+#evidence-modal .detail-title-field textarea { display: block; resize: none; overflow-y: auto; outline: none; box-shadow: none; }
+#evidence-modal .detail-title-field textarea:hover:not(:disabled) { border-bottom-color: var(--detail-line); }
+#evidence-modal .detail-title-field textarea:focus { border-bottom-color: var(--focus); outline: none; box-shadow: none; }
+#evidence-modal .detail-title-field textarea[aria-invalid=true] { border-bottom-color: var(--red); }
+#evidence-modal .detail-title-field .detail-title-sr { position: absolute; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
 #evidence-modal .detail-title-error, #evidence-modal .detail-metadata-notice { margin: 6px 0 0; font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
 #evidence-modal .detail-title-error { color: var(--red); }
 #evidence-modal .detail-metadata-notice { color: var(--detail-secondary); }
@@ -223,6 +222,7 @@ body.task-detail-open { overflow: hidden; }
   #evidence-modal .detail-header { grid-template-columns: minmax(0,1fr) 36px; padding: 12px 16px; }
   #evidence-modal .detail-close { grid-column: 2; grid-row: 1; }
   #evidence-modal h2 { min-height: 56px; font-size: 20px; line-height: 28px; }
+  #evidence-modal .detail-title-field { --title-font-size: 20px; --title-line-height: 28px; }
   #evidence-modal .detail-route { padding: 4px 16px; gap: 4px; }
   #evidence-modal .detail-stop-label { font-size: 11px; }
   #evidence-modal .detail-tabs { padding: 0 16px; justify-content: flex-start; gap: 16px; }
@@ -258,7 +258,6 @@ body.task-detail-open { overflow: hidden; }
 @media (max-height:800px), (max-width:900px) { #evidence-modal #detail-record-panel { --detail-record-height: 40px; } }
 @media (max-width:640px) {
   #evidence-modal .detail-summary-fields { --detail-summary-columns: minmax(0,1fr); }
-  #evidence-modal .detail-title-row { gap: 6px; }
 }
 @media (max-width:600px) {
   #evidence-modal .evidence-dialog { --detail-platform-columns: 2; }
