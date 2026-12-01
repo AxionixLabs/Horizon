@@ -1,4 +1,5 @@
 import { makeLayer } from "./canvas.js";
+import type { AccretionWeather } from "../effects/accretion-weather.js";
 
 const BANDS = [
   { from: .22, to: .47, radius: 23, phase: .3 },
@@ -36,16 +37,18 @@ export function createAccretionDisk() {
       if (r <= band.from || r >= band.to) continue;
       const edge = Math.min(1, (r - band.from) / .035) * Math.min(1, (band.to - r) / .045);
       const pixels = images[index]!.data;
-      pixels[i] = 230 + heat * 25; pixels[i + 1] = 151 + heat * 94; pixels[i + 2] = 94 + heat * 131;
-      pixels[i + 3] = 255 * Math.min(1, edge * (.22 + heat * .7) * (fibers * .6 + knot * 1.35 + counter * .65));
+      pixels[i] = 205 + heat * 50; pixels[i + 1] = 80 + heat * 165; pixels[i + 2] = 40 + heat * 185;
+      pixels[i + 3] = 255 * Math.min(1, edge * (.18 + heat * .76) * (fibers * .48 + knot * 1.5 + counter * .7));
     }
   }
   layers.forEach((layer, i) => layer.context.putImageData(images[i]!, 0, 0));
   return {
-    draw(c: CanvasRenderingContext2D, time: number, inclination: number) {
+    draw(c: CanvasRenderingContext2D, time: number, inclination: number, weather: AccretionWeather) {
       c.save(); c.scale(1, inclination);
       for (const [index, band] of BANDS.entries()) {
-        c.save(); c.rotate(band.phase + accretionAngle(time, band.radius));
+        c.save(); c.rotate(band.phase + accretionAngle(time, band.radius) + weather.twist * (1 - index * .22));
+        c.globalAlpha *= Math.min(1, .96 - weather.eclipse * (.42 + index * .15) + weather.flare * .22);
+        c.scale(1 + weather.shear * .035 * Math.sin(index + time * .2), 1 - weather.shear * .045);
         c.drawImage(layers[index]!.image, -65, -65, 130, 130); c.restore();
       }
       c.restore();

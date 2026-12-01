@@ -51,7 +51,7 @@ test("twelve minutes keep focal events separated, local kinds distinct and all e
     previous = current;
   }
   assert.ok(starts > 10 && seen.size >= 12, `at least one local event per simulated minute: ${starts} focal events, ${seen.size} local events`); assert.equal(hosts.size, 3);
-  for (const family of ["comet", "tidal", "wanderer", "echo", "vacuum"]) assert.ok(families.has(family), family);
+  for (const family of ["comet", "tidal", "wanderer", "echo", "vacuum", "supernova"]) assert.ok(families.has(family), family);
 });
 
 test("inspection defers local decoration while business reminders remain independent of quiet windows", () => {

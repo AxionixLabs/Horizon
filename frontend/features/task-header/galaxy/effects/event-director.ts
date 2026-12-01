@@ -4,6 +4,7 @@ import { ambientCandidates,weightedCandidate,AMBIENT_DURATION } from "./ambient-
 import { DistantEvents } from "./distant-events.js";
 import { TidalDisruptions } from "./tidal-disruption.js";
 import { AmbientCadence } from "./ambient-cadence.js";
+import type { SupernovaField } from "./supernova.js";
 
 export type CosmicEventKind = "storm" | "comet" | "flare" | "dust" | "spokes" | "meteor" | "lightning" | "collision" | "glint" | "clouds" | "probe";
 export interface CosmicEvent {
@@ -35,7 +36,7 @@ export class EventDirector {
     const event = { kind, systemId: source.id, bodyId, startTime: source.time, age: 0, duration, seed: Math.floor(this.random()*2147483647), angle: this.random()*Math.PI*2 };
     this.active.push(event); return event;
   }
-  update(sources: readonly EventSource[], elapsed: number, economy: boolean, reducedMotion: boolean, ambientActive = true, blackHoleActive = ambientActive && sources.some(source => source.available)) {
+  update(sources: readonly EventSource[], elapsed: number, economy: boolean, reducedMotion: boolean, ambientActive = true, blackHoleActive = ambientActive && sources.some(source => source.available), field?: () => SupernovaField) {
     this.clock += Math.max(0, Math.min(.1, elapsed));
     this.cadence.advance(elapsed, !reducedMotion && (blackHoleActive || ambientActive && sources.some(source => source.available)));
     const ids = new Set(sources.map(source => source.id));
@@ -58,7 +59,7 @@ export class EventDirector {
     this.cadence.observeMajor(hadMajor);
     const ambientBusy = strongBusy || hadMajor || !this.cadence.canStartMajor;
     this.tidal.update(elapsed, blackHoleActive && sources.some(source => source.visible !== false), ambientBusy, reducedMotion);
-    this.distant.update(elapsed, sources.some(source => source.visible !== false), ambientActive && sources.some(source => source.available), ambientBusy || Boolean(this.tidal.event), reducedMotion);
+    this.distant.update(elapsed, sources.some(source => source.visible !== false), ambientActive && sources.some(source => source.available), ambientBusy || Boolean(this.tidal.event), reducedMotion, field);
     this.cadence.observeMajor(majorActive());
     if (reducedMotion) { this.active = []; this.nextStorm = this.clock; return; }
     const available = sources.filter(source => source.available);
@@ -114,6 +115,7 @@ export class EventDirector {
   forSystem(id: string) { return this.active.filter(event => event.systemId === id); }
   get events(): readonly CosmicEvent[] { return this.active; }
   get distantEvent() { return this.distant.event; }
+  get distantRemnants() { return this.distant.nebulae; }
   get tidalEvent() { return this.tidal.event; }
   clear() { this.active = []; this.distant.clear(); this.tidal.clear(); this.cooldowns.clear(); this.previousWeak.clear(); }
 }

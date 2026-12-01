@@ -64,12 +64,18 @@ test("black-hole disruption renders distinct continuous phases, keeps its shadow
       assert.deepEqual(burst.end.jetSides, [0, 0], `${label} must fade out both jets at the end`);
     }
     assert.ok(variants.bounds.every(value => value.border === 0), "largest stars and beams never hit the fixed canvas edge");
+    const weather = await page.evaluate(() => window.blackHoleGallery.weatherFrames());
+    assert.equal(weather.length, 3);
+    for (const frame of weather) {
+      assert.ok(frame.held, `${frame.mode} must freeze exactly at the same time`);
+      assert.ok(frame.core[0]! < 45 && frame.core[1]! < 45 && frame.core[3] === 255, `${frame.mode} must retain an opaque, dark horizon`);
+    }
     const benchmark = await page.evaluate(() => Object.fromEntries((["stream", "fan", "jet"] as const).flatMap(style =>
       ([false, true] as const).map(economy => [`${style}-${economy ? "economy" : "normal"}`, window.blackHoleGallery.benchmark(economy, style, "precessing")]))));
     t.diagnostic(`Black-hole draw submission, milliseconds: ${JSON.stringify(benchmark)}`);
     await mkdir(".artifacts/galaxy-black-hole", { recursive: true });
     await writeFile(".artifacts/galaxy-black-hole/tidal-metrics.json", JSON.stringify({ result, variants, benchmark }, null, 2));
-    for (const mode of ["events", "jets", "motion"] as const) {
+    for (const mode of ["events", "jets", "motion", "weather"] as const) {
       await page.evaluate(mode => window.blackHoleGallery.gallery(mode), mode);
       await page.screenshot({ path: `.artifacts/galaxy-black-hole/${mode}.png`, fullPage: true });
     }

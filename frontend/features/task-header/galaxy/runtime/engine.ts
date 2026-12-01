@@ -25,7 +25,7 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
   let pendingSize: { width: number; height: number } | null = null;
   let hovered = "", focused = "", hoveredNode = "", focusedNode = "", dragging = "", lastInteracted = "";
   const budget = new RenderBudget();
-  const director = new EventDirector(sessionEventSeed());
+  const eventSeed = sessionEventSeed(), director = new EventDirector(eventSeed);
   const orientations = new Map<string, { value: Orientation; smooth: boolean }>();
   const coasts = new Map<string, { axis: Quaternion; speed: number; age: number }>();
   const camera = { x: 0, y: 0 }, aim = { x: 0, y: 0 };
@@ -44,11 +44,20 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
   const background = createDeepSpace(root);
   const distantSky = createDistantSky(root);
   let blackHoleHeld = false, blackHoleCount = 0;
-  const blackHole = createBlackHoleRenderer(), blackHoleAnchor = createBlackHoleAnchor(root, blackHole.canvas, blackHole.debrisCanvas, held => {
+  const blackHole = createBlackHoleRenderer(eventSeed), blackHoleAnchor = createBlackHoleAnchor(root, blackHole.canvas, blackHole.debrisCanvas, held => {
     if (blackHoleHeld === held) return;
     blackHoleHeld = held; requestDraw();
   });
   let blackHoleTime = 0;
+  const distantField = () => {
+    const hole = blackHolePlacement(width, height);
+    const obstacles = [{ x: hole.x + 80 * hole.scale, y: hole.y + 56 * hole.scale, radius: 85 * hole.scale }];
+    for (const view of views.values()) if (view.inView) {
+      obstacles.push({ x: view.x + view.cx, y: view.y + view.cy, radius: view.coreRadius + 24 });
+      for (const body of view.frame.bodies) obstacles.push({ x: view.x + body.x, y: view.y + body.y, radius: body.radius + 12 });
+    }
+    return { width, height, obstacles };
+  };
   const annotation = createPlanetAnnotation(root);
   const flushLayout = () => {
     if (pendingSize) {
@@ -115,11 +124,11 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
       }
       const ambientActive = !hovered && !focused && !dragging;
       const blackHoleMoving = moving && !blackHoleHeld;
-      director.update(sources, moving ? elapsed / 1000 : 0, budget.economy || width < 650, activity.reducedMotion, ambientActive, blackHoleMoving);
+      director.update(sources, moving ? elapsed / 1000 : 0, budget.economy || width < 650, activity.reducedMotion, ambientActive, blackHoleMoving, distantField);
       // Inspection holds the entire distant image, including brightness and quality changes.
       // Layout and an emptied event still repaint so resizing and reduced motion remain correct.
-      if (moving && ambientActive && drawMotion || maintenance || !director.distantEvent) {
-        drew = distantSky.render(director.distantEvent, budget.economy || width < 650, director.events.some(event => event.kind === "storm" || event.kind === "comet"));
+      if (moving && ambientActive && drawMotion || maintenance || !director.distantEvent && !director.distantRemnants.length) {
+        drew = distantSky.render(director.distantEvent, budget.economy || width < 650, director.events.some(event => event.kind === "storm" || event.kind === "comet"), director.distantRemnants);
       }
       if (blackHoleMoving) { blackHoleTime += elapsed / 1000; unsettled = true; }
       if (!blackHoleHeld && drawMotion || maintenance || !moving) drew = blackHole.render(blackHoleTime, activity.reducedMotion, director.tidalEvent, budget.economy || width < 650, director.events.some(event => event.kind === "storm")) || drew;

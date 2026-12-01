@@ -2,6 +2,7 @@ import { createBlackHoleRenderer } from "../../frontend/features/task-header/gal
 import { DEBRIS_SIZE } from "../../frontend/features/task-header/galaxy/render/tidal-debris.js";
 import { createDisruption, type DisruptionStyle, type JetStyle } from "../../frontend/features/task-header/galaxy/effects/tidal-disruption.js";
 import { accretionPose } from "../../frontend/features/task-header/galaxy/render/accretion-disk.js";
+import { accretionWeather } from "../../frontend/features/task-header/galaxy/effects/accretion-weather.js";
 
 const renderer = createBlackHoleRenderer();
 const { width, height, x: centerX, y: centerY } = DEBRIS_SIZE;
@@ -34,7 +35,20 @@ function sample(age: number, reduced = false, economy = false, style: Disruption
   }
   return { hash, outside, energy, border, jetSides, core: [...c.getImageData(centerX, centerY - 8, 1, 1).data] };
 }
-function gallery(mode: "events" | "jets" | "motion") {
+const weatherPeaks = (["eclipse", "shear", "flare"] as const).map(mode => {
+  for (let time = 0; time < 600; time += .5) if (accretionWeather(time, 713)[mode] > .99) return { mode, time };
+  throw new Error(`Missing black-hole weather: ${mode}`);
+});
+function weatherFrames() {
+  return weatherPeaks.map(({ mode, time }) => {
+    renderer.render(time, false);
+    const context = renderer.canvas.getContext("2d")!;
+    const first = renderer.canvas.toDataURL();
+    renderer.render(time, false);
+    return { mode, time, held: first === renderer.canvas.toDataURL(), core: [...context.getImageData(160, 86, 1, 1).data] };
+  });
+}
+function gallery(mode: "events" | "jets" | "motion" | "weather") {
   const styles = ["stream", "fan", "jet"] as const, labels = ["长丝撕裂", "扇状回落", "吸积喷流"];
   const jets = ["pencil", "knotted", "precessing"] as const, jetLabels = ["细束", "结节脉冲", "弯曲射流"];
   for (let i = 0; i < 9; i++) {
@@ -48,6 +62,10 @@ function gallery(mode: "events" | "jets" | "motion") {
       const size = [.7, 1.1, 1.5][column]!;
       draw(18, false, false, "jet", jets[row]!, size, 18);
       title = `${jetLabels[row]} · ${["小恒星", "中恒星", "大恒星"][column]}`;
+    } else if (mode === "weather") {
+      const time = weatherPeaks[row]!.time + (column - 1) * 5;
+      draw(0, false, false, "jet", "pencil", 1, time, true);
+      title = `${["暗潮吞噬", "引力撕扯", "余烬喷发"][row]} · ${time.toFixed(1)}s`;
     } else {
       const time = [0, .6, 1.2, 15, 30, 45, 60, 75, 90][i]!;
       draw(0, false, false, "jet", "pencil", 1, time, true);
@@ -56,7 +74,8 @@ function gallery(mode: "events" | "jets" | "motion") {
     document.querySelector(`#label-${i}`)!.textContent = title;
     const target = document.querySelector<HTMLCanvasElement>(`#phase-${i}`)!;
     target.getContext("2d")!.clearRect(0, 0, width, height);
-    target.getContext("2d")!.drawImage(probe, 0, 0);
+    if (mode === "weather") target.getContext("2d")!.drawImage(probe, centerX - 86, centerY - 65, 172, 130, 0, 110, 500, 378);
+    else target.getContext("2d")!.drawImage(probe, 0, 0);
   }
 }
 function diskMotion() {
@@ -86,6 +105,6 @@ function benchmark(economy: boolean, style: DisruptionStyle, jet: JetStyle) {
   times.sort((a, b) => a - b);
   return { median: times[Math.floor(times.length / 2)], p95: times[Math.floor(times.length * .95)] };
 }
-export const blackHoleGallery = { sample, gallery, benchmark, diskMotion, dispose: renderer.dispose };
+export const blackHoleGallery = { sample, gallery, benchmark, diskMotion, weatherFrames, dispose: renderer.dispose };
 declare global { interface Window { blackHoleGallery: typeof blackHoleGallery } }
 window.blackHoleGallery = blackHoleGallery;

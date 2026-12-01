@@ -3,10 +3,13 @@ import { envelope, variation } from "../effects/variation.js";
 import type { DistantEvent } from "../effects/distant-events.js";
 import { vacuumPhase } from "../effects/vacuum-transition.js";
 import { createVacuumRenderer } from "./vacuum-transition.js";
+import { supernovaPhase, type SupernovaVisit } from "../effects/supernova.js";
+import { createSupernovaRenderer } from "./supernova.js";
 
 /** Normalized path remains the same after a viewport resize. */
 export function distantPosition(event: DistantEvent) {
   if (event.kind === "vacuum") return vacuumPhase(event.age, event.duration, event.transition);
+  if (event.kind === "supernova") return { x: event.design.x, y: event.design.y, opacity: supernovaPhase(event).opacity };
   const progress = Math.max(0, Math.min(1, event.age / event.duration));
   const reverse = variation(event.seed, 4) > .5;
   return {
@@ -20,6 +23,7 @@ export function distantPosition(event: DistantEvent) {
 export function createDistantSky(root: HTMLElement) {
   const layer = makeLayer(1, 1, 1), orb = makeLayer(48, 48, 1), glow = makeLayer(64, 64, 1);
   const vacuum = createVacuumRenderer(layer.context);
+  const supernova = createSupernovaRenderer(layer.context);
   layer.image.className = "galaxy-distant-events"; layer.image.setAttribute("aria-hidden", "true"); root.append(layer.image);
   const shade = orb.context.createRadialGradient(17, 14, 1, 24, 24, 22);
   shade.addColorStop(0, "#4a5862"); shade.addColorStop(.38, "#192732"); shade.addColorStop(1, "#060d15");
@@ -35,14 +39,17 @@ export function createDistantSky(root: HTMLElement) {
       width = w; height = h; last = "";
       makeLayer(w, h, Math.min(1, 1280 / w, 720 / h), layer.image);
     },
-    render(event: DistantEvent | undefined, economy: boolean, busy: boolean) {
+    render(event: DistantEvent | undefined, economy: boolean, busy: boolean, remnants: readonly SupernovaVisit[] = []) {
       if (disposed) return false;
-      const key = event ? `${event.kind}:${event.seed}:${event.age}:${event.duration}:${economy}:${busy}` : "empty";
+      const key = (event ? `${event.kind}:${event.seed}:${event.age}:${event.duration}` : "empty")
+        + `:${economy}:${busy}/` + remnants.map(remnant => `${remnant.seed}:${remnant.age}:${remnant.retireAge}`).join("/");
       if (key === last) return false;
       last = key;
       const c = layer.context; c.clearRect(0, 0, width, height);
-      if (!event) { previousSeed = NaN; return true; }
       const target = busy ? .25 : 1;
+      supernova.retain([...(event?.kind === "supernova" ? [event.seed] : []), ...remnants.map(remnant => remnant.seed)]);
+      for (const remnant of remnants) supernova.draw(remnant, width, height, economy, target);
+      if (!event) { previousSeed = NaN; return true; }
       if (previousSeed !== event.seed || event.age < previousAge) priority = target;
       else {
         const delta = Math.max(0, Math.min(.1, event.age - previousAge));
@@ -50,6 +57,7 @@ export function createDistantSky(root: HTMLElement) {
       }
       previousSeed = event.seed; previousAge = event.age;
       if (event.kind === "vacuum") { vacuum.draw(event, width, height, economy, priority); return true; }
+      if (event.kind === "supernova") { supernova.draw(event, width, height, economy, target); return true; }
       const position = distantPosition(event), x = position.x * width, y = position.y * height;
       const alpha = position.opacity * priority;
       c.save();
@@ -85,6 +93,7 @@ export function createDistantSky(root: HTMLElement) {
     dispose() {
       disposed = true; layer.image.remove();
       vacuum.dispose();
+      supernova.dispose();
       for (const image of [layer.image, orb.image, glow.image]) { image.width = 1; image.height = 1; }
     },
   };

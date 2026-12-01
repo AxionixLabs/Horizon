@@ -771,6 +771,48 @@ describe("production galaxy header", { skip: !executablePath }, () => {
     } finally { await f.close(); }
   });
 
+  it("renders a deep-sky supernova and retains its nebula across pause and folding without shifting tasks", async () => {
+    const f = await fixture({ motion: true, prepare: async page => {
+      await installGalaxyClock(page);
+      await page.addInitScript(() => {
+        const draw = CanvasRenderingContext2D.prototype.drawImage;
+        CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, image: CanvasImageSource, ...args: number[]) {
+          if (this.canvas.classList.contains("galaxy-distant-events") && image instanceof HTMLCanvasElement && image.width === 320 && image.height === 320) {
+            window.galaxyDraws.supernova = { source: [image.width, image.height], args };
+          }
+          Reflect.apply(draw, this, [image, ...args]);
+        } as typeof draw;
+      });
+    } });
+    try {
+      const { page } = f; await expand(page); await page.mouse.move(0, 0);
+      const task = page.locator(".task-card").first(), before = await task.boundingBox();
+      for (let i = 0; i < 120 && !await page.evaluate(() => Boolean(window.galaxyDraws.supernova)); i++) await page.evaluate(() => window.galaxyAdvance(50));
+      assert.ok(await page.evaluate(() => Boolean(window.galaxyDraws.supernova)), "the formal director eventually draws the supernova gas layers");
+      await page.evaluate(() => window.galaxyAdvance(300));
+      await mkdir(".artifacts/galaxy-supernova", { recursive: true });
+      await page.locator(".galaxy-scene").screenshot({ path: ".artifacts/galaxy-supernova/production.png" });
+      assert.deepEqual(await task.boundingBox(), before);
+      const layer = page.locator(".galaxy-distant-events");
+      const pixels = async () => createHash("sha256").update(await layer.evaluate(node => (node as HTMLCanvasElement).toDataURL())).digest("hex");
+      await page.getByRole("button", { name: "暂停动态", exact: true }).click(); await page.evaluate(() => window.galaxyAdvance(2));
+      await pixels(); const paused = await pixels();
+      await page.evaluate(() => window.galaxyAdvance(1000)); assert.equal(await pixels(), paused);
+      await page.getByRole("button", { name: "收起门头", exact: true }).click(); await settle(page);
+      await page.evaluate(() => window.galaxyAdvance(1000)); await expand(page); await page.evaluate(() => window.galaxyAdvance(2));
+      assert.equal(await pixels(), paused);
+      await page.getByRole("button", { name: "开启动效", exact: true }).click(); await page.mouse.move(0, 0);
+      await page.evaluate(() => { delete window.galaxyDraws.supernova; window.galaxyAdvance(350); });
+      assert.ok(await page.evaluate(() => Boolean(window.galaxyDraws.supernova)), "the nebula remains after the main explosion releases its slot");
+      assert.notEqual(await pixels(), paused);
+      await page.emulateMedia({ reducedMotion: "reduce" }); await settle(page); await page.evaluate(() => window.galaxyAdvance(2));
+      assert.equal(await layer.evaluate(node => {
+        const canvas = node as HTMLCanvasElement; return canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data.some(value => value !== 0);
+      }), false);
+      assert.equal(await page.locator(".task-card").count(), 3); assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
   it("contains drawing failures and retries without shifting or rebuilding the task list", async () => {
     const f = await fixture({ motion: true });
     try {
