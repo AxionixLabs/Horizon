@@ -75,6 +75,7 @@ export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
     </div>
     <form id="candidate-form" noValidate onSubmit={event => void submit(event)} aria-busy={busy}>
       <div className="new-task-form-body">
+        <label>任务标题<input ref={title} id="candidate-title" placeholder="例如：CT90C-2 多客户端适配" required value={draft.title} disabled={busy} aria-invalid={invalid === "candidate-title" || undefined} onChange={event => update("title", event.target.value)} /></label>
         <div className="form-grid">
           <Select id="project-id" label="项目" value={draft.projectId}
             options={board.projects.map(project => ({ value: project.id, label: project.name, icon: <ProjectLogo project={project} /> }))}
@@ -83,7 +84,6 @@ export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
           <Select id="candidate-task-type" label="任务类型" value={draft.taskType}
             options={TASK_TYPES.map(value => ({ value, label: value }))} disabled={busy} onChange={value => update("taskType", value as TaskType)} />
         </div>
-        <label>任务标题<input ref={title} id="candidate-title" placeholder="例如：CT90C-2 多客户端适配" required value={draft.title} disabled={busy} aria-invalid={invalid === "candidate-title" || undefined} onChange={event => update("title", event.target.value)} /></label>
         <div className="form-grid">
           <AssignmentNoticeField ownerId={draft.ownerId} changed disabled={busy}>
           <PersonSelect id="candidate-owner" label={TASK_PERSON_LABELS.owner} value={draft.ownerId} options={[{ value: "", label: "待分配" }, ...people]} placeholder="待分配"

@@ -38,7 +38,15 @@ it("averages five platforms without stage-reset regression and keeps the card fo
     await bar.waitFor();
     assert.equal(await bar.getAttribute("aria-valuenow"), "53");
     assert.equal(await bar.innerText(), "53%", "the footer has no visible text label");
-    assert.equal(await card.locator(".platform-chip-bar").count(), 3, "ready and release platforms have no progress bar");
+    assert.equal(await card.locator(".platform-chip-bar").count(), 5, "every platform keeps its progress track, including ready and release stages");
+    const platformFills = () => card.locator(".platform-chip-bar").evaluateAll(nodes => nodes.map(node => {
+      const track = node.getBoundingClientRect(), fill = node.querySelector("i")!.getBoundingClientRect();
+      return { visible: track.width > 0 && track.height > 0, ratio: fill.width / track.width };
+    }));
+    const initialFills = await platformFills();
+    assert(initialFills.every(fill => fill.visible));
+    assert.equal(initialFills[3]!.ratio, 0, "waiting to test keeps an empty visible track");
+    assert.equal(initialFills[4]!.ratio, 1, "release keeps the completed testing progress visible");
     assert.equal(await page.locator(`[data-task-id="${empty.id}"] .task-card-progress-value`).innerText(), "0%");
 
     await page.locator('[data-platform-filter="ios"]').click();
@@ -73,9 +81,21 @@ it("averages five platforms without stage-reset regression and keeps the card fo
     await f.repository.saveCandidate(complete);
     await page.locator("#refresh").click();
     await page.waitForFunction(id => document.querySelector(`[data-task-id="${id}"] .task-card-progress`)?.getAttribute("aria-valuenow") === "100", task.id);
-    assert.equal(await card.locator(".platform-chip-bar").count(), 0, "testing complete: hide platform bars during release, retain 100% in the footer");
+    assert.equal(await card.locator(".platform-chip-bar").count(), 5, "testing complete: retain every platform bar during release");
+    assert((await platformFills()).every(fill => fill.visible && fill.ratio === 1));
     assert.equal(await bar.innerText(), "100%");
     assert.equal(await bar.evaluate(node => node.scrollWidth > node.clientWidth), false);
+    const waiting = await f.read(task.id);
+    waiting.targetProgress![ids[0]!]!.currentProgress = "to-submit";
+    waiting.targetProgress![ids[1]!]!.currentProgress = "test-ready";
+    await f.repository.saveCandidate(waiting);
+    await page.locator("#refresh").click();
+    await page.waitForFunction(id => document.querySelector('[data-platform-focus="' + id + '"] .platform-chip-copy small')?.textContent === "待提测", ids[0]);
+    const waitingFills = await platformFills();
+    assert.equal(waitingFills.length, 5);
+    assert(waitingFills.every(fill => fill.visible));
+    assert.equal(waitingFills[0]!.ratio, 0, "waiting to submit keeps an empty visible track");
+    assert.equal(waitingFills[1]!.ratio, 0, "waiting to test keeps an empty visible track");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await f.close(); }
 });

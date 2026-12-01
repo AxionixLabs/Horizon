@@ -5,7 +5,7 @@ import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
 import { Icon } from "../../shared/Icon.js";
 import { progressClass, taskProgressLabel, targetsForTask } from "./board-model.js";
-import { isTestingStage, platformTestingPercent, taskTestingPercent } from "./task-testing-progress.js";
+import { platformTestingPercent, taskTestingPercent } from "./task-testing-progress.js";
 import { TASK_PERSON_LABELS } from "./task-labels.js";
 import type { BoardOrder } from "./useBoardOrder.js";
 import { TaskSortControl } from "./TaskSortControl.js";
@@ -55,10 +55,9 @@ export function TaskCard({ board, task, selected, order, focusPlatform, openTask
       <div className="task-platform-chips">{targets.length ? targets.map(target => {
         const progress = task.targetProgress?.[target.id] ?? task;
         const percent = platformTestingPercent(task.targetProgress?.[target.id], profile);
-        const showProgress = isTestingStage(progress.currentProgress) && profile.stages.some(stage => stage.id === progress.currentProgress);
         return <button type="button" key={target.id} className={`task-platform-chip ${progressClass(board, progress.currentProgress, progress.progressStatus)}`} data-platform-focus={target.id} aria-label={`查看 ${platformLabel(target.platform)}`} title={`${platformLabel(target.platform)} · ${taskProgressLabel(board, progress, profile)}`} onClick={() => openTask(task.id, target.id)}>
           <span className="platform-chip-mark" aria-hidden="true"><PlatformIcon platform={target.platform} /></span>
-          <span className="platform-chip-progress" aria-hidden="true">{showProgress && <span className="platform-chip-bar"><i style={{ "--platform-progress": `${percent}%` } as CSSProperties} /></span>}</span>
+          <span className="platform-chip-progress" aria-hidden="true"><span className="platform-chip-bar"><i style={{ "--platform-progress": `${percent}%` } as CSSProperties} /></span></span>
           <span className="platform-chip-copy"><small>{taskProgressLabel(board, progress, profile)}</small></span>
         </button>;
       }) : <span className="task-platform-empty">未选择适配平台</span>}</div>
