@@ -52,7 +52,7 @@ export function HeaderHost({ id, active, scene, loadScene, leadingContent, ...sc
   return <section ref={root} className="task-hero" id={id} data-collapsed={collapsed} data-enlarged={presentation.enlarged} aria-label="任务门头">
     <div className="task-hero-toolbar">
       <div className="task-header-tools" ref={setControlsHost} inert={collapsed} aria-hidden={collapsed} />
-      <button ref={presentation.sizeButton} type="button" className="task-hero-size" hidden={collapsed} aria-pressed={presentation.enlarged} aria-label={presentation.enlarged ? "退出全屏放大" : "全屏放大门头"} title={presentation.enlarged ? "退出全屏放大（Esc）" : "全屏放大"} onClick={presentation.toggleSize}>
+      <button ref={presentation.sizeButton} type="button" className="task-hero-size" hidden={collapsed} aria-pressed={presentation.enlarged} aria-label={presentation.enlarged ? "退出半屏放大" : "半屏放大门头"} title={presentation.enlarged ? "退出半屏放大（Esc）" : "半屏放大"} onClick={presentation.toggleSize}>
         <svg viewBox="0 0 18 18" aria-hidden="true"><path d={presentation.enlarged ? "M2 6h4V2m6 0v4h4M2 12h4v4m6 0v-4h4" : "M6 2H2v4m10-4h4v4M2 12v4h4m10-4v4h-4"} /></svg>
       </button>
       <button type="button" className="task-hero-toggle" aria-controls={contentId} aria-expanded={!collapsed} aria-label={collapsed ? "展开门头" : "收起门头"} title={collapsed ? "展开门头" : "收起门头"} onClick={toggle}>

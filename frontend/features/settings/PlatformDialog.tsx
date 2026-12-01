@@ -18,7 +18,7 @@ export function PlatformDialog({ project, projects, initialBusiness = "app", bus
   const selectedBusiness = existing?.business ?? business;
   const capacityError = existing ? undefined : projectCapacityError(projects, business);
   const occupied = projects.filter(item => item.business === selectedBusiness).length + BUSINESS_MODULE_PLANETS[selectedBusiness];
-  const canSave = !busy && !capacityError && Boolean(name.trim()) && !(existing && !platform);
+  const canSave = !busy && !capacityError && Boolean(name.trim()) && Boolean(platform);
   const input = useRef<HTMLInputElement>(null);
   const close = () => { if (!busy) onClose(); };
   return createPortal(<Dialog id="target-add-modal" titleId="target-add-title" className="target-add-dialog" backdropClassName="target-add-backdrop" initialFocus={input} onClose={close}>
@@ -26,7 +26,7 @@ export function PlatformDialog({ project, projects, initialBusiness = "app", bus
     <form id="target-add-form" className="target-add-form" onSubmit={event => { event.preventDefault(); if (canSave) void onSave(name, platform, existing?.business ?? business).then(saved => { if (saved) onClose(); }); }}>
       <div className="target-add-fields"><label htmlFor="target-add-project">项目名称<input ref={input} id="target-add-project" value={name} maxLength={120} required disabled={busy || Boolean(project)} placeholder="例如：Neewer Studio" autoComplete="off" onChange={event => setName(event.target.value)} /></label>
       <Select id="target-add-business" label="所属业务" value={selectedBusiness} disabled={busy || Boolean(existing)} onChange={value => setBusiness(value as ProjectBusiness)} options={PROJECT_BUSINESSES.map(item => ({ value: item.id, label: item.label, disabled: !existing && Boolean(projectCapacityError(projects, item.id)), description: projectCapacityError(projects, item.id) ? "星系已满" : undefined }))} />
-      <Select id="target-add-platform" label={existing ? "平台" : "平台（可选）"} placeholder={existing ? "选择平台" : "不绑定平台"} required={Boolean(existing)} value={platform} disabled={busy} onChange={value => setPlatform(value as TargetPlatformId | "")} options={[...(existing ? [] : [{ value: "", label: "不绑定平台" }]), ...PLATFORM_DEFINITIONS.map(item => ({ value: item.id, label: item.label, icon: <PlatformIcon platform={item.id} /> }))]} />
+      <Select id="target-add-platform" label="平台" placeholder="选择平台" required value={platform} disabled={busy} onChange={value => setPlatform(value as TargetPlatformId | "")} options={PLATFORM_DEFINITIONS.map(item => ({ value: item.id, label: item.label, icon: <PlatformIcon platform={item.id} /> }))} />
       </div><p className="target-add-capacity" role="status">{capacityError ?? `星系行星 ${occupied} / ${MAX_SYSTEM_PLANETS}`}</p><footer className="target-add-actions"><button id="target-add-cancel" type="button" className="btn" disabled={busy} onClick={close}>取消</button><button id="target-add-submit" type="submit" className="btn primary" disabled={!canSave} aria-busy={busy}>{existing ? "新增平台" : "新增项目"}</button></footer>
     </form>
   </Dialog>, document.body);

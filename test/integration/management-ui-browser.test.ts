@@ -217,7 +217,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
     } finally { await f.close(); }
   });
 
-  it("creates unbound projects and tasks, then adds a platform without duplicating the project", async () => {
+  it("creates a project with its first platform and adds another without duplicating the project", async () => {
     const f = await fixture(true);
     try {
       const { page, base, repository, service } = f;
@@ -227,32 +227,30 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.locator("#target-add-project").fill("自动化工具");
       await page.locator("#target-add-business-select .custom-select-trigger").click();
       await page.locator('#target-add-business-options [data-value="productivity"]').click();
+      assert.equal(await page.locator("#target-add-submit").isDisabled(), true, "platform is required for a new project");
       await page.locator("#target-add-platform-select .custom-select-trigger").click();
       await page.locator('#target-add-platform-options [data-value="ios"]').click();
-      await page.locator("#target-add-platform-select .custom-select-trigger").click();
-      await page.locator('#target-add-platform-options [data-value=""]').click();
-      assert.equal(await page.locator("#target-add-platform").inputValue(), "");
       await page.locator("#target-add-submit").click();
       await page.locator("#target-add-modal").waitFor({ state: "hidden" });
       const project = (await repository.listProjects())[0]!;
       assert.equal(project.name, "自动化工具"); assert.equal(project.business, "productivity");
-      assert.deepEqual(project.targets, []); assert.deepEqual(await repository.listTargets(), []);
+      assert.equal(project.targets.length, 1); assert.equal((await repository.listTargets())[0]!.platform, "ios");
       await page.reload({ waitUntil: "networkidle" });
       await page.locator('.platform-sidebar a[href="#tasks"]').click();
       await page.locator("#new-candidate").click();
       assert.equal(await page.locator("#project-id").inputValue(), "");
       await page.locator("#project-id-select .custom-select-trigger").click();
       await page.locator(`#project-id-select [data-value="${project.id}"]`).click();
-      assert.equal(await page.locator("#candidate-apps input").count(), 0);
-      await page.locator("#candidate-title").fill("暂不绑定平台的任务");
+      assert.equal(await page.locator("#candidate-apps input").count(), 1);
+      await page.locator("#candidate-title").fill("绑定平台的任务");
       await page.locator("#candidate-owner-select .custom-select-trigger").click();
       await page.locator('#candidate-owner-options [data-person-id="tester-1"]').click();
       await page.locator('#candidate-form button[type="submit"]').click();
       await page.locator("#modal").waitFor({ state: "hidden" });
       const task = (await repository.listCandidates())[0]!;
-      assert.deepEqual(task.linkedTargets, []); assert.equal(task.currentProgress, "development-ready");
+      assert.deepEqual(task.linkedTargets, project.targets); assert.equal(task.currentProgress, "to-submit");
       await page.locator(`[data-task-open="${task.id}"]`).click();
-      assert.equal(await page.locator("#detail-route").count(), 0);
+      assert.equal(await page.locator("#detail-route").count(), 1);
       await page.locator("#close-evidence").click();
       await page.locator('.platform-sidebar a[href="#settings"]').click();
       await page.locator("#settings-platform > summary").click();
@@ -268,8 +266,9 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       const board = await service.board();
       assert.equal(board.projects.length, 1); assert.equal(board.projects[0]!.id, project.id);
       assert.equal(board.projects[0]!.business, "productivity");
-      assert.equal(board.projects[0]!.targets.length, 1); assert.equal(board.targets[0]!.platform, "windows");
-      assert.deepEqual(board.candidates[0]!.linkedTargets, [], "adding project scope does not silently change existing tasks");
+      assert.equal(board.projects[0]!.targets.length, 2);
+      assert.deepEqual(board.targets.map(target => target.platform).sort(), ["ios", "windows"]);
+      assert.deepEqual(board.candidates[0]!.linkedTargets, project.targets, "adding project scope does not silently change existing tasks");
       assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
   });

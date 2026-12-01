@@ -565,7 +565,7 @@ describe("production galaxy header", { skip: !executablePath }, () => {
         await page.locator(".galaxy-space").evaluate(element => { (element as HTMLElement).dataset.instance = "retained"; });
         await page.locator(".task-hero-size").click(); await settle(page);
         const enlarged = (await page.locator(".task-header-content").boundingBox())!, inner = (await page.locator(".galaxy-scene").boundingBox())!;
-        assert.equal(enlarged.height, 1000);
+        assert.equal(enlarged.height, 500);
         assert.ok(inner.height <= enlarged.height && inner.y >= enlarged.y);
         await page.keyboard.press("Escape"); await settle(page);
         assert.equal(await page.locator(".galaxy-space").getAttribute("data-instance"), "retained");
