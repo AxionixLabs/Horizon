@@ -16,7 +16,7 @@ export function createSupernovaLinks(root: HTMLElement, hold: (value: boolean) =
         let link = links.get(visit.seed);
         if (!link) {
           link = document.createElement("a"); link.className = "galaxy-supernova-link"; link.dataset.galaxyControl = "";
-          link.setAttribute("aria-label", "超新星，在新标签页打开"); link.title = "超新星";
+          link.setAttribute("aria-label", "超新星，在新标签页打开");
           link.addEventListener("pointerenter", event => { if (event.pointerType !== "touch" && !event.buttons) { hovered.add(visit.seed); sync(); } });
           const leave = () => { hovered.delete(visit.seed); sync(); };
           link.addEventListener("pointerleave", leave); link.addEventListener("pointercancel", leave);

@@ -86,6 +86,8 @@ it("creates without personnel and locks unassigned task controls until an admini
     await f.page.locator('[data-detail-platform="home-ios"]').click();
     assert.equal(await f.page.locator("#task-progress-status-select > button").isDisabled(), true);
     assert.equal(await f.page.getByRole("spinbutton", { name: "进度比例" }).isDisabled(), true);
+    assert.equal(await f.page.getByRole("button", { name: "进度减少 1%", exact: true }).isDisabled(), true);
+    assert.equal(await f.page.getByRole("button", { name: "进度增加 1%", exact: true }).isDisabled(), true);
     assert.equal(await f.page.locator("#advance-stage").isDisabled(), true);
     assert.match(await f.page.locator("#detail-feedback").innerText(), /尚未分配主责/);
     await f.page.screenshot({ path: ".artifacts/unassigned-task/member-locked.png" });
@@ -167,6 +169,7 @@ it("lets the bound task owner edit per-platform percentages and advance complete
     await f.page.locator('[data-platform-focus="home-ios"]').click();    await f.page.locator('[data-detail-platform="home-ios"]').click();
     const stage = f.page.locator("#task-progress-select > button"), status = f.page.locator("#task-progress-status-select > button");
     const number = f.page.getByRole("spinbutton", { name: "进度比例" }), slider = f.page.getByRole("slider", { name: "拖动进度比例" });
+    const minus = f.page.getByRole("button", { name: "进度减少 1%", exact: true }), plus = f.page.getByRole("button", { name: "进度增加 1%", exact: true });
     const save = async () => {
       const [response] = await Promise.all([f.page.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/tasks/${f.task.id}`)), f.page.locator("#save-state").click()]);
       assert.equal(response.status(), 200);
@@ -184,8 +187,46 @@ it("lets the bound task owner edit per-platform percentages and advance complete
     assert.deepEqual((await f.repository.findCandidate(f.task.id))!.targetProgress!["home-ios"]!.blockers, []);
     await status.click(); await f.page.getByRole("option", { name: "测试中", exact: true }).click();
     assert.equal(await blockers.isVisible(), false);
-    await number.fill("80");
+    assert.equal(await minus.isDisabled(), true, "zero cannot be decremented");
+    const frame = () => f.page.locator(".detail-percent-control, .detail-percent-number, .detail-footer").evaluateAll(nodes => nodes.map(node => {
+      const { x, y, width, height } = node.getBoundingClientRect(); return { x, y, width, height };
+    }));
+    const beforeEditing = await frame();
+    await f.page.locator(".detail-percent-number > span").click();
+    assert.equal(await number.evaluate(node => node === document.activeElement), true, "clicking the percent suffix focuses the input");
+    await f.page.keyboard.type("98");
+    assert.equal(await number.inputValue(), "98", "clicking selects the previous percentage for replacement");
+    await number.press("Enter");
+    await plus.click(); assert.equal(await number.inputValue(), "99");
+    await plus.click(); assert.equal(await number.inputValue(), "100");
+    assert.equal(await plus.isDisabled(), true);
+    assert.equal(await f.page.locator("#task-progress-status").inputValue(), "completed");
+    await minus.click(); assert.equal(await number.inputValue(), "99");
+    assert.equal(await f.page.locator("#task-progress-status").inputValue(), "in-progress");
+    assert.deepEqual(await frame(), beforeEditing, "input, step changes and completion never resize the control or footer");
+    await number.fill(""); await number.press("Tab"); assert.equal(await number.inputValue(), "99");
+    await number.fill("150"); await number.press("Enter"); assert.equal(await number.inputValue(), "100");
+    await number.fill("-5"); await number.press("Enter"); assert.equal(await number.inputValue(), "0");
+    assert.equal(await minus.isDisabled(), true);
+    await number.fill("42.6"); await number.press("Enter"); assert.equal(await number.inputValue(), "43");
+    await number.fill("79"); await plus.click();
     assert.equal(await slider.inputValue(), "80");
+    await number.click();
+    await mkdir(".artifacts/progress-control", { recursive: true });
+    await f.page.locator("#evidence-modal").screenshot({ path: ".artifacts/progress-control/desktop.png" });
+    await number.press("Enter");
+    await f.page.evaluate(() => { document.documentElement.dataset.theme = "ocean"; });
+    await f.page.locator(".detail-progress-section").screenshot({ path: ".artifacts/progress-control/dark.png" });
+    await f.page.evaluate(() => { document.documentElement.dataset.theme = "blueprint"; });
+    for (const width of [768, 390, 320]) {
+      await f.page.setViewportSize({ width, height: 900 });
+      await slider.scrollIntoViewIfNeeded();
+      assert.equal(await f.page.locator(".detail-percent-control").evaluate(node => node.scrollWidth <= node.clientWidth), true, `${width}: progress control fits`);
+      const row = await f.page.locator(".detail-percent-control").evaluate(node => [...node.children].map(child => child.getBoundingClientRect()));
+      assert.equal(new Set(row.map(box => box.y)).size, 1, `${width}: buttons, range and number share one line`);
+      if (width === 390) await f.page.locator(".detail-progress-section").screenshot({ path: ".artifacts/progress-control/mobile.png" });
+    }
+    await f.page.setViewportSize({ width: 1440, height: 1000 });
     const saved = await save();
     assert.deepEqual(Object.keys(saved).sort(), ["blockers", "expectedUpdatedAt", "progressPercent", "progressStatus", "requirement", "submissions", "targetId", "testing"]);
     assert.equal((await f.repository.findCandidate(f.task.id))!.targetProgress!["home-ios"]!.progressPercent, 80);

@@ -170,10 +170,8 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
       const labelView = !dragging && views.get(hovered || focused);
       const labelNodeId = hovered ? hoveredNode : focusedNode;
       const labelNode = labelView && labelView.planets.get(labelNodeId);
-      if (blackHoleHeld) {
-        const { x, y, scale } = blackHolePlacement(width, height);
-        annotation.update("黑洞", x + 80 * scale, y + 51 * scale, 52 * scale, width, height, [224, 201, 166], "below");
-      } else if (labelView && labelNode && labelView.inView) {
+      if (blackHoleHeld || supernovaHeld) annotation.hide();
+      else if (labelView && labelNode && labelView.inView) {
         annotation.update(labelNode.planet.label, labelView.x+labelNode.body.x, labelView.y+labelNode.body.y,
           labelNode.body.radius, width, height, labelView.system.color);
       } else if (labelView && !labelNodeId && labelView.inView) {

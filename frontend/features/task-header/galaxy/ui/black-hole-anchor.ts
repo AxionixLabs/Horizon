@@ -5,7 +5,7 @@ import { updateExternalLink } from "./external-link.js";
 /** External destination with its own hover hold, independent of task queues. */
 export function createBlackHoleAnchor(root: HTMLElement, canvas: HTMLCanvasElement, debris: HTMLCanvasElement, hold: (held: boolean) => void) {
   const anchor = document.createElement("a");
-  anchor.className = "galaxy-black-hole"; anchor.setAttribute("aria-label", "黑洞，在新标签页打开"); anchor.title = "黑洞";
+  anchor.className = "galaxy-black-hole"; anchor.setAttribute("aria-label", "黑洞，在新标签页打开");
   anchor.dataset.galaxyControl = "";
   canvas.setAttribute("aria-hidden", "true");
   debris.setAttribute("aria-hidden", "true");
