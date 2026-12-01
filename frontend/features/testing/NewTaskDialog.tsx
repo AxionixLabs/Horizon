@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { TASK_TYPES, type TaskType, type TestPriority, type WorkflowBoard } from "../../../src/release-testing/types.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import type { BoardStore } from "./board-store.js";
-import { initialTaskDraft, projectTargets, reconcileTaskDraft, taskFormData, type NewTaskDraft } from "./new-task-model.js";
+import { initialTaskDraft, projectTargets, reconcileTaskDraft, selectTaskProject, selectTaskRelatedIds, taskFormData, type NewTaskDraft } from "./new-task-model.js";
 import { taskPersonnelOptions } from "./task-personnel.js";
 import { Dialog } from "../../shared/Dialog.js";
 import { Select } from "../../shared/Select.js";
@@ -79,7 +79,7 @@ export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
           <Select id="project-id" label="项目" value={draft.projectId}
             options={board.projects.map(project => ({ value: project.id, label: project.name, icon: <ProjectLogo project={project} /> }))}
             placeholder="选择项目" required invalid={invalid === "project-id"} disabled={busy}
-            onChange={id => { setDraft(current => ({ ...current, projectId: id, targetIds: projectTargets(board, id).map(target => target.id) })); setInvalid(""); }} />
+            onChange={id => { setDraft(current => selectTaskProject(board, current, id)); setInvalid(""); }} />
           <Select id="candidate-task-type" label="任务类型" value={draft.taskType}
             options={TASK_TYPES.map(value => ({ value, label: value }))} disabled={busy} onChange={value => update("taskType", value as TaskType)} />
         </div>
@@ -90,11 +90,11 @@ export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
             emptyMessage="请先在设置中添加人员" disabled={busy} invalid={invalid === "candidate-owner"} onChange={value => update("ownerId", value)} />
           </AssignmentNoticeField>
           <PersonSelect id="candidate-supports" label={TASK_PERSON_LABELS.support} value={draft.supportIds} options={people} multiple
-            emptyMessage="请先在设置中添加人员" disabled={busy} onChange={value => update("supportIds", value)} />
+            emptyMessage="请先在设置中添加人员" disabled={busy} removableTags onChange={value => update("supportIds", value)} />
         </div>
         <div className="form-grid">
           <PersonSelect id="candidate-developers" label={TASK_PERSON_LABELS.related} value={draft.relatedIds} options={people} multiple
-            emptyMessage="请先在设置中添加人员" disabled={busy} onChange={value => update("relatedIds", value)} />
+            emptyMessage="请先在设置中添加人员" disabled={busy} removableTags onChange={value => { setDraft(current => selectTaskRelatedIds(current, value)); setInvalid(""); }} />
           <Select id="candidate-priority" label="优先级" value={draft.priority} options={priorities.map(([value, label]) => ({ value, label: `${value} · ${label}` }))}
             disabled={busy} onChange={value => update("priority", value as TestPriority)} />
         </div>

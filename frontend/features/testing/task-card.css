@@ -51,6 +51,10 @@
 .platform-chip-bar i { display: block; width: var(--platform-progress, 0%); height: 100%; background: var(--card-accent); }
 .task-platform-empty { display: flex; align-items: center; min-height: 34px; gap: 8px; color: var(--quiet); font-size: 11px; }
 .task-platform-empty::before { content: ""; width: 7px; height: 7px; flex: 0 0 7px; border: 1px solid var(--line); border-radius: 50%; }
+.task-card-progress { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; min-width: 0; margin-top: auto; padding: 0 20px 16px 22px; }
+.task-card-progress-track { flex: 1 1 0; min-width: 0; height: 4px; overflow: hidden; border-radius: 4px; background: var(--line-soft); }
+.task-card-progress-fill { display: block; width: var(--task-progress, 0%); height: 100%; border-radius: inherit; background: var(--card-accent); transition: width .24s ease; }
+.task-card-progress-value { flex: none; min-width: 4ch; color: var(--muted); font-size: 12px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 @media (max-width: 680px) {
   .task-card-meta { gap: 10px; }
 }

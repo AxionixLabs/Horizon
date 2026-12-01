@@ -44,7 +44,7 @@ it("edits task people only in the administrator overview and keeps pickers and f
     assert.equal(response.status(), 200);
     await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
   };
-  const bounds = () => page.locator(".detail-people-editor, .detail-people-editor .custom-select-trigger, .detail-footer").evaluateAll(nodes => nodes.map(node => {
+  const bounds = () => page.locator(".detail-people-editor, .detail-people-editor .react-select > .custom-select-trigger, .detail-people-editor .select-tag-control, .detail-footer").evaluateAll(nodes => nodes.map(node => {
     const box = node.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height, right: box.right };
   }));
   try {
@@ -66,7 +66,7 @@ it("edits task people only in the administrator overview and keeps pickers and f
       assert(Math.max(...triggers.map(box => box.width)) - Math.min(...triggers.map(box => box.width)) < 1);
       if (width >= 768) assert(triggers.every(box => box.y === triggers[0]!.y));
       else assert(triggers[0]!.y < triggers[1]!.y && triggers[1]!.y < triggers[2]!.y);
-      await page.locator("#detail-supports-select > button").click();
+      await page.locator("#detail-supports-select .custom-select-trigger").click();
       const menu = page.locator("#detail-supports-select .select-popover");
       await menu.locator("[data-personnel-clear]").click();
       for (const person of extra) await page.locator(`#detail-supports-options [data-value="${person.id}"]`).click();
@@ -79,7 +79,7 @@ it("edits task people only in the administrator overview and keeps pickers and f
       if (width === 1440 || width === 390) await page.screenshot({ path: `.artifacts/task-people/overview-${width}.png` });
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.locator("#detail-related-select > button").click();
+    await page.locator("#detail-related-select .custom-select-trigger").click();
     await page.locator("#detail-related-select [data-personnel-clear]").click();
     await page.locator('#detail-related-options [data-value="extra-7"]').click();
     await page.locator("#detail-related-select [data-personnel-done]").click();

@@ -46,7 +46,7 @@ export function GalaxyScene(props: GalaxySceneProps) {
     {onToggleFullscreen && <button type="button" aria-label={fullscreen ? "退出放大" : "放大星场"} aria-pressed={Boolean(fullscreen)} onClick={onToggleFullscreen}>{icon("M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5")}</button>}
   </div>;
   return <section className="galaxy-scene" data-enlarged={Boolean(props.enlarged)} data-background-state={backgroundState} aria-busy={backgroundState === "loading"} aria-label="项目星系">
-    <DailySky active={active} fullscreen={fullscreen} reducedMotion={reducedMotion} onStateChange={setBackgroundState} />
+    <DailySky active={active} fullscreen={fullscreen ?? props.enlarged} reducedMotion={reducedMotion} onStateChange={setBackgroundState} />
     <div ref={root} className="galaxy-space" tabIndex={0} role="group" aria-label="项目星系，点击筛选，拖动自由旋转当前星系，Shift 拖动侧转，滚轮或双指缩放，双指旋转，方向键调整视角，Home 键复位当前星系" />
     {controlsHost && createPortal(controls, controlsHost)}
   </section>;

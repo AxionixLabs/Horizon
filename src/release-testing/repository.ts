@@ -3,6 +3,9 @@ import type { SqlExecutor } from "../storage/database.js";
 import { queryTaskPage, taskSignal, type TaskQueryScope, type TaskPage, type TaskSignal } from "./task-catalog.js";
 import { TASK_FACTS_SQL, taskPageSql } from "./task-catalog-sql.js";
 import { DEFAULT_COMPATIBILITY_MATRIX } from "./compatibility.js";
+import { emptyTaskDefaults } from "./task-defaults.js";
+import type { TaskDefaults } from "./types.js";
+import type { ProjectBusiness } from "./project-business.js";
 import { DEFAULT_TARGETS, type CompatibilitySystem, type DeliveryProject, type EvidenceRecord, type ReleaseCandidate, type ReleaseTestingRepository, type SoftwareTarget, type TaskAttachment, type TaskAttachmentSummary, type TestPersonnel } from "./types.js";
 
 function orderValue(value: { sortOrder?: number; updatedAt: string }): number {
@@ -32,9 +35,9 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
   }
   async queryTasks(scope: TaskQueryScope): Promise<TaskPage> { return queryTaskPage([...this.candidates.values()], scope, await this.listProjects()); }
   async listTaskSignals(): Promise<TaskSignal[]> { const projects = await this.listProjects(); return [...this.candidates.values()].sort(sortByOrder).map(task => taskSignal(task, taskWorkflow(task, projects))); }
-  async taskOrder(projectId: string) { return [...this.candidates.values()].filter(task => task.projectId === projectId).sort(sortByOrder).map(({ id, sortOrder, createdAt, updatedAt }) => ({ id, sortOrder, createdAt, updatedAt })); }
-  withProjectTaskLock<T>(projectId: string, run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
-    const key = `project:${projectId}`;
+  async taskOrder(projectId?: string) { return [...this.candidates.values()].filter(task => !projectId || task.projectId === projectId).sort(sortByOrder).map(({ id, projectId, sortOrder, createdAt, updatedAt }) => ({ id, projectId, sortOrder, createdAt, updatedAt })); }
+  withTaskOrderLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+    const key = "task-order";
     const result = (this.pending.get(key) ?? Promise.resolve()).then(() => run(this));
     const settled = result.catch(() => undefined);
     this.pending.set(key, settled);
@@ -67,6 +70,7 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
   private targets: SoftwareTarget[] = structuredClone(DEFAULT_TARGETS);
   private compatibilityMatrix: CompatibilitySystem[] = structuredClone(DEFAULT_COMPATIBILITY_MATRIX);
   private personnel: TestPersonnel[] = [];
+  private taskDefaults: TaskDefaults = emptyTaskDefaults();
 
   async listProjects(): Promise<DeliveryProject[]> {
     return [...this.projects.values()].sort(sortByOrder).map(value => ({ ...structuredClone(value), business: value.business ?? "app" }));
@@ -134,6 +138,8 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
   async saveCompatibilityMatrix(matrix: CompatibilitySystem[]): Promise<void> { this.compatibilityMatrix = structuredClone(matrix); }
   async listPersonnel(): Promise<TestPersonnel[]> { return structuredClone(this.personnel); }
   async savePersonnel(personnel: TestPersonnel[]): Promise<void> { this.personnel = structuredClone(personnel); }
+  async getTaskDefaults(): Promise<TaskDefaults> { return structuredClone(this.taskDefaults); }
+  async saveTaskDefaultRelatedIds(business: ProjectBusiness, relatedIds: string[]): Promise<void> { this.taskDefaults[business] = { relatedIds: [...relatedIds] }; }
 }
 
 interface ProjectRow { data: DeliveryProject }
@@ -167,16 +173,16 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
     return (await this.database.query<TaskSignal>(`SELECT id, project_id AS "projectId", archived, completed, blocked, paused, ready,
       awaiting_review AS "awaitingReview", ready_to_launch AS "readyToLaunch" FROM (${TASK_FACTS_SQL}) source ORDER BY COALESCE((data->>'sortOrder')::double precision, 9007199254740991), data->>'createdAt', id`)).rows;
   }
-  async taskOrder(projectId: string) {
-    return (await this.database.query<Pick<ReleaseCandidate, "id" | "sortOrder" | "createdAt" | "updatedAt">>(`SELECT id, (data->>'sortOrder')::double precision AS "sortOrder", data->>'createdAt' AS "createdAt", data->>'updatedAt' AS "updatedAt"
-      FROM release_testing_candidates WHERE project_id = $1 ORDER BY COALESCE((data->>'sortOrder')::double precision, 9007199254740991), data->>'createdAt', id`, [projectId])).rows;
+  async taskOrder(projectId?: string) {
+    return (await this.database.query<Pick<ReleaseCandidate, "id" | "projectId" | "sortOrder" | "createdAt" | "updatedAt">>(`SELECT id, project_id AS "projectId", (data->>'sortOrder')::double precision AS "sortOrder", data->>'createdAt' AS "createdAt", data->>'updatedAt' AS "updatedAt"
+      FROM release_testing_candidates ${projectId ? "WHERE project_id = $1" : ""} ORDER BY COALESCE((data->>'sortOrder')::double precision, 9007199254740991), data->>'createdAt', id`, projectId ? [projectId] : [])).rows;
   }
-  async withProjectTaskLock<T>(projectId: string, run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+  async withTaskOrderLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
     if (!this.database.withConnection) throw new Error("Task ordering requires a transaction connection");
     return this.database.withConnection(async client => {
       await client.query("BEGIN");
       try {
-        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`task-order:${projectId}`]);
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["release-testing:task-order"]);
         const result = await run(new PostgresReleaseTestingRepository(client, true));
         await client.query("COMMIT"); return result;
       } catch (error) { await client.query("ROLLBACK"); throw error; }
@@ -308,5 +314,17 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
   async savePersonnel(personnel: TestPersonnel[]): Promise<void> {
     await this.database.query(`INSERT INTO release_testing_settings (key, data, updated_at)
       VALUES ('personnel', $1::jsonb, now()) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`, [JSON.stringify(personnel)]);
+  }
+
+  async getTaskDefaults(): Promise<TaskDefaults> {
+    const result = await this.database.query<{ data: Partial<TaskDefaults> }>("SELECT data FROM release_testing_settings WHERE key = 'task-defaults'");
+    return { ...emptyTaskDefaults(), ...result.rows[0]?.data };
+  }
+
+  async saveTaskDefaultRelatedIds(business: ProjectBusiness, relatedIds: string[]): Promise<void> {
+    // Merge one business atomically so simultaneous edits to other businesses survive.
+    await this.database.query(`INSERT INTO release_testing_settings (key, data, updated_at)
+      VALUES ('task-defaults', $1::jsonb, now()) ON CONFLICT (key) DO UPDATE
+      SET data = release_testing_settings.data || EXCLUDED.data, updated_at = EXCLUDED.updated_at`, [JSON.stringify({ [business]: { relatedIds } })]);
   }
 }

@@ -2,6 +2,7 @@ import { recordAssignment } from "./assignment-notice.js";
 import { recordTaskActivity } from "./task-activity.js";
 import type { ReleaseTestingConfig } from "./config.js";
 import { normalizeAssignees } from "./task-assignees.js";
+import { availableTaskDefaults, availableDefaultRelatedIds } from "./task-defaults.js";
 import { DEFAULT_TASK_QUERY, resolveTaskScope, taskOverview, taskSignal, type TaskDetailData, type TaskQuery, type TaskWorkspaceBoard } from "./task-catalog.js";
 import { withDefaultCompatibility } from "./compatibility.js";
 import { canAdvanceTaskStage, isTaskAdministrator, requireTaskOperator, TaskAccessDeniedError, type TaskActor } from "./task-permissions.js";
@@ -239,14 +240,14 @@ export class ReleaseTestingService {
     });
   }
   async workspace(query: TaskQuery = DEFAULT_TASK_QUERY, actor?: TaskActor): Promise<TaskWorkspaceBoard> {
-    const [projects, targets, compatibilityMatrix, personnel, signals] = await Promise.all([
-      this.configuredProjects(), this.repository.listTargets(), this.repository.listCompatibilityMatrix(), this.repository.listPersonnel(), this.repository.listTaskSignals(),
+    const [projects, targets, compatibilityMatrix, personnel, signals, taskDefaults] = await Promise.all([
+      this.configuredProjects(), this.repository.listTargets(), this.repository.listCompatibilityMatrix(), this.repository.listPersonnel(), this.repository.listTaskSignals(), this.repository.getTaskDefaults(),
     ]);
     const scope = resolveTaskScope(query, projects, targets, personnel.filter(person => person.enabled && person.userId === actor?.personnelUserId).map(person => person.id), isTaskAdministrator(actor));
     const { items, ...taskPage } = await this.repository.queryTasks(scope);
     items.forEach(task => aggregatePlatformProgress(task, taskWorkflow(task, projects)));
     const current = signals.filter(task => !task.archived);
-    return { stages: WORKFLOW_STAGES, projects, targets, compatibilityMatrix, personnel, candidates: items, evidence: [], attachments: [],
+    return { stages: WORKFLOW_STAGES, projects, targets, compatibilityMatrix, personnel, taskDefaults: availableTaskDefaults(taskDefaults, personnel), candidates: items, evidence: [], attachments: [],
       taskPage, taskQuery: { ...query, page: taskPage.page }, taskOverview: taskOverview(signals, projects),
       metrics: { activeCandidates: current.filter(task => !task.completed).length, blockedCandidates: current.filter(task => task.blocked).length,
         awaitingReview: current.filter(task => task.awaitingReview).length, readyToLaunch: current.filter(task => task.readyToLaunch).length } };
@@ -281,11 +282,16 @@ export class ReleaseTestingService {
 
   async moveTask(projectId: string, id: string, anchorId: string, placement: "before" | "after" | "first" | "last"): Promise<{ ok: true }> {
     if (id === anchorId) throw new ReleaseTestingValidationError("不能将任务移动到自身");
-    return this.repository.withProjectTaskLock(projectId, async repository => {
-      const order = await repository.taskOrder(projectId);
-      if (!order.some(task => task.id === id) || (["before", "after"].includes(placement) && !order.some(task => task.id === anchorId))) throw new ReleaseTestingValidationError("排序任务必须属于同一项目，且仍然存在");
+    return this.repository.withTaskOrderLock(async repository => {
+      const order = await repository.taskOrder();
+      const scoped = order.filter(task => !projectId || task.projectId === projectId);
+      if (!scoped.some(task => task.id === id) || (["before", "after"].includes(placement) && !scoped.some(task => task.id === anchorId))) throw new ReleaseTestingValidationError("排序任务不在当前范围内，或已被删除，请刷新后重试");
+      if (placement === "first" || placement === "last") {
+        anchorId = (placement === "first" ? scoped[0] : scoped.at(-1))!.id;
+        if (anchorId === id) return { ok: true };
+      }
       const remaining = order.filter(task => task.id !== id);
-      const destination = placement === "first" ? 0 : placement === "last" ? remaining.length : remaining.findIndex(task => task.id === anchorId) + (placement === "after" ? 1 : 0);
+      const destination = remaining.findIndex(task => task.id === anchorId) + (placement === "after" || placement === "last" ? 1 : 0);
       const before = remaining[destination - 1]?.sortOrder, after = remaining[destination]?.sortOrder;
       const rank = before == null ? (after ?? 0) - 1024 : after == null ? before + 1024 : before + (after - before) / 2;
       const normalize = order.some(task => task.sortOrder == null) || !Number.isFinite(rank) || (before != null && rank <= before) || (after != null && rank >= after);
@@ -293,7 +299,7 @@ export class ReleaseTestingService {
       const writes = normalize ? remaining.map((task, index) => ({ id: task.id, rank: index * 1024 })) : [{ id, rank }];
       for (const write of writes) await repository.withCandidateLock(write.id, async locked => {
         const task = await locked.findCandidate(write.id);
-        if (!task || task.projectId !== projectId) throw new ReleaseTestingValidationError("任务列表已变化，请刷新后重试");
+        if (!task) throw new ReleaseTestingValidationError("任务列表已变化，请刷新后重试");
         task.sortOrder = write.rank;
         await locked.saveCandidate(task);
       });
@@ -311,7 +317,7 @@ export class ReleaseTestingService {
   constructor(private readonly repository: ReleaseTestingRepository, private readonly options: ReleaseTestingServiceOptions = {}) {}
 
   async board(): Promise<WorkflowBoard> {
-    const [candidates, evidence, attachments, targets, compatibilityMatrix, personnel] = await Promise.all([this.repository.listCandidates(), this.repository.listEvidence(), this.repository.listAttachments(), this.repository.listTargets(), this.repository.listCompatibilityMatrix(), this.repository.listPersonnel()]);
+    const [candidates, evidence, attachments, targets, compatibilityMatrix, personnel, taskDefaults] = await Promise.all([this.repository.listCandidates(), this.repository.listEvidence(), this.repository.listAttachments(), this.repository.listTargets(), this.repository.listCompatibilityMatrix(), this.repository.listPersonnel(), this.repository.getTaskDefaults()]);
     let projects = await this.configuredProjects();
     if (projects.length) this.projectsSynchronized = true;
     if (!projects.length && !this.projectsSynchronized) {
@@ -327,10 +333,18 @@ export class ReleaseTestingService {
       blockedCandidates: candidates.filter(candidate => candidate.progressStatus === "blocked").length,
       awaitingReview: candidates.filter(candidate => candidate.currentProgress === "release-flow" && candidate.releaseState === "pending-signature").length,
       readyToLaunch: candidates.filter(candidate => candidate.currentProgress === "release-flow" && candidate.releaseState === "pending-release").length,
-    }, personnel };
+    }, personnel, taskDefaults: availableTaskDefaults(taskDefaults, personnel) };
   }
 
   async listPersonnel(): Promise<TestPersonnel[]> { return this.repository.listPersonnel(); }
+
+  async saveTaskDefaultRelatedIds(business: ProjectBusiness, input: unknown): Promise<{ relatedIds: string[] }> {
+    if (!isProjectBusiness(business)) throw new ReleaseTestingValidationError("业务分类无效");
+    const personnel = await this.repository.listPersonnel();
+    const { assignees } = normalizeAssignees({ ownerId: "", supportIds: [], relatedIds: input }, personnel);
+    await this.repository.saveTaskDefaultRelatedIds(business, assignees.relatedIds);
+    return { relatedIds: assignees.relatedIds };
+  }
 
   async syncPersonnel(rootDepartmentName = "智能信息化部", onProgress?: (progress: DingTalkDirectorySyncProgress) => void): Promise<import("./types.js").PersonnelSyncResult> {
     if (!this.options.syncDingTalkDirectory) throw new ReleaseTestingValidationError("未配置钉钉组织架构同步服务");
@@ -540,19 +554,27 @@ export class ReleaseTestingService {
     const targetIds = input.linkedTargets ?? projectTargets;
     if (targetIds.some(id => !projectTargets.includes(id))) throw new ReleaseTestingValidationError("适配平台必须属于当前项目集");
     const normalizedTargets = validTargets(targetIds, catalog);
-    const existingCandidates = await this.repository.taskOrder(project.id);
     const timestamp = now();
     const profile = workflowProfile(project.business), initial = profile.stages[0]!.id;
     if (!profile.testing && plannedSubmitDate) throw new ReleaseTestingValidationError("效能平台无需预计提测日期");
-    const candidate: ReleaseCandidate = { id: randomUUID(), projectId: project.id, title: input.title.trim(), owner: input.owner?.trim() ?? "", taskType: validTaskType(input.taskType), testSupports: cleanPeople(input.testSupports), developers: cleanPeople(input.developers), priority: validPriority(input.priority), ...(plannedSubmitDate ? { plannedSubmitDate } : {}), ...(plannedCompletionDate ? { plannedCompletionDate } : {}), ...(actualCompletionDate ? { actualCompletionDate } : {}), linkedApps: targetNames(normalizedTargets, catalog), linkedTargets: normalizedTargets, currentProgress: initial, progressStatus: "in-progress", progressPercent: 0, checkpoints: stageMap(initial, profile), blockers: [], evidenceCount: 0, coverage: { done: 0, total: 0 }, sortOrder: existingCandidates.reduce((maximum, task) => Math.max(maximum, task.sortOrder ?? 0), -1024) + 1024, updatedAt: timestamp, createdAt: timestamp };
-    if (input.assignees !== undefined) Object.assign(candidate, await normalizeAssignees(input.assignees, await this.repository.listPersonnel()));
-    else if (!candidate.owner) candidate.assignees = { ownerId: "", supportIds: [], relatedIds: [] };
+    const candidate: ReleaseCandidate = { id: randomUUID(), projectId: project.id, title: input.title.trim(), owner: input.owner?.trim() ?? "", taskType: validTaskType(input.taskType), testSupports: cleanPeople(input.testSupports), developers: cleanPeople(input.developers), priority: validPriority(input.priority), ...(plannedSubmitDate ? { plannedSubmitDate } : {}), ...(plannedCompletionDate ? { plannedCompletionDate } : {}), ...(actualCompletionDate ? { actualCompletionDate } : {}), linkedApps: targetNames(normalizedTargets, catalog), linkedTargets: normalizedTargets, currentProgress: initial, progressStatus: "in-progress", progressPercent: 0, checkpoints: stageMap(initial, profile), blockers: [], evidenceCount: 0, coverage: { done: 0, total: 0 }, updatedAt: timestamp, createdAt: timestamp };
+    const personnel = await this.repository.listPersonnel();
+    const defaultRelatedIds = availableDefaultRelatedIds(await this.repository.getTaskDefaults(), project.business, personnel);
+    if (input.assignees !== undefined) Object.assign(candidate, normalizeAssignees(input.assignees, personnel, defaultRelatedIds));
+    else {
+      if (input.developers === undefined) candidate.developers = defaultRelatedIds.map(id => personnel.find(person => person.id === id)!.name);
+      if (!candidate.owner) candidate.assignees = { ownerId: "", supportIds: [], relatedIds: input.developers === undefined ? defaultRelatedIds : [] };
+    }
     if (profile.testing) candidate.testing = withDefaultCompatibility(undefined, catalog.filter(target => normalizedTargets.includes(target.id)), await this.repository.listCompatibilityMatrix());
     candidate.targetProgress = Object.fromEntries(normalizedTargets.map(targetId => [targetId, platformProgressFrom(candidate)]));
     await recordAssignment(candidate, undefined, this.repository, this.options.assignmentNotifications, actor);
-    await this.repository.withCandidateLock(candidate.id, async repository => {
-      await repository.saveCandidate(candidate);
-      await recordTaskActivity(repository, undefined, candidate, actor);
+    await this.repository.withTaskOrderLock(async repository => {
+      const order = await repository.taskOrder();
+      candidate.sortOrder = order.reduce((maximum, task) => Math.max(maximum, task.sortOrder ?? 0), -1024) + 1024;
+      await repository.withCandidateLock(candidate.id, async locked => {
+        await locked.saveCandidate(candidate);
+        await recordTaskActivity(locked, undefined, candidate, actor);
+      });
     });
     return candidate;
   }
@@ -814,19 +836,21 @@ export class ReleaseTestingService {
     });
   }
   async reorderCandidates(projectId: string, ids: string[]): Promise<ReleaseCandidate[]> {
-    const projects = await this.repository.listProjects();
-    if (!projects.some(project => project.id === projectId)) throw new ReleaseTestingValidationError("项目不存在");
-    const candidates = (await this.repository.listCandidates()).filter(candidate => candidate.projectId === projectId);
-    this.validateOrder(ids, candidates.map(candidate => candidate.id), "任务排序");
-    for (const [sortOrder, id] of ids.entries()) {
-      await this.repository.withCandidateLock(id, async repository => {
-        const candidate = await repository.findCandidate(id);
+    return this.repository.withTaskOrderLock(async repository => {
+      const projects = await repository.listProjects();
+      if (!projects.some(project => project.id === projectId)) throw new ReleaseTestingValidationError("项目不存在");
+      const order = await repository.taskOrder();
+      this.validateOrder(ids, order.filter(task => task.projectId === projectId).map(task => task.id), "任务排序");
+      let index = 0;
+      const reordered = order.map(task => task.projectId === projectId ? ids[index++]! : task.id);
+      for (const [position, id] of reordered.entries()) await repository.withCandidateLock(id, async locked => {
+        const candidate = await locked.findCandidate(id);
         if (!candidate) throw new ReleaseTestingNotFoundError(id);
-        candidate.sortOrder = sortOrder; candidate.updatedAt = now();
-        await repository.saveCandidate(candidate);
+        candidate.sortOrder = position * 1024;
+        await locked.saveCandidate(candidate);
       });
-    }
-    return (await this.repository.listCandidates()).filter(candidate => candidate.projectId === projectId);
+      return (await repository.listCandidates()).filter(candidate => candidate.projectId === projectId);
+    });
   }
   private validateOrder(ids: string[], expected: string[], label: string): void { if (ids.length !== expected.length || new Set(ids).size !== ids.length || ids.some(id => !expected.includes(id))) { const subject = label === "任务排序" ? "任务" : "项目集"; throw new ReleaseTestingValidationError(label + "必须包含当前全部" + subject + "且不能重复"); } }
   async addAttachment(id: string, input: Omit<TaskAttachment, "id" | "candidateId" | "createdAt" | "category" | "targetId">, category: TaskAttachmentCategory = "submission", targetId?: string, actor?: TaskActor): Promise<ReleaseCandidate> {

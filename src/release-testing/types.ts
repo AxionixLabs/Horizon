@@ -227,6 +227,7 @@ export interface PlatformSelfTesting {
 }
 
 export interface TaskAssignees { ownerId: string; supportIds: string[]; relatedIds: string[]; }
+export type TaskDefaults = Record<ProjectBusiness, { relatedIds: string[] }>;
 
 export interface ReleaseCandidate {
   assignmentNotice?: import("./assignment-model.js").AssignmentNotice;
@@ -309,6 +310,7 @@ export interface WorkflowBoard {
   targets: SoftwareTarget[];
   compatibilityMatrix?: CompatibilitySystem[];
   personnel?: TestPersonnel[];
+  taskDefaults?: TaskDefaults;
   metrics: {
     activeCandidates: number;
     blockedCandidates: number;
@@ -321,8 +323,8 @@ export interface ReleaseTestingRepository {
   withProjectCatalogLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T>;
   queryTasks(scope: TaskQueryScope): Promise<TaskPage>;
   listTaskSignals(): Promise<TaskSignal[]>;
-  withProjectTaskLock<T>(projectId: string, run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T>;
-  taskOrder(projectId: string): Promise<Array<Pick<ReleaseCandidate, "id" | "sortOrder" | "createdAt" | "updatedAt">>>;
+  withTaskOrderLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T>;
+  taskOrder(projectId?: string): Promise<Array<Pick<ReleaseCandidate, "id" | "projectId" | "sortOrder" | "createdAt" | "updatedAt">>>;
   withCandidateLock<T>(id: string, run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T>;
   deleteCandidate(id: string): Promise<void>;
   listProjects(): Promise<DeliveryProject[]>;
@@ -343,4 +345,6 @@ export interface ReleaseTestingRepository {
   saveCompatibilityMatrix(matrix: CompatibilitySystem[]): Promise<void>;
   listPersonnel(): Promise<TestPersonnel[]>;
   savePersonnel(personnel: TestPersonnel[]): Promise<void>;
+  getTaskDefaults(): Promise<TaskDefaults>;
+  saveTaskDefaultRelatedIds(business: ProjectBusiness, relatedIds: string[]): Promise<void>;
 }

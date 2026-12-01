@@ -48,9 +48,9 @@ export function DetailPeopleEditor({ personnel, value, disabled, onChange, assig
       onChange={ownerId => onChange({ ...selected, ownerId })} />
     </AssignmentNoticeField>
     <PersonSelect id="detail-supports" label={TASK_PERSON_LABELS.support} multiple value={selected.supportIds} options={options} disabled={disabled}
-      onChange={supportIds => onChange({ ...selected, supportIds })} />
+      removableTags onChange={supportIds => onChange({ ...selected, supportIds })} />
     <PersonSelect id="detail-related" label={TASK_PERSON_LABELS.related} multiple value={selected.relatedIds} options={options} disabled={disabled}
-      onChange={relatedIds => onChange({ ...selected, relatedIds })} />
+      removableTags onChange={relatedIds => onChange({ ...selected, relatedIds })} />
   </div>;
 }
 

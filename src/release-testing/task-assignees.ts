@@ -1,7 +1,7 @@
 import type { TaskAssignees, TestPersonnel } from "./types.js";
 import { ReleaseTestingValidationError } from "./service.js";
 
-export function normalizeAssignees(input: unknown, personnel: TestPersonnel[]) {
+export function normalizeAssignees(input: unknown, personnel: TestPersonnel[], defaultRelatedIds?: string[]) {
   let value: unknown = input;
   if (typeof value === "string") {
     try { value = JSON.parse(value); } catch { throw new ReleaseTestingValidationError("任务人员格式无效"); }
@@ -13,7 +13,7 @@ export function normalizeAssignees(input: unknown, personnel: TestPersonnel[]) {
     return [...new Set(items as string[])];
   };
   if (raw.ownerId !== undefined && (typeof raw.ownerId !== "string" || raw.ownerId.length > 160)) throw new ReleaseTestingValidationError("任务主责格式无效");
-  const assignees: TaskAssignees = { ownerId: typeof raw.ownerId === "string" ? raw.ownerId.trim() : "", supportIds: list(raw.supportIds), relatedIds: list(raw.relatedIds) };
+  const assignees: TaskAssignees = { ownerId: typeof raw.ownerId === "string" ? raw.ownerId.trim() : "", supportIds: list(raw.supportIds), relatedIds: list(raw.relatedIds === undefined ? defaultRelatedIds : raw.relatedIds) };
   const name = (id: string) => {
     const person = personnel.find(person => person.id === id && person.enabled);
     if (!person) throw new ReleaseTestingValidationError("任务人员已失效，请重新选择");

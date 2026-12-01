@@ -1,6 +1,7 @@
 import { InvalidationFeed } from "../core/invalidation-feed.js";
 import type { CompatibilitySystem, DeliveryProject, EvidenceRecord, ReleaseCandidate, ReleaseTestingRepository, SoftwareTarget, TaskAttachment, TestPersonnel } from "./types.js";
 import type { TaskQueryScope } from "./task-catalog.js";
+import type { ProjectBusiness } from "./project-business.js";
 
 /** Decorates persistence, so HTTP, capabilities and report signing share the same commit boundary. */
 export class ObservableReleaseTestingRepository implements ReleaseTestingRepository {
@@ -22,10 +23,10 @@ export class ObservableReleaseTestingRepository implements ReleaseTestingReposit
   }
   queryTasks(scope: TaskQueryScope) { return this.source.queryTasks(scope); }
   listTaskSignals() { return this.source.listTaskSignals(); }
-  taskOrder(projectId: string) { return this.source.taskOrder(projectId); }
-  async withProjectTaskLock<T>(projectId: string, run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+  taskOrder(projectId?: string) { return this.source.taskOrder(projectId); }
+  async withTaskOrderLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
     let dirty = false;
-    const result = await this.source.withProjectTaskLock(projectId, repository => run(new ObservableReleaseTestingRepository(repository, this.changes, () => { dirty = true; })));
+    const result = await this.source.withTaskOrderLock(repository => run(new ObservableReleaseTestingRepository(repository, this.changes, () => { dirty = true; })));
     if (dirty) this.changed();
     return result;
   }
@@ -39,6 +40,8 @@ export class ObservableReleaseTestingRepository implements ReleaseTestingReposit
   listTargets() { return this.source.listTargets(); }
   listCompatibilityMatrix() { return this.source.listCompatibilityMatrix(); }
   listPersonnel() { return this.source.listPersonnel(); }
+  getTaskDefaults() { return this.source.getTaskDefaults(); }
+  async saveTaskDefaultRelatedIds(business: ProjectBusiness, relatedIds: string[]) { await this.source.saveTaskDefaultRelatedIds(business, relatedIds); this.changed(); }
   async saveProject(value: DeliveryProject) { await this.source.saveProject(value); this.changed(); }
   async deleteProject(id: string) { await this.source.deleteProject(id); this.changed(); }
   async saveCandidate(value: ReleaseCandidate) { await this.source.saveCandidate(value); this.changed(); }

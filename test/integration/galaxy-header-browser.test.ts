@@ -565,14 +565,116 @@ describe("production galaxy header", { skip: !executablePath }, () => {
         await page.locator(".galaxy-space").evaluate(element => { (element as HTMLElement).dataset.instance = "retained"; });
         await page.locator(".task-hero-size").click(); await settle(page);
         const enlarged = (await page.locator(".task-header-content").boundingBox())!, inner = (await page.locator(".galaxy-scene").boundingBox())!;
-        assert.equal(enlarged.height, 500);
-        assert.ok(inner.height <= enlarged.height && inner.y >= enlarged.y);
+        assert.deepEqual(enlarged, { x: 0, y: 0, width, height: 1000 }, "full screen escapes the content column in both directions");
+        assert.deepEqual(inner, enlarged, "the renderer fills the complete fullscreen host");
+        assert.equal(await page.locator(".task-hero").evaluate(node => node.matches(":popover-open")), true);
+        assert.equal(await page.locator(".task-hero").evaluate(node => node.contains(document.elementFromPoint(innerWidth - 1, innerHeight / 2))), true, "the scrollbar gutter does not leave an uncovered strip");
+        assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "hidden");
+        await page.screenshot({ path: `.artifacts/galaxy-integration/fullscreen-${width}.png` });
         await page.keyboard.press("Escape"); await settle(page);
         assert.equal(await page.locator(".galaxy-space").getAttribute("data-instance"), "retained");
         assert.equal((await page.locator(".task-header-content").boundingBox())!.height, host.height);
+        assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "");
+        assert.deepEqual(await page.evaluate(() => [document.documentElement.style.scrollbarGutter, document.documentElement.style.paddingRight]), ["", ""]);
+        assert.equal(await page.locator(".task-hero-size").evaluate(node => node === document.activeElement), true);
         await page.getByRole("button", { name: "收起门头", exact: true }).click();
         assert.equal((await page.locator(".task-hero").boundingBox())!.height, 44);
       }
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("fits short and landscape viewports without bottom overflow or clipping the controls", async () => {
+    const f = await fixture();
+    try {
+      const { page } = f;
+      await expand(page);
+      await page.getByRole("button", { name: "全屏查看星图", exact: true }).click();
+      await mkdir(".artifacts/galaxy-integration", { recursive: true });
+      for (const [width, height] of [[1440, 500], [844, 390], [390, 640], [320, 320]] as const) {
+        await page.setViewportSize({ width, height }); await settle(page);
+        for (const selector of [".task-hero", ".task-header-content", ".galaxy-scene", ".galaxy-space"]) {
+          assert.deepEqual(await page.locator(selector).boundingBox(), { x: 0, y: 0, width, height }, selector);
+        }
+        assert.equal(await page.locator(".task-hero").evaluate(node => node.scrollHeight === node.clientHeight), true, "the fullscreen host has no extra scrollable height");
+        for (const selector of [".task-hero-toolbar", ".galaxy-credit"]) {
+          const rect = (await page.locator(selector).boundingBox())!;
+          assert.ok(rect.y >= 0 && rect.y + rect.height <= height, `${selector} remains within the viewport`);
+        }
+        assert.equal(await page.locator(".task-hero").evaluate(node => node.contains(document.elementFromPoint(innerWidth - 1, innerHeight - 1))), true, "the bottom-right corner is covered");
+        await page.screenshot({ path: `.artifacts/galaxy-integration/fullscreen-${width}x${height}.png` });
+      }
+      await page.keyboard.press("Escape");
+      assert.equal(await page.locator(".task-hero").getAttribute("data-enlarged"), "false");
+      assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "");
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("keeps fullscreen transitions, nested surfaces and navigation independent of the page layout", async () => {
+    const f = await fixture({ motion: true, attention: true });
+    try {
+      const { page } = f;
+      await expand(page);
+      await page.getByRole("button", { name: "暂停动态", exact: true }).click();
+      await page.evaluate(() => scrollTo(0, 48));
+      const initialScroll = await page.evaluate(() => scrollY);
+      const frame = await page.locator(".task-hero-frame").boundingBox();
+      await page.locator(".galaxy-space").evaluate(node => { (node as HTMLElement).dataset.instance = "same-camera"; });
+      // A transformed, clipping ancestor must not contain the fullscreen surface.
+      await page.locator(".galaxy-header").evaluate(node => { (node as HTMLElement).style.cssText = "transform: translateZ(0); overflow: hidden; contain: paint"; });
+      await page.getByRole("button", { name: "全屏查看星图", exact: true }).click();
+      await settle(page);
+      assert.deepEqual(await page.locator(".task-hero").boundingBox(), { x: 0, y: 0, width: 1440, height: 1000 });
+      assert.deepEqual(await page.locator(".task-hero-frame").boundingBox(), frame, "the original row is reserved");
+      assert.equal(await page.getByRole("button", { name: "开启动效", exact: true }).count(), 1);
+      const lastControl = page.locator(".task-hero button:visible").last();
+      await lastControl.focus();
+      await page.keyboard.press("Tab");
+      assert.equal(await page.getByRole("button", { name: "开启动效", exact: true }).evaluate(node => node === document.activeElement), true, "Tab wraps inside the fullscreen surface");
+      await page.keyboard.press("Shift+Tab");
+      assert.equal(await lastControl.evaluate(node => node === document.activeElement), true);
+      await page.mouse.wheel(0, 300);
+      assert.equal(await page.evaluate(() => scrollY), initialScroll, "background scrolling is locked");
+      const attention = page.locator('.galaxy-attention[data-kind="blocked"]').first();
+      await attention.click();
+      const queue = page.getByRole("dialog", { name: "注意队列", exact: true });
+      await queue.waitFor();
+      await page.keyboard.press("Escape");
+      await queue.waitFor({ state: "hidden" });
+      assert.equal(await page.locator(".task-hero").getAttribute("data-enlarged"), "true", "first Escape only dismisses the nested popover");
+      await attention.click();
+      await queue.getByRole("button", { name: /^打开 .*待修复/ }).first().click();
+      await page.locator("#evidence-modal").waitFor();
+      assert.equal(await page.locator(".task-hero").getAttribute("data-enlarged"), "false", "task detail is not hidden behind fullscreen");
+      assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "hidden", "the task dialog retains its own scroll lock");
+      await page.locator("#close-evidence").click();
+      assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "");
+      await page.getByRole("button", { name: "全屏查看星图", exact: true }).click();
+      await page.keyboard.press("Escape");
+      await settle(page);
+      assert.equal(await page.locator(".task-hero").getAttribute("data-enlarged"), "false", "Escape during the entrance animation closes cleanly");
+      assert.equal(await page.evaluate(() => scrollY), initialScroll);
+      await page.getByRole("button", { name: "全屏查看星图", exact: true }).click();
+      await page.setViewportSize({ width: 900, height: 700 }); await settle(page);
+      assert.deepEqual(await page.locator(".task-hero").boundingBox(), { x: 0, y: 0, width: 900, height: 700 });
+      await page.getByRole("button", { name: "退出全屏", exact: true }).click(); await settle(page);
+      await page.getByRole("button", { name: "全屏查看星图", exact: true }).click(); await settle(page);
+      await page.evaluate(() => { location.hash = "#settings"; });
+      await page.locator('.platform-sidebar a[href="#settings"][aria-current="page"]').waitFor();
+      assert.equal(await page.locator(".task-hero").getAttribute("data-enlarged"), "false");
+      assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "");
+      await page.evaluate(() => { location.hash = "#tasks"; });
+      await page.getByRole("button", { name: "展开门头", exact: true }).waitFor();
+      await expand(page);
+      assert.equal(await page.locator(".galaxy-space").getAttribute("data-instance"), "same-camera");
+      await page.getByRole("button", { name: "全屏查看星图", exact: true }).click(); await settle(page);
+      await page.getByRole("button", { name: "开启动效", exact: true }).click();
+      const frames = await page.evaluate(() => window.galaxyFrames); await settle(page);
+      assert.ok(await page.evaluate(value => window.galaxyFrames > value, frames), "fullscreen continues rendering after resize and navigation");
+      await page.getByRole("button", { name: "收起门头", exact: true }).click(); await settle(page);
+      assert.equal(await page.locator(".task-hero").getAttribute("data-enlarged"), "false");
+      assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "");
       assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
   });

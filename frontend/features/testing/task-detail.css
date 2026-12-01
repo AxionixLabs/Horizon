@@ -90,7 +90,8 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal label { display: grid; gap: 4px; margin: 0; color: var(--detail-secondary); font-size: 12px; font-weight: 400; }
 #evidence-modal .detail-blockers { margin-top: 12px; font-weight: 560; }
 #evidence-modal .detail-blockers input { min-width: 0; width: 100%; height: var(--detail-control-height); border: 1px solid var(--detail-line); border-radius: 8px; padding: 8px 12px; color: var(--detail-ink); background: var(--panel); font-size: 13px; }
-#evidence-modal .react-select .custom-select-trigger { min-width: 0; min-height: var(--detail-control-height); height: var(--detail-control-height); border-color: var(--detail-line); border-radius: 8px; padding: 8px 32px 8px 12px; color: var(--detail-ink); background: var(--panel); font-size: 13px; font-weight: 400; }
+#evidence-modal .react-select > .custom-select-trigger { min-width: 0; min-height: var(--detail-control-height); height: var(--detail-control-height); border-color: var(--detail-line); border-radius: 8px; padding: 8px 32px 8px 12px; color: var(--detail-ink); background: var(--panel); font-size: 13px; font-weight: 400; }
+#evidence-modal .select-tag-control { height: var(--detail-control-height); padding: 3px; border-radius: 8px; }
 #evidence-modal .custom-select-menu { max-height: 280px; border-color: var(--detail-line); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px rgba(20,28,32,.1); }
 #evidence-modal .custom-select-option { min-height: 36px; border-radius: 4px; font-size: 13px; font-weight: 400; }
 #evidence-modal .detail-platform-entries { display: grid; grid-template-columns: repeat(var(--detail-platform-columns),minmax(0,1fr)); gap: 8px; }

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { lockDocumentScroll } from "./document-scroll.js";
 
 interface DialogProps {
   id: string;
@@ -33,8 +34,7 @@ export function Dialog({ id, titleId, descriptionId, className, backdropClassNam
     const inertTargets = pageShell && !root.contains(pageShell) && !siblings.includes(pageShell) ? [...siblings, pageShell] : siblings;
     const previousInert = inertTargets.map(node => [node, node.inert] as const);
     previousInert.forEach(([node]) => { node.inert = true; });
-    const overflow = document.documentElement.style.overflow;
-    document.documentElement.style.overflow = "hidden";
+    const unlockScroll = lockDocumentScroll();
     const focusable = () => [...root.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex]')]
       .filter(node => node.tabIndex >= 0 && !node.matches(":disabled") && !node.closest("[hidden], [inert]") && node.getClientRects().length > 0);
     const focusInside = () => {
@@ -65,7 +65,7 @@ export function Dialog({ id, titleId, descriptionId, className, backdropClassNam
       document.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("focusin", onFocus);
       previousInert.forEach(([node, value]) => { node.inert = value; });
-      document.documentElement.style.overflow = overflow;
+      unlockScroll();
       if (previousFocus?.isConnected && !previousFocus.closest("[inert], [hidden]")) previousFocus.focus({ preventScroll: true });
     };
   }, [initialFocus, returnFocus]);

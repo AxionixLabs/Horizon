@@ -326,6 +326,15 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
       }));
       const boardMatch = (pathname: string) => pathname === "/api/v1/management/board" ? {} : undefined;
       cleanups.push(registerManagement({ id: "test-management.board", method: "GET", match: boardMatch, handle: request => api(() => service.workspace(parseTaskQuery(request.url.searchParams), request.principal!)) }));
+      cleanups.push(registerManagement({ id: "test-management.defaults.update", method: "PATCH", match: pathname => {
+        const match = /^\/api\/v1\/management\/task-defaults\/([^/]+)$/.exec(pathname);
+        return match?.[1] ? { business: match[1] } : undefined;
+      }, handle: (request, params) => api(() => {
+        if (!isProjectBusiness(params.business)) throw new ReleaseTestingValidationError("业务分类无效");
+        const value = object(request.body, "task defaults");
+        if (Object.keys(value).some(key => key !== "relatedIds")) throw new ReleaseTestingValidationError("默认相关人配置包含不支持的字段");
+        return service.saveTaskDefaultRelatedIds(params.business, value.relatedIds);
+      }) }));
       cleanups.push(registerManagement({ id: "test-management.task.detail", method: "GET", match: pathname => { const match = /^\/api\/v1\/management\/tasks\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (_request, params) => api(() => service.taskDetail(params.id!)) }));
       cleanups.push(registerManagement({ id: "test-management.task.archive", method: "POST", match: pathname => { const match = /^\/api\/v1\/management\/tasks\/([^/]+)\/archive$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (request, params) => api(() => {
         const value = object(request.body, "archive");
@@ -335,7 +344,7 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
       cleanups.push(registerManagement({ id: "test-management.task.reorder.move", method: "PATCH", match: pathname => pathname === "/api/v1/management/tasks/move" ? {} : undefined, handle: request => api(() => {
         const value = object(request.body, "task move");
         if (value.placement !== "before" && value.placement !== "after" && value.placement !== "first" && value.placement !== "last") throw new ReleaseTestingValidationError("排序位置无效");
-        return service.moveTask(string(value.projectId, "projectId"), string(value.id, "id"), value.placement === "first" || value.placement === "last" ? "" : string(value.anchorId, "anchorId"), value.placement);
+        return service.moveTask(value.projectId === "" || value.projectId === undefined ? "" : string(value.projectId, "projectId"), string(value.id, "id"), value.placement === "first" || value.placement === "last" ? "" : string(value.anchorId, "anchorId"), value.placement);
       }) }));
       cleanups.push(registerManagement({ id: "test-management.project.create", method: "POST", match: pathname => pathname === "/api/v1/management/projects" ? {} : undefined, handle: request => api(() => { const value = object(request.body, "project"); return service.createProject({ name: string(value.name, "name"), owner: string(value.owner, "owner"), business: projectBusiness(value.business), apps: list(value.apps, "apps"), targets: list(value.targets, "targets"), logoDataUrl: optionalLogo(value.logoDataUrl) }); }, 201) }));
       cleanups.push(registerManagement({ id: "test-management.project.rename", method: "PATCH", match: pathname => { const match = /^\/api\/v1\/management\/projects\/(?!order$)([^/]+)$/.exec(pathname); return match?.[1] ? { id: decodeURIComponent(match[1]) } : undefined; }, handle: (request, params) => api(() => { const value = object(request.body, "project"); const hasName = Object.hasOwn(value, "name"); const hasLogo = Object.hasOwn(value, "logoDataUrl"); const hasBusiness = Object.hasOwn(value, "business"); const hasPlanet = Object.hasOwn(value, "planet"); if (!hasName && !hasLogo && !hasBusiness && !hasPlanet) throw new ReleaseTestingValidationError("项目更新内容不能为空"); return service.updateProject(params.id!, { ...(hasName ? { name: string(value.name, "name") } : {}), ...(hasBusiness ? { business: projectBusiness(value.business) } : {}), ...(hasLogo ? { logoDataUrl: optionalLogo(value.logoDataUrl) } : {}), ...(hasPlanet ? { planet: value.planet, expectedUpdatedAt: string(value.expectedUpdatedAt, "expectedUpdatedAt") } : {}) }); }) }));

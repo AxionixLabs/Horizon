@@ -188,11 +188,13 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.locator("#platform-add").click();
       assert.equal(await page.locator("#target-add-business").inputValue(), "productivity");
       await page.locator("#target-add-project").fill("效能服务");
+      await page.locator("#target-add-platform-select .custom-select-trigger").click();
+      await page.locator('#target-add-platform-options [data-value="server"]').click();
       await page.locator("#target-add-submit").click();
       await page.locator("#target-add-modal").waitFor({ state: "hidden" });
       const productivity = (await repository.listProjects()).find(project => project.name === "效能服务")!;
       assert.equal(productivity.business, "productivity");
-      assert.deepEqual(productivity.targets, [], "a new project does not silently bind iOS");
+      assert.equal(productivity.targets.length, 1);
       await page.reload({ waitUntil: "networkidle" });
       assert.equal(await page.locator(`#project-business-${productivity.id}`).inputValue(), "productivity");
       await mkdir(".artifacts/project-business", { recursive: true });
@@ -248,7 +250,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.locator('#candidate-form button[type="submit"]').click();
       await page.locator("#modal").waitFor({ state: "hidden" });
       const task = (await repository.listCandidates())[0]!;
-      assert.deepEqual(task.linkedTargets, project.targets); assert.equal(task.currentProgress, "to-submit");
+      assert.deepEqual(task.linkedTargets, project.targets); assert.equal(task.currentProgress, "development-ready");
       await page.locator(`[data-task-open="${task.id}"]`).click();
       assert.equal(await page.locator("#detail-route").count(), 1);
       await page.locator("#close-evidence").click();
@@ -477,7 +479,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       assert.equal(await last.locator(".task-sort-handle").getAttribute("draggable"), "false");
       await last.locator(".task-sort-handle").press("Alt+ArrowUp");
       assert.equal(writes.length, 1);
-      assert.deepEqual(writes[0], { projectId: home.id, id: added.id, anchorId: ids[0], placement: "before" });
+      assert.deepEqual(writes[0], { projectId: "", id: added.id, anchorId: ids[0], placement: "before" });
       release();
       await page.waitForFunction(id => document.querySelectorAll("[data-task-id]")[1]?.getAttribute("data-task-id") === id, added.id);
       assert.deepEqual((await service.board()).candidates.map(task => task.id), [ids[2], added.id, ids[0], ids[1]]);

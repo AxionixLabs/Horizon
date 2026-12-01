@@ -8,9 +8,9 @@ export function TaskSortControl({ task, board, order }: { task: ReleaseCandidate
   const id = useId();
   const menu = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ top: 0, left: 0 });
-  const tasks = board.candidates.filter(item => item.projectId === task.projectId);
+  const tasks = board.candidates;
   const index = tasks.findIndex(item => item.id === task.id);
-  const scope = { kind: "tasks" as const, projectId: task.projectId };
+  const scope = { kind: "tasks" as const };
   const project = board.projects.find(value => value.id === task.projectId);
   const { draggable, onDragStart, onDragEnd } = order.bind(scope, task.id);
   const move = (offset: number) => {
@@ -36,8 +36,8 @@ export function TaskSortControl({ task, board, order }: { task: ReleaseCandidate
     <div ref={menu} id={id} popover="auto" className="task-sort-menu" style={position} aria-label={`调整 ${task.title} 的顺序`}>
       <button type="button" disabled={order.saving || index <= 0} onClick={() => move(-1)}>上移<span aria-hidden="true">↑</span></button>
       <button type="button" disabled={order.saving || index === tasks.length - 1} onClick={() => move(1)}>下移<span aria-hidden="true">↓</span></button>
-      <button type="button" disabled={order.saving} onClick={() => { menu.current?.hidePopover(); void order.move(scope, task.id, "", "first"); }}>移到项目首位</button>
-      <button type="button" disabled={order.saving} onClick={() => { menu.current?.hidePopover(); void order.move(scope, task.id, "", "last"); }}>移到项目末位</button>
+      <button type="button" disabled={order.saving} onClick={() => { menu.current?.hidePopover(); void order.move(scope, task.id, "", "first"); }}>移到首位</button>
+      <button type="button" disabled={order.saving} onClick={() => { menu.current?.hidePopover(); void order.move(scope, task.id, "", "last"); }}>移到末位</button>
     </div>
   </>;
 }

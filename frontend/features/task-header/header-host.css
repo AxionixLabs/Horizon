@@ -1,7 +1,8 @@
 .task-hero .task-header-content { border: 1px solid var(--nav); border-radius: 18px; background: var(--nav); color: #f3f6f3; min-height: 186px; display: grid; overflow: hidden; box-shadow: 0 16px 35px rgba(30,48,52,.12); }
 .task-hero .task-header-content[data-layout=split] { grid-template-columns: minmax(0, 1.25fr) minmax(300px, .75fr); }
 /* One card, one control group. The fold button keeps its anchor in both states. */
-.task-hero { --hero-fold-duration: 360ms; --hero-fold-easing: cubic-bezier(.22,.8,.25,1); --header-enlarged-height: clamp(320px, 50dvh, 720px); position: relative; isolation: isolate; min-width: 0; margin-bottom: 16px; overflow-anchor: none; }
+.task-hero-frame { min-width: 0; margin-bottom: 16px; overflow-anchor: none; }
+.task-hero { --hero-fold-duration: 360ms; --hero-fold-easing: cubic-bezier(.22,.8,.25,1); position: relative; isolation: isolate; min-width: 0; overflow-anchor: none; }
 .task-hero-toolbar { --header-ink: #edf2ee; --header-muted: var(--nav-muted); --header-line: #ffffff20; --header-accent: var(--hero-accent); position: absolute; z-index: 1; top: 8px; right: 12px; display: flex; align-items: center; height: 28px; }
 .task-header-tools { display: flex; align-items: center; padding-right: 8px; margin-right: 8px; border-right: 1px solid var(--header-line); opacity: 1; visibility: visible; transition: opacity .16s ease, visibility 0s linear; }
 .task-header-tools:empty { display: none; }
@@ -55,6 +56,11 @@
 .task-hero-size:hover { color: var(--header-ink); border-color: var(--header-line); background: #ffffff08; }
 .task-hero-size:focus-visible { outline: 2px solid var(--hero-accent); outline-offset: 3px; }
 .task-hero-size svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.task-hero[data-enlarged=true] .task-header-content { height: var(--header-enlarged-height); min-height: 0; }
+.task-hero[data-enlarged=true] { position: fixed; inset: 0; width: 100vw; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: var(--nav); transform-origin: top left; }
+.task-hero[data-enlarged=true]::backdrop { background: #09141c; }
+.task-hero[data-enlarged=true] .task-hero-panel { height: 100%; transition: none; }
+.task-hero[data-enlarged=true] .task-hero-clip { height: 100%; border-radius: 0; }
+.task-hero[data-enlarged=true] .task-header-content { height: 100%; min-height: 0; border: 0; border-radius: 0; }
+.task-hero[data-enlarged=true] .task-hero-toolbar { top: max(12px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); }
 .task-hero[data-enlarged=true] .task-header-scene { height: 100%; min-height: 0; overflow: hidden; }
 .task-hero[data-enlarged=true] .task-header-unavailable { min-height: 0; height: 100%; }

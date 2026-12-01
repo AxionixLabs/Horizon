@@ -734,7 +734,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       const plannedBox = await planned.boundingBox();
       const actualBox = await actual.boundingBox();
       const ownerBox = await page.locator("#detail-owner-select .custom-select-trigger").boundingBox();
-      const supportBox = await page.locator("#detail-supports-select .custom-select-trigger").boundingBox();
+      const supportBox = await page.locator("#detail-supports-select .select-tag-control").boundingBox();
       assert.ok(plannedBox && actualBox && ownerBox && supportBox);
       assert.equal(plannedBox.y, actualBox.y);
       assert.ok(Math.abs(plannedBox.width - actualBox.width) < 1);
@@ -887,7 +887,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await page.locator('#candidate-form button[type="submit"]').click();
       await page.waitForFunction(() => document.querySelector("#notice .notice-message")?.textContent?.endsWith("创建暂时失败"));
       assert.equal(await page.locator("#candidate-title").inputValue(), "人员选择回归");
-      assert.equal(await page.locator("#candidate-supports-value").textContent(), "林悦、陈晨");
+      assert.deepEqual(await page.locator("#candidate-supports-select .select-selected-tag > span").allTextContents(), ["林悦", "陈晨"]);
       flags.failCreate = false;
       await page.locator('#candidate-form button[type="submit"]').click();
       await page.locator("#modal").waitFor({ state: "hidden" });

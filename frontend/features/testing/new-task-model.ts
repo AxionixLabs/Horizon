@@ -1,4 +1,6 @@
 import type { TaskType, TestPriority, WorkflowBoard } from "../../../src/release-testing/types.js";
+import type { ProjectBusiness } from "../../../src/release-testing/project-business.js";
+import { availableDefaultRelatedIds } from "../../../src/release-testing/task-defaults.js";
 
 export interface NewTaskDraft {
   projectId: string;
@@ -7,6 +9,8 @@ export interface NewTaskDraft {
   ownerId: string;
   supportIds: string[];
   relatedIds: string[];
+  manualRelatedIds: string[];
+  defaultBusiness?: ProjectBusiness;
   priority: TestPriority;
   targetIds: string[];
 }
@@ -15,14 +19,30 @@ export function projectTargets(board: WorkflowBoard, id: string) {
   return board.targets.filter(target => target.enabled && project?.targets.includes(target.id));
 }
 export function initialTaskDraft(_board: WorkflowBoard): NewTaskDraft {
-  return { projectId: "", title: "", taskType: "需求测试", ownerId: "", supportIds: [], relatedIds: [], priority: "P1", targetIds: [] };
+  return { projectId: "", title: "", taskType: "需求测试", ownerId: "", supportIds: [], relatedIds: [], manualRelatedIds: [], priority: "P1", targetIds: [] };
 }
+
+export function selectTaskProject(board: WorkflowBoard, draft: NewTaskDraft, projectId: string): NewTaskDraft {
+  const business = board.projects.find(project => project.id === projectId)?.business;
+  const next = { ...draft, projectId, targetIds: projectTargets(board, projectId).map(target => target.id) };
+  if (business === draft.defaultBusiness) return next;
+  const defaults = business ? availableDefaultRelatedIds(board.taskDefaults, business, board.personnel ?? []) : [];
+  return { ...next, defaultBusiness: business, relatedIds: [...new Set([...defaults, ...draft.manualRelatedIds])] };
+}
+
+export function selectTaskRelatedIds(draft: NewTaskDraft, relatedIds: string[]): NewTaskDraft {
+  const manual = [...draft.manualRelatedIds, ...relatedIds.filter(id => !draft.relatedIds.includes(id))];
+  return { ...draft, relatedIds, manualRelatedIds: [...new Set(manual)].filter(id => relatedIds.includes(id)) };
+}
+
 export function reconcileTaskDraft(board: WorkflowBoard, draft: NewTaskDraft) {
+  const project = board.projects.find(project => project.id === draft.projectId);
+  const scoped = project?.business === draft.defaultBusiness ? draft : selectTaskProject(board, draft, project?.id ?? "");
   const people = new Set((board.personnel ?? []).filter(person => person.enabled).map(person => person.id));
-  const targets = new Set(projectTargets(board, draft.projectId).map(target => target.id));
-  const next = { ...draft, projectId: board.projects.some(project => project.id === draft.projectId) ? draft.projectId : "", ownerId: people.has(draft.ownerId) ? draft.ownerId : "", supportIds: draft.supportIds.filter(id => people.has(id)), relatedIds: draft.relatedIds.filter(id => people.has(id)), targetIds: draft.targetIds.filter(id => targets.has(id)) };
-  const peopleChanged = next.ownerId !== draft.ownerId || next.supportIds.length !== draft.supportIds.length || next.relatedIds.length !== draft.relatedIds.length;
-  const scopeChanged = next.projectId !== draft.projectId || next.targetIds.length !== draft.targetIds.length;
+  const targets = new Set(projectTargets(board, scoped.projectId).map(target => target.id));
+  const next = { ...scoped, projectId: project?.id ?? "", ownerId: people.has(scoped.ownerId) ? scoped.ownerId : "", supportIds: scoped.supportIds.filter(id => people.has(id)), relatedIds: scoped.relatedIds.filter(id => people.has(id)), manualRelatedIds: scoped.manualRelatedIds.filter(id => people.has(id)), targetIds: scoped.targetIds.filter(id => targets.has(id)) };
+  const peopleChanged = next.ownerId !== draft.ownerId || next.supportIds.length !== draft.supportIds.length || JSON.stringify(next.relatedIds) !== JSON.stringify(draft.relatedIds);
+  const scopeChanged = next.projectId !== draft.projectId || next.defaultBusiness !== draft.defaultBusiness || next.targetIds.length !== draft.targetIds.length;
   return { draft: peopleChanged || scopeChanged ? next : draft, peopleChanged, scopeChanged };
 }
 export function taskFormData(board: WorkflowBoard, draft: NewTaskDraft) {

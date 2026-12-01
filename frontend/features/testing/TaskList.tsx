@@ -16,7 +16,7 @@ export function TaskList({ board, order, openTask, actions }: {
     <div className="task-list-head" role="row"><span role="columnheader">任务</span><span role="columnheader">优先级</span><span role="columnheader">主责</span><span role="columnheader">平台进度</span><span role="columnheader">更新</span><span role="columnheader">操作</span></div>
     {board.candidates.map(task => {
       const { onSettings, onDelete, onArchive, deletingId } = actions(task);
-      const { onDragOver, onDrop, onClickCapture } = order.bind({ kind: "tasks", projectId: task.projectId }, task.id);
+      const { onDragOver, onDrop, onClickCapture } = order.bind({ kind: "tasks" }, task.id);
       return <div className={`task-list-row${order.className(task.id)}`} role="row" key={task.id} data-task-id={task.id} onDragOver={onDragOver} onDrop={onDrop} onClickCapture={onClickCapture}>
         <div className="task-list-title" role="cell"><TaskSortControl task={task} board={board} order={order} /><button type="button" data-task-open={task.id} title={task.title} onClick={() => openTask(task.id)}><strong>{task.title}</strong><small>{task.taskType} · {board.projects.find(project => project.id === task.projectId)?.name}</small></button></div>
         <span role="cell" className={`task-list-priority priority-${task.priority}`}>{task.priority}</span>

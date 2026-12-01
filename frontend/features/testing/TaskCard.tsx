@@ -4,7 +4,8 @@ import type { ReleaseCandidate, WorkflowBoard } from "../../../src/release-testi
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
 import { Icon } from "../../shared/Icon.js";
-import { progressClass, taskProgressLabel, projectStats, targetsForTask } from "./board-model.js";
+import { progressClass, taskProgressLabel, targetsForTask } from "./board-model.js";
+import { isTestingStage, platformTestingPercent, taskTestingPercent } from "./task-testing-progress.js";
 import { TASK_PERSON_LABELS } from "./task-labels.js";
 import type { BoardOrder } from "./useBoardOrder.js";
 import { TaskSortControl } from "./TaskSortControl.js";
@@ -26,11 +27,13 @@ interface Props {
 }
 
 export function TaskCard({ board, task, selected, order, focusPlatform, openTask, onSettings, onDelete, onArchive, deletingId }: Props) {
-  const reportsEnabled = taskWorkflow(task, board.projects).reports;
+  const profile = taskWorkflow(task, board.projects);
+  const reportsEnabled = profile.reports;
+  const overallPercent = taskTestingPercent(task, profile);
   const hasReport = useReportInbox().byTask.has(task.id) && reportsEnabled;
   const allTargets = targetsForTask(board, task);
   const targets = focusPlatform ? allTargets.filter(target => target.platform === focusPlatform) : allTargets;
-  const scope = { kind: "tasks" as const, projectId: task.projectId };
+  const scope = { kind: "tasks" as const };
   const { onDragOver, onDrop, onClickCapture } = order.bind(scope, task.id);
   return <article className={`task-card${selected ? " selected" : ""}${order.className(task.id)}`} data-task-id={task.id} data-project-id={task.projectId} onDragOver={onDragOver} onDrop={onDrop} onClickCapture={onClickCapture}>
     <div className="task-card-head"><div className="task-card-kind">
@@ -51,11 +54,16 @@ export function TaskCard({ board, task, selected, order, focusPlatform, openTask
     <div className={`task-platforms${targets.length ? "" : " empty"}`}><div className="task-platforms-head"><span>适配平台</span><small>{targets.length ? "查看适配详情" : onSettings ? "在设置中配置" : ""}</small></div>
       <div className="task-platform-chips">{targets.length ? targets.map(target => {
         const progress = task.targetProgress?.[target.id] ?? task;
-        const percent = projectStats(board, [{ ...task, checkpoints: progress.checkpoints }]).progress;
+        const percent = platformTestingPercent(task.targetProgress?.[target.id], profile);
+        const showProgress = isTestingStage(progress.currentProgress) && profile.stages.some(stage => stage.id === progress.currentProgress);
         return <button type="button" key={target.id} className={`task-platform-chip ${progressClass(board, progress.currentProgress, progress.progressStatus)}`} data-platform-focus={target.id} aria-label={`查看 ${platformLabel(target.platform)}`} title={`打开任务 · ${platformLabel(target.platform)}`} onClick={() => openTask(task.id, target.id)}>
-          <span className="platform-chip-mark" aria-hidden="true"><PlatformIcon platform={target.platform} /></span><span className="platform-chip-copy"><strong>{platformLabel(target.platform)}</strong><small>{taskProgressLabel(board, progress, taskWorkflow(task, board.projects))}</small><span aria-hidden="true">›</span></span><span className="platform-chip-bar"><i style={{ "--platform-progress": `${percent}%` } as CSSProperties} /></span>
+          <span className="platform-chip-mark" aria-hidden="true"><PlatformIcon platform={target.platform} /></span><span className="platform-chip-copy"><strong>{platformLabel(target.platform)}</strong><small>{taskProgressLabel(board, progress, profile)}</small><span aria-hidden="true">›</span></span>{showProgress && <span className="platform-chip-bar"><i style={{ "--platform-progress": `${percent}%` } as CSSProperties} /></span>}
         </button>;
       }) : <span className="task-platform-empty">未选择适配平台</span>}</div>
+    </div>
+    <div className="task-card-progress" role="progressbar" aria-label="整体测试进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={overallPercent}>
+      <span className="task-card-progress-track" aria-hidden="true"><span className="task-card-progress-fill" style={{ "--task-progress": `${overallPercent}%` } as CSSProperties} /></span>
+      <span className="task-card-progress-value" aria-hidden="true">{overallPercent}%</span>
     </div>
   </article>;
 }
