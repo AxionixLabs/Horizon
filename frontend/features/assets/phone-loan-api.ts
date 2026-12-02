@@ -7,7 +7,7 @@ export const NOTIFICATION_TEMPLATES_PATH = "/api/v1/management/asset-notificatio
 export type AssetCategory = "phone" | "tablet" | "laptop" | "accessory";
 export type BorrowMode = "internal" | "external";
 export type DeviceStatus = "available" | "borrowed";
-export type StatusFilter = "" | "available" | "borrowed" | "overdue";
+export type AssetStatus = "available" | "borrowed" | "overdue";
 export type ReminderFrequencyMode = "off" | "every_n" | "once" | "biweekly";
 export type TemplateKey = "loan" | "overdue";
 
@@ -53,16 +53,18 @@ export interface AssetView {
 export interface InventoryQuery {
   page: number;
   pageSize: number;
-  category: "" | AssetCategory;
+  /** 多选筛选：同一字段内 OR，字段之间 AND；空数组表示全部。 */
+  categories: AssetCategory[];
   keyword: string;
-  status: StatusFilter;
-  borrowType: "" | BorrowMode;
-  userId: string;
+  statuses: AssetStatus[];
+  borrowTypes: BorrowMode[];
+  userIds: string[];
 }
 
 export const inventoryQuery = (query: Partial<InventoryQuery> = {}): InventoryQuery => ({
-  page: query.page ?? 1, pageSize: query.pageSize ?? 20, category: query.category ?? "",
-  keyword: query.keyword ?? "", status: query.status ?? "", borrowType: query.borrowType ?? "", userId: query.userId ?? "",
+  page: query.page ?? 1, pageSize: query.pageSize ?? 20,
+  categories: query.categories ?? [], keyword: query.keyword ?? "",
+  statuses: query.statuses ?? [], borrowTypes: query.borrowTypes ?? [], userIds: query.userIds ?? [],
 });
 
 export interface InventoryView {
@@ -153,11 +155,11 @@ function readInventory(payload: unknown): InventoryView {
 
 export async function loadInventory(query: InventoryQuery, signal?: AbortSignal): Promise<InventoryView> {
   const params = new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize) });
-  if (query.category) params.set("category", query.category);
   if (query.keyword.trim()) params.set("keyword", query.keyword.trim());
-  if (query.status) params.set("status", query.status);
-  if (query.borrowType) params.set("borrowType", query.borrowType);
-  if (query.userId) params.set("userId", query.userId);
+  for (const value of query.categories) params.append("category", value);
+  for (const value of query.statuses) params.append("status", value);
+  for (const value of query.borrowTypes) params.append("borrowType", value);
+  for (const value of query.userIds) params.append("userId", value);
   return readInventory(await requestJson<unknown>(`${PHONE_LOANS_PATH}?${params.toString()}`, { signal }));
 }
 
