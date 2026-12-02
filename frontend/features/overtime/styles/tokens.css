@@ -1,0 +1,17 @@
+/* Time strata artwork retained from the independent prototype (design informed by
+ * unslop, Damir Sokolovsky, CC BY 4.0). Application themes own all surface colours. */
+.overtime-app {
+  --ot-page:var(--paper); --ot-surface:var(--panel); --ot-raised:var(--surface-alt);
+  --ot-hover:color-mix(in srgb,var(--panel) 60%,var(--surface-alt));
+  --ot-ink:var(--ink); --ot-secondary:var(--secondary); --ot-muted:var(--muted);
+  --ot-line:var(--line); --ot-accent:var(--accent); --ot-accent-hover:var(--action-hover);
+  --ot-tint:var(--accent-pale); --ot-gold:var(--secondary); --ot-danger:var(--red);
+  --ot-shadow:0 16px 48px #0002; --ot-ease:cubic-bezier(.22,1,.36,1);
+  --ot-layer1:color-mix(in srgb,var(--accent) 18%,var(--panel));
+  --ot-layer2:color-mix(in srgb,var(--accent) 32%,var(--panel));
+  --ot-layer3:color-mix(in srgb,var(--accent) 48%,var(--panel));
+  --ot-layer4:color-mix(in srgb,var(--accent) 64%,var(--panel));
+  --ot-layer5:color-mix(in srgb,var(--accent) 80%,var(--panel));
+  --ot-layer6:var(--accent); --ot-vein:var(--hero-accent);
+  color:var(--ot-ink); font-size:14px; line-height:1.5; min-width:0;
+}

@@ -43,5 +43,6 @@ npm run dev
 - [项目业务分类与存量配置](docs/PROJECT_BUSINESS.md)
 - [星系门头与项目 Logo 数据](docs/GALAXY_HEADER.md)
 - [人员与权限、一次性密码保存](docs/ACCOUNT_MANAGEMENT.md)
+- [加班清单、访问授权与存储](docs/OVERTIME.md)
 - [禅道缺陷分析确认流程（客户端接入）](docs/zentao-bugs-events-client.md)
 - [QA 日报回顾（内网）](http://192.168.2.82/reports/qa?profile=web)

@@ -1,0 +1,21 @@
+.overtime-app .overtime-export { position:relative; flex-shrink:0; }
+.overtime-app .overtime-export-split { display:flex; align-items:stretch; }
+.overtime-app .overtime-export-today { background:var(--ot-surface); border-radius:8px 0 0 8px; }
+.overtime-app .overtime-export-today[data-loading="true"] > svg { visibility:hidden; }
+.overtime-app .overtime-export .overtime-export-today[data-loading="true"]::after { border-color:var(--ot-accent); border-right-color:transparent; }
+.overtime-app .overtime-export-more { padding:8px; width:36px; border-left:0; border-radius:0 8px 8px 0; background:var(--ot-surface); }
+.overtime-app .overtime-export-split > button:hover:not(:disabled) { background:var(--ot-raised); }
+.overtime-app .overtime-export-menu { position:fixed; inset:auto; margin:0; padding:0; border:1px solid var(--ot-line); border-radius:12px; color:var(--ot-ink); background:var(--ot-surface); box-shadow:var(--ot-shadow); overflow-y:auto; overscroll-behavior:contain; }
+.overtime-app .overtime-export-menu:not(:popover-open) { display:none; }
+.overtime-app .overtime-export-options { padding:8px; }
+.overtime-app .overtime-export-options p { padding:8px; color:var(--ot-secondary); font-size:12px; }
+.overtime-app .overtime-export-options button { display:flex; align-items:center; gap:10px; width:100%; min-height:40px; padding:8px; border-radius:6px; text-align:left; font-size:13px; }
+.overtime-app .overtime-export-options button:hover:not(:disabled) { background:var(--ot-raised); }
+.overtime-app .overtime-export-date { display:grid; gap:8px; padding:16px; border-top:1px solid var(--ot-line); font-size:13px; }
+.overtime-app .overtime-export-date > div { display:flex; gap:8px; }
+.overtime-app .overtime-export-date input { width:100%; min-width:0; height:40px; padding:8px; border:1px solid var(--ot-line); border-radius:8px; color:var(--ot-ink); background:var(--ot-surface); }
+@media(max-width:700px) {
+  .overtime-app .page-heading { flex-wrap:wrap; }
+  .overtime-app .heading-actions { margin-left:auto; }
+  .overtime-app .overtime-export-today { padding-inline:12px; }
+}

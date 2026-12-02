@@ -1,0 +1,146 @@
+
+.overtime-app * {
+  box-sizing:border-box;
+}
+.overtime-app button,.overtime-app input,.overtime-app textarea {
+  font:inherit;
+}
+.overtime-app form { margin:0; padding:0; gap:0; }
+.overtime-app label { color:var(--ot-ink); font-weight:400; }
+.overtime-app button,.overtime-app a,.overtime-app input,.overtime-app textarea {
+  -webkit-tap-highlight-color:transparent;
+}
+.overtime-app button {
+  cursor:pointer;
+  color:inherit;
+  border:0;
+  background:none;
+}
+.overtime-app button,.overtime-app input,.overtime-app textarea {
+  transition:background-color .16s var(--ot-ease),border-color .16s var(--ot-ease),color .16s var(--ot-ease);
+}
+.overtime-app button:disabled {
+  opacity:.4;
+  cursor:default;
+}
+.overtime-app button:focus-visible,.overtime-app a:focus-visible {
+  outline:2px solid var(--ot-accent);
+  outline-offset:3px;
+}
+.overtime-app input:focus,.overtime-app textarea:focus {
+  outline:2px solid color-mix(in srgb,var(--ot-accent) 22%,transparent);
+  outline-offset:1px;
+  border-color:var(--ot-accent);
+}
+.overtime-app [hidden] {
+  display:none!important;
+}
+.overtime-app svg {
+  display:block;
+  flex-shrink:0;
+}
+.overtime-app h1,.overtime-app h2,.overtime-app h3,.overtime-app p {
+  margin:0;
+}
+.overtime-app h1,.overtime-app h2,.overtime-app h3 {
+  font-weight:600;
+}
+.overtime-app small {
+  font-size:12px;
+  font-weight:400;
+  color:var(--ot-muted);
+}
+.overtime-app .icon-button {
+  display:inline-grid;
+  place-items:center;
+  flex-shrink:0;
+  width:36px;
+  height:36px;
+  border-radius:8px;
+  color:var(--ot-secondary);
+}
+.overtime-app .icon-button:hover:not(:disabled) {
+  background:var(--ot-raised);
+  color:var(--ot-ink);
+}
+.overtime-app .workspace {
+  max-width:1536px;
+  margin:0 auto;
+  padding:24px 0 20px;
+}
+.overtime-app .page-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:24px;
+  margin-bottom:24px;
+}
+.overtime-app .page-heading h1 {
+  font-size:28px;
+  display:flex;
+  align-items:center;
+  gap:16px;
+  line-height:1.3;
+}
+.overtime-app .title-rule {
+  width:24px;
+  height:2px;
+  background:var(--ot-accent);
+  display:block;
+}
+.overtime-app .page-heading p {
+  font-size:13px;
+  color:var(--ot-secondary);
+  margin-top:8px;
+}
+.overtime-app .heading-actions {
+  display:flex;
+  align-items:center;
+  gap:12px;
+}
+.overtime-app .button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  min-height:40px;
+  padding:8px 16px;
+  border:1px solid var(--ot-line);
+  border-radius:8px;
+  white-space:nowrap;
+  font-weight:500;
+  font-size:13px;
+  line-height:22px;
+}
+.overtime-app .button.primary {
+  background:var(--ot-accent);
+  border-color:var(--ot-accent);
+  color:var(--action-ink);
+}
+.overtime-app .button.primary:hover {
+  background:var(--ot-accent-hover);
+}
+.overtime-app .button.secondary {
+  background:var(--ot-surface);
+}
+.overtime-app .button.secondary:hover {
+  background:var(--ot-raised);
+}
+.overtime-app .text-button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  font-size:12px;
+  color:var(--ot-accent);
+  padding:8px 0;
+  min-height:32px;
+  white-space:nowrap;
+}
+.overtime-app .text-button:hover {
+  text-decoration:underline;
+  text-underline-offset:4px;
+}
+.overtime-app .danger {
+  color:var(--ot-danger);
+}

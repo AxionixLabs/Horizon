@@ -138,14 +138,22 @@ it("shows compact card settings to administrators and deletion only to super adm
       const actions = card.locator(".task-card-actions");
       assert.equal(await actions.count(), username === "member" ? 0 : 1, "no empty action container for ordinary members");
       if (username !== "member") {
+        const archive = card.getByRole("button", { name: /^归档任务：/ });
+        assert.equal(await archive.count(), 1);
+        assert.equal(await archive.getAttribute("aria-disabled"), "true", "unfinished tasks expose the archive action with a reason");
         const geometry = await actions.evaluate(element => {
           const box = element.getBoundingClientRect();
-          const children = [...element.children].map(child => child.getBoundingClientRect());
-          return { width: box.width, gap: children.length === 2 ? children[1]!.left - children[0]!.right : 0, lastRight: box.right - children.at(-1)!.right };
+          const buttons = [...element.querySelectorAll(":scope > button")];
+          const children = buttons.map(child => child.getBoundingClientRect());
+          return { width: box.width, occupiedWidth: children.reduce((sum, child) => sum + child.width, 0), count: children.length,
+            gaps: children.slice(1).map((child, index) => child.left - children[index]!.right), lastRight: box.right - children.at(-1)!.right,
+            icons: buttons.filter(child => child.matches("[data-task-settings], [data-task-delete]")).map(child => child.getBoundingClientRect().width) };
         });
-        assert.equal(geometry.width, username === "root" ? 60 : 28);
+        assert.equal(geometry.count, username === "root" ? 3 : 2, "archive plus role-specific settings and deletion");
+        assert.deepEqual(geometry.icons, username === "root" ? [28, 28] : [28]);
+        assert.equal(geometry.width, geometry.occupiedWidth + (geometry.count - 1) * 4);
         assert.equal(geometry.lastRight, 0, "actions align right without reserved slots");
-        assert.equal(geometry.gap, username === "root" ? 4 : 0);
+        assert(geometry.gaps.every(gap => gap === 4));
       }
       await card.screenshot({ path: `.artifacts/task-card-actions/card-${username}.png` });
       await card.locator("[data-task-open]").click();
@@ -606,7 +614,7 @@ it("adds only explicit extra group permissions with distinct removable names and
     await f.page.keyboard.press("Escape");
     assert.deepEqual(await picker.locator(".select-selected-tag > span").allTextContents(), names);
     assert.equal((await control.boundingBox())!.height, before!.height, "selecting more members does not grow the field");
-    assert.equal(await f.page.getByRole("checkbox").count(), 1, "only the primary grant is expanded");
+    assert.equal(await f.page.getByRole("checkbox").count(), 2, "page access grants are expanded; other grants remain folded");
     await f.page.getByRole("checkbox", { name: "访问植间来信", exact: true }).check();
     const save = async () => {
       await Promise.all([f.page.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/groups/${group.id}`)), f.page.getByRole("button", { name: "保存分组", exact: true }).click()]);

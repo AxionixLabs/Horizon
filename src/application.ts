@@ -1,3 +1,5 @@
+import { createOvertimeModule } from "./overtime/module.js";
+import { InMemoryOvertimeRepository, PostgresOvertimeRepository } from "./overtime/repository.js";
 import type { Config } from "./config.js";
 import type { RelayModule } from "./core/module.js";
 import { RelayRuntime } from "./core/runtime.js";
@@ -83,6 +85,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
   modules.push(
     createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
     createManagementUiModule(),
+    createOvertimeModule(database ? new PostgresOvertimeRepository(database) : new InMemoryOvertimeRepository()),
     createTestManagementModule(testRunRepository),
     createReleaseTestingModule(releaseTestingRepository, config.releaseTesting),
     createAssignmentNotificationModule(releaseTestingRepository, notificationRepository, config.releaseTesting?.assignmentNotifications),

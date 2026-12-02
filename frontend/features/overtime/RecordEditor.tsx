@@ -1,0 +1,83 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { complete, hours, minimumDurationError, minutes, periodFromDuration, timeResult, validateRecord } from "../../../src/overtime/model.js";
+import type { OvertimeRecord, Period } from "../../../src/overtime/types.js";
+import { useFeedback } from "../../shared/FeedbackProvider.js";
+import { OvertimeDialog } from "./OvertimeDialog.js";
+import { OvertimeIcon as Icon } from "./OvertimeIcon.js";
+import { overtimeApi } from "./api.js";
+
+export function RecordEditor({ initial, viewerId, records, active, onClose, onSaved, onRemoved }: {
+  initial: OvertimeRecord; viewerId: string; records: OvertimeRecord[]; active: boolean;
+  onClose: () => void; onSaved: (record: OvertimeRecord) => void; onRemoved: (record: OvertimeRecord) => void;
+}) {
+  const [draft, setDraft] = useState(() => ({ ...initial, periods: initial.periods.length ? structuredClone(initial.periods) : [{ start: "18:45", end: "", nextDay: false }] }));
+  const [error, setError] = useState(""), [busy, setBusy] = useState(false), [confirmation, setConfirmation] = useState<"discard" | "delete">();
+  const busyRef = useRef(false), alive = useRef(true), { notify } = useFeedback();
+  const cancelConfirmation = useRef<HTMLButtonElement>(null), closeButton = useRef<HTMLButtonElement>(null);
+  const previousConfirmation = useRef<typeof confirmation>(undefined);
+  useLayoutEffect(() => {
+    if (confirmation) cancelConfirmation.current?.focus({ preventScroll: true });
+    else if (previousConfirmation.current) (previousConfirmation.current === "delete" ? document.getElementById("delete-record") : closeButton.current)?.focus({ preventScroll: true });
+    previousConfirmation.current = confirmation;
+  }, [confirmation]);
+  const writable = initial.personId === viewerId, baseline = useRef(JSON.stringify(draft));
+  const dirty = writable && JSON.stringify(draft) !== baseline.current;
+  const result = timeResult(draft.periods, draft.rest), timeError = result.error ?? minimumDurationError(result.minutes);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => { const guard = (event: BeforeUnloadEvent) => { if (dirty || busy) { event.preventDefault(); event.returnValue = ""; } }; window.addEventListener("beforeunload", guard); return () => window.removeEventListener("beforeunload", guard); }, [dirty, busy]);
+  const close = () => { if (busyRef.current) return; if (confirmation) setConfirmation(undefined); else if (dirty) setConfirmation("discard"); else onClose(); };
+  const change = <K extends keyof OvertimeRecord>(key: K, value: OvertimeRecord[K]) => { if (writable && !busyRef.current) { setDraft(current => ({ ...current, [key]: value })); setError(""); } };
+  const changePeriod = (index: number, patch: Partial<Period>) => {
+    const periods = draft.periods.map((period, i) => {
+      if (i !== index) return period;
+      const next = { ...period, ...patch };
+      if (("start" in patch || "end" in patch) && (minutes(next.end) ?? -1) > (minutes(next.start) ?? 1440)) next.nextDay = false;
+      return next;
+    });
+    change("periods", periods);
+  };
+  const save = async () => {
+    if (!writable || busyRef.current || confirmation) return;
+    const message = validateRecord(draft, records);
+    if (message) { setError(message); return; }
+    busyRef.current = true; setBusy(true); setError("");
+    try { const record = await overtimeApi.save(draft); if (alive.current) { onSaved(record); notify("加班记录已保存"); } }
+    catch (error) { if (alive.current) setError(error instanceof Error ? error.message : "保存失败，请重新读取确认后再试"); }
+    finally { busyRef.current = false; if (alive.current) setBusy(false); }
+  };
+  const remove = async () => {
+    if (!writable || busyRef.current) return;
+    busyRef.current = true; setBusy(true); setError("");
+    try { await overtimeApi.remove(initial); if (alive.current) { onRemoved(initial); notify("加班记录已删除"); } }
+    catch (error) { if (alive.current) { setError(error instanceof Error ? error.message : "删除失败，请重新读取确认后再试"); setConfirmation(undefined); } }
+    finally { busyRef.current = false; if (alive.current) setBusy(false); }
+  };
+  // Switching modules retains the draft, but its portal must not cover other pages.
+  if (!active) return null;
+  return <OvertimeDialog id="overtime-record" className="record-dialog" onClose={close}>
+    <form id="record-form" noValidate onSubmit={event => { event.preventDefault(); void save(); }}>
+      <header className="drawer-heading"><div><span className="drawer-eyebrow">时间档案</span><h2 id="overtime-record-title">{!writable ? "查看记录" : initial.revision ? "编辑记录" : "填写记录"}</h2></div><div className="drawer-heading-actions"><span className="record-status">{complete(draft) ? "已填写" : "待补充"}</span><button ref={closeButton} type="button" className="icon-button" aria-label="关闭记录" disabled={busy} onClick={close}><Icon name="close" /></button></div></header>
+      <div className="drawer-scroll">
+        {error && <div className="form-error" role="alert">{error}</div>}
+        {!writable && <p className="read-only-note">管理员可查看此记录，内容由本人填写。</p>}
+        <fieldset disabled={!writable || busy || Boolean(confirmation)} className="record-fields">
+          <div className="fields record-meta form-section"><label className="field record-date"><span>日期</span><input id="entry-date" type="date" min="1900-01-01" max="9999-12-31" value={draft.date} onChange={event => change("date", event.target.value)} required /></label><div className="field"><span>人员</span><div className="record-identity"><Icon name="person" /><span id="entry-person">{draft.person}</span></div></div><div className="field"><span>加班时间</span><div className="record-duration"><div className="net-time" aria-live="polite"><strong>{hours(result.minutes)}</strong><span>小时</span></div></div></div></div>
+          <div className="fields form-section"><label className="field"><span>加班内容</span><textarea id="entry-content" rows={3} maxLength={10000} placeholder="这次加班做了什么" value={draft.content} onChange={event => change("content", event.target.value)} /></label><label className="field"><span>加班产物</span><textarea id="entry-outcome" rows={3} maxLength={20000} placeholder="完成了什么，产出了哪些结果" value={draft.outcome} onChange={event => change("outcome", event.target.value)} /></label></div>
+          <section className="form-section time-section">{draft.periods.map((period, index) => <div className="period-row" key={index}><label className="field"><span>开始时间</span><input type="time" aria-label={`开始时间${index ? index + 1 : ""}`} value={period.start} onChange={event => changePeriod(index, { start: event.target.value })} /></label><span className="period-dash">—</span><label className="field"><span>结束时间</span><input type="time" aria-label={`结束时间${index ? index + 1 : ""}`} value={period.end} onChange={event => changePeriod(index, { end: event.target.value })} /></label><label className="next-day"><input type="checkbox" checked={period.nextDay} onChange={event => changePeriod(index, { nextDay: event.target.checked })} />次日</label></div>)}
+            {writable && draft.periods.length === 1 && <div className="duration-shortcuts" aria-label="快速填写时长">{[60, 90, 120, 150, 180, 210].map(duration => <button key={duration} type="button" aria-pressed={result.minutes === duration} onClick={() => {
+              const period = draft.periods[0]!;
+              if (result.minutes === duration) change("periods", [{ ...period, end: "", nextDay: false }]);
+              else { const next = periodFromDuration(period.start || "18:45", duration, draft.rest); if (next) change("periods", [next]); }
+            }}>{duration / 60} 小时</button>)}</div>}
+            <p id="time-hint" className={`field-hint${timeError ? " time-error" : ""}`}>{timeError ?? `18:15—18:45 自动扣除${result.automaticRestMinutes ? `，本次已扣 ${result.automaticRestMinutes} 分钟` : "，不足 1 小时不能保存"}`}{draft.rest > 0 && `；另扣休息 ${draft.rest} 分钟`}</p>
+          </section>
+        </fieldset>
+      </div>
+      <footer className="drawer-footer">{confirmation ? <div className="confirm-actions"><span>{confirmation === "delete" ? "删除这条加班记录？此操作无法撤销。" : "当前修改尚未保存，是否放弃？"}</span><button ref={cancelConfirmation} type="button" className="button secondary" disabled={busy} onClick={() => setConfirmation(undefined)}>继续填写</button><button type="button" className="button primary" disabled={busy} aria-busy={busy} data-loading={busy || undefined} onClick={() => confirmation === "delete" ? void remove() : onClose()}>{confirmation === "delete" ? "确认删除" : "放弃修改"}</button></div> : <div className="normal-actions">
+        {writable && initial.revision > 0 && <button type="button" id="delete-record" className="text-button danger" disabled={busy} onClick={() => setConfirmation("delete")}><Icon name="trash" />删除</button>}<span className="save-note" />
+        <button type="button" id="cancel-record" className="button secondary" disabled={busy} onClick={close}>{writable ? "取消" : "关闭"}</button>
+        {writable && <button type="submit" id="save-record" className="button primary" disabled={busy || Boolean(timeError)} aria-busy={busy} data-loading={busy || undefined} aria-describedby="time-hint">保存记录</button>}
+      </div>}</footer>
+    </form>
+  </OvertimeDialog>;
+}
