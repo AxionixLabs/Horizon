@@ -36,7 +36,10 @@ it("edits application owners/links, shows live task previews and retains scene/n
     const section = page.locator("#settings-applications"); await section.locator("summary").click();
     assert.equal(await section.getByText("应用配置", { exact: true }).count(), 1);
     assert.equal(await section.locator(".application-row").count(), projects.length + 4);
+    const sidebarOrder = await page.locator(".platform-sidebar nav a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")?.slice(1)).filter(id => id === "assets" || id === "plants"));
+    assert.deepEqual(await section.locator('[data-application^="module-"]').evaluateAll(nodes => nodes.map(node => node.getAttribute("data-application")?.slice(7))), sidebarOrder, "built-in applications follow the sidebar order");
     const row = (id: string) => section.locator(`[data-application="${id}"]`);
+    for (const id of ["black-hole", "supernova"]) assert.equal(await row(id).locator(".application-name svg").isVisible(), true);
     await row(a.id).getByRole("button", { name: `编辑 ${a.name}`, exact: true }).click();
     const form = section.getByRole("form", { name: `编辑 ${a.name}` });
     await form.locator(".custom-select-trigger").click();

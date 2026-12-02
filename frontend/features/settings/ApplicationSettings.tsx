@@ -71,9 +71,11 @@ export function ApplicationSettings({ board, store, active }: Props) {
   const projects: Entry[] = board.projects.filter(project => project.business === "productivity").map(project => ({
     id: project.id, name: project.name, project, kind: "project", url: settings.projectUrls[project.id] ?? "", ownerId: settings.projectOwnerIds[project.id] ?? "",
   }));
-  const builtins: Entry[] = BUILTIN_APPLICATION_IDS.flatMap(id => {
-    const module = modules.find(module => module.id === id), saved = settings.modules?.[id];
-    return module ? [{ kind: "module" as const, moduleId: id, id: `module-${id}`, name: module.title, href: module.href, icon: module.icon, ownerId: saved?.ownerId ?? "", projectId: saved?.projectId ?? "" }] : [];
+  const builtins: Entry[] = modules.flatMap(module => {
+    const id = BUILTIN_APPLICATION_IDS.find(id => id === module.id);
+    if (!id) return [];
+    const saved = settings.modules?.[id];
+    return [{ kind: "module" as const, moduleId: id, id: `module-${id}`, name: module.title, href: module.href, icon: module.icon, ownerId: saved?.ownerId ?? "", projectId: saved?.projectId ?? "" }];
   });
   const links: Entry[] = [{ id: "black-hole", name: "黑洞", kind: "black-hole", displayName: settings.blackHoleName, url: settings.blackHoleUrl, ownerId: "" },
     { id: "supernova", name: "超新星", kind: "supernova", displayName: settings.supernovaName, url: settings.supernovaUrl, ownerId: "" }];
@@ -84,9 +86,9 @@ export function ApplicationSettings({ board, store, active }: Props) {
       {entries.map(entry => {
         const owner = board.personnel?.find(person => person.id === entry.ownerId);
         const hasOwner = entry.kind === "project" || entry.kind === "module";
-        return <div key={entry.id} className={`application-entry${entry.id === "black-hole" ? " application-entry-separator" : ""}`} data-application={entry.id}>
+        return <div key={entry.id} className="application-entry" data-application={entry.id}>
           <div className="application-row">
-            <div className="application-name">{entry.kind === "project" ? <ProjectLogo project={entry.project} /> : entry.kind === "module" ? <Icon name={entry.icon} /> : null}<strong title={entry.name}>{entry.name}</strong></div>
+            <div className="application-name">{entry.kind === "project" ? <ProjectLogo project={entry.project} /> : <Icon name={entry.kind === "module" ? entry.icon : entry.kind} />}<strong title={entry.name}>{entry.name}</strong></div>
             {hasOwner ? <span className="application-owner" title={owner?.name}>{owner?.enabled ? owner.name : entry.ownerId ? "人员已停用或移除" : "未设置负责人"}</span>
               : "displayName" in entry && <span className="application-display-name" title={entry.displayName}>{entry.displayName}</span>}
             <span className="application-url" title={entry.kind === "module" ? entry.href : entry.url}>{entry.kind === "module" ? "站内入口" : entry.url || "未设置访问地址"}</span>

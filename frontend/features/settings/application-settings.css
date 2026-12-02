@@ -1,7 +1,6 @@
 .application-settings-list { padding:8px 24px 16px; min-width:0; }
 .application-entry { min-width:0; border-bottom:1px solid var(--line-soft); }
 .application-entry:last-child { border-bottom:0; }
-.application-entry-separator { margin-top:16px; border-top:1px solid var(--line); }
 .application-row { display:grid; grid-template-columns:minmax(144px, 1fr) minmax(100px, .6fr) minmax(0, 1.8fr) 64px; align-items:center; gap:24px; min-height:64px; padding:12px 0; }
 .application-name { min-width:0; display:flex; align-items:center; gap:12px; }
 .application-name > :first-child:not(strong) { width:24px; height:24px; flex:0 0 24px; }
