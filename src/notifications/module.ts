@@ -6,7 +6,7 @@ import { InMemoryNotificationTaskRepository, type NotificationTaskRepository } f
 import { NotificationTaskNotFoundError, NotificationTaskStateError } from "./queue.js";
 import { NotificationRecovery } from "./recovery.js";
 import type { NotificationDeliveryGuard } from "./notification-center.js";
-import type { NotificationRule } from "./types.js";
+import type { NotificationChannel, NotificationRule } from "./types.js";
 
 function limit(value: unknown): number {
   const result = value === undefined ? 20 : Number(value);
@@ -30,8 +30,9 @@ export function createNotificationModule(
   repository: NotificationTaskRepository = new InMemoryNotificationTaskRepository(),
   rules: NotificationRule[] = [],
   guard?: NotificationDeliveryGuard,
+  channels: NotificationChannel[] = [],
 ): RelayModule {
-  const notificationService = createNotificationService(config, rules, repository, guard);
+  const notificationService = createNotificationService(config, rules, repository, guard, channels);
   const recovery = new NotificationRecovery(notificationService, config.notificationQueue.recoveryIntervalMs);
   return {
     name: "notifications",
@@ -48,7 +49,8 @@ export function createNotificationModule(
         execute: () => [{ name: "dingtalk" }, ...(config.dingTalkApp ? [{ name: "dingtalk-astra-qa-app" }] : []),
           ...(config.dingTalkWeb ? [{ name: "dingtalk-astra-qa-web" }] : []),
           ...(config.dingTalkZentaoTest ? [{ name: "dingtalk-zentao-test" }] : []),
-          ...(config.zentaoWebhook?.connectorUrl ? [{ name: "dingtalk-zentao-connector" }] : [])],
+          ...(config.zentaoWebhook?.connectorUrl ? [{ name: "dingtalk-zentao-connector" }] : []),
+          ...channels.map(({ name }) => ({ name }))],
       });
       const unregisterQueueStatus = capabilities.register({
         name: "notifications.queue.status",

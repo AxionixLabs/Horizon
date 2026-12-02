@@ -44,6 +44,9 @@ import { SecurityService } from "./security/service.js";
 import { createSecurityModule } from "./security/module.js";
 import { InMemorySecurityRepository, PostgresSecurityRepository } from "./security/repository.js";
 import { loadAuthConfig } from "./security/auth-config.js";
+import { createPhoneLoanModule } from "./phone-loans/module.js";
+import { InMemoryPhoneLoanRepository, PostgresPhoneLoanRepository } from "./phone-loans/repository.js";
+import { PhoneLoanService } from "./phone-loans/service.js";
 
 export type RelayApplication = RelayRuntime;
 
@@ -83,6 +86,8 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
   modules.push(
     createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
     createManagementUiModule(),
+    createPhoneLoanModule(new PhoneLoanService(database ? new PostgresPhoneLoanRepository(database) : new InMemoryPhoneLoanRepository(),
+      undefined, config.phoneLoanNotifications?.enabled ?? false), releaseTestingRepository, config.phoneLoanNotifications),
     createTestManagementModule(testRunRepository),
     createReleaseTestingModule(releaseTestingRepository, config.releaseTesting),
     createAssignmentNotificationModule(releaseTestingRepository, notificationRepository, config.releaseTesting?.assignmentNotifications),
