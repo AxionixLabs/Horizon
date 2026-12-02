@@ -5,9 +5,6 @@
   }
 }
 @media(max-width:1000px) {
-  .overtime-app .workspace {
-    padding:24px;
-  }
   .overtime-app .year-heading {
     gap:16px;
   }
@@ -140,7 +137,7 @@
     justify-content:center;
   }
   .overtime-app .workspace {
-    padding:24px 16px 16px;
+    padding:16px 0;
   }
   .overtime-app .page-heading {
     gap:12px;
@@ -411,11 +408,14 @@
   }
   .overtime-app .next-day {
     grid-column:3;
-    grid-row:2;
-    justify-self:start;
-    height:32px;
+    grid-row:1;
+    align-self:start;
+    justify-self:end;
+    height:20px;
+    padding:0;
+    border:0;
     font-size:12px;
-    gap:6px;
+    gap:4px;
   }
   .overtime-app .net-time {
     gap:4px;
@@ -427,6 +427,10 @@
   }
   .overtime-app .record-meta .record-date {
     grid-column:1/-1;
+  }
+  .overtime-app .record-notes textarea {
+    min-height:96px;
+    height:96px;
   }
 }
 @media(prefers-reduced-motion:reduce) {

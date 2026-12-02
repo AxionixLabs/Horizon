@@ -64,9 +64,10 @@
   color:var(--ot-ink);
 }
 .overtime-app .workspace {
-  max-width:1536px;
-  margin:0 auto;
-  padding:24px 0 20px;
+  width:100%;
+  min-width:0;
+  margin:0;
+  padding:16px 0 20px;
 }
 .overtime-app .page-heading {
   display:flex;

@@ -12,6 +12,7 @@ export function RecordEditor({ initial, viewerId, records, active, onClose, onSa
 }) {
   const [draft, setDraft] = useState(() => ({ ...initial, periods: initial.periods.length ? structuredClone(initial.periods) : [{ start: "18:45", end: "", nextDay: false }] }));
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [confirmation, setConfirmation] = useState<"discard" | "delete">();
+  const [timeTouched, setTimeTouched] = useState(initial.revision > 0);
   const busyRef = useRef(false), alive = useRef(true), { notify } = useFeedback();
   const cancelConfirmation = useRef<HTMLButtonElement>(null), closeButton = useRef<HTMLButtonElement>(null);
   const previousConfirmation = useRef<typeof confirmation>(undefined);
@@ -26,7 +27,7 @@ export function RecordEditor({ initial, viewerId, records, active, onClose, onSa
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => { const guard = (event: BeforeUnloadEvent) => { if (dirty || busy) { event.preventDefault(); event.returnValue = ""; } }; window.addEventListener("beforeunload", guard); return () => window.removeEventListener("beforeunload", guard); }, [dirty, busy]);
   const close = () => { if (busyRef.current) return; if (confirmation) setConfirmation(undefined); else if (dirty) setConfirmation("discard"); else onClose(); };
-  const change = <K extends keyof OvertimeRecord>(key: K, value: OvertimeRecord[K]) => { if (writable && !busyRef.current) { setDraft(current => ({ ...current, [key]: value })); setError(""); } };
+  const change = <K extends keyof OvertimeRecord>(key: K, value: OvertimeRecord[K]) => { if (writable && !busyRef.current) { if (key === "periods") setTimeTouched(true); setDraft(current => ({ ...current, [key]: value })); setError(""); } };
   const changePeriod = (index: number, patch: Partial<Period>) => {
     const periods = draft.periods.map((period, i) => {
       if (i !== index) return period;
@@ -38,6 +39,7 @@ export function RecordEditor({ initial, viewerId, records, active, onClose, onSa
   };
   const save = async () => {
     if (!writable || busyRef.current || confirmation) return;
+    setTimeTouched(true);
     const message = validateRecord(draft, records);
     if (message) { setError(message); return; }
     busyRef.current = true; setBusy(true); setError("");
@@ -61,15 +63,15 @@ export function RecordEditor({ initial, viewerId, records, active, onClose, onSa
         {error && <div className="form-error" role="alert">{error}</div>}
         {!writable && <p className="read-only-note">管理员可查看此记录，内容由本人填写。</p>}
         <fieldset disabled={!writable || busy || Boolean(confirmation)} className="record-fields">
-          <div className="fields record-meta form-section"><label className="field record-date"><span>日期</span><input id="entry-date" type="date" min="1900-01-01" max="9999-12-31" value={draft.date} onChange={event => change("date", event.target.value)} required /></label><div className="field"><span>人员</span><div className="record-identity"><Icon name="person" /><span id="entry-person">{draft.person}</span></div></div><div className="field"><span>加班时间</span><div className="record-duration"><div className="net-time" aria-live="polite"><strong>{hours(result.minutes)}</strong><span>小时</span></div></div></div></div>
-          <div className="fields form-section"><label className="field"><span>加班内容</span><textarea id="entry-content" rows={3} maxLength={10000} placeholder="这次加班做了什么" value={draft.content} onChange={event => change("content", event.target.value)} /></label><label className="field"><span>加班产物</span><textarea id="entry-outcome" rows={3} maxLength={20000} placeholder="完成了什么，产出了哪些结果" value={draft.outcome} onChange={event => change("outcome", event.target.value)} /></label></div>
-          <section className="form-section time-section">{draft.periods.map((period, index) => <div className="period-row" key={index}><label className="field"><span>开始时间</span><input type="time" aria-label={`开始时间${index ? index + 1 : ""}`} value={period.start} onChange={event => changePeriod(index, { start: event.target.value })} /></label><span className="period-dash">—</span><label className="field"><span>结束时间</span><input type="time" aria-label={`结束时间${index ? index + 1 : ""}`} value={period.end} onChange={event => changePeriod(index, { end: event.target.value })} /></label><label className="next-day"><input type="checkbox" checked={period.nextDay} onChange={event => changePeriod(index, { nextDay: event.target.checked })} />次日</label></div>)}
+          <div className="fields record-meta form-section"><label className="field record-date"><span>日期</span><input id="entry-date" type="date" min="1900-01-01" max="9999-12-31" value={draft.date} onChange={event => change("date", event.target.value)} required /></label><div className="field"><span>人员</span><div className="record-identity"><Icon name="person" /><span id="entry-person" title={draft.person}>{draft.person}</span></div></div><div className="field duration-field"><span>加班时间</span><div className="record-duration"><div className="net-time" aria-live="polite"><strong><span className="duration-value" key={hours(result.minutes)}>{hours(result.minutes)}</span></strong><span>小时</span></div></div></div></div>
+          <div className="fields record-notes form-section"><label className="field"><span>加班内容</span><textarea id="entry-content" rows={4} maxLength={10000} placeholder="这次加班做了什么" value={draft.content} onChange={event => change("content", event.target.value)} /></label><label className="field"><span>加班产物</span><textarea id="entry-outcome" rows={4} maxLength={20000} placeholder="完成了什么，产出了哪些结果" value={draft.outcome} onChange={event => change("outcome", event.target.value)} /></label></div>
+          <section className="form-section time-section">{draft.periods.map((period, index) => <div className="period-row" key={index}><label className="field"><span>开始时间</span><input type="time" aria-label={`开始时间${index ? index + 1 : ""}`} aria-describedby="time-hint" aria-invalid={timeTouched && Boolean(timeError)} value={period.start} onChange={event => changePeriod(index, { start: event.target.value })} /></label><span className="period-dash" aria-hidden="true">—</span><label className="field"><span>结束时间</span><input type="time" aria-label={`结束时间${index ? index + 1 : ""}`} aria-describedby="time-hint" aria-invalid={timeTouched && Boolean(timeError)} value={period.end} onChange={event => changePeriod(index, { end: event.target.value })} /></label><label className="next-day"><input type="checkbox" checked={period.nextDay} onChange={event => changePeriod(index, { nextDay: event.target.checked })} />次日</label></div>)}
             {writable && draft.periods.length === 1 && <div className="duration-shortcuts" aria-label="快速填写时长">{[60, 90, 120, 150, 180, 210].map(duration => <button key={duration} type="button" aria-pressed={result.minutes === duration} onClick={() => {
               const period = draft.periods[0]!;
               if (result.minutes === duration) change("periods", [{ ...period, end: "", nextDay: false }]);
               else { const next = periodFromDuration(period.start || "18:45", duration, draft.rest); if (next) change("periods", [next]); }
             }}>{duration / 60} 小时</button>)}</div>}
-            <p id="time-hint" className={`field-hint${timeError ? " time-error" : ""}`}>{timeError ?? `18:15—18:45 自动扣除${result.automaticRestMinutes ? `，本次已扣 ${result.automaticRestMinutes} 分钟` : "，不足 1 小时不能保存"}`}{draft.rest > 0 && `；另扣休息 ${draft.rest} 分钟`}</p>
+            <p id="time-hint" aria-live="polite" className={`field-hint${timeTouched && timeError ? " time-error" : ""}`}>{(timeTouched && timeError) || `18:15—18:45 自动扣除${result.automaticRestMinutes ? `，本次已扣 ${result.automaticRestMinutes} 分钟` : "，不足 1 小时不能保存"}`}{draft.rest > 0 && `；另扣休息 ${draft.rest} 分钟`}</p>
           </section>
         </fieldset>
       </div>

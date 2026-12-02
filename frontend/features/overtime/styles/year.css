@@ -94,9 +94,17 @@
   scrollbar-width:thin;
 }
 .overtime-app .strata-months {
+  position:relative;
   display:grid;
   grid-template-columns:repeat(12,minmax(72px,1fr));
   min-width:864px;
+}
+.overtime-app .terrain-definition {
+  position:absolute;
+  width:0;
+  height:0;
+  overflow:hidden;
+  pointer-events:none;
 }
 .overtime-app .month-slice {
   position:relative;
@@ -133,10 +141,10 @@
   background:var(--ot-gold);
 }
 .overtime-app .month-art {
-  height:80px;
+  height:104px;
   display:block;
   width:100%;
-  transition:transform .3s var(--ot-ease);
+  transition:transform .3s var(--ot-ease),opacity .3s var(--ot-ease);
   transform-origin:center bottom;
   opacity:.9;
 }
@@ -156,21 +164,21 @@
 .overtime-app .month-slice:first-child::after {
   border-left:0;
 }
-.overtime-app .month-slice:hover .month-art {
-  transform:translateY(-3px);
+.overtime-app .month-slice:is(:hover,:focus-visible) .month-art {
+  transform:translateY(-2px);
   opacity:1;
 }
 .overtime-app .month-slice.selected {
   background:var(--ot-tint);
 }
 .overtime-app .month-slice.selected .month-art {
-  transform:translateY(-5px);
+  transform:translateY(-4px);
   opacity:1;
 }
 .overtime-app .month-slice.selected .month-top {
   color:var(--ot-accent);
 }
-.overtime-app .month-slice.selected::before {
+.overtime-app .month-slice::before {
   content:"";
   position:absolute;
   left:12px;
@@ -179,6 +187,11 @@
   height:3px;
   background:var(--ot-accent);
   border-radius:2px;
+  transform:scaleX(0);
+  transition:transform .3s var(--ot-ease);
+}
+.overtime-app .month-slice.selected::before {
+  transform:scaleX(1);
 }
 .overtime-app .month-bottom {
   height:36px;

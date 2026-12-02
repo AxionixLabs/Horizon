@@ -4,6 +4,7 @@
 @import "./ledger.css";
 @import "./calendar.css";
 @import "./editor.css";
+@import "./motion.css";
 @import "./responsive.css";
 @import "./export.css";
 
@@ -26,5 +27,5 @@
   .overtime-app .entry-row { grid-template-columns:112px minmax(0,1fr) 140px 68px 16px; gap:14px; }
 }
 @media(max-width:1100px) { .overtime-app .calendar-layout { grid-template-columns:minmax(0,1fr); } .overtime-app .day-agenda { height:360px; } }
-@media(max-width:700px) { .overtime-app .workspace { padding:16px 0; } .overtime-app .year-dialog { padding:20px; } }
+@media(max-width:700px) { .overtime-app .year-dialog { padding:20px; } }
 @media(prefers-reduced-motion:reduce) { .overtime-app .button[data-loading="true"]::after, .overtime-app .ot-spinner { animation:none; } }

@@ -6,6 +6,7 @@ import { assignmentNotificationRules } from "../../src/release-testing/assignmen
 import { NotificationRuleEngine } from "../../src/notifications/rule-engine.js";
 import { assignmentFixture, assignmentActor } from "../helpers/assignment-fixture.js";
 import { loadReleaseTestingConfig } from "../../src/release-testing/config.js";
+import { assignmentText } from "../../src/release-testing/assignment-model.js";
 
 it("never sends on saving, previews without side effects, and manually routes to all three business groups", async () => {
   const f = await assignmentFixture();
@@ -126,6 +127,53 @@ it("recovers only confirmed intents and skips old queued messages after A → B 
     const unavailable = new AssignmentNotificationService(f.repository, f.notifications, async () => { throw Error("offline"); }, true, id => f.delivery.retry(id), f.config.publicUrl);
     assert.equal((await f.notify(another.id, unavailable)).status, "pending");
     await producer().flush(); assert.equal(queued.length, 4);
+  } finally { await f.delivery.close(); }
+});
+
+it("validates edited assignment text and freezes the approved message through failure, retry, and recovery", async () => {
+  const f = await assignmentFixture();
+  try {
+    const task = await f.create();
+    const preview = await f.assignments.preview(task.id, assignmentActor);
+    const input = { requestId: randomUUID(), revision: preview.revision };
+    for (const draft of [{ title: " " }, { body: "" }, { title: "a".repeat(181) }, { body: "字".repeat(4001) }]) {
+      await assert.rejects(f.assignments.send(task.id, { ...input, draft }, assignmentActor), /请填写|超出 1 个字符/);
+    }
+    assert.equal((await f.repository.findCandidate(task.id))!.assignmentNotice!.state, "ready");
+    assert.equal(f.messages.length, 0);
+    const draft = { title: "跨端任务派发", body: "请先评估工作量\n\n周五同步方案 <img src=x> @dd-support" };
+    f.setFailure(true);
+    const failed = await f.assignments.send(task.id, { ...input, draft }, assignmentActor);
+    assert.equal(failed.status, "failed");
+    assert.deepEqual(assignmentText(failed.content), draft);
+    assert.deepEqual((await f.repository.findCandidate(task.id))!.assignmentNotice!.content.draft, draft);
+    assert.equal((await f.repository.findCandidate(task.id))!.title, task.title);
+    await f.tasks.updateCandidate(task.id, { title: "任务标题已更新" }, assignmentActor);
+    f.setFailure(false);
+    const retried = await f.assignments.retry(task.id, failed.id, assignmentActor);
+    assert.deepEqual(assignmentText(retried.current!.content), draft);
+    assert.equal(f.messages[0]!.message.title, draft.title);
+    assert.match(f.messages[0]!.message.markdown, /请先评估工作量/);
+    assert.doesNotMatch(f.messages[0]!.message.markdown, /任务标题已更新/);
+    assert(f.messages[0]!.message.markdown.includes("\\<img src=x\\> \\@dd\\-support"));
+    assert.deepEqual(f.messages[0]!.message.atUserIds, ["dd-owner"]);
+    assert.equal(f.messages[0]!.message.atAll, false);
+    assert.equal(f.messages[0]!.message.actions![0]!.url, preview.content.taskUrl);
+    const repeat = await f.assignments.send(task.id, { ...input, draft: { body: "不同的确认内容" } }, assignmentActor);
+    assert.deepEqual(assignmentText(repeat.content), draft);
+    assert.equal(f.messages.length, 1);
+
+    const unavailable = new AssignmentNotificationService(f.repository, f.notifications, async () => { throw Error("offline"); }, true, id => f.delivery.retry(id), f.config.publicUrl);
+    const latest = await unavailable.preview(task.id, assignmentActor);
+    const pending = await unavailable.send(task.id, { requestId: randomUUID(), revision: latest.revision, draft: { body: "恢复后仍使用这份内容" } }, assignmentActor);
+    assert.equal(pending.status, "pending");
+    assert.equal(assignmentText(pending.content).title, assignmentText(latest.content).title);
+    await f.tasks.updateCandidate(task.id, { title: "恢复前再次更新" }, assignmentActor);
+    await f.assignments.flush();
+    assert.equal(f.messages.length, 2);
+    assert.deepEqual(assignmentText((await f.assignments.status(task.id)).current!.content), assignmentText(pending.content));
+    assert.match(f.messages[1]!.message.markdown, /恢复后仍使用这份内容/);
+    assert.doesNotMatch(f.messages[1]!.message.markdown, /恢复前再次更新/);
   } finally { await f.delivery.close(); }
 });
 
