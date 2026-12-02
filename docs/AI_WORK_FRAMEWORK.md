@@ -1,12 +1,12 @@
 # AI 工作框架
 
-框架源码在 `src/workflows/`，阶段验收见 [根目录清单](../AI_WORK_FRAMEWORK_CHECKLIST.md)。当前只建立基础设施，未连接加班、总结、绩效、派单、排期、禅道或通知业务。
+框架源码在 `src/workflows/`，阶段验收见 [根目录清单](../AI_WORK_FRAMEWORK_CHECKLIST.md)。基础框架已完成，第一条业务接入为可选的 [加班 AI 草稿](OVERTIME_AI.md)。周/月总结、绩效、派单、排期、禅道或通知动作尚未接入本框架。
 
 ## 当前运行边界
 
-默认应用装配 `createWorkflowFrameworkModule()`，仅提供 `GET /api/v1/workflows/status` 和内部只读能力 `workflows.status`。HTTP 入口要求管理员身份和 `settings:read`；按当前权限规则，仅超管具备该设置权限。状态为 `unconfigured`、`executionEnabled: false`。
+默认应用装配 `createWorkflowFrameworkModule()`，提供 `GET /api/v1/workflows/status` 和内部只读能力 `workflows.status`。HTTP 入口要求管理员身份和 `settings:read`；按当前权限规则，仅超管具备该设置权限。无业务宿主装配时状态为 `unconfigured`；加班草稿宿主装配时为 `configured`、1 个工作流（不代表开关已开启），仍为 `executionEnabled: false`（没有自动执行业务写入）。
 
-该模块不访问数据库、不调用模型、不注册业务来源/动作、不启动后台循环，也不提供通用执行 HTTP 接口。现有 `src/agent` 的通知诊断行为不变。未增加环境变量或修改 `.env`。
+该状态模块不访问数据库、不调用模型、不启动后台循环，也不提供通用执行 HTTP 接口。加班模块自行注册业务来源并驱动持久请求，通过通用 [AI 能力设置](AI_CAPABILITIES.md) 中的持久开关独立控制。现有 `src/agent` 的通知诊断行为不变。
 
 ## 组成与依赖
 
@@ -26,7 +26,7 @@
 
 ## 接入契约
 
-后续业务宿主需要显式组装以下对象，本轮不自动创建宿主：
+业务宿主需要显式组装以下对象；加班模块提供首个实现：
 
 1. `WorkflowRegistry`：注册具体版本的 `WorkflowDefinition`，包含输入/输出解析、只读取材、来源版本校验、模式和允许动作版本。
 2. `WorkflowRepository`：生产选择 `PostgresWorkflowRepository`；隔离开发可选择内存实现。
@@ -78,7 +78,7 @@ queued → collecting → generating → succeeded（仅草稿生成完成）
 
 ## 存储准备
 
-`deploy/sql/ai-workflows.sql` 是框架 schema v1 的唯一建表来源。未来启用持久宿主前由部署管理员显式执行；应用启动不执行 DDL。表 `workflow_runs` 保存结构化输入、快照、产物、批准人和动作回执，列字段用于幂等、状态和查询索引。
+`deploy/sql/ai-workflows.sql` 是框架 schema v1 的唯一建表来源。发布脚本在启动候选应用前显式执行；应用启动不执行 DDL。表 `workflow_runs` 保存结构化输入、快照、产物、批准人和动作回执，列字段用于幂等、状态和查询索引。
 
 本轮已在独立本地 PostgreSQL 17 的临时 schema 验证新建、重复执行及完整运行恢复；未执行生产建表或部署。默认未配置状态不需要该表存在。长期保留/清理周期、业务级成本配额及前端展示在业务接入时明确，当前不自动删除运行历史。
 

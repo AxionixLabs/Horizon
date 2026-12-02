@@ -17,6 +17,8 @@ export async function repositoryContract(repository: WorkflowRepository) {
   const admissions = await Promise.all([repository.create(source, 10), repository.create({ ...source, id: randomUUID() }, 10)]);
   assert.equal(admissions.filter(result => result.created).length, 1);
   assert.equal(admissions[0]!.run.id, admissions[1]!.run.id);
+  assert.equal((await repository.findRequest(source.owner, source.keyHash))?.id, source.id);
+  assert.equal(await repository.findRequest({ kind: "service", id: source.owner.id }, source.keyHash), undefined);
   await assert.rejects(repository.create({ ...source, requestHash: "other" }, 10), /idempotency_conflict/);
   admissions[0]!.run.input.changed = true;
   assert.deepEqual((await repository.get(source.id))!.input, {});
@@ -40,5 +42,8 @@ export async function repositoryContract(repository: WorkflowRepository) {
   await repository.replace({ ...second, revision: 2, status: "generating", lease }, 1);
   assert.equal((await repository.runnable("2026-12-02T11:00:00.000Z", 10)).some(run => run.id === second.id), false);
   assert.equal((await repository.runnable("2026-12-02T12:01:00.000Z", 10)).some(run => run.id === second.id), true);
+  assert.deepEqual(await repository.runnable("2026-12-02T12:01:00.000Z", 10, ["another.workflow"]), []);
+  assert.deepEqual(await repository.runnable("2026-12-02T12:01:00.000Z", 10, []), []);
+  assert.equal((await repository.runnable("2026-12-02T12:01:00.000Z", 10, [second.workflowId])).some(run => run.id === second.id), true);
   await assert.rejects(repository.create(workRun(), 1), /queue_full/);
 }

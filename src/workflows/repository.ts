@@ -6,9 +6,10 @@ export interface RunPage { owner: Identity; before?: { createdAt: string; id: st
 export interface WorkflowRepository {
   create(run: WorkRun, maxPending: number): Promise<{ run: WorkRun; created: boolean }>;
   get(id: string): Promise<WorkRun | undefined>;
+  findRequest(owner: Identity, keyHash: string): Promise<WorkRun | undefined>;
   list(page: RunPage): Promise<WorkRun[]>;
   replace(run: WorkRun, expectedRevision: number): Promise<boolean>;
-  runnable(now: string, limit: number): Promise<WorkRun[]>;
+  runnable(now: string, limit: number, workflowIds?: readonly string[]): Promise<WorkRun[]>;
 }
 const pending = (run: WorkRun) => ["queued", "collecting", "generating", "awaiting-approval", "approved", "executing"].includes(run.status);
 const sameOwner = (a: Identity, b: Identity) => a.kind === b.kind && a.id === b.id;
@@ -33,6 +34,7 @@ export class InMemoryWorkflowRepository implements WorkflowRepository {
     return { run: structuredClone(run), created: true };
   }
   async get(id: string) { return structuredClone(this.records.get(id)); }
+  async findRequest(owner: Identity, keyHash: string) { return structuredClone([...this.records.values()].find(run => sameOwner(run.owner, owner) && run.keyHash === keyHash)); }
   async list(page: RunPage) {
     return structuredClone([...this.records.values()].filter(run => sameOwner(run.owner, page.owner) && (!page.before
       || run.createdAt < page.before.createdAt || (run.createdAt === page.before.createdAt && run.id < page.before.id)))
@@ -45,8 +47,8 @@ export class InMemoryWorkflowRepository implements WorkflowRepository {
     this.records.set(run.id, structuredClone(run));
     return true;
   }
-  async runnable(now: string, count: number) {
-    return structuredClone([...this.records.values()].filter(run => runnable(run, now)).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)).slice(0, limit(count)));
+  async runnable(now: string, count: number, workflowIds?: readonly string[]) {
+    return structuredClone([...this.records.values()].filter(run => runnable(run, now) && (!workflowIds || workflowIds.includes(run.workflowId))).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)).slice(0, limit(count)));
   }
 }
 
@@ -75,6 +77,9 @@ export class PostgresWorkflowRepository implements WorkflowRepository {
   async get(id: string) {
     return (await this.database.query<{ data: WorkRun }>("SELECT data FROM workflow_runs WHERE id=$1", [id])).rows[0]?.data;
   }
+  async findRequest(owner: Identity, keyHash: string) {
+    return (await this.database.query<{ data: WorkRun }>("SELECT data FROM workflow_runs WHERE owner_kind=$1 AND owner_id=$2 AND key_hash=$3", [owner.kind, owner.id, keyHash])).rows[0]?.data;
+  }
   async list(page: RunPage) {
     return (await this.database.query<{ data: WorkRun }>(`SELECT data FROM workflow_runs WHERE owner_kind=$1 AND owner_id=$2
       AND ($3::timestamptz IS NULL OR (created_at,id)<($3::timestamptz,$4::uuid)) ORDER BY created_at DESC,id DESC LIMIT $5`,
@@ -88,10 +93,11 @@ export class PostgresWorkflowRepository implements WorkflowRepository {
     [run.id, expectedRevision, run.status, run.revision, run.updatedAt, JSON.stringify(run), run.owner.kind, run.owner.id, run.keyHash, run.requestHash, run.workflowId, run.workflowVersion, run.createdAt]);
     return Boolean(result.rowCount);
   }
-  async runnable(now: string, count: number) {
+  async runnable(now: string, count: number, workflowIds?: readonly string[]) {
     return (await this.database.query<{ data: WorkRun }>(`SELECT data FROM workflow_runs
       WHERE status IN ('queued','collecting','generating','approved','executing')
+        AND ($3::text[] IS NULL OR data->>'workflowId'=ANY($3::text[]))
         AND (data->'lease' IS NULL OR (data->'lease'->>'until')::timestamptz <= $1::timestamptz)
-      ORDER BY created_at,id LIMIT $2`, [now, limit(count)])).rows.map(row => row.data);
+      ORDER BY created_at,id LIMIT $2`, [now, limit(count), workflowIds ?? null])).rows.map(row => row.data);
   }
 }

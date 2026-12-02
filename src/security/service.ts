@@ -68,7 +68,12 @@ export class SecurityService implements RequestAuthenticator {
     if (!raw) return undefined;
     const session = await this.repository.findSession(tokenHash(raw));
     if (!session || session.revokedAt || Date.parse(session.expiresAt) <= Date.now()) return undefined;
-    const user = await this.repository.findUser(session.userId);
+    return this.resolvePrincipal(session.userId);
+  }
+
+  /** Background work resolves current grants instead of retaining a request's permissions. */
+  async resolvePrincipal(userId: string): Promise<ApiPrincipal | undefined> {
+    const user = await this.repository.findUser(userId);
     if (!user?.active) return undefined;
     return this.principal(user, (await this.repository.listGroups()).filter(group => group.memberIds.includes(user.id)));
   }

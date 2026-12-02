@@ -20,6 +20,14 @@ function sortByOrder<T extends { id: string; sortOrder?: number; createdAt: stri
 }
 
 export class InMemoryReleaseTestingRepository implements ReleaseTestingRepository {
+  async personalActivity(query: { actorId: string; from: string; until: string; limit: number }) {
+    const rows = [...this.evidence.values()].filter(entry => entry.kind === "task-change" && entry.activity?.actor.id === query.actorId
+      && ["progress", "advance"].includes(entry.activity.type) && Date.parse(entry.createdAt) >= Date.parse(query.from) && Date.parse(entry.createdAt) < Date.parse(query.until))
+      .filter(entry => this.candidates.has(entry.candidateId))
+      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id)).slice(0, query.limit);
+    return structuredClone(rows.map(evidence => { const task = this.candidates.get(evidence.candidateId)!;
+      return { evidence, taskId: task.id, taskTitle: task.title, projectId: task.projectId }; }));
+  }
   withProjectCatalogLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
     const key = "project-catalog";
     const result = (this.pending.get(key) ?? Promise.resolve()).then(async () => {
@@ -161,6 +169,15 @@ interface CompatibilitySettingsRow { data: CompatibilitySystem[] }
 interface PersonnelSettingsRow { data: TestPersonnel[] }
 
 export class PostgresReleaseTestingRepository implements ReleaseTestingRepository {
+  async personalActivity(query: { actorId: string; from: string; until: string; limit: number }) {
+    const result = await this.database.query<{ evidence: EvidenceRecord; taskId: string; taskTitle: string; projectId: string }>(`
+      SELECT e.data AS evidence, c.id AS "taskId", c.data->>'title' AS "taskTitle", c.project_id AS "projectId"
+      FROM release_testing_evidence e JOIN release_testing_candidates c ON c.id=e.candidate_id
+      WHERE e.data->>'kind'='task-change' AND e.data->'activity'->'actor'->>'id'=$1
+        AND e.data->'activity'->>'type' IN ('progress','advance') AND e.created_at >= $2::timestamptz AND e.created_at < $3::timestamptz
+      ORDER BY e.created_at,e.id LIMIT $4`, [query.actorId, query.from, query.until, query.limit]);
+    return result.rows;
+  }
   constructor(private readonly database: SqlExecutor & { withConnection?<T>(run: (client: SqlExecutor) => Promise<T>): Promise<T> }, private readonly inTransaction = false) {}
 
   async withProjectCatalogLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {

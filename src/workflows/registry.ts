@@ -46,4 +46,5 @@ export class WorkflowRegistry {
     return result;
   }
   status() { return { workflows: this.workflows.size, actions: this.actions.size }; }
+  workflowIds() { return [...new Set([...this.workflows.values()].map(workflow => workflow.id))]; }
 }

@@ -1,6 +1,12 @@
 import { createOvertimeModule } from "./overtime/module.js";
 import { InMemoryOvertimeRepository, PostgresOvertimeRepository } from "./overtime/repository.js";
 import { createWorkflowFrameworkModule } from "./workflows/module.js";
+import { InMemoryWorkflowRepository, PostgresWorkflowRepository } from "./workflows/repository.js";
+import { PersonalTaskFacts } from "./work-facts/task-activity.js";
+import { createAiSettingsModule } from "./ai-settings/module.js";
+import { AiSettingsService } from "./ai-settings/service.js";
+import { InMemoryAiSettingsRepository, PostgresAiSettingsRepository } from "./ai-settings/repository.js";
+import { overtimeDraftCapability } from "./overtime/draft-module.js";
 import type { Config } from "./config.js";
 import type { RelayModule } from "./core/module.js";
 import { RelayRuntime } from "./core/runtime.js";
@@ -77,6 +83,8 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
   const testReportRepository = database ? new PostgresTestReportRepository(database) : new InMemoryTestReportRepository();
   const securityService = new SecurityService(config.auth ?? loadAuthConfig({}),
     database ? new PostgresSecurityRepository(database) : new InMemorySecurityRepository(), () => releaseTestingRepository.listPersonnel());
+  const aiSettings = new AiSettingsService(database ? new PostgresAiSettingsRepository(database) : new InMemoryAiSettingsRepository(),
+    [overtimeDraftCapability(() => Boolean(config.ai?.enabled))]);
   const modules: RelayModule[] = [];
   if (database) modules.push(createStorageModule(database));
   modules.push(
@@ -84,7 +92,8 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createEventHistoryModule(eventRepository),
     createApplicationNotificationModule(config, notificationRepository, releaseTestingRepository),
     createAiModule(config),
-    createWorkflowFrameworkModule(),
+    createAiSettingsModule(aiSettings),
+    createWorkflowFrameworkModule(Boolean(config.ai)),
   );
   if (config.zentaoBugsEvents) {
     if (database && !config.zentaoBugsEvents.submissionKey) throw new Error("ZENTAO_BUGS_SUBMISSION_KEY is required for persistent submission tasks");
@@ -106,7 +115,10 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
     createManagementUiModule(),
     createPhoneLoanModule(phoneLoanService, phoneLoanTemplates, releaseTestingRepository, config.phoneLoanNotifications),
-    createOvertimeModule(database ? new PostgresOvertimeRepository(database) : new InMemoryOvertimeRepository()),
+    createOvertimeModule(database ? new PostgresOvertimeRepository(database) : new InMemoryOvertimeRepository(), config.ai ? {
+      ai: config.ai, settings: aiSettings, repository: database ? new PostgresWorkflowRepository(database) : new InMemoryWorkflowRepository(),
+      facts: new PersonalTaskFacts(releaseTestingRepository), resolvePrincipal: id => securityService.resolvePrincipal(id),
+    } : undefined),
     createTestManagementModule(testRunRepository),
     createReleaseTestingModule(releaseTestingRepository, config.releaseTesting),
     createAssignmentNotificationModule(releaseTestingRepository, notificationRepository, config.releaseTesting?.assignmentNotifications),

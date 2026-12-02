@@ -32,6 +32,7 @@ export class ObservableReleaseTestingRepository implements ReleaseTestingReposit
     return result;
   }
   listCandidates() { return this.source.listCandidates(); }
+  personalActivity(query: Parameters<ReleaseTestingRepository["personalActivity"]>[0]) { return this.source.personalActivity(query); }
   pendingAssignments(limit: number) { return this.source.pendingAssignments(limit); }
   findCandidate(id: string) { return this.source.findCandidate(id); }
   listEvidence(candidateId?: string) { return this.source.listEvidence(candidateId); }
