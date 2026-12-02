@@ -12,7 +12,7 @@ import type { TestPersonnel } from "../../src/release-testing/types.js";
 const now = new Date("2026-11-30T16:02:00.000Z");
 const admin: ApiPrincipal = { kind: "user", id: "admin", roles: ["admin"], groups: [],
   permissions: ["management:read", "notification:manage"] };
-const member: ApiPrincipal = { kind: "user", id: "member", roles: [], groups: [], permissions: ["management:read"] };
+const member: ApiPrincipal = { kind: "user", id: "member", roles: ["member"], groups: [], permissions: ["management:read"] };
 
 function setup(personnel: TestPersonnel[] = []) {
   const templates = new PhoneLoanTemplateService(new InMemoryNotificationTemplateRepository(), () => now);
@@ -48,7 +48,7 @@ test("POST only accepts phone assets and rejects delayed categories or non-phone
       assert.equal(response.status, 400, JSON.stringify(body));
       assert.match((response.body as { error: string }).error, /本版仅开放手机录入|名称仅用于其他配件/);
     }
-    assert.equal((await call("POST", "/api/v1/management/phone-loans", { brand: "X" }, member)).status, 403);
+    assert.equal((await call("POST", "/api/v1/management/phone-loans", { brand: "X" }, member)).status, 201);
   } finally {
     await runtime.dispose();
   }
@@ -162,6 +162,34 @@ test("borrow/return and P02 template routes keep the agreed contract", async () 
     assert.ok(savedBody.templates.find(template => template.key === "loan")?.updatedAt);
     assert.equal((await call("PUT", `${templatesPath}/loan`, { title: "标题", body: "缺变量" })).status, 400);
     assert.equal(runtime.http.resolve("PUT", `${templatesPath}/borrow`), undefined);
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test("members can read and save both asset notification templates", async () => {
+  const { call, runtime } = setup();
+  const path = "/api/v1/management/asset-notification-templates";
+  try {
+    for (const [method, endpoint] of [["GET", path], ["PUT", path + "/loan"]] as const) {
+      const route = runtime.http.resolve(method, endpoint);
+      assert.equal(route?.access, "authenticated");
+      assert.deepEqual(route.requiredPermissions, ["management:read"]);
+      const service: ApiPrincipal = { ...member, kind: "service" };
+      assert.equal((await call(method, endpoint, {}, service)).status, 403);
+    }
+    const page = await call("GET", path, undefined, member);
+    assert.equal(page.status, 200);
+    const settings = page.body as { canManage: boolean; templates: Array<{ key: string; body: string }> };
+    assert.equal(settings.canManage, true);
+    assert.deepEqual(settings.templates.map(t => t.key), ["loan", "overdue"]);
+    for (const template of settings.templates) {
+      const saved = await call("PUT", path + "/" + template.key, { title: "成员录入", body: template.body }, member);
+      assert.equal(saved.status, 200);
+    }
+    const refreshed = await call("GET", path, undefined, member);
+    const updated = refreshed.body as { templates: Array<{ title: string }> };
+    assert.deepEqual(updated.templates.map(t => t.title), ["成员录入", "成员录入"]);
   } finally {
     await runtime.dispose();
   }
