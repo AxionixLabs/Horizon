@@ -34,3 +34,14 @@ it("validates registrations and fails closed on unavailable storage", async () =
   const service = new AiSettingsService({ get: async () => { throw new Error("storage unavailable"); }, save: async () => undefined }, [capability("overtime.draft")]);
   await assert.rejects(service.isEnabled("overtime.draft"), /storage unavailable/);
 });
+it("persists editable prompts, preserves them on toggle, and rejects missing or oversized prompts", async () => {
+  const service = new AiSettingsService(new InMemoryAiSettingsRepository(), [{ ...capability("overtime.draft"), supportsPrompt: true }]);
+  await assert.rejects(service.update("overtime.draft", { enabled: true, revision: 0 }), /先填写/);
+  await assert.rejects(service.update("overtime.draft", { enabled: true, revision: 0, prompt: "x".repeat(8001) }), /8000/);
+  await service.update("overtime.draft", { enabled: true, revision: 0, prompt: " 简短自然，优先写具体动作。 " });
+  assert.equal(await service.writingPrompt("overtime.draft"), "简短自然，优先写具体动作。");
+  await service.update("overtime.draft", { enabled: false, revision: 1 });
+  assert.equal(await service.writingPrompt("overtime.draft"), "简短自然，优先写具体动作。");
+  await service.update("overtime.draft", { enabled: false, revision: 2, prompt: "多项工作合并为短句。" });
+  assert.equal(await service.isEnabled("overtime.draft"), false);
+});

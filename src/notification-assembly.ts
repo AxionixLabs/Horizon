@@ -19,6 +19,7 @@ import { DingTalkChannel } from "./notifications/channels/dingtalk.js";
 import { PHONE_LOAN_GROUP_CHANNEL } from "./phone-loans/config.js";
 import { DingTalkPhoneLoanDirectChannel } from "./phone-loans/dingtalk-channel.js";
 import { phoneLoanNotificationRules } from "./phone-loans/notification-rules.js";
+import { overtimeNotificationRules } from "./overtime/notification-rules.js";
 
 function phoneLoanChannels(config: Config) {
   const phoneLoans = config.phoneLoanNotifications;
@@ -32,7 +33,7 @@ function phoneLoanChannels(config: Config) {
 export function applicationNotificationRules(config: Config) {
   return [...gitNotificationRules(), ...pipelineNotificationRules(), ...qaNotificationRules(),
     ...webTaskNotificationRules(), ...publicationNotificationRules(config.publicationReview),
-    ...taskNotificationRules(), ...assignmentNotificationRules(), ...phoneLoanNotificationRules(config.phoneLoanNotifications),
+    ...taskNotificationRules(), ...assignmentNotificationRules(), ...phoneLoanNotificationRules(config.phoneLoanNotifications), ...overtimeNotificationRules(),
     ...zentaoWebhookNotificationRules(Boolean(config.zentaoWebhook), Boolean(config.zentaoWebhook?.connectorUrl))];
 }
 

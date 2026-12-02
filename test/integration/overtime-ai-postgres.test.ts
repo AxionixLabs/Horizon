@@ -29,7 +29,7 @@ it("queries the same personal facts on PostgreSQL and recovers persisted drafts 
     const tasks = new PostgresReleaseTestingRepository(database);
     for (const task of await memory.listCandidates()) await tasks.saveCandidate(task);
     for (const evidence of await memory.listEvidence()) await tasks.appendEvidence(evidence);
-    for (const file of ["ai-workflows.sql", "ai-capability-settings.sql", "personal-work-facts.sql"]) {
+    for (const file of ["ai-workflows.sql", "ai-capability-settings.sql", "ai-capability-prompts.sql", "personal-work-facts.sql"]) {
       const sql = await readFile(`deploy/sql/${file}`, "utf8"); await database.query(sql); await database.query(sql);
     }
     const settings = new PostgresAiSettingsRepository(database);
@@ -41,14 +41,26 @@ it("queries the same personal facts on PostgreSQL and recovers persisted drafts 
     assert.equal(await settings.save("overtime.draft", false, 0), undefined);
     assert.equal(await settings.save("missing", true, 8), undefined);
     assert.deepEqual(await settings.save("overtime.draft", false, 1), { enabled: false, revision: 2 });
+    const presets = await readFile("deploy/sql/ai-capability-presets.sql", "utf8");
+    await database.query(presets);
+    const seeded = await settings.get("overtime.draft");
+    assert.equal(seeded.enabled, false); // Existing administrator choice survives initial prompt seeding.
+    assert.equal(seeded.revision, 3); assert.match(seeded.prompt!, /日常登记/);
+    await settings.save("overtime.draft", true, 3, "自定义的写作口径");
+    await database.query(presets); await database.query(presets);
+    assert.deepEqual(await settings.get("overtime.draft"), { enabled: true, revision: 4, prompt: "自定义的写作口径" });
+    await database.query("DELETE FROM ai_capability_settings WHERE id = 'overtime.draft'");
+    await database.query(presets); // Brand-new installation receives the explicitly authorized enabled preset.
+    assert.equal((await settings.get("overtime.draft")).enabled, true);
+    assert.equal((await settings.get("overtime.draft")).revision, 1);
     const day = draftDay("2026-12-01"), facts = new PersonalTaskFacts(tasks);
     assert.deepEqual(await facts.read(draftUser.id, day.from, day.until), await new PersonalTaskFacts(memory).read(draftUser.id, day.from, day.until));
     const repository = new PostgresWorkflowRepository(database), access = async () => draftUser;
-    host = new OvertimeDraftService(facts, repository, access, async request => draftModelResult(request));
+    host = new OvertimeDraftService(facts, repository, access, async request => draftModelResult(request), {}, async () => true, async () => "简短起草");
     const input = { date: day.date, requestId: randomUUID() }, submitted = await host.submit(draftUser, input);
     for (let i = 0; i < 200 && (await repository.get(submitted.id))?.status !== "succeeded"; i++) await delay(10);
     assert.equal((await host.get(draftUser, submitted.id)).status, "succeeded"); await host.close();
-    host = new OvertimeDraftService(facts, new PostgresWorkflowRepository(database), access, async () => { throw new Error("must not regenerate a completed request"); });
+    host = new OvertimeDraftService(facts, new PostgresWorkflowRepository(database), access, async () => { throw new Error("must not regenerate a completed request"); }, {}, async () => true, async () => "简短起草");
     const recovered = await host.submit(draftUser, input); assert.equal(recovered.id, submitted.id); assert.equal(recovered.status, "succeeded");
     assert.equal(recovered.sources.length, 2);
   } finally { await host?.close(); await database.close(); await admin.query(`DROP SCHEMA ${schema} CASCADE`); await admin.close(); }

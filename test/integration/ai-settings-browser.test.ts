@@ -32,6 +32,25 @@ it("keeps the general AI settings compact, stable while saving, persistent and r
     await draftButton.waitFor(); await editor.waitForFunction(() => document.querySelector<HTMLButtonElement>(".draft-generate")?.disabled === false);
     await page.reload(); await page.locator('.ai-capability-switch[aria-checked="true"]').waitFor();
     await mkdir(".artifacts/overtime-ai", { recursive: true });
+    await section.getByRole("button", { name: "提示词", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "提示词", exact: true }), prompt = dialog.getByLabel("写作口径", { exact: true });
+    assert.match(await prompt.inputValue(), /当天真实进度/);
+    const savedPrompt = "按真实任务描述加班内容。\n".repeat(180);
+    await prompt.fill(savedPrompt);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      const bounds = (await dialog.boundingBox())!, save = (await dialog.getByRole("button", { name: "保存提示词" }).boundingBox())!;
+      assert(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= 801);
+      assert(save.y + save.height <= bounds.y + bounds.height);
+      assert.equal(await dialog.evaluate(node => node.scrollWidth > node.clientWidth + 1), false);
+      await dialog.screenshot({ path: `.artifacts/overtime-ai/prompt-${width}.png` });
+    }
+    await dialog.getByRole("button", { name: "保存提示词" }).click(); await dialog.waitFor({ state: "hidden" });
+    assert.equal((await f.aiSettingsRepository.get("overtime.draft")).prompt, savedPrompt.trim());
+    assert.equal((await f.aiSettingsRepository.get("overtime.draft")).enabled, true);
+    await page.reload(); await section.getByRole("button", { name: "提示词", exact: true }).click();
+    assert.equal(await prompt.inputValue(), savedPrompt.trim());
+    await dialog.getByRole("button", { name: "取消", exact: true }).click(); await dialog.waitFor({ state: "hidden" });
     for (const [theme, width] of [["blueprint", 1440], ["paper", 1080], ["ocean", 768], ["amber", 390]] as const) {
       await page.setViewportSize({ width, height: 900 }); await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
       await section.scrollIntoViewIfNeeded();

@@ -7,6 +7,7 @@ import { createAiSettingsModule } from "./ai-settings/module.js";
 import { AiSettingsService } from "./ai-settings/service.js";
 import { InMemoryAiSettingsRepository, PostgresAiSettingsRepository } from "./ai-settings/repository.js";
 import { overtimeDraftCapability } from "./overtime/draft-module.js";
+import { createOvertimeReminderModule } from "./overtime/reminder-module.js";
 import type { Config } from "./config.js";
 import type { RelayModule } from "./core/module.js";
 import { RelayRuntime } from "./core/runtime.js";
@@ -119,6 +120,9 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
       ai: config.ai, settings: aiSettings, repository: database ? new PostgresWorkflowRepository(database) : new InMemoryWorkflowRepository(),
       facts: new PersonalTaskFacts(releaseTestingRepository), resolvePrincipal: id => securityService.resolvePrincipal(id),
     } : undefined),
+    createOvertimeReminderModule({ enabled: Boolean(database && config.notificationQueue.driver === "redis" && config.releaseTesting?.notifications?.publicUrl),
+      publicUrl: config.releaseTesting?.notifications?.publicUrl, calendarFile: config.qaReport?.calendarFile ?? config.webQaReport?.calendarFile,
+      calendarCacheDir: config.qaReport?.calendarCacheDir ?? config.webQaReport?.calendarCacheDir }),
     createTestManagementModule(testRunRepository),
     createReleaseTestingModule(releaseTestingRepository, config.releaseTesting),
     createAssignmentNotificationModule(releaseTestingRepository, notificationRepository, config.releaseTesting?.assignmentNotifications),

@@ -11,10 +11,10 @@ import { draftModelResult, draftUser, seedPersonalActivity } from "../helpers/ov
 import type { WorkModel } from "../../src/workflows/types.js";
 import { workRun } from "../helpers/workflow-repository-contract.js";
 
-async function harness(model: WorkModel = async request => draftModelResult(request)) {
+async function harness(model: WorkModel = async request => draftModelResult(request), prompt = async () => "根据当天真实进度，简短起草内容及阶段性产物。") {
   const tasks = new InMemoryReleaseTestingRepository(), repository = new InMemoryWorkflowRepository(), facts = new PersonalTaskFacts(tasks);
   const seed = await seedPersonalActivity(tasks); let granted = true;
-  const service = new OvertimeDraftService(facts, repository, async id => id === draftUser.id && granted ? draftUser : undefined, model, { timeoutMs: 1000 });
+  const service = new OvertimeDraftService(facts, repository, async id => id === draftUser.id && granted ? draftUser : undefined, model, { timeoutMs: 1000 }, async () => true, prompt);
   return { tasks, repository, facts, service, ...seed, revoke: () => { granted = false; } };
 }
 async function finished(h: Awaited<ReturnType<typeof harness>>, id: string) {
@@ -93,5 +93,29 @@ it("leaves other workflow hosts' queued requests untouched", async () => {
     const own = await h.service.submit(draftUser, { date: "2026-12-01", requestId: randomUUID() });
     assert.equal((await finished(h, own.id)).status, "succeeded");
     assert.equal((await h.repository.get(foreign.id))!.status, "queued");
+  } finally { await h.service.close(); }
+});
+
+it("freezes configured writing guidance per request while future requests use the saved prompt", async () => {
+  let prompt = "口径甲：重点写当前进展";
+  const instructions: string[] = [];
+  const h = await harness(async request => {
+    instructions.push(request.instructions ?? "");
+    assert.equal("writingPrompt" in JSON.parse(request.input).input, false);
+    assert.match(request.instructions ?? "", /不能编造/);
+    return draftModelResult(request);
+  }, async () => prompt);
+  try {
+    const input = { date: "2026-12-01", requestId: randomUUID() };
+    const first = await h.service.submit(draftUser, input);
+    prompt = "口径乙：简短列出阶段性产物";
+    assert.equal((await finished(h, first.id)).status, "succeeded");
+    assert.match(instructions[0]!, /口径甲/); assert.doesNotMatch(instructions[0]!, /口径乙/);
+    assert.equal((await h.repository.get(first.id))!.input.writingPrompt, "口径甲：重点写当前进展");
+    await h.service.submit(draftUser, input); assert.equal(instructions.length, 1);
+    const second = await h.service.submit(draftUser, { ...input, requestId: randomUUID() });
+    assert.equal((await finished(h, second.id)).status, "succeeded"); assert.match(instructions[1]!, /口径乙/);
+    prompt = "";
+    await assert.rejects(h.service.submit(draftUser, { ...input, requestId: randomUUID() }), /prompt_missing/);
   } finally { await h.service.close(); }
 });

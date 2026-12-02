@@ -11,6 +11,7 @@ import type { OvertimeDraftView } from "./draft-types.js";
 
 export const draftMessages: Record<string, string> = {
   invalid_input: "起草请求无效，请重新打开记录后再试",
+  prompt_missing: "起草提示词尚未配置，请联系超管在 AI 能力设置中填写",
   disabled: "AI 起草尚未启用，可继续手动填写", access_denied: "当前账号没有起草或查看此草稿的权限",
   invalid_date: "请选择有效日期", no_work_facts: "当天没有可归属本人的进度记录，请手动填写",
   too_many_facts: "当天记录较多，暂时无法完整起草，请手动填写", model_context_limit: "当天资料较长，暂时无法完整起草，请手动填写",
@@ -27,7 +28,8 @@ export class OvertimeDraftService {
   private pumping?: Promise<void>;
   constructor(private readonly facts: PersonalTaskFacts, private readonly repository: WorkflowRepository,
     private readonly resolvePrincipal: (id: string) => Promise<ApiPrincipal | undefined>, model: WorkModel, options: Partial<WorkflowOptions> = {},
-    private readonly isEnabled: () => Promise<boolean> = async () => true) {
+    private readonly isEnabled: () => Promise<boolean> = async () => true,
+    private readonly getPrompt: () => Promise<string> = async () => "") {
     const registry = new WorkflowRegistry(); registry.register(overtimeDraftWorkflow(facts));
     const access: WorkAuthorizer = async (identity, operation, request) => {
       if (request.workflowId !== OVERTIME_WORKFLOW || identity.kind !== "user" || request.owner.kind !== "user"
@@ -39,7 +41,10 @@ export class OvertimeDraftService {
     };
     this.workflow = new WorkflowService(repository, registry, access, async (request, signal) => {
       await this.requireEnabled();
-      const result = await model(request, signal);
+      const payload = JSON.parse(request.input) as { input: { date: string; writingPrompt: string } };
+      const { writingPrompt, ...input } = payload.input;
+      const result = await model({ ...request, instructions: `${request.instructions}\n\n平台配置的写作口径：\n${writingPrompt}`,
+        input: JSON.stringify({ ...payload, input }) }, signal);
       await this.requireEnabled();
       try { const raw = JSON.parse(result.text) as { evidenceIds?: unknown }; if (!Array.isArray(raw.evidenceIds) || !raw.evidenceIds.length) throw new Error(); }
       catch { throw new WorkflowError("invalid_model_output", 502); }
@@ -62,9 +67,11 @@ export class OvertimeDraftService {
       if (previous.workflowId !== OVERTIME_WORKFLOW || previous.input.date !== day.date) throw new WorkflowError("idempotency_conflict", 409);
       this.kick(); return this.get(identity, previous.id);
     }
+    const writingPrompt = (await this.getPrompt()).trim();
+    if (!writingPrompt || writingPrompt.length > 8000) throw new WorkflowError("prompt_missing", 503);
     const facts = await this.facts.read(user.id, day.from, day.until);
     if (!facts.length) throw new WorkflowError("no_work_facts", 422);
-    const result = await this.workflow.submit(identity, { workflowId: OVERTIME_WORKFLOW, version: "1", input: { date: day.date },
+    const result = await this.workflow.submit(identity, { workflowId: OVERTIME_WORKFLOW, version: "1", input: { date: day.date, writingPrompt },
       scope: { subjectIds: [user.id], projectIds: [...new Set(facts.map(fact => fact.projectId!))].sort(), from: day.from, until: day.until } }, key);
     this.kick();
     return this.view(result.run);

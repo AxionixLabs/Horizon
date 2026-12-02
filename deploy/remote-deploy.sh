@@ -136,6 +136,8 @@ done
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U relayhub -d relayhub < "$STAGE_DIR/deploy/sql/phone-loans.sql"
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U relayhub -d relayhub < "$STAGE_DIR/deploy/sql/ai-workflows.sql"
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U relayhub -d relayhub < "$STAGE_DIR/deploy/sql/ai-capability-settings.sql"
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U relayhub -d relayhub < "$STAGE_DIR/deploy/sql/ai-capability-prompts.sql"
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U relayhub -d relayhub < "$STAGE_DIR/deploy/sql/ai-capability-presets.sql"
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U relayhub -d relayhub < "$STAGE_DIR/deploy/sql/personal-work-facts.sql"
 docker compose up -d --no-deps --remove-orphans api worker
 

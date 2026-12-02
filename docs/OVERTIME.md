@@ -34,6 +34,8 @@
 
 ## 架构与存储
 
+加班清单已接入 [工作日提醒](OVERTIME_REMINDERS.md)：北京时间 17:15 发往 AstraQA 主机器人并 @所有人，沿用现有节假日及调休系统。提醒与 AI 起草独立。
+
 - `src/overtime/model.ts`：纯时间计算、校验及汇总；前后端共用。
 - `src/overtime/service.ts`：当前身份、可见范围、不可代填、版本冲突等业务规则。
 - `src/overtime/repository.ts`：内存与 PostgreSQL 仓储；按账号串行化校验和保存。PostgreSQL 事务使用账号 advisory lock，避免空记录情况下并发插入重叠时段。

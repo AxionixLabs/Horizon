@@ -1,9 +1,10 @@
-export interface AiCapabilitySetting { enabled: boolean; revision: number }
+export interface AiCapabilitySetting { enabled: boolean; revision: number; prompt?: string }
 export interface AiCapabilityView extends AiCapabilitySetting {
   id: string;
   name: string;
   description: string;
   category: string;
+  supportsPrompt?: boolean;
   available: boolean;
 }
 export interface AiCapabilityDefinition {
@@ -11,5 +12,6 @@ export interface AiCapabilityDefinition {
   name: string;
   description: string;
   category: string;
+  supportsPrompt?: boolean;
   available(): boolean;
 }

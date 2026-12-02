@@ -33,7 +33,7 @@ export async function overtimeFixture(options: { model?: WorkModel; enabled?: bo
   const tasks = new InMemoryReleaseTestingRepository(), workflows = new InMemoryWorkflowRepository();
   const ai = loadAiConfig({ AI_ENABLED: "true", AI_API_KEY: "fixture-only" });
   const aiSettingsRepository = new InMemoryAiSettingsRepository(), aiSettings = new AiSettingsService(aiSettingsRepository, [overtimeDraftCapability(() => ai.enabled)]);
-  if (options.enabled) await aiSettings.update("overtime.draft", { enabled: true, revision: 0 });
+  await aiSettingsRepository.save("overtime.draft", Boolean(options.enabled), 0, "根据当天真实进度，简短起草内容及阶段性产物。");
   const app = createRelayApplication([createSecurityModule(security), createManagementUiModule(), createReleaseTestingModule(tasks), createAiSettingsModule(aiSettings), createOvertimeModule(repository,
     { ai, settings: aiSettings, repository: workflows, facts: new PersonalTaskFacts(tasks), resolvePrincipal: id => security.resolvePrincipal(id) })]).setAuthenticator(security);
   app.capabilities.register({ name: "ai.text.generate", description: "Isolated test model", access: "action", inputSchema: {}, execute: (input, context) => {

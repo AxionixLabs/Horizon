@@ -13,7 +13,7 @@ import { draftMessage, OvertimeDraftService } from "./draft-service.js";
 import { OVERTIME_WORKFLOW } from "./draft-workflow.js";
 
 export const overtimeDraftCapability = (available: () => boolean): AiCapabilityDefinition => ({
-  id: OVERTIME_WORKFLOW, name: "加班单起草", category: "内容起草",
+  id: OVERTIME_WORKFLOW, name: "加班单起草", category: "内容起草", supportsPrompt: true,
   description: "根据本人当天的任务进度起草内容与产物，确认后填入。", available,
 });
 
@@ -27,7 +27,8 @@ export interface OvertimeDraftOptions {
 export function registerOvertimeDrafts(context: RelayModuleContext, options?: OvertimeDraftOptions) {
   const enabled = async () => Boolean(options?.ai.enabled && await options.settings.isEnabled(OVERTIME_WORKFLOW));
   const service = options ? new OvertimeDraftService(options.facts, options.repository, options.resolvePrincipal, workflowModel(context.capabilities),
-    { timeoutMs: options.ai.timeoutMs, maxModelChars: Math.min(options.ai.maxInputChars, 60_000), maxOutputTokens: Math.min(options.ai.maxOutputTokens, 4096) }, enabled) : undefined;
+    { timeoutMs: options.ai.timeoutMs, maxModelChars: Math.min(options.ai.maxInputChars, 60_000), maxOutputTokens: Math.min(options.ai.maxOutputTokens, 4096) }, enabled,
+    () => options.settings.writingPrompt(OVERTIME_WORKFLOW)) : undefined;
   const base = "/api/v1/overtime/ai", access = { access: "authenticated" as const, requiredPermissions: ["overtime:read", "management:read"] };
   const path = (suffix = "") => (pathname: string) => {
     const match = new RegExp(`^${base}/drafts/([a-f0-9-]{36})${suffix}$`, "i").exec(pathname);

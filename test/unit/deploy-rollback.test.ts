@@ -9,13 +9,15 @@ const run = promisify(execFile);
 const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "/bin/bash";
 const shellPath = (path: string) => process.platform === "win32" ? path.replace(/\\/g, "/").replace(/^([A-Z]):/i, (_, drive: string) => `/${drive.toLowerCase()}`) : path;
 
-const modes = ["success", "build-failure", "configuration-failure", "migration-failure", "workflow-migration-failure", "ai-settings-migration-failure", "facts-migration-failure", "health-failure", "authentication-failure", "proxy-failure"] as const;
+const modes = ["success", "build-failure", "configuration-failure", "migration-failure", "workflow-migration-failure", "ai-settings-migration-failure", "ai-prompts-migration-failure", "ai-presets-migration-failure", "facts-migration-failure", "health-failure", "authentication-failure", "proxy-failure"] as const;
 const failureOutput = {
   "build-failure": /Building release/,
   "configuration-failure": /Validating staged configuration/,
   "migration-failure": /Phone loan migration rejected by the test database/,
   "workflow-migration-failure": /Workflow migration rejected by the test database/,
   "ai-settings-migration-failure": /AI settings migration rejected by the test database/,
+  "ai-prompts-migration-failure": /AI prompts migration rejected by the test database/,
+  "ai-presets-migration-failure": /AI presets migration rejected by the test database/,
   "facts-migration-failure": /Personal facts migration rejected by the test database/,
   "health-failure": /Deployment readiness check failed/,
   "authentication-failure": /Deployment authentication failed/,
@@ -49,6 +51,12 @@ case "$1 $2" in
         *'CREATE TABLE IF NOT EXISTS ai_capability_settings'*)
           echo ai-settings >> "$DEPLOY_TEST_STATE/migrations"
           if [ "$DEPLOY_TEST_MODE" = ai-settings-migration-failure ]; then echo 'AI settings migration rejected by the test database.' >&2; exit 1; fi ;;
+        *'ALTER TABLE ai_capability_settings'*)
+          echo ai-prompts >> "$DEPLOY_TEST_STATE/migrations"
+          if [ "$DEPLOY_TEST_MODE" = ai-prompts-migration-failure ]; then echo 'AI prompts migration rejected by the test database.' >&2; exit 1; fi ;;
+        *'INSERT INTO ai_capability_settings'*)
+          echo ai-presets >> "$DEPLOY_TEST_STATE/migrations"
+          if [ "$DEPLOY_TEST_MODE" = ai-presets-migration-failure ]; then echo 'AI presets migration rejected by the test database.' >&2; exit 1; fi ;;
         *'CREATE INDEX IF NOT EXISTS release_testing_evidence_personal_activity'*)
           echo personal-facts >> "$DEPLOY_TEST_STATE/migrations"
           if [ "$DEPLOY_TEST_MODE" = facts-migration-failure ]; then echo 'Personal facts migration rejected by the test database.' >&2; exit 1; fi ;;
@@ -112,7 +120,7 @@ printf 400
       assert.equal(await readFile(join(live, ".env"), "utf8"), "SETTING=new\n");
       const manifest = JSON.parse(await readFile(join(live, ".deployments/current.json"), "utf8"));
       assert.equal(manifest.releaseId, "test-success");
-      assert.equal(await readFile(join(state, "migrations"), "utf8"), "phone-loans\nworkflows\nai-settings\npersonal-facts\n");
+      assert.equal(await readFile(join(state, "migrations"), "utf8"), "phone-loans\nworkflows\nai-settings\nai-prompts\nai-presets\npersonal-facts\n");
       assert.match(manifest.configurationSha256, /^[a-f0-9]{64}$/);
       assert.match(await readFile(join(nginxDirectory, "notification.conf"), "utf8"), /client_max_body_size 220m;/);
     } else {

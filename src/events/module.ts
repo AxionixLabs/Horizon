@@ -3,7 +3,7 @@ import type { RelayModule } from "../core/module.js";
 import type { EventQuery, EventRepository } from "./repository.js";
 import type { EventSource, EventType } from "./types.js";
 
-const EVENT_TYPES: EventType[] = ["push", "pull_request", "pipeline", "test_run", "release", "qa_digest", "qa_web_digest", "web_tasks", "publication_review", "zentao_bug_created", "zentao_bug_updated", "task_assignment", "task_notification", "phone_loan"];
+const EVENT_TYPES: EventType[] = ["push", "pull_request", "pipeline", "test_run", "release", "qa_digest", "qa_web_digest", "web_tasks", "publication_review", "zentao_bug_created", "zentao_bug_updated", "task_assignment", "task_notification", "phone_loan", "overtime_reminder"];
 const EVENT_SOURCES: EventSource[] = ["github", "gitlab", "jenkins", "api", "zentao", "dingtalk_table"];
 
 function queryFrom(input: unknown): EventQuery {

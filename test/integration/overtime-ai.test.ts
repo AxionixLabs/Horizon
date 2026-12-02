@@ -47,16 +47,16 @@ it("allows only super administrators to configure capabilities and applies chang
     assert.equal((await f.call(base)).status, 401);
     for (const role of ["admin", "member", "locked"]) {
       assert.equal((await f.call(base, role)).status, 403);
-      assert.equal((await f.call(path, role, "PATCH", { enabled: true, revision: 0 })).status, 403);
+      assert.equal((await f.call(path, role, "PATCH", { enabled: true, revision: 1 })).status, 403);
     }
     const initial = await (await f.call(base, "root")).json() as { capabilities: { enabled: boolean; revision: number }[] };
     assert.equal(initial.capabilities.length, 1); assert.equal(initial.capabilities[0]!.enabled, false);
-    assert.equal((await f.call(path, "root", "PATCH", { enabled: "true", revision: 0 })).status, 400);
-    assert.equal((await f.call(`${base}/weekly.summary`, "root", "PATCH", { enabled: true, revision: 0 })).status, 404);
-    assert.equal((await f.call(path, "root", "PATCH", { enabled: true, revision: 0 })).status, 200);
+    assert.equal((await f.call(path, "root", "PATCH", { enabled: "true", revision: 1 })).status, 400);
+    assert.equal((await f.call(`${base}/weekly.summary`, "root", "PATCH", { enabled: true, revision: 1 })).status, 404);
+    assert.equal((await f.call(path, "root", "PATCH", { enabled: true, revision: 1 })).status, 200);
     assert.equal(calls, 0, "a switch change must not generate anything");
     assert.deepEqual(await (await f.call("/api/v1/overtime/ai/status", "member")).json(), { enabled: true });
-    assert.equal((await f.call(path, "root", "PATCH", { enabled: false, revision: 0 })).status, 409);
+    assert.equal((await f.call(path, "root", "PATCH", { enabled: false, revision: 1 })).status, 409);
     assert.equal(await f.aiSettings.isEnabled("overtime.draft"), true);
     await seedPersonalActivity(f.tasks, f.users.member!.id);
     const submitted = await f.call("/api/v1/overtime/ai/drafts", "member", "POST", { date: "2026-12-01", requestId: f.newId() });
@@ -66,7 +66,7 @@ it("allows only super administrators to configure capabilities and applies chang
       await delay(10); result = await (await f.call(`/api/v1/overtime/ai/drafts/${result.id}`, "member")).json() as OvertimeDraftView;
     }
     assert.equal(result.status, "succeeded");
-    assert.equal((await f.call(path, "root", "PATCH", { enabled: false, revision: 1 })).status, 200);
+    assert.equal((await f.call(path, "root", "PATCH", { enabled: false, revision: 2 })).status, 200);
     assert.equal((await f.call(`/api/v1/overtime/ai/drafts/${result.id}`, "member")).status, 200, "saved drafts stay readable when disabled");
     assert.deepEqual(await (await f.call("/api/v1/overtime/ai/status", "member")).json(), { enabled: false });
     assert.equal((await f.call("/api/v1/overtime/ai/drafts", "member", "POST", { date: "2026-12-01", requestId: f.newId() })).status, 503);
