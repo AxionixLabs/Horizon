@@ -98,17 +98,27 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
   const canManage = inventory?.canManage ?? false;
   const hasFilters = Boolean(query.category || query.keyword.trim() || query.status || query.borrowType || query.userId);
 
-  function applyFilters() { setQuery({ ...drafts, page: 1 }); }
+  function sameFilters(left: InventoryQuery, right: InventoryQuery) {
+    return left.category === right.category && left.keyword.trim() === right.keyword.trim()
+      && left.status === right.status && left.borrowType === right.borrowType && left.userId === right.userId;
+  }
+  /** 条件变化即查询；条件未变化不发请求，分页回到第 1 页。 */
+  function applyDrafts(next: InventoryQuery) {
+    setDrafts(next);
+    const target: InventoryQuery = { ...next, keyword: next.keyword.trim(), page: 1 };
+    setQuery(current => sameFilters(current, target) ? current : target);
+  }
   function resetFilters() {
     const empty = inventoryQuery();
     setDrafts(empty);
-    setQuery(empty);
+    setQuery(current => current.page === 1 && sameFilters(current, empty) ? current : empty);
   }
   function changeStatus(value: string) {
     const status = value as InventoryQuery["status"];
-    setDrafts(current => status === "available"
-      ? { ...current, status, borrowType: "", userId: "" }
-      : status === "overdue" ? { ...current, status, borrowType: "external" } : { ...current, status });
+    const next: InventoryQuery = status === "available"
+      ? { ...drafts, status, borrowType: "", userId: "" }
+      : status === "overdue" ? { ...drafts, status, borrowType: "external" } : { ...drafts, status };
+    applyDrafts(next);
   }
   function changePage(page: number) { setQuery(current => ({ ...current, page })); }
   function onSaved(message: string) {
@@ -148,30 +158,32 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
         <div className="assets-filter assets-filter-category">
           <Select id="asset-filter-category" label="资产类别" value={drafts.category}
             options={[{ value: "", label: "全部类别" }, ...ASSET_CATEGORY_OPTIONS]}
-            onChange={value => setDrafts(current => ({ ...current, category: value as InventoryQuery["category"] }))} />
+            placeholder="全部类别"
+            onChange={value => applyDrafts({ ...drafts, category: value as InventoryQuery["category"] })} />
         </div>
         <div className="assets-filter assets-filter-keyword">
           <label htmlFor="asset-filter-keyword">关键词</label>
           <input id="asset-filter-keyword" type="search" placeholder="品牌、名称或型号、IMEI" maxLength={120}
             value={drafts.keyword} onChange={event => setDrafts(current => ({ ...current, keyword: event.target.value }))}
-            onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); applyFilters(); } }} />
+            onBlur={event => applyDrafts({ ...drafts, keyword: event.target.value })}
+            onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); applyDrafts({ ...drafts, keyword: event.currentTarget.value }); } }} />
         </div>
         <div className="assets-filter assets-filter-status">
-          <Select id="asset-filter-status" label="设备状态" value={drafts.status} options={statusOptions} onChange={changeStatus} />
+          <Select id="asset-filter-status" label="设备状态" value={drafts.status} placeholder="全部状态" options={statusOptions} onChange={changeStatus} />
         </div>
         <div className="assets-filter assets-filter-mode">
           <Select id="asset-filter-mode" label="借用方式" value={modeValue} disabled={modeLocked}
+            placeholder="全部方式"
             options={[{ value: "", label: "全部方式" }, { value: "internal", label: MODE_LABELS.internal }, { value: "external", label: MODE_LABELS.external }]}
-            onChange={value => setDrafts(current => ({ ...current, borrowType: value as InventoryQuery["borrowType"] }))} />
+            onChange={value => applyDrafts({ ...drafts, borrowType: value as InventoryQuery["borrowType"] })} />
         </div>
         <div className="assets-filter assets-filter-user">
           <PersonSelect id="asset-filter-user" label="使用人" value={drafts.userId} disabled={drafts.status === "available"}
             placeholder="姓名或拼音" options={userOptions}
-            onChange={value => setDrafts(current => ({ ...current, userId: value }))} />
+            onChange={value => applyDrafts({ ...drafts, userId: value })} />
         </div>
         <div className="assets-filter-buttons">
           <button type="button" className="btn" onClick={resetFilters}>重置</button>
-          <button type="button" className="btn primary" onClick={applyFilters} aria-busy={refreshing || undefined}>查询</button>
         </div>
       </div>
 
@@ -235,11 +247,11 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
                           </div>
                           : <span className="assets-empty-text">—</span>}</td>
                         {canManage && <td><div className="assets-row-ops">
-                          <button type="button" className="assets-op strong" disabled={refreshing}
+                          <button type="button" className="assets-op strong"
                             onClick={() => setAction({ type: device.status === "available" ? "borrow" : "return", device })}>
                             {device.status === "available" ? "借出" : "归还"}
                           </button>
-                          <button type="button" className="assets-op" disabled={refreshing} onClick={() => setAction({ type: "edit", device })}>编辑资料</button>
+                          <button type="button" className="assets-op" onClick={() => setAction({ type: "edit", device })}>编辑资料</button>
                         </div></td>}
                       </tr>;
                     })}</tbody>
