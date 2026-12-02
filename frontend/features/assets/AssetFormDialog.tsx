@@ -50,8 +50,7 @@ const CATEGORY_FIELDS: Record<AssetCategory, readonly FieldDef[]> = {
   ],
 };
 
-const EMPTY_VALUES: FieldValues = { brand: "", model: "", name: "", imei: "", osVersion: "", internalUse: "" };
-const ALL_FIELDS = Object.keys(EMPTY_VALUES) as FieldKey[];
+const ALL_FIELDS: readonly FieldKey[] = ["brand", "model", "name", "imei", "osVersion", "internalUse"];
 
 function text(value: string): string | undefined {
   return value.trim() || undefined;
@@ -93,13 +92,6 @@ export function AssetFormDialog({ mode, device, onClose, onSaved, onRecheck }: {
     setValues(current => ({ ...current, [key]: value }));
   }
 
-  function changeCategory(value: string) {
-    const next = value as AssetCategory;
-    if (next === category) return;
-    setCategory(next);
-    setValues(current => ({ ...EMPTY_VALUES, brand: current.brand, model: current.model }));
-  }
-
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (locked.current || busy || uncertain || conflict) return;
@@ -107,8 +99,9 @@ export function AssetFormDialog({ mode, device, onClose, onSaved, onRecheck }: {
     setBusy(true);
     setError("");
     const allowed = new Set(fields.map(field => field.key));
+    // 本版只开放手机录入：创建时类别固定 phone，M02 类别只读沿用后端返回的类别。
     const draft: AssetDraft = {
-      category,
+      category: mode === "create" ? "phone" : category,
       brand: allowed.has("brand") ? text(values.brand) : undefined,
       model: allowed.has("model") ? text(values.model) : undefined,
       name: allowed.has("name") ? text(values.name) : undefined,
@@ -154,9 +147,13 @@ export function AssetFormDialog({ mode, device, onClose, onSaved, onRecheck }: {
           {mode === "create"
             ? <div className="asset-field" style={{ marginBottom: 16 }}>
               <Select id="asset-category" label="资产类别" value={category} disabled={busy}
-                options={ASSET_CATEGORY_OPTIONS.map(option => ({ value: option.value, label: option.label }))}
-                onChange={changeCategory} />
-              <p className="asset-hint">类别决定录入字段，保存后不可修改。</p>
+                options={ASSET_CATEGORY_OPTIONS.map(option => ({
+                  value: option.value,
+                  label: option.value === "phone" ? option.label : `${option.label}（后续版本）`,
+                  disabled: option.value !== "phone",
+                }))}
+                onChange={() => setCategory("phone")} />
+              <p className="asset-hint">本版仅开放手机录入，其他类别随借还流水一并开放。</p>
             </div>
             : <div className="asset-form-grid" style={{ marginBottom: 16 }}>
               <div className="asset-field">

@@ -144,12 +144,6 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
         </div>}
       </header>
 
-      <div className="assets-tabs" role="tablist" aria-label="资产管理视图">
-        <button type="button" role="tab" aria-selected className="assets-tab">资产台账</button>
-        <button type="button" role="tab" aria-selected={false} disabled className="assets-tab">资产总览 <span className="assets-tab-soon">后续版本</span></button>
-        <button type="button" role="tab" aria-selected={false} disabled className="assets-tab">借还流水 <span className="assets-tab-soon">后续版本</span></button>
-      </div>
-
       <div className="assets-filters" role="search" aria-label="资产筛选">
         <div className="assets-filter assets-filter-category">
           <Select id="asset-filter-category" label="资产类别" value={drafts.category}

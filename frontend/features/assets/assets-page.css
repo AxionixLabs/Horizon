@@ -22,14 +22,6 @@
 .assets-head-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 .assets-head-actions .btn { min-height: 38px; font-size: 13px; }
 
-.assets-tabs { display: flex; gap: 26px; margin-top: 6px; padding: 14px 24px 0; border-bottom: 1px solid var(--line); }
-.assets-tab { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 0 2px 12px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
-.assets-tab:hover:not(:disabled) { color: var(--ink); }
-.assets-tab[aria-selected="true"] { color: var(--ink); font-weight: 600; }
-.assets-tab[aria-selected="true"]::after { content: ""; position: absolute; right: 0; bottom: -1px; left: 0; height: 2.5px; border-radius: 2px; background: var(--theme-secondary); }
-.assets-tab:disabled { color: color-mix(in srgb, var(--muted) 62%, var(--panel)); cursor: default; }
-.assets-tab-soon { padding: 1px 5px; border-radius: 4px; background: var(--surface-alt); color: var(--quiet); font-size: 10px; font-weight: 400; line-height: 1.5; }
-
 .assets-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 16px; padding: 18px 24px 4px; }
 .assets-filter { display: grid; gap: 6px; min-width: 0; }
 .assets-filter > label { color: var(--muted); font-size: 12px; font-weight: 560; }
