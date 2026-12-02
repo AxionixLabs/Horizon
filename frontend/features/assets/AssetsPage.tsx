@@ -151,7 +151,7 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
 
       <div className="assets-filters" role="search" aria-label="资产筛选">
         <div className="assets-filter assets-filter-category">
-          <Select id="asset-filter-category" label="资产类别" multiple removableTags value={drafts.categories}
+          <Select id="asset-filter-category" label="资产类别" multiple removableTags addLabel="添加类别" value={drafts.categories}
             options={[...ASSET_CATEGORY_OPTIONS]}
             placeholder="全部类别"
             onChange={value => applyDrafts({ ...drafts, categories: value as InventoryQuery["categories"] })} />
@@ -164,12 +164,12 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
             onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); applyDrafts({ ...drafts, keyword: event.currentTarget.value }); } }} />
         </div>
         <div className="assets-filter assets-filter-status">
-          <Select id="asset-filter-status" label="设备状态" multiple removableTags value={drafts.statuses}
+          <Select id="asset-filter-status" label="设备状态" multiple removableTags addLabel="添加状态" value={drafts.statuses}
             placeholder="全部状态" options={statusOptions}
             onChange={value => applyDrafts({ ...drafts, statuses: value as InventoryQuery["statuses"] })} />
         </div>
         <div className="assets-filter assets-filter-mode">
-          <Select id="asset-filter-mode" label="借用方式" multiple removableTags value={drafts.borrowTypes}
+          <Select id="asset-filter-mode" label="借用方式" multiple removableTags addLabel="添加借用方式" value={drafts.borrowTypes}
             placeholder="全部方式"
             options={[{ value: "internal", label: MODE_LABELS.internal }, { value: "external", label: MODE_LABELS.external }]}
             onChange={value => applyDrafts({ ...drafts, borrowTypes: value as InventoryQuery["borrowTypes"] })} />
