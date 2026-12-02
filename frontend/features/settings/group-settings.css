@@ -1,44 +1,50 @@
+/* Compact permission ledger. Design method: unslop by Damir Sokolovsky (@heydamir), CC BY 4.0. */
 #settings-access { min-width: 0; }
-.access-settings { display: grid; gap: 28px; padding: 24px; }
+.access-settings { display: grid; gap: 24px; padding: 24px; }
 .access-settings > section { min-width: 0; }
-.access-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.access-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .access-heading h3 { margin: 0; color: var(--ink); font-size: 15px; font-weight: 600; line-height: 24px; }
 .access-heading p { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 20px; }
 .access-heading > span { flex-shrink: 0; padding-top: 4px; color: var(--muted); font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; }
 .access-settings .custom-select-trigger { min-height: 44px; font-size: 13px; }
 .access-settings .custom-select-trigger:disabled { cursor: not-allowed; }
-.access-settings .btn { min-height: 44px; padding: 8px 16px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.access-settings .btn { height: 36px; min-height: 36px; padding: 0 12px; border-radius: 8px; font-size: 13px; font-weight: 500; line-height: 20px; white-space: nowrap; }
 .access-settings label { gap: 8px; color: var(--muted); font-size: 12px; line-height: 18px; }
-.access-settings label input { width: 100%; min-width: 0; height: 44px; min-height: 44px; padding: 0 12px; border-radius: 10px; font: inherit; font-size: 13px; }
+.access-settings label input { width: 100%; min-width: 0; height: 36px; min-height: 36px; padding: 0 12px; border-radius: 8px; font: inherit; font-size: 13px; }
 .access-settings label input[aria-invalid="true"] { border-color: var(--red); }
-.group-create { display: grid; grid-template-columns: minmax(0, 1fr) 128px; align-items: end; gap: 8px 12px; padding: 0; margin: 0; }
-.group-create-help { grid-column: 1 / -1; min-height: 20px; margin: 0; color: var(--muted); font-size: 12px; line-height: 20px; }
+.group-create { display: grid; grid-template-columns: minmax(220px, 320px) auto minmax(0, 1fr); align-items: end; gap: 8px 12px; padding: 0; margin: 0; }
+.group-create-help { align-self: end; margin: 0; padding-block: 8px; color: var(--muted); font-size: 12px; line-height: 20px; }
 .group-create-help[data-error="true"] { color: var(--red); }
-.group-list { display: grid; gap: 16px; margin-top: 20px; }
+.group-list { display: grid; gap: 12px; margin-top: 16px; }
 .group-list:empty { margin-top: 0; }
-.group-card { display: grid; gap: 20px; min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
-.auth-fields, .group-selects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: end; }
-.group-selects { align-items: start; }
-.group-permissions { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
-.group-permissions legend { margin-bottom: 6px; padding: 0; color: var(--muted); font-size: 12px; font-weight: 560; line-height: 18px; }
-.access-settings .group-permission-choice { display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
-.group-permission-choice:has(:checked) { border-color: var(--theme-primary); background: var(--mist); }
+.group-card { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.group-card .auth-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 16px; align-items: start; }
+.group-card .auth-fields > label, .group-selects > .select-field { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 16px; }
+.group-selects { display: grid; gap: 12px; min-width: 0; }
+.group-selects > .select-field > span { gap: 4px; font-weight: 500; line-height: 20px; }
+.group-permissions { position: relative; display: grid; gap: 4px; min-width: 0; margin: 0; padding: 0 0 0 88px; border: 0; }
+.group-permissions legend { position: absolute; top: 8px; left: 0; width: 72px; padding: 0; color: var(--muted); font-size: 12px; font-weight: 500; line-height: 20px; }
+.group-page-permissions, .group-other-permissions > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.access-settings .group-permission-choice { display: flex; align-items: flex-start; gap: 8px; min-width: 0; margin: 0; padding: 8px 12px; border: 1px solid var(--line-soft); border-radius: 8px; cursor: pointer; transition: background-color .16s ease, border-color .16s ease; }
+.group-permission-choice:hover { background: var(--surface-alt); border-color: var(--line); }
+.group-permission-choice:has(:checked) { border-color: color-mix(in srgb,var(--theme-primary) 36%,var(--line)); background: color-mix(in srgb,var(--theme-primary) 5%,var(--panel)); }
+.group-permission-choice:has(:disabled) { cursor: not-allowed; opacity: .65; }
 .access-settings .group-permission-choice input { flex: 0 0 16px; width: 16px; height: 16px; min-height: 0; margin: 2px 0 0; padding: 0; accent-color: var(--theme-primary); }
-.group-permission-choice > span { display: grid; min-width: 0; gap: 4px; }
-.group-permission-choice strong { color: var(--ink); font-size: 13px; font-weight: 560; line-height: 20px; }
-.group-permission-choice small, .group-permission-help { color: var(--muted); font-size: 12px; font-weight: 400; line-height: 20px; overflow-wrap: anywhere; }
-.group-permission-help { margin: 0; }
+.group-permission-choice > span { display: grid; min-width: 0; gap: 0; }
+.group-permission-choice strong { color: var(--ink); font-size: 13px; font-weight: 500; line-height: 20px; }
+.group-permission-choice small { color: var(--muted); font-size: 12px; font-weight: 400; line-height: 20px; overflow-wrap: anywhere; }
 .group-other-permissions { min-width: 0; }
-.group-other-permissions > summary { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0; color: var(--ink); font-size: 12px; cursor: pointer; list-style: none; }
+.group-other-permissions > summary { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 4px; border-radius: 4px; color: var(--secondary); font-size: 12px; cursor: pointer; list-style: none; }
 .group-other-permissions > summary::-webkit-details-marker { display: none; }
 .group-other-permissions > summary::before { content: ""; width: 6px; height: 6px; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: rotate(-45deg); }
 .group-other-permissions[open] > summary::before { transform: rotate(45deg); }
-.group-other-permissions > summary > span { margin-left: auto; color: var(--muted); }
-.group-other-permissions > div { display: grid; gap: 8px; padding-top: 8px; }
+.group-other-permissions > summary > span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.group-other-permissions > summary:hover { background: var(--surface-alt); }
+.group-other-permissions > div { padding-top: 4px; }
 .group-other-permissions > summary:focus-visible, .group-permission-choice input:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
-.group-card-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line-soft); }
-.group-card-footer > small { color: var(--muted); font-size: 12px; line-height: 20px; }
-.auth-actions { display: flex; justify-content: flex-end; gap: 8px; margin-left: auto; }
+.group-card-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.group-card-footer > small { color: var(--muted); font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.group-card .auth-actions { display: flex; justify-content: flex-end; gap: 8px; margin-left: auto; }
 .access-settings .group-remove { color: var(--red); background: transparent; border-color: transparent; }
 .access-settings .group-remove:hover:not(:disabled) { background: var(--red-pale); border-color: var(--red-pale); }
 .access-empty { display: flex; align-items: flex-start; gap: 12px; padding: 20px; margin: 20px 0 0; border-radius: 10px; background: var(--mist); color: var(--muted); font-size: 12px; line-height: 20px; }
@@ -46,14 +52,23 @@
 .access-empty strong { color: var(--ink); font-size: 13px; font-weight: 500; }
 .access-empty p { margin: 4px 0 0; }
 .access-load-error { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--red); font-size: 13px; }
-@container personnel (max-width: 560px) {
-  .access-settings { padding: 20px 16px; gap: 24px; }
-  .access-heading { gap: 12px; }
-  .group-create { grid-template-columns: minmax(0, 1fr) 108px; gap: 8px; }
-  .group-card { padding: 16px; gap: 16px; }
-  .auth-fields, .group-selects { grid-template-columns: minmax(0, 1fr); }
+@container personnel (max-width: 880px) {
+  .group-create { grid-template-columns: minmax(0, 1fr) auto; }
+  .group-create-help { grid-column: 1 / -1; padding-block: 0; }
+  .group-card .auth-fields { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
-@container personnel (max-width: 360px) {
-  .group-create { grid-template-columns: minmax(0, 1fr); }
-  .group-create > button { justify-self: start; }
+@container personnel (max-width: 720px) {
+  .group-page-permissions, .group-other-permissions > div { grid-template-columns: minmax(0, 1fr); }
+}
+@container personnel (max-width: 560px) {
+  .access-settings { padding: 16px; gap: 24px; }
+  .access-heading { gap: 12px; }
+  .group-create { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .group-card { padding: 12px; }
+  .group-card .auth-fields > label, .group-selects > .select-field { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .group-permissions { padding: 0; }
+  .group-permissions legend { position: static; width: auto; margin-bottom: 8px; }
+  .group-card-footer > small { flex-basis: 100%; }
+  .group-card .auth-actions { width: 100%; justify-content: space-between; }
+  .access-settings .btn, .access-settings label input { height: 40px; min-height: 40px; }
 }

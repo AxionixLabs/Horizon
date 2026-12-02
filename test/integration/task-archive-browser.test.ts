@@ -33,6 +33,8 @@ it("shows administrators disabled archive actions with floating reasons and hide
       const item = page.locator(`${layout === "card" ? ".task-card" : ".task-list-row"}[data-task-id="task-0001"]`);
       const button = item.locator(".task-archive-button");
       await button.waitFor();
+      assert.equal(await button.innerText(), "", "archive action uses an icon without visible text");
+      assert.match(await button.getAttribute("title") ?? "", /归档任务|全部平台上线后可归档/);
       assert.equal(await button.getAttribute("aria-disabled"), "true");
       await button.scrollIntoViewIfNeeded();
       const before = await item.boundingBox();
