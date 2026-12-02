@@ -31,6 +31,13 @@ test("phone loan notifications default off and require dedicated destinations wh
     link: "https://example.test/#assets",
     calendarFile: "example-calendar.json",
   });
+  assert.deepEqual(loadPhoneLoanNotificationConfig({ ...env,
+    PHONE_LOAN_DINGTALK_GROUP_ACCESS_TOKEN: "", PHONE_LOAN_DINGTALK_GROUP_SECRET: "" }), {
+    enabled: true,
+    direct,
+    link: "https://example.test/#assets",
+    calendarFile: "example-calendar.json",
+  });
   assert.throws(() => loadPhoneLoanNotificationConfig({ ...env, PHONE_LOAN_DINGTALK_GROUP_SECRET: "" }),
     /PHONE_LOAN_DINGTALK_GROUP_SECRET/);
   assert.throws(() => loadPhoneLoanNotificationConfig({ ...env, PHONE_LOAN_LINK: "/#assets" }), /PHONE_LOAN_LINK/);

@@ -1,45 +1,52 @@
 import type { PostgresDatabase, SqlExecutor } from "../storage/database.js";
-import type { PhoneAssetRecord, PhoneLoanAction, PhoneLoanEvent } from "./types.js";
+import type { AssetRecord, PhoneLoanAction, PhoneLoanEvent, StoredAssetRecord } from "./types.js";
 
-type VersionedAsset = { id: string; version: number };
-type ReminderEvents<T> = (devices: readonly T[]) => PhoneLoanEvent[];
+type ReminderEvents = (records: readonly StoredAssetRecord[]) => PhoneLoanEvent[];
 
-export interface PhoneLoanRepository<T extends VersionedAsset = PhoneAssetRecord> {
-  list(): Promise<T[]>;
-  read(id: string): Promise<T | undefined>;
+export interface PhoneLoanRepository {
+  list(): Promise<StoredAssetRecord[]>;
+  read(id: string): Promise<StoredAssetRecord | undefined>;
+  nextSystemAssetId(): Promise<string>;
   wasReturn(id: string, version: number): Promise<boolean>;
-  create(record: T, action: PhoneLoanAction): Promise<void>;
-  compareAndSwap(record: T, expectedVersion: number, action: PhoneLoanAction, event?: PhoneLoanEvent): Promise<boolean>;
-  freezeReminders(date: string, buildEvents: ReminderEvents<T>): Promise<number>;
+  create(record: AssetRecord, action: PhoneLoanAction): Promise<void>;
+  compareAndSwap(record: AssetRecord, expectedVersion: number, action: PhoneLoanAction, event?: PhoneLoanEvent): Promise<boolean>;
+  freezeReminders(date: string, buildEvents: ReminderEvents): Promise<number>;
   pending(): Promise<PhoneLoanEvent[]>;
   markDispatched(id: string): Promise<void>;
 }
 
-export class InMemoryPhoneLoanRepository<T extends VersionedAsset = PhoneAssetRecord> implements PhoneLoanRepository<T> {
-  private readonly records = new Map<string, T>();
+export class InMemoryPhoneLoanRepository implements PhoneLoanRepository {
+  private readonly records = new Map<string, StoredAssetRecord>();
   private readonly actions = new Map<string, PhoneLoanAction>();
   private readonly outbox = new Map<string, { event: PhoneLoanEvent; dispatched: boolean }>();
   private readonly reminders = new Map<string, number>();
+  private sequence = 0;
 
-  async list(): Promise<T[]> {
+  async list(): Promise<StoredAssetRecord[]> {
     return [...this.records.values()].map(record => structuredClone(record));
   }
 
-  async read(id: string): Promise<T | undefined> {
+  async read(id: string): Promise<StoredAssetRecord | undefined> {
     return structuredClone(this.records.get(id));
+  }
+
+  async nextSystemAssetId(): Promise<string> {
+    this.sequence += 1;
+    return `AST-${String(this.sequence).padStart(6, "0")}`;
   }
 
   async wasReturn(id: string, version: number): Promise<boolean> {
     return this.actions.get(`${id}/${version}`)?.kind === "return";
   }
 
-  async create(record: T, action: PhoneLoanAction): Promise<void> {
+  async create(record: AssetRecord, action: PhoneLoanAction): Promise<void> {
     if (this.records.has(record.id)) throw new Error("Phone asset already exists");
     this.records.set(record.id, structuredClone(record));
     this.actions.set(`${record.id}/${record.version}`, structuredClone(action));
   }
 
-  async compareAndSwap(record: T, expectedVersion: number, action: PhoneLoanAction, event?: PhoneLoanEvent): Promise<boolean> {
+  async compareAndSwap(record: AssetRecord, expectedVersion: number, action: PhoneLoanAction,
+    event?: PhoneLoanEvent): Promise<boolean> {
     if (this.records.get(record.id)?.version !== expectedVersion) return false;
     this.records.set(record.id, structuredClone(record));
     this.actions.set(`${record.id}/${record.version}`, structuredClone(action));
@@ -47,7 +54,7 @@ export class InMemoryPhoneLoanRepository<T extends VersionedAsset = PhoneAssetRe
     return true;
   }
 
-  async freezeReminders(date: string, buildEvents: ReminderEvents<T>): Promise<number> {
+  async freezeReminders(date: string, buildEvents: ReminderEvents): Promise<number> {
     const existing = this.reminders.get(date);
     if (existing !== undefined) return existing;
     const events = buildEvents([...this.records.values()].map(record => structuredClone(record)));
@@ -66,27 +73,34 @@ export class InMemoryPhoneLoanRepository<T extends VersionedAsset = PhoneAssetRe
   }
 }
 
-export class PostgresPhoneLoanRepository<T extends VersionedAsset = PhoneAssetRecord> implements PhoneLoanRepository<T> {
+export class PostgresPhoneLoanRepository implements PhoneLoanRepository {
   constructor(private readonly database: Pick<PostgresDatabase, "query" | "withConnection">) {}
 
-  async list(): Promise<T[]> {
-    const result = await this.database.query<{ record: T }>("SELECT record FROM phone_loan_assets ORDER BY id");
+  async list(): Promise<StoredAssetRecord[]> {
+    const result = await this.database.query<{ record: StoredAssetRecord }>(
+      "SELECT record FROM phone_loan_assets ORDER BY id");
     return result.rows.map(row => row.record);
   }
 
-  async read(id: string): Promise<T | undefined> {
-    const result = await this.database.query<{ record: T }>(
+  async read(id: string): Promise<StoredAssetRecord | undefined> {
+    const result = await this.database.query<{ record: StoredAssetRecord }>(
       "SELECT record FROM phone_loan_assets WHERE id = $1", [id]);
     return result.rows[0]?.record;
   }
 
+  async nextSystemAssetId(): Promise<string> {
+    const result = await this.database.query<{ system_asset_id: string }>(
+      "SELECT 'AST-' || lpad(nextval('phone_loan_asset_id_seq')::text, 6, '0') AS system_asset_id");
+    return result.rows[0]!.system_asset_id;
+  }
+
   async wasReturn(id: string, version: number): Promise<boolean> {
-    const result = await this.database.query("SELECT 1 FROM phone_loan_actions WHERE asset_id = $1 AND version = $2 AND kind = 'return'",
-      [id, version]);
+    const result = await this.database.query(
+      "SELECT 1 FROM phone_loan_actions WHERE asset_id = $1 AND version = $2 AND kind = 'return'", [id, version]);
     return result.rows.length > 0;
   }
 
-  async create(record: T, action: PhoneLoanAction): Promise<void> {
+  async create(record: AssetRecord, action: PhoneLoanAction): Promise<void> {
     await this.transaction(async client => {
       await client.query("INSERT INTO phone_loan_assets (id, version, record) VALUES ($1, $2, $3)",
         [record.id, record.version, record]);
@@ -94,9 +108,11 @@ export class PostgresPhoneLoanRepository<T extends VersionedAsset = PhoneAssetRe
     });
   }
 
-  async compareAndSwap(record: T, expectedVersion: number, action: PhoneLoanAction, event?: PhoneLoanEvent): Promise<boolean> {
+  async compareAndSwap(record: AssetRecord, expectedVersion: number, action: PhoneLoanAction,
+    event?: PhoneLoanEvent): Promise<boolean> {
     return this.transaction(async client => {
-      const result = await client.query("UPDATE phone_loan_assets SET version = $3, record = $4 WHERE id = $1 AND version = $2",
+      const result = await client.query(
+        "UPDATE phone_loan_assets SET version = $3, record = $4 WHERE id = $1 AND version = $2",
         [record.id, expectedVersion, record.version, record]);
       if (result.rowCount !== 1) return false;
       await this.insertAction(client, record, action);
@@ -105,19 +121,21 @@ export class PostgresPhoneLoanRepository<T extends VersionedAsset = PhoneAssetRe
     });
   }
 
-  async freezeReminders(date: string, buildEvents: ReminderEvents<T>): Promise<number> {
+  async freezeReminders(date: string, buildEvents: ReminderEvents): Promise<number> {
     return this.transaction(async client => {
-      const inserted = await client.query("INSERT INTO phone_loan_reminder_runs (run_date) VALUES ($1) ON CONFLICT DO NOTHING", [date]);
+      const inserted = await client.query(
+        "INSERT INTO phone_loan_reminder_runs (run_date) VALUES ($1) ON CONFLICT DO NOTHING", [date]);
       if (inserted.rowCount === 0) {
         const existing = await client.query<{ event_count: number }>(
           "SELECT event_count FROM phone_loan_reminder_runs WHERE run_date = $1", [date]);
         return existing.rows[0]!.event_count;
       }
-      const result = await client.query<{ record: T }>(`SELECT record FROM phone_loan_assets
-        WHERE record->>'status' = 'borrowed' OR jsonb_typeof(record->'currentLoan') = 'object' ORDER BY id`);
+      const result = await client.query<{ record: StoredAssetRecord }>(`SELECT record FROM phone_loan_assets
+        WHERE jsonb_typeof(record->'currentLoan') = 'object' OR record->>'status' = 'borrowed' ORDER BY id`);
       const events = buildEvents(result.rows.map(row => row.record));
       await this.insertEvents(client, events);
-      await client.query("UPDATE phone_loan_reminder_runs SET event_count = $2 WHERE run_date = $1", [date, events.length]);
+      await client.query("UPDATE phone_loan_reminder_runs SET event_count = $2 WHERE run_date = $1",
+        [date, events.length]);
       return events.length;
     });
   }
@@ -129,16 +147,19 @@ export class PostgresPhoneLoanRepository<T extends VersionedAsset = PhoneAssetRe
   }
 
   async markDispatched(id: string): Promise<void> {
-    await this.database.query("UPDATE phone_loan_outbox SET dispatched_at = now() WHERE id = $1 AND dispatched_at IS NULL", [id]);
+    await this.database.query(
+      "UPDATE phone_loan_outbox SET dispatched_at = now() WHERE id = $1 AND dispatched_at IS NULL", [id]);
   }
 
-  private async insertAction(client: SqlExecutor, record: T, action: PhoneLoanAction): Promise<void> {
+  private async insertAction(client: SqlExecutor, record: AssetRecord, action: PhoneLoanAction): Promise<void> {
     if (action.snapshot) {
       await client.query(`INSERT INTO phone_loan_actions (asset_id, version, kind, actor_id, action_date, snapshot)
-        VALUES ($1, $2, $3, $4, $5, $6)`, [record.id, record.version, action.kind, action.actorId, action.date, action.snapshot]);
+        VALUES ($1, $2, $3, $4, $5, $6)`,
+        [record.id, record.version, action.kind, action.actorId, action.date, action.snapshot]);
       return;
     }
-    await client.query("INSERT INTO phone_loan_actions (asset_id, version, kind, actor_id, action_date) VALUES ($1, $2, $3, $4, $5)",
+    await client.query(
+      "INSERT INTO phone_loan_actions (asset_id, version, kind, actor_id, action_date) VALUES ($1, $2, $3, $4, $5)",
       [record.id, record.version, action.kind, action.actorId, action.date]);
   }
 

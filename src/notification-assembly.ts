@@ -24,7 +24,9 @@ function phoneLoanChannels(config: Config) {
   const phoneLoans = config.phoneLoanNotifications;
   if (!phoneLoans?.enabled) return [];
   return [new DingTalkPhoneLoanDirectChannel(phoneLoans.direct, config.timeoutMs),
-    new DingTalkChannel(phoneLoans.group.accessToken, phoneLoans.group.secret, config.timeoutMs, PHONE_LOAN_GROUP_CHANNEL)];
+    ...(phoneLoans.group
+      ? [new DingTalkChannel(phoneLoans.group.accessToken, phoneLoans.group.secret, config.timeoutMs, PHONE_LOAN_GROUP_CHANNEL)]
+      : [])];
 }
 
 export function applicationNotificationRules(config: Config) {

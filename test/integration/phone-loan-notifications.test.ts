@@ -11,9 +11,21 @@ import { createPhoneLoanModule } from "../../src/phone-loans/module.js";
 import { phoneLoanNotificationRules } from "../../src/phone-loans/notification-rules.js";
 import { InMemoryPhoneLoanRepository } from "../../src/phone-loans/repository.js";
 import { PhoneLoanService } from "../../src/phone-loans/service.js";
+import { InMemoryNotificationTemplateRepository } from "../../src/phone-loans/template-repository.js";
+import { PhoneLoanTemplateService } from "../../src/phone-loans/template-service.js";
 import type { PhoneLoanEvent } from "../../src/phone-loans/types.js";
 
-it("checks at Shanghai 17:00 on working dates and routes only the frozen borrower's devices", async t => {
+async function setupService(clock: () => Date) {
+  const templates = new PhoneLoanTemplateService(new InMemoryNotificationTemplateRepository());
+  const service = new PhoneLoanService(new InMemoryPhoneLoanRepository(), templates, clock,
+    { notificationsEnabled: true, groupChannelAvailable: true });
+  const page = await templates.page();
+  const overdue = page.templates.find(template => template.key === "overdue")!;
+  await templates.save("overdue", { title: overdue.title, body: overdue.body, frequency: { mode: "every_n", n: 1 } }, "admin");
+  return { service, templates };
+}
+
+it("checks at Shanghai 17:00 on working dates and routes only the frozen user's devices", async t => {
   const directory = await mkdtemp(join(tmpdir(), "relayhub-phone-calendar-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const calendarFile = join(directory, "calendar.json");
@@ -30,12 +42,14 @@ it("checks at Shanghai 17:00 on working dates and routes only the frozen borrowe
   ];
   for (const { now, expected } of cases) {
     const clock = () => new Date(now);
-    const repository = new InMemoryPhoneLoanRepository();
-    const service = new PhoneLoanService(repository, clock);
-    await service.create({ brand: "甲", model: "型号一", reminderFrequency: 1,
-      initialLoan: { borrowerId: "user-one", dueDate: "2026-12-02" } }, "admin");
-    await service.create({ brand: "乙", model: "型号二", reminderFrequency: 1,
-      initialLoan: { borrowerId: "user-two", dueDate: "2026-12-02" } }, "admin");
+    const { service, templates } = await setupService(clock);
+    const first = await service.create({ brand: "甲", model: "型号一" }, "admin");
+    const second = await service.create({ brand: "乙", model: "型号二" }, "admin");
+    await service.borrow(first.id,
+      { version: first.version, borrowType: "external", userId: "user-one", dueDate: "2026-12-02" }, "admin");
+    await service.borrow(second.id,
+      { version: second.version, borrowType: "external", userId: "user-two", dueDate: "2026-12-02" }, "admin");
+    for (const event of await service.pending()) await service.markDispatched(event.id);
 
     const observed: DomainEvent<PhoneLoanEvent>[] = [];
     let completeTick!: () => void;
@@ -53,7 +67,7 @@ it("checks at Shanghai 17:00 on working dates and routes only the frozen borrowe
     };
     const runtime = new RelayRuntime();
     runtime.events.subscribe("phone_loan", event => { observed.push(event as DomainEvent<PhoneLoanEvent>); });
-    runtime.register(createPhoneLoanModule(service, { listPersonnel: async () => [] }, config, clock));
+    runtime.register(createPhoneLoanModule(service, templates, { listPersonnel: async () => [] }, config, clock));
     try {
       await runtime.initialize();
       await Promise.race([tick, new Promise((_, reject) => {
@@ -65,6 +79,7 @@ it("checks at Shanghai 17:00 on working dates and routes only the frozen borrowe
       const tasks = observed.flatMap(event => engine.evaluate(event));
       const group = tasks.find(task => task.channel === PHONE_LOAN_GROUP_CHANNEL);
       assert.match(group!.message.markdown, /型号一[\s\S]*型号二/);
+      assert.match(group!.message.markdown, /超期提醒/);
       const direct = tasks.filter(task => task.channel === PHONE_LOAN_DIRECT_CHANNEL);
       assert.deepEqual(direct.map(task => task.message.data?.userIds), [["user-one"], ["user-two"]]);
       assert.match(direct[0]!.message.markdown, /型号一/);
@@ -72,8 +87,25 @@ it("checks at Shanghai 17:00 on working dates and routes only the frozen borrowe
       assert.match(direct[1]!.message.markdown, /型号二/);
       assert.doesNotMatch(direct[1]!.message.markdown, /型号一/);
       assert.ok(tasks.every(task => task.message.actions?.[0]?.url === config.link));
+      assert.ok(tasks.every(task => task.message.actions?.[0]?.title === "查看资产台账"));
     } finally {
       await runtime.dispose();
     }
   }
+});
+
+it("returning clears the loan without creating an outbox event", async () => {
+  const now = new Date("2026-11-30T16:02:00.000Z");
+  const { service } = await setupService(() => now);
+  const asset = await service.create({ brand: "甲", model: "型号一" }, "admin");
+  const borrowed = await service.borrow(asset.id,
+    { version: asset.version, borrowType: "external", userId: "user-one", dueDate: "2026-12-02" }, "admin");
+  for (const event of await service.pending()) await service.markDispatched(event.id);
+  const returned = await service.return(asset.id, borrowed.version, "admin");
+  assert.equal(returned.userId, undefined);
+  assert.equal(returned.borrowType, undefined);
+  assert.deepEqual(await service.pending(), []);
+  const repeated = await service.return(asset.id, borrowed.version, "admin");
+  assert.deepEqual(repeated, returned);
+  assert.deepEqual(await service.pending(), []);
 });

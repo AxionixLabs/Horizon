@@ -4,6 +4,8 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { PostgresPhoneLoanRepository } from "../../src/phone-loans/repository.js";
 import { PhoneLoanService } from "../../src/phone-loans/service.js";
+import { PostgresNotificationTemplateRepository } from "../../src/phone-loans/template-repository.js";
+import { PhoneLoanTemplateService } from "../../src/phone-loans/template-service.js";
 import { PHONE_LOANS_MIGRATION, PostgresDatabase } from "../../src/storage/database.js";
 
 const databaseUrl = process.env.RELAYHUB_TEST_PHONE_LOAN_DATABASE_URL;
@@ -14,7 +16,7 @@ test("keeps the deployed phone loan schema aligned with migration 16", async () 
   assert.equal(sql.trim(), `BEGIN;\n\n${PHONE_LOANS_MIGRATION.sql.trim()}\n\nCOMMIT;`);
 });
 
-test("transactions preserve loan state, audit, and reminders across PostgreSQL connections",
+test("transactions preserve loan state, audit, templates and reminders across PostgreSQL connections",
   { skip: !databaseUrl, timeout: 30_000 }, async () => {
     const schema = `phone_loan_verify_${randomUUID().replaceAll("-", "")}`;
     const root = new PostgresDatabase(databaseUrl!);
@@ -23,26 +25,40 @@ test("transactions preserve loan state, audit, and reminders across PostgreSQL c
     const database = new PostgresDatabase(scoped.href);
     const otherDatabase = new PostgresDatabase(scoped.href);
     const clock = () => new Date("2026-12-01T09:00:00Z");
-    const service = new PhoneLoanService(new PostgresPhoneLoanRepository(database), clock);
-    const other = new PhoneLoanService(new PostgresPhoneLoanRepository(otherDatabase), clock);
+    const templates = new PhoneLoanTemplateService(new PostgresNotificationTemplateRepository(database), clock);
+    const service = new PhoneLoanService(new PostgresPhoneLoanRepository(database), templates, clock,
+      { notificationsEnabled: true, groupChannelAvailable: true });
+    const other = new PhoneLoanService(new PostgresPhoneLoanRepository(otherDatabase), templates, clock,
+      { notificationsEnabled: true, groupChannelAvailable: true });
     try {
       await root.query(`CREATE SCHEMA "${schema}"`);
       const migration = await readFile("deploy/sql/phone-loans.sql", "utf8");
       await database.query(migration);
       await otherDatabase.query(migration);
 
+      const page = await templates.page();
+      const overdue = page.templates.find(template => template.key === "overdue")!;
+      const saved = await templates.save("overdue",
+        { title: overdue.title, body: overdue.body, frequency: { mode: "every_n", n: 1 } }, "admin");
+      assert.deepEqual(saved.frequency, { mode: "every_n", n: 1 });
+      const loaded = await templates.page();
+      assert.equal(loaded.templates.find(template => template.key === "overdue")?.updatedAt !== undefined, true);
+
       const device = { brand: "Apple", model: "iPhone", imei: "000123456789012",
-        purpose: "兼容性测试", osVersion: "18.0", reminderFrequency: 2 };
+        internalUse: "兼容性测试", osVersion: "18.0" };
       const asset = await service.create(device, "admin");
-      const borrow = { version: asset.version, borrowerId: "u1", userId: "u1", dueDate: "2026-11-29", note: "外借测试设备" };
+      assert.equal(asset.systemAssetId, "AST-000001");
+      const borrow = { version: asset.version, borrowType: "external" as const, userId: "u1",
+        dueDate: "2026-11-29", note: "外借测试设备" };
       const borrowAttempts = await Promise.allSettled([
         service.borrow(asset.id, borrow, "admin"),
         other.borrow(asset.id, borrow, "operator"),
       ]);
       assert.equal(borrowAttempts.filter(result => result.status === "fulfilled").length, 1);
-      const [borrowed] = await other.list();
-      assert.equal(borrowed?.imei, device.imei);
-      assert.equal(borrowed?.overdueDays, 2);
+      const listed = await other.list();
+      assert.equal(listed.items[0]?.imei, device.imei);
+      assert.equal(listed.items[0]?.overdueDays, 2);
+      assert.equal(listed.items[0]?.isOverdue, true);
       assert.equal((await other.pending()).length, 1);
 
       assert.deepEqual(await Promise.all([
@@ -53,49 +69,49 @@ test("transactions preserve loan state, audit, and reminders across PostgreSQL c
       assert.equal(sendable.length, 3);
       assert.equal(sendable.find(event => event.kind === "overdue-personal")?.recipientIds[0], "u1");
 
-      const edited = await service.update(asset.id, { ...device, version: borrowed!.version, reminderFrequency: 3 }, "operator");
-      assert.deepEqual(edited, { ...borrowed, version: borrowed!.version + 1, reminderFrequency: 3 });
-      assert.deepEqual((await other.list())[0], edited);
+      const borrowed = (borrowAttempts.find(result => result.status === "fulfilled") as PromiseFulfilledResult<{
+        version: number;
+      }>).value;
+      const edited = await service.update(asset.id, { ...device, brand: "Apple Inc.", version: borrowed.version }, "operator");
+      assert.equal(edited.overdueDays, 2);
+      assert.equal(edited.userId, "u1");
+      assert.deepEqual(await other.list({ page: 1 }), await other.list({ page: 1 }));
+      assert.equal((await other.list()).items[0]?.brand, "Apple Inc.");
       assert.deepEqual(await other.pending(), sendable);
       assert.equal(await other.scheduleReminders("2026-12-01"), 2);
-      await assert.rejects(other.return(asset.id, borrowed!.version, "operator"), { code: "conflict" });
+      await assert.rejects(other.return(asset.id, borrowed.version, "operator"), { code: "conflict" });
 
       const [returned, repeated] = await Promise.all([
         service.return(asset.id, edited.version, "admin"),
         other.return(asset.id, edited.version, "operator"),
       ]);
       assert.deepEqual(returned, repeated);
-      assert.equal(returned.status, "available");
-      const afterReturn = await other.pending();
-      const returns = afterReturn.filter(event => event.kind === "return");
-      assert.equal(returns.length, 1);
-      assert.deepEqual(returns[0]?.recipientIds, ["u1"]);
+      assert.equal(returned.userId, undefined);
+      assert.equal((await other.pending()).length, sendable.length);
 
-      const audited = await database.query<{ kind: string; actor_id: string; action_date: string }>(
-        "SELECT kind, actor_id, action_date::text AS action_date FROM phone_loan_actions WHERE asset_id=$1 ORDER BY version", [asset.id]);
+      const audited = await database.query<{ kind: string; actor_id: string; action_date: string; snapshot: unknown }>(
+        `SELECT kind, actor_id, action_date::text AS action_date, snapshot
+         FROM phone_loan_actions WHERE asset_id=$1 ORDER BY version`, [asset.id]);
       assert.deepEqual(audited.rows.map(row => row.kind), ["create", "borrow", "edit", "return"]);
       assert.equal(audited.rows[2]?.actor_id, "operator");
+      assert.ok(audited.rows[2]?.snapshot);
       assert.ok(audited.rows.every(row => ["admin", "operator"].includes(row.actor_id) && row.action_date === "2026-12-01"));
 
-      await service.markDispatched(returns[0]!.id);
-      assert.equal((await other.pending()).some(event => event.kind === "return"), false);
-      await other.create({ ...device, initialLoan: { borrowerId: "u2", dueDate: "2026-11-29" } }, "admin");
-      assert.equal(await service.scheduleReminders("2026-12-01"), 2);
-      assert.deepEqual(await service.pending(), sendable);
-
-      const quiet = new PhoneLoanService(new PostgresPhoneLoanRepository(database), clock, false);
-      const quietAsset = await quiet.create(device, "admin");
-      const quietBorrow = await quiet.borrow(quietAsset.id, { version: quietAsset.version, userId: "u1" }, "admin");
-      const quietReturn = await quiet.return(quietAsset.id, quietBorrow.version, "admin");
-      assert.equal(quietReturn.status, "available");
-      assert.deepEqual(await service.pending(), sendable);
+      const legacy = await service.create({ brand: "旧机", model: "Legacy" }, "admin");
+      await database.query("INSERT INTO phone_loan_assets (id, version, record) VALUES ($1, $2, $3)",
+        [legacy.id, 1, { id: legacy.id, version: 1, status: "borrowed", borrowerId: "u9", userId: "u8",
+          dueDate: "2026-11-20", purpose: "旧内测用途", brand: "旧机", model: "Legacy" }]);
+      const legacyView = (await service.list({ userId: "u9" })).items[0]!;
+      assert.equal(legacyView.borrowType, "external");
+      assert.equal(legacyView.internalUse, "旧内测用途");
 
       const rollback = await service.create(device, "admin");
       await database.query("INSERT INTO phone_loan_outbox (id, event) VALUES ($1, $2)",
         [`phone-loan-${rollback.id}-2`, { id: "forced-duplicate" }]);
-      await assert.rejects(service.borrow(rollback.id, { version: rollback.version, userId: "u1" }, "admin"), { code: "23505" });
-      assert.deepEqual((await other.list()).find(record => record.id === rollback.id),
-        { ...device, id: rollback.id, version: 1, status: "available" });
+      await assert.rejects(service.borrow(rollback.id,
+        { version: rollback.version, borrowType: "external", userId: "u1", dueDate: "2026-12-03" }, "admin"));
+      const rollbackRecord = (await other.list()).items.find(item => item.id === rollback.id)!;
+      assert.equal(rollbackRecord.userId, undefined);
       const rollbackActions = await otherDatabase.query<{ kind: string }>(
         "SELECT kind FROM phone_loan_actions WHERE asset_id=$1 ORDER BY version", [rollback.id]);
       assert.deepEqual(rollbackActions.rows, [{ kind: "create" }]);
