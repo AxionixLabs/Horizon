@@ -21,12 +21,21 @@ it("queries the same personal facts on PostgreSQL and recovers persisted drafts 
   try {
     // Existing task tables, isolated to this fixture. Feature DDL remains exclusively in deploy/sql.
     await database.query(`CREATE TABLE release_testing_candidates(id text PRIMARY KEY,project_id text,data jsonb,updated_at timestamptz);
-      CREATE TABLE release_testing_evidence(id text PRIMARY KEY,candidate_id text,data jsonb,created_at timestamptz);`);
+      CREATE TABLE release_testing_projects(id text PRIMARY KEY,data jsonb,updated_at timestamptz);
+      CREATE TABLE release_testing_evidence(id text PRIMARY KEY,candidate_id text,data jsonb,created_at timestamptz);
+      CREATE TABLE release_testing_settings(key text PRIMARY KEY,data jsonb,updated_at timestamptz);`);
     const memory = new InMemoryReleaseTestingRepository(), first = await seedPersonalActivity(memory);
-    await seedPersonalActivity(memory, "other-account");
+    const foreign = await seedPersonalActivity(memory, "other-account"), support = await seedPersonalActivity(memory);
+    await memory.saveCandidate({ ...support.task, assignees: { ownerId: foreign.person.id, supportIds: [first.person.id], relatedIds: [] } });
+    await memory.saveCandidate({ ...foreign.task, assignees: { ownerId: foreign.person.id, supportIds: [], relatedIds: [first.person.id] } });
+    for (let i = 0; i < 70; i++) await memory.appendEvidence({ ...foreign.evidence, id: randomUUID(),
+      activity: { ...foreign.evidence.activity!, actor: { id: draftUser.id, name: "同名人员" } } });
     await memory.appendEvidence({ ...first.evidence, id: randomUUID(), createdAt: "2026-11-30T16:00:00.000Z" });
     await memory.appendEvidence({ ...first.evidence, id: randomUUID(), createdAt: "2026-12-01T16:00:00.000Z" });
     const tasks = new PostgresReleaseTestingRepository(database);
+    await tasks.savePersonnel(await memory.listPersonnel());
+    await tasks.saveTargets(await memory.listTargets());
+    for (const project of await memory.listProjects()) await tasks.saveProject(project);
     for (const task of await memory.listCandidates()) await tasks.saveCandidate(task);
     for (const evidence of await memory.listEvidence()) await tasks.appendEvidence(evidence);
     for (const file of ["ai-workflows.sql", "ai-capability-settings.sql", "ai-capability-prompts.sql", "personal-work-facts.sql"]) {
@@ -54,7 +63,9 @@ it("queries the same personal facts on PostgreSQL and recovers persisted drafts 
     assert.equal((await settings.get("overtime.draft")).enabled, true);
     assert.equal((await settings.get("overtime.draft")).revision, 1);
     const day = draftDay("2026-12-01"), facts = new PersonalTaskFacts(tasks);
-    assert.deepEqual(await facts.read(draftUser.id, day.from, day.until), await new PersonalTaskFacts(memory).read(draftUser.id, day.from, day.until));
+    assert.deepEqual(await facts.read(draftUser, day.from, day.until), await new PersonalTaskFacts(memory).read(draftUser, day.from, day.until));
+    assert.deepEqual(new Set((await facts.read(draftUser, day.from, day.until)).map(fact => fact.data.taskId)), new Set([first.task.id, support.task.id]));
+    assert.deepEqual(await tasks.personalActivity({ actorId: draftUser.id, personnelId: "", personnelUserId: draftUser.personnelUserId!, from: day.from, until: day.until, limit: 51 }), []);
     const repository = new PostgresWorkflowRepository(database), access = async () => draftUser;
     host = new OvertimeDraftService(facts, repository, access, async request => draftModelResult(request), {}, async () => true, async () => "简短起草");
     const input = { date: day.date, requestId: randomUUID() }, submitted = await host.submit(draftUser, input);
@@ -62,6 +73,6 @@ it("queries the same personal facts on PostgreSQL and recovers persisted drafts 
     assert.equal((await host.get(draftUser, submitted.id)).status, "succeeded"); await host.close();
     host = new OvertimeDraftService(facts, new PostgresWorkflowRepository(database), access, async () => { throw new Error("must not regenerate a completed request"); }, {}, async () => true, async () => "简短起草");
     const recovered = await host.submit(draftUser, input); assert.equal(recovered.id, submitted.id); assert.equal(recovered.status, "succeeded");
-    assert.equal(recovered.sources.length, 2);
+    assert.equal(recovered.sources.length, 3);
   } finally { await host?.close(); await database.close(); await admin.query(`DROP SCHEMA ${schema} CASCADE`); await admin.close(); }
 });

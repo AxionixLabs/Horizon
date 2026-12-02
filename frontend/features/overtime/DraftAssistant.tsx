@@ -14,8 +14,8 @@ function pause(signal: AbortSignal) {
     if (signal.aborted) stop(); else signal.addEventListener("abort", stop, { once: true });
   });
 }
-export function DraftAssistant({ date, content, outcome, disabled, onApply }: OvertimeDraftText & {
-  date: string; disabled: boolean; onApply(text: OvertimeDraftText, replace: boolean): void;
+export function DraftAssistant({ date, personId, content, outcome, disabled, onApply }: OvertimeDraftText & {
+  date: string; personId: string; disabled: boolean; onApply(text: OvertimeDraftText, replace: boolean): void;
 }) {
   const [enabled, setEnabled] = useState(false), [available, setAvailable] = useState("正在读取 AI 配置");
   const [run, setRun] = useState<OvertimeDraftView>(), [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
@@ -23,6 +23,7 @@ export function DraftAssistant({ date, content, outcome, disabled, onApply }: Ov
   const live = useRef(true), running = useRef(false), controller = useRef<AbortController | undefined>(undefined);
   const currentRun = useRef<OvertimeDraftView | undefined>(undefined), requestId = useRef<string | undefined>(undefined);
   const trigger = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
   const hasText = Boolean(content.trim() || outcome.trim()), hasEmpty = !content.trim() || !outcome.trim();
   useEffect(() => {
     let control: AbortController | undefined;
@@ -31,7 +32,7 @@ export function DraftAssistant({ date, content, outcome, disabled, onApply }: Ov
       control?.abort(); const current = new AbortController(); control = current;
       void overtimeApi.aiStatus(current.signal).then(status => {
         if (current.signal.aborted) return;
-        setEnabled(status.enabled); setAvailable(status.enabled ? "根据当天本人进度记录起草" : "AI 起草尚未启用");
+        setEnabled(status.enabled); setAvailable(status.enabled ? "根据本人负责或支撑任务的当天操作记录起草" : "AI 起草尚未启用");
       }).catch(() => { if (!current.signal.aborted) { setEnabled(false); setAvailable("AI 暂不可用，可继续手动填写"); } });
     };
     const storage = (event: StorageEvent) => { if (event.key === AI_CAPABILITIES_CHANGED) refresh(); };
@@ -42,10 +43,20 @@ export function DraftAssistant({ date, content, outcome, disabled, onApply }: Ov
   }, []);
   useEffect(() => { live.current = true; return () => { live.current = false; controller.current?.abort(); }; }, []);
   useEffect(() => {
+    if (!busy && restoreFocus.current) { restoreFocus.current = false; trigger.current?.focus({ preventScroll: true }); }
+  }, [busy]);
+  useEffect(() => {
     controller.current?.abort(); running.current = false; currentRun.current = undefined; requestId.current = undefined;
+    restoreFocus.current = false;
     setRun(undefined); setOpen(false); setBusy(false); setError(""); setReplace(false);
-  }, [date]);
-  const update = (value: OvertimeDraftView) => { currentRun.current = value; setRun(value); };
+  }, [date, personId]);
+  const update = (value: OvertimeDraftView) => {
+    if (value.personId !== personId || value.date !== date) {
+      currentRun.current = undefined; requestId.current = undefined; setRun(undefined);
+      throw new Error("当前账号或日期已变化，请重新打开记录后起草");
+    }
+    currentRun.current = value; setRun(value);
+  };
   const collapse = () => {
     const target = trigger.current?.disabled ? trigger.current.parentElement : trigger.current;
     target?.focus({ preventScroll: true }); setOpen(false);
@@ -91,17 +102,28 @@ export function DraftAssistant({ date, content, outcome, disabled, onApply }: Ov
     } catch (cause) { if (!control.signal.aborted && live.current) setError(cause instanceof Error ? cause.message : "取消失败，请重新查看结果"); }
     finally { if (controller.current === control && live.current) { running.current = false; setBusy(false); } }
   };
-  const apply = (overwrite: boolean) => {
-    if (disabled || busy || !run?.draft || run.date !== date) return;
-    onApply(run.draft, overwrite); collapse(); setReplace(false);
+  const apply = async (overwrite: boolean) => {
+    if (disabled || running.current || !run?.draft || run.date !== date) return;
+    const control = new AbortController(); controller.current?.abort(); controller.current = control;
+    running.current = true; setBusy(true); setError("");
+    try {
+      const latest = await overtimeApi.readDraft(run.id, control.signal);
+      if (control.signal.aborted || !live.current) return;
+      update(latest);
+      if (latest.status !== "succeeded" || !latest.draft || latest.date !== date) { setReplace(false); return; }
+      onApply(latest.draft, overwrite); restoreFocus.current = true; collapse(); setReplace(false);
+    } catch (cause) {
+      if (!control.signal.aborted && live.current) setError(cause instanceof Error ? cause.message : "草稿暂时无法核对，请稍后重试");
+    } finally { if (controller.current === control && live.current) { running.current = false; setBusy(false); } }
   };
   const phase = error ? "error" : run?.status ?? "preparing";
   const workingLabel = run?.status === "queued" ? "已提交，等待起草" : run?.status === "generating" ? "正在生成加班草稿" : "正在读取当天进度记录";
   return <section className="draft-assistant" aria-label="AI 加班草稿">
-    <div className="draft-toolbar" tabIndex={-1}><span>加班记录</span><button ref={trigger} type="button" className="button secondary draft-generate" disabled={disabled || busy || !enabled || !validDate(date)}
+    <div className="draft-toolbar" tabIndex={-1}><button ref={trigger} type="button" className="button secondary draft-generate" disabled={disabled || busy || !enabled || !validDate(date)}
+      data-attention={enabled && validDate(date) && !disabled && !busy && !open && !run && !error || undefined}
       data-loading={busy || undefined} aria-busy={busy} title={available} onClick={() => {
         if (run?.status === "succeeded" && !open) setOpen(true); else void start();
-      }}><Icon name="sheet" />{pending(run) && !busy ? "查看结果" : "AI 起草"}</button></div>
+      }}><span className="draft-attention-sheen" aria-hidden="true" /><Icon name="sheet" />{pending(run) && !busy ? "查看结果" : "AI 起草"}</button></div>
     <div className="draft-preview-shell" data-open={open} aria-hidden={!open} inert={!open}><div className="draft-preview-clip"><div className="draft-preview" aria-label="AI 草稿预览">
       <div className="draft-preview-heading"><strong>草稿预览</strong><button type="button" className="text-button" disabled={disabled || (busy && !currentRun.current)} onClick={() => void cancel()}>{pending(run) ? "取消生成" : "收起"}</button></div>
       <p className="draft-explainer">依据当天本人进度记录整理，请核对是否属于本次加班。</p>
@@ -111,9 +133,9 @@ export function DraftAssistant({ date, content, outcome, disabled, onApply }: Ov
             : <p>{run?.message ?? (run?.status === "cancelled" ? "已取消生成" : "等待草稿结果")}</p>}
       </div></div>
       <div className="draft-completion" data-ready={Boolean(run?.draft)}><div className="draft-preview-clip">{run?.draft && <>
-        <details className="draft-sources"><summary>参考记录 · {run.sources.length} 条</summary><ul>{run.sources.map(source => <li key={source.id}>{source.task} · {source.platform}<time>{new Date(source.at).toLocaleTimeString("zh-CN", { timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit" })}</time></li>)}</ul></details>
-        <div className="draft-actions">{replace ? <><span>替换当前两项内容？</span><button type="button" className="text-button" onClick={() => setReplace(false)}>保留原文</button><button type="button" className="button primary" disabled={disabled || busy} onClick={() => apply(true)}>确认替换</button></>
-          : <><button type="button" className="text-button" disabled={disabled || busy} onClick={() => void start()}>重新起草</button><span className="draft-action-spacer" />{hasText && <button type="button" className="text-button" disabled={disabled || busy} onClick={() => setReplace(true)}>替换两项</button>}<button type="button" className="button primary" disabled={disabled || busy || (hasText && !hasEmpty)} onClick={() => apply(false)}>{hasText ? "只补空白" : "填入表单"}</button></>}
+        <details className="draft-sources"><summary>参考记录 · {run.sources.length} 条</summary><ul>{run.sources.map(source => <li key={source.id}>{source.project && `${source.project} · `}{source.task} · {source.platform}<time>{new Date(source.at).toLocaleTimeString("zh-CN", { timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit" })}</time></li>)}</ul></details>
+        <div className="draft-actions">{replace ? <><span>替换当前两项内容？</span><button type="button" className="text-button" onClick={() => setReplace(false)}>保留原文</button><button type="button" className="button primary" disabled={disabled || busy} data-loading={busy || undefined} onClick={() => void apply(true)}>确认替换</button></>
+          : <><button type="button" className="text-button" disabled={disabled || busy} onClick={() => void start()}>重新起草</button><span className="draft-action-spacer" />{hasText && <button type="button" className="text-button" disabled={disabled || busy} onClick={() => setReplace(true)}>替换两项</button>}<button type="button" className="button primary" disabled={disabled || busy || (hasText && !hasEmpty)} data-loading={busy || undefined} onClick={() => void apply(false)}>{hasText ? "只补空白" : "填入表单"}</button></>}
         </div>
       </>}</div></div>
     </div></div></div>

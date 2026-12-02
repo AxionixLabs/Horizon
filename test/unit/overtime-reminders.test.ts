@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { OvertimeReminderScheduler } from "../../src/overtime/reminder-module.js";
+import { createOvertimeReminderModule, OvertimeReminderScheduler } from "../../src/overtime/reminder-module.js";
+import { RelayRuntime } from "../../src/core/runtime.js";
+import { createEventHistoryModule } from "../../src/events/module.js";
+import { InMemoryEventRepository } from "../../src/events/repository.js";
 import { formatOvertimeReminder, overtimeNotificationRules, overtimeReminderEvent } from "../../src/overtime/notification-rules.js";
 import { CHINA_CALENDAR } from "../../src/integrations/work-calendar.js";
 import type { DomainEvent } from "../../src/events/types.js";
@@ -10,6 +13,19 @@ import { InlineNotificationQueue, NotificationService } from "../../src/notifica
 import { NotificationCenter } from "../../src/notifications/notification-center.js";
 
 const publicUrl = "https://relay.example/management", calendar = () => ({ forYear: async () => CHINA_CALENDAR, close: async () => undefined });
+it("exposes an administrator-only scheduler status, audits its event and cleans up routes", async () => {
+  const runtime = new RelayRuntime().register(createEventHistoryModule(new InMemoryEventRepository()))
+    .register(createOvertimeReminderModule({ enabled: false, publicUrl }));
+  try {
+    await runtime.initialize();
+    const route = runtime.http.resolve("GET", "/api/v1/overtime/reminders/status")!;
+    assert.equal(route.access, "authenticated"); assert.deepEqual(route.requiredPermissions, ["notification:manage"]);
+    const event = overtimeReminderEvent("2026-12-02", publicUrl); await runtime.events.publish(event);
+    const records = await runtime.capabilities.invoke("audit.events.query", { type: "overtime_reminder" }) as DomainEvent[];
+    assert.equal(records[0]!.id, event.id);
+  } finally { await runtime.dispose(); }
+  assert.equal(runtime.http.resolve("GET", "/api/v1/overtime/reminders/status"), undefined);
+});
 it("renders the approved card for AstraQA with everyone mentioned and one separate browser action", () => {
   const event = overtimeReminderEvent("2026-12-02", publicUrl), tasks = new NotificationRuleEngine(overtimeNotificationRules()).evaluate(event);
   assert.equal(tasks.length, 1); assert.equal(tasks[0]!.channel, "dingtalk");

@@ -325,7 +325,7 @@ export interface WorkflowBoard {
 }
 
 export interface ReleaseTestingRepository {
-  personalActivity(query: { actorId: string; from: string; until: string; limit: number }): Promise<Array<{ evidence: EvidenceRecord; taskId: string; taskTitle: string; projectId: string }>>;
+  personalActivity(query: { actorId: string; personnelId: string; personnelUserId: string; from: string; until: string; limit: number }): Promise<Array<{ evidence: EvidenceRecord; taskId: string; taskTitle: string; projectId: string; projectName: string; assignees?: TaskAssignees }>>;
   withProjectCatalogLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T>;
   queryTasks(scope: TaskQueryScope): Promise<TaskPage>;
   listTaskSignals(): Promise<TaskSignal[]>;

@@ -35,17 +35,20 @@ it("previews without overwriting input, supports explicit replacement and preser
       await page.screenshot({ path: `.artifacts/overtime-ai/preview-${theme}.png` });
     }
     await page.getByRole("button", { name: "只补空白", exact: true }).click();
+    await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>("#entry-outcome")?.value === "具体产物待本人补充");
     assert.equal(await page.locator("#entry-content").inputValue(), "生成期间继续手填"); assert.equal(await page.locator("#entry-outcome").inputValue(), "具体产物待本人补充");
     await page.getByRole("button", { name: "AI 起草", exact: true }).click(); assert.equal(calls, 1);
     await page.getByRole("button", { name: "替换两项", exact: true }).click(); assert.equal(await page.locator("#entry-content").inputValue(), "生成期间继续手填");
     await page.getByRole("button", { name: "保留原文", exact: true }).click();
     await page.getByRole("button", { name: "替换两项", exact: true }).click(); await page.getByRole("button", { name: "确认替换", exact: true }).click();
+    await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>("#entry-content")?.value.includes("80%"));
     assert.match(await page.locator("#entry-content").inputValue(), /80%/);
     await page.getByRole("button", { name: "AI 起草", exact: true }).click();
     for (const width of [1080, 768, 390]) {
       await page.setViewportSize({ width, height: 820 });
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
       const box = (await page.getByRole("dialog").boundingBox())!;
-      assert(box.x >= 0 && box.y >= 0 && box.x + box.width <= width + 1 && box.y + box.height <= 821);
+      assert(box.x >= 0 && box.y >= 0 && box.x + box.width <= width + 1 && box.y + box.height <= 821, JSON.stringify({ width, box }));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
       assert.equal(await page.locator(".drawer-scroll").evaluate(node => node.scrollWidth > node.clientWidth + 1), false);
       await page.screenshot({ path: `.artifacts/overtime-ai/preview-${width}.png` });
@@ -89,8 +92,33 @@ it("contains long model text as plain text and keeps preview actions usable on a
     assert.equal(await page.locator(".draft-result img").count(), 0); assert.equal(await page.evaluate(() => "__aiInjected" in window), false);
     const size = await page.locator(".draft-result").evaluate(node => ({ height: node.clientHeight, content: node.scrollHeight, width: node.clientWidth, contentWidth: node.scrollWidth }));
     assert(size.height <= 240 && size.content > size.height && size.contentWidth <= size.width + 1);
-    await page.getByRole("button", { name: "填入表单", exact: true }).click(); assert.equal(await page.locator("#entry-content").inputValue(), text);
+    await page.getByRole("button", { name: "填入表单", exact: true }).click();
+    await page.waitForFunction(value => document.querySelector<HTMLTextAreaElement>("#entry-content")?.value === value, text);
+    assert.equal(await page.locator("#entry-content").inputValue(), text);
     assert.equal((await f.repository.list(2026)).length, 0);
+  } finally { await browser.close(); await f.close(); }
+});
+
+it("rechecks ownership before applying and rejects drafts returned for a different signed-in person", { skip: !executablePath, timeout: 45000 }, async () => {
+  const f = await overtimeFixture({ enabled: true, model: async request => draftModelResult(request) });
+  const browser = await chromium.launch({ headless: true, executablePath });
+  try {
+    const own = await seedPersonalActivity(f.tasks, f.users.member!.id), other = await seedPersonalActivity(f.tasks, f.users.second!.id);
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" }); page.setDefaultTimeout(8000);
+    await open(page, f); await page.locator("#entry-content").fill("自己的手填内容");
+    await page.getByRole("button", { name: "AI 起草", exact: true }).click(); await page.getByRole("button", { name: "只补空白", exact: true }).waitFor();
+    await f.tasks.saveCandidate({ ...own.task, assignees: { ownerId: other.person.id, supportIds: [], relatedIds: [own.person.id] } });
+    await page.getByRole("button", { name: "只补空白", exact: true }).click(); await page.getByText("任务内容或人员归属已变化，请重新起草", { exact: true }).waitFor();
+    assert.equal(await page.locator("#entry-content").inputValue(), "自己的手填内容"); assert.equal(await page.locator("#entry-outcome").inputValue(), "");
+    assert.equal(await page.getByRole("button", { name: "只补空白", exact: true }).count(), 0);
+    await page.locator("#overtime-record .drawer-heading .icon-button").click();
+    await page.locator("#overtime-record").waitFor({ state: "detached" });
+    await open(page, f);
+    await page.context().addCookies([{ name: "overtime_session", value: f.cookies.second!.split("=")[1]!, url: f.base }]);
+    await page.getByRole("button", { name: "AI 起草", exact: true }).click();
+    await page.getByRole("alert").filter({ hasText: "当前账号或日期已变化" }).waitFor();
+    assert.equal(await page.locator("#entry-content").inputValue(), ""); assert.equal(await page.locator("#entry-outcome").inputValue(), "");
+    assert.equal(await page.getByRole("button", { name: "填入表单", exact: true }).count(), 0);
   } finally { await browser.close(); await f.close(); }
 });
 it("animates the preview lifecycle without moving the dialog footer and honors reduced motion", { skip: !executablePath, timeout: 45000 }, async () => {

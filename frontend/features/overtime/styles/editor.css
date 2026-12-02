@@ -96,28 +96,15 @@
   border-bottom:1px solid var(--ot-line);
   flex-shrink:0;
 }
-.overtime-app .drawer-eyebrow {
-  font-size:11px;
-  color:var(--ot-secondary);
-}
 .overtime-app .drawer-heading h2 {
   font-size:22px;
-  margin-top:4px;
+  margin:0;
+  min-width:0;
   font-weight:500;
   overflow-wrap:anywhere;
 }
-.overtime-app .drawer-heading>div:first-child {
-  min-width:0;
-}
-.overtime-app .drawer-heading-actions {
-  display:flex;
-  align-items:center;
-  gap:16px;
+.overtime-app .drawer-heading>.icon-button {
   flex-shrink:0;
-}
-.overtime-app .record-status {
-  font-size:12px;
-  color:var(--ot-secondary);
 }
 .overtime-app .drawer-scroll {
   overflow-y:auto;
@@ -182,8 +169,36 @@
 }
 .overtime-app .draft-assistant { margin-bottom:16px; min-width:0; }
 .overtime-app .draft-toolbar,.overtime-app .draft-preview-heading,.overtime-app .draft-actions { display:flex; align-items:center; gap:12px; }
-.overtime-app .draft-toolbar { justify-content:space-between; min-height:40px; font-size:13px; color:var(--ot-secondary); }
-.overtime-app .draft-generate { width:116px; flex:none; }
+.overtime-app .draft-toolbar { justify-content:flex-end; min-height:40px; }
+.overtime-app .draft-generate { position:relative; isolation:isolate; width:116px; flex:none; }
+.overtime-app .draft-generate[data-attention="true"] { border-color:var(--ot-accent); background:var(--ot-tint); color:var(--ot-accent); }
+.overtime-app .draft-generate[data-attention="true"]::before {
+  content:""; position:absolute; inset:-3px; border:2px solid var(--ot-accent); border-radius:11px;
+  pointer-events:none; opacity:0; animation:draft-attention-ring 1.8s ease-out 3;
+}
+.overtime-app .draft-attention-sheen { position:absolute; inset:0; overflow:hidden; border-radius:inherit; pointer-events:none; }
+.overtime-app .draft-generate[data-attention="true"] .draft-attention-sheen::before {
+  content:""; position:absolute; inset:0; opacity:0;
+  background:linear-gradient(110deg,transparent 25%,color-mix(in srgb,var(--ot-accent) 24%,transparent) 48%,transparent 72%);
+  animation:draft-attention-sweep 1.8s ease-in-out 3;
+}
+.overtime-app .draft-generate[data-attention="true"] > svg { animation:draft-attention-icon 1.8s ease-in-out 3; }
+@keyframes draft-attention-ring {
+  0%,12% { opacity:0; transform:scale(1); }
+  22% { opacity:.65; transform:scale(1); }
+  70%,100% { opacity:0; transform:scale(1.12,1.35); }
+}
+@keyframes draft-attention-sweep {
+  0%,8% { opacity:0; transform:translateX(-110%); }
+  24%,48% { opacity:1; }
+  72%,100% { opacity:0; transform:translateX(110%); }
+}
+@keyframes draft-attention-icon {
+  0%,12%,65%,100% { transform:rotate(0) scale(1); }
+  25% { transform:rotate(-12deg) scale(1.15); }
+  40% { transform:rotate(8deg) scale(1.15); }
+  52% { transform:rotate(-4deg) scale(1.08); }
+}
 .overtime-app .draft-generate[data-loading="true"] > svg { visibility:hidden; }
 .overtime-app .draft-generate[data-loading="true"]::after { border-color:var(--ot-accent); border-right-color:transparent; }
 .overtime-app .draft-preview-shell,.overtime-app .draft-completion { display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows .28s cubic-bezier(.2,.7,.2,1),opacity .18s ease; }
@@ -205,6 +220,9 @@
 @keyframes draft-result-in { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
 @keyframes draft-working-wave { 0%,100% { opacity:.35; transform:scaleY(.45); } 50% { opacity:.9; transform:scaleY(1); } }
 @media (prefers-reduced-motion:reduce) {
+  .overtime-app .draft-generate[data-attention="true"]::before,
+  .overtime-app .draft-generate[data-attention="true"] .draft-attention-sheen::before,
+  .overtime-app .draft-generate[data-attention="true"] > svg { animation:none; }
   .overtime-app .draft-preview-shell,.overtime-app .draft-completion { transition:none; }
   .overtime-app .draft-result-content,.overtime-app .draft-working-mark i { animation:none; }
 }
@@ -267,6 +285,9 @@
 }
 .overtime-app .record-fields input:not([type="checkbox"]) {
   height:44px;
+}
+.overtime-app .record-fields input[type="time"]:enabled {
+  cursor:pointer;
 }
 .overtime-app textarea {
   resize:vertical;

@@ -1,4 +1,5 @@
 import { taskWorkflow } from "./workflow-profiles.js";
+import { recordedParticipation, taskParticipation } from "./task-participation.js";
 import type { SqlExecutor } from "../storage/database.js";
 import { queryTaskPage, taskSignal, type TaskQueryScope, type TaskPage, type TaskSignal } from "./task-catalog.js";
 import { TASK_FACTS_SQL, taskPageSql } from "./task-catalog-sql.js";
@@ -20,13 +21,20 @@ function sortByOrder<T extends { id: string; sortOrder?: number; createdAt: stri
 }
 
 export class InMemoryReleaseTestingRepository implements ReleaseTestingRepository {
-  async personalActivity(query: { actorId: string; from: string; until: string; limit: number }) {
+  async personalActivity(query: Parameters<ReleaseTestingRepository["personalActivity"]>[0]) {
     const rows = [...this.evidence.values()].filter(entry => entry.kind === "task-change" && entry.activity?.actor.id === query.actorId
       && ["progress", "advance"].includes(entry.activity.type) && Date.parse(entry.createdAt) >= Date.parse(query.from) && Date.parse(entry.createdAt) < Date.parse(query.until))
-      .filter(entry => this.candidates.has(entry.candidateId))
+      .filter(entry => {
+        const task = this.candidates.get(entry.candidateId), activity = entry.activity;
+        return task && this.projects.has(task.projectId) && taskParticipation(task.assignees, query.personnelId)
+          && recordedParticipation(activity, query.personnelId, query.personnelUserId)
+          && entry.targetId && task.linkedTargets.includes(entry.targetId)
+          && (activity?.type === "progress" || activity?.type === "advance")
+          && this.targets.some(target => target.id === entry.targetId && target.platform === activity.platform);
+      })
       .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id)).slice(0, query.limit);
     return structuredClone(rows.map(evidence => { const task = this.candidates.get(evidence.candidateId)!;
-      return { evidence, taskId: task.id, taskTitle: task.title, projectId: task.projectId }; }));
+      return { evidence, taskId: task.id, taskTitle: task.title, projectId: task.projectId, projectName: this.projects.get(task.projectId)?.name ?? "", assignees: task.assignees }; }));
   }
   withProjectCatalogLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
     const key = "project-catalog";
@@ -169,13 +177,22 @@ interface CompatibilitySettingsRow { data: CompatibilitySystem[] }
 interface PersonnelSettingsRow { data: TestPersonnel[] }
 
 export class PostgresReleaseTestingRepository implements ReleaseTestingRepository {
-  async personalActivity(query: { actorId: string; from: string; until: string; limit: number }) {
-    const result = await this.database.query<{ evidence: EvidenceRecord; taskId: string; taskTitle: string; projectId: string }>(`
-      SELECT e.data AS evidence, c.id AS "taskId", c.data->>'title' AS "taskTitle", c.project_id AS "projectId"
+  async personalActivity(query: Parameters<ReleaseTestingRepository["personalActivity"]>[0]) {
+    const result = await this.database.query<Awaited<ReturnType<ReleaseTestingRepository["personalActivity"]>>[number]>(`
+      SELECT e.data AS evidence, c.id AS "taskId", c.data->>'title' AS "taskTitle", c.project_id AS "projectId",
+        COALESCE(p.data->>'name','') AS "projectName", c.data->'assignees' AS assignees
       FROM release_testing_evidence e JOIN release_testing_candidates c ON c.id=e.candidate_id
+      JOIN release_testing_projects p ON p.id=c.project_id
       WHERE e.data->>'kind'='task-change' AND e.data->'activity'->'actor'->>'id'=$1
         AND e.data->'activity'->>'type' IN ('progress','advance') AND e.created_at >= $2::timestamptz AND e.created_at < $3::timestamptz
-      ORDER BY e.created_at,e.id LIMIT $4`, [query.actorId, query.from, query.until, query.limit]);
+        AND $5::text <> '' AND (c.data->'assignees'->>'ownerId'=$5 OR COALESCE(c.data->'assignees'->'supportIds','[]'::jsonb) ? $5)
+        AND $6::text <> '' AND e.data->'activity'->'workAttribution'->>'personnelId'=$5
+        AND e.data->'activity'->'workAttribution'->>'userId'=$6
+        AND e.data->'activity'->'workAttribution'->>'participation' IN ('owner','support')
+        AND COALESCE(c.data->'linkedTargets','[]'::jsonb) ? (e.data->>'targetId')
+        AND EXISTS (SELECT 1 FROM release_testing_settings s, jsonb_array_elements(s.data) t
+          WHERE s.key='targets' AND t->>'id'=e.data->>'targetId' AND t->>'platform'=e.data->'activity'->>'platform')
+      ORDER BY e.created_at,e.id LIMIT $4`, [query.actorId, query.from, query.until, query.limit, query.personnelId, query.personnelUserId]);
     return result.rows;
   }
   constructor(private readonly database: SqlExecutor & { withConnection?<T>(run: (client: SqlExecutor) => Promise<T>): Promise<T> }, private readonly inTransaction = false) {}

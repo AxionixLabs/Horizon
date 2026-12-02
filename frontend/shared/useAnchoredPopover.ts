@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type RefObject } from "react";
 
 /** A top-layer menu follows its trigger without participating in form layout. */
 export function useAnchoredPopover(open: boolean, root: RefObject<HTMLElement | null>, trigger: RefObject<HTMLElement | null>, menu: RefObject<HTMLElement | null>, onClose: (restoreFocus?: boolean) => void,
-  { minWidth = 0, maxWidth = Infinity, maxHeight = 320, minSpace = 280, align = "start" }: { minWidth?: number; maxWidth?: number; maxHeight?: number; minSpace?: number; align?: "start" | "end" } = {}) {
+  { minWidth = 0, maxWidth = Infinity, maxHeight = 320, minSpace = 280, align = "start", viewportFallback = false }: { minWidth?: number; maxWidth?: number; maxHeight?: number; minSpace?: number; align?: "start" | "end"; viewportFallback?: boolean } = {}) {
   const close = useRef(onClose);
   close.current = onClose;
   useLayoutEffect(() => {
@@ -16,10 +16,12 @@ export function useAnchoredPopover(open: boolean, root: RefObject<HTMLElement | 
       if (bounds.bottom < top || bounds.top > top + height) { close.current(); return; }
       const below = Math.max(0, top + height - bounds.bottom - 16), above = Math.max(0, bounds.top - top - 16);
       const upward = below < minSpace && above > below, menuWidth = Math.min(Math.max(bounds.width, minWidth), maxWidth, width - 24);
+      const overlap = viewportFallback && Math.max(above, below) < minSpace;
       popup.style.width = `${menuWidth}px`;
-      popup.style.maxHeight = `${Math.min(maxHeight, upward ? above : below)}px`;
+      popup.style.maxHeight = `${Math.min(maxHeight, overlap ? height - 24 : upward ? above : below)}px`;
       popup.style.left = `${Math.max(left + 12, Math.min(align === "end" ? bounds.right - menuWidth : bounds.left, left + width - menuWidth - 12))}px`;
-      popup.style.top = `${upward ? bounds.top - popup.offsetHeight - 8 : bounds.bottom + 8}px`;
+      const anchorTop = upward ? bounds.top - popup.offsetHeight - 8 : bounds.bottom + 8;
+      popup.style.top = `${overlap ? Math.max(top + 12, Math.min(anchorTop, top + height - popup.offsetHeight - 12)) : anchorTop}px`;
     };
     const outside = (event: Event) => { if (!root.current?.contains(event.target as Node) && !anchor.contains(event.target as Node)) close.current(); };
     const scroll = (event: Event) => { if (!popup.contains(event.target as Node)) position(); };
@@ -48,5 +50,5 @@ export function useAnchoredPopover(open: boolean, root: RefObject<HTMLElement | 
       window.visualViewport?.removeEventListener("scroll", position);
       if (popup.matches(":popover-open")) popup.hidePopover();
     };
-  }, [open, root, trigger, menu, minWidth, maxWidth, maxHeight, minSpace, align]);
+  }, [open, root, trigger, menu, minWidth, maxWidth, maxHeight, minSpace, align, viewportFallback]);
 }

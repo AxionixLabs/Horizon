@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { platformLabel, type TargetPlatformId } from "./catalog.js";
 import { taskWorkflow, type WorkflowProfile } from "./workflow-profiles.js";
 import type { TaskActor } from "./task-permissions.js";
+import { taskParticipation } from "./task-participation.js";
 import type { EvidenceRecord, PlatformProgress, ReleaseCandidate, ReleaseTestingRepository, WorkflowProgress, WorkflowProgressStatus } from "./types.js";
 
 export interface ActivityProgress {
@@ -11,7 +12,8 @@ export interface ActivityProgress {
   percent: number;
   blockers: string[];
 }
-interface ActivityBase { actor: { id?: string; name: string }; }
+export interface WorkAttribution { personnelId: string; userId: string; participation: "owner" | "support"; }
+interface ActivityBase { actor: { id?: string; name: string }; workAttribution?: WorkAttribution | null; }
 export type TaskActivity = ActivityBase & (
   | { type: "title"; before: string; after: string }
   | { type: "priority"; before: string; after: string }
@@ -49,11 +51,17 @@ export async function recordTaskActivity(repository: ReleaseTestingRepository, b
     const from = snapshot(previous, profile), to = snapshot(current, profile);
     if (JSON.stringify(from) !== JSON.stringify(to)) {
       const target = (await repository.listTargets()).find(target => target.id === targetId)!;
+      const matches = actor?.personnelUserId
+        ? (await repository.listPersonnel()).filter(person => person.enabled && person.userId === actor.personnelUserId) : [];
+      const person = matches.length === 1 ? matches[0] : undefined;
+      const participation = person ? taskParticipation(after.assignees, person.id) : undefined;
+      const workAttribution: WorkAttribution | null = person && participation
+        ? { personnelId: person.id, userId: person.userId, participation } : null;
       const progressName = current.currentProgress === "development-running" ? "开发进度" : current.currentProgress === "self-testing" ? "自测进度" : "测试进度";
       const title = action === "advance" ? "推进阶段" : from.status !== "paused" && to.status === "paused" ? "暂停任务"
         : from.status === "paused" && to.status !== "paused" ? "结束暂停" : to.status === "paused" && JSON.stringify(from.blockers) !== JSON.stringify(to.blockers) ? "更新暂停原因" : `${progressName}更新`;
       entries.push({ id: randomUUID(), candidateId: after.id, targetId, kind: "task-change", title, stage: current.currentProgress, createdAt: after.updatedAt,
-        activity: { type: action, actor: identity, platform: target.platform, platformLabel: platformLabel(target.platform), before: from, after: to, ...(note?.trim() ? { note: note.trim() } : {}) } });
+        activity: { type: action, actor: identity, workAttribution, platform: target.platform, platformLabel: platformLabel(target.platform), before: from, after: to, ...(note?.trim() ? { note: note.trim() } : {}) } });
     }
   }
   for (const entry of entries) await repository.appendEvidence(entry);

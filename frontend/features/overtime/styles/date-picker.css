@@ -1,0 +1,41 @@
+/* Date slip: the selected day carries the accent; the calendar keeps the ledger's quiet chrome. */
+.overtime-app .ot-date-picker { min-width:0; }
+.overtime-app .ot-date-control { display:flex; align-items:center; height:44px; border:1px solid var(--ot-line); border-radius:8px; background:var(--ot-surface); }
+.overtime-app .ot-date-control:focus-within,.overtime-app .ot-date-control[data-open="true"] { border-color:var(--ot-accent); outline:2px solid color-mix(in srgb,var(--ot-accent) 18%,transparent); outline-offset:1px; }
+.overtime-app .ot-date-control[data-invalid="true"] { border-color:var(--ot-danger); }
+.overtime-app .record-fields .ot-date-control > input { flex:1; width:0; height:100%; padding:0 12px; border:0; background:transparent; outline:none; font-size:13px; line-height:20px; font-variant-numeric:tabular-nums; }
+.overtime-app .ot-date-control[data-disabled="true"] { background:var(--ot-raised); }
+.overtime-app .ot-date-trigger { display:flex; flex:none; align-items:center; justify-content:center; gap:8px; height:28px; min-height:0; padding:0 12px; border-left:1px solid var(--ot-line); border-radius:0; color:var(--ot-secondary); font-size:12px; line-height:20px; white-space:nowrap; }
+.overtime-app .ot-date-trigger:hover:enabled { color:var(--ot-accent); }
+.overtime-app .ot-date-format { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.overtime-app .ot-date-popover { position:fixed; inset:auto; margin:0; padding:12px; display:flex; flex-direction:column; overflow:hidden; border:1px solid var(--ot-line); border-radius:12px; background:var(--ot-surface); color:var(--ot-ink); box-shadow:0 8px 24px #0002; font-size:13px; line-height:20px; }
+.overtime-app .ot-date-popover:not(:popover-open) { display:none; }
+.overtime-app .ot-date-heading { display:flex; flex:none; align-items:center; justify-content:space-between; min-height:56px; padding:0 4px 12px; border-bottom:1px solid var(--ot-line); }
+.overtime-app .ot-date-month-heading { display:flex; flex-direction:column; align-items:flex-start; gap:0; padding:0 4px; text-align:left; border-radius:4px; }
+.overtime-app .ot-date-month-heading > span { display:flex; align-items:center; gap:4px; color:var(--ot-secondary); font-size:12px; line-height:20px; }
+.overtime-app .ot-date-month-heading strong { font-size:24px; line-height:28px; font-weight:500; font-variant-numeric:tabular-nums; }
+.overtime-app .ot-date-month-heading strong span { font-size:14px; }
+.overtime-app .ot-date-month-heading:hover { color:var(--ot-accent); }
+.overtime-app .ot-date-navigation { display:flex; gap:4px; }
+.overtime-app .ot-date-body { min-height:0; overflow:auto; overscroll-behavior:contain; padding:8px 0; }
+.overtime-app .ot-date-week { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
+.overtime-app .ot-date-week + .ot-date-week { margin-top:4px; }
+.overtime-app .ot-date-week [role="columnheader"] { display:grid; place-items:center; height:24px; color:var(--ot-muted); font-size:12px; }
+.overtime-app .ot-date-day { display:flex; align-items:center; justify-content:center; width:100%; height:32px; min-height:0; padding:0; border:1px solid transparent; border-radius:6px; font-size:13px; line-height:20px; font-variant-numeric:tabular-nums; }
+.overtime-app .ot-date-day[data-outside="true"] { color:var(--ot-muted); }
+.overtime-app .ot-date-day:hover:enabled,.overtime-app .ot-date-months button:hover:enabled { background:var(--ot-hover); border-color:var(--ot-line); }
+.overtime-app .ot-date-day[aria-current="date"] { border-color:var(--ot-accent); }
+.overtime-app .ot-date-day[data-selected="true"],.overtime-app .ot-date-day[data-selected="true"]:hover { background:var(--ot-accent); color:var(--action-ink); border-color:var(--ot-accent); }
+.overtime-app .ot-date-day:focus-visible { outline-offset:1px; }
+.overtime-app .ot-date-year-field { display:flex; align-items:center; gap:8px; padding-left:4px; }
+.overtime-app .ot-date-year-field label { font-size:12px; color:var(--ot-secondary); }
+.overtime-app .record-fields .ot-date-year-field input { width:76px; height:36px; padding:4px 8px; font-size:16px; font-variant-numeric:tabular-nums; }
+.overtime-app .ot-date-months { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:8px 4px; }
+.overtime-app .ot-date-months button { height:40px; padding:0; border:1px solid transparent; border-radius:6px; font-size:13px; line-height:20px; }
+.overtime-app .ot-date-months button[aria-pressed="true"] { color:var(--ot-accent); background:var(--ot-tint); border-color:var(--ot-line); }
+.overtime-app .ot-date-months p { grid-column:1/-1; margin:0; color:var(--ot-secondary); text-align:center; font-size:12px; line-height:24px; }
+.overtime-app .ot-date-footer { display:flex; flex:none; align-items:center; justify-content:space-between; padding-top:8px; border-top:1px dashed var(--ot-line); }
+.overtime-app .ot-date-footer button { display:flex; align-items:center; justify-content:center; gap:8px; height:32px; min-height:0; padding:0 8px; border-radius:6px; font-size:12px; line-height:20px; white-space:nowrap; }
+.overtime-app .ot-date-footer button:hover:enabled { background:var(--ot-hover); color:var(--ot-accent); }
+.overtime-app .ot-date-today { color:var(--ot-accent); }
+.overtime-app .ot-date-today time { color:var(--ot-secondary); font-variant-numeric:tabular-nums; }

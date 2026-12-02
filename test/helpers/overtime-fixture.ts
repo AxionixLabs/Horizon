@@ -27,7 +27,10 @@ export async function overtimeFixture(options: { model?: WorkModel; enabled?: bo
   const accounts = new InMemorySecurityRepository(), repository = new InMemoryOvertimeRepository();
   const security = new SecurityService({ sessionTtlMs: 3_600_000, cookieName: "overtime_session", secureCookie: false }, accounts);
   const users = Object.fromEntries(["root", "admin", "member", "second", "locked"].map(username => [username, newAuthUser({ username, displayName: username === "member" || username === "second" ? "同名人员" : username, roles: [username === "root" ? "super_admin" : username === "admin" ? "admin" : "member"], passwordHash: hashPassword(overtimePassword), active: true })]));
-  for (const user of Object.values(users)) await accounts.saveUser(user);
+  for (const user of Object.values(users)) {
+    if (user.username !== "root") user.personnelUserId = `personnel:${user.id}`;
+    await accounts.saveUser(user);
+  }
   const group = await security.createGroup("加班清单成员", "", ["overtime:read"]);
   await security.updateGroup(group.id, { memberIds: [users.admin!.id, users.member!.id, users.second!.id] });
   const tasks = new InMemoryReleaseTestingRepository(), workflows = new InMemoryWorkflowRepository();

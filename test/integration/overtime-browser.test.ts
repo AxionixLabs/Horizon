@@ -34,6 +34,22 @@ it("integrates the ledger, fixed identity, quick times, calendar, draft recovery
     await page.getByRole("button", { name: "填写记录", exact: true }).click();
     assert.equal(await page.locator("#entry-person").innerText(), "同名人员");
     assert.equal(await page.getByLabel("开始时间", { exact: true }).inputValue(), "18:45");
+    for (const label of ["开始时间", "结束时间"]) {
+      const input = page.getByLabel(label, { exact: true });
+      await input.evaluate(element => {
+        Object.defineProperty(element, "showPicker", { configurable: true, value() { element.dataset.pickerOpened = "true"; } });
+      });
+      const box = await input.boundingBox(); assert(box);
+      await input.click({ position: { x: box.width * 0.65, y: box.height / 2 } });
+      assert.equal(await input.getAttribute("data-picker-opened"), "true", "clicking the blank input area opens its picker");
+      await input.evaluate(element => { Reflect.deleteProperty(element, "showPicker"); });
+    }
+    await page.locator("#entry-content").fill("放弃的新记录");
+    await page.getByRole("button", { name: "关闭记录", exact: true }).click();
+    await page.locator("#overtime-record").waitFor({ state: "detached" });
+    assert.equal((await f.repository.list(2026)).length, 0, "X discards a new draft without saving");
+    await page.getByRole("button", { name: "填写记录", exact: true }).click();
+    assert.equal(await page.locator("#entry-content").inputValue(), "");
     await page.locator("#entry-date").fill("2026-12-01");
     await page.locator("#entry-content").fill("上线前核对开发流程与接口");
     await page.locator("#entry-outcome").fill("完成流程闭环验证");
@@ -57,9 +73,17 @@ it("integrates the ledger, fixed identity, quick times, calendar, draft recovery
     await page.evaluate(() => { location.hash = "#home"; }); await page.locator("#overtime-record").waitFor({ state: "detached" });
     await page.getByRole("link", { name: "加班清单", exact: true }).click();
     await page.locator("#overtime-record").waitFor(); assert.equal(await page.locator("#entry-content").inputValue(), "未保存的草稿");
-    await page.getByRole("button", { name: "关闭记录", exact: true }).click();
+    await page.locator("#cancel-record").click();
     await page.getByRole("button", { name: "继续填写", exact: true }).click(); assert.equal(await page.locator("#entry-content").inputValue(), "未保存的草稿");
-    await page.getByRole("button", { name: "关闭记录", exact: true }).click(); await page.getByRole("button", { name: "放弃修改", exact: true }).click();
+    await page.getByRole("button", { name: "关闭记录", exact: true }).click();
+    await page.locator("#overtime-record").waitFor({ state: "detached" });
+    assert.equal((await f.repository.list(2026))[0]!.content, "上线前核对开发流程与接口", "X leaves the saved record unchanged");
+    await page.locator(".entry-row").click();
+    assert.equal(await page.locator("#entry-content").inputValue(), "上线前核对开发流程与接口");
+    await page.locator("#delete-record").click();
+    await page.getByRole("button", { name: "关闭记录", exact: true }).click();
+    await page.locator("#overtime-record").waitFor({ state: "detached" });
+    assert.equal((await f.repository.list(2026)).length, 1, "X also closes a pending deletion without deleting");
     await page.getByRole("button", { name: "月历", exact: true }).click(); await page.locator(".calendar-day").first().waitFor();
     await page.locator('[data-date="2026-12-01"]').click(); assert.equal(await page.locator(".day-record").count(), 1);
     await page.locator('[data-date="2026-12-01"]').press("ArrowRight"); assert.equal(await page.locator('[data-date="2026-12-02"]').getAttribute("aria-pressed"), "true");
@@ -129,7 +153,7 @@ it("keeps list geometry and inputs on failures, exports all filtered pages, and 
     const date = await page.locator("#entry-date").inputValue(); const records = await f.repository.list(2026, f.users.member!.id); const original = records.find(record => record.date === date)!;
     assert.equal((await f.call(`/api/v1/overtime/records/${original.id}`, "member", "PUT", overtimeInput({ date, revision: original.revision, content: "另一个窗口已修改" }))).status, 200);
     await page.locator("#save-record").click(); await page.getByRole("alert").filter({ hasText: "其他窗口更新" }).waitFor(); assert.equal(await page.locator("#entry-content").inputValue(), "当前输入不会因保存失败丢失");
-    await page.getByRole("button", { name: "关闭记录", exact: true }).click(); await page.getByRole("button", { name: "放弃修改", exact: true }).click();
+    await page.getByRole("button", { name: "关闭记录", exact: true }).click(); await page.locator("#overtime-record").waitFor({ state: "detached" });
     await page.evaluate(() => window.dispatchEvent(new Event("focus"))); await ready(page); await page.locator(".entry-row").first().click(); assert.equal(await page.locator("#entry-content").inputValue(), "另一个窗口已修改");
     await page.locator("#delete-record").click(); await page.getByRole("button", { name: "继续填写", exact: true }).click(); assert.equal((await f.repository.list(2026)).length, 24);
     assert.equal(await page.evaluate(() => document.activeElement?.id), "delete-record");
