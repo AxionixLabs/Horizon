@@ -430,6 +430,30 @@
     height:96px;
   }
 }
+@media(min-width:701px) and (max-height:900px) {
+  .overtime-app .drawer-heading {
+    padding:12px 24px;
+  }
+  .overtime-app .drawer-scroll {
+    padding:12px 24px;
+  }
+  .overtime-app .form-section:not(:last-child) {
+    margin-bottom:12px;
+  }
+  .overtime-app .record-meta {
+    padding-bottom:12px;
+  }
+  .overtime-app .record-notes {
+    gap:8px;
+  }
+  .overtime-app .record-notes textarea {
+    height:clamp(96px,12dvh,120px);
+    min-height:96px;
+  }
+  .overtime-app .draft-assistant {
+    margin-bottom:8px;
+  }
+}
 @media(prefers-reduced-motion:reduce) {
   .overtime-app *,.overtime-app *::before,.overtime-app *::after {
     animation:none!important;

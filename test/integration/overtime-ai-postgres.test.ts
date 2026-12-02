@@ -32,6 +32,9 @@ it("queries the same personal facts on PostgreSQL and recovers persisted drafts 
       activity: { ...foreign.evidence.activity!, actor: { id: draftUser.id, name: "同名人员" } } });
     await memory.appendEvidence({ ...first.evidence, id: randomUUID(), createdAt: "2026-11-30T16:00:00.000Z" });
     await memory.appendEvidence({ ...first.evidence, id: randomUUID(), createdAt: "2026-12-01T16:00:00.000Z" });
+    for (const workAttribution of [undefined, null, { personnelId: first.person.id, userId: "different-binding", participation: "owner" as const }]) {
+      for (let i = 0; i < 20; i++) await memory.appendEvidence({ ...first.evidence, id: randomUUID(), activity: { ...first.evidence.activity!, workAttribution } });
+    }
     const tasks = new PostgresReleaseTestingRepository(database);
     await tasks.savePersonnel(await memory.listPersonnel());
     await tasks.saveTargets(await memory.listTargets());
@@ -74,5 +77,9 @@ it("queries the same personal facts on PostgreSQL and recovers persisted drafts 
     host = new OvertimeDraftService(facts, new PostgresWorkflowRepository(database), access, async () => { throw new Error("must not regenerate a completed request"); }, {}, async () => true, async () => "简短起草");
     const recovered = await host.submit(draftUser, input); assert.equal(recovered.id, submitted.id); assert.equal(recovered.status, "succeeded");
     assert.equal(recovered.sources.length, 3);
+    await tasks.saveCandidate({ ...first.task, linkedTargets: [] });
+    const stale = await host.get(draftUser, submitted.id); assert.equal(stale.status, "failed"); assert.equal(stale.draft, undefined);
+    await memory.saveCandidate({ ...first.task, linkedTargets: [] });
+    assert.deepEqual(await facts.read(draftUser, day.from, day.until), await new PersonalTaskFacts(memory).read(draftUser, day.from, day.until));
   } finally { await host?.close(); await database.close(); await admin.query(`DROP SCHEMA ${schema} CASCADE`); await admin.close(); }
 });

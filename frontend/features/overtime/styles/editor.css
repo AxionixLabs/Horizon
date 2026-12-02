@@ -54,12 +54,12 @@
 }
 .overtime-app .record-dialog {
   position:absolute;
-  inset:16px 16px 16px auto;
+  inset:12px 16px 12px auto;
   margin:auto 0;
   width:clamp(680px,50vw,840px);
   max-width:calc(100vw - 32px);
-  height:min(864px,calc(100dvh - 32px));
-  max-height:calc(100dvh - 32px);
+  height:min(960px,calc(100dvh - 24px));
+  max-height:calc(100dvh - 24px);
   display:grid;
   grid-template-rows:minmax(0,1fr);
   border:1px solid var(--ot-line);

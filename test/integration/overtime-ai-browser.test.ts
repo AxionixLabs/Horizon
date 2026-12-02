@@ -159,3 +159,41 @@ it("animates the preview lifecycle without moving the dialog footer and honors r
     assert.equal((await f.repository.list(2026)).length, 0);
   } finally { release(); await browser.close(); await f.close(); }
 });
+
+it("preserves edits and a discard confirmation opened while a replacement is being revalidated", { skip: !executablePath, timeout: 45000 }, async () => {
+  let calls = 0, unblock = () => {};
+  const f = await overtimeFixture({ enabled: true, model: async request => { calls++; return draftModelResult(request); } });
+  const browser = await chromium.launch({ headless: true, executablePath });
+  try {
+    await seedPersonalActivity(f.tasks, f.users.member!.id);
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" }); page.setDefaultTimeout(8000);
+    await open(page, f); await page.locator("#entry-content").fill("确认前的原文");
+    await page.getByRole("button", { name: "AI 起草", exact: true }).click();
+    await page.getByRole("button", { name: "只补空白", exact: true }).waitFor();
+    await page.getByRole("button", { name: "替换两项", exact: true }).click();
+    const holdRead = async () => {
+      let entered!: () => void, release!: () => void;
+      const started = new Promise<void>(resolve => { entered = resolve; }), gate = new Promise<void>(resolve => { release = resolve; });
+      unblock = release;
+      await page.route("**/api/v1/overtime/ai/drafts/*", async route => { entered(); await gate; await route.continue(); }, { times: 1 });
+      return { started, release };
+    };
+    const editing = await holdRead();
+    await page.getByRole("button", { name: "确认替换", exact: true }).click(); await editing.started;
+    await page.locator("#entry-content").fill("核对期间新写的内容"); await page.locator("#entry-outcome").fill("核对期间新写的产物");
+    editing.release(); await page.getByRole("alert").filter({ hasText: "核对期间填写内容已变化" }).waitFor();
+    assert.equal(await page.locator("#entry-content").inputValue(), "核对期间新写的内容");
+    assert.equal(await page.locator("#entry-outcome").inputValue(), "核对期间新写的产物");
+    const discarding = await holdRead();
+    await page.getByRole("button", { name: "确认替换", exact: true }).click(); await discarding.started;
+    await page.locator("#cancel-record").click(); await page.getByRole("button", { name: "继续填写", exact: true }).waitFor();
+    discarding.release(); await page.waitForFunction(() => document.querySelector(".draft-generate")?.getAttribute("aria-busy") === "false");
+    assert.equal(await page.locator("#entry-content").inputValue(), "核对期间新写的内容");
+    assert.equal(await page.locator("#entry-outcome").inputValue(), "核对期间新写的产物");
+    await page.getByRole("button", { name: "继续填写", exact: true }).click();
+    await page.getByRole("button", { name: "确认替换", exact: true }).click();
+    await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>("#entry-content")?.value.includes("80%"));
+    assert.equal(await page.locator("#entry-outcome").inputValue(), "具体产物待本人补充");
+    assert.equal(calls, 1); assert.equal((await f.repository.list(2026)).length, 0);
+  } finally { unblock(); await browser.close(); await f.close(); }
+});

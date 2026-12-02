@@ -4,6 +4,7 @@ import { assignmentFixture, assignmentActor } from "../helpers/assignment-fixtur
 import { prepareTaskStage } from "../helpers/release-testing-fixture.js";
 import { recordsFor } from "../../frontend/features/testing/task-detail-model.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
+import { PersonalTaskFacts } from "../../src/work-facts/task-activity.js";
 
 it("persists each changed progress save, pause reason and owner as immutable, platform-scoped history", async () => {
   const f = await assignmentFixture();
@@ -16,6 +17,7 @@ it("persists each changed progress save, pause reason and owner as immutable, pl
     const progress = (await f.repository.listEvidence(task.id))[0]!;
     assert.equal(progress.title, "测试进度更新"); assert.equal(progress.targetId, "android");
     assert.equal(progress.activity!.actor.name, "肖强");
+    assert.deepEqual(progress.activity!.workAttribution, { personnelId: "owner", userId: "dd-owner", participation: "owner" });
     assert(progress.activity?.type === "progress"); assert.equal(progress.activity.before.percent, 0); assert.equal(progress.activity.after.percent, 35);
     await f.tasks.updateCandidate(task.id, { targetId: "android", progressStatus: "paused", blockers: ["等待设备"] }, owner);
     await f.tasks.updateCandidate(task.id, { targetId: "android", blockers: ["等待固件"] }, owner);
@@ -49,6 +51,29 @@ it("persists each changed progress save, pause reason and owner as immutable, pl
     await assert.rejects(restarted.updateCandidate(task.id, { expectedUpdatedAt: revision, targetId: "android", progressPercent: 60 }, assignmentActor), /已被更新/);
     await assert.rejects(restarted.updateCandidate(task.id, { targetId: "android", progressPercent: 60 }, owner), /主责/);
     assert.equal((await f.repository.listEvidence(task.id)).length, count);
+  } finally { await f.delivery.close(); }
+});
+
+it("freezes actor participation at the operation and excludes earlier delegated edits after assignment", async () => {
+  const f = await assignmentFixture();
+  try {
+    const task = await f.create(); await prepareTaskStage(f.tasks, task.id, { progress: "test-running" });
+    const actor = { id: "admin-next", displayName: "张三", roles: ["admin"], personnelUserId: "dd-next" };
+    await f.tasks.updateCandidate(task.id, { targetId: "android", progressPercent: 20 }, actor);
+    const delegated = (await f.repository.listEvidence(task.id))[0]!;
+    assert.equal(delegated.activity!.workAttribution, null);
+    await f.updateOwner(task.id, "next");
+    await f.tasks.updateCandidate(task.id, { targetId: "android", progressPercent: 40 }, actor);
+    const owned = (await f.repository.listEvidence(task.id))[0]!;
+    assert.deepEqual(owned.activity!.workAttribution, { personnelId: "next", userId: "dd-next", participation: "owner" });
+    const facts = new PersonalTaskFacts(f.repository);
+    assert.deepEqual((await facts.read(actor, "1900-01-01T00:00:00.000Z", "9999-01-01T00:00:00.000Z")).map(fact => fact.id), [owned.id]);
+    const support = { id: "admin-support", roles: ["admin"], personnelUserId: "dd-support" };
+    await f.tasks.updateCandidate(task.id, { targetId: "ios", progressPercent: 30 }, support);
+    const supported = (await f.repository.listEvidence(task.id))[0]!;
+    assert.deepEqual(supported.activity!.workAttribution, { personnelId: "support", userId: "dd-support", participation: "support" });
+    assert.deepEqual((await facts.read(support, "1900-01-01T00:00:00.000Z", "9999-01-01T00:00:00.000Z")).map(fact => fact.id), [supported.id]);
+    assert.equal((await f.repository.listEvidence(task.id)).find(entry => entry.id === delegated.id)!.activity!.workAttribution, null);
   } finally { await f.delivery.close(); }
 });
 

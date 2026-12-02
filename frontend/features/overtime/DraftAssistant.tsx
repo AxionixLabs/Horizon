@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { OvertimeDraftText, OvertimeDraftView } from "../../../src/overtime/draft-types.js";
 import { validDate } from "../../../src/overtime/model.js";
 import { createClientUuid } from "../../shared/client-id.js";
@@ -24,6 +24,8 @@ export function DraftAssistant({ date, personId, content, outcome, disabled, onA
   const currentRun = useRef<OvertimeDraftView | undefined>(undefined), requestId = useRef<string | undefined>(undefined);
   const trigger = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
+  const currentForm = useRef({ date, personId, content, outcome, disabled, onApply });
+  useLayoutEffect(() => { currentForm.current = { date, personId, content, outcome, disabled, onApply }; });
   const hasText = Boolean(content.trim() || outcome.trim()), hasEmpty = !content.trim() || !outcome.trim();
   useEffect(() => {
     let control: AbortController | undefined;
@@ -109,9 +111,14 @@ export function DraftAssistant({ date, personId, content, outcome, disabled, onA
     try {
       const latest = await overtimeApi.readDraft(run.id, control.signal);
       if (control.signal.aborted || !live.current) return;
+      const form = currentForm.current;
+      if (form.disabled || form.date !== date || form.personId !== personId) return;
       update(latest);
       if (latest.status !== "succeeded" || !latest.draft || latest.date !== date) { setReplace(false); return; }
-      onApply(latest.draft, overwrite); restoreFocus.current = true; collapse(); setReplace(false);
+      if (overwrite && (form.content !== content || form.outcome !== outcome)) {
+        setError("核对期间填写内容已变化，已保留你的修改，请再次确认替换"); setReplace(true); return;
+      }
+      form.onApply(latest.draft, overwrite); restoreFocus.current = true; collapse(); setReplace(false);
     } catch (cause) {
       if (!control.signal.aborted && live.current) setError(cause instanceof Error ? cause.message : "草稿暂时无法核对，请稍后重试");
     } finally { if (controller.current === control && live.current) { running.current = false; setBusy(false); } }

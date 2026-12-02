@@ -180,6 +180,8 @@ it("pins the submitting personnel identity so a queued draft cannot switch to an
     h.service.kick = () => {};
     const other = await seedPersonalActivity(h.tasks, "another-account");
     await h.tasks.saveCandidate({ ...h.task, assignees: { ...h.task.assignees!, supportIds: [other.person.id] } });
+    await h.tasks.appendEvidence({ ...h.evidence, id: randomUUID(), activity: { ...h.evidence.activity!,
+      workAttribution: { personnelId: other.person.id, userId: other.person.userId, participation: "support" } } });
     const submitted = await h.service.submit(draftUser, { date: "2026-12-01", requestId: randomUUID() });
     h.bind(other.person.userId);
     await h.service.workflow.runNext();
@@ -229,7 +231,7 @@ it("binds personal sources to owner/support IDs and filters delegated changes be
       const principal = { ...draftUser, roles };
       const facts = await h.facts.read(principal, day.from, day.until);
       assert.deepEqual(new Set(facts.map(fact => fact.data.taskId)), new Set([h.task.id, support.task.id]));
-      assert.deepEqual(new Set(facts.map(fact => fact.data.participation)), new Set(["owner", "support"]));
+      assert.deepEqual(new Set(facts.map(fact => fact.data.participation)), new Set(["owner"]), "past ownership is not rewritten by a later support assignment");
       assert(facts.every(fact => fact.actorId === draftUser.id && fact.data.personnelId === h.person.id));
     }
     await assert.rejects(h.facts.read({ ...draftUser, personnelUserId: undefined }, day.from, day.until), /personnel_unbound/);
@@ -270,10 +272,50 @@ it("does not reuse drafts generated before personal task binding was enforced", 
     const old = await h.service.submit(draftUser, { date, requestId });
     assert.equal(old.status, "failed"); assert.equal(old.draft, undefined); assert.equal(old.sources.length, 0); assert.match(old.message!, /重新起草/);
     assert.equal(calls, 0);
-    const oldBinding = { ...legacy, id: randomUUID(), workflowVersion: "2", keyHash: hash(`overtime:${randomUUID()}`) };
-    await h.repository.create(oldBinding, 50);
-    assert.equal((await h.service.get(draftUser, oldBinding.id)).draft, undefined);
+    for (const workflowVersion of ["2", "3"]) {
+      const oldBinding = { ...legacy, id: randomUUID(), workflowVersion, keyHash: hash(`overtime:${randomUUID()}`) };
+      await h.repository.create(oldBinding, 50);
+      assert.equal((await h.service.get(draftUser, oldBinding.id)).draft, undefined);
+    }
     const fresh = await h.service.submit(draftUser, { date, requestId: randomUUID() });
     assert.equal((await finished(h, fresh.id)).status, "succeeded"); assert.equal(calls, 1);
   } finally { await h.service.close(); }
+});
+
+it("discards late generation after source changes and never replays the model call", async () => {
+  let entered!: () => void, release!: () => void, calls = 0;
+  const started = new Promise<void>(resolve => { entered = resolve; }), gate = new Promise<void>(resolve => { release = resolve; });
+  const h = await harness(async request => { calls++; entered(); await gate; return draftModelResult(request); });
+  try {
+    const submitted = await h.service.submit(draftUser, { date: "2026-12-01", requestId: randomUUID() }); await started;
+    const activity = h.evidence.activity!; assert(activity.type === "progress");
+    await h.tasks.appendEvidence({ ...h.evidence, id: randomUUID(), createdAt: "2026-12-01T12:00:00.000Z",
+      activity: { ...activity, after: { ...activity.after, percent: 40 } } });
+    release(); assert.equal((await finished(h, submitted.id)).status, "failed");
+    const view = await h.service.get(draftUser, submitted.id);
+    assert.equal(view.draft, undefined); assert.deepEqual(view.sources, []); assert.match(view.message!, /记录已更新/);
+    h.service.kick(); assert.equal(calls, 1);
+  } finally { release(); await h.service.close(); }
+});
+
+it("invalidates previews for removed or redefined platforms and distinguishes equal-time records without guessing", async () => {
+  for (const change of ["unlinked", "removed", "platform", "same-time", "another-day"] as const) {
+    const h = await harness();
+    try {
+      const submitted = await h.service.submit(draftUser, { date: "2026-12-01", requestId: randomUUID() });
+      assert.equal((await finished(h, submitted.id)).status, "succeeded");
+      if (change === "unlinked") await h.tasks.saveCandidate({ ...h.task, linkedTargets: [] });
+      if (change === "removed") await h.tasks.saveTargets((await h.tasks.listTargets()).filter(target => target.id !== h.evidence.targetId));
+      if (change === "platform") await h.tasks.saveTargets((await h.tasks.listTargets()).map(target => target.id === h.evidence.targetId ? { ...target, platform: "windows" } : target));
+      if (change === "same-time" || change === "another-day") {
+        await h.tasks.appendEvidence({ ...h.evidence, id: randomUUID(), createdAt: change === "same-time" ? h.evidence.createdAt : "2026-12-02T12:00:00.000Z" });
+      }
+      const view = await h.service.get(draftUser, submitted.id);
+      assert.equal(view.status, change === "another-day" ? "succeeded" : "failed", change);
+      if (change === "same-time") {
+        const day = draftDay("2026-12-01"), facts = await h.facts.read(draftUser, day.from, day.until);
+        assert.equal(facts.length, 2); assert(facts.every(fact => fact.data.isLatestForPlatform));
+      }
+    } finally { await h.service.close(); }
+  }
 });
