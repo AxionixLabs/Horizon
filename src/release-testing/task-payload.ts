@@ -83,6 +83,9 @@ async function parseMultipart(body: AsyncIterable<Uint8Array>, headers: ApiReque
     parser.on("error", reject);
     parser.on("finish", () => { if (fileError) reject(fileError); else resolve(); });
   });
+  // Validation can reject while the request stream is still being read. Attach a
+  // handler immediately; awaiting the original promise below still reports the error.
+  void finished.catch(() => undefined);
   try {
     for await (const chunk of body) {
       if (!parser.write(Buffer.from(chunk))) await new Promise<void>((resolve, reject) => { parser.once("drain", resolve); parser.once("error", reject); });

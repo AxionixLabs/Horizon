@@ -127,11 +127,11 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(({ data: _data, ...summary }) => structuredClone(summary));
   }
 
-  async saveAttachment(attachment: TaskAttachment): Promise<void> { this.attachments.set(attachment.id, { ...attachment, data: Buffer.from(attachment.data) }); }
+  async saveAttachment(attachment: TaskAttachment): Promise<void> { this.attachments.set(attachment.id, { ...structuredClone(attachment), data: Buffer.from(attachment.data) }); }
 
   async readAttachment(id: string): Promise<TaskAttachment | undefined> {
     const value = this.attachments.get(id);
-    return value ? { ...value, data: Buffer.from(value.data) } : undefined;
+    return value ? { ...structuredClone(value), data: Buffer.from(value.data) } : undefined;
   }
 
   async listTargets(): Promise<SoftwareTarget[]> { return structuredClone(this.targets); }
@@ -149,7 +149,7 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
 interface ProjectRow { data: DeliveryProject }
 interface CandidateRow { data: ReleaseCandidate }
 interface EvidenceRow { data: EvidenceRecord }
-interface AttachmentRow { id: string; candidate_id: string; file_name: string; media_type: string; size: number; data: Buffer; created_at: string; category?: TaskAttachment["category"]; target_id?: string }
+interface AttachmentRow { id: string; candidate_id: string; file_name: string; media_type: string; size: number; data: Buffer; created_at: string; category?: TaskAttachment["category"]; target_id?: string; uploaded_by?: TaskAttachment["uploadedBy"] | null }
 interface SettingsRow { data: SoftwareTarget[] }
 interface CompatibilitySettingsRow { data: CompatibilitySystem[] }
 interface PersonnelSettingsRow { data: TestPersonnel[] }
@@ -270,22 +270,22 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
 
   async listAttachments(candidateId?: string): Promise<TaskAttachmentSummary[]> {
     const result = candidateId
-      ? await this.database.query<AttachmentRow>("SELECT id, candidate_id, file_name, media_type, size, created_at, category, target_id FROM release_testing_attachments WHERE candidate_id = $1 ORDER BY created_at DESC", [candidateId])
-      : await this.database.query<AttachmentRow>("SELECT id, candidate_id, file_name, media_type, size, created_at, category, target_id FROM release_testing_attachments ORDER BY created_at DESC");
-    return result.rows.map(row => ({ id: row.id, candidateId: row.candidate_id, fileName: row.file_name, mediaType: row.media_type, size: Number(row.size), createdAt: row.created_at, ...(row.category ? { category: row.category } : {}), ...(row.target_id ? { targetId: row.target_id } : {}) }));
+      ? await this.database.query<AttachmentRow>("SELECT id, candidate_id, file_name, media_type, size, created_at, category, target_id, uploaded_by FROM release_testing_attachments WHERE candidate_id = $1 ORDER BY created_at DESC", [candidateId])
+      : await this.database.query<AttachmentRow>("SELECT id, candidate_id, file_name, media_type, size, created_at, category, target_id, uploaded_by FROM release_testing_attachments ORDER BY created_at DESC");
+    return result.rows.map(row => ({ id: row.id, candidateId: row.candidate_id, fileName: row.file_name, mediaType: row.media_type, size: Number(row.size), createdAt: row.created_at, ...(row.category ? { category: row.category } : {}), ...(row.target_id ? { targetId: row.target_id } : {}), ...(row.uploaded_by ? { uploadedBy: row.uploaded_by } : {}) }));
   }
 
   async saveAttachment(attachment: TaskAttachment): Promise<void> {
-    await this.database.query(`INSERT INTO release_testing_attachments (id, candidate_id, file_name, media_type, size, data, created_at, category, target_id)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (id) DO UPDATE SET file_name = EXCLUDED.file_name,
-      media_type = EXCLUDED.media_type, size = EXCLUDED.size, data = EXCLUDED.data, category = EXCLUDED.category, target_id = EXCLUDED.target_id`,
-    [attachment.id, attachment.candidateId, attachment.fileName, attachment.mediaType, attachment.size, attachment.data, attachment.createdAt, attachment.category ?? "submission", attachment.targetId ?? null]);
+    await this.database.query(`INSERT INTO release_testing_attachments (id, candidate_id, file_name, media_type, size, data, created_at, category, target_id, uploaded_by)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb) ON CONFLICT (id) DO UPDATE SET file_name = EXCLUDED.file_name,
+      media_type = EXCLUDED.media_type, size = EXCLUDED.size, data = EXCLUDED.data, category = EXCLUDED.category, target_id = EXCLUDED.target_id, uploaded_by = EXCLUDED.uploaded_by`,
+    [attachment.id, attachment.candidateId, attachment.fileName, attachment.mediaType, attachment.size, attachment.data, attachment.createdAt, attachment.category ?? "submission", attachment.targetId ?? null, attachment.uploadedBy ? JSON.stringify(attachment.uploadedBy) : null]);
   }
 
   async readAttachment(id: string): Promise<TaskAttachment | undefined> {
-    const result = await this.database.query<AttachmentRow>("SELECT id, candidate_id, file_name, media_type, size, data, created_at, category, target_id FROM release_testing_attachments WHERE id = $1", [id]);
+    const result = await this.database.query<AttachmentRow>("SELECT id, candidate_id, file_name, media_type, size, data, created_at, category, target_id, uploaded_by FROM release_testing_attachments WHERE id = $1", [id]);
     const row = result.rows[0];
-    return row ? { id: row.id, candidateId: row.candidate_id, fileName: row.file_name, mediaType: row.media_type, size: Number(row.size), data: Buffer.from(row.data), createdAt: row.created_at, ...(row.category ? { category: row.category } : {}), ...(row.target_id ? { targetId: row.target_id } : {}) } : undefined;
+    return row ? { id: row.id, candidateId: row.candidate_id, fileName: row.file_name, mediaType: row.media_type, size: Number(row.size), data: Buffer.from(row.data), createdAt: row.created_at, ...(row.category ? { category: row.category } : {}), ...(row.target_id ? { targetId: row.target_id } : {}), ...(row.uploaded_by ? { uploadedBy: row.uploaded_by } : {}) } : undefined;
   }
 
   async listTargets(): Promise<SoftwareTarget[]> {
@@ -302,7 +302,7 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
     const result = await this.database.query<CompatibilitySettingsRow>("SELECT data FROM release_testing_settings WHERE key = 'compatibility-matrix'");
     const stored = result.rows[0]?.data;
     if (!Array.isArray(stored)) return structuredClone(DEFAULT_COMPATIBILITY_MATRIX);
-    return stored.filter(system => system.category === "mobile" || system.category === "tablet" || system.category === "desktop");
+    return stored.filter(system => system.category === "mobile" || system.category === "tablet" || system.category === "desktop" || system.category === "browser");
   }
 
   async saveCompatibilityMatrix(matrix: CompatibilitySystem[]): Promise<void> {

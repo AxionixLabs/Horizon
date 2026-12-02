@@ -3,17 +3,12 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { Pool } from "pg";
-import { PostgresDatabase, SUBMISSION_MIGRATION } from "../../src/storage/database.js";
+import { PostgresDatabase } from "../../src/storage/database.js";
 import { PostgresLogSubmissionRepository } from "../../src/zentao-bugs-events/submission-repository.js";
 import { SubmissionTasks } from "../../src/zentao-bugs-events/submission-tasks.js";
 import type { LogSubmissionRecord } from "../../src/zentao-bugs-events/types.js";
 
 const databaseUrl = process.env.RELAYHUB_TEST_SUBMISSION_DATABASE_URL;
-
-it("keeps the manually deployed submission schema aligned with migration 14", async () => {
-  const sql = (await readFile("deploy/sql/zentao-submissions.sql", "utf8")).replace(/\r\n/g, "\n");
-  assert.ok(sql.includes(SUBMISSION_MIGRATION.sql.trim()));
-});
 
 it("persists queued attempts and arbitrates claims and fencing with PostgreSQL across independent workers",
   { skip: !databaseUrl, timeout: 30_000 }, async () => {
@@ -30,7 +25,9 @@ it("persists queued attempts and arbitrates claims and fencing with PostgreSQL a
     const original: LogSubmissionRecord = { submissionId: "postgres-submission", status: "queued", receivedAt: new Date().toISOString(),
       sha256: "sha256", source: { productID: 1, severity: 3, pri: 3 }, attachments: [] };
     try {
-      await root.query(`CREATE SCHEMA "${schema}"`); await database.query(SUBMISSION_MIGRATION.sql);
+      await root.query(`CREATE SCHEMA "${schema}"`);
+      const sql = await readFile("deploy/sql/zentao-submissions.sql", "utf8");
+      await database.query(sql); await database.query(sql);
       const prepared = first.prepare(original, "analyze", { token: "secret-test-token" });
       const saved = await Promise.all(Array.from({ length: 5 }, () => repository.save(prepared)));
       assert.equal(saved.filter(Boolean).length, 1);

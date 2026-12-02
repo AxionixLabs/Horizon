@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { OVERTIME_MIGRATION, PostgresDatabase } from "../../src/storage/database.js";
+import { PostgresDatabase } from "../../src/storage/database.js";
 import { PostgresOvertimeRepository } from "../../src/overtime/repository.js";
 import { OvertimeService } from "../../src/overtime/service.js";
 import type { ApiPrincipal } from "../../src/core/http-routes.js";
@@ -16,8 +16,8 @@ it("persists overtime across restart, serializes overlap validation and rolls ba
   const user: ApiPrincipal = { kind: "user", id: "overtime-test-owner", displayName: "测试人员", roles: ["member"], groups: [], permissions: ["overtime:read"] };
   try {
     await control.query(`CREATE SCHEMA ${schema}`);
-    await database.query(OVERTIME_MIGRATION.sql);
-    await database.query(await readFile("deploy/sql/overtime.sql", "utf8"));
+    const sql = await readFile("deploy/sql/overtime.sql", "utf8");
+    await database.query(sql); await database.query(sql);
     const service = new OvertimeService(new PostgresOvertimeRepository(database));
     const concurrent = await Promise.allSettled([service.save(user, randomUUID(), overtimeInput()), service.save(user, randomUUID(), overtimeInput())]);
     assert.equal(concurrent.filter(result => result.status === "fulfilled").length, 1);

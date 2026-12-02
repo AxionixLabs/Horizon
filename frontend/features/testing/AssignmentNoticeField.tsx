@@ -20,6 +20,7 @@ export function AssignmentNoticeField({ children, ownerId, changed, taskId, vers
   const [open, setOpen] = useState(false), [dialog, setDialog] = useState<"preview" | "history">();
   const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
   const noticeAnchor = useRef<HTMLSpanElement>(null);
+  const bell = useRef<HTMLSpanElement>(null), signal = useRef<HTMLSpanElement>(null), announced = useRef<string | undefined>(undefined);
   useAnchoredPopover(open, root, trigger, menu, restore => { setOpen(false); if (restore) trigger.current?.focus(); }, { minWidth: 160, maxHeight: 140 });
   useEffect(() => {
     const controller = new AbortController();
@@ -46,12 +47,40 @@ export function AssignmentNoticeField({ children, ownerId, changed, taskId, vers
   const busy = !!current && pending.has(current.status);
   const reason = !ownerId ? "请先指定主责" : !taskId || changed ? "保存后可手动通知" : enabled === undefined ? "正在读取通知配置" : !enabled ? "派发通知未启用" : busy ? "通知正在发送" : "";
   const message = changed || !taskId ? ownerId ? "保存后可手动通知" : "请先指定主责" : error || (current ? `${labels[current.status]}${current.status === "sent" ? ` · ${time(current.updatedAt)}` : ""}` : reason || "待通知");
+  const unavailable = disabled || !!reason || !!error;
+  const sent = current?.status === "sent", failed = !!current?.canRetry || !!error;
+  const attention = !unavailable && current?.status === "ready";
+  useEffect(() => {
+    if (!attention || !current || announced.current === current.intentId) return;
+    announced.current = current.intentId;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (reducedMotion.matches) return;
+    const animations = [bell.current?.animate([
+      { transform: "rotate(0deg)", offset: 0 }, { transform: "rotate(-28deg)", offset: .08 },
+      { transform: "rotate(24deg)", offset: .18 }, { transform: "rotate(-18deg)", offset: .28 },
+      { transform: "rotate(12deg)", offset: .38 }, { transform: "rotate(-5deg)", offset: .48 },
+      { transform: "rotate(0deg)", offset: .58 }, { transform: "rotate(0deg)", offset: 1 },
+    ], { duration: 1500, iterations: 2, easing: "ease-in-out" }), signal.current?.animate([
+      { transform: "scale(.65)", opacity: 0 }, { transform: "scale(.85)", opacity: .65, offset: .2 },
+      { transform: "scale(1.15)", opacity: 0, offset: .65 }, { transform: "scale(1.15)", opacity: 0 },
+    ], { duration: 1500, iterations: 2, easing: "ease-out" })];
+    const stop = () => animations.forEach(animation => animation?.cancel());
+    reducedMotion.addEventListener("change", stop);
+    return () => { stop(); reducedMotion.removeEventListener("change", stop); };
+  }, [attention, current?.intentId]);
   const show = (page: "preview" | "history") => { setOpen(false); setDialog(page); };
   return <div className="assignment-owner-field" ref={root} data-has-history={!!status?.history.length}>
     {children}
-    <span ref={noticeAnchor} className="assignment-notify-anchor" tabIndex={!!reason || !!error || current?.status === "sent" ? 0 : undefined} aria-label={message}>
-      {current?.status === "sent" ? <span className="assignment-notified">已通知</span> : <button type="button" className="assignment-notify-action" disabled={disabled || !!reason || !!error}
-        aria-describedby={messageId} onClick={() => show(current?.canRetry ? "history" : "preview")}>{busy ? labels[current!.status] : current?.canRetry ? "重试通知" : "通知主责"}</button>}
+    <span ref={noticeAnchor} className="assignment-notify-anchor" tabIndex={unavailable ? 0 : undefined} aria-label={message}>
+      <button type="button" className="assignment-notify-action" disabled={unavailable} data-state={busy ? "busy" : sent ? "sent" : failed ? "failed" : attention ? "ready" : "idle"}
+        aria-label={busy ? labels[current!.status] : sent ? "已通知，查看发送记录" : current?.canRetry ? "重试通知" : "通知主责"}
+        aria-describedby={messageId} aria-busy={busy} onClick={() => show(sent || current?.canRetry ? "history" : "preview")}>
+        <span ref={signal} className="assignment-notify-signal" aria-hidden="true" />
+        <span ref={bell} className="assignment-notify-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          {sent ? <><circle cx="12" cy="12" r="8.5" /><path d="m8 12 2.5 2.5 5.5-5" /></> : busy ? <path d="M12 3a9 9 0 1 1-9 9" /> : <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></>}
+        </svg></span>
+        {(attention || failed) && <span className="assignment-notify-marker" aria-hidden="true">{failed && <svg viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"><path d="M4 1.5v2.75M4 6h0" /></svg>}</span>}
+      </button>
       <TaskFieldFeedback id={messageId} message={dialog ? "" : message} kind={error || current?.canRetry ? "error" : "info"} inputRef={noticeAnchor} />
     </span>
     <div className="assignment-notice-line">

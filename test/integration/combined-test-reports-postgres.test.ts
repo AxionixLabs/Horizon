@@ -21,7 +21,7 @@ test("PostgreSQL shares report identity across requirements, commits every membe
       CREATE TEMP TABLE release_testing_candidates (id text PRIMARY KEY, project_id text NOT NULL, data jsonb NOT NULL, updated_at timestamptz NOT NULL);
       CREATE TEMP TABLE release_testing_projects (id text PRIMARY KEY, data jsonb NOT NULL, updated_at timestamptz NOT NULL);
       CREATE TEMP TABLE release_testing_settings (key text PRIMARY KEY, data jsonb NOT NULL, updated_at timestamptz NOT NULL);
-      CREATE TEMP TABLE release_testing_attachments (id text PRIMARY KEY, candidate_id text, file_name text, media_type text, size integer, data bytea, created_at timestamptz, category text, target_id text)`);
+      CREATE TEMP TABLE release_testing_attachments (id text PRIMARY KEY, candidate_id text, file_name text, media_type text, size integer, data bytea, created_at timestamptz, category text, target_id text, uploaded_by jsonb)`);
     const database = { query: client.query.bind(client), withConnection: <T>(run: (executor: SqlExecutor) => Promise<T>) => run(client) };
     const reports = new PostgresTestReportRepository(database), tasks = new PostgresReleaseTestingRepository(database), memory = new InMemoryTestReportRepository();
     const service = new TestReportService(reports, tasks, { baseUrl: "https://zentao.test/", async bugs() { return []; } });

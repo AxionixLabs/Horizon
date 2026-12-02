@@ -51,6 +51,8 @@ describe("test management task API", () => {
       assert.deepEqual(initial.map(system => system.id), ["ios", "ipados", "android", "android-tablet", "harmonyos", "macos", "windows", "browser"]);
       assert.deepEqual(initial.find(system => system.id === "ios")?.versions.map(version => version.label), ["15", "16", "17", "18", "26", "27"]);
       assert.equal(initial.some(system => system.category === "tablet"), true);
+      assert.equal(initial.find(system => system.id === "browser")?.category, "browser");
+      assert.deepEqual(initial.filter(system => system.category === "desktop").map(system => system.id), ["macos", "windows"]);
       const response = await fetch(`${base}/api/v1/management/compatibility-matrix`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ systemId: "ios", versionId: "ios-17", enabled: false }) });
       assert.equal(response.status, 200);
       const saved = await response.json() as Array<{ id: string; versions: Array<{ id: string; enabled: boolean }> }>;

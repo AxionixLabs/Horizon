@@ -16,9 +16,10 @@ export function DetailList({ kind, listId = kind, items, page, emptyTitle }: { k
   return <div className="detail-records" data-list-kind={kind} id={`detail-${listId}`} style={{ "--detail-list-rows": size } as CSSProperties}>
       {rows.length ? rows.map(value => {
         const file = value as TaskAttachmentSummary;
-        return <div className="detail-record" key={file.id}>
+        return <div className="detail-record detail-file" key={file.id}>
           <DetailIcon />
           <div><a href={`/api/v1/management/task-attachments/${encodeURIComponent(file.id)}`} title={file.fileName}>{file.fileName}</a><small>{Math.ceil(file.size / 1024)} KB · {dateLabel(file.createdAt)}</small></div>
+          {file.uploadedBy && <span className="detail-file-uploader" title={file.uploadedBy.name} aria-label={`上传人：${file.uploadedBy.name}`}>{file.uploadedBy.name}</span>}
         </div>;
       }) : <div className="detail-empty"><strong>{emptyTitle}</strong><span>附件可选，阶段推进不受影响</span></div>}
   </div>;

@@ -873,13 +873,13 @@ export class ReleaseTestingService {
     });
   }
   private validateOrder(ids: string[], expected: string[], label: string): void { if (ids.length !== expected.length || new Set(ids).size !== ids.length || ids.some(id => !expected.includes(id))) { const subject = label === "任务排序" ? "任务" : "项目集"; throw new ReleaseTestingValidationError(label + "必须包含当前全部" + subject + "且不能重复"); } }
-  async addAttachment(id: string, input: Omit<TaskAttachment, "id" | "candidateId" | "createdAt" | "category" | "targetId">, category: TaskAttachmentCategory = "submission", targetId?: string, actor?: TaskActor): Promise<ReleaseCandidate> {
+  async addAttachment(id: string, input: Pick<TaskAttachment, "fileName" | "mediaType" | "size" | "data">, category: TaskAttachmentCategory = "submission", targetId?: string, actor?: TaskActor): Promise<ReleaseCandidate> {
     return this.repository.withCandidateLock(id, async repository => {
       if (actor) await requireTaskOperator(repository, id, actor);
-      return new ReleaseTestingService(repository, this.options).addAttachmentLocked(id, input, category, targetId);
+      return new ReleaseTestingService(repository, this.options).addAttachmentLocked(id, input, category, targetId, actor);
     });
   }
-  private async addAttachmentLocked(id: string, input: Omit<TaskAttachment, "id" | "candidateId" | "createdAt" | "category" | "targetId">, category: TaskAttachmentCategory = "submission", targetId?: string): Promise<ReleaseCandidate> {
+  private async addAttachmentLocked(id: string, input: Pick<TaskAttachment, "fileName" | "mediaType" | "size" | "data">, category: TaskAttachmentCategory = "submission", targetId?: string, actor?: TaskActor): Promise<ReleaseCandidate> {
     const candidate = await this.repository.findCandidate(id);
     if (!candidate) throw new ReleaseTestingNotFoundError(id);
     const profile = taskWorkflow(candidate, await this.repository.listProjects());
@@ -887,7 +887,10 @@ export class ReleaseTestingService {
     if (category !== "requirement" && category !== "submission" && category !== "testing") throw new ReleaseTestingValidationError("附件归属页面无效");
     if (targetId && !candidate.linkedTargets.includes(targetId)) throw new ReleaseTestingValidationError("附件平台必须属于当前任务");
     const timestamp = now(), attachmentId = randomUUID();
-    await this.repository.saveAttachment({ ...input, id: attachmentId, candidateId: id, createdAt: timestamp, category, ...(targetId ? { targetId } : {}) });
+    const name = actor?.displayName?.trim() || actor?.username?.trim() || actor?.id;
+    const uploadedBy = name ? { ...(actor?.id ? { id: actor.id } : {}), name } : undefined;
+    await this.repository.saveAttachment({ fileName: input.fileName, mediaType: input.mediaType, size: input.size, data: input.data,
+      id: attachmentId, candidateId: id, createdAt: timestamp, category, ...(targetId ? { targetId } : {}), ...(uploadedBy ? { uploadedBy } : {}) });
     if (category === "submission") candidate.submissionAttachmentId = attachmentId;
     candidate.attachmentRevision = attachmentId;
     const shared = category === "requirement" || !targetId;

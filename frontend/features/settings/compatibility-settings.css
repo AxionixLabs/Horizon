@@ -37,15 +37,9 @@
 .compatibility-version-main:hover:not(:disabled) { background:var(--mist); }
 .compatibility-version-main:disabled { cursor:default; }
 .compatibility-empty { color:var(--muted); font-size:11px; }
-.compatibility-card.is-browser { grid-column:1 / -1; }
-.compatibility-card.is-browser .compatibility-versions { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
-.compatibility-card.is-browser .compatibility-version { min-width:0; }
-.compatibility-card.is-browser .compatibility-version-logo { flex-basis:44px; width:44px; height:44px; background:transparent; }
+.compatibility-card.is-browser .compatibility-version-logo { background:transparent; }
 .compatibility-card.is-browser .compatibility-version-logo img { width:28px; height:28px; object-fit:contain; border-radius:0; }
-.compatibility-card.is-browser .compatibility-version-main { flex:1; min-width:0; min-height:44px; justify-content:space-between; gap:8px; }
-.compatibility-card.is-browser .compatibility-version-main span { overflow:hidden; text-overflow:ellipsis; }
-@container settings (max-width:720px) { .compatibility-card.is-browser .compatibility-versions { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } }
-@container settings (max-width:360px) { .compatibility-card.is-browser .compatibility-versions { grid-template-columns:1fr; } }
+@container settings (max-width:720px) { .compatibility-grid { grid-template-columns:1fr; } }
 @media (max-width:760px) { .compatibility-body { padding:0 16px 18px; } .compatibility-grid { grid-template-columns:1fr; } }
 @media (max-width:480px) { .compatibility-card { padding:14px; } .compatibility-card-head { align-items:flex-start; flex-direction:column; } .compatibility-card-actions { width:100%; justify-content:space-between; } .compatibility-card-meta { align-items:flex-start; flex-direction:column; gap:3px; } }
 @keyframes compatibility-pulse { from { opacity:.42; transform:scale(.85); } to { opacity:1; transform:scale(1.15); } }

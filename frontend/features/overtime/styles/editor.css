@@ -58,7 +58,7 @@
   margin:auto 0;
   width:clamp(680px,50vw,840px);
   max-width:calc(100vw - 32px);
-  height:min(736px,calc(100dvh - 32px));
+  height:min(864px,calc(100dvh - 32px));
   max-height:calc(100dvh - 32px);
   display:grid;
   grid-template-rows:minmax(0,1fr);
@@ -127,7 +127,6 @@
   padding:24px;
   min-height:0;
   flex:1;
-  container-type:inline-size;
 }
 .overtime-app .form-section {
   margin-bottom:24px;
@@ -173,6 +172,13 @@
 .overtime-app .fields {
   display:grid;
   gap:16px;
+}
+.overtime-app .record-notes {
+  grid-template-columns:minmax(0,1fr);
+  gap:20px;
+}
+.overtime-app .record-notes textarea {
+  height:120px;
 }
 .overtime-app .record-meta {
   grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,.7fr);
@@ -355,8 +361,4 @@
   font-size:13px;
   margin-bottom:20px;
   line-height:1.7;
-}
-@container (min-width:620px) {
-  .overtime-app .record-notes { grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
-  .overtime-app .record-notes textarea { height:152px; min-height:152px; }
 }

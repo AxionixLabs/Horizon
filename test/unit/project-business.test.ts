@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { readFile } from "node:fs/promises";
 import { InMemoryReleaseTestingRepository, PostgresReleaseTestingRepository } from "../../src/release-testing/repository.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import type { DeliveryProject } from "../../src/release-testing/types.js";
 import { PROJECT_BUSINESSES, isProjectBusiness, type ProjectBusiness } from "../../src/release-testing/project-business.js";
-import { PROJECT_BUSINESS_MIGRATION, type SqlExecutor } from "../../src/storage/database.js";
+import type { SqlExecutor } from "../../src/storage/database.js";
 
 it("exposes only App, Web and productivity businesses while AI remains a target platform", () => {
   assert.deepEqual(PROJECT_BUSINESSES.map(item => item.id), ["app", "web", "productivity"]);
@@ -22,8 +21,6 @@ it("reads legacy projects as App in both stores and persists future business cha
   for (const repository of [memory, postgres]) assert.equal((await repository.listProjects())[0]?.business, "app");
   await service.updateProject(project.id, { business: "web" });
   assert.equal((await new ReleaseTestingService(memory).board()).projects[0]?.business, "web");
-  const sql = await readFile("deploy/sql/project-business.sql", "utf8");
-  assert.ok(sql.replace(/\r\n/g, "\n").includes(PROJECT_BUSINESS_MIGRATION.sql.trim()));
 });
 
 it("keeps all three businesses independent of target kind, task progress and project ordering", async () => {

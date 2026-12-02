@@ -44,6 +44,11 @@ describe("React compatibility matrix settings", { skip: !executablePath }, () =>
       assert.equal(await ios.locator(".compatibility-version").count(), 6);
       assert.ok(await ios.locator(".compatibility-version-logo img").count() >= 4);
       const browsers = page.locator('[data-compatibility-system="browser"]');
+      assert.deepEqual(await page.locator(".compatibility-group-head h3").allTextContents(), ["移动端", "平板端", "桌面端", "浏览器"]);
+      assert.deepEqual(await page.locator('[aria-labelledby="compatibility-desktop"] [data-compatibility-system]').evaluateAll(nodes => nodes.map(node => node.getAttribute("data-compatibility-system"))), ["macos", "windows"]);
+      assert.equal(await page.locator('[aria-labelledby="compatibility-browser"] .compatibility-group-head > span').innerText(), "4 个浏览器");
+      assert.equal(await page.locator('[aria-labelledby="compatibility-browser"] [data-compatibility-system]').count(), 1);
+      assert.equal((await browsers.boundingBox())!.width, (await ios.boundingBox())!.width, "browser card follows the same columns as OS cards");
       assert.deepEqual(await browsers.locator('[data-compatibility-version]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-compatibility-version'))), ['Chrome', 'Edge', 'Safari', 'Firefox']);
       assert(await browsers.locator('.compatibility-version-logo img').evaluateAll(nodes => nodes.length === 4 && nodes.every(node => (node as HTMLImageElement).complete && (node as HTMLImageElement).naturalWidth > 0)));
       await browsers.screenshot({ path: '.artifacts/erp-browsers/matrix-desktop.png' });
@@ -58,6 +63,13 @@ describe("React compatibility matrix settings", { skip: !executablePath }, () =>
       await browsers.screenshot({ path: '.artifacts/erp-browsers/matrix-mobile.png' });
       await page.screenshot({ path: ".artifacts/compatibility-settings-mobile.png", fullPage: true });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), false);
+      for (const width of [2048, 1000, 768, 320]) {
+        await page.setViewportSize({ width, height: 1000 });
+        await browsers.screenshot({ path: `.artifacts/erp-browsers/matrix-${width}.png` });
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+        assert(await page.locator(".compatibility-card, .compatibility-version").evaluateAll(nodes => nodes.every(node => node.scrollWidth <= node.clientWidth + 1)), "cards and browser choices remain unclipped");
+        assert((await browsers.locator(".compatibility-version").first().boundingBox())!.width < 180, "browser choices do not stretch across large empty cells");
+      }
       await page.setViewportSize({ width: 1440, height: 1000 });
       const firefox = browsers.getByRole('button', { name: '停用 浏览器 Firefox', exact: true });
       await firefox.click();

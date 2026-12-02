@@ -8,6 +8,34 @@ import { SecurityService } from "../../src/security/service.js";
 import { hashPassword } from "../../src/security/password.js";
 
 const databaseUrl = process.env.RELAYHUB_TEST_POSTGRES_URL;
+it("provisions existing authentication tables without changing accounts and keeps personnel IDs unique", { skip: !databaseUrl }, async () => {
+  const control = new PostgresDatabase(databaseUrl!);
+  const schema = `auth_provision_${randomUUID().replaceAll("-", "")}`;
+  const url = new URL(databaseUrl!); url.searchParams.set("options", `-c search_path=${schema}`);
+  const database = new PostgresDatabase(url.toString());
+  try {
+    await control.query(`CREATE SCHEMA ${schema}`);
+    await database.query(`CREATE TABLE auth_users (
+      id text PRIMARY KEY, username text NOT NULL UNIQUE, display_name text NOT NULL, password_hash text NOT NULL,
+      roles text[] NOT NULL DEFAULT ARRAY['member']::text[], active boolean NOT NULL DEFAULT true,
+      created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL);
+      INSERT INTO auth_users VALUES ('existing', 'existing', '已有账号', 'hash-to-preserve', ARRAY['admin'], false, now(), now());`);
+    const before = (await database.query("SELECT * FROM auth_users")).rows[0]!;
+    const sql = await readFile("deploy/sql/auth.sql", "utf8");
+    await database.query(sql);
+    assert.deepEqual((await database.query("SELECT * FROM auth_users")).rows[0], { ...before, personnel_user_id: null, password_change_required: false, password_version: 0 });
+    await database.query("UPDATE auth_users SET personnel_user_id = 'person-1', password_change_required = true, password_version = 3");
+    const configured = (await database.query("SELECT * FROM auth_users")).rows;
+    await database.query(sql);
+    assert.deepEqual((await database.query("SELECT * FROM auth_users")).rows, configured);
+    await assert.rejects(database.query(`INSERT INTO auth_users (id, username, display_name, password_hash, created_at, updated_at, personnel_user_id)
+      VALUES ('duplicate', 'duplicate', '重复人员', 'hash', now(), now(), 'person-1')`), /auth_users_personnel_user_idx/);
+    assert.deepEqual((await database.query("SELECT * FROM auth_users")).rows, configured);
+  } finally {
+    await database.close(); await control.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); await control.close();
+  }
+});
+
 it("persists password resets across service restart and rolls back every write on PostgreSQL failure", { skip: !databaseUrl }, async () => {
   const control = new PostgresDatabase(databaseUrl!);
   const schema = `reset_test_${randomUUID().replaceAll("-", "")}`;
@@ -15,13 +43,16 @@ it("persists password resets across service restart and rolls back every write o
   const database = new PostgresDatabase(url.toString());
   try {
     await control.query(`CREATE SCHEMA ${schema}`);
-    for (const file of ["auth", "auth-personnel", "auth-password-reset", "auth-password-reset"]) await database.query(await readFile(`deploy/sql/${file}.sql`, "utf8"));
+    const schemaSql = await readFile("deploy/sql/auth.sql", "utf8");
+    await database.query(schemaSql);
     const repository = new PostgresSecurityRepository(database);
     const config = { sessionTtlMs: 3_600_000, cookieName: "reset_test", secureCookie: false };
     const service = new SecurityService(config, repository);
     const actor = newAuthUser({ username: "root", displayName: "超管", passwordHash: hashPassword("root-password-123"), roles: ["super_admin"], active: true });
     const target = newAuthUser({ username: "member", displayName: "成员", passwordHash: hashPassword("old-password-123"), roles: ["member"], active: true });
     await repository.saveUser(actor); await repository.saveUser(target);
+    await database.query(schemaSql);
+    assert.equal((await repository.findUser(target.id))?.passwordHash, target.passwordHash, "reprovisioning never resets passwords");
     const session = await service.login(target.username, "old-password-123");
     const request = { method: "GET", url: new URL("http://localhost"), headers: { cookie: session.cookie.split(";")[0] } };
     const input = { operationId: randomUUID(), expectedVersion: 0 };

@@ -10,8 +10,8 @@ import type { BoardStore } from "../testing/board-store.js";
 import { SettingsSection } from "./SettingsSection.js";
 import "./compatibility-settings.css";
 
-const categoryLabels: Record<CompatibilitySystem["category"], string> = { mobile: "移动端", tablet: "平板端", desktop: "桌面端" };
-const categoryOrder: CompatibilitySystem["category"][] = ["mobile", "tablet", "desktop"];
+const categoryLabels: Record<CompatibilitySystem["category"], string> = { mobile: "移动端", tablet: "平板端", desktop: "桌面端", browser: "浏览器" };
+const categoryOrder: CompatibilitySystem["category"][] = ["mobile", "tablet", "desktop", "browser"];
 function versionAsset(system: CompatibilitySystem, version: CompatibilityVersion) {
   return compatibilityVersionIconUrl(system.id, version.label);
 }
@@ -32,7 +32,7 @@ export function CompatibilitySettings({ board, store, active }: { board: Workflo
   const grouped = useMemo(() => categoryOrder.map(category => ({
     systems: matrix.filter(system => system.category === category),
     category,
-  })), [matrix]);
+  })).filter(group => group.systems.length), [matrix]);
   const toggle = async (systemId: string, versionId: string | undefined, enabled: boolean) => {
     if (busyKey || !active) return;
     const key = `${systemId}:${versionId ?? "system"}`;
@@ -48,7 +48,7 @@ export function CompatibilitySettings({ board, store, active }: { board: Workflo
   return <SettingsSection id="compatibility" title="兼容矩阵" description="管理测试方案中的系统版本与浏览器范围" className="compatibility-settings">{() => <div className="compatibility-body">
     <div className="compatibility-groups">
       {grouped.map(group => <section className="compatibility-group" key={group.category} aria-labelledby={`compatibility-${group.category}`}>
-        <div className="compatibility-group-head"><h3 id={`compatibility-${group.category}`}>{categoryLabels[group.category]}</h3><span>{group.systems.length} 个系统</span></div>
+        <div className="compatibility-group-head"><h3 id={`compatibility-${group.category}`}>{categoryLabels[group.category]}</h3><span>{group.category === "browser" ? `${group.systems.reduce((count, system) => count + system.versions.length, 0)} 个浏览器` : `${group.systems.length} 个系统`}</span></div>
         <div className="compatibility-grid">
           {group.systems.map(system => <article className={`compatibility-card${system.id === "browser" ? " is-browser" : ""}${system.enabled ? "" : " is-disabled"}`} key={system.id} data-compatibility-system={system.id}>
             <header className="compatibility-card-head"><div className="compatibility-system-identity"><SystemLogo system={system} /><div><h4>{system.label}</h4><p>{system.targetPlatforms.map(platformLabel).join(" · ") || "未绑定平台"}</p></div></div><div className="compatibility-card-actions"><button className={`compatibility-toggle${busyKey === `${system.id}:system` ? " is-pending" : ""}`} type="button" aria-label={`${system.enabled ? "停用" : "启用"} ${system.label}`} aria-pressed={system.enabled} aria-busy={busyKey === `${system.id}:system`} disabled={!active || busyKey === `${system.id}:system`} onClick={() => void toggle(system.id, undefined, !system.enabled)}><i aria-hidden="true" />{system.enabled ? "停用" : "启用"}</button>{system.id !== "browser" && <span className="compatibility-official-badge">官方目录</span>}</div></header>

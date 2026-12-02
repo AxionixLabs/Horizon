@@ -1,5 +1,6 @@
+/* Interaction polish: unslop by Damir Sokolovsky (@heydamir), CC BY 4.0. */
 .assignment-owner-field { position: relative; min-width: 0; align-self: start; }
-.assignment-owner-field > .select-field > span:first-child { padding-right: 104px; }
+.assignment-owner-field > .select-field > span:first-child { padding-right: 64px; }
 .assignment-notice-line { position: absolute; top: -2px; right: 0; display: flex; align-items: center; height: 24px; color: var(--muted); font-size: 12px; }
 .assignment-owner-field .assignment-notice-line button { border: 0; background: transparent; color: inherit; padding: 0 3px; min-height: 24px; font: inherit; flex: none; cursor: pointer; }
 .assignment-owner-field .assignment-notice-line button:disabled { cursor: not-allowed; opacity: .5; }
@@ -7,11 +8,21 @@
 .assignment-history-popover { position: fixed; inset: auto; margin: 0; padding: 5px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); box-shadow: 0 14px 40px #0002; font-family: inherit; }
 .assignment-history-popover::backdrop { background: transparent; }
 
-.assignment-notify-anchor { position: absolute; top: -2px; right: 0; border-radius: 4px; }
-.assignment-owner-field[data-has-history=true] .assignment-notify-anchor { right: 28px; }
+.assignment-notify-anchor { position: absolute; top: -2px; right: 28px; width: 24px; height: 24px; border-radius: 6px; }
 .assignment-notify-anchor:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.assignment-notified { display: block; padding: 1px 4px; color: var(--green); font-size: 12px; line-height: 22px; }
-.assignment-owner-field .assignment-notify-action { margin: 0; padding: 1px 4px; min-height: 22px; border: 0; border-radius: 4px; background: transparent; color: var(--accent); font: inherit; font-size: 12px; line-height: 18px; cursor: pointer; }
+.assignment-owner-field .assignment-notify-action { position: relative; display: grid; place-items: center; width: 24px; height: 24px; min-height: 24px; margin: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--accent); cursor: pointer; transition: background-color 160ms ease, color 160ms ease; }
+.assignment-notify-action[data-state=ready] { background: var(--accent-pale); }
+.assignment-notify-action[data-state=sent] { color: var(--green); }
+.assignment-notify-action[data-state=failed] { color: var(--red); background: var(--red-pale); }
+.assignment-notify-glyph { display: block; width: 18px; height: 18px; transform-origin: 50% 20%; pointer-events: none; }
+.assignment-notify-glyph svg { display: block; width: 100%; height: 100%; }
+.assignment-notify-signal { position: absolute; inset: 1px; border: 1.5px solid currentColor; border-radius: 50%; opacity: 0; pointer-events: none; }
+.assignment-notify-marker { position: absolute; top: 0; right: 0; width: 7px; height: 7px; border: 1.5px solid var(--panel); border-radius: 50%; background: currentColor; pointer-events: none; }
+.assignment-notify-action[data-state=failed] .assignment-notify-marker { top: -2px; right: -2px; display: grid; place-items: center; width: 10px; height: 10px; background: var(--red); color: var(--panel); }
+.assignment-notify-marker svg { width: 7px; height: 7px; }
+.assignment-notify-action[data-state=busy] .assignment-notify-glyph { transform-origin: center; animation: assignment-notify-wait 1s linear infinite; }
+@keyframes assignment-notify-wait { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .assignment-owner-field .assignment-notify-action { transition: none; } .assignment-notify-action[data-state=busy] .assignment-notify-glyph { animation: none; } }
 .assignment-owner-field .assignment-notify-action:disabled { color: var(--muted); opacity: .65; cursor: not-allowed; }
 .assignment-notify-action:hover:not(:disabled) { background: var(--accent-pale); }
 .assignment-notify-action:focus-visible, .assignment-history-popover > button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

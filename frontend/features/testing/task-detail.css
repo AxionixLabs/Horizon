@@ -111,6 +111,8 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-records { display: flex; flex-direction: column; flex: 1 0 auto; min-height: 0; }
 #evidence-modal .detail-record { display: grid; flex: none; grid-template-columns: 20px minmax(0,1fr); align-items: center; gap: 12px; height: var(--detail-record-height); padding: 3px 0; border-bottom: 1px solid var(--detail-line); }
 #evidence-modal .detail-record .detail-icon { color: var(--detail-muted); }
+#evidence-modal .detail-file { grid-template-columns: 20px minmax(0,1fr) auto; }
+#evidence-modal .detail-file-uploader { max-width: min(8em, 24vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; color: var(--detail-muted); font-size: 12px; line-height: 16px; }
 #evidence-modal .detail-record strong, #evidence-modal .detail-record a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--detail-ink); }
 #evidence-modal .detail-record a { text-decoration: underline; text-underline-offset: 3px; }
 #evidence-modal .detail-record small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; color: var(--detail-muted); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }

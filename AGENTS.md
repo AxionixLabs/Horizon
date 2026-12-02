@@ -17,7 +17,7 @@
 - 外部数据先校验、标准化，再发布 `DomainEvent`。新增事件类型或来源时，同步更新类型定义、审计查询枚举、订阅和测试。
 - 通知复用规则、模板、仓储和队列；各业务目录维护 `notification-rules.ts`，由 `src/notification-assembly.ts` 装配。通知基础设施不依赖业务模块。业务消息保留普通 URL 和链接用途，渠道层转换跳转协议；新渠道实现 `NotificationChannel`。
 - 所有 ActionCard 均使用 `btns` 独立跳转，包括只有一个按钮的卡片；禁止 `singleTitle` / `singleURL` 整卡跳转。正文不绑定整卡链接，便于阅读和复制；日报 BUG 编号独立链接通过钉钉协议的 `pc_slide=false` 在 PC 外部浏览器打开。
-- 仓储提供内存与 PostgreSQL 实现。数据库变更在 `src/storage/database.ts` 追加迁移版本，不改写已发布迁移。
+- 仓储提供内存与 PostgreSQL 实现。数据库变更在 `deploy/sql/` 追加带版本说明的 SQL 文件，以其为唯一来源，不在 `src/storage/database.ts` 重复定义 SQL。已发布的数据迁移不改写；确认被完整替代的结构补丁可合并删除，并验证新建、已有数据库及重复执行。应用启动不执行 DDL 或数据回填。
 - `register` 返回清理函数；后台任务不要阻塞 HTTP 启动。停机按模块注册的逆序清理，先停生产者，再关闭通知队列和数据库。
 - 延续现有 TypeScript 风格：两空格、双引号、分号、相对导入使用 `.js` 后缀；类型导入用 `import type`，外部输入从 `unknown` 开始校验。
 

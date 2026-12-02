@@ -13,12 +13,12 @@ function system(id: string, label: string, category: CompatibilityCategory, targ
 export const DEFAULT_COMPATIBILITY_MATRIX: CompatibilitySystem[] = [
   system("ios", "iOS", "mobile", ["ios"], ["15", "16", "17", "18", "26", "27"], 0),
   system("ipados", "iPadOS", "tablet", ["ipados"], ["15", "16", "17", "18", "26", "27"], 0),
-  system("android", "Android", "mobile", ["android", "android-tablet"], ["10", "11", "12", "13", "14", "15", "16", "17"], 2),
+  system("android", "Android", "mobile", ["android"], ["10", "11", "12", "13", "14", "15", "16", "17"], 2),
   system("android-tablet", "Android 平板", "tablet", ["android-tablet"], ["10", "11", "12", "13", "14", "15", "16", "17"], 1),
   system("harmonyos", "HarmonyOS", "mobile", ["harmonyos"], ["2", "3", "4", "5", "NEXT"], 4),
   system("macos", "macOS", "desktop", ["macos"], ["12", "13", "14", "15", "26", "27"], 5),
   system("windows", "Windows", "desktop", ["windows"], ["10", "11"], 6),
-  system("browser", "浏览器", "desktop", [...ERP_PLATFORM_IDS], ["Chrome", "Edge", "Safari", "Firefox"], 7),
+  system("browser", "浏览器", "browser", [...ERP_PLATFORM_IDS], ["Chrome", "Edge", "Safari", "Firefox"], 7),
 ];
 
 export function cloneCompatibilityMatrix(matrix = DEFAULT_COMPATIBILITY_MATRIX): CompatibilitySystem[] {

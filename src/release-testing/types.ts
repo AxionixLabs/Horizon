@@ -14,7 +14,7 @@ export interface SoftwareTarget {
   enabled: boolean;
 }
 
-export type CompatibilityCategory = "mobile" | "tablet" | "desktop";
+export type CompatibilityCategory = "mobile" | "tablet" | "desktop" | "browser";
 
 export interface CompatibilityVersion {
   id: string;
@@ -284,6 +284,7 @@ export interface TaskAttachmentSummary {
   createdAt: string;
   category?: TaskAttachmentCategory;
   targetId?: string;
+  uploadedBy?: { id?: string; name: string };
 }
 
 export interface TaskAttachment extends TaskAttachmentSummary {
