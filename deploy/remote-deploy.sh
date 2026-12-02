@@ -126,6 +126,14 @@ chmod 750 redis/data
 for service in postgres redis; do
   if [ -z "$(docker compose ps --status running --quiet "$service")" ]; then docker compose up -d "$service"; fi
 done
+echo '[INFO] Applying phone loan database migration...'
+attempt=0
+until docker compose exec -T postgres pg_isready -U relayhub -d relayhub >/dev/null 2>&1; do
+  attempt=$((attempt + 1))
+  if [ "$attempt" -ge 20 ]; then echo '[ERROR] PostgreSQL was not ready for the phone loan migration.' >&2; exit 1; fi
+  sleep 2
+done
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U relayhub -d relayhub < "$STAGE_DIR/deploy/sql/phone-loans.sql"
 docker compose up -d --no-deps --remove-orphans api worker
 
 echo '[INFO] Checking API, storage, worker, recovery and configured producers...'

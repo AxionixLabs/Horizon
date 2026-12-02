@@ -14,6 +14,7 @@ import { loadZentaoBugsEventsConfig,
 import { loadDeskflowUpdateConfig, type DeskflowUpdateConfig } from "./deskflow-update/config.js";
 import { loadDingTalkMcpSessionConfig, type DingTalkMcpSessionConfig } from "./dingtalk-mcp/config.js";
 import { loadReleaseTestingConfig, type ReleaseTestingConfig } from "./release-testing/config.js";
+import { loadPhoneLoanNotificationConfig, type PhoneLoanNotificationConfig } from "./phone-loans/config.js";
 
 export type NotificationQueueDriver = "inline" | "redis";
 
@@ -56,6 +57,7 @@ export interface Config {
   deskflowUpdate?: DeskflowUpdateConfig;
   dingTalkMcpSession?: DingTalkMcpSessionConfig;
   releaseTesting?: ReleaseTestingConfig;
+  phoneLoanNotifications?: PhoneLoanNotificationConfig;
   timeoutMs: number;
   notificationQueue: NotificationQueueConfig;
   storage: StorageConfig;
@@ -152,6 +154,10 @@ export function loadConfig(): Config {
   const deskflowUpdate = loadDeskflowUpdateConfig();
   const dingTalkMcpSession = loadDingTalkMcpSessionConfig();
   const releaseTesting = loadReleaseTestingConfig();
+  const phoneLoanNotifications = loadPhoneLoanNotificationConfig(process.env);
+  if (phoneLoanNotifications.enabled && (storage.driver !== "postgres" || notificationQueue.driver !== "redis")) {
+    throw new Error("Enabled phone loan notifications require STORAGE_DRIVER=postgres and NOTIFICATION_QUEUE_DRIVER=redis");
+  }
   const testToken = process.env.ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN?.trim();
   const testSecret = process.env.ZENTAO_WEBHOOK_TEST_SECRET?.trim();
   if (Boolean(testToken) !== Boolean(testSecret)) throw new Error("ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN and ZENTAO_WEBHOOK_TEST_SECRET must be configured together");
@@ -211,6 +217,7 @@ export function loadConfig(): Config {
     ...(deskflowUpdate ? { deskflowUpdate } : {}),
     ...(dingTalkMcpSession ? { dingTalkMcpSession } : {}),
     ...(releaseTesting.contactMcpUrl || releaseTesting.initialGalaxyProjectUrls ? { releaseTesting } : {}),
+    ...(phoneLoanNotifications.enabled ? { phoneLoanNotifications } : {}),
     timeoutMs,
     notificationQueue,
     storage,

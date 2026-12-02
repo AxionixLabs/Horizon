@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { resolve, join, delimiter } from "node:path";
+import { resolve, join } from "node:path";
 import { promisify } from "node:util";
 import { it } from "node:test";
 
@@ -9,8 +9,19 @@ const run = promisify(execFile);
 const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "/bin/bash";
 const shellPath = (path: string) => process.platform === "win32" ? path.replace(/\\/g, "/").replace(/^([A-Z]):/i, (_, drive: string) => `/${drive.toLowerCase()}`) : path;
 
-it("stages configuration before activation and restores both image and configuration when readiness fails", { timeout: 30_000 }, async () => {
+const modes = ["success", "build-failure", "configuration-failure", "migration-failure", "health-failure", "authentication-failure", "proxy-failure"] as const;
+const failureOutput = {
+  "build-failure": /Building release/,
+  "configuration-failure": /Validating staged configuration/,
+  "migration-failure": /Phone loan migration rejected by the test database/,
+  "health-failure": /Deployment readiness check failed/,
+  "authentication-failure": /Deployment authentication failed/,
+  "proxy-failure": /Public BUG upload endpoint failed/,
+};
+
+async function checkDeployment(mode: typeof modes[number]): Promise<void> {
   await access(bash);
+  await mkdir(resolve(".artifacts"), { recursive: true });
   const root = await mkdtemp(resolve(".artifacts/deploy-test-"));
   const bin = join(root, "bin"), state = join(root, "state");
   await mkdir(bin); await mkdir(state);
@@ -23,7 +34,12 @@ case "$1 $2" in
   "compose images") echo image-old; exit 0 ;;
   "compose ps") echo container-id; exit 0 ;;
   "compose exec")
-    case "$*" in *checkDeployment*)
+    case "$*" in *'postgres psql'*)
+      migration="$(cat)"
+      case "$migration" in *'CREATE TABLE IF NOT EXISTS phone_loan_assets'*) ;; *) exit 1 ;; esac
+      if [ "$DEPLOY_TEST_MODE" = migration-failure ]; then echo 'Phone loan migration rejected by the test database.' >&2; exit 1; fi
+      exit 0 ;;
+    *checkDeployment*)
       if [ "$DEPLOY_TEST_MODE" = authentication-failure ]; then exit 2; fi
       [ "$DEPLOY_TEST_MODE" != health-failure ]; exit $? ;;
     esac
@@ -45,6 +61,11 @@ if [ "$1" = -T ]; then echo "# configuration file $DEPLOY_NGINX_CONFIG_DIR/notif
 exit 0
 `);
     await executable("curl", `#!/bin/sh
+if [ "$DEPLOY_TEST_MODE" = proxy-failure ]; then
+  echo 413 >> "$DEPLOY_TEST_STATE/proxy-status"
+  printf 413
+  exit 0
+fi
 cat >/dev/null
 output=""
 while [ "$#" -gt 0 ]; do
@@ -52,42 +73,49 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 printf '%s' '{"error":"Invalid log submission field: body"}' > "$output"
-if [ "$DEPLOY_TEST_MODE" = proxy-failure ]; then printf 413; else printf 400; fi
+printf 400
 `);
-    for (const mode of ["success", "build-failure", "configuration-failure", "health-failure", "authentication-failure", "proxy-failure"]) {
-      const live = join(root, `${mode}-live`), stage = join(root, `${mode}-stage`);
-      await mkdir(live); await mkdir(stage);
-      const nginxDirectory = join(root, `${mode}-nginx`);
-      await mkdir(nginxDirectory);
-      const oldProxy = "server {\n    client_max_body_size 2m;\n    location / {\n        proxy_pass http://127.0.0.1:8000;\n    }\n}\n";
-      await writeFile(join(nginxDirectory, "notification.conf"), oldProxy);
-      await cp(resolve("deploy"), join(stage, "deploy"), { recursive: true });
-      await writeFile(join(live, ".env"), "SETTING=old\n");
-      await writeFile(join(live, "docker-compose.yml"), "old-compose\n");
-      await writeFile(join(stage, ".env"), "SETTING=new\n");
-      await writeFile(join(stage, "docker-compose.yml"), "new-compose\n");
-      const execution = run(bash, ["-c", 'export PATH="$1:$PATH"; exec sh "$2" "$3" "$4" "$5"', "deploy-test", shellPath(bin),
-        shellPath(resolve("deploy/remote-deploy.sh")), shellPath(live), shellPath(stage), `test-${mode}`], {
-        timeout: 15_000,
-        env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`, DEPLOY_TEST_MODE: mode,
-          DEPLOY_TEST_STATE: shellPath(state), DEPLOY_HEALTH_ATTEMPTS: "2", DEPLOY_NGINX_CONFIG_DIR: shellPath(nginxDirectory) },
+    const live = join(root, "live"), stage = join(root, "stage"), nginxDirectory = join(root, "nginx");
+    await mkdir(live); await mkdir(stage); await mkdir(nginxDirectory);
+    const oldProxy = "server {\n    client_max_body_size 2m;\n    location / {\n        proxy_pass http://127.0.0.1:8000;\n    }\n}\n";
+    await writeFile(join(nginxDirectory, "notification.conf"), oldProxy);
+    await cp(resolve("deploy"), join(stage, "deploy"), { recursive: true });
+    await writeFile(join(live, ".env"), "SETTING=old\n");
+    await writeFile(join(live, "docker-compose.yml"), "old-compose\n");
+    await writeFile(join(stage, ".env"), "SETTING=new\n");
+    await writeFile(join(stage, "docker-compose.yml"), "new-compose\n");
+    const execution = run(bash, ["-c", 'export PATH="$1:/usr/bin:/bin"; exec sh "$2" "$3" "$4" "$5"', "deploy-test", shellPath(bin),
+      shellPath(resolve("deploy/remote-deploy.sh")), shellPath(live), shellPath(stage), `test-${mode}`], {
+      // The five proxy probes and rollback start extra MSYS processes on Windows.
+      timeout: process.platform === "win32" && mode === "proxy-failure" ? 60_000 : 30_000,
+      env: { ...process.env, DEPLOY_TEST_MODE: mode, DEPLOY_TEST_STATE: shellPath(state),
+        DEPLOY_HEALTH_ATTEMPTS: "2", DEPLOY_NGINX_CONFIG_DIR: shellPath(nginxDirectory) },
+    });
+    if (mode === "success") {
+      await execution;
+      assert.equal(await readFile(join(live, ".env"), "utf8"), "SETTING=new\n");
+      const manifest = JSON.parse(await readFile(join(live, ".deployments/current.json"), "utf8"));
+      assert.equal(manifest.releaseId, "test-success");
+      assert.match(manifest.configurationSha256, /^[a-f0-9]{64}$/);
+      assert.match(await readFile(join(nginxDirectory, "notification.conf"), "utf8"), /client_max_body_size 220m;/);
+    } else {
+      await assert.rejects(execution, (error: Error & { code?: number; signal?: string | null; stdout?: string; stderr?: string }) => {
+        assert.equal(error.code, 1, error.message);
+        assert.equal(error.signal, null);
+        assert.match(`${error.stdout}\n${error.stderr}`, failureOutput[mode]);
+        return true;
       });
-      if (mode === "success") {
-        await execution;
-        assert.equal(await readFile(join(live, ".env"), "utf8"), "SETTING=new\n");
-        const manifest = JSON.parse(await readFile(join(live, ".deployments/current.json"), "utf8"));
-        assert.equal(manifest.releaseId, "test-success");
-        assert.match(manifest.configurationSha256, /^[a-f0-9]{64}$/);
-        assert.match(await readFile(join(nginxDirectory, "notification.conf"), "utf8"), /client_max_body_size 220m;/);
-      } else {
-        await assert.rejects(execution);
-        assert.equal(await readFile(join(live, ".env"), "utf8"), "SETTING=old\n");
-        assert.equal(await readFile(join(live, "docker-compose.yml"), "utf8"), "old-compose\n");
-        assert.equal(await readFile(join(nginxDirectory, "notification.conf"), "utf8"), oldProxy);
-        if (["health-failure", "authentication-failure", "proxy-failure"].includes(mode)) {
-          assert.match(await readFile(join(state, "image"), "utf8"), new RegExp(`before-test-${mode}`));
-        }
+      assert.equal(await readFile(join(live, ".env"), "utf8"), "SETTING=old\n");
+      assert.equal(await readFile(join(live, "docker-compose.yml"), "utf8"), "old-compose\n");
+      assert.equal(await readFile(join(nginxDirectory, "notification.conf"), "utf8"), oldProxy);
+      if (mode !== "build-failure" && mode !== "configuration-failure") {
+        assert.match(await readFile(join(state, "image"), "utf8"), new RegExp(`before-test-${mode}`));
       }
+      if (mode === "proxy-failure") assert.equal(await readFile(join(state, "proxy-status"), "utf8"), "413\n".repeat(5));
     }
   } finally { await rm(root, { recursive: true, force: true }); }
-});
+}
+
+for (const mode of modes) {
+  it(`stages or rolls back a release for ${mode}`, () => checkDeployment(mode));
+}

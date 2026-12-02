@@ -1,0 +1,1833 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>资产管理 · RelayHub</title>
+<style>
+  :root{
+    --bg:#F1F4F7;
+    --sidebar:#202F42;
+    --sidebar-hover:rgba(255,255,255,.06);
+    --sidebar-active:rgba(255,255,255,.10);
+    --sidebar-line:rgba(255,255,255,.10);
+    --card:#FFFFFF;
+    --primary:#284E7C;
+    --primary-hover:#2F5E96;
+    --primary-soft:#EDF3F9;
+    --ink:#243346;
+    --ink-2:#586B7F;
+    --ink-3:#8497A6;
+    --line:#E3EAF0;
+    --line-2:#CFDDE6;
+    --radius-card:12px;
+    --radius-ctl:10px;
+    --radius-btn:8px;
+    --shadow-card:0 10px 30px rgba(19,39,43,.07);
+    --shadow-pop:0 18px 48px rgba(16,30,40,.18);
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:"Segoe UI","Microsoft YaHei",-apple-system,sans-serif;
+    font-size:14px;
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit;}
+  input,select,textarea{font-family:inherit;}
+
+  /* ============ 布局 ============ */
+  .app{display:flex;height:100vh;overflow:hidden;}
+
+  /* ============ 侧边栏 ============ */
+  .sidebar{
+    width:248px;flex:0 0 248px;background:var(--sidebar);color:#CAD4D4;
+    display:flex;flex-direction:column;padding:22px 14px 16px;
+    position:sticky;top:0;height:100vh;overflow-y:auto;
+  }
+  .brand{display:flex;align-items:center;gap:10px;padding:0 6px 18px;}
+  .brand-mark{
+    width:38px;height:38px;border-radius:11px;flex:0 0 38px;
+    background:radial-gradient(120% 120% at 25% 15%,#7FB4E8 0%,#3C6FA8 45%,#1E3E64 100%);
+    display:flex;align-items:center;justify-content:center;color:#fff;
+    box-shadow:0 6px 14px rgba(0,0,0,.25);
+  }
+  .brand-name{font-size:17px;font-weight:600;color:#F1F4F3;letter-spacing:.2px;line-height:1.2;}
+  .brand-sub{font-size:11px;color:#8FA3B3;margin-top:3px;}
+  .brand-divider{
+    display:flex;align-items:center;gap:8px;
+    font-size:15px;font-weight:700;color:#F1F4F3;letter-spacing:.6px;
+    padding:0 6px 12px;margin-bottom:6px;border-bottom:1px solid var(--sidebar-line);
+  }
+  .brand-divider span{font-size:10px;font-weight:400;color:#7E93A5;letter-spacing:0;align-self:flex-end;padding-bottom:2px;}
+  .nav-group{font-size:11.5px;color:#7E93A5;padding:14px 10px 6px;letter-spacing:.3px;}
+  .nav-item{
+    display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;margin-bottom:2px;
+    border-radius:8px;font-size:14px;color:#CAD4D4;cursor:pointer;user-select:none;
+    transition:background .16s,color .16s;text-decoration:none;
+  }
+  .nav-item svg{width:17px;height:17px;flex:0 0 17px;opacity:.75;}
+  .nav-item:hover{background:var(--sidebar-hover);color:#F1F4F3;}
+  .nav-item.active{background:var(--sidebar-active);color:#FFFFFF;font-weight:600;}
+  .nav-item.active svg{opacity:1;}
+  .nav-item .soon{margin-left:auto;font-size:10px;color:#7E93A5;border:1px solid rgba(255,255,255,.14);border-radius:4px;padding:1px 5px;}
+  .sidebar-foot{margin-top:auto;padding:14px 10px 0;border-top:1px solid var(--sidebar-line);font-size:11px;color:#6E8496;display:flex;align-items:center;gap:7px;}
+  .dot{width:6px;height:6px;border-radius:50%;background:#4FC08D;flex:0 0 6px;}
+
+  /* ============ 主区 ============ */
+  .main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;height:100vh;}
+  .topbar{
+    height:64px;flex:0 0 64px;display:flex;align-items:center;gap:14px;
+    padding:0 24px;background:transparent;
+  }
+  .crumb{font-size:13px;color:var(--ink-3);display:flex;align-items:center;gap:8px;}
+  .crumb b{color:var(--ink);font-weight:600;}
+  .crumb i{font-style:normal;color:#C2CFD9;}
+  .top-actions{margin-left:auto;display:flex;align-items:center;gap:10px;}
+  .sync{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink-2);margin-right:2px;}
+  .sync .dot{width:7px;height:7px;flex:0 0 7px;box-shadow:0 0 0 3px rgba(79,192,141,.16);}
+  .btn{
+    height:38px;padding:0 15px;border-radius:var(--radius-btn);border:1px solid transparent;
+    font-size:13px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:7px;
+    transition:background .16s,border-color .16s,color .16s,box-shadow .16s;white-space:nowrap;
+  }
+  .btn svg{width:15px;height:15px;}
+  .btn-primary{background:var(--primary);color:#fff;}
+  .btn-primary:hover{background:var(--primary-hover);box-shadow:0 6px 16px rgba(40,78,124,.22);}
+  .btn-ghost{background:#fff;border-color:var(--line-2);color:var(--ink);}
+  .btn-ghost:hover{border-color:#AEC4D4;background:#FAFCFD;}
+  .btn-plain{background:transparent;border-color:transparent;color:var(--ink-2);}
+  .btn-plain:hover{background:rgba(32,47,66,.05);color:var(--ink);}
+  .btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none;}
+  .role-switch{
+    display:flex;align-items:center;background:#fff;border:1px solid var(--line-2);
+    border-radius:9px;padding:3px;gap:2px;
+  }
+  .role-switch button{
+    height:28px;padding:0 11px;border:none;background:transparent;border-radius:6px;
+    font-size:12px;color:var(--ink-2);cursor:pointer;transition:.15s;
+  }
+  .role-switch button.on{background:var(--primary);color:#fff;font-weight:600;}
+  .avatar-chip{display:flex;align-items:center;gap:9px;padding-left:12px;border-left:1px solid var(--line-2);margin-left:4px;}
+  .avatar{
+    width:32px;height:32px;border-radius:9px;background:#E6EDF4;color:#4A6B87;
+    display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;
+  }
+  .avatar-meta{line-height:1.25;}
+  .avatar-meta b{display:block;font-size:12.5px;font-weight:600;color:var(--ink);}
+  .avatar-meta span{font-size:11px;color:var(--ink-3);}
+  .chev{width:14px;height:14px;color:#9AACBA;}
+
+  /* ============ 页面卡片 ============ */
+  .page{padding:4px 24px 20px;flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;}
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius-card);
+    box-shadow:var(--shadow-card);overflow:hidden;display:flex;flex-direction:column;flex:1;min-height:0;
+  }
+  .card-head{padding:20px 24px 0;display:flex;align-items:flex-start;gap:16px;}
+  .page-title{font-size:19px;font-weight:600;letter-spacing:.2px;margin:0;}
+  .page-sub{font-size:12.5px;color:var(--ink-3);margin-top:6px;}
+  .head-actions{margin-left:auto;display:flex;gap:10px;align-items:center;}
+
+  /* 页签 */
+  .tabs{display:flex;gap:26px;padding:16px 24px 0;border-bottom:1px solid var(--line);margin-top:6px;}
+  .tab{
+    position:relative;padding:0 2px 12px;font-size:14px;color:var(--ink-2);cursor:pointer;
+    display:flex;align-items:center;gap:7px;transition:color .15s;
+  }
+  .tab:hover{color:var(--ink);}
+  .tab.active{color:var(--ink);font-weight:600;}
+  .tab.active::after{
+    content:"";position:absolute;left:0;right:0;bottom:-1px;height:2.5px;border-radius:2px;background:var(--primary);
+  }
+  .tab .soon{
+    font-size:10px;font-weight:400;color:#8A9DAC;background:#F1F5F8;border-radius:4px;
+    padding:1px 5px;line-height:1.5;
+  }
+  .tab.disabled{cursor:not-allowed;color:#A9B8C4;}
+  .tab.disabled:hover{color:#A9B8C4;}
+
+  /* 查询区 */
+  .filters{padding:18px 24px 4px;display:flex;flex-wrap:wrap;gap:14px 16px;align-items:flex-end;}
+  .field{display:flex;flex-direction:column;gap:6px;}
+  .field label{font-size:12px;color:var(--ink-2);}
+  .field .ctl{position:relative;}
+  .input,.select{
+    height:36px;border:1px solid var(--line-2);background:#fff;border-radius:var(--radius-ctl);
+    padding:0 12px;font-size:12.5px;color:var(--ink);outline:none;
+    transition:border-color .15s,box-shadow .15s;min-width:0;
+  }
+  .input::placeholder{color:#A9B8C4;}
+  .input:focus,.select:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(40,78,124,.11);}
+  .input:disabled,.select:disabled{background:#F6F9FB;color:#A9B8C4;cursor:not-allowed;}
+  .select{
+    appearance:none;padding-right:32px;cursor:pointer;
+    background-image:url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23586B7F' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:right 11px center;
+  }
+  .w-cat{width:132px;} .w-kw{width:268px;} .w-status{width:126px;} .w-mode{width:138px;} .w-user{width:158px;}
+  .filter-btns{display:flex;gap:10px;margin-left:auto;}
+  .filter-hint{font-size:11.5px;color:#A9B8C4;padding:0 24px 0;}
+
+  /* ============ 表格 ============ */
+  #tableZone{flex:1;display:flex;flex-direction:column;}
+  .table-wrap{margin-top:14px;overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;font-size:13px;min-width:1020px;}
+  thead th{
+    background:#F7F9FB;color:var(--ink-2);font-size:12px;font-weight:600;text-align:left;
+    padding:10px 16px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+    white-space:nowrap;
+  }
+  tbody td{padding:13px 16px;border-bottom:1px solid #EEF3F7;color:var(--ink);vertical-align:middle;}
+  tbody tr{transition:background .13s;}
+  tbody tr:hover td{background:#FAFCFE;}
+  tbody tr:last-child td{border-bottom:none;}
+  .cell-name{font-size:13.5px;font-weight:600;color:var(--ink);cursor:pointer;line-height:1.3;}
+  .cell-name:hover{color:var(--primary);text-decoration:underline;text-underline-offset:3px;}
+  .cell-sub{font-size:11.5px;color:var(--ink-3);margin-top:3px;}
+  .mono{font-family:"Consolas","SF Mono",monospace;font-size:12.5px;color:#3E5468;letter-spacing:.2px;}
+  .muted{color:#B3C1CC;}
+  .chip{
+    display:inline-flex;align-items:center;gap:5px;height:23px;padding:0 9px;border-radius:6px;
+    font-size:11.5px;font-weight:500;white-space:nowrap;
+  }
+  .chip .pt{width:5px;height:5px;border-radius:50%;background:currentColor;}
+  .chip.free{background:#E9F5EE;color:#1D7A4C;}
+  .chip.out{background:#E8F0F9;color:#1F5C97;}
+  .chip.over{background:#FBECEC;color:#A32A2A;}
+  .chip.soft{background:#F1F5F8;color:#71879A;}
+  .due-wrap{display:flex;flex-direction:column;gap:5px;align-items:flex-start;}
+  .due-date{font-size:12.5px;color:#3E5468;}
+  .row-ops{display:flex;gap:4px;}
+  .op{
+    height:27px;padding:0 9px;border-radius:6px;border:none;background:transparent;
+    font-size:12.5px;color:#2C5F94;cursor:pointer;transition:background .14s;
+  }
+  .op:hover{background:var(--primary-soft);}
+  .op.strong{font-weight:600;}
+
+  /* 分页 */
+  .table-foot{
+    display:flex;align-items:center;gap:12px;padding:14px 24px 18px;font-size:12.5px;color:var(--ink-3);
+    margin-top:auto;
+  }
+  .pager{margin-left:auto;display:flex;align-items:center;gap:6px;}
+  .pager button{
+    min-width:32px;height:32px;padding:0 10px;border-radius:7px;border:1px solid var(--line-2);
+    background:#fff;color:var(--ink-2);font-size:12.5px;cursor:pointer;transition:.15s;
+  }
+  .pager button:hover:not(:disabled){border-color:#AEC4D4;color:var(--ink);}
+  .pager button:disabled{opacity:.4;cursor:not-allowed;}
+  .pager .pg-now{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600;}
+  .pager .pg-size{margin-right:6px;}
+  .pager .pg-size select{height:32px;border-radius:7px;border:1px solid var(--line-2);background:#fff;font-size:12.5px;color:var(--ink-2);padding:0 6px;outline:none;}
+
+  /* 骨架屏 / 空态 */
+  .skeleton{padding:6px 0;}
+  .sk-row{display:flex;gap:26px;padding:15px 24px;border-bottom:1px solid #F2F6F9;}
+  .sk-bar{height:12px;border-radius:6px;background:linear-gradient(90deg,#EFF4F8 25%,#E4ECF3 37%,#EFF4F8 63%);background-size:400% 100%;animation:shimmer 1.3s infinite;}
+  @keyframes shimmer{0%{background-position:100% 0;}100%{background-position:0 0;}}
+  .empty{padding:58px 24px 66px;text-align:center;}
+  .empty-ico{
+    width:56px;height:56px;border-radius:16px;background:#F1F5F8;color:#93A8B8;
+    display:flex;align-items:center;justify-content:center;margin:0 auto 16px;
+  }
+  .empty-ico svg{width:26px;height:26px;}
+  .empty h4{font-size:14.5px;font-weight:600;margin:0 0 7px;color:var(--ink);}
+  .empty p{font-size:12.5px;color:var(--ink-3);margin:0 0 18px;line-height:1.6;}
+
+  /* ============ 抽屉 ============ */
+  .mask{
+    position:fixed;inset:0;background:rgba(16,28,40,.42);opacity:0;visibility:hidden;
+    transition:opacity .22s,visibility .22s;z-index:80;
+  }
+  .mask.show{opacity:1;visibility:visible;}
+  .drawer{
+    position:fixed;top:0;right:0;bottom:0;width:480px;max-width:94vw;background:#fff;
+    box-shadow:-18px 0 48px rgba(16,30,40,.16);transform:translateX(100%);
+    transition:transform .26s cubic-bezier(.32,.72,0,1);z-index:90;display:flex;flex-direction:column;
+  }
+  .drawer.show{transform:translateX(0);}
+  .dw-head{padding:22px 24px 18px;border-bottom:1px solid var(--line);}
+  .dw-top{display:flex;align-items:flex-start;gap:12px;}
+  .dw-title{font-size:17px;font-weight:600;margin:0 0 7px;line-height:1.3;}
+  .dw-meta{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--ink-3);flex-wrap:wrap;}
+  .icon-btn{
+    width:30px;height:30px;border-radius:7px;border:none;background:transparent;color:#8A9DAC;
+    cursor:pointer;display:flex;align-items:center;justify-content:center;margin-left:auto;flex:0 0 30px;
+  }
+  .icon-btn:hover{background:#F1F5F8;color:var(--ink);}
+  .dw-body{flex:1;overflow-y:auto;padding:4px 24px 28px;}
+  .section{padding:20px 0 4px;border-bottom:1px solid #EEF3F7;}
+  .section:last-child{border-bottom:none;}
+  .section h5{
+    font-size:12px;font-weight:600;color:var(--ink-2);letter-spacing:.4px;
+    margin:0 0 14px;display:flex;align-items:center;gap:8px;
+  }
+  .section h5::before{content:"";width:3px;height:12px;border-radius:2px;background:var(--primary);opacity:.75;}
+  .kv{display:grid;grid-template-columns:96px 1fr;gap:11px 14px;font-size:12.5px;margin-bottom:6px;}
+  .kv dt{color:var(--ink-3);}
+  .kv dd{margin:0;color:var(--ink);word-break:break-all;}
+  .borrow-box{background:#F7FAFC;border:1px solid #E8EFF5;border-radius:10px;padding:14px 16px 6px;}
+  .borrow-box .kv{grid-template-columns:90px 1fr;}
+  .dw-foot{padding:16px 24px;border-top:1px solid var(--line);display:flex;gap:10px;justify-content:flex-end;background:#fff;}
+
+  /* ============ 弹窗 ============ */
+  .modal-mask{
+    position:fixed;inset:0;background:rgba(16,28,40,.44);z-index:100;
+    display:flex;align-items:center;justify-content:center;padding:32px 20px;
+    opacity:0;visibility:hidden;transition:opacity .18s,visibility .18s;
+  }
+  .modal-mask.show{opacity:1;visibility:visible;}
+  .modal{
+    width:100%;max-width:560px;background:#fff;border-radius:14px;box-shadow:var(--shadow-pop);
+    display:flex;flex-direction:column;max-height:calc(100vh - 64px);
+    transform:translateY(10px) scale(.99);transition:transform .2s;
+  }
+  .modal-mask.show .modal{transform:none;}
+  .modal.narrow{max-width:448px;}
+  .md-head{padding:20px 24px 14px;border-bottom:1px solid var(--line);display:flex;align-items:flex-start;}
+  .md-head h3{margin:0;font-size:16px;font-weight:600;}
+  .md-sub{font-size:12px;color:var(--ink-3);margin-top:6px;}
+  .md-body{padding:20px 24px;overflow-y:auto;}
+  .md-foot{padding:14px 24px;border-top:1px solid var(--line);display:flex;gap:10px;justify-content:flex-end;}
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+  .form-grid .full{grid-column:1/-1;}
+  .fg{display:flex;flex-direction:column;gap:7px;}
+  .fg label{font-size:12.5px;color:var(--ink-2);}
+  .fg label .req{color:#C0392B;margin-left:2px;}
+  .fg .hint{font-size:11px;color:#A9B8C4;}
+  .fg textarea{
+    border:1px solid var(--line-2);border-radius:var(--radius-ctl);padding:10px 12px;font-size:12.5px;
+    color:var(--ink);outline:none;resize:vertical;min-height:76px;line-height:1.6;
+  }
+  .fg textarea:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(40,78,124,.11);}
+  .fg .counter{font-size:11px;color:#A9B8C4;text-align:right;}
+  .err{font-size:11.5px;color:#C0392B;display:none;}
+  .fg.invalid .input,.fg.invalid .sel-box{border-color:#D9534F;}
+  .fg.invalid .err{display:block;}
+  .input.full-w{width:100%;}
+  .readonly-field{
+    height:36px;border:1px solid #E8EFF5;background:#F6F9FB;border-radius:var(--radius-ctl);
+    display:flex;align-items:center;padding:0 12px;font-size:12.5px;color:var(--ink-2);
+  }
+
+  /* 借用方式分段 */
+  .segment{display:flex;background:#F1F5F8;border-radius:9px;padding:3px;gap:3px;}
+  .segment button{
+    flex:1;height:34px;border:none;background:transparent;border-radius:7px;font-size:12.5px;
+    color:var(--ink-2);cursor:pointer;transition:.15s;
+  }
+  .segment button.on{background:#fff;color:var(--primary);font-weight:600;box-shadow:0 1px 4px rgba(19,39,43,.12);}
+
+  /* 设备上下文条 */
+  .ctx{
+    display:flex;align-items:center;gap:11px;background:#F7FAFC;border:1px solid #E8EFF5;
+    border-radius:10px;padding:11px 14px;margin-bottom:18px;
+  }
+  .ctx-ico{
+    width:34px;height:34px;border-radius:9px;background:#E6EDF4;color:#4A6B87;flex:0 0 34px;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .ctx-ico svg{width:17px;height:17px;}
+  .ctx b{font-size:13px;font-weight:600;display:block;line-height:1.3;}
+  .ctx span{font-size:11.5px;color:var(--ink-3);}
+  .ctx .chip{margin-left:auto;}
+
+  /* 人员选择 */
+  .combo{position:relative;}
+  .combo-list{
+    position:absolute;top:calc(100% + 5px);left:0;right:0;background:#fff;border:1px solid var(--line);
+    border-radius:10px;box-shadow:0 12px 30px rgba(19,39,43,.14);padding:5px;z-index:20;
+    max-height:212px;overflow-y:auto;display:none;
+  }
+  .combo-list.show{display:block;}
+  .combo-opt{
+    display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:7px;cursor:pointer;font-size:12.5px;
+  }
+  .combo-opt:hover{background:var(--primary-soft);}
+  .combo-opt .mini-av{
+    width:22px;height:22px;border-radius:6px;background:#E6EDF4;color:#4A6B87;font-size:10.5px;
+    display:flex;align-items:center;justify-content:center;font-weight:600;
+  }
+  .combo-opt small{color:#A9B8C4;margin-left:auto;font-size:11px;}
+  .combo-empty{padding:12px 10px;font-size:12px;color:#A9B8C4;}
+
+  /* 归还摘要 */
+  .sum{background:#F7FAFC;border:1px solid #E8EFF5;border-radius:10px;padding:16px 18px 6px;}
+  .sum .kv{grid-template-columns:88px 1fr;}
+
+  /* 确认弹窗 */
+  .confirm-ico{
+    width:44px;height:44px;border-radius:12px;background:#FDF3E6;color:#B4761C;
+    display:flex;align-items:center;justify-content:center;margin-right:14px;flex:0 0 44px;
+  }
+  .confirm-ico svg{width:21px;height:21px;}
+
+  /* toast */
+  .toast-wrap{position:fixed;top:22px;left:50%;transform:translateX(-50%);z-index:300;display:flex;flex-direction:column;gap:9px;align-items:center;}
+  .toast{
+    display:flex;align-items:center;gap:9px;background:#1F3247;color:#F1F4F7;font-size:13px;
+    padding:10px 16px;border-radius:9px;box-shadow:0 10px 28px rgba(16,30,40,.28);
+    animation:toastIn .22s ease-out;
+  }
+  .toast svg{width:15px;height:15px;color:#5FD39C;}
+  @keyframes toastIn{from{opacity:0;transform:translateY(-8px);}to{opacity:1;transform:none;}}
+
+  /* 演示状态菜单 */
+  .demo-wrap{position:relative;}
+  .demo-menu{
+    position:absolute;top:calc(100% + 6px);right:0;background:#fff;border:1px solid var(--line);
+    border-radius:10px;box-shadow:0 14px 34px rgba(19,39,43,.15);padding:5px;min-width:150px;z-index:60;display:none;
+  }
+  .demo-menu.show{display:block;}
+  .demo-menu button{
+    display:block;width:100%;text-align:left;padding:8px 11px;border:none;background:transparent;
+    border-radius:7px;font-size:12.5px;color:var(--ink);cursor:pointer;
+  }
+  .demo-menu button:hover{background:var(--primary-soft);}
+  .demo-menu .on{color:var(--primary);font-weight:600;}
+
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);}
+
+  /* ============ P02 配置通知消息 ============ */
+  .p02-head{padding:18px 24px 16px;border-bottom:1px solid var(--line);display:flex;align-items:flex-start;gap:16px;}
+  .back-link{
+    height:32px;padding:0 11px 0 8px;border:1px solid var(--line-2);background:#fff;border-radius:8px;
+    color:var(--ink-2);font-size:12.5px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;
+    transition:.15s;white-space:nowrap;margin-top:2px;
+  }
+  .back-link:hover{border-color:#AEC4D4;color:var(--ink);background:#FAFCFD;}
+  .p02-body{display:flex;flex:1;min-height:0;overflow:hidden;}
+
+  .tpl-list{
+    width:226px;flex:0 0 226px;border-right:1px solid var(--line);background:#FBFCFD;
+    padding:8px 10px 18px;overflow-y:auto;
+  }
+  .tpl-group{font-size:11px;color:#93A8B8;letter-spacing:.4px;padding:14px 10px 6px;}
+  .tpl-item{
+    display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:8px;cursor:pointer;
+    transition:background .15s;margin-bottom:1px;
+  }
+  .tpl-item:hover{background:#F1F5F8;}
+  .tpl-item.on{background:#E9F1F8;box-shadow:inset 2px 0 0 var(--primary);}
+  .tpl-item.on .nm{color:var(--primary);font-weight:600;}
+  .tpl-item .nm{flex:1;font-size:12.8px;color:var(--ink);}
+  .tpl-item .ch{
+    font-size:10px;color:#71879A;background:#fff;border:1px solid var(--line-2);
+    border-radius:4px;padding:0 4px;line-height:1.7;flex:0 0 auto;
+  }
+  .tpl-item.on .ch{background:#fff;border-color:#CBDCEA;}
+
+  .p02-editor{flex:1;min-width:0;min-height:0;padding:18px 22px 24px;overflow-y:auto;}
+  .p02-preview{width:352px;flex:0 0 352px;min-height:0;border-left:1px solid var(--line);background:#F7F9FB;padding:18px;overflow-y:auto;}
+
+  .ed-sec{margin-bottom:12px;}
+  .ed-sec:last-child{margin-bottom:2px;}
+  .ed-sec h4{
+    font-size:12px;color:var(--ink-2);font-weight:600;margin:0 0 7px;
+    display:flex;align-items:center;gap:7px;
+  }
+  .ed-sec h4 .tip{font-weight:400;color:#A9B8C4;font-size:11px;}
+
+  .rules{
+    display:grid;grid-template-columns:1fr 1fr;gap:9px 14px;
+    background:#F7FAFC;border:1px solid #E8EFF5;border-radius:10px;padding:11px 14px;
+  }
+  .rule-item .k{font-size:11px;color:#8A9DAC;}
+  .rule-item .v{font-size:12.3px;color:var(--ink);margin-top:3px;line-height:1.45;}
+
+  .freq-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .freq{
+    display:flex;align-items:flex-start;gap:8px;padding:7px 10px;border:1px solid var(--line-2);
+    border-radius:9px;background:#fff;cursor:pointer;transition:.15s;
+  }
+  .freq:hover{border-color:#B7CBD9;}
+  .freq.on{border-color:var(--primary);background:#F4F8FC;box-shadow:0 0 0 3px rgba(40,78,124,.07);}
+  .freq .rd{
+    width:13px;height:13px;border-radius:50%;border:1.5px solid #B9C8D4;flex:0 0 13px;margin-top:1px;
+    position:relative;
+  }
+  .freq.on .rd{border-color:var(--primary);}
+  .freq.on .rd::after{
+    content:"";position:absolute;inset:2.5px;border-radius:50%;background:var(--primary);
+  }
+  .freq .ft{font-size:12.2px;color:var(--ink);line-height:1.35;}
+  .freq .fd{font-size:10px;color:#93A8B8;margin-top:2px;line-height:1.35;}
+  .freq .num{
+    width:38px;height:24px;border:1px solid var(--line-2);border-radius:6px;text-align:center;
+    font-size:12px;color:var(--ink);outline:none;margin-left:4px;
+  }
+
+  .ed-input{
+    width:100%;height:36px;border:1px solid var(--line-2);border-radius:var(--radius-ctl);
+    padding:0 12px;font-size:12.5px;color:var(--ink);outline:none;transition:.15s;
+  }
+  .ed-input:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(40,78,124,.11);}
+  .ed-textarea{
+    width:100%;min-height:84px;border:1px solid var(--line-2);border-radius:var(--radius-ctl);
+    padding:10px 12px;font-size:12.5px;line-height:1.75;color:var(--ink);outline:none;resize:vertical;
+    font-family:"Consolas","Microsoft YaHei",monospace;
+  }
+  .ed-textarea:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(40,78,124,.11);}
+  .field-foot{display:flex;align-items:center;gap:10px;margin-top:6px;}
+  .field-foot .hint{font-size:11px;color:#A9B8C4;}
+  .field-foot .counter{font-size:11px;color:#A9B8C4;margin-left:auto;}
+  .field-err{font-size:11.5px;color:#C0392B;margin-top:6px;display:none;}
+  .field-err.show{display:block;}
+
+  .var-row{display:flex;flex-wrap:wrap;gap:6px;}
+  .var-chip{
+    font-size:11.5px;padding:4px 8px;border-radius:6px;background:#EAF1F8;color:#2C5F94;
+    cursor:pointer;font-family:"Consolas",monospace;transition:.15s;border:1px solid transparent;
+  }
+  .var-chip:hover{background:#DFEAF5;border-color:#C9DBEA;}
+
+  .save-meta{font-size:11.5px;color:#8A9DAC;display:flex;align-items:center;gap:7px;}
+  .p02-foot{
+    padding:13px 24px;border-top:1px solid var(--line);display:flex;align-items:center;gap:12px;background:#fff;
+  }
+  .foot-actions{margin-left:auto;display:flex;gap:10px;}
+
+  /* 钉钉预览 */
+  .pv-head{display:flex;align-items:center;gap:8px;margin-bottom:12px;}
+  .pv-head b{font-size:12px;color:var(--ink-2);font-weight:600;}
+  .dt-panel{
+    background:#fff;border:1px solid #E3EAF0;border-radius:12px;padding:14px;
+    box-shadow:0 6px 18px rgba(19,39,43,.05);
+  }
+  .dt-top{display:flex;align-items:center;gap:9px;padding-bottom:11px;border-bottom:1px dashed #E9EFF5;margin-bottom:13px;}
+  .dt-av{
+    width:30px;height:30px;border-radius:9px;flex:0 0 30px;color:#fff;font-size:11px;
+    background:radial-gradient(120% 120% at 25% 15%,#6FA6DC 0%,#3C6FA8 55%,#23496F 100%);
+    display:flex;align-items:center;justify-content:center;font-weight:600;
+  }
+  .dt-who b{display:block;font-size:12px;font-weight:600;color:var(--ink);}
+  .dt-who span{font-size:10.5px;color:#9AACBA;}
+  .dt-time{margin-left:auto;font-size:10.5px;color:#B3C1CC;}
+
+  .dt-bubble{background:#F2F5F8;border-radius:10px;padding:12px 13px;}
+  .dt-title{font-size:12.5px;font-weight:600;color:var(--ink);margin-bottom:7px;line-height:1.45;}
+  .dt-text{font-size:12px;line-height:1.8;color:#3E5468;white-space:pre-wrap;}
+  .dt-link{
+    margin-top:11px;padding-top:9px;border-top:1px solid #E1E8EE;font-size:11.5px;color:#2C5F94;
+    display:flex;align-items:center;justify-content:space-between;
+  }
+  .dt-list{display:flex;flex-direction:column;gap:7px;margin-top:8px;}
+  .dt-li{
+    background:#fff;border:1px solid #E6EDF3;border-radius:7px;padding:8px 10px;
+    display:flex;align-items:center;gap:8px;font-size:11.5px;
+  }
+  .dt-li .who{color:#586B7F;min-width:44px;}
+  .dt-li .dev{color:var(--ink);font-weight:500;flex:1;}
+  .dt-li .late{color:#A32A2A;font-size:10.5px;background:#FBECEC;border-radius:4px;padding:1px 5px;}
+  .dt-btn{
+    margin-top:11px;background:#fff;border:1px solid #D6E1EA;border-radius:7px;text-align:center;
+    font-size:11.5px;padding:7px;color:#2C5F94;cursor:default;
+  }
+  .pv-note{
+    margin-top:14px;font-size:10.8px;color:#A9B8C4;line-height:1.65;
+    border-top:1px dashed #E1E8EE;padding-top:11px;
+  }
+  .pv-warn{
+    display:flex;align-items:flex-start;gap:7px;background:#FDF6EA;border:1px solid #F2E2C8;
+    border-radius:9px;padding:10px 11px;font-size:11px;color:#8A6318;line-height:1.6;margin-bottom:12px;
+  }
+  .pv-warn svg{width:14px;height:14px;flex:0 0 14px;margin-top:1px;}
+
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- 侧边栏 -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6l7-3z"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">RelayHub</div>
+        <div class="brand-sub">数据与设置中心</div>
+      </div>
+    </div>
+    <div class="brand-divider">NEEWER<span>®</span></div>
+
+    <div class="nav-group">工作台</div>
+    <a class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/></svg>平台总览</a>
+    <a class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1.2"/><circle cx="3.5" cy="12" r="1.2"/><circle cx="3.5" cy="18" r="1.2"/></svg>任务管理</a>
+    <a class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>缺陷日报</a>
+    <a class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h9a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2V4z"/><path d="M15 8h5v12H15z"/></svg>发布报告</a>
+    <a class="nav-item active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18"/></svg>资产管理</a>
+    <a class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 12h10M4 19h7"/><circle cx="18" cy="12" r="2"/><circle cx="14" cy="19" r="2"/></svg>植间来信</a>
+
+    <div class="nav-group">数据与配置</div>
+    <a class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>数据设置</a>
+
+    <div class="sidebar-foot"><span class="dot"></span>工作空间在线</div>
+  </aside>
+
+  <!-- 主区 -->
+  <div class="main">
+    <div class="topbar">
+      <div class="crumb">RelayHub <i>/</i> <b>资产管理</b></div>
+      <div class="top-actions">
+        <div class="sync"><span class="dot"></span>自动同步</div>
+        <button class="btn btn-ghost" onclick="toast('已刷新资产列表')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>刷新
+        </button>
+        <div class="role-switch" id="roleSwitch">
+          <button data-role="admin" class="on">管理员</button>
+          <button data-role="member">普通成员</button>
+        </div>
+        <div class="avatar-chip">
+          <div class="avatar" id="avatarTxt">肖</div>
+          <div class="avatar-meta"><b id="userName">肖强</b><span id="userRole">管理员</span></div>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+      </div>
+    </div>
+
+    <div class="page" id="pageLedger">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h1 class="page-title">资产管理</h1>
+            <div class="page-sub" id="pageSub">管理测试组设备资料与借还登记</div>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-ghost" id="btnNotifyCfg" onclick="showPage('p02')">配置通知消息</button>
+            <div class="demo-wrap">
+              <button class="btn btn-plain" onclick="toggleDemo(event)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="2.6"/></svg>演示状态
+              </button>
+              <div class="demo-menu" id="demoMenu">
+                <button data-state="normal" class="on">正常数据</button>
+                <button data-state="loading">加载中（骨架屏）</button>
+                <button data-state="empty">空台账</button>
+                <button data-state="noresult">筛选无结果</button>
+                <button data-state="error">读取失败</button>
+              </div>
+            </div>
+            <button class="btn btn-primary" id="btnAdd" onclick="openCreate()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>新增资产
+            </button>
+          </div>
+        </div>
+
+        <div class="tabs">
+          <div class="tab active">资产台账</div>
+          <div class="tab disabled" title="本版不交付">资产总览 <span class="soon">后续版本</span></div>
+          <div class="tab disabled" title="本版不交付">借还流水 <span class="soon">后续版本</span></div>
+        </div>
+
+        <div class="filters">
+          <div class="field">
+            <label for="fCat">资产类别</label>
+            <select class="select w-cat" id="fCat">
+              <option value="">全部</option>
+              <option value="手机">手机</option>
+              <option value="平板">平板</option>
+              <option value="笔记本电脑">笔记本电脑</option>
+              <option value="其他配件">其他配件</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fKw">关键词</label>
+            <input class="input w-kw" id="fKw" placeholder="品牌、名称或型号、IMEI" />
+          </div>
+          <div class="field">
+            <label for="fStatus">设备状态</label>
+            <select class="select w-status" id="fStatus">
+              <option value="">全部</option>
+              <option value="free">空闲</option>
+              <option value="out">已借出</option>
+              <option value="over">已超期</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fMode">借用方式</label>
+            <select class="select w-mode" id="fMode">
+              <option value="">全部</option>
+              <option value="group">组内协调</option>
+              <option value="external">组外借用</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fUser">使用人</label>
+            <input class="input w-user" id="fUser" placeholder="姓名或拼音" />
+          </div>
+          <div class="filter-btns">
+            <button class="btn btn-ghost" onclick="resetFilters()">重置</button>
+            <button class="btn btn-primary" onclick="applyFilters()">查询</button>
+          </div>
+        </div>
+
+        <div id="tableZone"></div>
+      </div>
+    </div>
+
+    <!-- P02 配置通知消息 -->
+    <div class="page" id="pageP02" style="display:none">
+      <div class="card">
+        <div class="p02-head">
+          <button class="back-link" onclick="leaveP02()">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+            返回资产管理
+          </button>
+          <div>
+            <h1 class="page-title">配置通知消息</h1>
+            <div class="page-sub">模板内容保存后仅影响之后生成的通知，已入队消息保留发送时的内容</div>
+          </div>
+        </div>
+        <div class="p02-body">
+          <aside class="tpl-list" id="tplList"></aside>
+          <section class="p02-editor" id="p02Editor"></section>
+          <aside class="p02-preview" id="p02Preview"></aside>
+        </div>
+        <div class="p02-foot">
+          <div class="save-meta" id="saveMeta"></div>
+          <div class="foot-actions">
+            <button class="btn btn-ghost" onclick="restoreDefault()">恢复默认</button>
+            <button class="btn btn-primary" onclick="saveTemplate()">保存模板</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 抽屉 -->
+<div class="mask" id="mask" onclick="closeDrawer()"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="dw-head">
+    <div class="dw-top">
+      <div>
+        <h3 class="dw-title" id="dwTitle">—</h3>
+        <div class="dw-meta" id="dwMeta"></div>
+      </div>
+      <button class="icon-btn" onclick="requestCloseDrawer()" aria-label="关闭">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="dw-body" id="dwBody"></div>
+  <div class="dw-foot" id="dwFoot"></div>
+</aside>
+
+<!-- 弹窗挂载点 -->
+<div class="modal-mask" id="modalMask"><div id="modalHost"></div></div>
+<div class="modal-mask" id="confirmMask" style="z-index:120"><div id="confirmHost"></div></div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+/* ==================== 数据 ==================== */
+const TODAY = "2026-12-01"; // 北京时间基准日（与需求文档示例日期一致）
+
+const PEOPLE = [
+  { name:"成员甲", py:"chengyuanjia" },
+  { name:"成员乙", py:"chengyuanyi" },
+  { name:"成员丙", py:"chengyuanbing" },
+  { name:"成员丁", py:"chengyuanding" },
+  { name:"陈思远", py:"chensiyuan" },
+  { name:"林可",   py:"linke" }
+];
+
+let seq = 6;
+let assets = [
+  { id:"A-1001", cat:"手机", brand:"Apple", model:"iPhone 15", imei:"350111223344556", os:"iOS 18.2", purpose:"相机联调",
+    createdAt:"2026-11-28 10:12", borrow:null },
+  { id:"A-1002", cat:"手机", brand:"小米", model:"小米 14", imei:"864321000112233", os:"HyperOS 2.0", purpose:"相册回归",
+    createdAt:"2026-11-27 16:40",
+    borrow:{ mode:"external", user:"成员甲", due:"2026-12-01", remark:"用于外拍样张对比，随机器附带充电器。" } },
+  { id:"A-1003", cat:"平板", brand:"Apple", model:"iPad Air", imei:"", os:"iPadOS 18.1", purpose:"",
+    createdAt:"2026-11-25 09:05",
+    borrow:{ mode:"group", user:"成员乙", due:"", remark:"" } },
+  { id:"A-1004", cat:"笔记本电脑", brand:"Apple", model:"MacBook Pro 14", imei:"", os:"macOS 15.1", purpose:"",
+    createdAt:"2026-11-22 14:20",
+    borrow:{ mode:"external", user:"成员丙", due:"2026-11-29", remark:"外派驻场，预计两周。" } },
+  { id:"A-1005", cat:"其他配件", brand:"NEEWER", model:"转接器 A", imei:"", os:"", purpose:"",
+    createdAt:"2026-11-20 11:33", borrow:null }
+];
+
+const state = {
+  role:"admin",
+  demoState:"normal",
+  page:1,
+  pageSize:20,
+  draft:{ cat:"", kw:"", status:"", mode:"", user:"" },
+  applied:{ cat:"", kw:"", status:"", mode:"", user:"" }
+};
+
+/* ==================== 工具 ==================== */
+const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s==null?"":s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dayDiff = (a,b) => Math.round((Date.parse(a+"T00:00:00Z") - Date.parse(b+"T00:00:00Z"))/86400000);
+const isFree = a => !a.borrow;
+const isOver = a => !!(a.borrow && a.borrow.mode==="external" && a.borrow.due && dayDiff(TODAY, a.borrow.due) > 0);
+const identifyText = a => a.imei ? a.imei : a.id;
+const displayName = a => a.model || a.brand || a.id;
+
+function statusOf(a){
+  if (isFree(a)) return { key:"free", text:"空闲" };
+  if (isOver(a)) return { key:"over", text:"已超期" };
+  return { key:"out", text:"已借出" };
+}
+
+/* ==================== 列表渲染 ==================== */
+function filteredAssets(){
+  const f = state.applied;
+  const list = assets.filter(a => {
+    if (f.cat && a.cat !== f.cat) return false;
+    if (f.kw){
+      const k = f.kw.trim().toLowerCase();
+      const hay = [a.brand, a.model, a.imei].join(" ").toLowerCase();
+      if (!hay.includes(k)) return false;
+    }
+    if (f.status === "free" && !isFree(a)) return false;
+    if (f.status === "out" && isFree(a)) return false;
+    if (f.status === "over" && !isOver(a)) return false;
+    if (f.mode && (!a.borrow || a.borrow.mode !== f.mode)) return false;
+    if (f.user){
+      const k = f.user.trim().toLowerCase();
+      if (!a.borrow) return false;
+      const p = PEOPLE.find(p => p.name === a.borrow.user);
+      if (!(a.borrow.user.toLowerCase().includes(k) || (p && p.py.includes(k)))) return false;
+    }
+    return true;
+  });
+  return list.sort((x,y) => y.createdAt.localeCompare(x.createdAt));
+}
+
+function renderTable(){
+  const zone = $("#tableZone");
+
+  if (state.demoState === "loading"){
+    zone.innerHTML = `<div class="skeleton">${
+      Array.from({length:6}).map((_,i)=>`
+        <div class="sk-row">
+          <div class="sk-bar" style="width:60px;animation-delay:${i*.05}s"></div>
+          <div class="sk-bar" style="width:190px;animation-delay:${i*.05+.04}s"></div>
+          <div class="sk-bar" style="width:130px;animation-delay:${i*.05+.08}s"></div>
+          <div class="sk-bar" style="width:74px;animation-delay:${i*.05+.12}s"></div>
+          <div class="sk-bar" style="width:96px;animation-delay:${i*.05+.16}s"></div>
+          <div class="sk-bar" style="width:88px;animation-delay:${i*.05+.2}s"></div>
+        </div>`).join("")
+    }</div>`;
+    return;
+  }
+
+  if (state.demoState === "error"){
+    zone.innerHTML = emptyBlock("error",
+      "资产列表读取失败",
+      "当前筛选条件已保留，请检查网络后重试。",
+      `<button class="btn btn-ghost" onclick="setDemo('normal')">重试</button>`);
+    return;
+  }
+
+  if (state.demoState === "empty"){
+    zone.innerHTML = emptyBlock("empty",
+      "还没有任何资产",
+      state.role === "admin" ? "先录入设备资料，借还登记在台账行内完成。" : "管理员还没有录入设备资料。",
+      state.role === "admin" ? `<button class="btn btn-primary" onclick="openCreate()">新增资产</button>` : "");
+    return;
+  }
+
+  const list = filteredAssets();
+  if (!list.length){
+    zone.innerHTML = emptyBlock("noresult",
+      "没有符合条件的资产",
+      "试试放宽筛选条件，或直接重置。",
+      `<button class="btn btn-ghost" onclick="resetFilters()">重置筛选</button>`);
+    return;
+  }
+
+  const total = list.length;
+  const maxPage = Math.max(1, Math.ceil(total / state.pageSize));
+  if (state.page > maxPage) state.page = maxPage;
+  const start = (state.page - 1) * state.pageSize;
+  const rows = list.slice(start, start + state.pageSize);
+  const admin = state.role === "admin";
+
+  const body = rows.map(a => {
+    const st = statusOf(a);
+    const name = displayName(a);
+    const brandLine = a.brand && a.brand !== name ? a.brand : (a.cat === "其他配件" ? "其他配件" : "");
+    let dueCell = `<span class="muted">—</span>`;
+    if (a.borrow && a.borrow.mode === "external" && a.borrow.due){
+      const over = dayDiff(TODAY, a.borrow.due);
+      dueCell = `<div class="due-wrap">
+        <span class="due-date">${a.borrow.due}</span>
+        ${over > 0 ? `<span class="chip over"><i class="pt"></i>已超期 ${over} 天</span>` : ""}
+      </div>`;
+    }
+    let ops = `<span class="muted">—</span>`;
+    if (admin){
+      ops = `<div class="row-ops">
+        ${st.key === "free"
+          ? `<button class="op strong" onclick="openBorrow('${a.id}')">借出</button>`
+          : `<button class="op strong" onclick="openReturn('${a.id}')">归还</button>`}
+        <button class="op" onclick="openEdit('${a.id}')">编辑资料</button>
+      </div>`;
+    }
+    return `<tr>
+      <td>${esc(a.cat)}</td>
+      <td>
+        <div class="cell-name" onclick="openDrawer('${a.id}')">${esc(name)}</div>
+        ${brandLine ? `<div class="cell-sub">${esc(brandLine)}</div>` : ""}
+      </td>
+      <td><span class="mono">${esc(identifyText(a))}</span>${a.imei ? "" : `<div class="cell-sub">系统标识</div>`}</td>
+      <td><span class="chip ${st.key === "free" ? "free" : st.key === "over" ? "over" : "out"}"><i class="pt"></i>${st.text}</span></td>
+      <td>${a.borrow ? esc(a.borrow.mode === "group" ? "组内协调" : "组外借用") : `<span class="muted">—</span>`}</td>
+      <td>${a.borrow ? esc(a.borrow.user) : `<span class="muted">—</span>`}</td>
+      <td>${dueCell}</td>
+      ${admin ? `<td>${ops}</td>` : ""}
+    </tr>`;
+  }).join("");
+
+  zone.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th style="width:104px">资产类别</th>
+          <th style="width:230px">品牌与名称／型号</th>
+          <th style="width:190px">IMEI</th>
+          <th style="width:104px">设备状态</th>
+          <th style="width:110px">借用方式</th>
+          <th style="width:100px">使用人</th>
+          <th style="width:160px">预计归还</th>
+          ${admin ? `<th style="width:150px">操作</th>` : ""}
+        </tr></thead>
+        <tbody>${body}</tbody>
+      </table>
+    </div>
+    <div class="table-foot">
+      <span>共 ${total} 件资产</span>
+      ${total > state.pageSize ? `<span>每页 ${state.pageSize} 条</span>` : ""}
+      <div class="pager">
+        <button ${state.page<=1?"disabled":""} onclick="gotoPage(${state.page-1})">上一页</button>
+        <button class="pg-now">${state.page}</button>
+        <button ${state.page>=maxPage?"disabled":""} onclick="gotoPage(${state.page+1})">下一页</button>
+      </div>
+    </div>`;
+}
+
+function emptyBlock(kind, title, desc, action){
+  const icons = {
+    empty:`<path d="M3 7l9-4 9 4v10l-9 4-9-4V7z"/><path d="M3 7l9 4 9-4M12 11v10"/>`,
+    noresult:`<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>`,
+    error:`<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>`
+  };
+  return `<div class="empty">
+    <div class="empty-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${icons[kind]}</svg></div>
+    <h4>${title}</h4><p>${desc}</p>${action}
+  </div>`;
+}
+
+function gotoPage(p){ state.page = p; renderTable(); }
+
+/* ==================== 查询 ==================== */
+function applyFilters(){
+  state.applied = {
+    cat: $("#fCat").value,
+    kw: $("#fKw").value,
+    status: $("#fStatus").value,
+    mode: $("#fMode").value,
+    user: $("#fUser").value
+  };
+  state.page = 1;
+  state.demoState = "normal";
+  renderTable();
+  syncFilterDisabled();
+}
+
+function resetFilters(){
+  $("#fCat").value = ""; $("#fKw").value = ""; $("#fStatus").value = "";
+  $("#fMode").value = ""; $("#fUser").value = "";
+  state.applied = { cat:"", kw:"", status:"", mode:"", user:"" };
+  state.page = 1; state.demoState = "normal";
+  renderTable(); syncFilterDisabled();
+}
+
+function syncFilterDisabled(){
+  const st = $("#fStatus").value;
+  const mode = $("#fMode"), user = $("#fUser");
+  if (st === "free"){
+    mode.value = ""; mode.disabled = true; user.value = ""; user.disabled = true;
+  } else if (st === "over"){
+    mode.value = "external"; mode.disabled = true; user.disabled = false;
+  } else {
+    mode.disabled = false; user.disabled = false;
+  }
+}
+
+$("#fStatus").addEventListener("change", syncFilterDisabled);
+$("#fKw").addEventListener("keydown", e => { if (e.key === "Enter") applyFilters(); });
+$("#fUser").addEventListener("keydown", e => { if (e.key === "Enter") applyFilters(); });
+
+/* ==================== 角色 ==================== */
+$("#roleSwitch").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-role]");
+  if (!btn) return;
+  setRole(btn.dataset.role);
+  renderTable();
+  if ($("#drawer").classList.contains("show")) renderDrawer();
+});
+
+/* ==================== 演示状态 ==================== */
+function toggleDemo(e){ e.stopPropagation(); $("#demoMenu").classList.toggle("show"); }
+document.addEventListener("click", () => $("#demoMenu").classList.remove("show"));
+$$("#demoMenu button").forEach(b => b.addEventListener("click", e => {
+  e.stopPropagation();
+  setDemo(b.dataset.state);
+  $$("#demoMenu button").forEach(x => x.classList.toggle("on", x === b));
+  $("#demoMenu").classList.remove("show");
+}));
+function setDemo(s){
+  state.demoState = s;
+  state.page = 1;
+  renderTable();
+  if (s === "loading") setTimeout(() => {
+    if (state.demoState === "loading"){ state.demoState = "normal"; renderTable(); }
+  }, 1600);
+}
+
+/* ==================== 抽屉 ==================== */
+let drawerId = null;
+
+function openDrawer(id){
+  drawerId = id;
+  renderDrawer();
+  $("#mask").classList.add("show");
+  $("#drawer").classList.add("show");
+  $("#drawer").setAttribute("aria-hidden","false");
+}
+function closeDrawer(){
+  $("#mask").classList.remove("show");
+  $("#drawer").classList.remove("show");
+  $("#drawer").setAttribute("aria-hidden","true");
+  drawerId = null;
+}
+function requestCloseDrawer(){ closeDrawer(); }
+
+function renderDrawer(){
+  if (!drawerId) return;
+  const a = assets.find(x => x.id === drawerId);
+  if (!a) return;
+  const st = statusOf(a);
+  const admin = state.role === "admin";
+
+  $("#dwTitle").textContent = displayName(a);
+  $("#dwMeta").innerHTML = `
+    <span>${esc(a.cat)}</span><span class="muted">·</span>
+    <span class="mono">${esc(identifyText(a))}</span>
+    <span class="chip ${st.key==="free"?"free":st.key==="over"?"over":"out"}" style="margin-left:2px"><i class="pt"></i>${st.text}</span>`;
+
+  let borrowHtml = `<div class="empty" style="padding:26px 12px 30px">
+      <p style="margin:0;color:#A9B8C4;font-size:12.5px">暂无当前借用</p>
+    </div>`;
+  if (a.borrow){
+    const over = a.borrow.due ? dayDiff(TODAY, a.borrow.due) : 0;
+    borrowHtml = `<div class="borrow-box"><dl class="kv">
+      <dt>借用方式</dt><dd>${a.borrow.mode === "group" ? "组内协调" : "组外借用"}</dd>
+      <dt>使用人</dt><dd>${esc(a.borrow.user)}</dd>
+      ${a.borrow.mode === "external"
+        ? `<dt>预计归还</dt><dd>${a.borrow.due} ${over>0?`<span class="chip over" style="margin-left:6px"><i class="pt"></i>已超期 ${over} 天</span>`:""}</dd>`
+        : `<dt>预计归还</dt><dd class="muted">组内协调不设归还日期</dd>`}
+      <dt>备注</dt><dd>${a.borrow.remark ? esc(a.borrow.remark) : `<span class="muted">未填写</span>`}</dd>
+    </dl></div>`;
+  }
+
+  $("#dwBody").innerHTML = `
+    <div class="section">
+      <h5>设备资料</h5>
+      <dl class="kv">
+        <dt>资产类别</dt><dd>${esc(a.cat)}</dd>
+        <dt>品牌</dt><dd>${a.brand ? esc(a.brand) : `<span class="muted">未填写</span>`}</dd>
+        <dt>名称／型号</dt><dd>${a.model ? esc(a.model) : `<span class="muted">未填写</span>`}</dd>
+        <dt>IMEI</dt><dd>${a.imei ? `<span class="mono">${esc(a.imei)}</span>` : `<span class="muted">未填写</span>`}</dd>
+        <dt>系统版本</dt><dd>${a.os ? esc(a.os) : `<span class="muted">未填写</span>`}</dd>
+        ${a.cat === "手机" ? `<dt>内测用途</dt><dd>${a.purpose ? esc(a.purpose) : `<span class="muted">未填写</span>`}</dd>` : ""}
+        <dt>系统资产 ID</dt><dd><span class="mono">${esc(a.id)}</span></dd>
+      </dl>
+    </div>
+    <div class="section">
+      <h5>当前借用</h5>
+      ${borrowHtml}
+    </div>
+    <div class="section" style="padding-bottom:16px">
+      <h5>说明</h5>
+      <p style="font-size:12px;color:#8A9DAC;line-height:1.7;margin:0">
+        本版暂不提供操作记录；关闭抽屉后保留台账的筛选条件与页码。
+      </p>
+    </div>`;
+
+  $("#dwFoot").innerHTML = admin
+    ? (st.key === "free"
+        ? `<button class="btn btn-ghost" onclick="openEdit('${a.id}')">编辑资料</button>
+           <button class="btn btn-primary" onclick="openBorrow('${a.id}')">登记借出</button>`
+        : `<button class="btn btn-ghost" onclick="openEdit('${a.id}')">编辑资料</button>
+           <button class="btn btn-primary" onclick="openReturn('${a.id}')">登记归还</button>`)
+    : `<button class="btn btn-ghost" onclick="closeDrawer()">关闭</button>`;
+}
+
+/* ==================== 弹窗基础 ==================== */
+let modalDirty = false;
+let modalCloser = null;
+
+function openModal(html){
+  modalDirty = false;
+  $("#modalHost").innerHTML = html;
+  $("#modalMask").classList.add("show");
+  const first = $("#modalHost").querySelector("input,select,textarea");
+  if (params.get("shot") !== "1" && first && !first.closest(".combo")) setTimeout(() => first.focus(), 60);
+}
+function closeModal(){
+  $("#modalMask").classList.remove("show");
+  $("#confirmMask").classList.remove("show");
+  $("#modalHost").innerHTML = "";
+  $("#confirmHost").innerHTML = "";
+}
+function attemptClose(){
+  if (modalDirty) { openUnsaved(); return; }
+  closeModal();
+}
+$("#modalMask").addEventListener("mousedown", e => {
+  if (e.target === $("#modalMask")) attemptClose();
+});
+
+function openUnsaved(){
+  $("#confirmHost").innerHTML = `
+    <div class="modal narrow">
+      <div class="md-head" style="border-bottom:none;padding-bottom:4px">
+        <div class="confirm-ico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+        </div>
+        <div><h3>未保存的修改</h3><div class="md-sub" style="margin-top:5px">当前表单有未保存的改动，离开后这些内容会丢失。</div></div>
+      </div>
+      <div class="md-foot" style="border-top:none;padding-top:20px">
+        <button class="btn btn-primary" onclick="resumeEdit()">继续编辑</button>
+        <button class="btn btn-ghost" onclick="discardEdit()">放弃修改</button>
+      </div>
+    </div>`;
+  $("#confirmMask").classList.add("show");
+}
+function resumeEdit(){ $("#confirmMask").classList.remove("show"); $("#confirmHost").innerHTML = ""; }
+function discardEdit(){
+  modalDirty = false;
+  const act = pendingAction;
+  pendingAction = null;
+  closeModal();
+  if (act) act();
+}
+let pendingAction = null;
+
+/* 表单变更监听 */
+document.addEventListener("input", e => { if ($("#modalMask").classList.contains("show")) modalDirty = true; });
+document.addEventListener("change", e => { if ($("#modalMask").classList.contains("show")) modalDirty = true; });
+
+/* ==================== M01 / M02 设备资料 ==================== */
+const FIELDS = {
+  "手机":      [["brand","品牌"],["model","型号"],["imei","IMEI"],["os","系统版本"],["purpose","内测用途"]],
+  "平板":      [["brand","品牌"],["model","型号"],["imei","IMEI"],["os","系统版本"]],
+  "笔记本电脑":[["brand","品牌"],["model","型号"],["os","系统版本"]],
+  "其他配件":  [["model","配件名称"],["brand","品牌"]]
+};
+const PLACEHOLDER = {
+  brand:"如 Apple、小米", model:"如 iPhone 15", imei:"人工填写，不校验不查重",
+  os:"如 iOS 18.2", purpose:"选填，说明本轮内测用途"
+};
+
+function catOptions(selected, locked){
+  return Object.keys(FIELDS).map(c => {
+    const soon = c !== "手机" && !selected;
+    return `<option value="${c}" ${c===selected?"selected":""} ${soon?"disabled":""}>${c}${soon?"（后续版本）":""}</option>`;
+  }).join("");
+}
+
+function formFieldsHtml(cat, data){
+  const arr = FIELDS[cat];
+  return arr.map(([k,label], i) => {
+    const isOddLast = arr.length % 2 === 1 && i === arr.length - 1;
+    return `
+    <div class="fg${isOddLast ? " full" : ""}">
+      <label>${label}</label>
+      <input class="input full-w" data-k="${k}" maxlength="200" placeholder="${PLACEHOLDER[k]||"选填"}" value="${esc(data[k]||"")}" />
+    </div>`;
+  }).join("");
+}
+
+function openCreate(){
+  openModal(`
+    <div class="modal">
+      <div class="md-head">
+        <div>
+          <h3>新增资产</h3>
+          <div class="md-sub">只录入设备资料，保存后为「空闲」，不产生借还通知。</div>
+        </div>
+        <button class="icon-btn" onclick="attemptClose()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="md-body">
+        <div class="fg" style="margin-bottom:16px">
+          <label>资产类别</label>
+          <select class="select full-w" id="cCat" style="width:100%" onchange="onCreateCatChange()">${catOptions("手机", true)}</select>
+          <div class="hint">本版仅开放手机录入，其他类别随借还流水一并开放。</div>
+        </div>
+        <div class="form-grid" id="cFields">${formFieldsHtml("手机", {})}</div>
+      </div>
+      <div class="md-foot">
+        <button class="btn btn-ghost" onclick="attemptClose()">取消</button>
+        <button class="btn btn-primary" onclick="submitCreate()">新增资产</button>
+      </div>
+    </div>`);
+}
+
+function onCreateCatChange(){
+  const cat = $("#cCat").value;
+  $("#cFields").innerHTML = formFieldsHtml(cat, {});
+  modalDirty = true;
+}
+
+function submitCreate(){
+  const cat = $("#cCat").value;
+  const data = {};
+  $$("#cFields input").forEach(i => data[i.dataset.k] = i.value.trim());
+  const a = { id:`A-${1000 + seq++}`, cat, brand:data.brand||"", model:data.model||"",
+              imei:data.imei||"", os:data.os||"", purpose:data.purpose||"",
+              createdAt:"2026-12-01 09:00", borrow:null };
+  assets.unshift(a);
+  closeModal();
+  state.demoState = "normal";
+  applyFilters();
+  toast("资产已新增，当前为空闲状态");
+}
+
+function openEdit(id){
+  const a = assets.find(x => x.id === id);
+  if (!a || state.role !== "admin") return;
+  openModal(`
+    <div class="modal">
+      <div class="md-head">
+        <div>
+          <h3>编辑资料</h3>
+          <div class="md-sub">保存后保留当前借用关系，不影响借用状态。</div>
+        </div>
+        <button class="icon-btn" onclick="attemptClose()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="md-body">
+        <div class="two-col" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
+          <div class="fg">
+            <label>资产类别</label>
+            <div class="readonly-field">${esc(a.cat)}</div>
+            <div class="hint">类别创建后不可修改</div>
+          </div>
+          <div class="fg">
+            <label>系统资产 ID</label>
+            <div class="readonly-field mono">${esc(a.id)}</div>
+          </div>
+        </div>
+        <div class="form-grid">${formFieldsHtml(a.cat, a)}</div>
+      </div>
+      <div class="md-foot">
+        <button class="btn btn-ghost" onclick="attemptClose()">取消</button>
+        <button class="btn btn-primary" onclick="submitEdit('${a.id}')">保存资料</button>
+      </div>
+    </div>`);
+}
+
+function submitEdit(id){
+  const a = assets.find(x => x.id === id);
+  $$("#modalHost input[data-k]").forEach(i => a[i.dataset.k] = i.value.trim());
+  closeModal();
+  renderTable();
+  if (drawerId === id) renderDrawer();
+  toast("资产资料已更新");
+}
+
+/* ==================== M03 登记借出 ==================== */
+let borrowMode = "external";
+
+function ctxHtml(a){
+  return `<div class="ctx">
+    <div class="ctx-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2.4"/><path d="M11 18.5h2"/></svg></div>
+    <div><b>${esc(displayName(a))}</b><span>${esc(a.cat)} · ${esc(identifyText(a))}</span></div>
+    <span class="chip free"><i class="pt"></i>空闲</span>
+  </div>`;
+}
+
+function openBorrow(id){
+  const a = assets.find(x => x.id === id);
+  if (!a || state.role !== "admin") return;
+  borrowMode = "external";
+  openModal(`
+    <div class="modal">
+      <div class="md-head">
+        <div><h3>登记借出</h3><div class="md-sub">保存后设备变为「已借出」，并向使用人发送一条钉钉单聊。</div></div>
+        <button class="icon-btn" onclick="attemptClose()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="md-body">
+        ${ctxHtml(a)}
+        <div class="fg" style="margin-bottom:16px">
+          <label>借用方式</label>
+          <div class="segment" id="modeSeg">
+            <button data-mode="group" onclick="setBorrowMode('group')">组内协调</button>
+            <button data-mode="external" class="on" onclick="setBorrowMode('external')">组外借用</button>
+          </div>
+          <div class="hint" id="modeHint">组外借用需要预计归还日期，到期后按全局提醒频率催还。</div>
+        </div>
+        <div class="form-grid">
+          <div class="fg full" id="fgUser">
+            <label>使用人<span class="req">*</span></label>
+            <div class="combo">
+              <input class="input full-w" id="bUser" placeholder="搜索姓名或拼音" autocomplete="off" onfocus="showPeople()" oninput="showPeople()" />
+              <div class="combo-list" id="peopleList"></div>
+            </div>
+            <div class="err">请选择一名使用人</div>
+          </div>
+          <div class="fg full" id="fgDue">
+            <label>预计归还日期<span class="req">*</span></label>
+            <input class="input full-w" id="bDue" type="date" value="2026-12-05" />
+            <div class="hint">按北京时间选择自然日，允许补录过去的日期。</div>
+            <div class="err">组外借用必须填写预计归还日期</div>
+          </div>
+          <div class="fg full">
+            <label>备注</label>
+            <textarea id="bRemark" maxlength="1000" placeholder="选填，最多 1,000 字符" oninput="countRemark(this)"></textarea>
+            <div class="counter" id="bCount">0 / 1000</div>
+          </div>
+        </div>
+      </div>
+      <div class="md-foot">
+        <button class="btn btn-ghost" onclick="attemptClose()">取消</button>
+        <button class="btn btn-primary" onclick="submitBorrow('${a.id}')">登记借出</button>
+      </div>
+    </div>`);
+  renderPeople("");
+}
+
+function setBorrowMode(mode){
+  borrowMode = mode;
+  modalDirty = true;
+  $$("#modeSeg button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
+  const due = $("#fgDue");
+  if (mode === "group"){
+    due.style.display = "none";
+    $("#bDue").value = "";
+    $("#modeHint").textContent = "组内协调只在组内流转，不设归还日期，不发生超期提醒。";
+  } else {
+    due.style.display = "";
+    if (!$("#bDue").value) $("#bDue").value = "2026-12-05";
+    $("#modeHint").textContent = "组外借用需要预计归还日期，到期后按全局提醒频率催还。";
+  }
+}
+
+function renderPeople(kw){
+  const k = (kw||"").trim().toLowerCase();
+  const list = PEOPLE.filter(p => !k || p.name.includes(k) || p.py.includes(k));
+  $("#peopleList").innerHTML = list.length
+    ? list.map(p => `<div class="combo-opt" onmousedown="pickPerson('${p.name}')">
+        <span class="mini-av">${p.name.slice(-1)}</span>${p.name}<small>${p.py}</small></div>`).join("")
+    : `<div class="combo-empty">没有匹配的人员</div>`;
+}
+function showPeople(){ $("#peopleList").classList.add("show"); renderPeople($("#bUser").value); }
+function pickPerson(name){ $("#bUser").value = name; modalDirty = true; $("#peopleList").classList.remove("show"); $("#fgUser").classList.remove("invalid"); }
+document.addEventListener("click", e => { if (!e.target.closest(".combo")) $("#peopleList")?.classList.remove("show"); });
+
+function countRemark(el){ $("#bCount").textContent = `${el.value.length} / 1000`; }
+
+function submitBorrow(id){
+  const a = assets.find(x => x.id === id);
+  const user = $("#bUser").value.trim();
+  const due = $("#bDue").value;
+  let ok = true;
+  if (!user){ $("#fgUser").classList.add("invalid"); ok = false; }
+  if (borrowMode === "external" && !due){ $("#fgDue").classList.add("invalid"); ok = false; }
+  if (!ok) return;
+  a.borrow = { mode:borrowMode, user, due: borrowMode === "external" ? due : "", remark: $("#bRemark").value.trim() };
+  closeModal();
+  applyFilters();
+  if (drawerId === id) renderDrawer();
+  toast("已登记借出，已发送钉钉单聊");
+}
+
+/* ==================== M04 登记归还 ==================== */
+function openReturn(id){
+  const a = assets.find(x => x.id === id);
+  if (!a || !a.borrow || state.role !== "admin") return;
+  const b = a.borrow;
+  const over = b.due ? dayDiff(TODAY, b.due) : 0;
+  openModal(`
+    <div class="modal">
+      <div class="md-head">
+        <div><h3>登记归还</h3><div class="md-sub">确认后设备恢复空闲，并清空借用方式、使用人、日期与备注。</div></div>
+        <button class="icon-btn" onclick="attemptClose()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="md-body">
+        <div class="ctx">
+          <div class="ctx-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2.4"/><path d="M11 18.5h2"/></svg></div>
+          <div><b>${esc(displayName(a))}</b><span>${esc(a.cat)} · ${esc(identifyText(a))}</span></div>
+          <span class="chip ${over>0?"over":"out"}"><i class="pt"></i>${over>0?`已超期 ${over} 天`:"已借出"}</span>
+        </div>
+        <div class="sum"><dl class="kv">
+          <dt>借用方式</dt><dd>${b.mode === "group" ? "组内协调" : "组外借用"}</dd>
+          <dt>使用人</dt><dd>${esc(b.user)}</dd>
+          ${b.mode === "external" ? `<dt>预计归还</dt><dd>${b.due}</dd>` : ""}
+          <dt>备注</dt><dd>${b.remark ? esc(b.remark) : `<span class="muted">未填写</span>`}</dd>
+        </dl></div>
+        <div class="hint" style="font-size:11.5px;color:#A9B8C4;margin-top:14px;line-height:1.6">
+          归还通知只会发给归还前记录的使用人；重复提交同一次归还不重复记录。
+        </div>
+      </div>
+      <div class="md-foot">
+        <button class="btn btn-ghost" onclick="attemptClose()">取消</button>
+        <button class="btn btn-primary" onclick="submitReturn('${a.id}')">登记归还</button>
+      </div>
+    </div>`);
+}
+
+function submitReturn(id){
+  const a = assets.find(x => x.id === id);
+  a.borrow = null;
+  closeModal();
+  applyFilters();
+  if (drawerId === id) renderDrawer();
+  toast("已登记归还，设备恢复空闲");
+}
+
+/* ==================== toast ==================== */
+function toast(msg){
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>${esc(msg)}`;
+  $("#toastWrap").appendChild(el);
+  setTimeout(() => { el.style.opacity = "0"; el.style.transition = "opacity .3s"; }, 2100);
+  setTimeout(() => el.remove(), 2450);
+}
+
+/* ==================== 全局按键 ==================== */
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if ($("#modalMask").classList.contains("show")) { attemptClose(); return; }
+  if ($("#drawer").classList.contains("show")) closeDrawer();
+});
+
+/* ==================== P02 配置通知消息 ==================== */
+const TPL_GROUPS = [
+  { title:"组内通知", keys:["coordination"] },
+  { title:"组外通知", keys:["external","overdue","groupSummary"] },
+  { title:"共用通知", keys:["return"] }
+];
+
+const TEMPLATES = {
+  coordination:{
+    name:"设备协调", channel:"single", state:"default", channelState:"enabled",
+    trigger:"以「组内协调」登记借出成功",
+    channelText:"企业应用机器人 → 钉钉单聊",
+    recipient:"使用人",
+    title:"设备协调 · {{品牌}} {{型号}}",
+    body:"{{品牌}} {{型号}} 已于 {{登记日期}} 登记借出，组内协调使用后请及时归还。",
+    linkText:"查看手机台账",
+    vars:["{{品牌}}","{{型号}}","{{登记日期}}"],
+    required:["{{品牌}}","{{型号}}","{{登记日期}}"],
+    savedAt:"2026-12-01 18:20", time:"18:20"
+  },
+  external:{
+    name:"设备外借", channel:"single", state:"custom", channelState:"enabled",
+    trigger:"以「组外借用」登记借出成功",
+    channelText:"企业应用机器人 → 钉钉单聊",
+    recipient:"使用人",
+    title:"设备外借 · {{品牌}} {{型号}}",
+    body:"已于 {{登记日期}} 登记借出 {{品牌}} {{型号}}，预计 {{预计归还日期}} 归还。",
+    linkText:"查看手机台账",
+    vars:["{{品牌}}","{{型号}}","{{登记日期}}","{{预计归还日期}}"],
+    required:["{{品牌}}","{{型号}}","{{登记日期}}","{{预计归还日期}}"],
+    savedAt:"2026-12-01 18:24", time:"18:24"
+  },
+  overdue:{
+    name:"个人超期提醒", channel:"single", state:"default", channelState:"enabled",
+    trigger:"工作日 17:00 检查，仍未归还且当日命中提醒频率",
+    channelText:"企业应用机器人 → 钉钉单聊",
+    recipient:"使用人（每人一份自己的设备清单）",
+    title:"超期提醒 · {{提醒日期}}",
+    body:"{{提醒日期}} 你有以下设备已超期，请尽快归还：\n{{我的超期设备清单}}",
+    linkText:"查看手机台账",
+    vars:["{{提醒日期}}","{{我的超期设备清单}}"],
+    required:["{{提醒日期}}","{{我的超期设备清单}}"],
+    savedAt:"2026-12-01 18:31", time:"17:00",
+    freq:"everyN", n:3
+  },
+  groupSummary:{
+    name:"群超期汇总", channel:"group", state:"default", channelState:"pending",
+    trigger:"本次检查至少有一台设备达到提醒条件",
+    channelText:"群消息通道 → 资产管理群",
+    recipient:"资产管理群",
+    title:"超期汇总 · {{提醒日期}}",
+    body:"{{提醒日期}} 以下设备已超期，请相关负责人尽快归还：\n{{群超期设备清单}}",
+    linkText:"查看资产管理台账",
+    vars:["{{提醒日期}}","{{群超期设备清单}}"],
+    required:["{{提醒日期}}","{{群超期设备清单}}"],
+    savedAt:"2026-12-01 18:35", time:"17:00",
+    freqNote:"提醒频率跟随「个人超期提醒」的全局设置"
+  },
+  return:{
+    name:"设备归还", channel:"single", state:"default", channelState:"enabled",
+    trigger:"组内或组外登记归还成功",
+    channelText:"企业应用机器人 → 钉钉单聊",
+    recipient:"归还前记录的使用人",
+    title:"设备归还 · {{品牌}} {{型号}}",
+    body:"{{品牌}} {{型号}} 已于 {{归还日期}} 归还，感谢配合。",
+    linkText:"查看手机台账",
+    vars:["{{品牌}}","{{型号}}","{{归还日期}}"],
+    required:["{{品牌}}","{{型号}}","{{归还日期}}"],
+    savedAt:"2026-12-01 18:40", time:"18:40"
+  }
+};
+const DEFAULT_TPL = JSON.parse(JSON.stringify(TEMPLATES));
+
+const FREQ_OPTIONS = [
+  { k:"off",      t:"关闭",                 d:"不发提醒，台账仍显示已超期" },
+  { k:"everyN",   t:"每 N 天",              d:"N 的整数倍工作日 17:00 发送" },
+  { k:"once",     t:"超期当天一次",          d:"当天 17:00 一条，之后不再发送" },
+  { k:"biweekly", t:"超期当天 + 隔周周一",    d:"当天一条，之后隔周周一发送直到归还" }
+];
+
+let currentTpl = "coordination";
+let p02Dirty = false;
+
+function showPage(name){
+  $("#pageLedger").style.display = name === "ledger" ? "" : "none";
+  $("#pageP02").style.display = name === "p02" ? "" : "none";
+  $(".crumb").innerHTML = name === "p02"
+    ? 'RelayHub <i>/</i> <b>资产管理</b> <i>/</i> 配置通知消息'
+    : 'RelayHub <i>/</i> <b>资产管理</b>';
+  if (name === "p02") renderP02(currentTpl);
+  window.scrollTo(0, 0);
+}
+
+function leaveP02(){
+  if (p02Dirty){
+    pendingAction = () => { p02Dirty = false; showPage("ledger"); };
+    openUnsaved();
+    return;
+  }
+  showPage("ledger");
+}
+
+function switchTpl(key){
+  if (key === currentTpl) return;
+  if (p02Dirty){
+    pendingAction = () => { p02Dirty = false; currentTpl = key; renderP02(key); };
+    openUnsaved();
+    return;
+  }
+  currentTpl = key;
+  renderP02(key);
+}
+
+function channelChip(t){
+  return t.channelState === "pending"
+    ? `<span class="chip over" style="height:21px;padding:0 8px"><i class="pt"></i>渠道待接入</span>`
+    : `<span class="chip free" style="height:21px;padding:0 8px"><i class="pt"></i>已启用</span>`;
+}
+
+function renderP02(key){
+  currentTpl = key;
+  const t = TEMPLATES[key];
+
+  // 左：模板列表
+  $("#tplList").innerHTML = TPL_GROUPS.map(g => `
+    <div class="tpl-group">${g.title}</div>
+    ${g.keys.map(k => {
+      const item = TEMPLATES[k];
+      return `<div class="tpl-item ${k === key ? "on" : ""}" onclick="switchTpl('${k}')">
+        <span class="nm">${item.name}</span>
+        <span class="ch">${item.channel === "group" ? "群聊" : "单聊"}</span>
+        <span class="ch" style="${item.state === "custom" ? "background:#EAF1F8;color:#2C5F94;border-color:#CBDCEA" : ""}">${item.state === "custom" ? "自定义" : "默认"}</span>
+      </div>`;
+    }).join("")}`).join("");
+
+  // 中：编辑区
+  $("#p02Editor").innerHTML = `
+    <div class="ed-sec">
+      <h4>发送规则 <span class="tip">渠道与收件规则只读</span></h4>
+      <div class="rules">
+        <div class="rule-item"><div class="k">触发时机</div><div class="v">${t.trigger}</div></div>
+        <div class="rule-item"><div class="k">发送渠道</div><div class="v">${t.channelText}</div></div>
+        <div class="rule-item"><div class="k">收件对象</div><div class="v">${t.recipient}</div></div>
+        <div class="rule-item"><div class="k">渠道状态</div><div class="v">${channelChip(t)}</div></div>
+      </div>
+    </div>
+
+    ${t.freqNote ? `
+    <div class="ed-sec">
+      <h4>提醒频率 <span class="tip">全局生效</span></h4>
+      <div class="rules" style="grid-template-columns:1fr">
+        <div class="rule-item"><div class="v" style="color:#586B7F">${t.freqNote}</div></div>
+      </div>
+    </div>` : ""}
+
+    ${t.freq ? `
+    <div class="ed-sec">
+      <h4>提醒频率 <span class="tip">全局生效，所有超期设备统一使用</span></h4>
+      <div class="freq-grid">
+        ${FREQ_OPTIONS.map(o => `
+          <div class="freq ${t.freq === o.k ? "on" : ""}" onclick="setFreq('${o.k}')">
+            <span class="rd"></span>
+            <div style="flex:1">
+              <div class="ft">${o.t}${o.k === "everyN" ? `<input class="num" id="freqN" value="${t.n}" onclick="event.stopPropagation()" oninput="setFreqN(this.value)" />` : ""}</div>
+              <div class="fd">${o.d}</div>
+            </div>
+          </div>`).join("")}
+      </div>
+    </div>` : ""}
+
+    <div class="ed-sec">
+      <h4>标题 <span class="tip">仅支持单值变量，最多 200 字符</span></h4>
+      <input class="ed-input" id="edTitle" maxlength="200" value="${esc(t.title)}" oninput="syncField('edTitle')" />
+      <div class="field-err" id="errTitle">标题不能为空</div>
+    </div>
+
+    <div class="ed-sec">
+      <h4>正文 <span class="tip">支持 Markdown，设备清单类变量仅用于正文</span></h4>
+      <textarea class="ed-textarea" id="edBody" oninput="syncField('edBody')">${esc(t.body)}</textarea>
+      <div class="field-foot">
+        <span class="counter" id="bodyCount">${t.body.length} / 2000</span>
+      </div>
+      <div class="field-err" id="errBody">正文不能为空</div>
+      <div class="field-err" id="errVars"></div>
+    </div>
+
+    <div class="ed-sec">
+      <h4>可用变量 <span class="tip">点击插入到光标位置</span></h4>
+      <div class="var-row">
+        ${t.vars.map(v => `<span class="var-chip" onclick="insertVar('${v}')">${v}</span>`).join("")}
+      </div>
+    </div>
+
+    <div class="ed-sec">
+      <h4>${t.channel === "group" ? "卡片按钮文案" : "台账跳转文案"} <span class="tip">地址由系统提供，无需填写链接</span></h4>
+      <input class="ed-input" id="edLink" maxlength="200" value="${esc(t.linkText)}" oninput="syncField('edLink')" />
+    </div>`;
+
+  // 右：预览
+  $("#p02Preview").innerHTML = buildPreview(t);
+
+  // 底部信息
+  $("#saveMeta").innerHTML = `
+    <span>最近保存 ${t.savedAt}</span>
+    <span style="color:#CBD8E2">·</span>
+    <span>${t.state === "default" ? "当前生效：系统默认模板" : "当前生效：自定义模板"}</span>`;
+}
+
+function setFreq(k){
+  const t = TEMPLATES[currentTpl];
+  t.freq = k;
+  p02Dirty = true;
+  renderP02(currentTpl);
+}
+function setFreqN(v){
+  const t = TEMPLATES[currentTpl];
+  t.n = Math.max(1, parseInt(v || "1", 10) || 1);
+  p02Dirty = true;
+}
+
+function syncField(id){
+  const t = TEMPLATES[currentTpl];
+  if (id === "edTitle") t.title = $("#edTitle").value;
+  if (id === "edBody"){
+    t.body = $("#edBody").value;
+    $("#bodyCount").textContent = `${t.body.length} / 2000`;
+  }
+  if (id === "edLink") t.linkText = $("#edLink").value;
+  p02Dirty = true;
+}
+
+function insertVar(v){
+  const active = document.activeElement;
+  const target = (active && ["edTitle","edBody","edLink"].includes(active.id)) ? active : $("#edBody");
+  const s = target.selectionStart ?? target.value.length;
+  const e = target.selectionEnd ?? target.value.length;
+  target.value = target.value.slice(0, s) + v + target.value.slice(e);
+  target.focus();
+  target.selectionStart = target.selectionEnd = s + v.length;
+  syncField(target.id);
+}
+
+const PV_SAMPLE = {
+  "{{品牌}}":"小米", "{{型号}}":"14 Pro", "{{登记日期}}":"2026-12-01",
+  "{{预计归还日期}}":"2026-12-05", "{{归还日期}}":"2026-12-01", "{{提醒日期}}":"2026-12-01"
+};
+const PV_MINE = [
+  { dev:"小米 14 Pro", due:"2026-11-29", late:2 },
+  { dev:"测试手机 A", due:"2026-12-01", late:1 }
+];
+const PV_GROUP = [
+  { who:"成员甲", dev:"小米 14 Pro", due:"2026-11-29", late:2 },
+  { who:"成员丙", dev:"MacBook Pro", due:"2026-11-26", late:5 }
+];
+
+function fillPv(text){
+  let out = text;
+  Object.keys(PV_SAMPLE).forEach(k => { out = out.split(k).join(PV_SAMPLE[k]); });
+  return out;
+}
+
+function buildPreview(t){
+  const isGroup = t.channel === "group";
+  const listVar = isGroup ? "{{群超期设备清单}}" : "{{我的超期设备清单}}";
+  const hasList = t.body.includes(listVar);
+  const bodyText = fillPv(t.body.split(listVar).join("").trim());
+
+  let listHtml = "";
+  if (hasList){
+    listHtml = `<div class="dt-list">` + (isGroup ? PV_GROUP : PV_MINE).map(d => `
+      <div class="dt-li">
+        ${isGroup ? `<span class="who">${d.who}</span>` : ""}
+        <span class="dev">${d.dev}</span>
+        <span style="color:#8A9DAC;font-size:10.5px">${d.due}</span>
+        <span class="late">超期 ${d.late} 天</span>
+      </div>`).join("") + `</div>`;
+  }
+
+  const warn = isGroup ? `
+    <div class="pv-warn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>
+      群消息通道待接入，接入后按当前模板自动发送；现在仍可编辑、预览与保存。
+    </div>` : "";
+
+  return `
+    <div class="pv-head"><b>${isGroup ? "钉钉群聊预览" : "钉钉单聊预览"}</b><span class="chip soft" style="height:20px;padding:0 7px">即时渲染</span></div>
+    ${warn}
+    <div class="dt-panel">
+      <div class="dt-top">
+        <div class="dt-av">${isGroup ? "群" : "资"}</div>
+        <div class="dt-who">
+          <b>${isGroup ? "资产管理群" : "RelayHub 资产助手"}</b>
+          <span>${isGroup ? "群消息通道" : "企业应用机器人"}</span>
+        </div>
+        <span class="dt-time">${t.time}</span>
+      </div>
+      <div class="dt-bubble">
+        <div class="dt-title">${esc(fillPv(t.title))}</div>
+        <div class="dt-text">${esc(bodyText)}</div>
+        ${listHtml}
+        ${isGroup
+          ? `<div class="dt-btn">${esc(t.linkText)}</div>`
+          : `<div class="dt-link"><span>${esc(t.linkText)}</span>
+               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+             </div>`}
+      </div>
+    </div>
+    <p class="pv-note">预览使用虚构的设备与人员，仅渲染画面，不代表实际送达结果。通知结果记录在投递日志中，不在界面展示。</p>`;
+}
+
+function saveTemplate(){
+  const t = TEMPLATES[currentTpl];
+  const titleEl = $("#edTitle"), bodyEl = $("#edBody");
+  let ok = true;
+
+  $("#errTitle").classList.remove("show");
+  $("#errBody").classList.remove("show");
+  $("#errVars").classList.remove("show");
+
+  if (!t.title.trim()){ $("#errTitle").classList.add("show"); ok = false; }
+  if (!t.body.trim()){ $("#errBody").classList.add("show"); ok = false; }
+
+  if (ok){
+    const missing = (t.required || []).filter(v => !t.body.includes(v) && !(t.title || "").includes(v));
+    const inTitleOnly = (t.required || []).filter(v => v.includes("清单") && t.title.includes(v));
+    if (missing.length){
+      $("#errVars").textContent = `缺少必含变量：${missing.join("、")}`;
+      $("#errVars").classList.add("show");
+      ok = false;
+    } else if (inTitleOnly.length){
+      $("#errVars").textContent = `设备清单类变量不能用于标题：${inTitleOnly.join("、")}`;
+      $("#errVars").classList.add("show");
+      ok = false;
+    }
+  }
+  if (!ok) return;
+
+  t.state = "custom";
+  t.savedAt = "2026-12-02 10:42";
+  p02Dirty = false;
+  renderP02(currentTpl);
+  toast("模板已保存，仅对之后生成的通知生效");
+}
+
+function restoreDefault(){
+  const d = DEFAULT_TPL[currentTpl];
+  TEMPLATES[currentTpl] = JSON.parse(JSON.stringify(d));
+  p02Dirty = false;
+  renderP02(currentTpl);
+  toast("已载入系统默认模板，保存后生效");
+}
+
+const params = new URLSearchParams(location.search);
+
+function setRole(role){
+  state.role = role;
+  $$("#roleSwitch button").forEach(b => b.classList.toggle("on", b.dataset.role === role));
+  const admin = role === "admin";
+  $("#btnAdd").style.display = admin ? "" : "none";
+  if ($("#btnNotifyCfg")) $("#btnNotifyCfg").style.display = admin ? "" : "none";
+  $("#userName").textContent = admin ? "肖强" : "李娜";
+  $("#userRole").textContent = admin ? "管理员" : "普通成员";
+  $("#avatarTxt").textContent = admin ? "肖" : "李";
+  $("#pageSub").textContent = admin
+    ? "管理测试组设备资料与借还登记"
+    : "查看设备资料与当前使用人，写操作需管理员权限";
+}
+
+(function init(){
+  syncFilterDisabled();
+
+  if (params.get("shot") === "1"){
+    $(".demo-wrap").style.display = "none";
+    $(".role-switch").style.display = "none";
+  }
+  if (params.get("role") === "member") setRole("member");
+
+  const view = params.get("view");
+
+  if (view === "p02"){
+    state.demoState = "normal"; renderTable();
+    currentTpl = params.get("tpl") || "coordination";
+    showPage("p02");
+    return;
+  }
+  if (view === "drawer"){
+    state.demoState = "normal"; renderTable();
+    openDrawer(params.get("id") || "A-1002");
+    return;
+  }
+  if (view === "modal"){
+    state.demoState = "normal"; renderTable();
+    const type = params.get("type");
+    const id = params.get("id") || "A-1002";
+    if (type === "create") openCreate();
+    else if (type === "edit") openEdit(id);
+    else if (type === "borrow"){
+      openBorrow(params.get("id") || "A-1001");
+      if (params.get("mode") === "group") setBorrowMode("group");
+    }
+    else if (type === "return") openReturn(id);
+    else if (type === "unsaved"){ openCreate(); modalDirty = true; openUnsaved(); }
+    return;
+  }
+
+  state.demoState = params.get("state") || "loading";
+  renderTable();
+  if (state.demoState === "loading") setTimeout(() => {
+    if (state.demoState === "loading"){ state.demoState = "normal"; renderTable(); }
+  }, 700);
+})();
+</script>
+</body>
+</html>

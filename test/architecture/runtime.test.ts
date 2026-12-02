@@ -66,7 +66,7 @@ describe("Relay runtime", () => {
   it("registers the default domain modules and their capabilities", async () => {
     const application = createDefaultRelayApplication(config);
 
-    assert.deepEqual(application.listModules(), ["security", "event-history", "notifications", "ai", "workflows", "pipeline-evidence", "management-ui", "overtime", "test-management", "test-platform", "task-assignment-notifications", "task-notifications", "test-reports", "release-artifacts", "publication-review", "qa-reports", "web-task-sync", "zentao-statistics", "zentao-webhook"]);
+    assert.deepEqual(application.listModules(), ["security", "event-history", "notifications", "ai", "workflows", "pipeline-evidence", "management-ui", "phone-loans", "overtime", "test-management", "test-platform", "task-assignment-notifications", "task-notifications", "test-reports", "release-artifacts", "publication-review", "qa-reports", "web-task-sync", "zentao-statistics", "zentao-webhook"]);
     const capabilities = application.capabilities.list().map((capability) => capability.name);
     assert(capabilities.includes("notifications.preview-push"));
     assert(capabilities.includes("notifications.queue.status"));

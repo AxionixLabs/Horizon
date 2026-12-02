@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>配置通知消息 · RelayHub</title>
+<style>
+  :root{
+    --bg:#F1F4F7;
+    --sidebar:#202F42;
+    --sidebar-hover:rgba(255,255,255,.06);
+    --sidebar-active:rgba(255,255,255,.10);
+    --sidebar-line:rgba(255,255,255,.10);
+    --card:#FFFFFF;
+    --primary:#284E7C;
+    --primary-hover:#2F5E96;
+    --primary-soft:#EDF3F9;
+    --ink:#243346;
+    --ink-2:#586B7F;
+    --ink-3:#8497A6;
+    --line:#E3EAF0;
+    --line-2:#CFDDE6;
+    --shadow-card:0 10px 30px rgba(19,39,43,.07);
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Segoe UI","Microsoft YaHei",-apple-system,sans-serif;
+    font-size:14px;-webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit;}
+  input,select,textarea{font-family:inherit;}
+
+  .app{display:flex;height:100vh;overflow:hidden;}
+
+  /* 侧边栏 */
+  .sidebar{
+    width:248px;flex:0 0 248px;background:var(--sidebar);color:#CAD4D4;
+    display:flex;flex-direction:column;padding:22px 14px 16px;height:100vh;overflow-y:auto;
+  }
+  .brand{display:flex;align-items:center;gap:10px;padding:0 6px 18px;}
+  .brand-mark{
+    width:38px;height:38px;border-radius:11px;flex:0 0 38px;
+    background:radial-gradient(120% 120% at 25% 15%,#7FB4E8 0%,#3C6FA8 45%,#1E3E64 100%);
+    display:flex;align-items:center;justify-content:center;color:#fff;
+    box-shadow:0 6px 14px rgba(0,0,0,.25);
+  }
+  .brand-name{font-size:17px;font-weight:600;color:#F1F4F3;line-height:1.2;}
+  .brand-sub{font-size:11px;color:#8FA3B3;margin-top:3px;}
+  .brand-divider{
+    display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:#F1F4F3;
+    letter-spacing:.6px;padding:0 6px 12px;margin-bottom:6px;border-bottom:1px solid var(--sidebar-line);
+  }
+  .brand-divider span{font-size:10px;font-weight:400;color:#7E93A5;letter-spacing:0;align-self:flex-end;padding-bottom:2px;}
+  .nav-group{font-size:11.5px;color:#7E93A5;padding:14px 10px 6px;letter-spacing:.3px;}
+  .nav-item{
+    display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;margin-bottom:2px;
+    border-radius:8px;font-size:14px;color:#CAD4D4;cursor:pointer;transition:.16s;
+  }
+  .nav-item svg{width:17px;height:17px;flex:0 0 17px;opacity:.75;}
+  .nav-item:hover{background:var(--sidebar-hover);color:#F1F4F3;}
+  .nav-item.active{background:var(--sidebar-active);color:#fff;font-weight:600;}
+  .nav-item.active svg{opacity:1;}
+  .sidebar-foot{
+    margin-top:auto;padding:14px 10px 0;border-top:1px solid var(--sidebar-line);
+    font-size:11px;color:#6E8496;display:flex;align-items:center;gap:7px;
+  }
+  .dot{width:6px;height:6px;border-radius:50%;background:#4FC08D;flex:0 0 6px;}
+
+  /* 主区 */
+  .main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;height:100vh;}
+  .topbar{height:64px;flex:0 0 64px;display:flex;align-items:center;gap:14px;padding:0 24px;}
+  .crumb{font-size:13px;color:var(--ink-3);display:flex;align-items:center;gap:8px;}
+  .crumb b{color:var(--ink);font-weight:600;}
+  .crumb i{font-style:normal;color:#C2CFD9;}
+  .top-actions{margin-left:auto;display:flex;align-items:center;gap:10px;}
+  .sync{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink-2);margin-right:2px;}
+  .sync .dot{width:7px;height:7px;flex:0 0 7px;box-shadow:0 0 0 3px rgba(79,192,141,.16);}
+  .btn{
+    height:38px;padding:0 15px;border-radius:8px;border:1px solid transparent;
+    font-size:13px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:7px;
+    transition:.16s;white-space:nowrap;
+  }
+  .btn svg{width:15px;height:15px;}
+  .btn-primary{background:var(--primary);color:#fff;}
+  .btn-primary:hover{background:var(--primary-hover);box-shadow:0 6px 16px rgba(40,78,124,.22);}
+  .btn-ghost{background:#fff;border-color:var(--line-2);color:var(--ink);}
+  .btn-ghost:hover{border-color:#AEC4D4;background:#FAFCFD;}
+  .btn-sm{height:32px;padding:0 12px;font-size:12.5px;}
+  .avatar-chip{display:flex;align-items:center;gap:9px;padding-left:12px;border-left:1px solid var(--line-2);margin-left:4px;}
+  .avatar{
+    width:32px;height:32px;border-radius:9px;background:#E6EDF4;color:#4A6B87;
+    display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;
+  }
+  .avatar-meta b{display:block;font-size:12.5px;font-weight:600;color:var(--ink);line-height:1.25;}
+  .avatar-meta span{font-size:11px;color:var(--ink-3);}
+  .chev{width:14px;height:14px;color:#9AACBA;}
+
+  .page{flex:1;min-height:0;overflow-y:auto;padding:0 24px 28px;}
+  .wrap{max-width:1440px;margin:0 auto;}
+
+  /* 页头 */
+  .bar-wrap{position:sticky;top:0;z-index:30;background:var(--bg);padding:16px 0 12px;}
+  .bar{
+    height:56px;background:#fff;border:1px solid var(--line);border-radius:12px;
+    display:flex;align-items:center;gap:14px;padding:0 16px;box-shadow:var(--shadow-card);
+  }
+  .back{
+    height:32px;padding:0 11px 0 8px;border:1px solid var(--line-2);background:#fff;border-radius:8px;
+    color:var(--ink-2);font-size:12.5px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:.15s;
+  }
+  .back:hover{border-color:#AEC4D4;color:var(--ink);background:#FAFCFD;}
+  .bar h1{font-size:16px;font-weight:600;margin:0;letter-spacing:.2px;}
+  .bar-right{margin-left:auto;display:flex;align-items:center;gap:16px;}
+  .save-meta{font-size:11.5px;color:#93A8B8;display:flex;align-items:center;gap:7px;}
+  .save-meta .st{color:#1D7A4C;background:#E9F5EE;border-radius:4px;padding:1px 6px;font-size:10.5px;}
+
+  /* 渠道提示条 */
+  .banner{
+    display:flex;gap:9px;align-items:flex-start;background:#FDF6EA;border:1px solid #F0DFC2;
+    border-radius:10px;padding:9px 13px;font-size:11.5px;color:#8A6318;line-height:1.6;margin-bottom:12px;
+  }
+  .banner svg{width:15px;height:15px;flex:0 0 15px;margin-top:1px;}
+  .banner b{font-weight:600;}
+
+  /* 三栏 */
+  .grid{display:grid;grid-template-columns:240px minmax(0,1fr) 400px;gap:24px;align-items:start;}
+
+  /* 左栏 */
+  .left-card{
+    background:#fff;border:1px solid var(--line);border-radius:10px;padding:13px 14px 13px 17px;
+    cursor:pointer;transition:.15s;position:relative;margin-bottom:10px;
+  }
+  .left-card:hover{border-color:#C3D5E3;background:#FCFDFE;}
+  .left-card.on{background:#F6FAFD;border-color:#C9DAE8;box-shadow:inset 3px 0 0 var(--primary);}
+  .left-card .nm{font-size:13px;font-weight:600;color:var(--ink);line-height:1.3;}
+  .left-card.on .nm{color:var(--primary);}
+  .tags{display:flex;gap:5px;margin-top:7px;}
+  .tag{
+    font-size:10.5px;line-height:1.7;padding:0 6px;border-radius:4px;
+    background:#F1F5F8;color:#71879A;border:1px solid #E6EDF2;
+  }
+  .left-card.on .tag{background:#fff;border-color:#D3E1EC;color:#4A729B;}
+  .left-note{font-size:11.5px;color:#93A8B8;line-height:1.75;padding:4px 2px 0;}
+
+  /* 中栏 */
+  .mid{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px;box-shadow:var(--shadow-card);}
+  .rules{
+    background:#F7FAFC;border:1px solid #E8EFF5;border-radius:10px;padding:11px 14px;
+    display:flex;flex-direction:column;gap:9px;margin-bottom:14px;
+  }
+  .rk{display:flex;align-items:flex-start;gap:12px;font-size:12.5px;line-height:1.55;}
+  .rk .k{color:#8A9DAC;flex:0 0 64px;}
+  .rk .v{color:var(--ink);flex:1;min-width:0;}
+  .rk.lock .v{color:#B3C1CC;}
+  .rk-hint{font-size:10.8px;color:#A9B8C4;line-height:1.55;margin:-2px 0 13px 76px;}
+
+  .freqs{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+  .fq{
+    display:flex;align-items:center;gap:6px;font-size:11px;color:#586B7F;background:#fff;
+    border:1px solid var(--line-2);border-radius:7px;padding:4px 8px;cursor:pointer;transition:.15s;
+  }
+  .fq:hover{border-color:#B7CBD9;}
+  .fq.on{border-color:var(--primary);background:#F1F6FB;color:var(--primary);font-weight:600;}
+  .fq .rd{width:10px;height:10px;border-radius:50%;border:1.4px solid #B9C8D4;flex:0 0 10px;position:relative;}
+  .fq.on .rd{border-color:var(--primary);}
+  .fq.on .rd::after{content:"";position:absolute;inset:2px;border-radius:50%;background:var(--primary);}
+  .fq input.n{
+    width:32px;height:19px;border:1px solid var(--line-2);border-radius:5px;text-align:center;
+    font-size:11.5px;color:var(--ink);outline:none;background:#fff;
+  }
+
+  .field{margin-bottom:12px;}
+  .fh{display:flex;align-items:center;margin-bottom:7px;}
+  .fh label{font-size:12.5px;color:var(--ink-2);}
+  .fh .md-tip{font-size:10.5px;color:#B3C1CC;margin-left:8px;letter-spacing:.3px;}
+  .counter{margin-left:auto;font-size:11px;color:#A9B8C4;}
+  .dot-unsaved{width:6px;height:6px;border-radius:50%;background:var(--primary);margin-left:6px;}
+  .i{
+    width:100%;height:38px;border:1px solid var(--line-2);border-radius:9px;padding:0 12px;
+    font-size:13px;color:var(--ink);outline:none;transition:.15s;
+  }
+  .i:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(40,78,124,.11);}
+  .ta-wrap{position:relative;}
+  .ta{
+    width:100%;min-height:260px;border:1px solid var(--line-2);border-radius:9px;padding:12px 12px 26px;
+    font-size:12.5px;line-height:1.85;color:var(--ink);outline:none;resize:vertical;
+    font-family:"Consolas","Microsoft YaHei",monospace;transition:.15s;
+  }
+  .ta:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(40,78,124,.11);}
+  .md-badge{
+    position:absolute;right:9px;bottom:8px;font-size:10px;color:#B3C1CC;background:#fff;
+    padding:1px 5px;border-radius:4px;pointer-events:none;letter-spacing:.4px;
+  }
+  .err{display:none;font-size:11.5px;color:#C0392B;margin-top:6px;}
+  .err.show{display:block;}
+  .i.invalid,.ta.invalid{border-color:#D9534F;}
+
+  .vars{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px;}
+  .chipv{
+    font-size:11.5px;padding:4px 9px;border-radius:6px;background:#EAF1F8;color:#2C5F94;
+    cursor:pointer;font-family:"Consolas",monospace;border:1px solid transparent;transition:.15s;
+  }
+  .chipv:hover{background:#DFEAF5;border-color:#C9DBEA;}
+  .foot{border-top:1px solid #EEF3F7;padding-top:13px;}
+
+  /* 右栏 */
+  .right{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:var(--shadow-card);}
+  .sample{display:flex;align-items:center;gap:7px;font-size:11.5px;color:#93A8B8;margin-bottom:11px;}
+  .sample b{font-weight:600;color:#71879A;}
+  .tabs2{display:flex;gap:4px;background:#F1F5F8;border-radius:8px;padding:3px;margin-bottom:12px;}
+  .tabs2 button{
+    flex:1;height:28px;border:none;background:transparent;border-radius:6px;font-size:12px;
+    color:#586B7F;cursor:pointer;transition:.15s;
+  }
+  .tabs2 button.on{background:#fff;color:var(--primary);font-weight:600;box-shadow:0 1px 3px rgba(19,39,43,.1);}
+
+  .dt-panel{background:#fff;border:1px solid #E3EAF0;border-radius:12px;padding:14px;background:#FBFCFD;}
+  .dt-top{display:flex;align-items:center;gap:9px;padding-bottom:11px;border-bottom:1px dashed #E9EFF5;margin-bottom:13px;}
+  .dt-av{
+    width:30px;height:30px;border-radius:9px;flex:0 0 30px;color:#fff;font-size:11px;
+    background:radial-gradient(120% 120% at 25% 15%,#6FA6DC 0%,#3C6FA8 55%,#23496F 100%);
+    display:flex;align-items:center;justify-content:center;font-weight:600;
+  }
+  .dt-who b{display:block;font-size:12px;font-weight:600;color:var(--ink);}
+  .dt-who span{font-size:10.5px;color:#9AACBA;}
+  .dt-time{margin-left:auto;font-size:10.5px;color:#B3C1CC;}
+  .bubble{background:#F1F4F8;border-radius:10px;padding:12px 13px;}
+  .bubble .t{font-size:12.5px;font-weight:600;margin-bottom:7px;line-height:1.45;}
+  .bubble .c{font-size:12px;line-height:1.8;color:#3E5468;white-space:pre-wrap;}
+  .link-row{
+    margin-top:11px;padding-top:9px;border-top:1px solid #E1E8EE;font-size:11.5px;color:#2C5F94;
+    display:flex;align-items:center;justify-content:space-between;
+  }
+  .dev-list{display:flex;flex-direction:column;gap:7px;margin-top:9px;}
+  .dev{
+    background:#fff;border:1px solid #E6EDF3;border-radius:7px;padding:8px 10px;
+    display:flex;align-items:center;gap:7px;font-size:11.5px;
+  }
+  .dev .who{color:#586B7F;flex:0 0 40px;}
+  .dev .nm{color:var(--ink);font-weight:500;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .dev .due{color:#8A9DAC;font-size:10.5px;}
+  .dev .late{color:#A32A2A;font-size:10.5px;background:#FBECEC;border-radius:4px;padding:1px 5px;white-space:nowrap;}
+  .card-btn{
+    margin-top:11px;background:#fff;border:1px solid #D6E1EA;border-radius:7px;text-align:center;
+    font-size:11.5px;padding:7px;color:#2C5F94;
+  }
+  .pv-note{
+    margin-top:13px;font-size:10.8px;color:#A9B8C4;line-height:1.65;
+    border-top:1px dashed #E1E8EE;padding-top:11px;
+  }
+  .pv-note.warn{color:#8A6318;}
+
+  /* toast */
+  .toast-wrap{position:fixed;top:22px;left:50%;transform:translateX(-50%);z-index:300;display:flex;flex-direction:column;gap:9px;align-items:center;}
+  .toast{
+    display:flex;align-items:center;gap:9px;background:#1F3247;color:#F1F4F7;font-size:13px;
+    padding:10px 16px;border-radius:9px;box-shadow:0 10px 28px rgba(16,30,40,.28);animation:tin .22s ease-out;
+  }
+  .toast svg{width:15px;height:15px;color:#5FD39C;}
+  @keyframes tin{from{opacity:0;transform:translateY(-8px);}to{opacity:1;transform:none;}}
+
+  /* 确认弹窗 */
+  .mask{
+    position:fixed;inset:0;background:rgba(16,28,40,.44);z-index:200;display:flex;
+    align-items:center;justify-content:center;opacity:0;visibility:hidden;transition:.18s;
+  }
+  .mask.show{opacity:1;visibility:visible;}
+  .modal{
+    width:448px;max-width:92vw;background:#fff;border-radius:14px;box-shadow:0 18px 48px rgba(16,30,40,.2);
+    padding:22px 24px 18px;
+  }
+  .mh{display:flex;gap:14px;align-items:flex-start;}
+  .mico{
+    width:44px;height:44px;border-radius:12px;background:#FDF3E6;color:#B4761C;flex:0 0 44px;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .mh h3{margin:0;font-size:16px;font-weight:600;}
+  .mh p{margin:6px 0 0;font-size:12.5px;color:#8497A6;line-height:1.6;}
+  .mf{display:flex;justify-content:flex-end;gap:10px;margin-top:22px;}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6l7-3z"/></svg>
+      </div>
+      <div><div class="brand-name">RelayHub</div><div class="brand-sub">数据与设置中心</div></div>
+    </div>
+    <div class="brand-divider">NEEWER<span>®</span></div>
+    <div class="nav-group">工作台</div>
+    <a class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/></svg>平台总览</a>
+    <a class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1.2"/><circle cx="3.5" cy="12" r="1.2"/><circle cx="3.5" cy="18" r="1.2"/></svg>任务管理</a>
+    <a class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>缺陷日报</a>
+    <a class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h9a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2V4z"/><path d="M15 8h5v12H15z"/></svg>发布报告</a>
+    <a class="nav-item active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18"/></svg>资产管理</a>
+    <a class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 12h10M4 19h7"/><circle cx="18" cy="12" r="2"/><circle cx="14" cy="19" r="2"/></svg>植间来信</a>
+    <div class="nav-group">数据与配置</div>
+    <a class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>数据设置</a>
+    <div class="sidebar-foot"><span class="dot"></span>工作空间在线</div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="crumb">RelayHub <i>/</i> 资产管理 <i>/</i> <b>配置通知消息</b></div>
+      <div class="top-actions">
+        <div class="sync"><span class="dot"></span>自动同步</div>
+        <button class="btn btn-ghost" onclick="toast('已刷新')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>刷新
+        </button>
+        <div class="avatar-chip">
+          <div class="avatar">肖</div>
+          <div class="avatar-meta"><b>肖强</b><span>管理员</span></div>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+      </div>
+    </div>
+
+    <div class="page" id="page">
+      <div class="wrap">
+        <div class="bar-wrap">
+          <div class="bar">
+            <button class="back" onclick="leave()">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+              返回资产管理
+            </button>
+            <h1>配置通知消息</h1>
+            <div class="bar-right">
+              <div class="save-meta" id="saveMeta"></div>
+              <button class="btn btn-primary" onclick="save()">保存模板</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="bannerZone"></div>
+
+        <div class="grid">
+          <aside>
+            <div id="tplList"></div>
+            <p class="left-note">归还流程不发送通知；超期提醒同时发送单聊与群消息。</p>
+          </aside>
+
+          <section class="mid" id="mid"></section>
+
+          <aside class="right" id="right"></aside>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="mask" id="mask">
+  <div class="modal">
+    <div class="mh">
+      <div class="mico">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+      </div>
+      <div>
+        <h3>未保存的修改</h3>
+        <p>当前模板有未保存的改动，离开后这些内容会丢失。</p>
+      </div>
+    </div>
+    <div class="mf">
+      <button class="btn btn-primary" onclick="hideConfirm()">继续编辑</button>
+      <button class="btn btn-ghost" onclick="discard()">放弃修改</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+const qs = new URLSearchParams(location.search);
+const SHOT = qs.get("shot") === "1";
+
+/* ==================== 数据 ==================== */
+const TPL = {
+  borrow:{
+    name:"设备外借",
+    tags:["单聊"],
+    trigger:"登记借出成功（组内协调与组外借用均触发）",
+    channel:"企业应用机器人 → 钉钉单聊",
+    recipient:"使用人",
+    freqLocked:true,
+    title:"设备外借 · {{品牌}} {{型号}}",
+    body:"已于 {{登记日期}} 登记借出 {{品牌}} {{型号}}，预计 {{预计归还日期}} 归还。",
+    vars:["{{品牌}}","{{型号}}","{{登记日期}}","{{预计归还日期}}"],
+    required:["{{品牌}}","{{型号}}","{{登记日期}}","{{预计归还日期}}"],
+    link:"查看手机台账",
+    savedAt:"2026-12-01 18:24"
+  },
+  overdue:{
+    name:"个人超期提醒",
+    tags:["单聊","群聊"],
+    trigger:"工作日 17:00 定时检查，命中提醒频率时发送",
+    channel:"单聊：企业应用机器人 · 群聊：群消息通道",
+    recipient:"使用人 / 资产管理群",
+    freq:"everyN", n:3,
+    title:"超期提醒 · {{提醒日期}}",
+    body:"{{提醒日期}} 你有以下设备已超期，请尽快归还：\n{{超期设备清单}}",
+    vars:["{{提醒日期}}","{{超期设备清单}}"],
+    required:["{{提醒日期}}","{{超期设备清单}}"],
+    link:"查看手机台账",
+    savedAt:"2026-12-01 18:31"
+  }
+};
+const DEFAULTS = JSON.parse(JSON.stringify(TPL));
+
+const FREQ = [
+  { k:"off",      t:"关闭" },
+  { k:"everyN",   t:"每 N 天" },
+  { k:"once",     t:"超期当天一次" },
+  { k:"biweekly", t:"超期当天 + 隔周周一" }
+];
+
+const MY_DEVICES = [
+  { nm:"小米 14 Pro", due:"2026-11-29", late:2 },
+  { nm:"测试手机 A", due:"2026-12-01", late:1 }
+];
+const GROUP_DEVICES = [
+  { who:"成员甲", nm:"小米 14 Pro", due:"2026-11-29", late:2 },
+  { who:"成员甲", nm:"测试手机 A", due:"2026-12-01", late:1 },
+  { who:"成员丙", nm:"MacBook Pro", due:"2026-11-26", late:5 },
+  { who:"成员乙", nm:"iPad Air", due:"2026-11-30", late:1 },
+  { who:"成员丁", nm:"转接器 A", due:"2026-11-27", late:4 }
+];
+
+const state = {
+  tpl: qs.get("tpl") === "overdue" ? "overdue" : "borrow",
+  pv: qs.get("pv") === "group" ? "group" : "single",
+  dirty: qs.get("state") === "dirty",
+  error: qs.get("state") === "error",
+  pending: true
+};
+const pendingAction = { fn:null };
+
+/* ==================== 渲染 ==================== */
+function render(){
+  const t = TPL[state.tpl];
+  const isOverdue = state.tpl === "overdue";
+
+  // 页头信息
+  document.getElementById("saveMeta").innerHTML =
+    `最近保存 ${t.savedAt} <span class="st">已生效</span>`;
+
+  // 渠道提示条：群通道待接入
+  document.getElementById("bannerZone").innerHTML = isOverdue ? `
+    <div class="banner">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>
+      <div><b>群消息渠道待接入。</b>单聊提醒照常发送；群超期汇总在群通道接入后自动启用，当前配置会保留并继续生效。</div>
+    </div>` : "";
+
+  // 左栏
+  document.getElementById("tplList").innerHTML = Object.keys(TPL).map(k => `
+    <div class="left-card ${k === state.tpl ? "on" : ""}" onclick="switchTpl('${k}')">
+      <div class="nm">${TPL[k].name}</div>
+      <div class="tags">${TPL[k].tags.map(x => `<span class="tag">${x}</span>`).join("")}</div>
+    </div>`).join("");
+
+  // 中栏
+  const missingVars = (t.required || []).filter(v => !t.body.includes(v));
+  document.getElementById("mid").innerHTML = `
+    <div class="rules">
+      <div class="rk"><span class="k">触发时机</span><span class="v">${t.trigger}</span></div>
+      <div class="rk"><span class="k">渠道</span><span class="v">${t.channel}</span></div>
+      <div class="rk"><span class="k">收件人</span><span class="v">${t.recipient}</span></div>
+      ${isOverdue
+        ? `<div class="rk"><span class="k" style="padding-top:2px">提醒频率</span>
+             <div class="v"><div class="freqs">${FREQ.map(f => `
+               <div class="fq ${t.freq === f.k ? "on" : ""}" onclick="setFreq('${f.k}')">
+                 <span class="rd"></span>${f.t}
+                 ${f.k === "everyN" ? `<input class="n" value="${t.n}" onclick="event.stopPropagation()" oninput="setN(this.value)" />` : ""}
+               </div>`).join("")}</div>
+           </div></div>`
+        : `<div class="rk lock"><span class="k">提醒频率</span><span class="v">每 3 天</span></div>`}
+    </div>
+    ${isOverdue ? "" : `<div class="rk-hint">仅超期模板可改，修改后全局生效</div>`}
+
+    <div class="field">
+      <div class="fh">
+        <label>标题</label>
+        ${state.dirty ? `<span class="dot-unsaved" title="未保存"></span>` : ""}
+        <span class="counter" id="cTitle">${t.title.length} / 60</span>
+      </div>
+      <input class="i ${state.error && !t.title.trim() ? "invalid" : ""}" id="fTitle" maxlength="60"
+             value="${esc(t.title)}" oninput="onTitle()" />
+      <div class="err ${state.error && !t.title.trim() ? "show" : ""}">标题不能为空</div>
+    </div>
+
+    <div class="field">
+      <div class="fh"><label>正文</label><span class="md-tip">Markdown</span><span class="counter" id="cBody">${t.body.length} / 2000</span></div>
+      <div class="ta-wrap">
+        <textarea class="ta ${state.error && missingVars.length ? "invalid" : ""}" id="fBody" oninput="onBody(this)">${esc(t.body)}</textarea>
+        <span class="md-badge">Markdown</span>
+      </div>
+      <div class="err ${state.error ? "show" : ""}" id="eBody">缺少必含变量：${missingVars.join("、") || "—"}</div>
+    </div>
+
+    <div class="vars">
+      ${t.vars.map(v => `<span class="chipv" onclick="insertVar('${v}')">${v}</span>`).join("")}
+    </div>
+
+    <div class="foot">
+      <button class="btn btn-ghost btn-sm" onclick="restore()">恢复默认</button>
+    </div>`;
+
+  // 右栏
+  document.getElementById("right").innerHTML = isOverdue ? renderOverdue() : renderBorrow();
+  autoGrow();
+}
+
+function renderBorrow(){
+  const t = TPL.borrow;
+  return `
+    <div class="sample"><b>示例数据</b>小米 14 Pro · 成员甲 · 2026-12-01</div>
+    <div class="dt-panel">
+      <div class="dt-top">
+        <div class="dt-av">资</div>
+        <div class="dt-who"><b>RelayHub 资产助手</b><span>企业应用机器人</span></div>
+        <span class="dt-time">18:24</span>
+      </div>
+      <div class="bubble">
+        <div class="t">设备外借 · 小米 14 Pro</div>
+        <div class="c">已于 2026-12-01 登记借出 小米 14 Pro，预计 2026-12-05 归还。</div>
+        <div class="link-row"><span>${esc(t.link)}</span>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+        </div>
+      </div>
+    </div>
+    <p class="pv-note">预览使用虚构的设备与人员，仅渲染画面，不代表实际送达结果。</p>`;
+}
+
+function renderOverdue(){
+  const single = state.pv === "single";
+  const list = single ? MY_DEVICES : GROUP_DEVICES;
+  const sample = single
+    ? `<b>示例数据</b>成员甲 · 2 台超期设备 · 2026-12-01`
+    : `<b>示例数据</b>3 位使用人 · 5 台超期设备 · 2026-12-01`;
+
+  const rows = list.map(d => `
+    <div class="dev">
+      ${single ? "" : `<span class="who">${d.who}</span>`}
+      <span class="nm">${d.nm}</span>
+      <span class="due">${d.due}</span>
+      <span class="late">超期 ${d.late} 天</span>
+    </div>`).join("");
+
+  return `
+    <div class="sample">${sample}</div>
+    <div class="tabs2">
+      <button class="${single ? "on" : ""}" onclick="setPv('single')">单聊</button>
+      <button class="${!single ? "on" : ""}" onclick="setPv('group')">群聊</button>
+    </div>
+    <div class="dt-panel">
+      <div class="dt-top">
+        <div class="dt-av">${single ? "资" : "群"}</div>
+        <div class="dt-who">
+          <b>${single ? "RelayHub 资产助手" : "资产管理群"}</b>
+          <span>${single ? "企业应用机器人" : "群消息通道"}</span>
+        </div>
+        <span class="dt-time">17:00</span>
+      </div>
+      <div class="bubble">
+        <div class="t">${single ? "超期提醒 · 2026-12-01" : "超期汇总 · 2026-12-01"}</div>
+        <div class="c">${single ? "2026-12-01 你有以下设备已超期，请尽快归还：" : "2026-12-01 以下设备已超期，请相关负责人尽快归还："}</div>
+        <div class="dev-list">${rows}</div>
+        ${single
+          ? `<div class="link-row"><span>查看手机台账</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+            </div>`
+          : `<div class="card-btn">查看资产管理台账</div>`}
+      </div>
+    </div>
+    <p class="pv-note ${single ? "" : "warn"}">${single
+      ? "只展示该使用人名下的超期设备，每人一份。"
+      : "群消息渠道待接入，接入后按当前模板自动发送；群内展示当次全部超期设备。"}</p>`;
+}
+
+/* ==================== 交互 ==================== */
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+
+function markDirty(){
+  if (state.dirty) return;
+  state.dirty = true;
+  const fh = document.querySelector(".fh");
+  if (fh && !fh.querySelector(".dot-unsaved")){
+    const d = document.createElement("span");
+    d.className = "dot-unsaved"; d.title = "未保存";
+    fh.appendChild(d);
+  }
+}
+
+function onTitle(){
+  const t = TPL[state.tpl];
+  t.title = document.getElementById("fTitle").value;
+  document.getElementById("cTitle").textContent = `${t.title.length} / 60`;
+  markDirty();
+}
+function onBody(el){
+  const t = TPL[state.tpl];
+  t.body = el.value;
+  document.getElementById("cBody").textContent = `${t.body.length} / 2000`;
+  autoGrow();
+  markDirty();
+}
+function autoGrow(){
+  const el = document.getElementById("fBody");
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = Math.max(260, el.scrollHeight) + "px";
+}
+function insertVar(v){
+  const el = document.getElementById("fBody");
+  const s = el.selectionStart ?? el.value.length;
+  const e = el.selectionEnd ?? el.value.length;
+  el.value = el.value.slice(0, s) + v + el.value.slice(e);
+  el.focus();
+  el.selectionStart = el.selectionEnd = s + v.length;
+  onBody(el);
+}
+function setFreq(k){
+  const t = TPL[state.tpl];
+  t.freq = k;
+  markDirty();
+  render();
+}
+function setN(v){
+  const t = TPL[state.tpl];
+  t.n = Math.max(1, parseInt(v || "1", 10) || 1);
+  markDirty();
+}
+function setPv(k){
+  state.pv = k;
+  document.getElementById("right").innerHTML = renderOverdue();
+}
+
+function switchTpl(k){
+  if (k === state.tpl) return;
+  if (state.dirty){
+    pendingAction.fn = () => { state.dirty = false; state.tpl = k; state.error = false; state.pv = "single"; render(); };
+    showConfirm();
+    return;
+  }
+  state.tpl = k; state.pv = "single"; state.error = false;
+  render();
+}
+function leave(){
+  if (state.dirty){
+    pendingAction.fn = () => { state.dirty = false; location.href = "RelayHub-资产管理-UI-V2.html"; };
+    showConfirm();
+    return;
+  }
+  location.href = "RelayHub-资产管理-UI-V2.html";
+}
+function showConfirm(){ document.getElementById("mask").classList.add("show"); }
+function hideConfirm(){ document.getElementById("mask").classList.remove("show"); }
+function discard(){
+  hideConfirm();
+  const fn = pendingAction.fn;
+  pendingAction.fn = null;
+  if (fn) fn();
+}
+
+function save(){
+  const t = TPL[state.tpl];
+  const missing = (t.required || []).filter(v => !t.body.includes(v));
+  state.error = !t.title.trim() || missing.length > 0;
+  if (state.error){
+    render();
+    const el = document.getElementById("eBody");
+    if (el && missing.length) el.textContent = `缺少必含变量：${missing.join("、")}`;
+    return;
+  }
+  t.savedAt = "2026-12-02 10:42";
+  state.dirty = false;
+  render();
+  toast("模板已保存，仅对之后生成的通知生效");
+}
+
+function restore(){
+  TPL[state.tpl] = JSON.parse(JSON.stringify(DEFAULTS[state.tpl]));
+  state.dirty = false; state.error = false;
+  render();
+  toast("已载入系统默认模板");
+}
+
+function toast(msg){
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>${esc(msg)}`;
+  document.getElementById("toastWrap").appendChild(el);
+  setTimeout(() => { el.style.opacity = "0"; el.style.transition = "opacity .3s"; }, 2100);
+  setTimeout(() => el.remove(), 2450);
+}
+
+/* 演示用：校验失败态同时展示未保存圆点 */
+if (state.error){
+  const t = TPL[state.tpl];
+  if (t.required.every(v => t.body.includes(v))){
+    t.body = t.body.replace("，预计 {{预计归还日期}} 归还", "");
+  }
+  state.dirty = true;
+}
+
+render();
+</script>
+</body>
+</html>
