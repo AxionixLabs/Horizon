@@ -65,6 +65,20 @@ it("counts actionable P0 tasks across pages and views using the same actor, filt
   } finally { await f.close(); }
 });
 
+it("keeps uploaded attachments separate from execution evidence in task summaries", async () => {
+  const f = await catalogFixture(2);
+  try {
+    await f.repository.saveAttachment({ id: "task-0001-file", candidateId: "task-0001", fileName: "提测单.pdf", mediaType: "application/pdf", size: 1, data: Buffer.from("x"), createdAt: new Date().toISOString() });
+    const board = await f.json<TaskWorkspaceBoard>("/api/v1/management/board");
+    const task = board.candidates.find(value => value.id === "task-0001");
+    assert(task);
+    assert.equal(task.evidenceCount, 0);
+    assert.equal(task.attachmentCount, 1);
+    assert.deepEqual(board.evidence, []);
+    assert.deepEqual(board.attachments, []);
+  } finally { await f.close(); }
+});
+
 it("allows only administrators to archive complete tasks and restore them while preserving content", async () => {
   const f = await catalogFixture(30);
   try {

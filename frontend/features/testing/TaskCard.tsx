@@ -50,7 +50,8 @@ export function TaskCard({ board, task, selected, order, focusPlatform, openTask
     <div className="task-card-meta">
       <span className={`task-card-version${task.priority === "P0" ? " priority-P0" : ""}`} aria-label={`优先级 ${task.priority}`}>{task.priority}</span>
       <span className="task-card-owner"><span className="task-card-separator" aria-hidden="true">·</span><strong aria-label={`${TASK_PERSON_LABELS.owner}：${task.owner || "待分配"}`} title={task.owner || "待分配"}>{task.owner || "待分配"}</strong></span>
-      <span className="task-card-evidence"><span className="task-card-separator" aria-hidden="true">·</span><small>证据</small><strong>{task.evidenceCount} 份</strong></span>
+      <span className="task-card-evidence"><span className="task-card-separator" aria-hidden="true">·</span><small>执行证据</small><strong>{task.evidenceCount} 份</strong></span>
+      {task.attachmentCount ? <span className="task-card-evidence task-card-attachments"><span className="task-card-separator" aria-hidden="true">·</span><small>附件</small><strong>{task.attachmentCount} 份</strong></span> : null}
     </div>
     <div className={`task-platforms${targets.length ? "" : " empty"}`} role="group" aria-label="适配平台">
       <div className="task-platform-chips">{targets.length ? targets.map(target => {

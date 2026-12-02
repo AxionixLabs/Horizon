@@ -328,7 +328,7 @@ it("distinguishes the signed-in roles and keeps account menus stable across them
     await mkdir(".artifacts/auth", { recursive: true });
     await f.page.goto(f.base + "/management#tasks", { waitUntil: "networkidle" });
     const iconPaths = new Set<string | null>();
-    for (const [username, role, label] of [["root", "super_admin", "超级管理员"], ["admin", "admin", "管理员"], ["member", "member", "普通人员"]]) {
+    for (const [username, role, label] of [["root", "super_admin", "超级管理员"], ["admin", "admin", "管理员"], ["member", "member", "成员"]]) {
       await login(f.page, username!);
       await f.page.locator("[data-task-open]").first().waitFor();
       const trigger = f.page.getByRole("button", { name: /^账号菜单：/ });
@@ -606,7 +606,7 @@ it("adds only explicit extra group permissions with distinct removable names and
     for (const member of members) {
       const item = picker.locator(`[role=option][data-value="${member.id}"]`);
       assert.equal(await item.locator(".select-option-copy > span").innerText(), member.displayName);
-      assert.equal(await item.locator(".select-option-copy > small").innerText(), "普通人员");
+      assert.equal(await item.locator(".select-option-copy > small").innerText(), "成员");
       await item.click();
     }
     const distinctAccount = picker.locator(`[role=option][data-value="${f.member.id}"]`);

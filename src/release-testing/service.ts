@@ -256,6 +256,8 @@ export class ReleaseTestingService {
     ]);
     const scope = resolveTaskScope(query, projects, targets, personnel.filter(person => person.enabled && person.userId === actor?.personnelUserId).map(person => person.id), isTaskAdministrator(actor));
     const { items, ...taskPage } = await this.repository.queryTasks(scope);
+    const attachmentCounts = await this.repository.countAttachments(items.map(task => task.id));
+    items.forEach(task => { task.attachmentCount = attachmentCounts[task.id] ?? 0; });
     items.forEach(task => aggregatePlatformProgress(task, taskWorkflow(task, projects)));
     const current = signals.filter(task => !task.archived);
     return { stages: WORKFLOW_STAGES, projects, targets, compatibilityMatrix, personnel, taskDefaults: availableTaskDefaults(taskDefaults, personnel), galaxyLinks: await configuredGalaxyLinks(this.repository, projects, this.options.initialGalaxyProjectUrls), candidates: items, evidence: [], attachments: [],

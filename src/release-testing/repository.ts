@@ -127,6 +127,12 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(({ data: _data, ...summary }) => structuredClone(summary));
   }
 
+  async countAttachments(candidateIds: readonly string[]): Promise<Record<string, number>> {
+    const ids = new Set(candidateIds);
+    return Object.fromEntries([...this.attachments.values()].filter(value => ids.has(value.candidateId))
+      .reduce((counts, value) => counts.set(value.candidateId, (counts.get(value.candidateId) ?? 0) + 1), new Map<string, number>()));
+  }
+
   async saveAttachment(attachment: TaskAttachment): Promise<void> { this.attachments.set(attachment.id, { ...structuredClone(attachment), data: Buffer.from(attachment.data) }); }
 
   async readAttachment(id: string): Promise<TaskAttachment | undefined> {
@@ -181,6 +187,7 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
     return (await this.database.query<Pick<ReleaseCandidate, "id" | "projectId" | "sortOrder" | "createdAt" | "updatedAt">>(`SELECT id, project_id AS "projectId", (data->>'sortOrder')::double precision AS "sortOrder", data->>'createdAt' AS "createdAt", data->>'updatedAt' AS "updatedAt"
       FROM release_testing_candidates ${projectId ? "WHERE project_id = $1" : ""} ORDER BY COALESCE((data->>'sortOrder')::double precision, 9007199254740991), data->>'createdAt', id`, projectId ? [projectId] : [])).rows;
   }
+
   async withTaskOrderLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
     if (!this.database.withConnection) throw new Error("Task ordering requires a transaction connection");
     return this.database.withConnection(async client => {
@@ -318,6 +325,13 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
   async savePersonnel(personnel: TestPersonnel[]): Promise<void> {
     await this.database.query(`INSERT INTO release_testing_settings (key, data, updated_at)
       VALUES ('personnel', $1::jsonb, now()) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`, [JSON.stringify(personnel)]);
+  }
+
+  async countAttachments(candidateIds: readonly string[]): Promise<Record<string, number>> {
+    if (!candidateIds.length) return {};
+    const result = await this.database.query<{ candidate_id: string; count: string }>(
+      "SELECT candidate_id, count(*)::text AS count FROM release_testing_attachments WHERE candidate_id = ANY($1::text[]) GROUP BY candidate_id", [candidateIds]);
+    return Object.fromEntries(result.rows.map(row => [row.candidate_id, Number(row.count)]));
   }
 
   async getTaskDefaults(): Promise<TaskDefaults> {

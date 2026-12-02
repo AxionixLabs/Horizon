@@ -265,6 +265,8 @@ export interface ReleaseCandidate {
   checkpoints: Record<WorkflowProgress, StageCheckpoint>;
   blockers: string[];
   evidenceCount: number;
+  /** Number of uploaded attachment files; kept separate from execution evidence. */
+  attachmentCount?: number;
   coverage: { done: number; total: number };
   targetProgress?: Record<string, PlatformProgress>;
   /** Append-only corrections also invalidate report snapshots, even after returning to the same stage. */
@@ -340,6 +342,7 @@ export interface ReleaseTestingRepository {
   listEvidence(candidateId?: string): Promise<EvidenceRecord[]>;
   appendEvidence(evidence: EvidenceRecord): Promise<void>;
   listAttachments(candidateId?: string): Promise<TaskAttachmentSummary[]>;
+  countAttachments(candidateIds: readonly string[]): Promise<Record<string, number>>;
   saveAttachment(attachment: TaskAttachment): Promise<void>;
   readAttachment(id: string): Promise<TaskAttachment | undefined>;
   listTargets(): Promise<SoftwareTarget[]>;

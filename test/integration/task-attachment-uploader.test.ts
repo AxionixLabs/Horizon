@@ -66,6 +66,7 @@ test("PostgreSQL retains uploader snapshots across repository recreation and rep
     }
     const files = await repository.listAttachments(task.id);
     assert.equal(files.length, 3);
+    assert.deepEqual(await repository.countAttachments([task.id, "missing-task"]), { [task.id]: 3 });
     actor.displayName = "改名后";
     await client.query(migration);
     const reopened = new PostgresReleaseTestingRepository(database);
