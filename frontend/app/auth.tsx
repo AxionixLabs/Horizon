@@ -1,11 +1,14 @@
-import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { requestJson } from "../shared/api.js";
+import { AUTH_CHANGED_EVENT, AUTH_CHANNEL, notifyAuthChanged } from "../shared/auth-events.js";
+import { startLiveSync } from "../shared/live-sync.js";
+import { createAuthSession, parseAuthSnapshot, type AuthSnapshot } from "./auth-session.js";
 import { Icon } from "../shared/Icon.js";
 import securityIcon from "../assets/security.png";
 import { ChangePasswordDialog } from "./ChangePasswordDialog.js";
 
-export interface AuthUser { id: string; username: string; displayName: string; roles: readonly string[]; personnelUserId?: string; passwordChangeRequired?: boolean; }
-interface AuthSnapshot { loading: boolean; error?: string; user?: AuthUser; permissions: readonly string[]; groups: readonly string[]; }
+export type { AuthUser } from "./auth-session.js";
+
 interface AuthContextValue extends AuthSnapshot {
   login(username: string, password: string): Promise<void>;
   logout(): Promise<void>;
@@ -13,46 +16,56 @@ interface AuthContextValue extends AuthSnapshot {
   refresh(): Promise<void>;
 }
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
-const signedOut = { loading: false, permissions: [], groups: [] };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [snapshot, setSnapshot] = useState<AuthSnapshot>({ ...signedOut, loading: true });
-  const refresh = useCallback(async () => {
-    try {
-      const value = await requestJson<{ user: AuthUser | null; permissions: string[]; groups: string[] }>("/api/v1/auth/me");
-      if (!value || !Array.isArray(value.permissions) || !Array.isArray(value.groups) || value.user === undefined) throw new Error("认证服务返回的数据无效");
-      setSnapshot({ loading: false, ...(value.user ? { user: value.user } : {}), permissions: value.permissions, groups: value.groups });
-    } catch {
-      setSnapshot({ ...signedOut, error: "暂时无法验证登录状态，请重试。" });
-    }
-  }, []);
+  const [session] = useState(() => createAuthSession(signal => requestJson("/api/v1/auth/me", { signal, cache: "no-store" })));
+  const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const refresh = useCallback(() => session.refresh(true).catch(() => {}), [session]);
   useEffect(() => {
     void refresh();
-    const expired = () => setSnapshot(signedOut);
+    const expired = () => session.clear();
+    let timer: ReturnType<typeof setTimeout> | undefined, channel: BroadcastChannel | undefined;
+    const changed = () => {
+      if (document.visibilityState !== "visible") return;
+      clearTimeout(timer);
+      timer = setTimeout(() => void refresh(), 50);
+    };
+    try { channel = new BroadcastChannel(AUTH_CHANNEL); channel.onmessage = event => { if (event.data === "changed") changed(); }; } catch { /* Polling remains available. */ }
     window.addEventListener("relayhub:session-expired", expired);
-    return () => window.removeEventListener("relayhub:session-expired", expired);
-  }, [refresh]);
+    window.addEventListener(AUTH_CHANGED_EVENT, changed);
+    return () => { clearTimeout(timer); channel?.close(); session.cancel(); window.removeEventListener("relayhub:session-expired", expired); window.removeEventListener(AUTH_CHANGED_EVENT, changed); };
+  }, [refresh, session]);
+  useEffect(() => {
+    if (!snapshot.user) return;
+    return startLiveSync({ refresh: () => session.refresh(), paused: () => false, subscribeReady: () => () => {}, status: () => {} });
+  }, [session, snapshot.user?.id]);
   const value = useMemo<AuthContextValue>(() => ({ ...snapshot, refresh,
     async login(username, password) {
-      const result = await requestJson<{ user: AuthUser; permissions: string[]; groups: string[] }>("/api/v1/auth/login", { method: "POST", body: JSON.stringify({ username, password }) });
+      session.cancel();
+      const result = await requestJson("/api/v1/auth/login", { method: "POST", body: JSON.stringify({ username, password }) });
+      const next = parseAuthSnapshot(result);
+      if (!next.user) throw new Error("认证服务返回的数据无效");
       const returnTo = new URLSearchParams(location.search).get("returnTo");
-      if (!result.user.passwordChangeRequired && returnTo && (returnTo.startsWith("/reports/qa") || /^\/api\/v1\/test-reports\/[A-Za-z0-9_-]{8,128}\/page$/.test(returnTo)) && !returnTo.startsWith("//")) {
+      if (!next.user.passwordChangeRequired && returnTo && (returnTo.startsWith("/reports/qa") || /^\/api\/v1\/test-reports\/[A-Za-z0-9_-]{8,128}\/page$/.test(returnTo)) && !returnTo.startsWith("//")) {
         // Navigate before publishing the session so the workspace never flashes
         // between the login form and the report the user originally requested.
         window.location.replace(returnTo);
         return;
       }
-      setSnapshot({ loading: false, ...result });
+      session.accept(result);
+      notifyAuthChanged();
     },
     async logout() {
       await requestJson("/api/v1/auth/logout", { method: "POST" });
-      setSnapshot(signedOut);
+      session.clear();
+      notifyAuthChanged();
     },
     async changePassword(currentPassword, newPassword) {
       await requestJson("/api/v1/auth/password", { method: "POST", body: JSON.stringify({ currentPassword, newPassword }) });
-      setSnapshot(signedOut);
+      session.clear();
+      notifyAuthChanged();
     },
-  }), [snapshot, refresh]);
+  }), [snapshot, refresh, session]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 export function useAuth(): AuthContextValue {

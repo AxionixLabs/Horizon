@@ -52,6 +52,122 @@ async function accountAction(page: Page, name: string) {
   await page.getByRole("menuitem", { name, exact: true }).click();
 }
 
+it("persists a role promoted in personnel settings across reload and login and permits creating a task", { skip: !executablePath }, async () => {
+  const f = await fixture();
+  const memberContext = await f.context.browser()!.newContext();
+  try {
+    await f.accounts.saveUser({ ...f.member, personnelUserId: "dd-zhang" });
+    const memberPage = await memberContext.newPage();
+    await memberPage.goto(f.base + "/management#tasks");
+    await login(memberPage, "member");
+    await memberPage.locator("#refresh").waitFor();
+    assert.equal(await memberPage.locator("#new-candidate").count(), 0);
+    await f.page.goto(f.base + "/management#settings");
+    await login(f.page, "root");
+    await f.page.locator("#settings-personnel > summary").click();
+    await f.page.getByRole("button", { name: "管理 张三", exact: true }).click();
+    await f.page.locator(`#role-${f.member.id}-select > button`).click();
+    await f.page.getByRole("option", { name: "管理员", exact: true }).click();
+    const [saved] = await Promise.all([
+      f.page.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/users/${f.member.id}/roles`)),
+      f.page.getByRole("button", { name: "保存角色", exact: true }).click(),
+    ]);
+    assert.equal(saved.status(), 200);
+    assert.deepEqual((await f.accounts.findUser(f.member.id))?.roles, ["admin"]);
+    await memberPage.reload();
+    await memberPage.locator("#new-candidate").waitFor();
+    assert.equal(await memberPage.locator(".platform-account-copy small").innerText(), "管理员");
+    await accountAction(memberPage, "退出登录");
+    await login(memberPage, "member");
+    await memberPage.locator("#new-candidate").click();
+    await memberPage.locator("#project-id-select > button").click();
+    await memberPage.locator("#project-id-select [role=option]").first().click();
+    await memberPage.locator("#candidate-title").fill("提权后创建的任务");
+    const [created] = await Promise.all([
+      memberPage.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/management/tasks")),
+      memberPage.getByRole("button", { name: "创建任务", exact: true }).click(),
+    ]);
+    assert.equal(created.status(), 201);
+  } finally { await memberContext.close(); await f.close(); }
+});
+
+for (const [committed, readable] of [[true, true], [false, true], [true, false]]) it(`reconciles an interrupted role save without repeating the write (committed: ${committed}, readable: ${readable})`, { skip: !executablePath }, async () => {
+  const f = await fixture();
+  try {
+    await f.accounts.saveUser({ ...f.member, personnelUserId: "dd-zhang" });
+    await f.page.goto(f.base + "/management#settings");
+    await login(f.page, "root");
+    await f.page.locator("#settings-personnel > summary").click();
+    await f.page.getByRole("button", { name: "管理 张三", exact: true }).click();
+    await f.page.locator(`#role-${f.member.id}-select > button`).click();
+    await f.page.getByRole("option", { name: "管理员", exact: true }).click();
+    let writes = 0;
+    await f.page.route(`**/auth/users/${f.member.id}/roles`, async route => {
+      writes++;
+      if (committed) assert.equal((await route.fetch()).status(), 200);
+      await route.abort("connectionreset");
+    });
+    if (!readable) await f.page.route("**/api/v1/auth/users", route => route.fulfill({ status: 503, json: { error: "temporary outage" } }));
+    const verified = f.page.waitForResponse(response => response.url().endsWith("/auth/users") && response.request().method() === "GET");
+    await f.page.getByRole("button", { name: "保存角色", exact: true }).click();
+    await verified;
+    await f.page.waitForFunction(() => document.querySelector(".personnel-account-actions button")?.getAttribute("aria-busy") === "false");
+    assert.equal(writes, 1);
+    assert.deepEqual((await f.accounts.findUser(f.member.id))?.roles, [committed ? "admin" : "member"]);
+    assert.equal(await f.page.getByRole("button", { name: "保存角色", exact: true }).isDisabled(), Boolean(committed && readable));
+    const row = f.page.locator('[data-personnel-entry="person:zhang"] .personnel-role-cell');
+    assert.equal(await row.innerText(), committed && readable ? "管理员" : "成员");
+    assert.equal(await f.page.getByText("角色已更新。", { exact: true }).count(), committed && readable ? 1 : 0);
+    if (!readable) assert.equal(await f.page.getByText("保存结果未确认，请刷新账号后核对。", { exact: true }).count(), 1);
+  } finally { await f.close(); }
+});
+
+it("synchronizes live roles and group grants while preserving drafts during refresh and network interruptions", { skip: !executablePath }, async () => {
+  const f = await fixture();
+  try {
+    const page = f.page;
+    await page.clock.install();
+    await page.goto(f.base + "/management#tasks");
+    await login(page, "member");
+    await page.locator("#refresh").waitFor();
+    await page.clock.fastForward(1000);
+    await f.security.updateUserRoles(f.member.id, ["admin"]);
+    await page.clock.fastForward(16000);
+    await page.locator("#new-candidate").waitFor();
+    assert.equal(await page.locator(".platform-account-copy small").innerText(), "管理员");
+    await page.locator("#new-candidate").click();
+    await page.locator("#project-id-select > button").click();
+    await page.locator("#project-id-select [role=option]").first().click();
+    await page.locator("#candidate-title").fill("保留我的草稿");
+    const group = await f.security.createGroup("权限同步验证", "", ["plants:read", "task:reorder"]);
+    await f.security.updateGroup(group.id, { memberIds: [f.member.id] });
+    await page.clock.fastForward(16000);
+    await page.locator('.platform-sidebar a[href="#plants"]').waitFor();
+    assert.equal(await page.locator("#candidate-title").inputValue(), "保留我的草稿");
+    await page.route("**/api/v1/auth/me", route => route.fulfill({ status: 503, json: { error: "temporary outage" } }));
+    const failedRead = page.waitForResponse(response => response.url().endsWith("/auth/me") && response.status() === 503);
+    await page.clock.fastForward(16000); await failedRead;
+    assert.equal(await page.locator("#candidate-title").inputValue(), "保留我的草稿");
+    assert.equal(await page.locator("#app-shell").count(), 1);
+    await page.unroute("**/api/v1/auth/me");
+    await f.security.updateGroup(group.id, { memberIds: [] });
+    await f.security.updateUserRoles(f.member.id, ["member"]);
+    const denied = page.waitForResponse(response => response.url().endsWith("/management/tasks") && response.request().method() === "POST");
+    await page.getByRole("button", { name: "创建任务", exact: true }).click();
+    assert.equal((await denied).status(), 403);
+    await page.clock.fastForward(1000);
+    await page.locator("#modal").waitFor({ state: "detached" });
+    assert.equal(await page.locator("#new-candidate").count(), 0);
+    assert.equal(await page.locator('.platform-sidebar a[href="#plants"]').count(), 0);
+    assert.equal(await page.locator(".platform-account-copy small").innerText(), "成员");
+    await f.security.updateUserRoles(f.member.id, ["admin"]);
+    const reread = page.waitForResponse(response => response.url().endsWith("/auth/me"));
+    await page.locator("#refresh").click(); await reread;
+    await page.locator("#new-candidate").waitFor();
+    assert.equal(await page.locator("#modal").count(), 0, "a revoked modal never reopens on a later promotion");
+  } finally { await f.close(); }
+});
+
 it("creates without personnel and locks unassigned task controls until an administrator assigns the owner", { skip: !executablePath }, async () => {
   const f = await fixture();
   try {

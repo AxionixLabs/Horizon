@@ -1,4 +1,5 @@
 import { beginWrite } from "./request-activity.js";
+import { AUTH_CHANGED_EVENT } from "./auth-events.js";
 
 /** Same-origin JSON transport shared by React and the remaining migration bridge.
  * Mutations are never retried automatically: a lost response may still mean saved. */
@@ -33,6 +34,7 @@ export async function requestJson<T = unknown>(path: string, options: RequestIni
     }
     if (!response.ok) {
       if (response.status === 401 && path !== "/api/v1/auth/login") window.dispatchEvent(new Event("relayhub:session-expired"));
+      if (response.status === 403 && path !== "/api/v1/auth/me") window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
       const message = value && typeof value === "object" && "error" in value && typeof value.error === "string" ? value.error.slice(0, 500) : "请求失败，请稍后重试";
       throw new ApiError(message, response.status, value);
     }

@@ -4,6 +4,7 @@ import { useFeedback } from "../../shared/FeedbackProvider.js";
 import { PersonSelect } from "../../shared/PersonSelect.js";
 import { Icon } from "../../shared/Icon.js";
 import { useAuth } from "../../app/auth.js";
+import { notifyAuthChanged } from "../../shared/auth-events.js";
 import { accountRoleOptions, type PlatformAccount as User } from "../../app/account-types.js";
 import { extraGroupPermissions, GroupPermissions } from "./GroupPermissions.js";
 import "./group-settings.css";
@@ -21,7 +22,7 @@ function GroupEditor({ group, users, accountsReady, options, onSaved, onRemoved 
     pending.current = true; setAction("save");
     try {
       const saved = await requestJson<Group>(`/api/v1/auth/groups/${encodeURIComponent(group.id)}`, { method: "PATCH", body: JSON.stringify(draft) });
-      onSaved(saved); notify("分组已保存，额外授权已更新，原有角色权限不变。");
+      onSaved(saved); notifyAuthChanged(); notify("分组已保存，额外授权已更新，原有角色权限不变。");
     }
     catch (error) { notify(error instanceof Error ? error.message : "保存失败", true); }
     finally { pending.current = false; setAction(undefined); }
@@ -31,7 +32,7 @@ function GroupEditor({ group, users, accountsReady, options, onSaved, onRemoved 
     pending.current = true;
     if (!await confirm("删除权限分组", `删除“${group.name}”后，成员通过该组获得的权限将被撤销。`, "删除分组")) { pending.current = false; return; }
     setAction("remove");
-    try { await requestJson(`/api/v1/auth/groups/${encodeURIComponent(group.id)}`, { method: "DELETE" }); onRemoved(group.id); notify("分组已删除。"); }
+    try { await requestJson(`/api/v1/auth/groups/${encodeURIComponent(group.id)}`, { method: "DELETE" }); onRemoved(group.id); notifyAuthChanged(); notify("分组已删除。"); }
     catch (error) { notify(error instanceof Error ? error.message : "删除失败", true); }
     finally { pending.current = false; setAction(undefined); }
   };

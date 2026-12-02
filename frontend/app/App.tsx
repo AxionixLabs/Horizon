@@ -45,13 +45,14 @@ function PlatformApp() {
   const [visited, setVisited] = useState(() => new Set([resolvePage(location)]));
   const [store] = useState(createBoardStore);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
+  useEffect(() => { if (!auth.permissions.includes("task:create")) setNewTaskOpen(false); }, [auth.permissions]);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const { board, error, loading, orderPending } = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const sync = useBoardSync(store, Boolean(auth.user && !auth.loading && auth.permissions.includes("management:read")));
   const syncLabel = { connecting: "连接同步", live: "实时同步", polling: "自动同步", offline: "离线保留", paused: "同步暂停", retrying: "等待重连" }[sync];
   const refresh = async () => {
-    if (store.getSnapshot().loading) return;
-    try { await store.refresh(); notify("任务列表已刷新。"); }
+    if (store.getSnapshot().loading) { await auth.refresh(); return; }
+    try { await Promise.all([auth.refresh(), store.refresh()]); notify("任务列表已刷新。"); }
     catch (error) { notify(error instanceof Error ? error.message : "刷新失败，请重试。", true); }
   };
   useEffect(() => {

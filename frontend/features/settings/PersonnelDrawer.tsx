@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "../../app/auth.js";
 import { accountRoleOptions, type PlatformAccount } from "../../app/account-types.js";
-import { requestJson } from "../../shared/api.js";
+import { ApiError, requestJson } from "../../shared/api.js";
+import { notifyAuthChanged } from "../../shared/auth-events.js";
 import { Dialog } from "../../shared/Dialog.js";
 import { useFeedback } from "../../shared/FeedbackProvider.js";
 import { Select } from "../../shared/Select.js";
@@ -30,10 +31,27 @@ export function PersonnelDrawer({ entry, accountsReady, busy, onClose, onCreate,
   const save = async () => {
     if (!account || locked.current || role === savedRole) return;
     locked.current = true; setSaving(true);
+    const confirmed = async (updated: PlatformAccount) => {
+      onUpdated(updated); notify("角色已更新。"); notifyAuthChanged(); await refresh();
+    };
     try {
       const updated = await requestJson<PlatformAccount>(`/api/v1/auth/users/${encodeURIComponent(account.id)}/roles`, { method: "PATCH", body: JSON.stringify({ roles: [role] }) });
-      onUpdated(updated); notify("角色已更新。"); await refresh();
-    } catch (error) { notify(error instanceof Error ? error.message : "角色保存失败", true); }
+      await confirmed(updated);
+    } catch (error) {
+      const uncertain = !(error instanceof ApiError) || error.status === undefined || error.status >= 500 || error.status >= 200 && error.status < 300;
+      if (!uncertain) notify(error.message, true);
+      else {
+        // A lost response may already have committed. Reconcile by reading;
+        // never resend the role mutation automatically.
+        notifyAuthChanged();
+        try {
+          const accounts = await requestJson<PlatformAccount[]>("/api/v1/auth/users", { cache: "no-store" });
+          const actual = accounts.find(item => item.id === account.id);
+          if (actual?.roles.length === 1 && actual.roles[0] === role) await confirmed(actual);
+          else { if (actual) onUpdated(actual); notify("尚未确认角色变更，请稍后刷新账号核对。", true); }
+        } catch { notify("保存结果未确认，请刷新账号后核对。", true); }
+      }
+    }
     finally { locked.current = false; setSaving(false); }
   };
   return createPortal(<Dialog id="personnel-manage-dialog" titleId="personnel-manage-title" className="personnel-drawer" backdropClassName="personnel-drawer-backdrop" onClose={() => void close()}>
