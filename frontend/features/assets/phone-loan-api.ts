@@ -108,9 +108,13 @@ export function readAsset(raw: unknown): AssetView | undefined {
   const record = raw as Record<string, unknown>;
   const id = readText(record.id);
   if (!id) return undefined;
-  const status: DeviceStatus = record.status === "borrowed" ? "borrowed" : "available";
+  const dueDate = readText(record.dueDate);
   const borrowType = record.borrowType === "external" || record.borrowType === "internal"
     ? record.borrowType as BorrowMode : undefined;
+  // 后端扁平视图不返回 status：有借用记录（borrowType/userId）即为已借出，兼容旧 WIP 的 status 字段。
+  const borrowed = record.status === "borrowed" || borrowType !== undefined
+    || readText(record.userId) !== undefined || readText(record.borrowerId) !== undefined;
+  const status: DeviceStatus = borrowed ? "borrowed" : "available";
   return {
     id,
     version: readNumber(record.version) ?? 1,
@@ -123,10 +127,10 @@ export function readAsset(raw: unknown): AssetView | undefined {
     imei: readText(record.imei),
     osVersion: readText(record.osVersion),
     internalUse: readText(record.internalUse),
-    borrowType: status === "borrowed" ? borrowType ?? "internal" : undefined,
+    borrowType: status === "borrowed" ? borrowType ?? (dueDate ? "external" : "internal") : undefined,
     userId: readText(record.userId),
     userName: readText(record.userName),
-    dueDate: readText(record.dueDate),
+    dueDate,
     note: readText(record.note),
     overdueDays: readNumber(record.overdueDays),
     isOverdue: record.isOverdue === true || undefined,

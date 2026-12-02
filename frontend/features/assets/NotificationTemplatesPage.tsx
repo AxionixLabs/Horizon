@@ -40,6 +40,10 @@ function cloneSettings(settings: NotificationSettings): Drafts {
   };
 }
 
+function countChars(value: string): number {
+  return Array.from(value).length;
+}
+
 function substitute(text: string, values: Record<string, string>): string {
   return text.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, name: string) => values[name] ?? `{{${name}}}`);
 }
@@ -97,7 +101,7 @@ export function NotificationTemplatesPage() {
       const anchor = target.closest("a[href^='#']");
       if (!(anchor instanceof HTMLAnchorElement)) return;
       const href = anchor.getAttribute("href") ?? "";
-      if (href.startsWith("#assets")) return;
+      if (href === "#assets/notifications" || href === location.hash) return;
       event.preventDefault();
       event.stopPropagation();
       setPending({ run: () => { location.hash = href; } });
@@ -301,7 +305,7 @@ export function NotificationTemplatesPage() {
             <div className="tpl-field-head">
               <label htmlFor="tpl-title-input">标题</label>
               {dirty && <span className="tpl-unsaved-dot" title="未保存" aria-label="未保存" />}
-              <span className="tpl-counter">{content.title.length} / {TITLE_MAX_LENGTH}</span>
+              <span className="tpl-counter">{countChars(content.title)} / {TITLE_MAX_LENGTH}</span>
             </div>
             <input id="tpl-title-input" className={`tpl-input${errors.title ? " invalid" : ""}`} maxLength={TITLE_MAX_LENGTH}
               value={content.title} disabled={saving || !settings.canManage} aria-invalid={errors.title ? true : undefined}
@@ -313,7 +317,7 @@ export function NotificationTemplatesPage() {
             <div className="tpl-field-head">
               <label htmlFor="tpl-body-input">正文</label>
               <span className="tpl-md-tip">Markdown</span>
-              <span className="tpl-counter">{content.body.length} / {BODY_MAX_LENGTH}</span>
+              <span className="tpl-counter">{countChars(content.body)} / {BODY_MAX_LENGTH}</span>
             </div>
             <div className="tpl-textarea-wrap">
               <textarea ref={bodyRef} id="tpl-body-input" className={`tpl-textarea${errors.body ? " invalid" : ""}`}
