@@ -79,6 +79,12 @@ function category(value: unknown): AssetCategory {
   return value as AssetCategory;
 }
 
+/** 本版只开放手机录入；其余三类保留枚举给查询和历史数据。 */
+function createCategory(value: unknown): AssetCategory {
+  if (value === undefined || value === null || value === "phone") return "phone";
+  throw invalid("本版仅开放手机录入");
+}
+
 function borrowType(value: unknown): BorrowType {
   if (value !== "internal" && value !== "external") throw invalid("借用方式无效");
   return value;
@@ -318,7 +324,7 @@ export class PhoneLoanService {
     const date = phoneLoanDate(this.clock());
     const record: AssetRecord = {
       id: randomUUID(), systemAssetId: await this.repository.nextSystemAssetId(), version: 1,
-      createdAt: this.clock().toISOString(), ...assetDetails(input, category(input.category)), currentLoan: null,
+      createdAt: this.clock().toISOString(), ...assetDetails(input, createCategory(input.category)), currentLoan: null,
     };
     await this.repository.create(record, { kind: "create", date, actorId });
     return present(record, date);

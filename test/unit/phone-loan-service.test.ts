@@ -33,7 +33,7 @@ async function flush(service: PhoneLoanService): Promise<void> {
   for (const event of await service.pending()) await service.markDispatched(event.id);
 }
 
-test("creates assets with readable system IDs and category-specific optional fields", async () => {
+test("creates phone assets with readable system IDs and rejects the delayed categories", async () => {
   const { service } = setup();
   const phone = await service.create({}, admin);
   assert.equal(phone.category, "phone");
@@ -42,15 +42,16 @@ test("creates assets with readable system IDs and category-specific optional fie
   assert.equal(phone.userId, undefined);
   assert.equal(phone.overdueDays, undefined);
 
-  const accessory = await service.create({ category: "accessory", brand: "Anker", name: "数据线" }, admin);
-  assert.equal(accessory.name, "数据线");
-  assert.equal(accessory.model, undefined);
+  const detailed = await service.create({ brand: "Apple", model: "iPhone", imei: "123", osVersion: "18.0",
+    internalUse: "兼容性测试" }, admin);
+  assert.equal(detailed.internalUse, "兼容性测试");
+  assert.equal(detailed.systemAssetId, "AST-000002");
 
   for (const input of [
-    { category: "accessory" as const, model: "X" },
-    { category: "phone" as const, name: "X" },
-    { category: "laptop" as const, imei: "123" },
-    { category: "tablet" as const, internalUse: "兼容" },
+    { category: "tablet" as const },
+    { category: "laptop" as const },
+    { category: "accessory" as const, name: "数据线" },
+    { category: "phone" as const, name: "错误字段" },
     { category: "unknown" as never },
   ]) {
     await assert.rejects(service.create(input, admin), { code: "invalid" });

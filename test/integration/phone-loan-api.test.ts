@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { ApiPrincipal } from "../../src/core/http-routes.js";
+import { RelayRuntime } from "../../src/core/runtime.js";
+import { createPhoneLoanModule } from "../../src/phone-loans/module.js";
+import { InMemoryPhoneLoanRepository } from "../../src/phone-loans/repository.js";
+import { PhoneLoanService } from "../../src/phone-loans/service.js";
+import { InMemoryNotificationTemplateRepository } from "../../src/phone-loans/template-repository.js";
+import { PhoneLoanTemplateService } from "../../src/phone-loans/template-service.js";
+
+const now = new Date("2026-11-30T16:02:00.000Z");
+const admin: ApiPrincipal = { kind: "user", id: "admin", roles: ["admin"], groups: [],
+  permissions: ["management:read", "notification:manage"] };
+const member: ApiPrincipal = { kind: "user", id: "member", roles: [], groups: [], permissions: ["management:read"] };
+
+function setup() {
+  const templates = new PhoneLoanTemplateService(new InMemoryNotificationTemplateRepository(), () => now);
+  const service = new PhoneLoanService(new InMemoryPhoneLoanRepository(), templates, () => now,
+    { notificationsEnabled: false });
+  const runtime = new RelayRuntime();
+  runtime.register(createPhoneLoanModule(service, templates, { listPersonnel: async () => [] }, undefined, () => now));
+  const call = async (method: string, path: string, body?: unknown, principal: ApiPrincipal = admin) => {
+    const url = new URL(`http://relay.test${path}`);
+    const route = runtime.http.resolve(method, url.pathname);
+    assert.ok(route, `missing route ${method} ${url.pathname}`);
+    return route.handle({ method, url, headers: {}, body, principal });
+  };
+  return { templates, runtime, call };
+}
+
+test("POST only accepts phone assets and rejects delayed categories or non-phone fields", async () => {
+  const { call, runtime } = setup();
+  try {
+    const created = await call("POST", "/api/v1/management/phone-loans", { brand: "Apple", model: "iPhone" });
+    assert.equal(created.status, 201);
+    const asset = created.body as { id: string; category: string; systemAssetId: string; version: number };
+    assert.equal(asset.category, "phone");
+    assert.match(asset.systemAssetId, /^AST-\d{6}$/);
+
+    for (const body of [
+      { category: "tablet" },
+      { category: "laptop" },
+      { category: "accessory", name: "数据线" },
+      { category: "phone", name: "错误字段" },
+    ]) {
+      const response = await call("POST", "/api/v1/management/phone-loans", body);
+      assert.equal(response.status, 400, JSON.stringify(body));
+      assert.match((response.body as { error: string }).error, /本版仅开放手机录入|名称仅用于其他配件/);
+    }
+    assert.equal((await call("POST", "/api/v1/management/phone-loans", { brand: "X" }, member)).status, 403);
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test("PATCH keeps category read-only and rejects non-phone fields", async () => {
+  const { call, runtime } = setup();
+  try {
+    const created = (await call("POST", "/api/v1/management/phone-loans",
+      { brand: "Apple", model: "iPhone" })).body as { id: string };
+    const path = `/api/v1/management/phone-loans/${created.id}`;
+    assert.equal((await call("PATCH", path, { version: 1, category: "tablet" })).status, 400);
+    assert.equal((await call("PATCH", path, { version: 1, name: "错误字段" })).status, 400);
+    const updated = await call("PATCH", path, { version: 1, brand: "Apple Inc." });
+    assert.equal(updated.status, 200);
+    assert.equal((updated.body as { brand: string }).brand, "Apple Inc.");
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test("GET keeps the four-category filter while page size stays fixed at 20", async () => {
+  const { call, runtime } = setup();
+  try {
+    for (let index = 0; index < 22; index += 1) {
+      assert.equal((await call("POST", "/api/v1/management/phone-loans", { model: `M${index}` })).status, 201);
+    }
+    const page = await call("GET", "/api/v1/management/phone-loans?page=1&pageSize=100&category=phone");
+    assert.equal(page.status, 200);
+    const first = page.body as { devices: unknown[]; total: number; pageSize: number };
+    assert.equal(first.total, 22);
+    assert.equal(first.devices.length, 20);
+    assert.equal(first.pageSize, 20);
+    const review = await call("GET", "/api/v1/management/phone-loans?category=tablet");
+    assert.equal((review.body as { total: number }).total, 0);
+    const byStatus = await call("GET", "/api/v1/management/phone-loans?status=idle");
+    assert.equal((byStatus.body as { total: number }).total, 22);
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test("borrow/return and P02 template routes keep the agreed contract", async () => {
+  const { call, runtime } = setup();
+  try {
+    const created = (await call("POST", "/api/v1/management/phone-loans",
+      { brand: "Apple", model: "iPhone" })).body as { id: string };
+    const base = `/api/v1/management/phone-loans/${created.id}`;
+    const borrowed = await call("POST", `${base}/borrow`,
+      { version: 1, borrowType: "external", userId: "u1", dueDate: "2026-12-03" });
+    assert.equal(borrowed.status, 200);
+    assert.equal((borrowed.body as { borrowType: string }).borrowType, "external");
+    const other = (await call("POST", "/api/v1/management/phone-loans", { model: "iPhone 2" })).body as { id: string };
+    const invalid = await call("POST", `/api/v1/management/phone-loans/${other.id}/borrow`,
+      { version: 1, borrowType: "internal", userId: "u1", dueDate: "2026-12-03" });
+    assert.equal(invalid.status, 400);
+    const returned = await call("POST", `${base}/return`, { version: 2 });
+    assert.equal(returned.status, 200);
+    assert.equal((returned.body as { userId?: string }).userId, undefined);
+
+    const templatesPath = "/api/v1/management/asset-notification-templates";
+    const page = await call("GET", templatesPath);
+    assert.equal(page.status, 200);
+    const body = page.body as {
+      templates: Array<{ key: string; title: string; body: string }>;
+      frequency: { mode: string; n: number };
+      channel: { groupReady: boolean };
+      canManage: boolean;
+    };
+    assert.deepEqual(body.templates.map(template => template.key), ["loan", "overdue"]);
+    assert.deepEqual(body.frequency, { mode: "off", n: 3 });
+    assert.deepEqual(body.channel, { groupReady: false });
+    assert.equal(body.canManage, true);
+
+    const loan = body.templates[0]!;
+    const saved = await call("PUT", `${templatesPath}/loan`, { title: loan.title, body: loan.body });
+    assert.equal(saved.status, 200);
+    const savedBody = saved.body as { templates: Array<{ key: string; updatedAt?: string }> };
+    assert.ok(savedBody.templates.find(template => template.key === "loan")?.updatedAt);
+    assert.equal((await call("PUT", `${templatesPath}/loan`, { title: "标题", body: "缺变量" })).status, 400);
+    assert.equal(runtime.http.resolve("PUT", `${templatesPath}/borrow`), undefined);
+  } finally {
+    await runtime.dispose();
+  }
+});
