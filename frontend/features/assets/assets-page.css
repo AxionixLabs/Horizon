@@ -7,7 +7,8 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  min-height: calc(100dvh - 200px);
+  height: calc(100dvh - 200px);
+  min-height: 540px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -45,7 +46,7 @@
 .assets-filter-buttons .btn { min-height: 38px; }
 
 .assets-table-zone { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.assets-table-wrap { min-height: 0; margin-top: 14px; overflow: auto; }
+.assets-table-wrap { flex: 1; min-height: 0; margin-top: 14px; overflow: auto; }
 .assets-table-wrap:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .assets-table { width: 100%; min-width: 1020px; border-collapse: collapse; font-size: 13px; }
 .assets-table thead th {
