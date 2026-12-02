@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { InMemoryPhoneLoanRepository } from "../../src/phone-loans/repository.js";
 import { matchesOverdueFrequency, phoneLoanDate, PhoneLoanService } from "../../src/phone-loans/service.js";
 import { InMemoryNotificationTemplateRepository } from "../../src/phone-loans/template-repository.js";
 import { PhoneLoanTemplateService } from "../../src/phone-loans/template-service.js";
 import type { OverdueFrequency } from "../../src/phone-loans/templates.js";
+import type { AssetCategory, AssetRecord, CurrentLoan } from "../../src/phone-loans/types.js";
 
 const admin = "admin";
 const now = new Date("2026-11-30T16:02:00.000Z");
@@ -31,6 +33,20 @@ async function setFrequency(templates: PhoneLoanTemplateService, frequency: Over
 
 async function flush(service: PhoneLoanService): Promise<void> {
   for (const event of await service.pending()) await service.markDispatched(event.id);
+}
+
+let seedSequence = 0;
+
+async function seed(repository: InMemoryPhoneLoanRepository,
+  input: { category: AssetCategory; brand?: string; model?: string; name?: string; currentLoan?: CurrentLoan }): Promise<AssetRecord> {
+  seedSequence += 1;
+  const record: AssetRecord = {
+    id: randomUUID(), systemAssetId: `AST-9${String(seedSequence).padStart(5, "0")}`,
+    version: 1, createdAt: "2026-11-01T00:00:00.000Z", category: input.category,
+    brand: input.brand, model: input.model, name: input.name, currentLoan: input.currentLoan ?? null,
+  };
+  await repository.create(record, { kind: "create", actorId: admin, date: "2026-11-01" });
+  return record;
 }
 
 test("creates phone assets with readable system IDs and rejects the delayed categories", async () => {
@@ -142,6 +158,53 @@ test("lists by server pagination, five filters and creation time descending", as
   await service.return(borrowed.id, loan.version, admin);
   await flush(service);
   assert.equal((await service.list({ status: "available" })).total, 25);
+});
+
+test("filters accept repeated or comma values, AND across fields, and fuzzy user names before pagination", async () => {
+  const { service, repository } = setup();
+  const internal = await service.create({ brand: "Apple", model: "iPhone 15" }, admin);
+  const internalLoan = await service.borrow(internal.id,
+    { version: internal.version, borrowType: "internal", userId: "u1" }, admin);
+  const external = await service.create({ brand: "Samsung", model: "Galaxy" }, admin);
+  const externalLoan = await service.borrow(external.id,
+    { version: external.version, borrowType: "external", userId: "u2", dueDate: "2026-11-29" }, admin);
+  assert.ok(internalLoan && externalLoan);
+  await seed(repository, { category: "tablet", brand: "Huawei", model: "MatePad" });
+  await seed(repository, { category: "laptop", brand: "Lenovo", model: "ThinkPad" });
+  await seed(repository, { category: "accessory", brand: "Anker", name: "数据线" });
+
+  assert.equal((await service.list({ category: ["phone", "tablet"] })).total, 3);
+  assert.equal((await service.list({ category: "phone,tablet" })).total, 3);
+  assert.equal((await service.list({ category: ["tablet"] })).total, 1);
+
+  assert.equal((await service.list({ status: ["available", "overdue"] })).total, 4);
+  assert.equal((await service.list({ status: "available,overdue" })).total, 4);
+  assert.equal((await service.list({ status: ["borrowed"] })).total, 2);
+  assert.equal((await service.list({ status: ["overdue"] })).total, 1);
+
+  assert.equal((await service.list({ borrowType: ["internal", "external"] })).total, 2);
+  assert.equal((await service.list({ borrowType: "internal,external" })).total, 2);
+  assert.equal((await service.list({ borrowType: ["external"] })).total, 1);
+
+  assert.equal((await service.list({ userId: ["u1", "u2"] })).total, 2);
+  assert.equal((await service.list({ userId: "u1,u2" })).total, 2);
+  assert.equal((await service.list({ category: ["phone"], status: ["borrowed"], borrowType: ["internal"],
+    userId: ["u1"] })).total, 1);
+
+  const names = new Map([["u1", "张三"], ["u2", "李四"]]);
+  assert.equal((await service.list({ keyword: "张" }, names)).total, 1);
+  assert.equal((await service.list({ keyword: "张" }, names)).items[0]?.userName, "张三");
+  assert.equal((await service.list({ keyword: "samsung" }, names)).total, 1);
+  assert.equal((await service.list({ keyword: "phon" }, names)).total, 1);
+  assert.equal((await service.list({ keyword: "数据" }, names)).total, 1);
+
+  for (let index = 0; index < 25; index += 1) {
+    await seed(repository, { category: "tablet", brand: "Huawei", model: `MatePad ${index}` });
+  }
+  const firstPage = await service.list({ category: ["phone", "tablet"], page: 1 });
+  assert.equal(firstPage.total, 28);
+  assert.equal(firstPage.items.length, 20);
+  assert.equal((await service.list({ category: ["phone", "tablet"], page: 2 })).items.length, 8);
 });
 
 test("overdue frequencies follow workdays, the due date + 1 start, and the biweekly Monday anchor", () => {

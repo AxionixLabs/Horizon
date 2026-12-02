@@ -7,18 +7,19 @@ import { InMemoryPhoneLoanRepository } from "../../src/phone-loans/repository.js
 import { PhoneLoanService } from "../../src/phone-loans/service.js";
 import { InMemoryNotificationTemplateRepository } from "../../src/phone-loans/template-repository.js";
 import { PhoneLoanTemplateService } from "../../src/phone-loans/template-service.js";
+import type { TestPersonnel } from "../../src/release-testing/types.js";
 
 const now = new Date("2026-11-30T16:02:00.000Z");
 const admin: ApiPrincipal = { kind: "user", id: "admin", roles: ["admin"], groups: [],
   permissions: ["management:read", "notification:manage"] };
 const member: ApiPrincipal = { kind: "user", id: "member", roles: [], groups: [], permissions: ["management:read"] };
 
-function setup() {
+function setup(personnel: TestPersonnel[] = []) {
   const templates = new PhoneLoanTemplateService(new InMemoryNotificationTemplateRepository(), () => now);
   const service = new PhoneLoanService(new InMemoryPhoneLoanRepository(), templates, () => now,
     { notificationsEnabled: false });
   const runtime = new RelayRuntime();
-  runtime.register(createPhoneLoanModule(service, templates, { listPersonnel: async () => [] }, undefined, () => now));
+  runtime.register(createPhoneLoanModule(service, templates, { listPersonnel: async () => personnel }, undefined, () => now));
   const call = async (method: string, path: string, body?: unknown, principal: ApiPrincipal = admin) => {
     const url = new URL(`http://relay.test${path}`);
     const route = runtime.http.resolve(method, url.pathname);
@@ -85,6 +86,38 @@ test("GET keeps the four-category filter while page size stays fixed at 20", asy
     assert.equal((review.body as { total: number }).total, 0);
     const byStatus = await call("GET", "/api/v1/management/phone-loans?status=idle");
     assert.equal((byStatus.body as { total: number }).total, 22);
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test("GET accepts repeated and comma filters, ANDs fields and matches fuzzy user names", async () => {
+  const people: TestPersonnel[] = [{ id: "p1", name: "张三", userId: "u1", enabled: true,
+    createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" }];
+  const { call, runtime } = setup(people);
+  try {
+    const first = (await call("POST", "/api/v1/management/phone-loans",
+      { brand: "Apple", model: "iPhone" })).body as { id: string };
+    await call("POST", "/api/v1/management/phone-loans", { brand: "Samsung", model: "Galaxy" });
+    await call("POST", `/api/v1/management/phone-loans/${first.id}/borrow`,
+      { version: 1, borrowType: "internal", userId: "u1" });
+
+    const query = async (search: string) => (await call("GET",
+      `/api/v1/management/phone-loans?${search}`)).body as {
+      devices: Array<{ userName?: string }>; total: number; pageSize: number;
+    };
+    const byName = await query("keyword=%E5%BC%A0");
+    assert.equal(byName.total, 1);
+    assert.equal(byName.devices[0]?.userName, "张三");
+    assert.equal((await query("keyword=phon")).total, 1);
+    assert.equal((await query("userId=u1&userId=u2")).total, 1);
+    assert.equal((await query("status=available&status=borrowed")).total, 2);
+    assert.equal((await query("status=available,overdue")).total, 1);
+    assert.equal((await query("category=phone&category=tablet")).total, 2);
+    assert.equal((await query("category=phone,tablet")).total, 2);
+    assert.equal((await query("borrowType=internal&borrowType=external")).total, 1);
+    assert.equal((await query("category=phone&status=borrowed&userId=u1")).total, 1);
+    assert.equal((await query("category=tablet")).total, 0);
   } finally {
     await runtime.dispose();
   }

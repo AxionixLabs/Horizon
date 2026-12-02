@@ -39,11 +39,16 @@ function queryNumber(params: URLSearchParams, name: string): number | undefined 
   return value;
 }
 
+function queryValues(params: URLSearchParams, name: string): string[] | undefined {
+  const values = params.getAll(name).flatMap(value => value.split(",")).map(value => value.trim()).filter(Boolean);
+  return values.length ? values : undefined;
+}
+
 function listQuery(params: URLSearchParams): AssetListQuery {
   return {
-    category: queryText(params, "category"), keyword: queryText(params, "keyword"),
-    status: queryText(params, "status"), borrowType: queryText(params, "borrowType"),
-    userId: queryText(params, "userId"), page: queryNumber(params, "page"),
+    category: queryValues(params, "category"), keyword: queryText(params, "keyword"),
+    status: queryValues(params, "status"), borrowType: queryValues(params, "borrowType"),
+    userId: queryValues(params, "userId"), page: queryNumber(params, "page"),
   };
 }
 
@@ -166,8 +171,9 @@ export function createPhoneLoanModule(service: PhoneLoanService, templates: Phon
           }) }),
         http.register({ id: "phone-loans.list", method: "GET", access: "authenticated", requiredPermissions: READ_PERMISSION,
           match: exactPath(PATH), handle: request => respond(async () => {
-            const [devices, personnel] = await Promise.all([service.list(listQuery(request.url.searchParams)),
-              directory.listPersonnel()]);
+            const personnel = await directory.listPersonnel();
+            const userNames = new Map(personnel.map(person => [person.userId, person.name]));
+            const devices = await service.list(listQuery(request.url.searchParams), userNames);
             return { devices: devices.items.map(asset => view(asset, personnel)), total: devices.total,
               page: devices.page, pageSize: devices.pageSize, canManage: canManage(request.principal) };
           }) }),

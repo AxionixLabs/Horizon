@@ -19,11 +19,11 @@ const shanghaiDate = new Intl.DateTimeFormat("en-CA", {
 });
 
 export interface AssetListQuery {
-  category?: string;
+  category?: string | readonly string[];
   keyword?: string;
-  status?: string;
-  borrowType?: string;
-  userId?: string;
+  status?: string | readonly string[];
+  borrowType?: string | readonly string[];
+  userId?: string | readonly string[];
   page?: number;
   pageSize?: number;
 }
@@ -88,6 +88,21 @@ function createCategory(value: unknown): AssetCategory {
 function borrowType(value: unknown): BorrowType {
   if (value !== "internal" && value !== "external") throw invalid("借用方式无效");
   return value;
+}
+
+type AssetStatus = "available" | "borrowed" | "overdue";
+
+function assetStatus(value: string): AssetStatus {
+  if (value === "idle") return "available";
+  if (value === "available" || value === "borrowed" || value === "overdue") return value;
+  throw invalid("设备状态无效");
+}
+
+/** 单值、重复参数和逗号分隔都按同一字段多值处理。 */
+function queryValues(value: string | readonly string[] | undefined): string[] {
+  if (value === undefined) return [];
+  const raw = typeof value === "string" ? [value] : value;
+  return raw.flatMap(item => item.split(",")).map(item => item.trim()).filter(Boolean);
 }
 
 /** 字段按类别裁剪：不属于该类别的字段有值就拒绝，避免脏数据。 */
@@ -288,28 +303,33 @@ export class PhoneLoanService {
     private readonly clock: () => Date = () => new Date(),
     private readonly options: PhoneLoanServiceOptions = {}) {}
 
-  async list(query: AssetListQuery = {}): Promise<AssetListResult> {
+  async list(query: AssetListQuery = {}, userNames?: ReadonlyMap<string, string>): Promise<AssetListResult> {
     const date = phoneLoanDate(this.clock());
     const page = query.page ?? 1;
     if (!Number.isSafeInteger(page) || page < 1) throw invalid("页码无效");
-    const filterCategory = query.category ? category(query.category) : undefined;
-    const filterStatus = query.status === "idle" ? "available" : query.status;
-    if (filterStatus !== undefined && filterStatus !== "available" && filterStatus !== "borrowed"
-      && filterStatus !== "overdue") throw invalid("设备状态无效");
-    const filterBorrowType = query.borrowType ? borrowType(query.borrowType) : undefined;
+    const filterCategories = new Set(queryValues(query.category).map(category));
+    const filterStatuses = new Set(queryValues(query.status).map(assetStatus));
+    const filterBorrowTypes = new Set(queryValues(query.borrowType).map(borrowType));
+    const filterUserIds = new Set(queryValues(query.userId));
     const keyword = query.keyword?.trim().toLowerCase() || undefined;
-    const userId = query.userId?.trim() || undefined;
 
-    const assets = (await this.repository.list()).map(record => present(normalize(record), date));
+    const assets = (await this.repository.list()).map(record => present(normalize(record), date))
+      .map(asset => {
+        const userName = asset.userId ? userNames?.get(asset.userId)?.trim() || undefined : undefined;
+        return userName ? { ...asset, userName } : asset;
+      });
     const filtered = assets.filter(asset => {
-      if (filterCategory && asset.category !== filterCategory) return false;
-      if (filterStatus === "available" && asset.userId) return false;
-      if (filterStatus === "borrowed" && !asset.userId) return false;
-      if (filterStatus === "overdue" && !asset.isOverdue) return false;
-      if (filterBorrowType && asset.borrowType !== filterBorrowType) return false;
-      if (userId && asset.userId !== userId) return false;
+      if (filterCategories.size && !filterCategories.has(asset.category)) return false;
+      if (filterStatuses.size) {
+        const matches = (filterStatuses.has("available") && !asset.userId)
+          || (filterStatuses.has("borrowed") && Boolean(asset.userId))
+          || (filterStatuses.has("overdue") && Boolean(asset.isOverdue));
+        if (!matches) return false;
+      }
+      if (filterBorrowTypes.size && (!asset.borrowType || !filterBorrowTypes.has(asset.borrowType))) return false;
+      if (filterUserIds.size && (!asset.userId || !filterUserIds.has(asset.userId))) return false;
       if (keyword) {
-        const haystack = [asset.brand, asset.name, asset.model, asset.imei, asset.systemAssetId]
+        const haystack = [asset.brand, asset.name, asset.model, asset.imei, asset.systemAssetId, asset.userName]
           .filter(Boolean).join(" ").toLowerCase();
         if (!haystack.includes(keyword)) return false;
       }
