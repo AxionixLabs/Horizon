@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { periodFromDuration, timeResult, minimumDurationError, monthCalendar, validDate, summarize } from "../../src/overtime/model.js";
 import { overtimeCsv } from "../../frontend/features/overtime/export.js";
 import { rolePermissions, GROUP_PERMISSION_KEYS } from "../../src/security/types.js";
-import { moduleDestination, visibleModules } from "../../frontend/app/module-navigation.js";
+import { moduleDestination, moduleEntries, visibleModules } from "../../frontend/app/module-navigation.js";
 import type { OvertimeRecord } from "../../src/overtime/types.js";
 
 it("deducts only the actual break overlap and keeps quick durations exact, including overnight", () => {
@@ -28,7 +28,11 @@ it("exposes only one additive overtime grant and locks ungranted navigation", ()
   for (const role of ["member", "admin"]) {
     const permissions = rolePermissions([role]); assert.equal(moduleDestination("overtime", permissions), undefined);
     assert(visibleModules(permissions).find(module => module.id === "overtime"));
+    const entries = moduleEntries(permissions);
+    assert.equal(entries.find(entry => entry.id === "overtime")?.available, false);
+    assert.equal(entries.findIndex(entry => entry.id === "overtime"), entries.findIndex(entry => entry.id === "assets") - 1);
     assert.equal(moduleDestination("overtime", [...permissions, "overtime:read"]), "#overtime");
+    assert.equal(moduleEntries([...permissions, "overtime:read"]).find(entry => entry.id === "overtime")?.available, true);
     assert.equal(permissions.includes("overtime:read"), false);
   }
   assert.equal(moduleDestination("overtime", rolePermissions(["super_admin"])), "#overtime");

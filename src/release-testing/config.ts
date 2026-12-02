@@ -1,5 +1,5 @@
 import { validateDingTalkContactMcpUrl } from "../integrations/dingtalk-contact-mcp.js";
-import { galaxyLinkUrl } from "./galaxy-links.js";
+import { applicationUrl } from "./application-settings.js";
 
 export interface ReleaseTestingConfig {
   contactMcpUrl?: string;
@@ -17,7 +17,7 @@ export function loadReleaseTestingConfig(env: NodeJS.ProcessEnv = process.env): 
       if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length > 100) throw new Error();
       initialGalaxyProjectUrls = Object.fromEntries(Object.entries(value).map(([name, url]) => {
         if (!name.trim() || name.length > 150) throw new Error();
-        return [name.trim().toLowerCase(), galaxyLinkUrl(url)];
+        return [name.trim().toLowerCase(), applicationUrl(url)];
       }));
     } catch { throw new Error("GALAXY_PROJECT_LINKS_JSON must map project names to valid HTTP(S) URLs"); }
   }

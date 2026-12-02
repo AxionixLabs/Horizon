@@ -1,5 +1,5 @@
 import type { ProjectBusiness } from "../../../src/release-testing/project-business.js";
-export { projectCapacity } from "../../../src/release-testing/project-business.js";
+export { MODULE_PLANET_SLOTS } from "../../../src/release-testing/project-business.js";
 import type { ProjectPlanetConfiguration } from "../../../src/release-testing/project-planet.js";
 export type { ProjectPlanetAppearance } from "../../../src/release-testing/project-planet.js";
 import type { WorkspaceScope } from "../../shared/workspace-scope.js";
@@ -24,6 +24,8 @@ export interface HeaderProject {
   readonly visualIdentity?: HeaderVisualIdentity;
   readonly planet?: ProjectPlanetConfiguration;
   readonly launchUrl?: string;
+  /** Read-only application hover content, never full task or directory records. */
+  readonly application?: { readonly ownerName: string; readonly recentTask?: { readonly title: string; readonly updatedAt: string } };
   readonly signals: readonly { readonly id: string; readonly status: "blocked" | "paused" | "ready" | "normal" }[];
 }
 

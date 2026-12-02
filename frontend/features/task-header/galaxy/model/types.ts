@@ -21,6 +21,7 @@ export interface RingProfile {
 export interface Planet {
   readonly id: string;
   readonly label: string;
+  readonly application?: HeaderModel["projects"][number]["application"];
   readonly action: NodeAction;
   readonly available: boolean;
   readonly radius: number;
@@ -29,7 +30,7 @@ export interface Planet {
   readonly speed: number;
   readonly spinPeriod: number;
   readonly texture: number;
-  readonly material?: "verdant" | "mineral";
+  readonly material?: "verdant" | "mineral" | "barren";
   readonly logoUrl?: string;
   readonly appearance?: BodyAppearance;
   readonly ring?: RingProfile;

@@ -1,6 +1,6 @@
 import type { TargetPlatformId, TARGET_KIND_LABELS } from "./catalog.js";
 import type { ProjectBusiness } from "./project-business.js";
-import type { GalaxyLinks } from "./galaxy-links.js";
+import type { ApplicationSettings, ApplicationRecentTask } from "./application-settings.js";
 import type { TaskPage, TaskQueryScope, TaskSignal } from "./task-catalog.js";
 
 export type TargetKind = keyof typeof TARGET_KIND_LABELS;
@@ -315,7 +315,8 @@ export interface WorkflowBoard {
   compatibilityMatrix?: CompatibilitySystem[];
   personnel?: TestPersonnel[];
   taskDefaults?: TaskDefaults;
-  galaxyLinks?: GalaxyLinks;
+  applicationSettings?: ApplicationSettings;
+  applicationTasks?: ApplicationRecentTask[];
   metrics: {
     activeCandidates: number;
     blockedCandidates: number;
@@ -329,6 +330,7 @@ export interface ReleaseTestingRepository {
   withProjectCatalogLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T>;
   queryTasks(scope: TaskQueryScope): Promise<TaskPage>;
   listTaskSignals(): Promise<TaskSignal[]>;
+  latestProjectTasks(projectIds: readonly string[]): Promise<ApplicationRecentTask[]>;
   withTaskOrderLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T>;
   taskOrder(projectId?: string): Promise<Array<Pick<ReleaseCandidate, "id" | "projectId" | "sortOrder" | "createdAt" | "updatedAt">>>;
   withCandidateLock<T>(id: string, run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T>;
@@ -353,7 +355,7 @@ export interface ReleaseTestingRepository {
   listPersonnel(): Promise<TestPersonnel[]>;
   savePersonnel(personnel: TestPersonnel[]): Promise<void>;
   getTaskDefaults(): Promise<TaskDefaults>;
-  getGalaxyLinks(): Promise<GalaxyLinks>;
-  saveGalaxyLinks(links: GalaxyLinks): Promise<void>;
+  getApplicationSettings(): Promise<ApplicationSettings>;
+  saveApplicationSettings(links: ApplicationSettings): Promise<void>;
   saveTaskDefaultRelatedIds(business: ProjectBusiness, relatedIds: string[]): Promise<void>;
 }

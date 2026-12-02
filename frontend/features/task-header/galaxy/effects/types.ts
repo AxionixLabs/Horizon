@@ -3,7 +3,7 @@ import type { CosmicEvent } from "./event-director.js";
 
 export type EffectLayer = "background" | "corona" | "foreground";
 export interface EffectBody {
-  readonly id: string; readonly material?: "verdant" | "mineral";
+  readonly id: string; readonly material?: "verdant" | "mineral" | "barren";
   readonly ocean?: boolean; readonly hasLogo?: boolean; readonly spinPeriod?: number;
   readonly x: number; readonly y: number; readonly radius: number; readonly depth: number;
   readonly readyCount: number;

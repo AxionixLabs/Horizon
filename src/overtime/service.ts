@@ -60,8 +60,12 @@ export class OvertimeService {
   }
   async remove(principal: ApiPrincipal | undefined, id: string, revision: number) {
     const user = this.identity(principal);
+    if (!user.roles.includes("super_admin")) throw new OvertimeError(403, "仅超级管理员可删除加班记录");
     if (!Number.isSafeInteger(revision) || revision < 1) fail("记录版本无效");
-    await this.repository.change(user.id, records => {
+    const ownerId = await this.repository.ownerOf(id);
+    if (!ownerId) throw new OvertimeError(404, "记录不存在或无权删除");
+    // Use the record owner's lock so deletion and their edits remain serialized.
+    await this.repository.change(ownerId, records => {
       const record = records.find(item => item.id === id);
       if (!record) throw new OvertimeError(404, "记录不存在或无权删除");
       if (record.revision !== revision) throw new OvertimeError(409, "记录已更新，请重新打开后再删除");

@@ -23,7 +23,7 @@ test("circular periods obey Kepler's third law and stellar mass determines the t
   near(orbitalSpeed(1, 4) / orbitalSpeed(1, 1), 2);
 });
 
-test("all 19 planets have unique periods and share one Kepler invariant across stars", () => {
+test("all 20 planets have unique periods and share one Kepler invariant across stars", () => {
   const mapper = new GalaxyModel();
   const systems = mapper.update({ model, entries: moduleEntries, scope: { kind: "all" } });
   const periods: number[] = [];
@@ -37,8 +37,8 @@ test("all 19 planets have unique periods and share one Kepler invariant across s
       if (index) assert.ok(planet.speed < ordered[index-1]!.speed);
     }
   }
-  assert.equal(periods.length, 19);
-  assert.equal(new Set(periods.map(value => value.toFixed(6))).size, 19);
+  assert.equal(periods.length, 20);
+  assert.equal(new Set(periods.map(value => value.toFixed(6))).size, 20);
 });
 
 test("corona families have distinct bounded geometries anchored beneath the stellar surface", () => {

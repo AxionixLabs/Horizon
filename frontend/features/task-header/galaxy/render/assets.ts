@@ -6,15 +6,16 @@ export const assetUrls = {
   mineral: new URL("../assets/mineral.webp", import.meta.url).href,
   verdantAtlas: new URL("../assets/verdant-atlas.webp", import.meta.url).href,
   mineralAtlas: new URL("../assets/mineral-atlas.webp", import.meta.url).href,
+  barrenAtlas: new URL("../assets/barren-atlas.webp", import.meta.url).href,
   planets: new URL("../assets/planet-atlas.webp", import.meta.url).href,
 };
 export interface Texture { image: HTMLImageElement; ready: boolean }
 export function loadTextures(invalidate: () => void, invalidateLogo: (url: string) => void) {
   let disposed = false;
-  const textures = Object.fromEntries((["verdantAtlas", "mineralAtlas", "planets"] as const).map(key => {
+  const textures = Object.fromEntries((["verdantAtlas", "mineralAtlas", "barrenAtlas", "planets"] as const).map(key => {
     const image = new Image(); image.src = assetUrls[key];
     return [key, { image, ready: false }];
-  })) as Record<"verdantAtlas" | "mineralAtlas" | "planets", Texture>;
+  })) as Record<"verdantAtlas" | "mineralAtlas" | "barrenAtlas" | "planets", Texture>;
   for (const texture of Object.values(textures)) {
     void texture.image.decode().then(() => {
       if (!disposed) { texture.ready = true; invalidate(); }

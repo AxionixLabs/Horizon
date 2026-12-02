@@ -29,7 +29,7 @@ export function paintBody(view:SystemView,node:PlanetView,textures:Textures,time
     const sprite=planetSprite(node.sprite,p,textures,time,light.z),size=r/28*32;
     c.save();c.translate(x,y);c.rotate(angle-TEXTURE_LIGHT_ANGLE);c.drawImage(sprite,-size,-size,size*2,size*2);c.restore();
     if(rings)c.drawImage(rings.surface.image,x-r,y-r,r*2,r*2);
-    const rim=p.appearance?.rim??(p.material==="verdant"?.65:.22),color=p.appearance?.atmosphere??(p.material==="verdant"?[118,198,190]:[204,190,154]);
+    const rim=p.material==="barren"?0:p.appearance?.rim??(p.material==="verdant"?.65:.22),color=p.appearance?.atmosphere??(p.material==="verdant"?[118,198,190]:[204,190,154]);
     c.save();c.translate(x,y);c.rotate(angle);c.strokeStyle=`rgba(${color.join(",")},${rim*(.48+.3*Math.sqrt(Math.max(0,1-light.z*light.z)))})`;
     c.lineWidth=p.material==="verdant"?Math.max(.65,r*.08):Math.max(.5,r*.035);c.beginPath();c.arc(0,0,r*.98,-1.25,1.25);c.stroke();
     if(p.appearance?.material==="metal"||p.appearance?.material==="copper"){

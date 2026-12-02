@@ -30,6 +30,17 @@ it("persists overtime across restart, serializes overlap validation and rolls ba
     await database.query("ALTER TABLE overtime_records DROP CONSTRAINT fail_write");
     const writes = await Promise.allSettled([fresh.save(user, record.id, overtimeInput({ revision: 1, content: "变更一" })), fresh.save(user, record.id, overtimeInput({ revision: 1, content: "变更二" }))]);
     assert.equal(writes.filter(result => result.status === "fulfilled").length, 1);
-    await fresh.remove(user, record.id, 2); assert.deepEqual(await fresh.years(user), []);
+    const root: ApiPrincipal = { ...user, id: "overtime-test-super-admin", roles: ["super_admin"] };
+    await assert.rejects(fresh.remove({ ...root, roles: ["admin"] }, record.id, 2), { status: 403 });
+    await assert.rejects(fresh.remove(user, record.id, 2), { status: 403 });
+    await assert.rejects(fresh.remove(root, record.id, 1), { status: 409 });
+    const competing = await Promise.allSettled([
+      fresh.save(user, record.id, overtimeInput({ revision: 2, content: "删除前并发更新" })), fresh.remove(root, record.id, 2),
+    ]);
+    assert.equal(competing.filter(result => result.status === "fulfilled").length, 1, "super-admin deletion shares the owner's edit lock");
+    const remaining = (await fresh.list(user, 2026)).records;
+    if (remaining.length) await fresh.remove(root, record.id, remaining[0]!.revision);
+    assert.deepEqual(await fresh.years(user), []);
+    await assert.rejects(fresh.remove(root, record.id, 2), { status: 404 });
   } finally { await database.close(); await control.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); await control.close(); }
 });

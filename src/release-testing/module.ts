@@ -329,7 +329,7 @@ export function createReleaseTestingModule(repository: ReleaseTestingRepository 
       }));
       const boardMatch = (pathname: string) => pathname === "/api/v1/management/board" ? {} : undefined;
       cleanups.push(registerManagement({ id: "test-management.board", method: "GET", match: boardMatch, handle: request => api(() => service.workspace(parseTaskQuery(request.url.searchParams), request.principal!)) }));
-      cleanups.push(registerManagement({ id: "test-management.galaxy-links.update", method: "PATCH", match: pathname => pathname === "/api/v1/management/galaxy-links" ? {} : undefined, handle: request => api(() => service.saveGalaxyLinks(request.body)) }));
+      cleanups.push(registerManagement({ id: "test-management.application-settings.update", method: "PATCH", match: pathname => pathname === "/api/v1/management/application-settings" ? {} : undefined, handle: request => api(() => service.saveApplicationSettings(request.body)) }));
       cleanups.push(registerManagement({ id: "test-management.defaults.update", method: "PATCH", match: pathname => {
         const match = /^\/api\/v1\/management\/task-defaults\/([^/]+)$/.exec(pathname);
         return match?.[1] ? { business: match[1] } : undefined;

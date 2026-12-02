@@ -22,3 +22,7 @@
 - 原图、校验摘要和预览保存在被忽略的 `.artifacts/daily-sky/`，不随网页部署。生产页面使用本地构建资源，不从 ESO 热链接图片。
 
 此说明仅覆盖 `galaxy-background-*.webp`，不表示其他行星纹理采用同一许可。
+
+## 死亡类地行星
+
+`barren-atlas.webp` 为项目原创程序生成纹理，没有使用外部照片或地图。制作脚本为 [prepare-barren-planet.py](../../../../../scripts/prepare-barren-planet.py)，依赖 Python、Pillow 和 NumPy；运行 `python scripts/prepare-barren-planet.py` 可重建 56 帧自转图集。放大预览输出到 `.artifacts/overtime-galaxy/`，不随页面部署。场景只读取本地图集并复用现有光照，不在浏览器生成地形。

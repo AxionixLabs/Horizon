@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { overtimeFixture, overtimeInput } from "../helpers/overtime-fixture.js";
 import type { OvertimeRecord } from "../../src/overtime/types.js";
 
-it("enforces configured access, immutable identity and ownership even for administrators", async () => {
+it("enforces configured access and keeps edits bound to the record owner", async () => {
   const f = await overtimeFixture(), path = "/api/v1/overtime/records", id = f.newId();
   try {
     for (const method of ["GET", "PUT", "DELETE"]) {
@@ -25,13 +25,52 @@ it("enforces configured access, immutable identity and ownership even for admini
     }
     for (const name of ["second", "admin", "root"]) {
       assert.equal((await f.call(`${path}/${id}`, name, "PUT", overtimeInput({ revision: 1 }))).status, 404);
-      assert.equal((await f.call(`${path}/${id}?revision=1`, name, "DELETE")).status, 404);
+      if (name !== "root") assert.equal((await f.call(`${path}/${id}?revision=1`, name, "DELETE")).status, 403);
     }
     assert.equal((await f.call("/api/v1/auth/groups", "admin")).status, 403);
     await f.security.updateGroup(f.group.id, { memberIds: [] });
     assert.equal((await f.call(`${path}?year=2026`, "member")).status, 403, "revoked access applies to the existing session");
     assert.equal((await f.call(`${path}?year=2026`, "admin")).status, 403);
     assert.equal((await f.call(`${path}?year=2026`, "root")).status, 200);
+  } finally { await f.close(); }
+});
+
+it("reserves deletion to super administrators even for record owners while preserving their edits", async () => {
+  const f = await overtimeFixture(), path = "/api/v1/overtime/records";
+  try {
+    for (const name of ["member", "admin", "root"]) {
+      const id = f.newId();
+      assert.equal((await f.call(`${path}/${id}`, name, "PUT", overtimeInput())).status, 200);
+      assert.equal((await f.call(`${path}/${id}`, name, "PUT", overtimeInput({ revision: 1, content: "本人可以修改记录" }))).status, 200);
+      const removed = await f.call(`${path}/${id}?revision=2`, name, "DELETE");
+      if (name === "root") assert.equal(removed.status, 204);
+      else {
+        assert.equal(removed.status, 403);
+        assert.deepEqual(await removed.json(), { error: "仅超级管理员可删除加班记录" });
+        assert.equal((await f.repository.list(2026, f.users[name]!.id))[0]!.content, "本人可以修改记录");
+        assert.equal((await f.call(`${path}/${id}?revision=2`, "root", "DELETE")).status, 204);
+      }
+      assert.deepEqual(await f.repository.years(f.users[name]!.id), []);
+    }
+  } finally { await f.close(); }
+});
+
+it("lets super administrators delete other people's records with the current actor and revision", async () => {
+  const f = await overtimeFixture(), path = "/api/v1/overtime/records", id = f.newId(), otherId = f.newId();
+  try {
+    assert.equal((await f.call(`${path}/${id}`, "member", "PUT", overtimeInput())).status, 200);
+    assert.equal((await f.call(`${path}/${otherId}`, "second", "PUT", overtimeInput())).status, 200);
+    for (const name of ["member", "second", "admin"]) assert.equal((await f.call(`${path}/${id}?revision=1`, name, "DELETE")).status, 403);
+    assert.equal((await f.call(`${path}/${id}?revision=1`, "root", "DELETE", undefined, { "x-relayhub-actor-id": f.users.member!.id })).status, 409, "the actor is the signed-in super administrator, not the record owner");
+    assert.equal((await f.call(`${path}/${id}`, "root", "PUT", overtimeInput({ revision: 1 }))).status, 404, "delete permission does not allow editing someone else's content");
+    assert.equal((await f.call(`${path}/${id}`, "member", "PUT", overtimeInput({ revision: 1, content: "本人刚更新的记录" }))).status, 200);
+    assert.equal((await f.call(`${path}/${id}?revision=0`, "root", "DELETE")).status, 400);
+    assert.equal((await f.call(`${path}/${id}?revision=1`, "root", "DELETE")).status, 409);
+    assert.equal((await f.repository.list(2026, f.users.member!.id))[0]!.content, "本人刚更新的记录");
+    assert.equal((await f.call(`${path}/${id}?revision=2`, "root", "DELETE")).status, 204);
+    assert.deepEqual(await f.repository.years(f.users.member!.id), []);
+    assert.deepEqual((await f.repository.list(2026)).map(record => record.id), [otherId], "only the selected record is deleted, even for people with the same name");
+    assert.equal((await f.call(`${path}/${id}?revision=2`, "root", "DELETE")).status, 404);
   } finally { await f.close(); }
 });
 
@@ -56,7 +95,7 @@ it("rejects incomplete, short, overlapping and stale writes; preserves valid rec
     assert.equal((await save(overtimeInput({ date: "2027-01-01", periods: [{ start: "00:30", end: "02:00", nextDay: false }] }))).status, 400, "overlap across years is checked server-side");
     const writes = await Promise.all([save(overtimeInput({ date: "2026-12-31", revision: 1, content: "更新一" }), id), save(overtimeInput({ date: "2026-12-31", revision: 1, content: "更新二" }), id)]);
     assert.deepEqual(writes.map(result => result.status).sort(), [200, 409]);
-    assert.equal((await f.call(`${path}/${id}?revision=1`, "member", "DELETE")).status, 409);
+    assert.equal((await f.call(`${path}/${id}?revision=1`, "root", "DELETE")).status, 409);
     const overlap = await Promise.all([save(overtimeInput({ date: "2026-12-02" })), save(overtimeInput({ date: "2026-12-02" }))]);
     assert.deepEqual(overlap.map(result => result.status).sort(), [200, 400]);
     const draft = await save(overtimeInput({ date: "2028-01-01", periods: [], content: "" })); assert.equal(draft.status, 400);
@@ -64,7 +103,7 @@ it("rejects incomplete, short, overlapping and stale writes; preserves valid rec
     assert.equal((await save(overtimeInput({ date: "2028-01-01" }))).status, 200);
     const years = await (await f.call("/api/v1/overtime/years", "member")).json() as { years: { year: number; count: number }[] };
     assert.deepEqual(years.years, [{ year: 2028, count: 1 }, { year: 2026, count: 2 }]);
-    assert.equal((await f.call(`${path}/${id}?revision=2`, "member", "DELETE")).status, 204);
+    assert.equal((await f.call(`${path}/${id}?revision=2`, "root", "DELETE")).status, 204);
     const now = await (await f.call(`${path}?year=2026`, "member")).json() as { records: OvertimeRecord[] }; assert.equal(now.records.length, 1);
   } finally { await f.close(); }
 });

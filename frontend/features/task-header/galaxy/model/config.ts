@@ -1,4 +1,5 @@
 import type { BusinessId, RGB } from "./types.js";
+import { MODULE_PLANET_SLOTS } from "../../contracts.js";
 
 interface SystemStyle {
   color: RGB; radius: number; tilt: number; flatten: number; perspective: number; stellarMass: number;
@@ -23,7 +24,9 @@ export const PLANET_SCALE = 1.6;
 /** Fixed envelope avoids changing framing when a stage-readiness signal changes. */
 export const PLANET_EFFECT_EXTENT = 2.55;
 export const PERFORMANCE = { maxPixels: 2_400_000, maxDpr: 1.5, maxEffectPrimitives: 48 } as const;
-export const MODULE_PLANETS = [
-  { moduleId: "assets", material: "mineral", angle: 2.65, radius: .38, size: 3, spinPeriod: 130, color: "#bca780" },
-  { moduleId: "plants", material: "verdant", angle: 5.65, radius: .50, size: 5, spinPeriod: 95, color: "#699e89" },
-] as const;
+const MODULE_STYLES = {
+  overtime: { material: "barren", texture: 0, angle: .25, size: 2.5, spinPeriod: 115, color: "#998774" },
+  assets: { material: "mineral", texture: 0, angle: 2.65, size: 3, spinPeriod: 130, color: "#bca780" },
+  plants: { material: "verdant", texture: 0, angle: 5.65, size: 5, spinPeriod: 95, color: "#699e89" },
+} as const;
+export const MODULE_PLANETS = MODULE_PLANET_SLOTS.map(slot => ({ ...slot, ...MODULE_STYLES[slot.moduleId] }));

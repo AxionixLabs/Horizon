@@ -3,8 +3,8 @@ import { HomePage } from "../features/home/HomePage.js";
 const TestingWorkspace = lazy(() => import("../features/testing/TestingWorkspace.js").then(module => ({ default: module.TestingWorkspace })));
 const QaPage = lazy(() => import("../features/reports/QaPage.js").then(module => ({ default: module.QaPage })));
 const ReleaseReportPage = lazy(() => import("../features/reports/ReleaseReportPage.js").then(module => ({ default: module.ReleaseReportPage })));
-const OvertimePage = lazy(() => import("../features/overtime/OvertimePage.js").then(module => ({ default: module.OvertimePage })));
-import { loadPlantsPage, loadAssetsPage, preparedModulePage } from "./module-pages.js";
+import { loadPlantsPage, loadAssetsPage, loadOvertimePage, preparedModulePage } from "./module-pages.js";
+const OvertimePage = lazy(() => loadOvertimePage().then(module => ({ default: module.OvertimePage })));
 const PlantsPage = lazy(() => loadPlantsPage().then(module => ({ default: module.PlantsPage })));
 const AssetsPage = lazy(() => loadAssetsPage().then(module => ({ default: module.AssetsPage })));
 import { createBoardStore } from "../features/testing/board-store.js";
@@ -31,6 +31,12 @@ class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean 
 
 export function App() {
   return <FeedbackProvider><AuthProvider><AuthGate><PlatformApp /></AuthGate></AuthProvider></FeedbackProvider>;
+}
+
+function OvertimeView({ active }: { active: boolean }) {
+  // Keep the chosen component stable so later preloads do not reset an open draft.
+  const [View] = useState(() => preparedModulePage("overtime") ?? OvertimePage);
+  return <View active={active} />;
 }
 
 function PlatformApp() {
@@ -92,7 +98,7 @@ function PlatformApp() {
       {locked ? <PermissionLocked title={`${current.title}暂不可用`} description={page === "settings" ? settingsLockMessage : undefined} /> : <>{board && <><div hidden={page !== "home"}><HomePage board={board} modulePaths={modulePaths} /></div>{(visited.has("tasks") || visited.has("settings")) && <Suspense fallback={<div className="platform-loading" role="status">正在载入业务视图…</div>}><TestingWorkspace board={board} view={page} store={store} linkedTaskId={linkedTaskId} consumeLinkedTask={consumeLinkedTask} newTaskOpen={newTaskOpen} closeNewTask={() => setNewTaskOpen(false)} /></Suspense>}</>}
       {visited.has("qa") && auth.permissions.includes("report:read") && <div hidden={page !== "qa"}><Suspense fallback={<p role="status">正在载入日报…</p>}><QaPage active={page === "qa"} /></Suspense></div>}
       {visited.has("reports") && auth.permissions.includes("report:read") && <div hidden={page !== "reports"}><Suspense fallback={<p role="status">正在载入报告…</p>}><ReleaseReportPage /></Suspense></div>}
-      {visited.has("overtime") && auth.permissions.includes("overtime:read") && <div hidden={page !== "overtime"}><Suspense fallback={<p role="status">正在载入加班清单…</p>}><OvertimePage active={page === "overtime"} /></Suspense></div>}
+      {visited.has("overtime") && auth.permissions.includes("overtime:read") && <div hidden={page !== "overtime"}><Suspense fallback={<p role="status">正在载入加班清单…</p>}><OvertimeView active={page === "overtime"} /></Suspense></div>}
       {page === "plants" && <Suspense fallback={<p role="status">正在载入植间来信…</p>}><PlantsView /></Suspense>}
       {page === "assets" && <Suspense fallback={<p role="status">正在载入资产管理…</p>}><AssetsView personnel={board?.personnel} /></Suspense>}</>}
     </main>

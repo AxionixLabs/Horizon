@@ -80,10 +80,10 @@ it("integrates the ledger, fixed identity, quick times, calendar, draft recovery
     assert.equal((await f.repository.list(2026))[0]!.content, "上线前核对开发流程与接口", "X leaves the saved record unchanged");
     await page.locator(".entry-row").click();
     assert.equal(await page.locator("#entry-content").inputValue(), "上线前核对开发流程与接口");
-    await page.locator("#delete-record").click();
+    assert.equal(await page.locator("#delete-record").count(), 0, "members cannot delete their own records");
     await page.getByRole("button", { name: "关闭记录", exact: true }).click();
     await page.locator("#overtime-record").waitFor({ state: "detached" });
-    assert.equal((await f.repository.list(2026)).length, 1, "X also closes a pending deletion without deleting");
+    assert.equal((await f.repository.list(2026)).length, 1, "closing the editor preserves the saved record");
     await page.getByRole("button", { name: "月历", exact: true }).click(); await page.locator(".calendar-day").first().waitFor();
     await page.locator('[data-date="2026-12-01"]').click(); assert.equal(await page.locator(".day-record").count(), 1);
     await page.locator('[data-date="2026-12-01"]').press("ArrowRight"); assert.equal(await page.locator('[data-date="2026-12-02"]').getAttribute("aria-pressed"), "true");
@@ -123,6 +123,54 @@ it("locks unauthorized entry, makes others read-only and configures the additive
   } finally { await browser.close(); await f.close(); }
 });
 
+it("keeps members' and administrators' own records editable without a deletion control", { skip: !executablePath, timeout: 60000 }, async () => {
+  const f = await overtimeFixture(), browser = await chromium.launch({ headless: true, executablePath });
+  try {
+    for (const name of ["member", "admin"]) {
+      const id = f.newId(), content = `${name} 的本人记录`;
+      assert.equal((await f.call(`/api/v1/overtime/records/${id}`, name, "PUT", overtimeInput({ content }))).status, 200);
+      const page = await pageFor(browser, f, name); await ready(page);
+      await page.locator(".entry-row").filter({ hasText: content }).click();
+      assert(await page.locator("#entry-content").isEnabled());
+      assert.equal(await page.locator("#delete-record").count(), 0);
+      await page.locator("#entry-content").fill(`${content}已修改`);
+      await page.locator("#save-record").click(); await page.locator("#overtime-record").waitFor({ state: "detached" }); await ready(page);
+      assert.equal((await f.repository.list(2026, f.users[name]!.id))[0]!.content, `${content}已修改`);
+      await page.context().close();
+    }
+  } finally { await browser.close(); await f.close(); }
+});
+
+it("lets super administrators delete another person's record after confirmation while keeping its content read-only", { skip: !executablePath, timeout: 60000 }, async () => {
+  const f = await overtimeFixture(), browser = await chromium.launch({ headless: true, executablePath });
+  const id = f.newId(), otherId = f.newId();
+  try {
+    assert.equal((await f.call(`/api/v1/overtime/records/${id}`, "member", "PUT", overtimeInput({ content: "超管删除验证" }))).status, 200);
+    assert.equal((await f.call(`/api/v1/overtime/records/${otherId}`, "second", "PUT", overtimeInput({ content: "保留同名人员的记录" }))).status, 200);
+    const page = await pageFor(browser, f, "root"); await ready(page);
+    await page.locator(".entry-row").filter({ hasText: "超管删除验证" }).click();
+    assert(await page.locator("#entry-content").isDisabled()); assert.equal(await page.locator("#save-record").count(), 0);
+    await page.locator("#delete-record").click();
+    assert.match(await page.locator(".confirm-actions").innerText(), /同名人员.*2026-12-01/);
+    await page.getByRole("button", { name: "取消删除", exact: true }).click();
+    assert.equal((await f.repository.list(2026)).length, 2); assert.equal(await page.evaluate(() => document.activeElement?.id), "delete-record");
+    assert.equal((await f.call(`/api/v1/overtime/records/${id}`, "member", "PUT", overtimeInput({ revision: 1, content: "本人刚修改的内容" }))).status, 200);
+    await page.locator("#delete-record").click(); await page.getByRole("button", { name: "确认删除", exact: true }).click();
+    await page.getByRole("alert").filter({ hasText: "记录已更新" }).waitFor(); assert.equal((await f.repository.list(2026)).length, 2);
+    await page.reload(); await ready(page); await page.setViewportSize({ width: 390, height: 820 });
+    await page.locator(".entry-row").filter({ hasText: "本人刚修改的内容" }).click();
+    await page.locator("#delete-record").click(); await noOverflow(page);
+    for (const name of ["取消删除", "确认删除"]) {
+      const button = await page.getByRole("button", { name, exact: true }).boundingBox(); assert(button);
+      assert(button.x >= 0 && button.x + button.width <= 390 && button.y + button.height <= 820);
+    }
+    await page.getByRole("button", { name: "确认删除", exact: true }).click(); await page.locator("#overtime-record").waitFor({ state: "detached" }); await ready(page);
+    assert.equal(await page.locator(".entry-row").count(), 1); assert.match(await page.locator(".entry-row").innerText(), /保留同名人员的记录/);
+    assert.deepEqual((await f.repository.list(2026)).map(record => record.id), [otherId]);
+    assert.match(await page.locator(".annual-stats").innerText(), /2\.0/);
+  } finally { await browser.close(); await f.close(); }
+});
+
 it("keeps list geometry and inputs on failures, exports all filtered pages, and detects stale edits", { skip: !executablePath, timeout: 60000 }, async () => {
   const f = await overtimeFixture(), browser = await chromium.launch({ headless: true, executablePath });
   try {
@@ -155,9 +203,11 @@ it("keeps list geometry and inputs on failures, exports all filtered pages, and 
     await page.locator("#save-record").click(); await page.getByRole("alert").filter({ hasText: "其他窗口更新" }).waitFor(); assert.equal(await page.locator("#entry-content").inputValue(), "当前输入不会因保存失败丢失");
     await page.getByRole("button", { name: "关闭记录", exact: true }).click(); await page.locator("#overtime-record").waitFor({ state: "detached" });
     await page.evaluate(() => window.dispatchEvent(new Event("focus"))); await ready(page); await page.locator(".entry-row").first().click(); assert.equal(await page.locator("#entry-content").inputValue(), "另一个窗口已修改");
-    await page.locator("#delete-record").click(); await page.getByRole("button", { name: "继续填写", exact: true }).click(); assert.equal((await f.repository.list(2026)).length, 24);
-    assert.equal(await page.evaluate(() => document.activeElement?.id), "delete-record");
-    await page.locator("#delete-record").click(); await page.getByRole("button", { name: "确认删除", exact: true }).click(); await page.locator("#overtime-record").waitFor({ state: "detached" }); await ready(page); assert.equal((await f.repository.list(2026)).length, 23);
+    assert.equal(await page.locator("#delete-record").count(), 0); assert.equal((await f.repository.list(2026)).length, 24);
+    await page.getByRole("button", { name: "关闭记录", exact: true }).click(); await page.locator("#overtime-record").waitFor({ state: "detached" });
+    assert.equal((await f.call(`/api/v1/overtime/records/${original.id}?revision=${original.revision + 1}`, "root", "DELETE")).status, 204);
+    await page.reload(); await ready(page); await page.getByRole("button", { name: "下一页", exact: true }).click();
+    assert.equal(await page.locator(".entry-row").count(), 3); assert.equal((await f.repository.list(2026)).length, 23);
   } finally { await browser.close(); await f.close(); }
 });
 

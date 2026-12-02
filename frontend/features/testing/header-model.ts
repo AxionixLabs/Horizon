@@ -18,23 +18,29 @@ function taskSignals(task: ReleaseCandidate, profile: WorkflowProfile) {
   };
 }
 
-/** The only task-to-scene adapter. It neither fetches data nor exposes mutations,
- * people, attachments or report contents. Counts are tasks, not platform counts.
+/** The only task-to-scene adapter. It exposes display fields, never mutations,
+ * directory records, attachments or report contents. Counts are tasks, not platform counts.
  */
-export function createHeaderModel(board: Pick<WorkflowBoard, "projects" | "candidates" | "galaxyLinks">, overview?: TaskOverview): HeaderModel {
+export function createHeaderModel(board: Pick<WorkflowBoard, "projects" | "candidates" | "applicationSettings" | "applicationTasks" | "personnel">, overview?: TaskOverview): HeaderModel {
   const byProject = new Map<string, ReleaseCandidate[]>();
   for (const task of board.candidates) {
     const tasks = byProject.get(task.projectId) ?? [];
     tasks.push(task); byProject.set(task.projectId, tasks);
   }
   const projects: HeaderProject[] = board.projects.map(project => {
-    const launchUrl = board.galaxyLinks?.projectUrls[project.id] ?? "";
+    const launchUrl = board.applicationSettings?.projectUrls[project.id] ?? "";
+    const ownerId = board.applicationSettings?.projectOwnerIds[project.id];
+    const recent = board.applicationTasks?.find(task => task.projectId === project.id);
+    const application = project.business === "productivity" ? {
+      ownerName: board.personnel?.find(person => person.enabled && person.id === ownerId)?.name ?? "",
+      ...(recent ? { recentTask: { title: recent.title, updatedAt: recent.updatedAt } } : {}),
+    } : undefined;
     const aggregate = overview?.projects.find(value => value.id === project.id);
-    if (aggregate) return { ...aggregate, name: project.name, business: project.business, logoDataUrl: project.logoDataUrl, planet: project.planet, launchUrl, visualIdentity: createHeaderVisualIdentity(project.id) };
+    if (aggregate) return { ...aggregate, name: project.name, business: project.business, logoDataUrl: project.logoDataUrl, planet: project.planet, launchUrl, ...(application ? { application } : {}), visualIdentity: createHeaderVisualIdentity(project.id) };
     const tasks = byProject.get(project.id) ?? [];
     const signals = tasks.map(task => ({ id: task.id, ...taskSignals(task, taskWorkflow(task, board.projects)) }));
     return {
-      id: project.id, name: project.name, business: project.business, logoDataUrl: project.logoDataUrl, planet: project.planet, launchUrl,
+      id: project.id, name: project.name, business: project.business, logoDataUrl: project.logoDataUrl, planet: project.planet, launchUrl, ...(application ? { application } : {}),
       visualIdentity: createHeaderVisualIdentity(project.id),
       taskCount: tasks.length,
       blockedCount: signals.filter(task => task.blocked).length,
@@ -44,7 +50,7 @@ export function createHeaderModel(board: Pick<WorkflowBoard, "projects" | "candi
       signals: signals.slice(0, 24).map(task => ({ id: task.id, status: task.blocked ? "blocked" : task.paused ? "paused" : task.ready ? "ready" : "normal" })),
     };
   });
-  return { projects, blackHoleUrl: board.galaxyLinks?.blackHoleUrl, supernovaUrl: board.galaxyLinks?.supernovaUrl, taskCount: projects.reduce((sum, project) => sum + project.taskCount, 0), businesses: PROJECT_BUSINESSES.map(business => {
+  return { projects, blackHoleUrl: board.applicationSettings?.blackHoleUrl, supernovaUrl: board.applicationSettings?.supernovaUrl, taskCount: projects.reduce((sum, project) => sum + project.taskCount, 0), businesses: PROJECT_BUSINESSES.map(business => {
     const members = projects.filter(project => project.business === business.id);
     return { ...business, projectIds: members.map(project => project.id), taskCount: members.reduce((total, project) => total + project.taskCount, 0) };
   }) };

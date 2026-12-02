@@ -12,7 +12,7 @@ import type { SqlExecutor } from "../../src/storage/database.js";
 
 const input = (name: string, business: "app" | "web" | "productivity" = "app") => ({ name, business, owner: "QA" });
 
-test("each system enforces ten planets, including the two immutable productivity modules", async () => {
+test("each system reserves capacity for its built-in module planets", async () => {
   const repo = new InMemoryReleaseTestingRepository(), service = new ReleaseTestingService(repo);
   for (const business of PROJECT_BUSINESSES) {
     for (let i = 0; i < projectCapacity(business.id); i++) await service.createProject(input(`${business.id}-${i}`, business.id));
@@ -22,10 +22,34 @@ test("each system enforces ten planets, including the two immutable productivity
   const systems = new GalaxyModel().update({ model: createHeaderModel(board), entries: MODULE_PLANETS.map(p => ({ id: p.moduleId, title: p.moduleId, available: true })), scope: { kind: "all" } });
   assert.ok(systems.every(system => system.planets.length === 10));
   const modules = systems.flatMap(system => system.planets).filter(p => p.action.kind === "module");
-  assert.equal(modules.length, 2);
+  assert.equal(modules.length, 3);
+  const web = systems.find(system => system.id === "web")!;
+  assert.equal(web.planets[0]!.id, "module:overtime");
+  assert.equal(board.projects.filter(project => project.business === "web").length, 9);
+  assert(web.planets.slice(1).every(planet => planet.size > web.planets[0]!.size && planet.radius > web.planets[0]!.radius));
   const ordinary = board.projects.filter(p => p.business === "productivity");
   assert.ok(ordinary.every(p => p.planet!.orbitRadius > .5));
   assert.equal(new Set(ordinary.map(p => p.planet!.orbitRadius)).size, 8);
+});
+
+test("the Web module does not hide or prevent reading projects already saved above the new admission limit", async () => {
+  const repo = new InMemoryReleaseTestingRepository(), service = new ReleaseTestingService(repo);
+  const base = await service.createProject(input("Existing"));
+  await repo.deleteProject(base.id);
+  for (let index = 0; index < 10; index++) {
+    const id = `existing-web-${index}`, projects = await repo.listProjects();
+    const record = { ...base, id, name: `Existing Web ${index}`, business: "web" as const, planet: createProjectPlanet(id, "web", projects) };
+    if (index === 9) { const { planet: _planet, ...unconfigured } = record; await repo.saveProject(unconfigured); }
+    else await repo.saveProject(record);
+  }
+  const board = await service.board();
+  assert.equal(board.projects.length, 10); assert(board.projects.every(project => project.planet));
+  const [web] = new GalaxyModel().update({ model: createHeaderModel(board), entries: [{ id: "overtime", title: "加班清单", available: true }], scope: { kind: "all" } });
+  assert.equal(web!.planets.length, 11);
+  assert.deepEqual(web!.planets.filter(planet => planet.action.kind === "project").map(planet => planet.id), board.projects.map(project => `project:${project.id}`));
+  await assert.rejects(service.createProject(input("New Web", "web")), /含加班清单，最多 9 个项目/);
+  await service.renameProject(board.projects[0]!.id, "Existing renamed");
+  assert.equal((await service.board()).projects.length, 10);
 });
 
 test("concurrent additions across service instances cannot claim the same slot or exceed capacity", async () => {
@@ -70,7 +94,7 @@ test("stored identity survives reload, ordering, renaming and logo changes; a de
 test("moving into a full system is rejected; moving into a free one keeps appearance and avoids orbit collisions", async () => {
   const repo = new InMemoryReleaseTestingRepository(), service = new ReleaseTestingService(repo);
   const a = await service.createProject(input("Source"));
-  for (let i = 0; i < 10; i++) await service.createProject(input(`Web-${i}`, "web"));
+  for (let i = 0; i < projectCapacity("web"); i++) await service.createProject(input(`Web-${i}`, "web"));
   await assert.rejects(service.updateProject(a.id, { business: "web" }), /最多 10 颗行星/);
   assert.deepEqual((await repo.listProjects()).find(p => p.id === a.id), a);
   const moved = await service.updateProject(a.id, { business: "productivity" });
@@ -91,7 +115,7 @@ test("reusing a renamed project's name or a normalized slug never overwrites its
   assert.equal(new Set(projects.map(p => p.planet!.orbitRadius)).size, 3);
   assert.deepEqual(projects.find(p => p.id === original.id)?.planet, original.planet);
   assert.equal(projects.find(p => p.id === original.id)?.name, "Renamed project");
-  for (const id of ["module:plants", "module:assets"]) {
+  for (const id of ["module:overtime", "module:plants", "module:assets"]) {
     await assert.rejects(service.updateProject(id, { name: "Changed" }));
     await assert.rejects(service.deleteProject(id));
   }

@@ -1,0 +1,9 @@
+.galaxy-application-card { position:absolute; top:0; left:0; box-sizing:border-box; padding:16px; border:1px solid #3a505a; border-radius:12px; background:#182830; color:#edf4f7; box-shadow:0 8px 24px #02080f40; font:13px/20px "Segoe UI", "Microsoft YaHei", sans-serif; text-align:left; }
+.galaxy-space button[aria-disabled=true] { cursor:default; }
+.galaxy-application-card[hidden], .galaxy-application-card [hidden], .galaxy-annotation-label[hidden] { display:none; }
+.galaxy-application-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.galaxy-application-heading strong { min-width:0; margin:0; font-size:16px; font-weight:500; line-height:24px; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.galaxy-application-dot { flex:0 0 6px; width:6px; height:6px; border-radius:50%; background:#afc6c9; }
+.galaxy-application-person { display:flex; align-items:center; gap:12px; margin-top:12px; padding-top:12px; border-top:1px solid #344852; }
+.galaxy-application-avatar { display:grid; place-items:center; width:32px; height:32px; flex:0 0 32px; border-radius:50%; border:1px solid #4b6269; background:#263a42; color:#bbd0d2; }
+.galaxy-application-task { margin:12px 0 0; color:#c6d4d9; line-height:20px; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }

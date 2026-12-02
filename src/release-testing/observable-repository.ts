@@ -2,7 +2,7 @@ import { InvalidationFeed } from "../core/invalidation-feed.js";
 import type { CompatibilitySystem, DeliveryProject, EvidenceRecord, ReleaseCandidate, ReleaseTestingRepository, SoftwareTarget, TaskAttachment, TestPersonnel } from "./types.js";
 import type { TaskQueryScope } from "./task-catalog.js";
 import type { ProjectBusiness } from "./project-business.js";
-import type { GalaxyLinks } from "./galaxy-links.js";
+import type { ApplicationSettings } from "./application-settings.js";
 
 /** Decorates persistence, so HTTP, capabilities and report signing share the same commit boundary. */
 export class ObservableReleaseTestingRepository implements ReleaseTestingRepository {
@@ -24,6 +24,7 @@ export class ObservableReleaseTestingRepository implements ReleaseTestingReposit
   }
   queryTasks(scope: TaskQueryScope) { return this.source.queryTasks(scope); }
   listTaskSignals() { return this.source.listTaskSignals(); }
+  latestProjectTasks(projectIds: readonly string[]) { return this.source.latestProjectTasks(projectIds); }
   taskOrder(projectId?: string) { return this.source.taskOrder(projectId); }
   async withTaskOrderLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
     let dirty = false;
@@ -44,8 +45,8 @@ export class ObservableReleaseTestingRepository implements ReleaseTestingReposit
   listCompatibilityMatrix() { return this.source.listCompatibilityMatrix(); }
   listPersonnel() { return this.source.listPersonnel(); }
   getTaskDefaults() { return this.source.getTaskDefaults(); }
-  getGalaxyLinks() { return this.source.getGalaxyLinks(); }
-  async saveGalaxyLinks(value: GalaxyLinks) { await this.source.saveGalaxyLinks(value); this.changed(); }
+  getApplicationSettings() { return this.source.getApplicationSettings(); }
+  async saveApplicationSettings(value: ApplicationSettings) { await this.source.saveApplicationSettings(value); this.changed(); }
   async saveTaskDefaultRelatedIds(business: ProjectBusiness, relatedIds: string[]) { await this.source.saveTaskDefaultRelatedIds(business, relatedIds); this.changed(); }
   async saveProject(value: DeliveryProject) { await this.source.saveProject(value); this.changed(); }
   async deleteProject(id: string) { await this.source.deleteProject(id); this.changed(); }

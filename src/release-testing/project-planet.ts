@@ -1,4 +1,4 @@
-import type { ProjectBusiness } from "./project-business.js";
+import { MODULE_PLANET_SLOTS, type ProjectBusiness } from "./project-business.js";
 
 export type PlanetRgb = readonly [number, number, number];
 export interface ProjectPlanetAppearance {
@@ -48,8 +48,7 @@ const hex = (color: PlanetRgb) => "#" + color.map(value => value.toString(16).pa
 const sizeForOrbit = (radius: number) => Math.min(36, (4 + 6 * radius ** 1.5) * 1.6);
 function occupiedOrbits(business: ProjectBusiness, projects: readonly PlanetProject[], excluding?: string): number[] {
   const occupied = projects.filter(project => project.id !== excluding && project.business === business && project.planet).map(project => project.planet!.orbitRadius);
-  // The two immutable built-in module planets are not ordinary project records.
-  return business === "productivity" ? [...occupied, .38, .5] : occupied;
+  return [...occupied, ...MODULE_PLANET_SLOTS.filter(slot => slot.business === business).map(slot => slot.radius)];
 }
 function freeOrbit(occupied: readonly number[]): number {
   // Find a gap without moving existing bodies. No per-business slot table.

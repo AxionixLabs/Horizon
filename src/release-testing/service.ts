@@ -3,7 +3,7 @@ import { recordTaskActivity } from "./task-activity.js";
 import type { ReleaseTestingConfig } from "./config.js";
 import { normalizeAssignees } from "./task-assignees.js";
 import { availableTaskDefaults, availableDefaultRelatedIds } from "./task-defaults.js";
-import { configuredGalaxyLinks, updateGalaxyLinks, GalaxyLinksValidationError } from "./galaxy-links.js";
+import { configuredApplicationSettings, updateApplicationSettings, ApplicationSettingsValidationError } from "./application-settings.js";
 import { DEFAULT_TASK_QUERY, resolveTaskScope, taskOverview, taskSignal, type TaskDetailData, type TaskQuery, type TaskWorkspaceBoard } from "./task-catalog.js";
 import { withDefaultCompatibility } from "./compatibility.js";
 import { canAdvanceTaskStage, isTaskAdministrator, requireTaskOperator, TaskAccessDeniedError, type TaskActor } from "./task-permissions.js";
@@ -242,8 +242,7 @@ export class ReleaseTestingService {
       const projects = await repository.listProjects();
       for (const project of projects) {
         if (project.planet) continue;
-        const capacityError = projectCapacityError(projects.filter(item => item.id !== project.id), project.business);
-        if (capacityError) throw new ReleaseTestingValidationError(capacityError);
+        // Completing an existing record does not admit a new project into the system.
         project.planet = createProjectPlanet(project.id, project.business, projects);
         await repository.saveProject(project);
       }
@@ -260,7 +259,8 @@ export class ReleaseTestingService {
     items.forEach(task => { task.attachmentCount = attachmentCounts[task.id] ?? 0; });
     items.forEach(task => aggregatePlatformProgress(task, taskWorkflow(task, projects)));
     const current = signals.filter(task => !task.archived);
-    return { stages: WORKFLOW_STAGES, projects, targets, compatibilityMatrix, personnel, taskDefaults: availableTaskDefaults(taskDefaults, personnel), galaxyLinks: await configuredGalaxyLinks(this.repository, projects, this.options.initialGalaxyProjectUrls), candidates: items, evidence: [], attachments: [],
+    return { stages: WORKFLOW_STAGES, projects, targets, compatibilityMatrix, personnel, taskDefaults: availableTaskDefaults(taskDefaults, personnel), applicationSettings: await configuredApplicationSettings(this.repository, projects, this.options.initialGalaxyProjectUrls), candidates: items, evidence: [], attachments: [],
+      applicationTasks: await this.repository.latestProjectTasks(projects.filter(project => project.business === "productivity").map(project => project.id)),
       taskPage, taskQuery: { ...query, page: taskPage.page }, taskOverview: taskOverview(signals, projects),
       metrics: { activeCandidates: current.filter(task => !task.completed).length, blockedCandidates: current.filter(task => task.blocked).length,
         awaitingReview: current.filter(task => task.awaitingReview).length, readyToLaunch: current.filter(task => task.readyToLaunch).length } };
@@ -339,17 +339,18 @@ export class ReleaseTestingService {
       this.projectsSynchronized = true;
     }
     candidates.forEach(task => aggregatePlatformProgress(task, taskWorkflow(task, projects)));
-    return { stages: WORKFLOW_STAGES, projects, candidates, evidence, attachments, targets, compatibilityMatrix, metrics: {
+    return { stages: WORKFLOW_STAGES, projects, candidates, evidence, attachments, targets, compatibilityMatrix,
+      applicationTasks: await this.repository.latestProjectTasks(projects.filter(project => project.business === "productivity").map(project => project.id)), metrics: {
       activeCandidates: candidates.filter(candidate => !(candidate.currentProgress === "release-flow" && candidate.releaseState === "launched")).length,
       blockedCandidates: candidates.filter(candidate => candidate.progressStatus === "blocked").length,
       awaitingReview: candidates.filter(candidate => candidate.currentProgress === "release-flow" && candidate.releaseState === "pending-signature").length,
       readyToLaunch: candidates.filter(candidate => candidate.currentProgress === "release-flow" && candidate.releaseState === "pending-release").length,
-    }, personnel, taskDefaults: availableTaskDefaults(taskDefaults, personnel), galaxyLinks: await configuredGalaxyLinks(this.repository, projects, this.options.initialGalaxyProjectUrls) };
+    }, personnel, taskDefaults: availableTaskDefaults(taskDefaults, personnel), applicationSettings: await configuredApplicationSettings(this.repository, projects, this.options.initialGalaxyProjectUrls) };
   }
 
-  async saveGalaxyLinks(input: unknown) {
-    try { return await updateGalaxyLinks(this.repository, input); }
-    catch (error) { if (error instanceof GalaxyLinksValidationError) throw new ReleaseTestingValidationError(error.message); throw error; }
+  async saveApplicationSettings(input: unknown) {
+    try { return await updateApplicationSettings(this.repository, input); }
+    catch (error) { if (error instanceof ApplicationSettingsValidationError) throw new ReleaseTestingValidationError(error.message); throw error; }
   }
 
   async listPersonnel(): Promise<TestPersonnel[]> { return this.repository.listPersonnel(); }

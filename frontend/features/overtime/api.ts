@@ -23,5 +23,5 @@ export const overtimeApi = {
     const input: OvertimeInput = { date: record.date, content: record.content, outcome: record.outcome, periods: record.periods, rest: record.rest, revision: record.revision };
     return requestJson<OvertimeRecord>(`${base}/records/${record.id}`, { method: "PUT", body: JSON.stringify(input), headers: actorHeaders(record.personId) });
   },
-  remove(record: OvertimeRecord) { return requestJson<void>(`${base}/records/${record.id}?revision=${record.revision}`, { method: "DELETE", headers: actorHeaders(record.personId) }); },
+  remove(record: OvertimeRecord, actorId: string) { return requestJson<void>(`${base}/records/${record.id}?revision=${record.revision}`, { method: "DELETE", headers: actorHeaders(actorId) }); },
 };

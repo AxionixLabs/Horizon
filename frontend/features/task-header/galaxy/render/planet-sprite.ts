@@ -21,7 +21,7 @@ export function logoPlanetSprite(sprite: PlanetSprite, planet: Planet, source: H
 
 /** Fixed 64 KiB cache per body: a changing orbit does not require shading every frame. */
 export function planetSprite(sprite: PlanetSprite, planet: Planet, textures: Textures, time: number, lightZ: number) {
-  const texture = planet.material ? textures[planet.material === "verdant" ? "verdantAtlas" : "mineralAtlas"] : textures.planets;
+  const texture = planet.material ? textures[planet.material === "verdant" ? "verdantAtlas" : planet.material === "barren" ? "barrenAtlas" : "mineralAtlas"] : textures.planets;
   const source = texture.ready ? texture.image : null;
   const phase = phaseIndex(lightZ), frames = planet.material ? 56 : 24;
   const rotation = time / planet.spinPeriod + (planet.material ? 0 : planet.angle / (Math.PI * 2));

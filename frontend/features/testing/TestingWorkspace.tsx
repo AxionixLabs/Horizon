@@ -15,7 +15,7 @@ import { PlatformSettings } from "../settings/PlatformSettings.js";
 import { PersonnelSettings } from "../settings/PersonnelSettings.js";
 import { CompatibilitySettings } from "../settings/CompatibilitySettings.js";
 import { TaskDefaultsSettings } from "../settings/TaskDefaultsSettings.js";
-import { GalaxyLinksSettings } from "../settings/GalaxyLinksSettings.js";
+import { ApplicationSettings } from "../settings/ApplicationSettings.js";
 import { AiCapabilitiesSettings } from "../settings/AiCapabilitiesSettings.js";
 
 /** Retain views across navigation so drafts and card identity survive refreshes. */
@@ -53,6 +53,6 @@ export function TestingWorkspace({ board, view, store, linkedTaskId, consumeLink
   };
   return <><div className="platform-workbench">
     <div className="react-task-board" hidden={view !== "tasks"}><TaskBoard board={board} active={view === "tasks"} store={store} selectedId={selectedId} openTask={openTask} notify={feedback.notify} onSettings={canConfigure ? openSettings : undefined} onDelete={canDelete ? id => void deleteTask(id) : undefined} deletingId={deletingId} /></div>
-    {permissions.includes("settings:read") && <section id="settings-workspace" className="settings-workspace" hidden={view !== "settings"}><PlatformSettings board={board} store={store} active={view === "settings"} /><GalaxyLinksSettings board={board} store={store} active={view === "settings"} /><CompatibilitySettings board={board} store={store} active={view === "settings"} />{user?.roles.includes("super_admin") && permissions.includes("identity:manage") && <PersonnelSettings board={board} store={store} active={view === "settings"} />}<AiCapabilitiesSettings active={view === "settings"} /><TaskDefaultsSettings board={board} store={store} active={view === "settings"} /></section>}
+    {permissions.includes("settings:read") && <section id="settings-workspace" className="settings-workspace" hidden={view !== "settings"}><PlatformSettings board={board} store={store} active={view === "settings"} /><ApplicationSettings board={board} store={store} active={view === "settings"} /><CompatibilitySettings board={board} store={store} active={view === "settings"} />{user?.roles.includes("super_admin") && permissions.includes("identity:manage") && <PersonnelSettings board={board} store={store} active={view === "settings"} />}<AiCapabilitiesSettings active={view === "settings"} /><TaskDefaultsSettings board={board} store={store} active={view === "settings"} /></section>}
   </div>{settingsTask && canConfigure && createPortal(<TaskSettingsDialog key={settingsTask.id} task={settingsTask} board={board} store={store} onClose={() => setSettingsId("")} />, document.body)}{newTaskOpen && permissions.includes("task:create") && <NewTaskDialog board={board} store={store} onCreated={setSelectedId} onClose={closeNewTask} />}{detailId && createPortal(<div className="platform-overlays"><TaskDetailLoader key={`${detailId}:${focusedTargetId}`} board={board} store={store} taskId={detailId} focusedTarget={focusedTargetId} onClose={() => { setDetailId(""); setFocusedTargetId(""); }} /></div>, document.body)}</>;
 }

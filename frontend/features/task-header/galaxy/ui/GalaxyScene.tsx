@@ -7,6 +7,7 @@ import { defaultEffects } from "../effects/registry.js";
 import type { GalaxyEffectDefinition } from "../effects/types.js";
 import type { GalaxyEngine } from "../model/types.js";
 import "./galaxy.css";
+import "./application-annotation.css";
 
 export interface GalaxySceneProps extends HeaderSceneProps {
   readonly effects?: readonly GalaxyEffectDefinition[];

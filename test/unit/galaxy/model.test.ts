@@ -11,7 +11,14 @@ test("three business systems include intelligent service in Web and keep module 
   const systems = new GalaxyModel().update(input());
   assert.deepEqual(systems.map(system => system.id), ["app", "web", "productivity"]);
   const web = systems.find(system => system.id === "web")!;
-  assert.equal(web.planets.length, 4);
+  assert.equal(web.planets.length, 5);
+  const overtime = web.planets[0]!;
+  assert.deepEqual(overtime.action, { kind: "module", moduleId: "overtime" });
+  assert.equal(overtime.id, "module:overtime");
+  assert.equal(overtime.material, "barren");
+  assert.equal(overtime.ring, undefined);
+  assert.ok(systems.flatMap(system => system.planets).filter(planet => planet !== overtime).every(planet => planet.size > overtime.size));
+  assert.ok(web.planets.slice(1).every(planet => planet.radius > overtime.radius));
   assert.ok(web.planets.some(planet => planet.id === "project:service"));
   for (const system of systems) {
     const ringed = system.planets.filter(planet => planet.ring);
@@ -22,7 +29,7 @@ test("three business systems include intelligent service in Web and keep module 
     }
     assert.equal(new Set(ringed.map(planet => planet.ring!.key)).size, ringed.length);
   }
-  assert.equal(systems.flatMap(system => system.planets).length, 19);
+  assert.equal(systems.flatMap(system => system.planets).length, 20);
   const app = systems.find(system => system.id === "app")!;
   assert.equal(new Set(app.planets.map(planet => planet.appearance?.id)).size, 7);
   const efficiency = systems.find(system => system.id === "productivity")!;
@@ -56,18 +63,17 @@ test("refresh, reorder, rename and unrelated insertion preserve existing orbit s
 test("missing module registrations are absent; registered inaccessible modules stay disabled", () => {
   assert.equal(new GalaxyModel().update(input(model, [])).flatMap(system => system.planets).filter(planet => planet.action.kind === "module").length, 0);
   const planets = new GalaxyModel().update(input(model, moduleEntries.map(entry => ({ ...entry, available: false })))).flatMap(system => system.planets);
-  assert.equal(planets.filter(planet => planet.action.kind === "module" && !planet.available).length, 2);
+  assert.equal(planets.filter(planet => planet.action.kind === "module" && !planet.available).length, 3);
 });
-test("empty, single and oversized inputs preserve source records while rendering at most ten planets per system", () => {
+test("adding a built-in module preserves every saved project, including catalogs above the current admission limit", () => {
   for (const scenario of ["default", "empty", "single", "many"] as const) {
     const data = scenarioModel(scenario), systems = new GalaxyModel().update(input(data));
     const projects = systems.flatMap(system => system.planets).filter(planet => planet.action.kind !== "module");
-    const visible = data.businesses.reduce((count, business) => count + Math.min(business.id === "productivity" ? 8 : 10, data.projects.filter(project => project.business === business.id).length), 0);
+    const visible = data.projects.length;
     assert.equal(projects.length, visible);
     assert.equal(new Set(projects.map(planet => planet.id)).size, visible);
-    if (scenario === "many") assert.equal(data.projects.length, 100, "display bounds never mutate project data");
+    if (scenario === "many") assert.equal(data.projects.length, 100, "rendering never truncates the saved project catalog");
     for (const system of systems) {
-      assert.ok(system.planets.length <= 10);
       assert.equal(new Set(system.planets.map(planet => planet.radius)).size, system.planets.length, `${scenario}/${system.id}: each planet owns its orbit`);
       assert.equal(system.rings.length, system.planets.length);
     }

@@ -16,7 +16,7 @@ export function useTaskWorkspace(board: TaskWorkspaceBoard, store: BoardStore, n
   const projects = board.projects.filter(item => (!query.projectId || item.id === query.projectId) && (!query.business || item.business === query.business));
   const targetIds = new Set(projects.flatMap(project => project.targets));
   const platforms = [...new Map(board.targets.filter(target => targetIds.has(target.id)).map(target => [target.platform, target])).values()];
-  const headerModel = useMemo(() => createHeaderModel(board, board.taskOverview), [board.projects, board.taskOverview, board.galaxyLinks]);
+  const headerModel = useMemo(() => createHeaderModel(board, board.taskOverview), [board.projects, board.taskOverview, board.applicationSettings, board.applicationTasks, board.personnel]);
   return { query, loading, error, change, project, scope, headerModel, platforms, title: project?.name ?? business?.label ?? "全部任务",
     selectScope: (scope: WorkspaceScope) => {
       const projectId = scope.kind === "project" ? scope.projectId : "", business = scope.kind === "business" ? scope.business : "";

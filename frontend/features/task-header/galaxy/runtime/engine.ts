@@ -173,7 +173,7 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
       if (blackHoleHeld || supernovaHeld) annotation.hide();
       else if (labelView && labelNode && labelView.inView) {
         annotation.update(labelNode.planet.label, labelView.x+labelNode.body.x, labelView.y+labelNode.body.y,
-          labelNode.body.radius, width, height, labelView.system.color);
+          labelNode.body.radius, width, height, labelView.system.color, "above", labelNode.planet.application);
       } else if (labelView && !labelNodeId && labelView.inView) {
         annotation.update(labelView.system.name, labelView.x + labelView.cx, labelView.y + labelView.cy,
           labelView.coreRadius, width, height, labelView.system.color);

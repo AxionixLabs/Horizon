@@ -5,12 +5,14 @@ export interface RecordChange { record: OvertimeRecord; remove?: boolean }
 export interface OvertimeRepository {
   list(year: number, ownerId?: string): Promise<OvertimeRecord[]>;
   years(ownerId?: string): Promise<YearSummary[]>;
+  ownerOf(id: string): Promise<string | undefined>;
   /** Serializes validation and mutation per owner, including adjacent dates/years. */
   change(ownerId: string, apply: (records: readonly OvertimeRecord[]) => RecordChange): Promise<OvertimeRecord>;
 }
 
 export class InMemoryOvertimeRepository implements OvertimeRepository {
   private readonly records = new Map<string, OvertimeRecord>();
+  async ownerOf(id: string): Promise<string | undefined> { return this.records.get(id)?.personId; }
   async list(year: number, ownerId?: string): Promise<OvertimeRecord[]> {
     return structuredClone([...this.records.values()].filter(record => record.date.startsWith(`${year}-`) && (!ownerId || record.personId === ownerId)));
   }
@@ -34,6 +36,10 @@ export class InMemoryOvertimeRepository implements OvertimeRepository {
 
 export class PostgresOvertimeRepository implements OvertimeRepository {
   constructor(private readonly database: PostgresDatabase) {}
+  async ownerOf(id: string): Promise<string | undefined> {
+    const result = await this.database.query<{ owner_id: string }>("SELECT owner_id FROM overtime_records WHERE id = $1", [id]);
+    return result.rows[0]?.owner_id;
+  }
   async list(year: number, ownerId?: string): Promise<OvertimeRecord[]> {
     const result = await this.database.query<{ data: OvertimeRecord }>(
       "SELECT data FROM overtime_records WHERE record_date >= $1 AND record_date <= $2 AND ($3::text IS NULL OR owner_id = $3) ORDER BY record_date DESC, id",

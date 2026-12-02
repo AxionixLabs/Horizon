@@ -113,11 +113,13 @@ export function updateSystemView(view: SystemView, system: StarSystem, scope: Se
     attribute(node.attention, "aria-label", `${planet.label} 注意队列，${planet.attentionCount} 项任务，${summary}`);
     attribute(node.attention, "title", `${planet.label} · ${summary}`);
     const restrictedModule = planet.action.kind === "module" && !planet.available;
-    node.button.disabled = !planet.available && !restrictedModule;
+    node.button.disabled = !planet.available && !restrictedModule && planet.action.kind !== "external";
+    if (planet.action.kind === "external" && !planet.available) attribute(node.button, "aria-disabled", "true"); else node.button.removeAttribute("aria-disabled");
     if (planet.action.kind === "module") attribute(node.button, "aria-haspopup", "dialog"); else node.button.removeAttribute("aria-haspopup");
     if (planet.action.kind === "external") attribute(node.button, "role", "link"); else node.button.removeAttribute("role");
-    attribute(node.button, "aria-label", planet.action.kind === "external" ? `${planet.label}，${planet.available ? "在新标签页打开" : "未配置访问地址"}` : planet.action.kind === "module" ? (restrictedModule ? `${planet.label}，未授权，查看访问提示` : `进入${planet.label}页面`) : `查看 ${planet.label} 任务${summary ? `，${summary}` : ""}`);
-    if (planet.action.kind === "external") attribute(node.button, "title", planet.available ? `打开 ${planet.label}` : "请在设置 → 星图跳转中配置访问地址"); else node.button.removeAttribute("title");
+    const applicationLabel = [planet.application?.ownerName, planet.application?.recentTask?.title].filter(Boolean).join("，");
+    attribute(node.button, "aria-label", planet.action.kind === "external" ? `${planet.label}，${planet.available ? "在新标签页打开" : "未配置访问地址"}${applicationLabel ? `，${applicationLabel}` : ""}` : planet.action.kind === "module" ? (restrictedModule ? `${planet.label}，未授权，查看访问提示` : `进入${planet.label}页面`) : `查看 ${planet.label} 任务${summary ? `，${summary}` : ""}`);
+    node.button.removeAttribute("title");
     if (node.button.firstElementChild!.textContent !== planet.mark) node.button.firstElementChild!.textContent = planet.mark;
   }
   const liveRings = new Set(system.planets.flatMap(planet => planet.ring ? [planet.ring.key] : []));

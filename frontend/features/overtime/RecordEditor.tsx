@@ -13,8 +13,8 @@ function openTimePicker(input: HTMLInputElement) {
   try { input.showPicker?.(); } catch { input.focus(); }
 }
 
-export function RecordEditor({ initial, viewerId, records, active, onClose, onSaved, onRemoved }: {
-  initial: OvertimeRecord; viewerId: string; records: OvertimeRecord[]; active: boolean;
+export function RecordEditor({ initial, viewerId, canDelete, records, active, onClose, onSaved, onRemoved }: {
+  initial: OvertimeRecord; viewerId: string; canDelete: boolean; records: OvertimeRecord[]; active: boolean;
   onClose: () => void; onSaved: (record: OvertimeRecord) => void; onRemoved: (record: OvertimeRecord) => void;
 }) {
   const [draft, setDraft] = useState(() => ({ ...initial, periods: initial.periods.length ? structuredClone(initial.periods) : [{ start: "18:45", end: "", nextDay: false }] }));
@@ -32,6 +32,7 @@ export function RecordEditor({ initial, viewerId, records, active, onClose, onSa
     previousConfirmation.current = confirmation;
   }, [confirmation]);
   const writable = initial.personId === viewerId, baseline = useRef(JSON.stringify(draft));
+  const removable = canDelete && initial.revision > 0;
   const dirty = writable && JSON.stringify(draft) !== baseline.current;
   const result = timeResult(draft.periods, draft.rest), timeError = result.error ?? minimumDurationError(result.minutes);
   const saveError = validateRecord(draft, records);
@@ -64,9 +65,9 @@ export function RecordEditor({ initial, viewerId, records, active, onClose, onSa
     finally { busyRef.current = false; if (alive.current) setBusy(false); }
   };
   const remove = async () => {
-    if (!writable || busyRef.current) return;
+    if (!removable || busyRef.current || confirmation !== "delete") return;
     busyRef.current = true; setBusy(true); setError("");
-    try { await overtimeApi.remove(initial); if (alive.current) { onRemoved(initial); notify("加班记录已删除"); } }
+    try { await overtimeApi.remove(initial, viewerId); if (alive.current) { onRemoved(initial); notify("加班记录已删除"); } }
     catch (error) { if (alive.current) { setError(error instanceof Error ? error.message : "删除失败，请重新读取确认后再试"); setConfirmation(undefined); } }
     finally { busyRef.current = false; if (alive.current) setBusy(false); }
   };
@@ -77,7 +78,7 @@ export function RecordEditor({ initial, viewerId, records, active, onClose, onSa
       <header className="drawer-heading"><h2 id="overtime-record-title">{!writable ? "查看记录" : initial.revision ? "编辑记录" : "填写记录"}</h2><button ref={closeButton} type="button" className="icon-button" aria-label="关闭记录" title={writable ? "放弃填写并关闭" : "关闭记录"} disabled={busy} onClick={discard}><Icon name="close" /></button></header>
       <div className="drawer-scroll">
         {error && <div className="form-error" role="alert">{error}</div>}
-        {!writable && <p className="read-only-note">管理员可查看此记录，内容由本人填写。</p>}
+        {!writable && <p className="read-only-note">内容由本人填写。</p>}
         <fieldset disabled={!writable || busy || Boolean(confirmation)} className="record-fields">
           <div className="fields record-meta form-section"><div className="field record-date"><label htmlFor="entry-date">日期</label><OvertimeDatePicker id="entry-date" value={draft.date} disabled={!writable || busy || Boolean(confirmation) || Boolean(aiFields)} onChange={date => change("date", date)} /></div><div className="field"><span>人员</span><div className="record-identity"><Icon name="person" /><span id="entry-person" title={draft.person}>{draft.person}</span></div></div><div className="field duration-field"><span>加班时间</span><div className="record-duration"><div className="net-time" aria-live="polite"><strong><span className="duration-value" key={hours(result.minutes)}>{hours(result.minutes)}</span></strong><span>小时</span></div></div></div></div>
           {writable && <DraftAssistant date={draft.date} personId={initial.personId} content={draft.content} outcome={draft.outcome} disabled={busy || Boolean(confirmation)}
@@ -108,8 +109,8 @@ export function RecordEditor({ initial, viewerId, records, active, onClose, onSa
           </section>
         </fieldset>
       </div>
-      <footer className="drawer-footer">{confirmation ? <div className="confirm-actions"><span>{confirmation === "delete" ? "删除这条加班记录？此操作无法撤销。" : "当前修改尚未保存，是否放弃？"}</span><button ref={cancelConfirmation} type="button" className="button secondary" disabled={busy} onClick={() => setConfirmation(undefined)}>继续填写</button><button type="button" className="button primary" disabled={busy} aria-busy={busy} data-loading={busy || undefined} onClick={() => confirmation === "delete" ? void remove() : onClose()}>{confirmation === "delete" ? "确认删除" : "放弃修改"}</button></div> : <div className="normal-actions">
-        {writable && initial.revision > 0 && <button type="button" id="delete-record" className="text-button danger" disabled={busy} onClick={() => setConfirmation("delete")}><Icon name="trash" />删除</button>}<span className="save-note" />
+      <footer className="drawer-footer">{confirmation ? <div className="confirm-actions"><span>{confirmation === "delete" ? `删除 ${initial.person} 在 ${initial.date} 的加班记录？此操作无法撤销。` : "当前修改尚未保存，是否放弃？"}</span><button ref={cancelConfirmation} type="button" className="button secondary" disabled={busy} onClick={() => setConfirmation(undefined)}>{confirmation === "delete" ? "取消删除" : "继续填写"}</button><button type="button" className="button primary" disabled={busy} aria-busy={busy} data-loading={busy || undefined} onClick={() => confirmation === "delete" ? void remove() : onClose()}>{confirmation === "delete" ? "确认删除" : "放弃修改"}</button></div> : <div className="normal-actions">
+        {removable && <button type="button" id="delete-record" className="text-button danger" disabled={busy} onClick={() => setConfirmation("delete")}><Icon name="trash" />删除</button>}<span className="save-note" />
         <button type="button" id="cancel-record" className="button secondary" disabled={busy} onClick={close}>{writable ? "取消" : "关闭"}</button>
         {writable && <button type="submit" id="save-record" className="button primary" disabled={busy || Boolean(saveError) || Boolean(aiFields)} title={aiFields ? "请先等待起草完成或取消起草" : saveError || undefined} aria-busy={busy} data-loading={busy || undefined} aria-describedby="time-hint">保存记录</button>}
       </div>}</footer>

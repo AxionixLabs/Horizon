@@ -464,8 +464,8 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       await expand(page);
       assert.equal(await page.locator(".galaxy-system").count(), 3);
       assert.equal(await page.locator('[data-system="ai"], [data-system="community"]').count(), 0);
-      assert.deepEqual(await page.locator('[data-scene="web"] .galaxy-planet').evaluateAll(nodes => nodes.map(node => node.getAttribute("aria-label")?.split("，")[0])), ["查看 ERP Q7 任务", "查看 ERP Q8 任务", "查看 ERP Q9 任务", "查看 智能客服 任务"]);
-      assert.equal(await page.locator(".galaxy-planet").count(), 19, "configured projects plus the two registered modules");
+      assert.deepEqual(await page.locator('[data-scene="web"] .galaxy-planet').evaluateAll(nodes => nodes.map(node => node.getAttribute("aria-label")?.split("，")[0])), ["进入加班清单页面", "查看 ERP Q7 任务", "查看 ERP Q8 任务", "查看 ERP Q9 任务", "查看 智能客服 任务"]);
+      assert.equal(await page.locator(".galaxy-planet").count(), 20, "configured projects plus the three registered modules");
       const home = (await service.board()).projects.find(project => project.name === "Neewer Home")!;
       const node = page.locator(`[data-node="project:${home.id}"]`);
       await node.click();
@@ -909,8 +909,8 @@ describe("production galaxy header", { skip: !executablePath }, () => {
     const f = await fixture({ empty: true });
     try {
       await expand(f.page);
-      assert.equal(await f.page.locator(".galaxy-system").count(), 1);
-      assert.equal(await f.page.locator(".galaxy-planet").count(), 2);
+      assert.equal(await f.page.locator(".galaxy-system").count(), 2);
+      assert.equal(await f.page.locator(".galaxy-planet").count(), 3);
       assert.equal(await f.page.locator('[data-node^="project:"]').count(), 0);
       assert.equal(await f.page.locator(".task-card").count(), 0);
       assert.deepEqual(f.errors, []);
