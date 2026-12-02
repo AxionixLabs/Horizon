@@ -10,7 +10,8 @@ export function taskAttention(task: ReleaseCandidate, profile: WorkflowProfile =
   return [...new Set(task.linkedTargets)].flatMap(targetId => {
     const progress = task.targetProgress?.[targetId];
     if (!progress || !profileAllowsStage(profile, progress.currentProgress) || !supportsProgressStatus(progress.currentProgress)) return [];
-    const kind: AttentionKind | undefined = progress.progressStatus === "blocked" ? "blocked"
+    const kind: AttentionKind | undefined = (progress.progressStatus === "blocked"
+      || (progress.progressStatus === "completed" && progress.blockers.length > 0)) ? "blocked"
       : progress.progressStatus === "paused" ? "paused"
       : progress.progressStatus === "completed" && !platformAdvanceState(task, targetId, profile).reason ? "ready" : undefined;
     return kind ? [{ targetId, kind, progress }] : [];

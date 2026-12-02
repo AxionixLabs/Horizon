@@ -75,7 +75,8 @@ export function taskSignal(task: ReleaseCandidate, profile: WorkflowProfile = wo
   const focused = targetIds ? entries.filter(entry => targetIds.includes(entry.id)) : entries;
   return { id: task.id, projectId: task.projectId, archived: Boolean(task.archivedAt),
     completed: task.linkedTargets.length > 0 && entries.length === task.linkedTargets.length && entries.every(({ progress }) => progress.currentProgress === "release-flow" && progress.releaseState === "launched"),
-    blocked: focused.some(({ progress }) => profileAllowsStage(profile, progress.currentProgress) && supportsProgressStatus(progress.currentProgress) && progress.progressStatus === "blocked"), paused: focused.some(({ progress }) => profileAllowsStage(profile, progress.currentProgress) && supportsProgressStatus(progress.currentProgress) && progress.progressStatus === "paused"),
+    blocked: focused.some(({ progress }) => profileAllowsStage(profile, progress.currentProgress) && supportsProgressStatus(progress.currentProgress)
+      && (progress.progressStatus === "blocked" || (progress.progressStatus === "completed" && progress.blockers.length > 0))), paused: focused.some(({ progress }) => profileAllowsStage(profile, progress.currentProgress) && supportsProgressStatus(progress.currentProgress) && progress.progressStatus === "paused"),
     ready: focused.some(({ id, progress }) => supportsProgressStatus(progress.currentProgress) && progress.progressStatus === "completed" && !platformAdvanceState(task, id, profile).reason && progress.currentProgress !== "release-flow"),
     awaitingReview: profile.reports && focused.some(({ progress }) => progress.currentProgress === "release-flow" && progress.releaseState === "pending-signature"),
     readyToLaunch: focused.some(({ progress }) => progress.currentProgress === "release-flow" && progress.releaseState === "pending-release"),

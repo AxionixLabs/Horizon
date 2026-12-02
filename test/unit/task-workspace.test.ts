@@ -136,7 +136,7 @@ it("keeps visual identities stable across refreshes, renames, sorting, business 
   }
 });
 
-it("counts completed stages awaiting advancement per task, excludes release flow and blocked completion", async () => {
+it("counts completed stages awaiting advancement per task and surfaces blocked completion", async () => {
   const { board, home, multi, ios } = await fixture();
   board.candidates = [multi, ios];
   const android = multi.targetProgress!.android!, apple = multi.targetProgress!.ios!;
@@ -155,6 +155,8 @@ it("counts completed stages awaiting advancement per task, excludes release flow
   android.blockers = ["遗留阻塞"];
   apple.progressStatus = "in-progress";
   assert.equal(project().readyCount, 0, "completion with a blocker cannot advertise advancement");
+  assert.equal(project().blockedCount, 1, "completion with a blocker remains visible as attention");
+  assert.deepEqual(taskAttention(multi).map(signal => signal.kind), ["blocked"]);
   android.currentProgress = "release-flow";
   for (const releaseState of ["pending-signature", "pending-release", "launched", "report-preparation"] as const) {
     android.releaseState = releaseState;

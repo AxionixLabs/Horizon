@@ -1,5 +1,6 @@
 import { createOvertimeModule } from "./overtime/module.js";
 import { InMemoryOvertimeRepository, PostgresOvertimeRepository } from "./overtime/repository.js";
+import { createWorkflowFrameworkModule } from "./workflows/module.js";
 import type { Config } from "./config.js";
 import type { RelayModule } from "./core/module.js";
 import { RelayRuntime } from "./core/runtime.js";
@@ -72,6 +73,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createEventHistoryModule(eventRepository),
     createApplicationNotificationModule(config, notificationRepository, releaseTestingRepository),
     createAiModule(config),
+    createWorkflowFrameworkModule(),
   );
   if (config.zentaoBugsEvents) {
     if (database && !config.zentaoBugsEvents.submissionKey) throw new Error("ZENTAO_BUGS_SUBMISSION_KEY is required for persistent submission tasks");

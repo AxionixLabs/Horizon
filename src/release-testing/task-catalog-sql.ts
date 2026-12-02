@@ -21,7 +21,8 @@ FROM release_testing_candidates c
 LEFT JOIN release_testing_projects project ON project.id = c.project_id
 CROSS JOIN LATERAL (
   SELECT bool_and(COALESCE(progress->>'currentProgress' = 'release-flow' AND progress->>'releaseState' = 'launched', false)) AS completed,
-    bool_or(${focus}${executionStageSql} AND progress->>'progressStatus' = 'blocked') AS blocked,
+    bool_or(${focus}${executionStageSql} AND (progress->>'progressStatus' = 'blocked'
+      OR progress->>'progressStatus' = 'completed' AND jsonb_array_length(COALESCE(progress->'blockers', '[]'::jsonb)) > 0)) AS blocked,
     bool_or(${focus}${executionStageSql} AND progress->>'progressStatus' = 'paused') AS paused,
     bool_or(${focus}${executionStageSql}
       AND progress->>'progressStatus' = 'completed' AND jsonb_array_length(progress->'blockers') = 0) AS ready,
