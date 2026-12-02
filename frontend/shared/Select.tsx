@@ -17,10 +17,13 @@ export type SelectProps = {
   selectionUnit?: string;
   selectionSummary?: string;
   removableTags?: boolean;
+  /** tags 模式「+」按钮与标签占位的可访问文案，默认沿用人员多选。 */
+  addLabel?: string;
 } & ({ multiple: true; value: readonly string[]; onChange: (value: string[]) => void } | { multiple?: false; value: string; onChange: (value: string) => void });
 
 export function Select(props: SelectProps) {
   const { id, label, options, searchable, disabled } = props;
+  const addLabel = props.addLabel ?? "添加人员";
   const [open, setOpen] = useState(false), [query, setQuery] = useState("");
   const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null);
   const tagControl = useRef<HTMLDivElement>(null);
@@ -54,16 +57,16 @@ export function Select(props: SelectProps) {
     const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : event.key === "ArrowDown" ? Math.min(items.length - 1, index + 1) : Math.max(0, index - 1);
     items[next]?.focus();
   };
-  const triggerButton = <button ref={trigger} type="button" className="custom-select-trigger" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={`${id}-options`} aria-labelledby={`${id}-label ${id}-value`} aria-required={props.required || undefined} aria-invalid={props.invalid || undefined} data-empty={!labels} title={tags ? "添加人员" : labels}
+  const triggerButton = <button ref={trigger} type="button" className="custom-select-trigger" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={`${id}-options`} aria-labelledby={`${id}-label ${id}-value`} aria-required={props.required || undefined} aria-invalid={props.invalid || undefined} data-empty={!labels} title={tags ? addLabel : labels}
         onClick={() => { if (open) close(); else { setQuery(""); setOpen(true); } }} onKeyDown={event => { if (["ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); initialDirection.current = event.key; setQuery(""); setOpen(true); } }}>
-        {!props.multiple && options.find(option => option.value === props.value)?.icon}{tags && <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>}<span id={`${id}-value`}>{tags ? "添加人员" : labels || props.placeholder || `选择${label}`}</span>
+        {!props.multiple && options.find(option => option.value === props.value)?.icon}{tags && <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>}<span id={`${id}-value`}>{tags ? addLabel : labels || props.placeholder || `选择${label}`}</span>
       </button>;
   return <div className={`select-field${searchable ? " personnel-field" : ""}`}>
     <span id={`${id}-label`}>{label}{searchable && <small>{props.multiple ? "可多选" : props.required ? "必选" : ""}</small>}</span>
     <div ref={root} className={`custom-select react-select${searchable ? " personnel-picker" : ""}${open ? " open" : ""}`} id={`${id}-select`}>
       <input type="hidden" id={id} value={props.multiple ? JSON.stringify(props.value) : props.value} />
       {tags ? <div ref={tagControl} className="select-tag-control" data-disabled={disabled || undefined}>
-        <div className="select-selected-tags">{!selected.length && <span className="select-tag-placeholder">{props.placeholder || "添加人员"}</span>}{selected.map(value => {
+        <div className="select-selected-tags">{!selected.length && <span className="select-tag-placeholder">{props.placeholder || addLabel}</span>}{selected.map(value => {
           const option = options.find(item => item.value === value);
           return <span className="select-selected-tag" key={value} title={[option?.label ?? value, option?.description].filter(Boolean).join(" · ")}><span>{option?.label ?? value}</span><button type="button" disabled={disabled} aria-label={`移除${option?.label ?? value}`} onClick={() => { if (props.multiple) props.onChange(selected.filter(item => item !== value)); trigger.current?.focus({ preventScroll: true }); }}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg></button></span>;
         })}</div>

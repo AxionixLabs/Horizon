@@ -6,9 +6,9 @@ import { NotificationRuleEngine } from "./rule-engine.js";
 import { DingTalkChannel } from "./channels/dingtalk.js";
 import { DingTalkConnectorChannel } from "./channels/dingtalk-connector.js";
 import { InMemoryNotificationTaskRepository, type NotificationTaskRepository } from "./repository.js";
-import type { NotificationRule } from "./types.js";
+import type { NotificationChannel, NotificationRule } from "./types.js";
 
-export function createDefaultNotificationCenter(config: Config, guard?: NotificationDeliveryGuard): NotificationCenter {
+export function createDefaultNotificationCenter(config: Config, guard?: NotificationDeliveryGuard, channels: NotificationChannel[] = []): NotificationCenter {
   return new NotificationCenter([
     new DingTalkChannel(config.dingTalkAccessToken, config.dingTalkSecret, config.timeoutMs),
     ...(config.dingTalkApp ? [new DingTalkChannel(config.dingTalkApp.accessToken, config.dingTalkApp.secret,
@@ -19,12 +19,14 @@ export function createDefaultNotificationCenter(config: Config, guard?: Notifica
       config.timeoutMs, "dingtalk-zentao-test")] : []),
     ...(config.zentaoWebhook?.connectorUrl ? [new DingTalkConnectorChannel(config.zentaoWebhook.connectorUrl,
       config.timeoutMs, "dingtalk-zentao-connector")] : []),
+    ...channels,
   ], guard);
 }
 
 export function createNotificationService(config: Config, rules: NotificationRule[],
-  repository: NotificationTaskRepository = new InMemoryNotificationTaskRepository(), guard?: NotificationDeliveryGuard): NotificationService {
+  repository: NotificationTaskRepository = new InMemoryNotificationTaskRepository(), guard?: NotificationDeliveryGuard,
+  channels: NotificationChannel[] = []): NotificationService {
   const queue = config.notificationQueue.driver === "redis" ? new BullMqNotificationQueue(config.notificationQueue)
-    : new InlineNotificationQueue(createDefaultNotificationCenter(config, guard));
+    : new InlineNotificationQueue(createDefaultNotificationCenter(config, guard, channels));
   return new NotificationService(new NotificationRuleEngine(rules), queue, repository);
 }

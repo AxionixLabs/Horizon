@@ -11,7 +11,8 @@ it("accepts only the requested release with healthy stores, workers and every en
     "/api/v1/zentao-statistics/status": { enabled: true, running: true },
     "/api/v1/zentao-webhook/status": { enabled: true, running: true },
     "/api/v1/pipelines/status": { configured: true, running: true },
-    "/api/v1/runtime": { releaseId: "release-test", modules: [] },
+    "/api/v1/management/phone-loans/status": { ready: true, notificationsEnabled: true, running: true },
+    "/api/v1/runtime": { releaseId: "release-test", modules: ["phone-loans"] },
   };
   let values = structuredClone(healthy), errorStatus = false;
   t.mock.method(globalThis, "fetch", async (input: URL) => Response.json(values[input.pathname], { status: errorStatus ? 503 : 200 }));
@@ -24,6 +25,8 @@ it("accepts only the requested release with healthy stores, workers and every en
     ["/api/v1/reports/qa/status", { profiles: [{ enabled: true, running: false }] }],
     ["/api/v1/reports/qa/status", {}], ["/api/v1/sync/web-tasks/status", { enabled: true, running: false }],
     ["/api/v1/pipelines/status", { configured: true, running: false }], ["/api/v1/runtime", { releaseId: "previous" }],
+    ["/api/v1/management/phone-loans/status", { ready: false }],
+    ["/api/v1/management/phone-loans/status", { ready: true, notificationsEnabled: true, running: false }],
     ["/api/v1/zentao-statistics/status", { enabled: true, running: false }],
     ["/api/v1/zentao-webhook/status", { enabled: true, running: false }],
   ] as const) {

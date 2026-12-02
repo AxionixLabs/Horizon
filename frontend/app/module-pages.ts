@@ -1,15 +1,18 @@
-import type { ComponentType } from "react";
-
-const prepared = new Map<string, ComponentType>();
+let plantsPage: typeof import("../features/plants/PlantsPage.js").PlantsPage | undefined;
+let assetsPage: typeof import("../features/assets/AssetsPage.js").AssetsPage | undefined;
 /** Prepared routes can render synchronously, avoiding a one-frame Suspense fallback. */
-export const preparedModulePage = (id: string) => prepared.get(id);
+export function preparedModulePage(id: "plants"): typeof plantsPage;
+export function preparedModulePage(id: "assets"): typeof assetsPage;
+export function preparedModulePage(id: "plants" | "assets") {
+  return id === "plants" ? plantsPage : assetsPage;
+}
 export const loadPlantsPage = async () => {
   const module = await import("../features/plants/PlantsPage.js");
-  prepared.set("plants", module.PlantsPage); return module;
+  plantsPage = module.PlantsPage; return module;
 };
 export const loadAssetsPage = async () => {
   const module = await import("../features/assets/AssetsPage.js");
-  prepared.set("assets", module.AssetsPage); return module;
+  assetsPage = module.AssetsPage; return module;
 };
 
 export async function prepareModulePage(id: string): Promise<void> {

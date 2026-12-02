@@ -61,6 +61,12 @@ async function checkReadiness(baseUrl: string, expectedRelease?: string, cookie?
   if (zentaoWebhook.enabled && !zentaoWebhook.running) throw new Error("ZenTao webhook processing is not running");
   const runtime = await read("/api/v1/runtime");
   if (expectedRelease && runtime.releaseId !== expectedRelease) throw new Error("Deployed release does not match the requested version");
+  if (Array.isArray(runtime.modules) && runtime.modules.includes("phone-loans")) {
+    const phoneLoans = await read("/api/v1/management/phone-loans/status");
+    if (phoneLoans.ready !== true || (phoneLoans.notificationsEnabled && phoneLoans.running !== true)) {
+      throw new Error("Phone loan storage or notification producer is not ready");
+    }
+  }
   if (Array.isArray(runtime.modules) && runtime.modules.includes("deskflow-update")) {
     const update = await read("/deskflow/Version?currentVersion=0.0.0");
     if (typeof update.updateAvailable !== "boolean" || typeof update.latestVersion !== "string") {

@@ -36,6 +36,8 @@ npm run dev
 - [环境变量示例](.env.example)
 - [发布制品 API（APK/IPA）](docs/RELEASE_ARTIFACTS_API.md)
 - [任务进度通知与预览](docs/TASK_NOTIFICATIONS.md)
+- [资产管理产品需求与 UI 出图说明](docs/ASSET_MANAGEMENT_UI_REQUIREMENTS.md)
+- [测试手机借还迁移需求](docs/PHONE_LOAN_REQUIREMENTS.md)
 - [管理平台实时同步与草稿保护](docs/LIVE_SYNC.md)
 - [任务分页、筛选与归档](docs/TASK_WORKSPACE.md)
 - [超管调整测试阶段](docs/TASK_STAGE_CORRECTION.md)
