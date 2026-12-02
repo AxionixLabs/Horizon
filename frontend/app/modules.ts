@@ -24,8 +24,9 @@ export const modules: readonly PlatformModule[] = [
 ];
 
 export function resolvePage(location: Pick<Location, "hash" | "search">): PageId {
-  const page = location.hash.split("?")[0];
-  if (page === "#qa" || page === "#reports" || page === "#plants" || page === "#assets") return page.slice(1) as PageId;
+  const page = location.hash.split("?")[0] ?? "";
+  if (page === "#assets" || page.startsWith("#assets/")) return "assets";
+  if (page === "#qa" || page === "#reports" || page === "#plants") return page.slice(1) as PageId;
   if (location.hash === "#settings" || (!location.hash && new URLSearchParams(location.search).get("view") === "settings")) return "settings";
   if (["#tasks", "#overview", "#execution", "#evidence", "#projects"].includes(location.hash)) return "tasks";
   return "home";
