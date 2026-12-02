@@ -45,8 +45,8 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
   const background = createDeepSpace(root);
   const distantSky = createDistantSky(root);
   let blackHoleHeld = false, supernovaHeld = false;
+  let blackHoleName = "黑洞", supernovaName = "超新星";
   const supernovaLinks = createSupernovaLinks(root, held => {
-    if (supernovaHeld === held) return;
     supernovaHeld = held; requestDraw();
   });
   const blackHole = createBlackHoleRenderer(eventSeed), blackHoleAnchor = createBlackHoleAnchor(root, blackHole.canvas, blackHole.debrisCanvas, held => {
@@ -170,8 +170,14 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
       const labelView = !dragging && views.get(hovered || focused);
       const labelNodeId = hovered ? hoveredNode : focusedNode;
       const labelNode = labelView && labelView.planets.get(labelNodeId);
-      if (blackHoleHeld || supernovaHeld) annotation.hide();
-      else if (labelView && labelNode && labelView.inView) {
+      const nova = supernovaLinks.inspected();
+      if (blackHoleHeld) {
+        const hole = blackHolePlacement(width, height);
+        annotation.update(blackHoleName, hole.x + 80 * hole.scale, hole.y + 51 * hole.scale,
+          24 * hole.scale, width, height, [230, 186, 143]);
+      } else if (nova) {
+        annotation.update(supernovaName, nova.x, nova.y, nova.radius, width, height, [169, 199, 231]);
+      } else if (labelView && labelNode && labelView.inView) {
         annotation.update(labelNode.planet.label, labelView.x+labelNode.body.x, labelView.y+labelNode.body.y,
           labelNode.body.radius, width, height, labelView.system.color, "above", labelNode.planet.application);
       } else if (labelView && !labelNodeId && labelView.inView) {
@@ -274,8 +280,9 @@ export function createGalaxyEngine(root: HTMLElement, initialEffects: readonly G
     update(next) { guarded(() => {
       const dataChanged = input.model !== next.model || input.entries !== next.entries;
       input = next;
-      blackHoleAnchor.update(next.model.blackHoleUrl);
-      supernovaLinks.setUrl(next.model.supernovaUrl);
+      blackHoleName = next.model.blackHoleName || "黑洞"; supernovaName = next.model.supernovaName || "超新星";
+      blackHoleAnchor.update(next.model.blackHoleUrl, blackHoleName);
+      supernovaLinks.setDestination(next.model.supernovaUrl, supernovaName);
       if (!dataChanged) { for (const view of views.values()) updateSelection(view, next.scope); requestDraw(); return; }
       const systems = model.update(next), ids = new Set<string>(systems.map(system => system.id));
       assets.syncLogos(systems.flatMap(system => system.planets.flatMap(planet => planet.logoUrl ? [planet.logoUrl] : [])));

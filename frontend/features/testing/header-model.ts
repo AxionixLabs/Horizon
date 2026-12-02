@@ -1,5 +1,6 @@
 import { taskWorkflow, type WorkflowProfile } from "../../../src/release-testing/workflow-profiles.js";
 import { PROJECT_BUSINESSES } from "../../../src/release-testing/project-business.js";
+import { BUILTIN_APPLICATION_IDS } from "../../../src/release-testing/application-settings.js";
 import type { ReleaseCandidate, WorkflowBoard } from "../../../src/release-testing/types.js";
 import type { HeaderModel, HeaderProject } from "../task-header/contracts.js";
 import { createHeaderVisualIdentity } from "../task-header/visual-identity.js";
@@ -50,7 +51,14 @@ export function createHeaderModel(board: Pick<WorkflowBoard, "projects" | "candi
       signals: signals.slice(0, 24).map(task => ({ id: task.id, status: task.blocked ? "blocked" : task.paused ? "paused" : task.ready ? "ready" : "normal" })),
     };
   });
-  return { projects, blackHoleUrl: board.applicationSettings?.blackHoleUrl, supernovaUrl: board.applicationSettings?.supernovaUrl, taskCount: projects.reduce((sum, project) => sum + project.taskCount, 0), businesses: PROJECT_BUSINESSES.map(business => {
+  const moduleApplications = Object.fromEntries(BUILTIN_APPLICATION_IDS.map(id => {
+    const settings = board.applicationSettings?.modules?.[id];
+    const project = projects.find(project => project.id === settings?.projectId && project.business === "productivity");
+    return [id, { ownerName: board.personnel?.find(person => person.enabled && person.id === settings?.ownerId)?.name ?? "",
+      ...(project?.application?.recentTask ? { recentTask: project.application.recentTask } : {}) }];
+  }));
+  return { projects, moduleApplications, blackHoleUrl: board.applicationSettings?.blackHoleUrl, blackHoleName: board.applicationSettings?.blackHoleName,
+    supernovaUrl: board.applicationSettings?.supernovaUrl, supernovaName: board.applicationSettings?.supernovaName, taskCount: projects.reduce((sum, project) => sum + project.taskCount, 0), businesses: PROJECT_BUSINESSES.map(business => {
     const members = projects.filter(project => project.business === business.id);
     return { ...business, projectIds: members.map(project => project.id), taskCount: members.reduce((total, project) => total + project.taskCount, 0) };
   }) };

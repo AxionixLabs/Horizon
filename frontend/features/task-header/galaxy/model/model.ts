@@ -36,6 +36,7 @@ export class GalaxyModel {
       });
       for (const { preset, entry } of modules) {
         planets.push({ id: `module:${entry.id}`, label: entry.title, action: { kind: "module", moduleId: entry.id }, available: entry.available,
+          application: model.moduleApplications?.[entry.id],
           angle: preset.angle, radius: preset.radius, size: preset.size * PLANET_SCALE, speed: orbitalSpeed(preset.radius, style.stellarMass),
           material: preset.material, texture: preset.texture, spinPeriod: preset.spinPeriod, taskCount: 0, readyCount: 0, blockedCount: 0, pausedCount: 0, attentionCount: 0, color: preset.color, mark: "" });
       }

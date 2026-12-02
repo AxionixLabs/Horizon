@@ -35,7 +35,7 @@ it("edits application owners/links, shows live task previews and retains scene/n
     await page.goto(f.base + "/management#settings", { waitUntil: "networkidle" });
     const section = page.locator("#settings-applications"); await section.locator("summary").click();
     assert.equal(await section.getByText("应用配置", { exact: true }).count(), 1);
-    assert.equal(await section.locator(".application-row").count(), projects.length + 2);
+    assert.equal(await section.locator(".application-row").count(), projects.length + 4);
     const row = (id: string) => section.locator(`[data-application="${id}"]`);
     await row(a.id).getByRole("button", { name: `编辑 ${a.name}`, exact: true }).click();
     const form = section.getByRole("form", { name: `编辑 ${a.name}` });
@@ -51,19 +51,38 @@ it("edits application owners/links, shows live task previews and retains scene/n
     };
     await save();
     assert.equal(await row(a.id).locator(".application-owner").textContent(), "负责人");
+    for (const [id, name, project] of [["plants", "植间来信", a], ["assets", "资产管理", b]] as const) {
+      await row(`module-${id}`).getByRole("button", { name: `编辑 ${name}`, exact: true }).click();
+      const editor = section.getByRole("form", { name: `编辑 ${name}` });
+      await editor.locator(`[id="application-owner-module-${id}-select"] .custom-select-trigger`).click();
+      await page.getByRole("option", { name: "负责人", exact: false }).click();
+      await editor.locator(`[id="application-project-module-${id}-select"] .custom-select-trigger`).click();
+      await page.getByRole("option", { name: project.name, exact: true }).click();
+      assert.equal(await editor.getByRole("textbox", { name: "访问地址" }).count(), 0, "internal navigation cannot be overridden");
+      await save();
+      assert.equal(await row(`module-${id}`).locator(".application-owner").textContent(), "负责人");
+    }
     await row("black-hole").getByRole("button", { name: "编辑 黑洞", exact: true }).click();
     assert.equal(await section.locator(".application-editor .personnel-picker").count(), 0);
+    assert.equal(await section.getByRole("textbox", { name: "显示名称", exact: true }).inputValue(), "AppServerX");
+    await section.getByRole("textbox", { name: "显示名称", exact: true }).fill("   ");
+    assert.equal(await section.getByRole("button", { name: "保存", exact: true }).isDisabled(), true);
+    await section.getByRole("textbox", { name: "显示名称", exact: true }).fill("引力网关");
     await section.getByRole("textbox", { name: "访问地址", exact: true }).fill("https://example.test/black-hole"); await save();
     await row("supernova").getByRole("button", { name: "编辑 超新星", exact: true }).click();
     assert.equal(await section.locator(".application-editor .personnel-picker").count(), 0);
+    assert.equal(await section.getByRole("textbox", { name: "显示名称", exact: true }).inputValue(), "ProxyMind");
+    await section.getByRole("textbox", { name: "显示名称", exact: true }).fill("星云工具");
     await section.getByRole("textbox", { name: "访问地址", exact: true }).fill("https://example.test/supernova"); await save();
     await page.reload({ waitUntil: "networkidle" });
     assert.equal(await row(a.id).locator(".application-owner").textContent(), "负责人");
     assert.equal(await row("supernova").locator(".application-url").textContent(), "https://example.test/supernova");
+    assert.equal(await row("black-hole").locator(".application-display-name").textContent(), "引力网关");
+    assert.equal(await row("supernova").locator(".application-display-name").textContent(), "星云工具");
     await mkdir(".artifacts/application-settings", { recursive: true });
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 1000 }); await section.scrollIntoViewIfNeeded();
-      await row(a.id).getByRole("button", { name: `编辑 ${a.name}`, exact: true }).click();
+      await row("black-hole").getByRole("button", { name: "编辑 黑洞", exact: true }).click();
       assert.equal(await section.evaluate(node => node.scrollWidth <= node.clientWidth), true);
       await section.screenshot({ path: `.artifacts/application-settings/settings-${width}.png` });
       await section.getByRole("button", { name: "取消", exact: true }).click();
@@ -71,22 +90,28 @@ it("edits application owners/links, shows live task previews and retains scene/n
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.locator('.platform-sidebar a[href="#tasks"]').click();
     await page.getByRole("button", { name: "展开门头", exact: true }).click();
-    const planet = page.locator(`[data-node="project:${a.id}"]`), card = page.locator(".galaxy-application-card");
+    await page.locator('.task-header-reveal[data-ready="true"]').waitFor();
+    const planet = page.locator(`[data-node="project:${a.id}"]`), label = page.locator(".galaxy-annotation-label");
     await page.mouse.move(0, 0);
     await page.keyboard.press("Tab");
     await planet.focus();
-    await page.waitForFunction(() => document.querySelector(".galaxy-application-card")?.textContent?.includes("Windows"));
-    assert.match(await card.textContent() ?? "", /Framix.*负责人.*Windows/);
-    assert.doesNotMatch(await card.textContent() ?? "", /产品经理|模块维护|业务模块|近期成果/);
-    assert.equal(await card.locator(".galaxy-application-heading").evaluate(node => {
-      const title = node.querySelector("strong")!.getBoundingClientRect(), dot = node.querySelector("span")!.getBoundingClientRect();
-      return Math.abs(title.y + title.height / 2 - dot.y - dot.height / 2) < 1;
-    }), true);
+    await page.waitForFunction(() => document.querySelector(".galaxy-annotation-label")?.textContent?.includes("Windows"));
+    assert.match(await label.textContent() ?? "", /Framix · 负责人.*Windows/);
+    assert.doesNotMatch(await label.textContent() ?? "", /产品经理|模块维护|业务模块|近期成果/);
+    assert.equal(await label.evaluate(node => getComputedStyle(node).backgroundColor), "rgba(0, 0, 0, 0)");
     await page.locator(".galaxy-scene").screenshot({ path: ".artifacts/application-settings/hover-desktop.png" });
     const originalPlanet = await planet.elementHandle();
     await f.update("application-latest", { title: "完成 Windows 回归与更新检查" });
-    await page.waitForFunction(() => document.querySelector(".galaxy-application-task")?.textContent === "完成 Windows 回归与更新检查", undefined, { timeout: 20000 });
+    await page.waitForFunction(() => document.querySelector(".galaxy-annotation-detail")?.textContent === "完成 Windows 回归与更新检查", undefined, { timeout: 20000 });
     assert.equal(await originalPlanet!.evaluate(element => element.isConnected), true, "task refresh retains the existing planet");
+    for (const [id, name, title] of [["plants", "植间来信", "完成 Windows 回归与更新检查"], ["assets", "资产管理", "核对资产归属"]] as const) {
+      const module = page.locator(`[data-node="module:${id}"]`);
+      await module.focus();
+      await page.waitForFunction(name => document.querySelector(".galaxy-annotation-title")?.textContent === `${name} · 负责人`, name);
+      assert.match(await label.textContent() ?? "", new RegExp(`${name}.*负责人.*${title}`));
+      assert.equal(await module.getAttribute("aria-haspopup"), "dialog");
+      await page.locator(".galaxy-scene").screenshot({ path: `.artifacts/application-settings/hover-${id}.png` });
+    }
     const open = async (selector: string, url: string) => {
       const popup = context.waitForEvent("page"), link = page.locator(selector);
       await link.focus(); await link.press("Enter"); const target = await popup; await target.waitForLoadState();
@@ -94,18 +119,21 @@ it("edits application owners/links, shows live task previews and retains scene/n
       assert.equal(new URL(page.url()).hash, "#tasks");
     };
     await open(`[data-node="project:${a.id}"]`, "http://192.168.2.85/framix");
+    await page.locator(".galaxy-black-hole").focus();
+    await page.waitForFunction(() => document.querySelector(".galaxy-annotation-title")?.textContent === "引力网关");
+    assert.equal(await page.locator(".galaxy-black-hole").getAttribute("aria-label"), "引力网关，在新标签页打开");
     await open(".galaxy-black-hole", "https://example.test/black-hole");
     const empty = page.locator(`[data-node="project:${projects[3]!.id}"]`);
     await empty.focus();
-    await page.waitForFunction(() => document.querySelector(".galaxy-application-card strong")?.textContent === "未配置工具");
+    await page.waitForFunction(() => document.querySelector(".galaxy-annotation-title")?.textContent === "未配置工具");
     assert.equal(await empty.getAttribute("aria-disabled"), "true");
     const pagesBefore = context.pages().length; await empty.press("Enter"); assert.equal(context.pages().length, pagesBefore);
-    assert.equal(await card.locator(".galaxy-application-task").isVisible(), false);
+    assert.equal(await label.locator(".galaxy-annotation-detail").isVisible(), false);
     await page.setViewportSize({ width: 390, height: 1000 });
     await planet.focus();
-    await page.waitForFunction(() => document.querySelector(".galaxy-application-card strong")?.textContent === "Framix");
+    await page.waitForFunction(() => document.querySelector(".galaxy-annotation-title")?.textContent === "Framix · 负责人");
     await page.waitForFunction(() => {
-      const element = document.querySelector(".galaxy-application-card")!;
+      const element = document.querySelector(".galaxy-annotation-label")!;
       const a = element.getBoundingClientRect(), b = element.closest(".galaxy-space")!.getBoundingClientRect();
       return a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom;
     });
@@ -114,6 +142,15 @@ it("edits application owners/links, shows live task previews and retains scene/n
     await page.goto(f.base + "/management#settings", { waitUntil: "networkidle" });
     await page.reload({ waitUntil: "networkidle" });
     assert.equal(await section.count(), 0, "accounts without settings:read cannot open configuration");
+    await page.goto(f.base + "/management#tasks", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "展开门头", exact: true }).click();
+    await page.locator('.task-header-reveal[data-ready="true"]').waitFor();
+    await page.locator('[data-node="module:plants"]').press("Enter");
+    await page.getByRole("heading", { name: "未授权", exact: true }).waitFor();
+    assert.equal(new URL(page.url()).hash, "#tasks");
+    await page.getByRole("button", { name: "返回星图", exact: false }).click();
+    await page.locator('[data-node="module:assets"]').press("Enter");
+    await page.waitForURL(url => url.hash === "#assets");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await f.close(); }
 });

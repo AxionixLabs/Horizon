@@ -10,6 +10,11 @@ export interface HeaderVisualIdentity {
   readonly seed: number;
 }
 
+export interface HeaderApplication {
+  readonly ownerName: string;
+  readonly recentTask?: { readonly title: string; readonly updatedAt: string };
+}
+
 export interface HeaderProject {
   readonly id: string;
   readonly name: string;
@@ -25,14 +30,17 @@ export interface HeaderProject {
   readonly planet?: ProjectPlanetConfiguration;
   readonly launchUrl?: string;
   /** Read-only application hover content, never full task or directory records. */
-  readonly application?: { readonly ownerName: string; readonly recentTask?: { readonly title: string; readonly updatedAt: string } };
+  readonly application?: HeaderApplication;
   readonly signals: readonly { readonly id: string; readonly status: "blocked" | "paused" | "ready" | "normal" }[];
 }
 
 /** Display-only projection. Scenes never receive the board store or task mutations. */
 export interface HeaderModel {
+  readonly moduleApplications?: Readonly<Record<string, HeaderApplication>>;
   readonly blackHoleUrl?: string;
+  readonly blackHoleName?: string;
   readonly supernovaUrl?: string;
+  readonly supernovaName?: string;
   readonly projects: readonly HeaderProject[];
   readonly businesses: readonly { readonly id: ProjectBusiness; readonly label: string; readonly projectIds: readonly string[]; readonly taskCount: number }[];
   readonly taskCount: number;

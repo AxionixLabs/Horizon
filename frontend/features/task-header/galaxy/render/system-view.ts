@@ -118,7 +118,8 @@ export function updateSystemView(view: SystemView, system: StarSystem, scope: Se
     if (planet.action.kind === "module") attribute(node.button, "aria-haspopup", "dialog"); else node.button.removeAttribute("aria-haspopup");
     if (planet.action.kind === "external") attribute(node.button, "role", "link"); else node.button.removeAttribute("role");
     const applicationLabel = [planet.application?.ownerName, planet.application?.recentTask?.title].filter(Boolean).join("，");
-    attribute(node.button, "aria-label", planet.action.kind === "external" ? `${planet.label}，${planet.available ? "在新标签页打开" : "未配置访问地址"}${applicationLabel ? `，${applicationLabel}` : ""}` : planet.action.kind === "module" ? (restrictedModule ? `${planet.label}，未授权，查看访问提示` : `进入${planet.label}页面`) : `查看 ${planet.label} 任务${summary ? `，${summary}` : ""}`);
+    const actionLabel = planet.action.kind === "external" ? `${planet.label}，${planet.available ? "在新标签页打开" : "未配置访问地址"}` : planet.action.kind === "module" ? (restrictedModule ? `${planet.label}，未授权，查看访问提示` : `进入${planet.label}页面`) : `查看 ${planet.label} 任务${summary ? `，${summary}` : ""}`;
+    attribute(node.button, "aria-label", `${actionLabel}${applicationLabel ? `，${applicationLabel}` : ""}`);
     node.button.removeAttribute("title");
     if (node.button.firstElementChild!.textContent !== planet.mark) node.button.firstElementChild!.textContent = planet.mark;
   }

@@ -223,7 +223,7 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       const focused = await page.evaluate(() => document.activeElement?.className);
       await hole.hover();
       const label = page.locator(".galaxy-annotation.is-visible");
-      await label.waitFor({ state: "hidden" });
+      await label.getByText("AppServerX", { exact: true }).waitFor();
       assert.equal(await hole.getAttribute("title"), null, "the black hole has no native name tooltip");
       assert.equal(await popup.count(), 0);
       assert.equal(await page.evaluate(() => document.activeElement?.className), focused);
@@ -241,7 +241,7 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       const home = before.candidates.find(task => task.title.startsWith("Neewer Home"))!;
       for (const progress of Object.values(home.targetProgress!)) { progress.progressStatus = "in-progress"; progress.blockers = []; }
       await repository.saveCandidate(home); await page.locator("#refresh").click();
-      await hole.hover(); await label.waitFor({ state: "hidden" });
+      await hole.hover(); await label.getByText("AppServerX", { exact: true }).waitFor();
       await page.locator(".attention-trigger").click(); await popup.waitFor();
       await page.waitForFunction(() => document.querySelectorAll(".attention-task").length === 1);
       assert.match(await popup.locator(".attention-heading p").innerText(), /Neewer Studio/);
@@ -311,7 +311,11 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       await hole.dispatchEvent("pointerenter", { pointerType: "touch", buttons: 0 }); await page.waitForTimeout(300);
       assert.equal(await page.locator(".attention-popover").count(), 0, "touch does not open a hover preview");
       await hole.hover();
-      await page.locator(".galaxy-annotation.is-visible").waitFor({ state: "hidden" });
+      await page.locator(".galaxy-annotation.is-visible").getByText("AppServerX", { exact: true }).waitFor();
+      assert.equal(await page.locator(".galaxy-annotation-label").evaluate(node => {
+        const label = node.getBoundingClientRect(), scene = node.closest(".galaxy-space")!.getBoundingClientRect();
+        return label.left >= scene.left && label.right <= scene.right && label.top >= scene.top && label.bottom <= scene.bottom;
+      }), true);
       assert.equal(await hole.getAttribute("title"), null);
       await page.screenshot({ path: ".artifacts/galaxy-black-hole/hover-mobile.png" });
       await page.context().route("https://api.appserverx.com/**", route => route.fulfill({ body: "API destination" }));
@@ -805,8 +809,24 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       const nova = page.locator(".galaxy-supernova-link").first();
       assert.equal(await nova.getAttribute("href"), "https://www.appserverx.com/");
       assert.equal(await nova.getAttribute("title"), null, "supernovae have no native name tooltip");
+      await nova.hover(); await page.evaluate(() => window.galaxyAdvance(2));
+      assert.equal(await page.locator(".galaxy-annotation.is-visible .galaxy-annotation-title").textContent(), "ProxyMind");
+      await nova.focus(); await page.mouse.move(0, 0); await page.evaluate(() => window.galaxyAdvance(2));
+      assert.equal(await page.locator(".galaxy-annotation.is-visible .galaxy-annotation-title").textContent(), "ProxyMind");
+      assert.equal(await nova.getAttribute("aria-label"), "ProxyMind，在新标签页打开");
+      const label = await page.locator(".galaxy-annotation-label").boundingBox();
+      await page.evaluate(() => window.galaxyAdvance(30));
+      assert.deepEqual(await page.locator(".galaxy-annotation-label").boundingBox(), label, "inspection keeps the label attached to the held supernova");
+      await page.locator(".galaxy-scene").screenshot({ path: ".artifacts/galaxy-supernova/hover-production.png" });
+      const originalNova = await nova.elementHandle(), applicationSettings = await f.repository.getApplicationSettings();
+      await f.service.saveApplicationSettings({ kind: "supernova", revision: applicationSettings.revision, name: "星云工具", url: applicationSettings.supernovaUrl });
+      const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/management/board");
+      await page.locator("#refresh").click();
+      assert.equal((await (await refreshed).json()).applicationSettings.supernovaName, "星云工具");
+      await page.waitForFunction(() => document.querySelector(".galaxy-supernova-link")?.getAttribute("aria-label") === "星云工具，在新标签页打开", undefined, { polling: 50 });
       await nova.focus(); await page.evaluate(() => window.galaxyAdvance(2));
-      assert.equal(await page.locator(".galaxy-annotation.is-visible").count(), 0);
+      assert.equal(await page.locator(".galaxy-annotation.is-visible .galaxy-annotation-title").textContent(), "星云工具");
+      assert.equal(await originalNova!.evaluate(node => node.isConnected), true, "renaming updates the existing explosion without rebuilding it");
       await page.context().route("https://www.appserverx.com/**", route => route.fulfill({ body: "Supernova destination" }));
       const opened = page.context().waitForEvent("page"); await nova.focus(); await nova.press("Enter");
       const destination = await opened; await destination.waitForLoadState(); assert.equal(destination.url(), "https://www.appserverx.com/"); await destination.close();
