@@ -110,7 +110,7 @@ it("arbitrates simultaneous saves from independent logged-in administrators with
     assert.deepEqual(results.map(response => response.status()).sort(), [200, 400]);
     const loser = results[0]!.status() === 400 ? root : admin;
     const expectedDraft = loser === root ? "超管的独立草稿" : "管理员的独立草稿";
-    await loser.locator(".detail-reload-link").waitFor();
+    await loser.getByRole("button", { name: "任务状态：有新修改", exact: true }).waitFor();
     assert.equal(await loser.locator("#requirement-summary").inputValue(), expectedDraft);
     assert.notEqual((await f.tasks.board()).candidates.find(task => task.id === f.task.id)!.requirement?.summary, expectedDraft);
     const forbidden = await member.request.patch(`${f.base}/api/v1/management/tasks/${f.task.id}`, { data: { title: "越权修改" } });
@@ -189,7 +189,7 @@ it("preserves scroll, caret, pending files and control geometry through remote e
         const title = `同步布局版本 ${String(++revision).padStart(2, "0")}`;
         await f.tasks.updateCandidate(f.task.id, { title });
         await page.locator(".evidence-dialog").getByRole("heading", { name: title, exact: true }).waitFor();
-        await page.locator(".detail-reload-link").waitFor(); await settlePaint(page);
+        await page.getByRole("button", { name: "任务状态：有新修改", exact: true }).waitFor(); await settlePaint(page);
         assert.deepEqual(await positions(), before, `${theme.id} at ${width}px must preserve editing geometry and caret`);
         assert.equal(await field.inputValue(), text);
         assert.equal(await page.locator('#detail-requirement input[type="file"]').evaluate(node => (node as HTMLInputElement).files?.[0]?.name), "pending-requirement.txt");

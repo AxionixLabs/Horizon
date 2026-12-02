@@ -1,3 +1,4 @@
+import { platformLabel } from "../release-testing/catalog.js";
 import { WORKFLOW_PROGRESS_LABELS } from "../release-testing/types.js";
 import type { ReportBug, TestReportModel, TestReportApprovalState } from "./types.js";
 
@@ -44,4 +45,10 @@ export function reportRegressionText(model: TestReportModel): string {
 
 export function reportStatusLabel(value: string): string {
   return ({ ...WORKFLOW_PROGRESS_LABELS, pending: "待确认", "allowed-with-changes": "有条件发布", blocked: "阻塞", ready: "已生成", active: "待修复", resolved: "已解决", closed: "已关闭", "in-progress": "进行中", paused: "已暂停", completed: "已完成" } as Record<string, string>)[value] ?? value;
+}
+
+/** The scope table is frozen provenance shared by HTML, Word and Markdown. */
+export function reportRequirementRows(model: TestReportModel): string[][] {
+  return (model.requirements ?? []).flatMap(task => task.platforms.map(platform => [task.title, task.owner,
+    `${platformLabel(platform.platform)} · ${platform.version || "未填写版本"}`, platform.status === "completed" ? "内测已完成" : reportStatusLabel(platform.status)]));
 }

@@ -23,7 +23,7 @@
 .task-list-actions { display: flex; align-items: center; justify-content: end; gap: 4px; }
 .task-list-actions > button, .task-list-actions .task-report-indicator-trigger { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
 .task-list-actions .task-report-indicator-trigger { color: var(--report-accent); }
-.task-list-actions > .task-list-archive { width: 40px; padding-inline: 4px; }
+.task-list-actions > .task-list-archive { width: 32px; padding: 8px; }
 .task-list-actions > button:hover:not(:disabled) { color: var(--ink); background: var(--surface-alt); }
 .task-list-actions > .task-list-delete:hover:not(:disabled) { color: var(--red); }
 .task-list-actions > button:disabled { opacity: .4; cursor: default; }

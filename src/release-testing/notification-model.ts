@@ -19,6 +19,8 @@ export interface TaskNotificationPlatform {
   status?: string;
   percent?: number;
   blockers: string[];
+  /** Frozen with new notifications; older snapshots retain their original wording. */
+  blockersLabel?: string;
   report?: { id: string; url: string };
 }
 export interface TaskNotificationPreview {
@@ -103,7 +105,7 @@ export function taskNotificationActions(content: TaskNotificationContent) {
 export function taskNotificationText(content: TaskNotificationContent): { title: string; body: string } {
   const platformLines = content.platforms.map(platform => [
     `${platform.label} · ${platform.summary ?? `${platform.stage}${platform.status ? ` · ${platform.status}` : ""}`}${platform.percent === undefined ? "" : ` ${platform.percent}%`}${platform.guidance ? ` → ${platform.guidance}` : ""}`,
-    ...(platform.blockers.length ? [`阻塞说明：${platform.blockers.join("；")}`] : []),
+    ...(platform.blockers.length ? [`${platform.blockersLabel ?? "阻塞说明"}：${platform.blockers.join("；")}`] : []),
   ].join("\n")).join("\n");
   const body = [`${content.project} · ${content.priority}`, ...(platformLines ? [platformLines] : []),
     ...(content.note.trim() ? [content.note.trim()] : [])].join("\n\n");

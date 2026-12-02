@@ -23,6 +23,7 @@ function parseInbox(value: unknown): ReportInbox {
   if (!record(value) || !Array.isArray(value.items) || !value.items.every(item => record(item)
     && ["id", "candidateId", "projectId", "projectName", "taskTitle", "generatedAt"].every(key => typeof item[key] === "string")
     && /^[A-Za-z0-9_-]{8,128}$/.test(String(item.id))
+    && (item.candidateIds === undefined || (Array.isArray(item.candidateIds) && item.candidateIds.every(id => typeof id === "string")))
     && typeof item.canSign === "boolean" && ["draft", "pending-signature", "signed", "returned", "invalid"].includes(String(item.state))
     && Array.isArray(item.platforms) && item.platforms.every(platform => TARGET_PLATFORM_IDS.includes(platform))
     && ["requestedAt", "requestedBy", "signedAt"].every(key => item[key] === undefined || typeof item[key] === "string")
@@ -67,8 +68,10 @@ export function ReportInboxProvider({ board, children }: { board?: WorkflowBoard
   const byTask = useMemo(() => {
     const groups = new Map<string, ReportInboxEntry[]>();
     for (const report of state.data?.items ?? []) {
-      const items = groups.get(report.candidateId) ?? [];
-      items.push(report); groups.set(report.candidateId, items);
+      for (const candidateId of report.candidateIds ?? [report.candidateId]) {
+        const items = groups.get(candidateId) ?? [];
+        items.push(report); groups.set(candidateId, items);
+      }
     }
     return groups;
   }, [state.data]);

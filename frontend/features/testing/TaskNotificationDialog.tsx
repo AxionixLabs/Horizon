@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { PlatformIcon } from "../../shared/BrandIcon.js";
 import { PersonSelect } from "../../shared/PersonSelect.js";
 import { ApiError, requestJson } from "../../shared/api.js";
 import { createClientUuid } from "../../shared/client-id.js";
@@ -13,7 +12,7 @@ const ALL_PEOPLE = "task-notification:all";
 export function TaskNotificationDialog({ taskId, onClose }: { taskId: string; onClose: () => void }) {
   const { user } = useAuth();
   const [preview, setPreview] = useState<TaskNotificationPreview>();
-  const [people, setPeople] = useState<string[]>([]), [platforms, setPlatforms] = useState<string[]>([]);
+  const [people, setPeople] = useState<string[]>([]);
   const [atAll, setAtAll] = useState(false);
   const [draft, setDraft] = useState<TaskNotificationDraft>();
   const [page, setPage] = useState<"preview" | "history">("preview");
@@ -37,9 +36,6 @@ export function TaskNotificationDialog({ taskId, onClose }: { taskId: string; on
       setHistory(records);
       setPreview(value);
       setPeople(current => mode === "initial" ? value.selectedPersonIds : current.filter(id => value.people.some(person => person.id === id)));
-      setPlatforms(current => mode === "initial"
-        ? value.selectedPlatformIds
-        : current.filter(id => value.platforms.some(platform => platform.id === id)));
       if (mode === "initial") { setDraft(undefined); setAtAll(false); }
       setSubmitted(false); setReceipt(undefined); requestId.current = createClientUuid();
     } catch (cause) { if (mounted.current) setError(cause instanceof Error ? cause.message : "读取通知预览失败"); }
@@ -59,7 +55,7 @@ export function TaskNotificationDialog({ taskId, onClose }: { taskId: string; on
   }, [endpoint, hasPending]);
   const content: TaskNotificationContent | undefined = preview ? {
     project: preview.project, title: preview.title, priority: preview.priority, taskUrl: preview.taskUrl,
-    platforms: preview.platforms.filter(platform => platforms.includes(platform.id)),
+    platforms: preview.platforms,
     recipients: atAll ? [] : [...new Map(preview.people.filter(person => people.includes(person.id)).map(person => [person.userId, person])).values()], atAll,
     note: preview.defaultNote, sender: user?.displayName ?? user?.username ?? "管理员", draft,
   } : undefined;
@@ -68,7 +64,7 @@ export function TaskNotificationDialog({ taskId, onClose }: { taskId: string; on
   const validMessage = !!message && !textIssue;
   const canSend = preview?.canSend === true;
   const send = async () => {
-    if (!canSend || locked.current || !preview || !content || !platforms.length || !validMessage || receipt) return;
+    if (!canSend || locked.current || !preview || !content?.platforms.length || !validMessage || receipt) return;
     locked.current = true; setBusy(true); setSubmitted(true); setError("");
     try {
       const result = await requestJson<TaskNotificationReceipt>(endpoint + "/send", { method: "POST", body: JSON.stringify({ requestId: requestId.current, revision: preview.revision, platformIds: content.platforms.map(platform => platform.id), personIds: atAll ? [] : people, atAll, note: content.note, draft }) });
@@ -95,17 +91,17 @@ export function TaskNotificationDialog({ taskId, onClose }: { taskId: string; on
   const sendLabel = atAll ? "发送通知 · @所有人" : content?.recipients.length ? `发送通知 · ${content.recipients.length} 人` : "发送通知";
   return <NotificationPreviewDialog title="任务通知" destination={preview?.destination} page={page} onPage={setPage} busy={busy}
     onClose={() => { if (!locked.current) onClose(); }} canSend={canSend} received={!!receipt}
-    sendDisabled={!canSend || busy || !!receipt || !preview?.enabled || !content || !platforms.length || !validMessage}
+    sendDisabled={!canSend || busy || !!receipt || !preview?.enabled || !content?.platforms.length || !validMessage}
     sendLabel={receipt ? statusLabels[receipt.status]! : sendLabel} sending={busy && submitted} onSend={() => void send()}
     error={error || (page === "preview" ? textIssue : "")}
     status={page === "history" ? "展开记录可查看当次发送内容和提醒范围" : receipt ? statusLabels[receipt.status] : preview && !canSend ? "仅管理员和任务主责可以发送通知" : "确认名单和内容后发送"}
     history={<TaskNotificationHistory records={history} busy={busy} onReload={() => void refresh("history")} onRetry={canSend ? record => void retry(record) : undefined} />}>
       <section className="task-notification-editor" aria-label="通知设置">
-        {preview && content ? <><fieldset disabled={frozen}><legend>通知平台</legend><div className="task-notification-platforms">{preview.platforms.map(platform => <button type="button" key={platform.id} aria-pressed={platforms.includes(platform.id)} onClick={() => setPlatforms(current => current.includes(platform.id) ? current.filter(id => id !== platform.id) : [...current, platform.id])}><PlatformIcon platform={platform.platform ?? "custom"} /><span>{platform.label}</span></button>)}</div></fieldset>
+        {preview && content ? <>
           <PersonSelect id="task-notification-people" label="通知人员" multiple removableTags value={atAll ? [ALL_PEOPLE] : people} onChange={selectPeople} disabled={frozen} selectionSummary={atAll ? "已选 @所有人" : undefined} placeholder="不 @ 任何人，点击添加" options={[{ value: ALL_PEOPLE, label: "@所有人", description: "清空个人名单，提醒群内所有人" }, ...preview.people.map(person => ({ value: person.id, label: person.name, description: [person.roles.join("、"), person.description].filter(Boolean).join(" · ") }))]} />
           {!!preview.unresolvedPeople.length && <p className="task-notification-warning">人员待确认：{preview.unresolvedPeople.join("、")}</p>}
           <div className="task-notification-note-actions"><button className="btn" type="button" disabled={busy || submitted} onClick={() => void refresh("facts")}>重新读取任务</button>{canSend && <button className="btn" type="button" disabled={frozen} onClick={() => setDraft(undefined)}>恢复模板</button>}</div>
-          <p className="task-notification-hint task-notification-template-hint">{draft?.body !== undefined ? "正文已手动编辑，切换平台后请核对或恢复模板。" : "按平台阶段自动生成；仅已完成且无阻塞时提示可推进。"}</p>
+          <p className="task-notification-hint task-notification-template-hint">{draft?.body !== undefined ? "正文已手动编辑，重新读取任务会保留修改。" : "默认汇总全部平台进度，可直接编辑正文。"}</p>
           {!preview.enabled && <p className="task-notification-warning">机器人尚未启用，可预览，暂不能发送。</p>}
         </> : <div><p className="task-notification-hint">{busy ? "正在读取任务与通知人员…" : "暂未读取到通知内容"}</p>{!busy && <button className="btn" type="button" onClick={() => void refresh("initial")}>重新读取通知</button>}</div>}
       </section>

@@ -3,11 +3,59 @@ import { advanceTask } from "../helpers/release-testing-fixture.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { it } from "node:test";
-import { taskNotificationActions, taskNotificationText } from "../../src/release-testing/notification-model.js";
+import { taskNotificationActions, taskNotificationText, type TaskNotificationContent } from "../../src/release-testing/notification-model.js";
 import { TestReportService } from "../../src/test-reports/service.js";
 import { reportDeletionVersion } from "../../src/test-reports/report-list.js";
 import { taskNotificationFixture } from "../helpers/task-notification-fixture.js";
-import type { PlatformProgress } from "../../src/release-testing/types.js";
+import type { PlatformProgress, WorkflowProgress } from "../../src/release-testing/types.js";
+import type { ProjectBusiness } from "../../src/release-testing/project-business.js";
+
+it("uses stage-specific status names consistently in previews, delivery and frozen history across all execution stages", async () => {
+  const f = await taskNotificationFixture();
+  const stages: Array<[ProjectBusiness, WorkflowProgress, string, string]> = [
+    ["app", "test-running", "测试环境", "测试中"], ["app", "pre-release-running", "预发环境", "测试中"],
+    ["app", "install-running", "内测", "测试中"], ["web", "test-running", "测试环境", "测试中"],
+    ["productivity", "development-running", "开发中", "开发中"], ["productivity", "self-testing", "自测", "自测中"],
+  ];
+  try {
+    for (const [business, stage, stageLabel, activeLabel] of stages) {
+      await f.repository.saveProject({ ...(await f.repository.listProjects())[0]!, business });
+      for (const status of ["in-progress", "blocked", "paused", "completed"] as const) {
+        const expectedStatus = { "in-progress": activeLabel, blocked: "待修复", paused: "已暂停", completed: "已完成" }[status];
+        const task = (await f.repository.findCandidate(f.task.id))!;
+        for (const progress of Object.values(task.targetProgress!)) Object.assign(progress, {
+          currentProgress: stage, progressStatus: status, progressPercent: status === "completed" ? 100 : 40,
+          blockers: status === "paused" ? ["等待环境恢复"] : status === "blocked" ? ["接口异常"] : [],
+        });
+        await f.repository.saveCandidate(task);
+        const preview = await f.service.preview(task.id), platform = preview.platforms[0]!;
+        const expectedSummary = stageLabel === expectedStatus ? stageLabel : `${stageLabel} · ${expectedStatus}`;
+        assert.equal(platform.stage, stageLabel);
+        assert.equal(platform.status, expectedStatus);
+        assert.equal(platform.summary, expectedSummary);
+        const body = taskNotificationText({ ...preview, platforms: [platform], recipients: [], note: "", sender: "管理员" }).body;
+        assert(body.includes(`Android · ${expectedSummary} ${status === "completed" ? 100 : 40}%`));
+        assert.doesNotMatch(body, /进行中|开发中 · 开发中/);
+        if (status === "paused") { assert.match(body, /暂停原因：等待环境恢复/); assert.doesNotMatch(body, /阻塞说明/); }
+        if (status === "blocked") assert.match(body, /阻塞说明：接口异常/);
+        const receipt = await f.service.send(task.id, { requestId: randomUUID(), revision: preview.revision, platformIds: ["android"], personIds: [], note: "" }, { id: "admin", name: "管理员" });
+        assert.equal(taskNotificationText(receipt.content).body, body);
+        assert(f.messages.at(-1)!.markdown.includes(expectedSummary));
+        assert.equal(taskNotificationText((await f.service.history(task.id)).find(record => record.id === receipt.id)!.content).body, body);
+      }
+    }
+  } finally { await f.delivery.close(); }
+});
+
+it("preserves legacy notification wording and explicit edits while new templates use frozen labels", () => {
+  const legacy: TaskNotificationContent = { project: "Home", title: "历史通知", priority: "P1", taskUrl: "https://relay.test/management", sender: "管理员", recipients: [], note: "",
+    platforms: [{ id: "android", label: "Android", stage: "测试环境", status: "已暂停", summary: "测试环境 · 已暂停", blockers: ["原暂停原因"] }] };
+  assert.equal(taskNotificationText(legacy).body, "Home · P1\n\nAndroid · 测试环境 · 已暂停\n阻塞说明：原暂停原因");
+  const current = { ...legacy, platforms: legacy.platforms.map(platform => ({ ...platform, blockersLabel: "暂停原因" })) };
+  assert.equal(taskNotificationText(current).body, "Home · P1\n\nAndroid · 测试环境 · 已暂停\n暂停原因：原暂停原因");
+  assert.equal(taskNotificationText({ ...current, draft: { body: "人工确认的说明" } }).body, "人工确认的说明");
+  assert.match(taskNotificationText({ ...legacy, platforms: [{ ...legacy.platforms[0]!, summary: "测试环境 · 进行中", blockers: [] }] }).body, /测试环境 · 进行中/);
+});
 
 it("defaults to every task platform in configured order across mixed stages, including waiting and launched", async () => {
   const f = await taskNotificationFixture();
@@ -90,7 +138,7 @@ it("notifies stage completion, next environments and release readiness from the 
     assert.equal(tested.receipt.content.platforms.every(platform => platform.guidance === "可推进至预发环境"), true);
     assert.match(tested.message.markdown, /Android · 测试环境 · 已完成 100% → 可推进至预发环境/);
     await advanceTask(f.tasks, f.task.id, {});
-    assert.equal((await f.service.preview(f.task.id)).platforms.every(platform => platform.summary === "预发环境 · 进行中"), true);
+    assert.equal((await f.service.preview(f.task.id)).platforms.every(platform => platform.summary === "预发环境 · 测试中"), true);
     const history = await f.service.history(f.task.id);
     assert.equal(taskNotificationText(history.find(record => record.id === tested.receipt.id)!.content).body, tested.body, "saved guidance stays frozen after advancing");
 
@@ -104,7 +152,7 @@ it("notifies stage completion, next environments and release readiness from the 
     assert.doesNotMatch(internal.body, /可发布/);
     await advanceTask(f.tasks, f.task.id, {});
     const unsigned = await send();
-    assert.match(unsigned.body, /报告准备 → 主责确认报告后申请签发/);
+    assert.match(unsigned.body, /报告准备 → 生成报告并申请签发/);
     assert.doesNotMatch(unsigned.body, /可发布|100%/);
 
     const reports = new TestReportService(f.reports, f.repository, { baseUrl: "https://zentao.test/", bugs: async () => [] });
@@ -112,6 +160,7 @@ it("notifies stage completion, next environments and release readiness from the 
     const report = await reports.generate(f.task.id, undefined, undefined, { roles: ["member"], personnelUserId: "dd-owner" });
     assert.equal((await f.service.preview(f.task.id)).platforms.some(platform => platform.report), false, "generation alone never exposes a signed report link");
     await reports.changeApplication(report.id, "submit", 0, { id: "owner", roles: ["member"], personnelUserId: "dd-owner" });
+    assert.equal((await f.service.preview(f.task.id)).platforms[0]!.guidance, "已申请签发，等待管理员签发");
     await reports.sign(report.id, { id: "admin", roles: ["admin"] }, 1);
     await assert.rejects(f.service.send(f.task.id, { requestId: randomUUID(), revision: unsignedPreview.revision, personIds: [], platformIds: ["android"], note: "" }, actor), /已变化/);
     const ready = await send();

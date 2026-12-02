@@ -6,6 +6,14 @@ import type { ReleaseTestingRepository } from "../release-testing/types.js";
 export type TestReportStatus = "ready" | "blocked";
 export type TestReportApprovalState = "draft" | "pending-signature" | "signed" | "returned";
 
+export interface ReportScopeInput { candidateId: string; targetIds: string[] }
+export interface ReportReleaseSelection { version: string; candidateIds: string[]; platforms: TargetPlatformId[] }
+export interface ReportRequirementSelection {
+  candidateId: string;
+  title: string;
+  targets: Array<{ id: string; platform: TargetPlatformId; ready: boolean; phase?: string; version?: string }>;
+}
+export interface ReportTaskScope extends ReportScopeInput { taskSnapshotFingerprint: string }
 export interface ReportApplication {
   id: string;
   userId: string;
@@ -14,6 +22,7 @@ export interface ReportApplication {
   revision: number;
   fingerprint: string;
   targetIds: string[];
+  scopes?: ReportScopeInput[];
 }
 
 export interface ReportWorkflowEvent {
@@ -67,13 +76,21 @@ export interface ReportVersionEntry {
 export interface ReportTaskWorkspace {
   candidateId: string;
   title: string;
+  owner?: string;
   projectName: string;
   projectLogoDataUrl?: string;
   canGenerate: boolean;
   generationBlockedReason?: string;
-  targets: Array<{ id: string; platform: TargetPlatformId; ready: boolean; phase?: string }>;
+  targets: Array<{ id: string; platform: TargetPlatformId; ready: boolean; phase?: string; version?: string }>;
+  relatedTasks?: Array<{
+    candidateId: string; title: string; owner: string;
+    targets: Array<{ id: string; platform: TargetPlatformId; ready: boolean; phase: string; version?: string }>;
+    reports: Array<{ id: string; targetIds: string[]; corrections: number }>;
+  }>;
   reports: Array<Pick<ReportVersionEntry, "id" | "version" | "generatedAt" | "platforms" | "approvalState" | "isCurrent" | "deletedAt" | "signingBlockedReason" | "invalidReason" | "latestReportId" | "supersedesReportIds"> & {
     targetIds: string[];
+    scopes?: ReportScopeInput[];
+    release?: ReportReleaseSelection;
     blockedReason?: string;
     corrections?: number;
   }>;
@@ -119,6 +136,8 @@ export interface ReportVersionContent {
 }
 
 export interface ReportRequirementAttachment {
+  candidateId?: string;
+  taskTitle?: string;
   id: string;
   fileName: string;
   size: number;
@@ -174,6 +193,8 @@ export interface ReportBug {
 }
 
 export interface ReportPlatformResult {
+  candidateId?: string;
+  taskTitle?: string;
   targetId: string;
   platform: TargetPlatformId;
   name: string;
@@ -182,6 +203,13 @@ export interface ReportPlatformResult {
 }
 
 export interface TestReportModel {
+  /** Immutable release scope; report revision numbers remain independent. */
+  release?: ReportReleaseSelection;
+  /** Frozen provenance, retained when the editable version summary is corrected. */
+  requirements?: Array<{
+    candidateId: string; title: string; owner: string; testType: string; summary: string; sourceUrl?: string;
+    platforms: Array<{ targetId: string; platform: TargetPlatformId; version?: string; progress: string; status: string }>;
+  }>;
   document: {
     projectName: string;
     taskTitle: string;
@@ -226,6 +254,8 @@ export interface TestReport {
   supersedesReportIds?: string[];
   returnReview?: ReportReturnReview;
   candidateId: string;
+  /** The entry task identifies the coordinator; all report membership uses scopes. */
+  scopes?: ReportTaskScope[];
   contentHistory?: ReportContentChange[];
   projectId: string;
   projectName: string;
@@ -252,6 +282,8 @@ export interface TestReport {
 }
 
 export interface ReportCompatibilitySystem {
+  candidateId?: string;
+  taskTitle?: string;
   targetId: string;
   platform: TargetPlatformId;
   systemId: string;
@@ -262,6 +294,7 @@ export interface ReportCompatibilitySystem {
 
 /** Retain only ordering and deletion audit, never the deleted snapshot content. */
 export interface DeletedTestReport {
+  scopes?: ReportScopeInput[];
   version?: number;
   targetIds: string[];
   id: string;
@@ -282,6 +315,7 @@ export interface TestReportListQuery {
 }
 
 export interface TestReportSummary {
+  requirementCount?: number;
   id: string;
   candidateId: string;
   projectId: string;
@@ -312,6 +346,7 @@ export interface TestReportList {
 
 /** Current report receipts shared by the workspace inbox and task cards. */
 export interface ReportInboxEntry {
+  candidateIds?: string[];
   id: string;
   candidateId: string;
   projectId: string;
@@ -332,6 +367,7 @@ export interface ReportInboxEntry {
 export interface ReportInbox { items: ReportInboxEntry[] }
 
 export interface TestReportRepository {
+  withTaskLocks<T>(candidateIds: string[], tasks: ReleaseTestingRepository, run: (reports: TestReportRepository, tasks: ReleaseTestingRepository) => Promise<T>): Promise<T>;
   withTaskLock<T>(candidateId: string, tasks: ReleaseTestingRepository, run: (reports: TestReportRepository, tasks: ReleaseTestingRepository) => Promise<T>): Promise<T>;
   listRuleSets(): Promise<ReportRuleSet[]>;
   findRuleSet(id: string): Promise<ReportRuleSet | undefined>;

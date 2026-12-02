@@ -89,16 +89,16 @@ it("keeps recipient controls, anchored menus and footer actions stationary as th
     for (let index = 0; index < 2; index++) {
       await page.locator("#preview-task-notification").click();
       await page.getByRole("button", { name: "发送通知 · 3 人", exact: true }).waitFor();
-      const platforms = page.locator(".task-notification-platforms");
-      assert.equal(await platforms.locator('[aria-pressed="true"]').count(), 2, "every open selects waiting and launched platforms by default");
+      assert.equal(await page.getByRole("group", { name: "通知平台", exact: true }).count(), 0);
       assert.match(await page.getByLabel("通知正文", { exact: true }).inputValue(), /Android · 待提测[\s\S]*iOS · 已上线/);
       assert.equal(await page.getByRole("button", { name: "发送通知 · 3 人", exact: true }).isEnabled(), true);
-      await platforms.getByRole("button", { name: "Android", exact: true }).click();
-      await platforms.getByRole("button", { name: "iOS", exact: true }).click();
+      await page.getByLabel("通知正文", { exact: true }).fill("本次只通知 Android 的提测安排");
       await page.getByRole("button", { name: "重新读取任务", exact: true }).click();
       await page.locator(".task-notification-note-actions button:first-child:enabled").waitFor();
-      assert.equal(await platforms.locator('[aria-pressed="true"]').count(), 0, "refresh preserves an explicitly cleared selection");
-      assert.equal(await page.getByRole("button", { name: "发送通知 · 3 人", exact: true }).isDisabled(), true);
+      assert.equal(await page.getByLabel("通知正文", { exact: true }).inputValue(), "本次只通知 Android 的提测安排", "refresh preserves manually narrowed content");
+      assert.equal(await page.getByRole("button", { name: "发送通知 · 3 人", exact: true }).isEnabled(), true);
+      await page.getByRole("button", { name: "恢复模板", exact: true }).click();
+      assert.match(await page.getByLabel("通知正文", { exact: true }).inputValue(), /Android · 待提测[\s\S]*iOS · 已上线/);
       await page.getByRole("button", { name: "关闭通知预览", exact: true }).click();
     }
     assert.equal(f.messages.length, 0, "layout checks never send notifications");

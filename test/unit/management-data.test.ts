@@ -5,7 +5,7 @@ import { createBoardStore, loadBoard } from "../../frontend/features/testing/boa
 import { movedIds } from "../../frontend/features/testing/board-model.js";
 import { DEFAULT_TASK_QUERY, type TaskWorkspaceBoard as WorkflowBoard } from "../../src/release-testing/task-catalog.js";
 
-const board = (count = 0): WorkflowBoard => ({ taskQuery: { ...DEFAULT_TASK_QUERY }, taskPage: { attentionCounts: { all: 0, blocked: 0, paused: 0, ready: 0 }, page: 1, pageSize: 24, total: count, counts: { active: count, actionable: 0, history: 0, archived: 0, all: count, attention: 0 } }, taskOverview: { total: count, projects: [] }, stages: [], projects: [], candidates: [], targets: [], evidence: [], attachments: [], metrics: { activeCandidates: count, blockedCandidates: 0, awaitingReview: 0, readyToLaunch: 0 } });
+const board = (count = 0): WorkflowBoard => ({ taskQuery: { ...DEFAULT_TASK_QUERY }, taskPage: { actionableP0Count: 0, attentionCounts: { all: 0, blocked: 0, paused: 0, ready: 0 }, page: 1, pageSize: 24, total: count, counts: { active: count, actionable: 0, history: 0, archived: 0, all: count, attention: 0 } }, taskOverview: { total: count, projects: [] }, stages: [], projects: [], candidates: [], targets: [], evidence: [], attachments: [], metrics: { activeCandidates: count, blockedCandidates: 0, awaitingReview: 0, readyToLaunch: 0 } });
 const deferred = <T>() => {
   let resolve!: (value: T) => void, reject!: (reason: Error) => void;
   const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });

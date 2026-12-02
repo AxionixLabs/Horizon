@@ -1,5 +1,6 @@
--- One-time provisioning for RelayHub login and group permissions.
--- Run this against the production database before deploying the mandatory login release.
+-- Provision login, personnel-linked accounts, group permissions and password resets.
+-- Safe to repeat on new or existing authentication tables; existing accounts are preserved.
+BEGIN;
 CREATE TABLE IF NOT EXISTS auth_users (
   id text PRIMARY KEY,
   username text NOT NULL UNIQUE,
@@ -39,3 +40,17 @@ CREATE TABLE IF NOT EXISTS auth_group_permissions (
   permission text NOT NULL,
   PRIMARY KEY (group_id, permission)
 );
+
+ALTER TABLE auth_users ADD COLUMN IF NOT EXISTS personnel_user_id text;
+CREATE UNIQUE INDEX IF NOT EXISTS auth_users_personnel_user_idx
+  ON auth_users (personnel_user_id) WHERE personnel_user_id IS NOT NULL;
+ALTER TABLE auth_users ADD COLUMN IF NOT EXISTS password_change_required boolean NOT NULL DEFAULT false;
+ALTER TABLE auth_users ADD COLUMN IF NOT EXISTS password_version integer NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS auth_password_resets (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  created_at timestamptz NOT NULL,
+  record jsonb NOT NULL
+);
+CREATE INDEX IF NOT EXISTS auth_password_resets_user_idx ON auth_password_resets(user_id, created_at);
+COMMIT;

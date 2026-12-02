@@ -9,6 +9,7 @@ import { platformTestingPercent, taskTestingPercent } from "./task-testing-progr
 import { TASK_PERSON_LABELS } from "./task-labels.js";
 import type { BoardOrder } from "./useBoardOrder.js";
 import { TaskSortControl } from "./TaskSortControl.js";
+import { TaskArchiveButton } from "./TaskArchiveButton.js";
 import { TaskReportIndicator } from "../reports/SignoffInbox.js";
 import { useReportInbox } from "../reports/ReportInboxProvider.js";
 import "./task-card.css";
@@ -40,7 +41,7 @@ export function TaskCard({ board, task, selected, order, focusPlatform, openTask
       <TaskSortControl task={task} board={board} order={order} />
       <span className="thread-kind" title={task.taskType}>{task.taskType}</span>
     </div>{(onSettings || onDelete || onArchive || hasReport) && <div className="task-card-actions">
-      {onArchive && <button type="button" className="task-archive-action" disabled={Boolean(deletingId)} onClick={() => onArchive(task.id)} aria-label={`${task.archivedAt ? "恢复" : "归档"}任务：${task.title}`}>{task.archivedAt ? "恢复" : "归档"}</button>}
+      {onArchive && <TaskArchiveButton task={task} onArchive={onArchive} busy={Boolean(deletingId)} layout="card" />}
       {reportsEnabled && <TaskReportIndicator taskId={task.id} board={board} />}
       {onSettings && <button type="button" data-task-settings={task.id} aria-label={`通用设置：${task.title}`} title="通用设置" disabled={Boolean(deletingId)} onClick={() => onSettings(task.id)}><Icon name="settings" /></button>}
       {onDelete && <button type="button" className="task-card-delete" data-task-delete={task.id} aria-label={`删除任务：${task.title}`} title="删除任务" disabled={Boolean(deletingId)} aria-busy={deletingId === task.id} onClick={() => onDelete(task.id)}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" /></svg></button>}
@@ -49,7 +50,8 @@ export function TaskCard({ board, task, selected, order, focusPlatform, openTask
     <div className="task-card-meta">
       <span className={`task-card-version${task.priority === "P0" ? " priority-P0" : ""}`} aria-label={`优先级 ${task.priority}`}>{task.priority}</span>
       <span className="task-card-owner"><span className="task-card-separator" aria-hidden="true">·</span><strong aria-label={`${TASK_PERSON_LABELS.owner}：${task.owner || "待分配"}`} title={task.owner || "待分配"}>{task.owner || "待分配"}</strong></span>
-      <span className="task-card-evidence"><span className="task-card-separator" aria-hidden="true">·</span><small>证据</small><strong>{task.evidenceCount} 份</strong></span>
+      <span className="task-card-evidence"><span className="task-card-separator" aria-hidden="true">·</span><small>执行证据</small><strong>{task.evidenceCount} 份</strong></span>
+      {task.attachmentCount ? <span className="task-card-evidence task-card-attachments"><span className="task-card-separator" aria-hidden="true">·</span><small>附件</small><strong>{task.attachmentCount} 份</strong></span> : null}
     </div>
     <div className={`task-platforms${targets.length ? "" : " empty"}`} role="group" aria-label="适配平台">
       <div className="task-platform-chips">{targets.length ? targets.map(target => {

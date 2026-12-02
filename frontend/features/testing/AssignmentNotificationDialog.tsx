@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { assignmentText, type AssignmentPreview, type AssignmentReceipt, type AssignmentStatus } from "../../../src/release-testing/assignment-model.js";
+import { taskNotificationTextIssue, type TaskNotificationDraft } from "../../../src/release-testing/notification-model.js";
 import { ApiError, requestJson } from "../../shared/api.js";
 import { createClientUuid } from "../../shared/client-id.js";
 import { NotificationPreviewDialog } from "./NotificationPreviewDialog.js";
@@ -14,6 +15,7 @@ export function AssignmentNotificationDialog({ taskId, initialPage = "preview", 
   const [page, setPage] = useState(initialPage), [receipt, setReceipt] = useState<AssignmentReceipt>();
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [stale, setStale] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [draft, setDraft] = useState<TaskNotificationDraft>();
   const locked = useRef(false), mounted = useRef(true), requestId = useRef(createClientUuid()), time = useRef(new Date());
   const readVersion = useRef(0);
   const updateStatus = (value: AssignmentStatus) => {
@@ -48,10 +50,10 @@ export function AssignmentNotificationDialog({ taskId, initialPage = "preview", 
     return () => { controller.abort(); window.clearInterval(timer); };
   }, [endpoint, pending, submitted, receipt?.intentId]);
   const send = async () => {
-    if (locked.current || !preview?.enabled || receipt || stale || pending) return;
+    if (locked.current || !preview?.enabled || receipt || stale || pending || !text || textIssue) return;
     locked.current = true; ++readVersion.current; setBusy(true); setSubmitted(true); setError("");
     try {
-      const result = await requestJson<AssignmentReceipt>(endpoint + "/send", { method: "POST", body: JSON.stringify({ requestId: requestId.current, revision: preview.revision }) });
+      const result = await requestJson<AssignmentReceipt>(endpoint + "/send", { method: "POST", body: JSON.stringify({ requestId: requestId.current, revision: preview.revision, draft }) });
       if (mounted.current) { setReceipt(result); setStatus(current => ({ current: result, history: [result, ...(current?.history ?? []).filter(record => record.intentId !== result.intentId)] })); }
     } catch (cause) {
       if (mounted.current) {
@@ -70,19 +72,21 @@ export function AssignmentNotificationDialog({ taskId, initialPage = "preview", 
     } catch (cause) { if (mounted.current) setError(cause instanceof Error ? cause.message : "重试失败"); }
     finally { locked.current = false; if (mounted.current) setBusy(false); }
   };
-  const content = receipt?.content ?? preview?.content, text = content ? assignmentText(content) : undefined;
+  const content = receipt?.content ?? (preview ? { ...preview.content, draft } : undefined), text = content ? assignmentText(content) : undefined;
+  const textIssue = text ? [taskNotificationTextIssue("title", text.title), taskNotificationTextIssue("body", text.body)].filter(Boolean).join("；") : "";
+  const frozen = busy || submitted || !!receipt || stale || pending;
   return <NotificationPreviewDialog compact title="通知主责" destination={receipt?.destination ?? preview?.destination} page={page} onPage={next => { setPage(next); if (next === "preview" && !preview) void refresh(true); }}
-    busy={busy} onClose={onClose} canSend received={!!receipt} sendDisabled={busy || !!receipt || !preview?.enabled || stale || pending}
-    sendLabel={receipt ? notificationStatusLabels[receipt.status]! : submitted && !busy ? "确认发送结果" : "确认发送"} sending={busy && submitted} onSend={() => void send()} error={error}
+    busy={busy} onClose={onClose} canSend received={!!receipt} sendDisabled={busy || !!receipt || !preview?.enabled || stale || pending || !text || !!textIssue}
+    sendLabel={receipt ? notificationStatusLabels[receipt.status]! : submitted && !busy ? "确认发送结果" : "确认发送"} sending={busy && submitted} onSend={() => void send()} error={error || (page === "preview" ? textIssue : "")}
     status={receipt ? notificationStatusLabels[receipt.status] : pending ? "当前通知正在发送" : "确认后发送到群，仅提醒当前主责"}
     history={<NotificationHistory records={(status?.history ?? []).map(record => ({ ...record, ...assignmentText(record.content),
       audience: record.owner, actions: [{ title: "查看任务", url: record.content.taskUrl }] }))} busy={busy} onReload={() => void refresh(false)} onRetry={id => void retry(id)} />}>
     <section className="task-notification-editor" aria-label="通知设置">
       {content && <dl className="assignment-notification-facts"><div><dt>主责</dt><dd>{content.ownerName}</dd></div><div><dt>接收群</dt><dd>{receipt?.destination ?? preview?.destination}</dd></div></dl>}
-      <div className="task-notification-note-actions"><button className="btn" type="button" disabled={busy || submitted || !!receipt || pending} onClick={() => void refresh(true)}>重新读取任务</button></div>
+      <div className="task-notification-note-actions"><button className="btn" type="button" disabled={busy || submitted || !!receipt || pending} onClick={() => void refresh(true)}>重新读取任务</button><button className="btn" type="button" disabled={frozen || !preview} onClick={() => setDraft(undefined)}>恢复模板</button></div>
       {preview && !preview.enabled && <p className="task-notification-warning">派发通知未启用</p>}
       {!!receipt && <button type="button" className="btn" onClick={() => setPage("history")}>查看发送记录</button>}
     </section>
-    <section className="task-notification-preview" aria-label="消息预览"><div className="task-notification-preview-heading"><h3>消息预览</h3><span>仅通知主责</span></div>{content && text && <NotificationMessageCard showCounts={false} {...text} sender={receipt?.destination ?? preview!.destination} time={time.current} mentions={[{ id: content.userId, name: content.ownerName }]} actions={[{ title: "查看任务", url: content.taskUrl }]} />}</section>
+    <section className="task-notification-preview" aria-label="消息预览"><div className="task-notification-preview-heading"><h3>消息预览</h3><span>{submitted || receipt ? "已确认内容" : "标题、正文可直接编辑"}</span></div>{content && text && <NotificationMessageCard {...text} readOnly={frozen} onChange={value => setDraft(current => ({ ...current, ...value }))} sender={receipt?.destination ?? preview!.destination} time={time.current} mentions={[{ id: content.userId, name: content.ownerName }]} actions={[{ title: "查看任务", url: content.taskUrl }]} />}</section>
   </NotificationPreviewDialog>;
 }

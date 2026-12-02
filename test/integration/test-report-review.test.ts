@@ -15,7 +15,7 @@ async function fixture() {
   return { ...f, task, report, service: new TestReportService(f.reports, f.repository) };
 }
 
-test("owner confirms before applying; administrators cannot modify, generate, sign or return an unsubmitted report", async () => {
+test("owner applies before signing; administrators cannot modify, generate, sign or return an unsubmitted report", async () => {
   const f = await fixture();
   try {
     assert.equal(f.report.approvalState, "draft");

@@ -15,15 +15,8 @@
 .task-notification-body[hidden], .task-notification-history-page[hidden] { display: none; }
 .task-notification-body { display: grid; grid-template-columns: 280px minmax(0,1fr); align-content: start; gap: 24px; padding: 20px; overflow: auto; scrollbar-gutter: stable; }
 .task-notification-editor { position: sticky; top: 0; align-self: start; display: grid; align-content: start; gap: 16px; min-width: 0; }
-.task-notification-editor fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
-.task-notification-editor legend { font-weight: 500; color: var(--secondary); }
-.task-notification-platforms { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.task-notification-platforms button { display: inline-flex; align-items: center; justify-content: center; flex: none; gap: 6px; min-height: 32px; margin: 0; padding: 5px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--secondary); font: inherit; font-size: 13px; line-height: 20px; white-space: nowrap; }
-.task-notification-platforms button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-pale); color: var(--ink); }
-.task-notification-platforms button:hover:not(:disabled) { border-color: var(--accent); }
-.task-notification-platforms button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.task-notification-platforms button:disabled { cursor: not-allowed; opacity: .6; }
-.task-notification-platforms .platform-icon { width: 16px; height: 16px; flex-basis: 16px; }
+#task-notification-people-label { display: block; }
+#task-notification-people-label > small { margin-inline-start: 8px; }
 .task-notification-note-actions { display: flex; align-items: center; gap: 8px; }
 .task-notification-note-actions .btn { min-height: 32px; padding: 4px 12px; font-size: 12px; font-weight: 500; border-radius: 8px; }
 .task-notification-template-hint { min-height: 40px; }
@@ -97,6 +90,7 @@
 .task-notification-static-title { font-size: 17px; font-weight: 600; }
 .task-notification-dialog-compact { width: min(860px,100%); height: min(580px,calc(100dvh - 48px)); }
 .task-notification-dialog-compact .task-notification-body { grid-template-columns: 180px minmax(0,1fr); gap: 24px; }
+.task-notification-dialog-compact .task-notification-note-actions { flex-wrap: wrap; }
 @media (max-width: 700px) {
   .task-notification-dialog-compact { height: calc(100dvh - 24px); }
   .task-notification-dialog-compact .task-notification-body { grid-template-columns: minmax(0,1fr); gap: 20px; }

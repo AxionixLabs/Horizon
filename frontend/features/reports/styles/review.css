@@ -107,3 +107,16 @@
 .rd-document .rw-regenerate-dialog header { margin-bottom: 16px; }
 .rd-document .rw-regenerate-dialog footer { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }
 .rw-regenerate-dialog > p { color: var(--secondary); font-size: 14px; line-height: 1.8; }
+
+.rd-requirement-scope { overflow: auto; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 20px; }
+.rd-requirement-scope table { border-collapse: collapse; width: 100%; font-size: 12px; line-height: 20px; }
+.rd-requirement-scope th,.rd-requirement-scope td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.rd-requirement-scope th { background: var(--raised); color: var(--secondary); font-weight: 500; }
+.rd-requirement-scope tr:last-child td { border-bottom: 0; }
+.rd-system-coverage { overflow-wrap: anywhere; }
+@media print {
+  .rd-requirement-scope { overflow: visible; }
+}
+
+.rd-document .rd-release-version { color: var(--secondary); font-size: 14px; margin-top: 16px; }
+.rd-document .rd-release-version strong { color: var(--ink); font-weight: 500; }

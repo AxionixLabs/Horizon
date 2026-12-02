@@ -1,0 +1,31 @@
+@import "./tokens.css";
+@import "./base.css";
+@import "./year.css";
+@import "./ledger.css";
+@import "./calendar.css";
+@import "./editor.css";
+@import "./motion.css";
+@import "./responsive.css";
+@import "./export.css";
+
+.overtime-app .overtime-backdrop { position:fixed; inset:0 auto 0 0; width:var(--ot-viewport-width,100vw); z-index:110; display:grid; place-items:center; background:color-mix(in srgb,var(--nav) 40%,transparent); }
+.overtime-app .year-dialog { background:var(--ot-surface); color:var(--ot-ink); border:1px solid var(--ot-line); box-shadow:var(--ot-shadow); }
+.overtime-app .record-fields { padding:0; margin:0; min-width:0; border:0; }
+.overtime-app .read-only-note { color:var(--ot-secondary); font-size:12px; margin-bottom:20px; }
+.overtime-app .filter { width:150px; }
+.overtime-app .filter .select-field { margin:0; gap:0; min-width:0; }
+.overtime-app .filter .select-field > span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.overtime-app .filter .custom-select-trigger { height:40px; min-height:40px; border-color:var(--ot-line); background:var(--ot-surface); color:var(--ot-ink); font-size:13px; }
+.overtime-app .button[data-loading="true"] { position:relative; color:transparent; }
+.overtime-app .button[data-loading="true"]::after, .overtime-app .ot-spinner { content:""; display:block; width:16px; height:16px; border:2px solid var(--ot-muted); border-right-color:transparent; border-radius:50%; animation:ot-spin .8s linear infinite; }
+.overtime-app .button[data-loading="true"]::after { position:absolute; left:calc(50% - 8px); top:calc(50% - 8px); border-color:var(--action-ink); border-right-color:transparent; }
+@keyframes ot-spin { to { transform:rotate(360deg); } }
+@media(min-width:701px) and (max-width:1350px) {
+  .overtime-app .toolbar { flex-wrap:wrap; }
+  .overtime-app .search-control { flex:1; min-width:160px; }
+  .overtime-app .calendar-layout { grid-template-columns:minmax(0,1fr) 250px; gap:16px; }
+  .overtime-app .entry-row { grid-template-columns:112px minmax(0,1fr) 140px 68px 16px; gap:14px; }
+}
+@media(max-width:1100px) { .overtime-app .calendar-layout { grid-template-columns:minmax(0,1fr); } .overtime-app .day-agenda { height:360px; } }
+@media(max-width:700px) { .overtime-app .year-dialog { padding:20px; } }
+@media(prefers-reduced-motion:reduce) { .overtime-app .button[data-loading="true"]::after, .overtime-app .ot-spinner { animation:none; } }

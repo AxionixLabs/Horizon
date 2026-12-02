@@ -23,6 +23,10 @@ describe("test management platform", () => {
     const initial = await service.listCompatibilityMatrix();
     assert.deepEqual(initial.map(system => system.id), ["ios", "ipados", "android", "android-tablet", "harmonyos", "macos", "windows", "browser"]);
     assert.deepEqual(initial.find(system => system.id === "ios")?.versions.map(version => version.label), ["15", "16", "17", "18", "26", "27"]);
+    assert.deepEqual(initial.filter(system => system.category === "desktop").map(system => system.id), ["macos", "windows"]);
+    assert.equal(initial.find(system => system.id === "browser")?.category, "browser");
+    assert.deepEqual(initial.find(system => system.id === "android")?.targetPlatforms, ["android"]);
+    assert.deepEqual(initial.filter(system => system.targetPlatforms.includes("android-tablet")).map(system => system.id), ["android-tablet"]);
     assert.equal(initial.some(system => ["server", "ai", "python", "node"].includes(system.id)), false);
     assert.equal((await service.board()).compatibilityMatrix?.find(system => system.id === "ios")?.versions.find(version => version.label === "17")?.enabled, true);
   });
@@ -48,6 +52,7 @@ describe("test management platform", () => {
     await service.saveTargets([
       { id: "home-ios", name: "Home", kind: "app", platform: "ios", enabled: true },
       { id: "home-android", name: "Home", kind: "app", platform: "android", enabled: true },
+      { id: "home-tablet", name: "Home", kind: "app", platform: "android-tablet", enabled: true },
       { id: "home-windows", name: "Home", kind: "pc", platform: "windows", enabled: true },
       { id: "home-server", name: "Home", kind: "server", platform: "server", enabled: true },
     ]);
@@ -62,6 +67,7 @@ describe("test management platform", () => {
     const saved = await service.updateCandidate(task.id, { testing: { ...task.testing, "home-ios": { content: "有意清空", compatibilityVersionIds: [] } }, linkedTargets: project.targets });
     assert.deepEqual(saved.testing?.["home-ios"]?.compatibilityVersionIds, []);
     assert.deepEqual(saved.testing?.["home-android"]?.compatibilityVersionIds, ["android-10", "android-11", "android-12", "android-13", "android-14", "android-15", "android-16", "android-17"]);
+    assert.deepEqual(saved.testing?.["home-tablet"]?.compatibilityVersionIds, ["android-tablet-10", "android-tablet-11", "android-tablet-12", "android-tablet-13", "android-tablet-14", "android-tablet-15", "android-tablet-16", "android-tablet-17"]);
     await service.setCompatibilityEnabled("ios", "ios-17", true);
     const reopened = (await service.board()).candidates.find(value => value.id === task.id)!;
     assert.deepEqual(reopened.testing?.["home-ios"]?.compatibilityVersionIds, []);
@@ -425,7 +431,7 @@ describe("test management platform", () => {
     const project = await service.createProject({ name: "Neewer Home", owner: "owner", targets: ["app-neewer-home-android"] });
     const task = await service.createCandidate({ projectId: project.id, title: "插入需求", owner: "tester" });
     await prepareTaskStage(service, task.id, { progress: "test-running" });
-    await assert.rejects(() => updatePlatformStatuses(service, task.id, { progressStatus: "paused" }), /阻塞说明/);
+    await assert.rejects(() => updatePlatformStatuses(service, task.id, { progressStatus: "paused" }), /暂停原因/);
     const paused = await updatePlatformStatuses(service, task.id, { progressStatus: "paused", blockers: ["插入需求待确认"] });
     assert.equal(paused.progressStatus, "paused");
     await assert.rejects(() => advanceTask(service, task.id, {}), /已暂停/);

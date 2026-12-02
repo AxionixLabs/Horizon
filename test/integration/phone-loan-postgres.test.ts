@@ -6,14 +6,21 @@ import { PostgresPhoneLoanRepository } from "../../src/phone-loans/repository.js
 import { PhoneLoanService } from "../../src/phone-loans/service.js";
 import { PostgresNotificationTemplateRepository } from "../../src/phone-loans/template-repository.js";
 import { PhoneLoanTemplateService } from "../../src/phone-loans/template-service.js";
-import { PHONE_LOANS_MIGRATION, PostgresDatabase } from "../../src/storage/database.js";
+import { PostgresDatabase } from "../../src/storage/database.js";
 
 const databaseUrl = process.env.RELAYHUB_TEST_PHONE_LOAN_DATABASE_URL;
 
-test("keeps the deployed phone loan schema aligned with migration 16", async () => {
-  const sql = (await readFile("deploy/sql/phone-loans.sql", "utf8")).replace(/\r\n/g, "\n");
-  assert.equal(PHONE_LOANS_MIGRATION.version, 16);
-  assert.equal(sql.trim(), `BEGIN;\n\n${PHONE_LOANS_MIGRATION.sql.trim()}\n\nCOMMIT;`);
+test("keeps the phone loan migration in deploy/sql as an idempotent script", async () => {
+  const sql = (await readFile("deploy/sql/phone-loans.sql", "utf8")).replace(/\r\n/g, "\n").trim();
+  assert.match(sql, /^BEGIN;/);
+  assert.match(sql, /COMMIT;$/);
+  for (const statement of [
+    "CREATE TABLE IF NOT EXISTS phone_loan_assets",
+    "CREATE TABLE IF NOT EXISTS asset_notification_templates",
+    "CREATE SEQUENCE IF NOT EXISTS phone_loan_asset_id_seq",
+    "ALTER TABLE phone_loan_actions ADD COLUMN IF NOT EXISTS snapshot jsonb",
+  ]) assert.ok(sql.includes(statement), statement);
+  assert.doesNotMatch(sql, /DROP\s+(TABLE|SEQUENCE|INDEX)/i);
 });
 
 test("transactions preserve loan state, audit, templates and reminders across PostgreSQL connections",
@@ -33,6 +40,8 @@ test("transactions preserve loan state, audit, templates and reminders across Po
     try {
       await root.query(`CREATE SCHEMA "${schema}"`);
       const migration = await readFile("deploy/sql/phone-loans.sql", "utf8");
+      await database.query(migration);
+      // 迁移脚本必须可重复执行：再跑一次不能报错或改变已有数据。
       await database.query(migration);
       await otherDatabase.query(migration);
 

@@ -38,18 +38,66 @@ it("pages 1000 tasks with full counts, bounded summaries, exact filters and inde
   } finally { await f.close(); }
 });
 
-it("archives only complete tasks, preserves content, enforces ownership and supports restore", async () => {
+it("counts actionable P0 tasks across pages and views using the same actor, filter and platform scope", async () => {
+  const f = await catalogFixture(40);
+  try {
+    const task = await f.read("task-0031");
+    task.priority = "P0";
+    const ios = task.targetProgress!["home-ios"]!;
+    ios.currentProgress = "release-flow"; ios.releaseState = "pending-signature";
+    await f.repository.saveCandidate(task);
+    const read = (query = "", actor = "root") => f.json<TaskWorkspaceBoard>(`/api/v1/management/board?${query}`, "GET", undefined, actor);
+    const first = await read();
+    assert(!first.candidates.some(item => item.id === task.id), "urgent task is outside the first page");
+    assert.equal(first.taskPage.counts.actionable, 4);
+    assert.equal(first.taskPage.actionableP0Count, 1, "two actionable platforms count as one task");
+    for (const query of ["page=2", "view=history", "view=archived", "view=actionable&pageSize=1", "priority=P0", "platform=android", "platform=ios"]) {
+      assert.equal((await read(query)).taskPage.actionableP0Count, 1, query);
+    }
+    for (const query of ["platform=server", "priority=P1", "q=task-0002", "projectId=missing", "unassigned=true"]) {
+      assert.equal((await read(query)).taskPage.actionableP0Count, 0, query);
+    }
+    assert.equal((await read("", "member")).taskPage.actionableP0Count, 0);
+    assert.equal((await read("platform=android", "admin")).taskPage.actionableP0Count, 0);
+    assert.equal((await read("platform=ios", "admin")).taskPage.actionableP0Count, 1);
+    await f.repository.saveCandidate({ ...task, archivedAt: task.updatedAt });
+    assert.equal((await read()).taskPage.actionableP0Count, 0, "archived tasks never raise a pending reminder");
+  } finally { await f.close(); }
+});
+
+it("keeps uploaded attachments separate from execution evidence in task summaries", async () => {
+  const f = await catalogFixture(2);
+  try {
+    await f.repository.saveAttachment({ id: "task-0001-file", candidateId: "task-0001", fileName: "提测单.pdf", mediaType: "application/pdf", size: 1, data: Buffer.from("x"), createdAt: new Date().toISOString() });
+    const board = await f.json<TaskWorkspaceBoard>("/api/v1/management/board");
+    const task = board.candidates.find(value => value.id === "task-0001");
+    assert(task);
+    assert.equal(task.evidenceCount, 0);
+    assert.equal(task.attachmentCount, 1);
+    assert.deepEqual(board.evidence, []);
+    assert.deepEqual(board.attachments, []);
+  } finally { await f.close(); }
+});
+
+it("allows only administrators to archive complete tasks and restore them while preserving content", async () => {
   const f = await catalogFixture(30);
   try {
     const task = await f.read("task-0010");
     await f.repository.saveAttachment({ id: "kept-evidence", candidateId: task.id, fileName: "验收记录.txt", mediaType: "text/plain", size: 3, data: Buffer.from("abc"), createdAt: task.updatedAt });
     const archive = (id: string, revision: string, archived = true, actor = "root", status = 200) => f.json<ReleaseCandidate>(`/api/v1/management/tasks/${id}/archive`, "POST", { archived, expectedUpdatedAt: revision }, actor, status);
+    const service = new ReleaseTestingService(f.repository);
+    const owner = { roles: ["member"], personnelUserId: "owner-user" };
+    await assert.rejects(service.archiveTask(task.id, true, task.updatedAt, owner), /仅管理员可以归档或恢复任务/);
+    assert.equal((await f.read(task.id)).archivedAt, undefined);
     await archive(task.id, task.updatedAt, true, "member", 403);
     await archive(task.id, "stale", true, "root", 400);
     const incomplete = await f.read("task-0001");
     await archive(incomplete.id, incomplete.updatedAt, true, "root", 400);
-    const archived = await archive(task.id, task.updatedAt);
+    const archived = await archive(task.id, task.updatedAt, true, "admin");
     assert(archived.archivedAt); assert.equal(archived.requirement?.summary, task.requirement?.summary);
+    await assert.rejects(service.archiveTask(task.id, false, archived.updatedAt, owner), /仅管理员可以归档或恢复任务/);
+    await archive(task.id, archived.updatedAt, false, "member", 403);
+    assert.equal((await f.read(task.id)).archivedAt, archived.archivedAt);
     await f.update(task.id, { title: "不能编辑归档任务" }, "root", 403);
     assert.equal((await f.repository.listAttachments(task.id)).length, 1);
     const restored = await archive(task.id, archived.updatedAt, false);
@@ -97,11 +145,14 @@ it("PostgreSQL pagination and aggregate signals match the memory repository", { 
     for (const project of projects) await repo.saveProject(project);
     tasks[1]!.owner = "";
     tasks[1]!.assignees = { ownerId: "", supportIds: [], relatedIds: [] };
+    tasks[1]!.priority = tasks[31]!.priority = "P0";
     for (const task of tasks) { await repo.saveCandidate(task); await f.repository.saveCandidate(task); }
     for (const params of ["", "page=2", "view=history", "view=archived", "view=all&page=999", "view=attention&attention=blocked", "view=attention&platform=ios", "view=attention&platform=android&attention=blocked", "platform=ios&stage=test-running", "view=actionable", "unassigned=true", "unassigned=true&view=actionable", "mine=true", "stage=test-running", "platform=ios&priority=P1", "sort=priority", "sort=updated", "sort=created", "q=%25%27", `projectId=${f.project.id}`]) {
       const query = parseTaskQuery(new URLSearchParams(params));
-      const scope = resolveTaskScope(query, projects, targets, ["owner-person"], true);
-      assert.deepEqual(await repo.queryTasks(scope), queryTaskPage(tasks, scope, projects), params);
+      for (const [actorOwnerIds, administrator] of [[["owner-person"], true], [[], true], [["owner-person"], false], [[], false]] as const) {
+        const scope = resolveTaskScope(query, projects, targets, [...actorOwnerIds], administrator);
+        assert.deepEqual(await repo.queryTasks(scope), queryTaskPage(tasks, scope, projects), `${params}; admin=${administrator}; owner=${actorOwnerIds}`);
+      }
     }
     assert.deepEqual((await repo.listTaskSignals()).sort((a, b) => a.id.localeCompare(b.id)), (await f.repository.listTaskSignals()).sort((a, b) => a.id.localeCompare(b.id)));
     const service = new ReleaseTestingService(repo);

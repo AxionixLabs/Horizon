@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import type { ReleaseCandidate, SoftwareTarget, TaskAssignees, TestPersonnel } from "../../../src/release-testing/types.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
@@ -9,6 +10,8 @@ import { TASK_PERSON_LABELS } from "./task-labels.js";
 import { taskPersonnelOptions } from "./task-personnel.js";
 import type { Draft } from "./task-detail-model.js";
 import { DetailInput } from "./TaskDetailLayout.js";
+import { TaskFieldFeedback } from "./TaskDetailFeedback.js";
+import { PAUSED_REASON_REQUIRED, progressBlockersLabel, workflowStatusLabels } from "../../../src/release-testing/workflow-labels.js";
 
 export function DetailCompletionFields({ draft, disabled, priorityDisabled, onChange }: {
   draft: Draft;
@@ -69,24 +72,24 @@ export function DetailPlatformEntries({ targets, selectedId, disabled, onSelect 
   </button>)}</div>;
 }
 
-export function DetailPlatformPrompt({ onReload }: { onReload?: () => void }) {
-  return <div className="detail-platform-prompt">{onReload ? <div><p>平台已移除，未保存内容仍保留在本页</p><button className="detail-button" type="button" onClick={onReload}>重新载入任务</button></div> : "请选择上方平台"}</div>;
+export function DetailPlatformPrompt() {
+  return <div className="detail-platform-prompt">请选择上方平台</div>;
 }
 
-export function DetailProgressFields({ draft, progressOptions, statusEnabled, showBlockers, canCorrect, canStatus, onStage, onChange }: {
+export function DetailProgressFields({ draft, progressOptions, statusEnabled, showBlockers, blockersInvalid, blockersRef, canCorrect, canStatus, onStage, onChange }: {
   draft: Draft;
   progressOptions: SelectOption[];
   statusEnabled: boolean;
   showBlockers: boolean;
+  blockersInvalid: boolean;
+  blockersRef: RefObject<HTMLInputElement | null>;
   canCorrect: boolean;
   canStatus: boolean;
   onStage: (progress: string) => void;
   onChange: (change: Partial<Draft>) => void;
 }) {
-  const statusOptions: SelectOption[] = [
-    { value: "in-progress", label: "测试中" }, { value: "blocked", label: "待修复" },
-    { value: "paused", label: "已暂停" }, { value: "completed", label: "已完成" },
-  ];
+  const statusOptions: SelectOption[] = Object.entries(workflowStatusLabels(draft.progress)).map(([value, label]) => ({ value, label }));
+  const blockersLabel = progressBlockersLabel(draft.progressStatus);
   return <section className="detail-progress-section" aria-label="平台进度设置">
     <div className="detail-fields">
       <Select id="task-progress" label="平台进度" options={progressOptions} value={draft.progress} onChange={onStage} disabled={!canCorrect} />
@@ -96,11 +99,13 @@ export function DetailProgressFields({ draft, progressOptions, statusEnabled, sh
       <ProgressControl value={statusEnabled ? draft.progressPercent : undefined} disabled={!canStatus || !statusEnabled}
         onChange={value => onChange({ progressPercent: value, progressStatus: value === 100 ? "completed" : draft.progressStatus === "completed" ? "in-progress" : draft.progressStatus })} />
     </div>
-    <label className="detail-blockers" hidden={!showBlockers}>
-      阻塞说明{statusEnabled && draft.progressStatus === "paused" ? "（必填）" : ""}
-      <input id="task-blockers" readOnly={!canStatus} value={draft.blockers} aria-required={statusEnabled && draft.progressStatus === "paused"}
-        placeholder="有阻塞时填写，多个原因用分号隔开" autoComplete="off" disabled={!canStatus || !statusEnabled}
+    <div className="detail-blockers" hidden={!showBlockers}>
+      <label htmlFor="task-blockers">{blockersLabel}{statusEnabled && draft.progressStatus === "paused" ? "（必填）" : ""}</label>
+      <input id="task-blockers" ref={blockersRef} readOnly={!canStatus} value={draft.blockers} aria-required={statusEnabled && draft.progressStatus === "paused"}
+        aria-invalid={blockersInvalid || undefined} aria-describedby={blockersInvalid ? "task-blockers-error" : undefined}
+        placeholder={draft.progressStatus === "paused" ? "填写暂停原因，多个原因用分号隔开" : "有阻塞时填写，多个原因用分号隔开"} autoComplete="off" disabled={!canStatus || !statusEnabled}
         onChange={event => onChange({ blockers: event.target.value })} />
-    </label>
+      <TaskFieldFeedback id="task-blockers-error" message={blockersInvalid ? PAUSED_REASON_REQUIRED : ""} inputRef={blockersRef} />
+    </div>
   </section>;
 }

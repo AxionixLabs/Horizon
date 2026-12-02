@@ -5,11 +5,12 @@ import type { DomainEvent } from "../events/types.js";
 import type { NotificationTaskRepository } from "../notifications/repository.js";
 import { NotificationRuleEngine } from "../notifications/rule-engine.js";
 import type { NotificationTask, NotificationTaskRecord } from "../notifications/types.js";
-import type { AssignmentContent, AssignmentNotice, AssignmentReceipt, AssignmentStatus, AssignmentPreview, AssignmentSendInput } from "./assignment-model.js";
+import { assignmentText, type AssignmentContent, type AssignmentNotice, type AssignmentReceipt, type AssignmentStatus, type AssignmentPreview, type AssignmentSendInput } from "./assignment-model.js";
 import { assignmentNotificationRules } from "./assignment-rules.js";
 import type { ReleaseTestingRepository } from "./types.js";
 import { isTaskAdministrator, TaskAccessDeniedError, type TaskActor } from "./task-permissions.js";
-import { TaskNotificationError } from "./notification-service.js";
+import { parseTaskNotificationDraft, TaskNotificationError } from "./notification-service.js";
+import { taskNotificationTextIssue } from "./notification-model.js";
 
 const scope = (id: string) => `task-assignment/${id}`;
 const engine = new NotificationRuleEngine(assignmentNotificationRules());
@@ -55,6 +56,7 @@ export class AssignmentNotificationService {
     this.assertAdministrator(actor);
     if (!this.enabled) throw new TaskNotificationError("派发通知未启用", 409);
     if (!/^[a-f0-9-]{36}$/i.test(input.requestId) || !/^[a-f0-9]{64}$/i.test(input.revision)) throw new TaskNotificationError("通知确认信息无效");
+    const draft = parseTaskNotificationDraft(input.draft);
     const intentId = `assignment:${id}:${input.requestId}`;
     const confirmed = await this.repository.withCandidateLock(id, async repository => {
       const task = await repository.findCandidate(id);
@@ -76,7 +78,13 @@ export class AssignmentNotificationService {
         const active = await this.notifications.findById(activeId);
         if ((!active && task.assignmentNotice.state === "confirmed") || (active && ["pending", "queued", "processing", "retrying"].includes(active.status))) throw new TaskNotificationError("通知正在发送，请等待投递结果", 409);
       }
-      task.assignmentNotice = { id: intentId, createdAt: new Date().toISOString(), state: "confirmed", content: preview.content };
+      const content: AssignmentContent = { ...preview.content, draft };
+      const message = assignmentText(content);
+      const issue = taskNotificationTextIssue("title", message.title) ?? taskNotificationTextIssue("body", message.body);
+      if (issue) throw new TaskNotificationError(issue);
+      // Freeze both fields so history and retries retain exactly the confirmed message.
+      content.draft = message;
+      task.assignmentNotice = { id: intentId, createdAt: new Date().toISOString(), state: "confirmed", content };
       await repository.saveCandidate(task);
     });
     if (confirmed) return confirmed;

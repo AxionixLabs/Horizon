@@ -181,12 +181,13 @@ test("inline platform selection defaults to the first platform, protects drafts 
     await page.locator("#test-plan-attachment").setInputFiles({ name: "pending.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 pending") });
     await f.update(task.id, { linkedTargets: ["home-ios", "home-server"] });
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await page.getByRole("button", { name: "重新载入任务", exact: true }).waitFor();
+    await page.getByRole("button", { name: "任务状态：平台已移除", exact: true }).waitFor();
     assert.equal(await page.locator("[data-detail-platform][aria-pressed=true]").count(), 0);
     await select("ios").click();
     assert.equal(await page.locator("[data-detail-platform][aria-pressed=true]").count(), 0, "orphaned drafts cannot leak into another platform");
     assert.equal((await f.read(task.id)).testing?.["home-android"]?.content, "Android 专属测试方案");
-    await page.getByRole("button", { name: "重新载入任务", exact: true }).click();
+    await page.getByRole("button", { name: "任务状态：平台已移除", exact: true }).click();
+    await page.getByRole("button", { name: "载入最新", exact: true }).click();
     await page.getByRole("button", { name: "放弃并重新载入", exact: true }).click();
     await f.update(task.id, { linkedTargets: ["home-android", "home-ios", "home-server"] });
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));

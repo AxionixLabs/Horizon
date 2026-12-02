@@ -1,7 +1,7 @@
 import { AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header, HeadingLevel, LevelFormat, Packer, PageNumber, Paragraph, Table, TableCell, TableLayoutType, TableRow, TabStopType, TextRun, VerticalAlign, WidthType } from "docx";
 import type { IParagraphOptions, IParagraphStyleOptions, IRunOptions, ParagraphChild } from "docx";
 import { groupReportCompatibility } from "./compatibility.js";
-import { reportStatusLabel, reportRegressionText, sortedReportBugs, reportLifecycle } from "./presentation.js";
+import { reportStatusLabel, reportRegressionText, sortedReportBugs, reportLifecycle, reportRequirementRows } from "./presentation.js";
 import type { TestReport } from "./types.js";
 
 const pageWidth = 9638;
@@ -78,6 +78,7 @@ function information(report: TestReport): Table {
   const names = (values: string[]) => values.join("、") || "未配置";
   const rows = [
     ["项目", doc.projectName, "任务类型", doc.testType],
+    ...(report.model.release ? [["发布版本", report.model.release.version, "关联需求", `${report.model.release.candidateIds.length} 个`]] : []),
     ["客户端版本", doc.clientVersions.join("\n") || "未提供", "签发状态", reportLifecycle(report).label],
     ["测试主责", doc.owner, "测试支撑", names(doc.testSupports)],
     ["开发人员", names(doc.developers), "生成时间", `${dateLabel(doc.generatedAt)}\n北京时间`],
@@ -119,7 +120,7 @@ export async function renderTestReportDocx(report: TestReport): Promise<Buffer> 
     const systems = new Map<string, { label: string; versions: string[] }>();
     for (const item of group.systems ?? []) {
       const system = systems.get(item.systemId) ?? { label: item.system, versions: [] };
-      system.versions.push(item.version); systems.set(item.systemId, system);
+      system.versions.push(`${item.version}${item.taskTitles?.length ? `（${item.taskTitles.join("、")}）` : ""}`); systems.set(item.systemId, system);
     }
     return [group.label, group.targets.map(target => `${group.targets.length > 1 ? `${target.name}：` : ""}${reportStatusLabel(target.progress)}${target.status === "blocked" ? " · 阻塞" : ""}`).join("\n"),
       [...systems.values()].map(system => `${system.label}　${system.versions.join(" · ")}`).join("\n")];
@@ -136,11 +137,12 @@ export async function renderTestReportDocx(report: TestReport): Promise<Buffer> 
     ...model.risks.map(value => paragraph(value, "ReportBody", { numbering: { reference: "report-risks", level: 0 } })),
     ...(model.risks.length ? [] : [paragraph("未配置风险说明", "ReportMeta")]),
     heading("三、版本内容"),
+    ...(model.requirements?.length ? [table(["需求", "测试主责", "平台 / 提测版本", "测试进度"], reportRequirementRows(model), [3338, 1500, 3000, 1800])] : []),
     ...model.versionContents.flatMap((item, index) => [
       heading(`${index + 1}　${item.title}`, true),
       paragraph(`来源　${item.source === "requirements" ? "需求说明" : "人工补充"}`, "ReportMeta"),
     ]),
-    ...(model.requirementAttachments?.length ? [table(["需求附件", "大小"], model.requirementAttachments.map(file => [file.fileName, `${Math.ceil(file.size / 1024)} KB`]), [7638, 2000])] : []),
+    ...(model.requirementAttachments?.length ? [table(["需求附件", "大小"], model.requirementAttachments.map(file => [file.taskTitle ? `${file.taskTitle} · ${file.fileName}` : file.fileName, `${Math.ceil(file.size / 1024)} KB`]), [7638, 2000])] : []),
     ...(model.versionContents.length || model.requirementAttachments?.length ? [] : [paragraph("无版本内容", "ReportMeta")]),
     ...(scope ? [heading("四、通用回归测试范围"), ...prose(scope)] : []),
     ...(compatibilityGroups.length ? [heading(`${scope ? "五" : "四"}、兼容性与适配`)] : []),

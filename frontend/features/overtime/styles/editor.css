@@ -1,0 +1,364 @@
+
+.overtime-app .year-dialog {
+  width:400px;
+  max-width:calc(100vw - 32px);
+  max-height:calc(100dvh - 32px);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  border-radius:16px;
+  padding:24px;
+}
+.overtime-app .dialog-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  margin-bottom:20px;
+}
+.overtime-app .dialog-heading h2 {
+  font-size:18px;
+}
+.overtime-app .year-input-row {
+  display:flex;
+  gap:8px;
+}
+.overtime-app .year-input-row input {
+  width:100%;
+  min-width:0;
+}
+.overtime-app .year-options {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:8px;
+  margin-top:20px;
+  max-height:240px;
+  overflow:auto;
+}
+.overtime-app .year-option {
+  padding:12px 8px;
+  border:1px solid var(--ot-line);
+  border-radius:8px;
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  text-align:center;
+  font-variant-numeric:tabular-nums;
+}
+.overtime-app .year-option span {
+  font-size:11px;
+  color:var(--ot-muted);
+}
+.overtime-app .year-option.selected,.overtime-app .year-option:hover {
+  border-color:var(--ot-accent);
+  background:var(--ot-tint);
+}
+.overtime-app .record-dialog {
+  position:absolute;
+  inset:16px 16px 16px auto;
+  margin:auto 0;
+  width:clamp(680px,50vw,840px);
+  max-width:calc(100vw - 32px);
+  height:min(864px,calc(100dvh - 32px));
+  max-height:calc(100dvh - 32px);
+  display:grid;
+  grid-template-rows:minmax(0,1fr);
+  border:1px solid var(--ot-line);
+  background:var(--ot-surface);
+  color:var(--ot-ink);
+  box-shadow:var(--ot-shadow);
+  border-radius:16px;
+  overflow:hidden;
+  animation:ot-drawer-enter .3s var(--ot-ease);
+}
+@keyframes ot-drawer-enter {
+  from {
+    opacity:0;
+    transform:translateX(24px);
+  }
+  to {
+    opacity:1;
+    transform:translateX(0);
+  }
+}
+.overtime-app #record-form {
+  display:flex;
+  flex-direction:column;
+  height:100%;
+  max-height:inherit;
+  min-height:0;
+}
+.overtime-app .drawer-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  padding:20px 24px;
+  border-bottom:1px solid var(--ot-line);
+  flex-shrink:0;
+}
+.overtime-app .drawer-eyebrow {
+  font-size:11px;
+  color:var(--ot-secondary);
+}
+.overtime-app .drawer-heading h2 {
+  font-size:22px;
+  margin-top:4px;
+  font-weight:500;
+  overflow-wrap:anywhere;
+}
+.overtime-app .drawer-heading>div:first-child {
+  min-width:0;
+}
+.overtime-app .drawer-heading-actions {
+  display:flex;
+  align-items:center;
+  gap:16px;
+  flex-shrink:0;
+}
+.overtime-app .record-status {
+  font-size:12px;
+  color:var(--ot-secondary);
+}
+.overtime-app .drawer-scroll {
+  overflow-y:auto;
+  overflow-x:hidden;
+  scrollbar-gutter:stable;
+  overscroll-behavior:contain;
+  padding:24px;
+  min-height:0;
+  flex:1;
+}
+.overtime-app .form-section {
+  margin-bottom:24px;
+}
+.overtime-app .form-section:last-child {
+  margin-bottom:0;
+}
+.overtime-app .record-identity {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  height:44px;
+  color:var(--ot-secondary);
+}
+.overtime-app .record-identity #entry-person {
+  color:var(--ot-ink);
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+.overtime-app .duration-shortcuts {
+  display:grid;
+  grid-template-columns:repeat(6,minmax(0,1fr));
+  align-items:center;
+  gap:8px;
+  margin-top:12px;
+  color:var(--ot-secondary);
+  font-size:12px;
+}
+.overtime-app .duration-shortcuts button {
+  border:1px solid var(--ot-line);
+  border-radius:6px;
+  padding:4px 12px;
+  min-height:36px;
+  white-space:nowrap;
+  transition:background-color .15s var(--ot-ease),border-color .15s var(--ot-ease),color .15s var(--ot-ease);
+}
+.overtime-app .duration-shortcuts button:hover:not(:disabled),.overtime-app .duration-shortcuts button[aria-pressed="true"] {
+  background:var(--ot-tint);
+  border-color:var(--ot-accent);
+  color:var(--ot-accent);
+}
+.overtime-app .fields {
+  display:grid;
+  gap:16px;
+}
+.overtime-app .record-notes {
+  grid-template-columns:minmax(0,1fr);
+  gap:20px;
+}
+.overtime-app .record-notes textarea {
+  height:120px;
+}
+.overtime-app .record-meta {
+  grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,.7fr);
+  padding-bottom:24px;
+  border-bottom:1px solid var(--ot-line);
+}
+.overtime-app .duration-field {
+  border-left:1px solid var(--ot-line);
+  padding-left:20px;
+}
+.overtime-app .record-duration {
+  display:flex;
+  align-items:center;
+  height:44px;
+}
+.overtime-app .field {
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  font-size:13px;
+  min-width:0;
+}
+.overtime-app .field+.field {
+  margin-top:16px;
+}
+.overtime-app .fields>.field+.field {
+  margin:0;
+}
+.overtime-app .field small {
+  margin-left:6px;
+  font-size:11px;
+}
+.overtime-app .field input,.overtime-app .field textarea {
+  width:100%;
+}
+.overtime-app input,.overtime-app textarea {
+  background:var(--ot-surface);
+  color:var(--ot-ink);
+  border:1px solid var(--ot-line);
+  border-radius:8px;
+  padding:10px 12px;
+  min-width:0;
+  font-size:14px;
+}
+.overtime-app input {
+  height:40px;
+  min-height:0;
+}
+.overtime-app .record-fields input:not([type="checkbox"]) {
+  height:44px;
+}
+.overtime-app textarea {
+  resize:vertical;
+  min-height:112px;
+  max-height:360px;
+  line-height:1.75;
+  overflow-wrap:anywhere;
+}
+.overtime-app input::placeholder,.overtime-app textarea::placeholder {
+  color:var(--ot-muted);
+  opacity:.85;
+}
+.overtime-app .field-hint {
+  font-size:12px;
+  color:var(--ot-secondary);
+  margin-top:10px;
+  line-height:1.7;
+}
+.overtime-app .period-row {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr) auto;
+  gap:12px;
+  align-items:end;
+  margin-bottom:12px;
+}
+.overtime-app .period-row .field {
+  margin:0;
+  font-size:13px;
+  color:var(--ot-secondary);
+}
+.overtime-app .period-row .field:first-child {
+  grid-column:1;
+  grid-row:1;
+}
+.overtime-app .period-row .field:nth-of-type(2) {
+  grid-column:3;
+  grid-row:1;
+}
+.overtime-app .period-dash {
+  grid-column:2;
+  grid-row:1;
+  align-self:end;
+  height:44px;
+  display:grid;
+  place-items:center;
+  color:var(--ot-muted);
+}
+.overtime-app .next-day {
+  grid-column:4;
+  grid-row:1;
+  justify-self:start;
+  display:flex;
+  gap:8px;
+  align-items:center;
+  align-self:end;
+  height:44px;
+  padding:0 12px;
+  border:1px solid var(--ot-line);
+  border-radius:8px;
+  font-size:12px;
+  white-space:nowrap;
+  cursor:pointer;
+  transition:background-color .16s var(--ot-ease),border-color .16s var(--ot-ease);
+}
+.overtime-app .next-day:has(:checked) {
+  background:var(--ot-tint);
+  border-color:var(--ot-accent);
+}
+.overtime-app .next-day:has(:focus-visible) {
+  outline:2px solid var(--ot-accent);
+  outline-offset:2px;
+}
+.overtime-app .next-day input {
+  accent-color:var(--ot-accent);
+  width:16px;
+  height:16px;
+  margin:0;
+}
+.overtime-app .net-time {
+  display:flex;
+  align-items:baseline;
+  gap:6px;
+  font-size:12px;
+  color:var(--ot-secondary);
+}
+.overtime-app .net-time strong {
+  display:inline-block;
+  text-align:left;
+  font-size:24px;
+  line-height:1;
+  font-weight:500;
+  color:var(--ot-ink);
+  font-variant-numeric:tabular-nums;
+}
+.overtime-app .time-error {
+  color:var(--ot-danger)!important;
+}
+.overtime-app #time-hint {
+  min-height:3.4em;
+}
+.overtime-app .drawer-footer {
+  border-top:1px solid var(--ot-line);
+  padding:16px 24px;
+  background:var(--ot-surface);
+  flex-shrink:0;
+}
+.overtime-app .normal-actions,.overtime-app .confirm-actions {
+  display:flex;
+  gap:12px;
+  align-items:center;
+  min-height:40px;
+}
+.overtime-app .normal-actions .save-note {
+  margin-left:auto;
+  font-size:11px;
+  color:var(--ot-secondary);
+  margin-right:4px;
+}
+.overtime-app .confirm-actions>span {
+  flex:1;
+  font-size:12px;
+  color:var(--ot-secondary);
+}
+.overtime-app .form-error {
+  padding:12px 16px;
+  background:color-mix(in srgb,var(--ot-danger) 7%,var(--ot-surface));
+  border:1px solid color-mix(in srgb,var(--ot-danger) 25%,var(--ot-line));
+  color:var(--ot-danger);
+  border-radius:8px;
+  font-size:13px;
+  margin-bottom:20px;
+  line-height:1.7;
+}

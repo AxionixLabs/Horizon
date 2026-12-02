@@ -15,7 +15,7 @@ export function reportLifecycleMark(state: ReturnType<typeof reportLifecycle>["s
 /** One fixed-size state rail follows the same lifecycle as the document and version records. */
 export function renderReportStateRailContent(report: TestReport): string {
   const state = reportLifecycle(report);
-  const detail = state.notice || (state.state === "draft" ? "主责确认后申请签发" : state.state === "pending-signature" ? "已锁定，等待管理员签发" : "签发记录已保存");
+  const detail = state.notice || (state.state === "draft" ? "由报告发起人统一申请签发" : state.state === "pending-signature" ? "已锁定，等待管理员签发" : "签发记录已保存");
   const link = report.latestReportId
     ? `<a href="/api/v1/test-reports/${encodeURIComponent(report.latestReportId)}/page">打开新版${icon("arrow")}</a>`
     : `<a href="#report-conclusion" data-report-nav="conclusion">${state.returned ? "修订详情" : state.availability === "invalid" ? "查看原因" : "签发记录"}${icon("arrow")}</a>`;

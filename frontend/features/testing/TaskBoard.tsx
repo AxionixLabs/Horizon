@@ -3,9 +3,10 @@ import { TaskAttention, type AttentionRequest } from "./TaskAttention.js";
 import type { TaskWorkspaceBoard } from "../../../src/release-testing/task-catalog.js";
 import { taskSignal } from "../../../src/release-testing/task-catalog.js";
 import type { ReleaseCandidate } from "../../../src/release-testing/types.js";
-import { isTaskAdministrator, isTaskOwner } from "../../../src/release-testing/task-permissions.js";
+import { isTaskAdministrator } from "../../../src/release-testing/task-permissions.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
+import { Icon } from "../../shared/Icon.js";
 import { useAuth } from "../../app/auth.js";
 import { useFeedback } from "../../shared/FeedbackProvider.js";
 import { requestJson } from "../../shared/api.js";
@@ -29,6 +30,7 @@ interface Props {
 export function TaskBoard({ board, active, store, selectedId, openTask, notify, onSettings, onDelete, deletingId }: Props) {
   const [attention, setAttention] = useState<AttentionRequest | null>(null);
   const [archivingId, setArchivingId] = useState("");
+  const [platformsExpanded, setPlatformsExpanded] = useState(false);
   const { user } = useAuth(), feedback = useFeedback();
   const workspace = useTaskWorkspace(board, store, notify);
   const { scope, project, title, query, change, loading, error, platforms, selectScope, selectPlatform } = workspace;
@@ -36,8 +38,16 @@ export function TaskBoard({ board, active, store, selectedId, openTask, notify, 
   const order = useBoardOrder(store, notify);
   const results = useRef<HTMLDivElement>(null);
   const appliedQuery = JSON.stringify(board.taskQuery);
-  useEffect(() => { if (results.current) results.current.scrollTop = 0; }, [appliedQuery]);
-  const canArchive = (task: ReleaseCandidate) => (Boolean(task.archivedAt) || taskSignal(task).completed) && (isTaskAdministrator(user) || isTaskOwner(user, task, board.personnel ?? []));
+  const previousQuery = useRef(appliedQuery);
+  useEffect(() => {
+    const changed = previousQuery.current !== appliedQuery;
+    previousQuery.current = appliedQuery;
+    if (changed && active && !selectedId && results.current && results.current.getBoundingClientRect().top < 0) {
+      results.current.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+  }, [active, appliedQuery, selectedId]);
+  const canManageArchive = isTaskAdministrator(user);
+  const canArchive = (task: ReleaseCandidate) => canManageArchive && (Boolean(task.archivedAt) || taskSignal(task).completed);
   const archive = async (id: string) => {
     const task = board.candidates.find(task => task.id === id);
     if (!task || archivingId || !canArchive(task)) return;
@@ -53,7 +63,7 @@ export function TaskBoard({ board, active, store, selectedId, openTask, notify, 
     } catch (error) { notify(error instanceof Error ? error.message : "操作未完成", true); }
     finally { setArchivingId(""); release(); }
   };
-  const actionProps = (task: ReleaseCandidate) => ({ onSettings: task.archivedAt ? undefined : onSettings, onDelete, deletingId: deletingId || archivingId, onArchive: canArchive(task) ? (id: string) => { void archive(id); } : undefined });
+  const actionProps = (task: ReleaseCandidate) => ({ onSettings: task.archivedAt ? undefined : onSettings, onDelete, deletingId: deletingId || archivingId, onArchive: canManageArchive ? (id: string) => { void archive(id); } : undefined });
   return <>
     <TaskHero active={active} model={workspace.headerModel} scope={scope} selectScope={selectScope} interactionPaused={Boolean(attention)} openProjectAttention={(projectId, anchor) => setAttention(current => current?.anchor === anchor ? null : { projectId, anchor })} />
     <section className="board-grid" id="execution" aria-busy={loading || order.saving}>
@@ -61,7 +71,13 @@ export function TaskBoard({ board, active, store, selectedId, openTask, notify, 
       <div className="threads"><div className="project-board"><section className="project-workspace">
         <div className="workspace-head"><div className="workspace-controls">
           <ProjectSwitcher board={board} model={workspace.headerModel} project={project} title={title} scope={scope} order={order} selectScope={selectScope} />
-          <div className="platform-filter" role="group" aria-label="按适配平台筛选任务"><button type="button" className={`platform-filter-button${!query.platform ? " active" : ""}`} data-platform-filter="all" aria-pressed={!query.platform} onClick={() => selectPlatform("")}>全部</button>{platforms.map(target => <button type="button" className={`platform-filter-button${query.platform === target.platform ? " active" : ""}`} key={target.platform} data-platform-filter={target.platform} aria-pressed={query.platform === target.platform} onClick={() => selectPlatform(target.platform)}><PlatformIcon platform={target.platform} /><span>{platformLabel(target.platform)}</span></button>)}</div>
+          <div className="platform-filter" role="group" aria-label="按适配平台筛选任务">
+            <button type="button" className={`platform-filter-button${!query.platform ? " active" : ""}`} data-platform-filter="all" aria-pressed={!query.platform} onClick={() => selectPlatform("")}>全部</button>
+            {platforms.length > 0 && <button type="button" className="platform-filter-button platform-filter-toggle" aria-expanded={platformsExpanded} aria-controls="task-platform-filter-options"
+              aria-label={platformsExpanded ? "收起平台筛选" : "展开平台筛选"} title={platformsExpanded ? "收起平台筛选" : "展开平台筛选"} onClick={() => setPlatformsExpanded(value => !value)}><Icon name="chevron" /></button>}
+            <div id="task-platform-filter-options" className="platform-filter-options">{platforms.map(target => <button type="button" className={`platform-filter-button${query.platform === target.platform ? " active" : ""}`} key={target.platform}
+              hidden={!platformsExpanded && query.platform !== target.platform} data-platform-filter={target.platform} aria-pressed={query.platform === target.platform} onClick={() => selectPlatform(target.platform)}><PlatformIcon platform={target.platform} /><span>{platformLabel(target.platform)}</span></button>)}</div>
+          </div>
         </div><TaskAttention board={board} query={query} title={title} request={attention} setRequest={setAttention} active={active} openTask={openTask} /></div>
         <TaskCatalogControls board={board} query={query} layout={layout} change={change} setLayout={value => change({ pageSize: value === "list" ? 50 : 24 })} />
         {error && <div className="task-catalog-error" role="alert">{error}<button type="button" onClick={() => change({ page: query.page })}>重新加载</button></div>}

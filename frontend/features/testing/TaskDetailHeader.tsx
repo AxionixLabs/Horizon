@@ -5,11 +5,15 @@ import { Icon } from "../../shared/Icon.js";
 import { dateLabel } from "./task-detail-model.js";
 import { TaskReportAction, type ReportEntryState } from "./TaskReportAction.js";
 import { TaskTitleEditor, type TaskTitleEditorProps } from "./TaskTitleEditor.js";
+import { TaskStatusNotice, type DetailFeedbackKind } from "./TaskDetailFeedback.js";
 
-export function TaskDetailHeader({ task, project, titleEditor, notice, reportEntry, showReports = true, busy, closeRef, onClose, onReports }: {
+export function TaskDetailHeader({ task, project, titleEditor, notice, noticeLabel, noticeKind, onReload, reportEntry, showReports = true, busy, closeRef, onClose, onReports }: {
   task: ReleaseCandidate;
   titleEditor: TaskTitleEditorProps;
   notice?: string;
+  noticeLabel: string;
+  noticeKind?: DetailFeedbackKind;
+  onReload?: () => void;
   project?: DeliveryProject;
   reportEntry: ReportEntryState;
   showReports?: boolean;
@@ -27,8 +31,8 @@ export function TaskDetailHeader({ task, project, titleEditor, notice, reportEnt
       </div>
       <TaskTitleEditor {...titleEditor} />
       <div className="detail-dates"><span>创建于 {dateLabel(task.createdAt)}</span><span>更新于 {dateLabel(task.updatedAt)}</span></div>
-      {notice && <p className="detail-metadata-notice" role="status">{notice}</p>}
     </div>
+    <TaskStatusNotice message={notice || ""} label={noticeLabel} kind={noticeKind} onReload={onReload} />
     {showReports && <TaskReportAction id="task-report-entry" label="测试报告" disabled={!reportEntry.available}
       actionable={reportEntry.actionable} title={!reportEntry.available ? "暂无可查看或生成的报告" : "在新标签页打开报告工作页"} onClick={onReports} />}
     <button className="detail-close" id="close-evidence" ref={closeRef} type="button" aria-label="关闭任务详情" onClick={onClose}>

@@ -32,7 +32,7 @@ export function renderReportApproval(report: TestReport): string {
   const descriptions = { submitted: "申请", withdrawn: "撤回", returned: "打回", signed: "签发" };
   const credit = latest ? `${latest.displayName} · ${date(latest.at)} · ${descriptions[latest.action]}`
     : returned ? `${returned.displayName} · ${date(returned.returnedAt)} · 打回`
-    : signature ? `${signature.displayName} · ${date(signature.signedAt)}` : "主责确认后申请签发";
+    : signature ? `${signature.displayName} · ${date(signature.signedAt)}` : "由报告发起人统一申请签发";
   const button = (attribute: string, label: string, primary = false) => `<button type="button" class="rd-control${primary ? " rd-primary" : ""}" ${attribute}${attribute === "data-report-sign" ? ' id="sign-test-report"' : ""} disabled>${label}</button>`;
   const primary = actions?.submit ? button("data-report-submit", "申请签发", true)
     : actions?.sign ? button("data-report-sign", "签发报告", true)

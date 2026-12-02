@@ -11,6 +11,7 @@ import { aggregatePlatformProgress, platformAdvanceState } from "./workflow.js";
 import { nextWorkflowStage, profileAllowsStage, taskWorkflow, workflowProfile, type WorkflowProfile } from "./workflow-profiles.js";
 import { scopedTaskFingerprint } from "./task-approval.js";
 import { randomUUID } from "node:crypto";
+import { PAUSED_REASON_REQUIRED } from "./workflow-labels.js";
 import { canonicalProjectGroup } from "./catalog.js";
 import { PROJECT_LOGO_CONFIG } from "./project-logos.js";
 import { REGRESSION_SCOPE_MAX_LENGTH } from "./project-regression.js";
@@ -31,6 +32,14 @@ function stageMap(currentProgress: WorkflowProgress, profile: WorkflowProfile): 
 
 function platformProgressFrom(candidate: Pick<ReleaseCandidate, "currentProgress" | "releaseState" | "progressStatus" | "progressPercent" | "checkpoints" | "blockers" | "evidenceCount" | "updatedAt">): PlatformProgress {
   return { currentProgress: candidate.currentProgress, ...(candidate.releaseState ? { releaseState: candidate.releaseState } : {}), progressStatus: candidate.progressStatus, progressPercent: candidate.progressPercent ?? (candidate.progressStatus === "completed" ? 100 : 0), checkpoints: structuredClone(candidate.checkpoints), blockers: [...candidate.blockers], evidenceCount: candidate.evidenceCount, updatedAt: candidate.updatedAt };
+}
+
+/** Allocate a new first position while holding the shared task-order lock. */
+function firstTaskRank(order: Array<{ sortOrder?: number }>): number {
+  const first = order.reduce((minimum, task) => Math.min(minimum, task.sortOrder ?? 0), 0);
+  const rank = first - Math.max(1024, Math.abs(first) * Number.EPSILON);
+  if (!Number.isFinite(rank) || rank >= first) throw new ReleaseTestingValidationError("任务排序值超出范围，请调整任务顺序后重试");
+  return rank;
 }
 
 function invalidatePendingRelease(candidate: ReleaseCandidate, timestamp: string, targetIds = candidate.linkedTargets): void {
@@ -68,7 +77,7 @@ function applyProgressChange(progress: ProgressLike, input: { progressStatus?: W
     if (percent === 100) progress.progressStatus = "completed";
     else if (progress.progressStatus === "completed") progress.progressStatus = "in-progress";
   }
-  if (progress.progressStatus === "paused" && !progress.blockers.length) throw new ReleaseTestingValidationError("暂停状态必须填写阻塞说明");
+  if (progress.progressStatus === "paused" && !progress.blockers.length) throw new ReleaseTestingValidationError(PAUSED_REASON_REQUIRED);
   const current = progress.checkpoints[next];
   current.status = progress.progressStatus === "completed" ? "passed" : progress.progressStatus === "blocked" ? "blocked" : "in-progress";
   if (current.status === "passed") current.decidedAt ??= new Date().toISOString();
@@ -247,6 +256,8 @@ export class ReleaseTestingService {
     ]);
     const scope = resolveTaskScope(query, projects, targets, personnel.filter(person => person.enabled && person.userId === actor?.personnelUserId).map(person => person.id), isTaskAdministrator(actor));
     const { items, ...taskPage } = await this.repository.queryTasks(scope);
+    const attachmentCounts = await this.repository.countAttachments(items.map(task => task.id));
+    items.forEach(task => { task.attachmentCount = attachmentCounts[task.id] ?? 0; });
     items.forEach(task => aggregatePlatformProgress(task, taskWorkflow(task, projects)));
     const current = signals.filter(task => !task.archived);
     return { stages: WORKFLOW_STAGES, projects, targets, compatibilityMatrix, personnel, taskDefaults: availableTaskDefaults(taskDefaults, personnel), galaxyLinks: await configuredGalaxyLinks(this.repository, projects, this.options.initialGalaxyProjectUrls), candidates: items, evidence: [], attachments: [],
@@ -269,9 +280,7 @@ export class ReleaseTestingService {
     return this.repository.withCandidateLock(id, async repository => {
       const task = await repository.findCandidate(id);
       if (!task) throw new ReleaseTestingNotFoundError(id);
-      // Restoring has the same ownership policy as archiving, even though archived content is read-only.
-      const people = await repository.listPersonnel();
-      if (!isTaskAdministrator(actor) && !people.some(person => person.enabled && person.userId === actor.personnelUserId && person.id === task.assignees?.ownerId)) throw new TaskAccessDeniedError();
+      if (!isTaskAdministrator(actor)) throw new TaskAccessDeniedError("仅管理员可以归档或恢复任务");
       if (!revision || revision !== task.updatedAt) throw new ReleaseTestingValidationError("任务已更新，请刷新后重试");
       if (archived && !taskSignal(task).completed) throw new ReleaseTestingValidationError("全部平台上线后才能归档任务");
       if (Boolean(task.archivedAt) === archived) return task;
@@ -577,7 +586,8 @@ export class ReleaseTestingService {
     await recordAssignment(candidate, undefined, this.repository, this.options.assignmentNotifications, actor);
     await this.repository.withTaskOrderLock(async repository => {
       const order = await repository.taskOrder();
-      candidate.sortOrder = order.reduce((maximum, task) => Math.max(maximum, task.sortOrder ?? 0), -1024) + 1024;
+      candidate.sortOrder = candidate.priority === "P0" ? firstTaskRank(order)
+        : order.reduce((maximum, task) => Math.max(maximum, task.sortOrder ?? 0), -1024) + 1024;
       await repository.withCandidateLock(candidate.id, async locked => {
         await locked.saveCandidate(candidate);
         await recordTaskActivity(locked, undefined, candidate, actor);
@@ -588,7 +598,7 @@ export class ReleaseTestingService {
 
   async updateCandidate(id: string, input: CandidateUpdate, actor?: TaskActor): Promise<ReleaseCandidate> {
     if (Object.keys(input).some(key => !CANDIDATE_UPDATE_FIELDS.some(field => field === key))) throw new ReleaseTestingValidationError("任务更新包含不支持的字段；请在平台详情内推进或使用超管阶段调整");
-    return this.repository.withCandidateLock(id, async repository => {
+    const update = (orderingRepository: ReleaseTestingRepository) => orderingRepository.withCandidateLock(id, async repository => {
       if (actor) {
         await requireTaskOperator(repository, id, actor);
         if (!isTaskAdministrator(actor) && (input.title !== undefined || input.priority !== undefined)) throw new TaskAccessDeniedError("只有管理员可以修改任务名称和优先级");
@@ -597,6 +607,9 @@ export class ReleaseTestingService {
       }
       return new ReleaseTestingService(repository, this.options).updateCandidateLocked(id, input, actor);
     });
+    // Match creation and manual moves: order lock first, then candidate lock.
+    // Check the actual priority transition only after re-reading the locked task.
+    return input.priority === "P0" ? this.repository.withTaskOrderLock(update) : update(this.repository);
   }
 
   private async updateCandidateLocked(id: string, input: CandidateUpdate, actor?: TaskActor): Promise<ReleaseCandidate> {
@@ -679,6 +692,7 @@ export class ReleaseTestingService {
     if (profile.reports) invalidatePendingRelease(candidate, timestamp, candidate.linkedTargets.filter(id => beforeContent.has(id) && beforeContent.get(id) !== scopedTaskFingerprint(candidate, [id], false)));
     aggregatePlatformProgress(candidate, profile);
     candidate.updatedAt = timestamp;
+    if (candidate.priority === "P0" && beforeActivity.priority !== "P0") candidate.sortOrder = firstTaskRank(await this.repository.taskOrder());
     await recordAssignment(candidate, previousAssignment, this.repository, this.options.assignmentNotifications, actor);
     await this.repository.saveCandidate(candidate);
     await recordTaskActivity(this.repository, beforeActivity, candidate, actor, hasProgressInput ? input.targetId : undefined);
@@ -861,13 +875,13 @@ export class ReleaseTestingService {
     });
   }
   private validateOrder(ids: string[], expected: string[], label: string): void { if (ids.length !== expected.length || new Set(ids).size !== ids.length || ids.some(id => !expected.includes(id))) { const subject = label === "任务排序" ? "任务" : "项目集"; throw new ReleaseTestingValidationError(label + "必须包含当前全部" + subject + "且不能重复"); } }
-  async addAttachment(id: string, input: Omit<TaskAttachment, "id" | "candidateId" | "createdAt" | "category" | "targetId">, category: TaskAttachmentCategory = "submission", targetId?: string, actor?: TaskActor): Promise<ReleaseCandidate> {
+  async addAttachment(id: string, input: Pick<TaskAttachment, "fileName" | "mediaType" | "size" | "data">, category: TaskAttachmentCategory = "submission", targetId?: string, actor?: TaskActor): Promise<ReleaseCandidate> {
     return this.repository.withCandidateLock(id, async repository => {
       if (actor) await requireTaskOperator(repository, id, actor);
-      return new ReleaseTestingService(repository, this.options).addAttachmentLocked(id, input, category, targetId);
+      return new ReleaseTestingService(repository, this.options).addAttachmentLocked(id, input, category, targetId, actor);
     });
   }
-  private async addAttachmentLocked(id: string, input: Omit<TaskAttachment, "id" | "candidateId" | "createdAt" | "category" | "targetId">, category: TaskAttachmentCategory = "submission", targetId?: string): Promise<ReleaseCandidate> {
+  private async addAttachmentLocked(id: string, input: Pick<TaskAttachment, "fileName" | "mediaType" | "size" | "data">, category: TaskAttachmentCategory = "submission", targetId?: string, actor?: TaskActor): Promise<ReleaseCandidate> {
     const candidate = await this.repository.findCandidate(id);
     if (!candidate) throw new ReleaseTestingNotFoundError(id);
     const profile = taskWorkflow(candidate, await this.repository.listProjects());
@@ -875,7 +889,10 @@ export class ReleaseTestingService {
     if (category !== "requirement" && category !== "submission" && category !== "testing") throw new ReleaseTestingValidationError("附件归属页面无效");
     if (targetId && !candidate.linkedTargets.includes(targetId)) throw new ReleaseTestingValidationError("附件平台必须属于当前任务");
     const timestamp = now(), attachmentId = randomUUID();
-    await this.repository.saveAttachment({ ...input, id: attachmentId, candidateId: id, createdAt: timestamp, category, ...(targetId ? { targetId } : {}) });
+    const name = actor?.displayName?.trim() || actor?.username?.trim() || actor?.id;
+    const uploadedBy = name ? { ...(actor?.id ? { id: actor.id } : {}), name } : undefined;
+    await this.repository.saveAttachment({ fileName: input.fileName, mediaType: input.mediaType, size: input.size, data: input.data,
+      id: attachmentId, candidateId: id, createdAt: timestamp, category, ...(targetId ? { targetId } : {}), ...(uploadedBy ? { uploadedBy } : {}) });
     if (category === "submission") candidate.submissionAttachmentId = attachmentId;
     candidate.attachmentRevision = attachmentId;
     const shared = category === "requirement" || !targetId;

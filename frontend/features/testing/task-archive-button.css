@@ -1,0 +1,17 @@
+.react-task-board .task-archive-button[aria-disabled=true],
+.react-task-board .task-archive-button[aria-disabled=true]:hover {
+  color: var(--muted);
+  opacity: .5;
+  background: transparent;
+  border-color: transparent;
+  cursor: not-allowed;
+}
+.react-task-board .task-archive-button > svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

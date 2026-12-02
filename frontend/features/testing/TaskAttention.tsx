@@ -72,7 +72,19 @@ export function TaskAttention({ board, query, title, request, setRequest, active
   openTask: (id: string, targetId?: string) => void;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
-  const total = board.taskPage.counts.attention;
+  const { all: total, blocked, paused, ready } = board.taskPage.attentionCounts;
+  const applied = board.taskQuery;
+  const scope = JSON.stringify([applied.q, applied.projectId, applied.business, applied.platform, applied.ownerId, applied.stage, applied.priority, applied.mine, applied.unassigned]);
+  const previous = useRef({ scope, total });
+  const [reminder, setReminder] = useState({ scope, active: total > 0 });
+  const opened = request?.anchor === trigger.current;
+  useEffect(() => {
+    if (opened || !total || previous.current.scope !== scope) setReminder({ scope, active: false });
+    else if (total > previous.current.total) setReminder({ scope, active: true });
+    previous.current = { scope, total };
+  }, [scope, total, opened]);
+  const kind = !total ? "idle" : blocked ? "blocked" : paused ? "paused" : "ready";
+  const description = total ? `注意队列：共 ${total} 项任务，待修复 ${blocked} 项，已暂停 ${paused} 项，待推进 ${ready} 项` : "注意队列：暂无需要处理的事项";
   const project = request?.projectId ? board.projects.find(project => project.id === request.projectId) : undefined;
   const selectedQuery = request?.projectId ? { ...DEFAULT_TASK_QUERY, projectId: request.projectId } : query;
   const close = (restore = false) => {
@@ -82,8 +94,10 @@ export function TaskAttention({ board, query, title, request, setRequest, active
   };
   useEffect(() => { if (!active) setRequest(null); }, [active, setRequest]);
   return <div className="task-attention">
-    <button type="button" className="attention-trigger" ref={trigger} aria-haspopup="dialog" aria-expanded={Boolean(request)} onClick={event => setRequest(request?.anchor === event.currentTarget ? null : { anchor: event.currentTarget })}>
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4h11M6 10h11M6 16h11M2 4h.01M2 10h.01M2 16h.01" /></svg><span>注意队列</span><small>{total > 99 ? "99+" : total}</small>
+    <button type="button" className="attention-trigger" ref={trigger} aria-haspopup="dialog" aria-expanded={opened} aria-label={description} title={description}
+      data-attention={kind} data-reminding={active && !request && reminder.scope === scope && reminder.active && total > 0 || undefined}
+      onClick={event => setRequest(opened ? null : { anchor: event.currentTarget })}>
+      <svg className="attention-queue-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4h11M2 4h.01" /><path d="M6 10h11M2 10h.01" /><path d="M6 16h11M2 16h.01" /></svg><span>注意队列</span><small aria-hidden="true">{total > 99 ? "99+" : total}</small>
     </button>
     {active && request && <AttentionPopup key={request.projectId ?? "workspace"} request={request} query={selectedQuery} board={board} title={request.projectId ? `${project?.name ?? "项目已移除"} · 全部平台` : `${title} · ${query.platform ? platformLabel(query.platform) : "全部平台"}`} close={close} openTask={openTask} />}
   </div>;

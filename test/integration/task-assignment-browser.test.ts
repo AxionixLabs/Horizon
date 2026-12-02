@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { it } from "node:test";
 import { chromium } from "playwright-core";
@@ -55,7 +56,17 @@ it("manually confirms owner notifications in the shared preview, preserves layou
     const task = (await f.repository.listCandidates()).find(task => task.title === "派发通知页面验收")!;
     await page.locator(`[data-task-open="${task.id}"]`).click();
     await page.locator("#evidence-modal").waitFor();
-    await page.waitForFunction(() => document.querySelector(".assignment-notice-state")?.textContent === "待通知");
+    await page.waitForFunction(() => document.querySelector(".assignment-notify-anchor [role=status]")?.textContent === "待通知");
+    const notify = page.locator(".assignment-notify-action");
+    assert.equal(await notify.innerText(), "", "the owner action uses an icon without a visible text label");
+    assert.equal(await notify.getAttribute("data-state"), "ready");
+    assert.equal(await notify.evaluate(node => node.getAnimations({ subtree: true }).length), 0, "reduced motion keeps the reminder static");
+    const actionGeometry = () => notify.evaluate(node => {
+      const field = node.closest(".assignment-owner-field")!.getBoundingClientRect(), button = node.getBoundingClientRect();
+      return { right: field.right - button.right, top: button.top - field.top, width: button.width, height: button.height };
+    });
+    const readyGeometry = await actionGeometry();
+    await page.locator(".assignment-owner-field").screenshot({ path: ".artifacts/task-assignment-manual/owner-ready.png" });
     await f.assignments.flush(); assert.equal(f.messages.length, 0);
     await page.getByRole("button", { name: "通知主责", exact: true }).click();
     await page.getByRole("button", { name: "确认发送", exact: true }).waitFor();
@@ -63,6 +74,26 @@ it("manually confirms owner notifications in the shared preview, preserves layou
     assert.match(await page.locator(".task-notification-header").innerText(), /通知主责.*AstraQA App/s);
     assert.equal(await page.locator(".task-notification-mentions").innerText(), "@肖强");
     assert.equal(f.messages.length, 0);
+    const path = `${base}/api/v1/management/tasks/${task.id}/assignment-notifications`;
+    const preview = await (await page.request.get(path + "/preview")).json() as { revision: string };
+    for (const draft of [null, [], { body: "" }, { title: 12 }, { title: "字".repeat(181) }, { body: "字".repeat(4001) }, { userId: "other" }, { taskUrl: "https://other.test" }]) {
+      assert.equal((await page.request.post(path + "/send", { data: { requestId: randomUUID(), revision: preview.revision, draft } })).status(), 400);
+    }
+    const title = page.getByRole("textbox", { name: "通知标题", exact: true });
+    const body = page.getByRole("textbox", { name: "通知正文", exact: true });
+    const draft = { title: "跨端任务派发 · 请确认安排", body: "请先评估工作量与依赖。\n\n确认方案后同步执行计划，无需提前填写预计完成时间。" };
+    const editFooter = await page.locator(".task-notification-footer").boundingBox();
+    await title.fill(" ");
+    assert(await page.getByRole("button", { name: "确认发送", exact: true }).isDisabled());
+    await title.fill("字".repeat(181));
+    assert.equal(await title.getAttribute("aria-invalid"), "true");
+    await title.fill(draft.title);
+    await body.fill("字".repeat(4001));
+    assert(await page.getByRole("button", { name: "确认发送", exact: true }).isDisabled());
+    assert.deepEqual(await page.locator(".task-notification-footer").boundingBox(), editFooter);
+    await body.fill(draft.body);
+    assert(await page.getByRole("button", { name: "确认发送", exact: true }).isEnabled());
+    assert.equal(await title.inputValue(), draft.title);
     for (const width of [1440, 768, 390, 320]) {
       await resize(width);
       const dialog = page.locator(".task-notification-dialog");
@@ -86,25 +117,46 @@ it("manually confirms owner notifications in the shared preview, preserves layou
     assert.equal(f.messages.length, 0);
     await page.getByRole("button", { name: "重新读取任务", exact: true }).click();
     await page.waitForFunction(() => document.querySelector(".task-notification-mentions")?.textContent === "@张三");
+    assert.equal(await title.inputValue(), draft.title);
+    assert.equal(await body.inputValue(), draft.body);
+    await page.getByRole("button", { name: "恢复模板", exact: true }).click();
+    assert.match(await title.inputValue(), /任务派发/);
+    assert.match(await body.inputValue(), /Neewer Studio Tablet/);
+    assert.match(await body.inputValue(), /肖强 → 张三/);
     await resize(390, 844);
     await page.evaluate(() => { document.documentElement.dataset.theme = "ocean"; });
     assert(await page.locator(".task-notification-dialog").evaluate(node => node.scrollWidth <= node.clientWidth));
     await page.locator("#task-notification-dialog").screenshot({ path: ".artifacts/task-assignment-manual/long-dark-390.png" });
     await page.evaluate(() => { document.documentElement.dataset.theme = "blueprint"; });
     await resize(1440);
+    await title.fill(draft.title); await body.fill(draft.body);
     f.setFailure(true);
     await page.getByRole("button", { name: "确认发送", exact: true }).click();
     await page.waitForFunction(() => document.querySelector(".task-notification-footer")?.textContent?.includes("发送失败"));
     assert.equal(f.messages.length, 0);
     assert.deepEqual(await page.locator(".task-notification-footer").boundingBox(), previewFooter);
+    assert(await title.evaluate(node => (node as HTMLTextAreaElement).readOnly));
+    assert(await body.evaluate(node => (node as HTMLTextAreaElement).readOnly));
+    assert(await page.getByRole("button", { name: "恢复模板", exact: true }).isDisabled());
+    assert.deepEqual((await f.assignments.status(task.id)).current!.content.draft, draft);
     await page.getByRole("tab", { name: "最近通知" }).click();
     await page.locator(".task-notification-record summary").first().click();
     f.setFailure(false);
     await page.getByRole("button", { name: "重试原消息", exact: true }).click();
     await page.waitForFunction(() => document.querySelector(".task-notification-record-status")?.textContent === "已发送");
     assert.equal(f.messages.length, 1);
+    assert.equal(f.messages[0]!.message.title, draft.title);
+    assert.match(f.messages[0]!.message.markdown, /请先评估工作量与依赖/);
+    assert.deepEqual(f.messages[0]!.message.atUserIds, ["dd-next"]);
+    assert.match(await page.locator(".task-notification-record-content").first().innerText(), /请先评估工作量与依赖/);
     await page.getByRole("button", { name: "关闭通知预览", exact: true }).click();
-    await page.waitForFunction(() => document.querySelector(".assignment-notice-state")?.textContent?.includes("已发送"));
+    await page.waitForFunction(() => document.querySelector(".assignment-notify-anchor [role=status]")?.textContent?.includes("已发送"));
+    assert.equal(await notify.getAttribute("data-state"), "sent");
+    assert.deepEqual(await actionGeometry(), readyGeometry, "history appearing does not move the notification icon");
+    await page.getByRole("button", { name: "已通知，查看发送记录", exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('#task-notification-dialog [role=tab][aria-selected=true]')?.textContent === "最近通知");
+    assert.equal(f.messages.length, 1, "the sent icon opens history instead of sending again");
+    await page.getByRole("button", { name: "关闭通知预览", exact: true }).click();
     await page.getByRole("button", { name: "派发通知更多操作", exact: true }).click();
     await page.getByRole("button", { name: "再次通知", exact: true }).click();
     await page.getByRole("button", { name: "确认发送", exact: true }).click();
@@ -132,14 +184,42 @@ it("manually confirms owner notifications in the shared preview, preserves layou
       assert(field && field.x >= 0 && field.x + field.width <= width);
       assert(await page.locator(".assignment-owner-field").evaluate(node => node.scrollWidth <= node.clientWidth));
       const action = page.getByRole("button", { name: "通知主责", exact: true });
-      assert(await action.isDisabled()); assert.equal(await action.getAttribute("title"), "请先保存分配");
+      assert(await action.isDisabled());
+      await page.locator(".assignment-notify-anchor").focus();
+      await page.getByRole("tooltip").filter({ hasText: "保存后可手动通知" }).waitFor();
       const button = await action.boundingBox(), picker = await page.locator("#detail-owner-select > button").boundingBox();
       assert(button && picker && button.y + button.height <= picker.y, "manual entry stays in the label row");
       await page.locator("#evidence-modal").screenshot({ path: `.artifacts/task-assignment-manual/detail-${width}.png` });
     }
     await resize(1440);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.locator("#save-state").click();
-    await page.waitForFunction(() => document.querySelector(".assignment-notice-state")?.textContent === "待通知");
+    await page.waitForFunction(() => document.querySelector(".assignment-notify-anchor [role=status]")?.textContent === "待通知");
+    assert.equal(await notify.getAttribute("data-state"), "ready");
+    await notify.evaluate(node => { for (const animation of node.getAnimations({ subtree: true })) { animation.pause(); animation.currentTime = 180; } });
+    assert.equal(await notify.evaluate(node => node.getAnimations({ subtree: true }).length), 2);
+    assert.deepEqual(await actionGeometry(), readyGeometry, "reassignment motion stays inside the original button footprint");
+    const closeFeedback = page.getByRole("button", { name: "关闭操作反馈", exact: true });
+    if (await closeFeedback.isVisible()) await closeFeedback.click();
+    for (const width of [1440, 390, 320]) {
+      await resize(width, width === 1440 ? 1000 : 844);
+      await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, width === 390 ? "ocean" : "blueprint");
+      await page.locator(".assignment-owner-field").scrollIntoViewIfNeeded();
+      const picker = await page.locator("#detail-owner-select > button").boundingBox(), button = await notify.boundingBox();
+      assert(picker && button && button.y + button.height <= picker.y);
+      const beforeMotion = await page.locator(".assignment-owner-field").boundingBox();
+      for (const time of [300, 600, 1200, 1800]) {
+        await notify.evaluate((node, value) => { for (const animation of node.getAnimations({ subtree: true })) animation.currentTime = value; }, time);
+        assert.deepEqual(await page.locator(".assignment-owner-field").boundingBox(), beforeMotion);
+        assert.deepEqual(await notify.boundingBox(), button);
+      }
+      assert(beforeMotion);
+      await page.screenshot({ path: `.artifacts/task-assignment-manual/owner-motion-${width}.png`, animations: "allow", clip: { x: beforeMotion.x - 8, y: beforeMotion.y - 8, width: beforeMotion.width + 16, height: beforeMotion.height + 16 } });
+    }
+    await notify.evaluate(node => { for (const animation of node.getAnimations({ subtree: true })) animation.finish(); });
+    await page.locator("#detail-owner-select > button").click(); await page.locator('#detail-owner-options [data-value="owner"]').click();
+    assert.equal(await notify.evaluate(node => node.getAnimations({ subtree: true }).filter(animation => animation.playState === "running").length), 0, "selecting the same owner does not replay the reminder");
+    await resize(1440);
     await f.assignments.flush(); assert.equal(f.messages.length, 3);
     await page.context().clearCookies();
     const url = new URL(f.messages[0]!.message.actions![0]!.url);

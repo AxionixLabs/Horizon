@@ -41,7 +41,7 @@ test("plant access is explicitly granted by groups and revoked on the same sessi
     const root = cookies.root!;
     const baseline = { member: await permissions(cookies.member!), admin: await permissions(cookies.admin!), outsider: await permissions(cookies.outsider!) };
     const catalog = await call("/groups", root);
-    assert.deepEqual(((await catalog.json()) as { permissions: string[] }).permissions, ["plants:read", "task:reorder", "audit:read"]);
+    assert.deepEqual(((await catalog.json()) as { permissions: string[] }).permissions, ["plants:read", "overtime:read", "task:reorder", "audit:read"]);
     const input = { name: "植间来信成员", permissions: ["plants:read"] };
     for (const cookie of [cookies.member!, cookies.admin!]) assert.equal((await call("/groups", cookie, "POST", input)).status, 403);
     const created = await call("/groups", root, "POST", input); assert.equal(created.status, 201);

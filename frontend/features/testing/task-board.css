@@ -12,15 +12,19 @@
 .workspace-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 18px; padding: 17px 24px; border-bottom: 1px solid var(--line); }
 .workspace-head h2 { margin: 0; font-size: 18px; letter-spacing: -.03em; }
 .workspace-head p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
-.workspace-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; min-width: 0; }
-.workspace-controls .platform-filter { margin-top: 0; }
+.workspace-controls { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 20px; min-width: 0; }
+.workspace-controls .platform-filter { flex: 1 1 112px; min-width: 112px; margin-top: 6px; }
 #project-workspace-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .platform-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.platform-filter-options { display: contents; }
 .platform-filter-button { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: var(--panel); font: inherit; font-size: 11px; cursor: pointer; transition: border-color .16s ease, color .16s ease, background-color .16s ease; }
 .platform-filter-button small { color: var(--quiet); font-size: 10px; }
 .platform-filter-button .platform-icon { width: 15px; height: 15px; }
 .platform-filter-button:hover { border-color: color-mix(in srgb, var(--theme-primary) 42%, var(--line)); color: var(--ink); }
 .platform-filter-button.active { border-color: color-mix(in srgb, var(--theme-primary) 58%, var(--line)); color: var(--ink); background: color-mix(in srgb, var(--theme-primary) 9%, var(--panel)); box-shadow: inset 0 -2px 0 var(--theme-primary); }
+.platform-filter-toggle { flex: none; justify-content: center; width: 28px; height: 28px; padding: 0; border-color: transparent; background: transparent; }
+.platform-filter-toggle .platform-icon-line { width: 14px; height: 14px; }
+.platform-filter-toggle[aria-expanded=true] .platform-icon-line { transform: rotate(180deg); }
 .workspace-summary { display: flex; align-items: stretch; gap: 8px; padding: 0; animation: board-reveal .22s ease-out both; }
 .workspace-summary[hidden] { display: none; }
 .workspace-stat { min-width: 74px; min-height: 48px; display: flex; flex-direction: column; justify-content: center; border: 1px solid var(--line); border-radius: 10px; padding: 6px 9px; background: var(--panel); }
@@ -33,6 +37,7 @@
 }
 @media (max-width: 680px) {
   .workspace-head { padding: 16px; }
+  .workspace-controls .platform-filter { flex-basis: 100%; margin-top: 0; }
   .workspace-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; min-width: 0; }
   .workspace-stat { min-width: 0; min-height: 44px; padding: 5px 8px; }
   .task-card-grid { grid-template-columns: 1fr; padding: 16px 14px 24px; }

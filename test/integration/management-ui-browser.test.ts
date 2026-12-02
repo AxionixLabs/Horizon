@@ -53,6 +53,153 @@ describe("integrated management platform", { skip: !executablePath }, () => {
     return { page, base, context, service, repository, errors, async close() { await context.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };
   }
 
+  it("keeps glass navigation aligned through motion, keyboard, collapse, themes and mobile wrapping", async () => {
+    const f = await fixture();
+    try {
+      const { page, base } = f;
+      await mkdir(".artifacts/navigation-glass", { recursive: true });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.goto(base + "/management#home", { waitUntil: "networkidle" });
+      const aligned = (href?: string) => page.waitForFunction(expected => {
+        const nav = document.querySelector(".platform-sidebar nav")!;
+        const link = nav.querySelector('[aria-current="page"]');
+        const active = link?.getBoundingClientRect();
+        const lens = nav.querySelector(".platform-nav-lens")!.getBoundingClientRect();
+        return (!expected || link?.getAttribute("href") === expected) && active
+          && [active.x - lens.x, active.y - lens.y, active.width - lens.width, active.height - lens.height].every(value => Math.abs(value) < .5)
+          && !document.querySelector(".platform-shell")!.getAnimations().some(animation => animation.playState === "running")
+          && !nav.getAnimations({ subtree: true }).some(animation => animation.playState === "running");
+      }, href);
+      await aligned();
+      const shell = await page.locator(".platform-sidebar").boundingBox();
+      await page.locator('.platform-sidebar a[href="#tasks"]').focus();
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => document.querySelector(".platform-shell")?.getAttribute("data-view") === "tasks");
+      await aligned();
+      assert.deepEqual(await page.locator(".platform-sidebar").boundingBox(), shell, "changing pages must not shift the glass shell");
+      await page.locator("[data-task-open]").first().waitFor();
+      await page.locator("#platform-content").focus();
+      await page.screenshot({ path: ".artifacts/navigation-glass/tasks.png" });
+      await page.evaluate(() => { location.hash = "settings"; });
+      await page.waitForFunction(() => document.querySelector('.platform-sidebar a[aria-current="page"]')?.getAttribute("href") === "#settings");
+      await page.evaluate(() => { location.hash = "home"; });
+      await aligned("#home");
+      assert.equal(await page.locator('.platform-sidebar a[aria-current="page"]').getAttribute("href"), "#home", "an interrupted animation lands on the latest selection");
+      const navGeometry = await page.locator(".platform-sidebar nav").boundingBox();
+      await page.mouse.move(80, 310);
+      await page.mouse.move(150, 340, { steps: 10 });
+      await page.waitForFunction(() => !!(document.querySelector(".platform-sidebar-sheen") as HTMLElement)?.style.transform);
+      assert.deepEqual(await page.locator(".platform-sidebar nav").boundingBox(), navGeometry, "pointer lighting does not move navigation");
+      await page.mouse.move(700, 100);
+      await page.waitForFunction(() => !document.querySelector(".platform-sidebar")?.hasAttribute("data-glass-hover"));
+      for (const theme of THEMES) {
+        await page.locator(".platform-theme > button").click();
+        await page.locator(".platform-theme-grid").getByRole("button", { name: theme.name, exact: true }).click();
+        await aligned();
+        assert.deepEqual(await page.locator(".platform-sidebar").boundingBox(), shell, "theme switches preserve geometry");
+        await page.screenshot({ path: `.artifacts/navigation-glass/${theme.id}.png` });
+        await page.locator(".platform-sidebar").screenshot({ path: `.artifacts/navigation-glass/${theme.id}-sidebar.png` });
+      }
+      await page.getByRole("button", { name: "折叠侧边栏" }).click();
+      await aligned();
+      await page.screenshot({ path: ".artifacts/navigation-glass/collapsed.png" });
+      const collapsedWidth = (await page.locator(".platform-sidebar").boundingBox())!.width;
+      assert.ok(collapsedWidth < 80 && collapsedWidth > 44);
+      await page.getByRole("button", { name: "展开侧边栏" }).click();
+      await aligned();
+      await page.setViewportSize({ width: 1024, height: 540 });
+      await page.locator('.platform-sidebar a[href="#settings"]').focus();
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => document.querySelector(".platform-shell")?.getAttribute("data-view") === "settings");
+      await aligned();
+      const footer = (await page.locator(".platform-sidebar-foot").boundingBox())!;
+      assert.ok(footer.y + footer.height <= 540, "navigation scrolls within a short viewport without pushing out its footer");
+      await page.setViewportSize({ width: 390, height: 844 });
+      await aligned();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.screenshot({ path: ".artifacts/navigation-glass/mobile.png" });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.locator('.platform-sidebar nav a[href="#home"]').click();
+      await aligned("#home");
+      assert.equal(await page.locator(".platform-sidebar-sheen").isVisible(), false);
+      await page.emulateMedia({ forcedColors: "active" });
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('.platform-sidebar a[aria-current="page"]')!).outlineStyle === "solid");
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("anchors sidebar icons during interrupted collapse and restores pointer lighting after resizing", async () => {
+    const f = await fixture();
+    try {
+      const { page, base } = f;
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.goto(base + "/management#home", { waitUntil: "networkidle" });
+      for (const interrupt of [true, false]) {
+        const frames = await page.evaluate(async interrupted => {
+          const samples: number[][] = [];
+          const selectors = [".platform-brand > img", ".platform-sidebar nav a > svg", ".platform-connection-dot"];
+          for (let index = 0; index < 18; index++) {
+            samples.push(selectors.map(selector => {
+              const rect = document.querySelector(selector)!.getBoundingClientRect();
+              return rect.x + rect.width / 2;
+            }));
+            if (index === 0 || (interrupted && [3, 7].includes(index))) (document.querySelector(".platform-sidebar-toggle") as HTMLButtonElement).click();
+            await new Promise(requestAnimationFrame);
+          }
+          return samples;
+        }, interrupt);
+        for (let icon = 0; icon < 3; icon++) {
+          const positions = frames.map(frame => frame[icon]!);
+          assert.ok(Math.max(...positions) - Math.min(...positions) < .5, `icon ${icon} moved sideways while ${interrupt ? "interrupting" : "expanding"} the sidebar`);
+        }
+      }
+      assert.equal(await page.getByRole("button", { name: "折叠侧边栏" }).count(), 1);
+      await page.mouse.move(110, 330);
+      await page.waitForFunction(() => document.querySelector(".platform-sidebar")?.hasAttribute("data-glass-hover"));
+      await page.setViewportSize({ width: 1400, height: 540 });
+      await page.mouse.move(120, 340);
+      await page.waitForFunction(() => document.querySelector(".platform-sidebar")?.hasAttribute("data-glass-hover"));
+      const transform = await page.locator(".platform-sidebar-sheen").evaluate(node => getComputedStyle(node).transform);
+      await page.mouse.move(150, 350);
+      await page.waitForFunction(previous => getComputedStyle(document.querySelector(".platform-sidebar-sheen")!).transform !== previous, transform);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.waitForFunction(() => !document.querySelector(".platform-sidebar")?.hasAttribute("data-glass-hover"));
+      await page.mouse.move(140, 340);
+      assert.equal(await page.locator(".platform-sidebar").getAttribute("data-glass-hover"), null);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.waitForFunction(() => !matchMedia("(prefers-reduced-motion: reduce)").matches);
+      await page.mouse.move(150, 350);
+      await page.waitForFunction(() => document.querySelector(".platform-sidebar")?.hasAttribute("data-glass-hover"));
+      for (const width of [721, 720, 390, 320]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.locator('.platform-sidebar nav a[href="#settings"]').focus();
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(() => document.querySelector(".platform-shell")?.getAttribute("data-view") === "settings");
+        await page.locator("#settings-platform").waitFor({ state: "visible" });
+        await page.mouse.move(width - 20, 400);
+        await page.waitForFunction(() => !document.querySelector(".platform-sidebar nav")!.getAnimations({ subtree: true }).some(animation => animation.playState === "running"));
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `sidebar at ${width}px overflows`);
+        await page.screenshot({ path: `.artifacts/navigation-glass/boundary-${width}.png` });
+        await page.locator(".platform-theme > button").click();
+        const picker = page.locator(".platform-theme-panel");
+        assert.equal(await picker.evaluate(node => {
+          const rect = node.getBoundingClientRect();
+          return rect.x >= 0 && rect.right <= innerWidth && node.contains(document.elementFromPoint(rect.x + 12, rect.y + 12));
+        }), true, `theme picker stays visible above the glass at ${width}px`);
+        await page.locator(".platform-theme-grid button").first().click();
+        await page.locator(".platform-account-trigger").click();
+        const menu = page.getByRole("menu", { name: "账号操作" });
+        assert.equal(await menu.evaluate(node => {
+          const rect = node.getBoundingClientRect();
+          return rect.x >= 0 && rect.right <= innerWidth && node.contains(document.elementFromPoint(rect.x + 12, rect.y + 12));
+        }), true, `account menu stays above the glass at ${width}px`);
+        await page.keyboard.press("Escape");
+        assert.equal(await page.locator(".platform-account-trigger").evaluate(node => node === document.activeElement), true);
+      }
+      assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
   it("keeps one shell and mounted workbench across navigation, history, aliases and reload", async () => {
     const f = await fixture();
     try {
@@ -283,6 +430,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await service.createCandidate({ projectId: home.id, title: "iOS 专属窗口", owner: "主责", linkedTargets: ["home-ios"] });
       await service.createCandidate({ projectId: home.id, title: "Android 专属窗口", owner: "主责", linkedTargets: ["home-android"] });
       await page.goto(base + "/management#tasks", { waitUntil: "networkidle" });
+      await page.getByRole("button", { name: "展开平台筛选", exact: true }).click();
       await page.locator('[data-platform-filter="ios"]').click();
       await page.screenshot({ path: ".artifacts/task-board-ios-filter.png", fullPage: true });
       assert.equal(await page.locator(".task-card").count(), 4);
@@ -292,7 +440,8 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.locator("[data-task-open]").first().click();
       await page.locator("#evidence-modal").waitFor({ state: "visible" });
       assert.equal(await page.locator('[data-detail-platform][aria-pressed=true]').getAttribute("data-detail-platform"), await page.locator('[data-detail-platform]').first().getAttribute("data-detail-platform"));
-      assert.match(await page.locator(".detail-context").innerText(), /Neewer Home · .+ · P[0-3]/);
+      assert.match(await page.locator(".detail-context").innerText(), /^Neewer Home · .+$/);
+      assert.match(await page.locator("#task-priority").inputValue(), /^P[0-3]$/);
       assert.equal(await page.locator("#advance-stage").count(), 1);
       await page.locator("#close-evidence").click();
       await page.locator('.task-card [data-platform-focus="home-ios"]').first().click();

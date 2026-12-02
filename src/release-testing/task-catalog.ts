@@ -59,6 +59,7 @@ export interface TaskSignal {
 }
 export interface TaskPage {
   items: ReleaseCandidate[]; total: number; page: number; pageSize: number;
+  actionableP0Count: number;
   attentionCounts: Record<"all" | "blocked" | "paused" | "ready", number>;
   counts: Record<"active" | "actionable" | "history" | "archived" | "all" | "attention", number>;
 }
@@ -121,6 +122,7 @@ export function queryTaskPage(tasks: ReleaseCandidate[], scope: TaskQueryScope, 
       attention: !signal.archived && (query.attention ? signal[query.attention] : signal.blocked || signal.paused || signal.ready) };
   };
   const counts = Object.fromEntries(TASK_VIEWS.map(view => [view, base.filter(task => views(task)[view]).length])) as TaskPage["counts"];
+  const actionableP0Count = base.filter(task => task.priority === "P0" && views(task).actionable).length;
   const sorted = base.filter(task => views(task)[query.view]).sort((a, b) => {
     const tie = a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
     return query.sort === "updated" ? b.updatedAt.localeCompare(a.updatedAt) || tie
@@ -132,5 +134,5 @@ export function queryTaskPage(tasks: ReleaseCandidate[], scope: TaskQueryScope, 
   const signals = base.map(task => taskSignal(task, taskWorkflow(task, projects), scope.targetIds)).filter(task => !task.archived);
   const attentionCounts = { all: signals.filter(task => task.blocked || task.paused || task.ready).length,
     blocked: signals.filter(task => task.blocked).length, paused: signals.filter(task => task.paused).length, ready: signals.filter(task => task.ready).length };
-  return { items: sorted.slice((page - 1) * query.pageSize, page * query.pageSize).map(taskSummary), total, page, pageSize: query.pageSize, counts, attentionCounts };
+  return { items: sorted.slice((page - 1) * query.pageSize, page * query.pageSize).map(taskSummary), total, page, pageSize: query.pageSize, counts, attentionCounts, actionableP0Count };
 }

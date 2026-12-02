@@ -223,10 +223,8 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       const focused = await page.evaluate(() => document.activeElement?.className);
       await hole.hover();
       const label = page.locator(".galaxy-annotation.is-visible");
-      await label.waitFor();
-      assert.equal(await label.innerText(), "黑洞");
-      const labelBox = await label.locator(".galaxy-annotation-label").boundingBox(), controls = await page.locator(".galaxy-controls").boundingBox();
-      assert.ok(labelBox && controls && labelBox.y > controls.y + controls.height, "the label stays clear of scene controls");
+      await label.waitFor({ state: "hidden" });
+      assert.equal(await hole.getAttribute("title"), null, "the black hole has no native name tooltip");
       assert.equal(await popup.count(), 0);
       assert.equal(await page.evaluate(() => document.activeElement?.className), focused);
       assert.deepEqual(await page.locator(".task-catalog-results").boundingBox(), layout);
@@ -243,7 +241,7 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       const home = before.candidates.find(task => task.title.startsWith("Neewer Home"))!;
       for (const progress of Object.values(home.targetProgress!)) { progress.progressStatus = "in-progress"; progress.blockers = []; }
       await repository.saveCandidate(home); await page.locator("#refresh").click();
-      await hole.hover(); await label.waitFor(); assert.equal(await label.innerText(), "黑洞");
+      await hole.hover(); await label.waitFor({ state: "hidden" });
       await page.locator(".attention-trigger").click(); await popup.waitFor();
       await page.waitForFunction(() => document.querySelectorAll(".attention-task").length === 1);
       assert.match(await popup.locator(".attention-heading p").innerText(), /Neewer Studio/);
@@ -313,10 +311,8 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       await hole.dispatchEvent("pointerenter", { pointerType: "touch", buttons: 0 }); await page.waitForTimeout(300);
       assert.equal(await page.locator(".attention-popover").count(), 0, "touch does not open a hover preview");
       await hole.hover();
-      const label = page.locator(".galaxy-annotation.is-visible"); await label.waitFor();
-      assert.equal(await label.innerText(), "黑洞");
-      const labelBounds = await label.locator(".galaxy-annotation-label").boundingBox();
-      assert.ok(labelBounds && labelBounds.x >= 0 && labelBounds.x + labelBounds.width <= 390);
+      await page.locator(".galaxy-annotation.is-visible").waitFor({ state: "hidden" });
+      assert.equal(await hole.getAttribute("title"), null);
       await page.screenshot({ path: ".artifacts/galaxy-black-hole/hover-mobile.png" });
       await page.context().route("https://api.appserverx.com/**", route => route.fulfill({ body: "API destination" }));
       const opened = page.context().waitForEvent("page"); await hole.click();
@@ -357,6 +353,7 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       await page.keyboard.press("Escape");
       assert.equal(await popup.count(), 0);
       assert.ok(await trigger.evaluate(element => element === document.activeElement));
+      await page.getByRole("button", { name: "展开平台筛选", exact: true }).click();
       await page.locator('[data-platform-filter="android"]').click();
       await trigger.click();
       await page.waitForFunction(() => document.querySelectorAll(".attention-platform").length === 1);
@@ -807,6 +804,9 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       assert.ok(await page.evaluate(() => Boolean(window.galaxyDraws.supernova)), "the formal director eventually draws the supernova gas layers");
       const nova = page.locator(".galaxy-supernova-link").first();
       assert.equal(await nova.getAttribute("href"), "https://www.appserverx.com/");
+      assert.equal(await nova.getAttribute("title"), null, "supernovae have no native name tooltip");
+      await nova.focus(); await page.evaluate(() => window.galaxyAdvance(2));
+      assert.equal(await page.locator(".galaxy-annotation.is-visible").count(), 0);
       await page.context().route("https://www.appserverx.com/**", route => route.fulfill({ body: "Supernova destination" }));
       const opened = page.context().waitForEvent("page"); await nova.focus(); await nova.press("Enter");
       const destination = await opened; await destination.waitForLoadState(); assert.equal(destination.url(), "https://www.appserverx.com/"); await destination.close();

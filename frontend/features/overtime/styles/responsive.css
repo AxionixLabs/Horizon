@@ -1,0 +1,442 @@
+
+@media(min-width:1600px) {
+  .overtime-app .entry-row {
+    grid-template-columns:152px minmax(0,1fr) 192px 88px 20px;
+  }
+}
+@media(max-width:1000px) {
+  .overtime-app .year-heading {
+    gap:16px;
+  }
+  .overtime-app .annual-stats {
+    gap:16px;
+    margin-left:0;
+    padding-left:16px;
+  }
+  .overtime-app .annual-stat {
+    min-width:64px;
+  }
+  .overtime-app .year-panel {
+    padding:16px 16px 8px;
+  }
+  .overtime-app .entry-row {
+    grid-template-columns:112px minmax(0,1fr) 140px 68px 16px;
+    gap:16px;
+    padding:16px 4px;
+  }
+  .overtime-app .date-heading {
+    padding-left:4px;
+    padding-right:4px;
+  }
+  .overtime-app .toolbar {
+    padding:16px;
+    flex-wrap:wrap;
+  }
+  .overtime-app .calendar-layout {
+    grid-template-columns:minmax(0,1fr) 264px;
+    gap:16px;
+    padding:0 16px 16px;
+  }
+  .overtime-app .calendar-heading {
+    padding:16px;
+  }
+  .overtime-app .calendar-year {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    padding:0 16px 16px;
+  }
+  .overtime-app .calendar-day-marks small {
+    display:none;
+  }
+  .overtime-app .calendar-legend>span:last-child {
+    display:none;
+  }
+  .overtime-app .records {
+    padding:0 16px;
+  }
+  .overtime-app .search-control {
+    flex:1;
+    width:auto;
+    min-width:160px;
+  }
+  .overtime-app .result-count {
+    display:none;
+  }
+  .overtime-app .ledger-footer {
+    padding:12px 16px;
+  }
+}
+@media(max-width:800px) {
+  .overtime-app .calendar-layout {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .overtime-app .day-agenda {
+    height:360px;
+  }
+}
+@media(max-width:700px) {
+  .overtime-app .view-switch {
+    width:100%;
+  }
+  .overtime-app .view-switch button {
+    flex:1;
+  }
+  .overtime-app .calendar-layout {
+    gap:12px;
+    padding:0 12px 12px;
+  }
+  .overtime-app .calendar-heading {
+    flex-wrap:wrap;
+    gap:8px;
+    padding:16px 12px;
+  }
+  .overtime-app .calendar-heading h2 {
+    font-size:16px;
+  }
+  .overtime-app .calendar-heading p {
+    font-size:11px;
+  }
+  .overtime-app .calendar-navigation {
+    margin-left:auto;
+  }
+  .overtime-app .calendar-year {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px;
+    padding:0 12px 12px;
+  }
+  .overtime-app .calendar-month {
+    padding:12px;
+  }
+  .overtime-app .calendar-day {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:24px 16px 6px;
+    padding:4px 2px;
+    gap:2px;
+    text-align:center;
+  }
+  .overtime-app .month-grid {
+    grid-template-rows:repeat(6,60px);
+  }
+  .overtime-app .calendar-blank {
+    padding:4px 2px;
+    font-size:12px;
+  }
+  .overtime-app .calendar-blank>span {
+    margin:auto;
+  }
+  .overtime-app .calendar-day-number {
+    justify-self:center;
+    font-size:12px;
+  }
+  .overtime-app .calendar-day-hours {
+    grid-column:1;
+    font-size:11px;
+  }
+  .overtime-app .calendar-day-marks {
+    grid-column:1;
+    grid-row:3;
+    justify-content:center;
+  }
+  .overtime-app .workspace {
+    padding:16px 0;
+  }
+  .overtime-app .page-heading {
+    gap:12px;
+    margin-bottom:20px;
+  }
+  .overtime-app .page-heading h1 {
+    font-size:24px;
+  }
+  .overtime-app .page-heading p {
+    font-size:12px;
+  }
+  .overtime-app .heading-actions {
+    gap:8px;
+  }
+  .overtime-app .heading-actions .secondary {
+    width:40px;
+    padding:8px;
+  }
+  .overtime-app .heading-actions .secondary>span:last-child {
+    display:none;
+  }
+  .overtime-app .heading-actions .primary {
+    padding:8px 12px;
+  }
+  .overtime-app .title-rule {
+    display:none;
+  }
+  .overtime-app .year-panel {
+    padding:16px 12px 8px;
+    margin-bottom:20px;
+  }
+  .overtime-app .year-heading {
+    flex-wrap:wrap;
+    gap:12px;
+    margin-bottom:8px;
+  }
+  .overtime-app .year-navigation {
+    order:1;
+    gap:0;
+  }
+  .overtime-app #year-number {
+    font-size:36px;
+  }
+  .overtime-app .year-toggle {
+    padding:0 4px;
+  }
+  .overtime-app .year-navigation .icon-button {
+    width:28px;
+  }
+  .overtime-app .all-months {
+    order:2;
+    min-height:32px;
+    height:32px;
+    padding:4px 8px;
+  }
+  .overtime-app .annual-stats {
+    order:3;
+    width:100%;
+    justify-content:space-between;
+    border-top:1px solid var(--ot-line);
+    border-left:0;
+    padding:12px 8px 0;
+  }
+  .overtime-app .annual-stat {
+    flex:1;
+  }
+  .overtime-app .annual-stat .label {
+    font-size:11px;
+    white-space:nowrap;
+  }
+  .overtime-app .annual-stat .value {
+    font-size:20px;
+  }
+  .overtime-app .strata-months {
+    min-width:1008px;
+    grid-template-columns:repeat(12,84px);
+  }
+  .overtime-app .month-top {
+    padding:0 8px;
+  }
+  .overtime-app .month-art {
+    height:72px;
+  }
+  .overtime-app .month-bottom {
+    padding:4px 8px;
+    font-size:10px;
+    gap:3px;
+  }
+  .overtime-app .month-bottom .pending-count {
+    font-size:9px;
+  }
+  .overtime-app .strata-caption {
+    padding:4px 4px 0;
+    font-size:10px;
+  }
+  .overtime-app #year-note {
+    display:none;
+  }
+  .overtime-app .toolbar {
+    flex-wrap:wrap;
+    padding:16px;
+    gap:12px;
+  }
+  .overtime-app .search-control {
+    flex-basis:100%;
+    width:100%;
+    min-width:0;
+  }
+  .overtime-app .filter-group {
+    width:100%;
+  }
+  .overtime-app .filter {
+    flex:1;
+    min-width:0;
+  }
+  .overtime-app .records {
+    padding:0 12px;
+    min-height:280px;
+  }
+  .overtime-app .date-heading {
+    padding:20px 4px 12px;
+    gap:8px;
+  }
+  .overtime-app .date-stamp strong {
+    font-size:22px;
+  }
+  .overtime-app .date-heading .weekday {
+    padding-left:8px;
+  }
+  .overtime-app .date-total {
+    font-size:11px;
+  }
+  .overtime-app .entry-row {
+    grid-template-columns:minmax(0,1fr) 72px;
+    gap:8px 12px;
+    padding:16px 4px;
+    min-height:128px;
+  }
+  .overtime-app .person-cell {
+    grid-column:1;
+    grid-row:1;
+    gap:8px;
+  }
+  .overtime-app .avatar {
+    width:28px;
+    height:28px;
+    font-size:10px;
+  }
+  .overtime-app .person-name {
+    font-size:13px;
+  }
+  .overtime-app .work-cell {
+    grid-column:1/-1;
+    grid-row:2;
+  }
+  .overtime-app .work-title {
+    font-size:13px;
+  }
+  .overtime-app .work-outcome {
+    font-size:11px;
+  }
+  .overtime-app .time-cell {
+    grid-column:1;
+    grid-row:3;
+  }
+  .overtime-app .time-label {
+    font-size:11px;
+  }
+  .overtime-app .mini-ruler {
+    display:none;
+  }
+  .overtime-app .hours-cell {
+    grid-column:2;
+    grid-row:1;
+    flex-direction:column;
+    gap:0;
+    justify-content:flex-end;
+    align-items:flex-end;
+  }
+  .overtime-app .hours-value {
+    font-size:20px;
+  }
+  .overtime-app .entry-state {
+    display:block;
+    font-size:10px;
+    margin-top:2px;
+  }
+  .overtime-app .row-arrow {
+    grid-column:2;
+    grid-row:3;
+  }
+  .overtime-app .ledger-footer {
+    padding:12px;
+    font-size:11px;
+  }
+  .overtime-app .workspace-footer {
+    align-items:flex-start;
+    font-size:10px;
+  }
+  .overtime-app .workspace-footer .text-button {
+    padding:0;
+    min-height:24px;
+    font-size:10px;
+  }
+  .overtime-app .record-dialog {
+    inset:0;
+    margin:0;
+    width:100%;
+    max-width:100%;
+    height:100dvh;
+    max-height:100dvh;
+    border-radius:0;
+    border:0;
+  }
+  .overtime-app .drawer-heading {
+    padding:20px;
+  }
+  .overtime-app .drawer-heading h2 {
+    font-size:21px;
+  }
+  .overtime-app .drawer-heading-actions {
+    gap:8px;
+  }
+  .overtime-app .drawer-scroll {
+    padding:20px;
+  }
+  .overtime-app .duration-shortcuts {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+  .overtime-app .duration-shortcuts button {
+    min-height:40px;
+  }
+  .overtime-app .drawer-footer {
+    padding:16px 20px;
+  }
+  .overtime-app .normal-actions {
+    gap:8px;
+  }
+  .overtime-app .normal-actions .save-note {
+    display:none;
+  }
+  .overtime-app .normal-actions #delete-record {
+    margin-right:auto;
+  }
+  .overtime-app .normal-actions #cancel-record {
+    margin-left:auto;
+  }
+  .overtime-app .normal-actions>.button {
+    padding:8px 12px;
+  }
+  .overtime-app .confirm-actions {
+    flex-wrap:wrap;
+    justify-content:flex-end;
+    gap:8px;
+  }
+  .overtime-app .confirm-actions>span {
+    flex-basis:100%;
+  }
+  .overtime-app .period-row {
+    grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr);
+    gap:8px;
+    border-bottom:1px solid var(--ot-line);
+    padding-bottom:8px;
+  }
+  .overtime-app .period-row input[type="time"] {
+    padding:8px 10px;
+    font-size:13px;
+  }
+  .overtime-app .next-day {
+    grid-column:3;
+    grid-row:1;
+    align-self:start;
+    justify-self:end;
+    height:20px;
+    padding:0;
+    border:0;
+    font-size:12px;
+    gap:4px;
+  }
+  .overtime-app .net-time {
+    gap:4px;
+    font-size:11px;
+  }
+  .overtime-app .record-meta {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:12px;
+  }
+  .overtime-app .record-meta .record-date {
+    grid-column:1/-1;
+  }
+  .overtime-app .record-notes textarea {
+    min-height:96px;
+    height:96px;
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  .overtime-app *,.overtime-app *::before,.overtime-app *::after {
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}

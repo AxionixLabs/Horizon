@@ -49,6 +49,7 @@ it("averages five platforms without stage-reset regression and keeps the card fo
     assert.equal(initialFills[4]!.ratio, 1, "release keeps the completed testing progress visible");
     assert.equal(await page.locator(`[data-task-id="${empty.id}"] .task-card-progress-value`).innerText(), "0%");
 
+    await page.getByRole("button", { name: "展开平台筛选", exact: true }).click();
     await page.locator('[data-platform-filter="ios"]').click();
     await page.waitForFunction(() => document.querySelectorAll(".task-platform-chip").length === 1);
     assert.equal(await bar.getAttribute("aria-valuenow"), "53", "filtering to one platform must still average all five");

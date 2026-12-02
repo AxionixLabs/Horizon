@@ -3,7 +3,7 @@ import type { NotificationTaskRepository } from "../notifications/repository.js"
 import { AssignmentNotificationService } from "./assignment-service.js";
 import type { ReleaseTestingConfig } from "./config.js";
 import { observeReleaseRepository } from "./observable-repository.js";
-import { TaskNotificationError } from "./notification-service.js";
+import { parseTaskNotificationDraft, TaskNotificationError } from "./notification-service.js";
 import { TaskAccessDeniedError } from "./task-permissions.js";
 import type { ReleaseTestingRepository } from "./types.js";
 
@@ -40,7 +40,8 @@ export function createAssignmentNotificationModule(source: ReleaseTestingReposit
             if (action === "send") {
               if (!body || typeof body !== "object" || !("requestId" in body) || typeof body.requestId !== "string"
                 || !("revision" in body) || typeof body.revision !== "string") throw new TaskNotificationError("通知确认信息无效");
-              return { status: 202, body: await service.send(params.id!, { requestId: body.requestId, revision: body.revision }, request.principal!) };
+              return { status: 202, body: await service.send(params.id!, { requestId: body.requestId, revision: body.revision,
+                draft: parseTaskNotificationDraft("draft" in body ? body.draft : undefined) }, request.principal!) };
             }
             if (!body || typeof body !== "object" || !("id" in body) || typeof body.id !== "string") throw new TaskNotificationError("通知记录无效");
             return { status: 200, body: await service.retry(params.id!, body.id, request.principal!) };

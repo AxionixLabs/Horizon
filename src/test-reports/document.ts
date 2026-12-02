@@ -24,6 +24,6 @@ ${chapters.map(chapter => chapter.html).join("\n")}
 export function renderTestReportDocument(report: TestReport, options: ReportDocumentOptions = {}): string {
   return `${renderReportToolbar(report.id, options)}
 ${options.standalone && !options.preview ? renderReportStateRail(report) : ""}
-${options.workspace ? renderWorkspaceControls(options.workspace, Boolean(options.workspaceUnsaved)) : ""}
+${options.workspace ? renderWorkspaceControls(options.workspace, Boolean(options.workspaceUnsaved), report) : ""}
 ${renderReportMain(report, options)}${renderReportBugDialog()}${renderReportReviewDialogs(report, options)}<div class="rd-live" role="status" aria-live="polite"></div>`;
 }

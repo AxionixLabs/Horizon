@@ -31,7 +31,7 @@ export function mountReportReview(root: HTMLElement, signal: AbortSignal, refres
       value.approvalState === "draft" && [expectedRevision, expectedRevision + 1].includes(value.reviewRevision ?? 0)
       && JSON.stringify(editableReportContent(value)) === JSON.stringify(fields));
     if (signal.aborted) return false;
-    if (saved) say("正文修正已保存，确认后可申请签发");
+    if (saved) say("正文修正已保存，可申请签发");
     else editor.error(feedback.textContent || "保存未完成，当前输入已保留");
     return saved;
   }, () => { if (report) apply(report); else updateControls(); });
@@ -162,7 +162,14 @@ export function mountReportReview(root: HTMLElement, signal: AbortSignal, refres
       location.assign(url.href);
     }
   };
-  const closeReturn = () => { if (!busy && (!returnReason.value.trim() || window.confirm("放弃未提交的打回原因？"))) returnDialog.close(); };
+  let returnScroll = { left: 0, top: 0 };
+  const restoreAfterReturn = () => {
+    returnDialog.close();
+    // The original return button may have been replaced by the new report state.
+    // Native focus restoration must not take the reader to a different chapter.
+    window.scrollTo({ ...returnScroll, behavior: "instant" });
+  };
+  const closeReturn = () => { if (!busy && (!returnReason.value.trim() || window.confirm("放弃未提交的打回原因？"))) restoreAfterReturn(); };
   root.addEventListener("click", event => {
     if (!(event.target instanceof Element)) return;
     if (event.target.closest("[data-report-submit]")) void applicationAction("submit");
@@ -175,6 +182,7 @@ export function mountReportReview(root: HTMLElement, signal: AbortSignal, refres
     if (event.target.closest("[data-return-close]")) closeReturn();
     if (event.target.closest("[data-report-return]") && report && readable && !busy && report.actions?.return) {
       returnRevision = report.reviewRevision ?? 0; returnReason.value = ""; returnError.textContent = "";
+      returnScroll = { left: window.scrollX, top: window.scrollY };
       returnDialog.showModal(); updateControls(); returnReason.focus();
     }
     if (event.target.closest("[data-report-reload]")) void read();
@@ -200,7 +208,7 @@ export function mountReportReview(root: HTMLElement, signal: AbortSignal, refres
     if (!reason) return;
     void mutate(`${endpoint}/return`, "POST", { reason, expectedReviewRevision }, saved => saved.approvalState === "returned"
       && saved.returnReview?.revision === expectedReviewRevision + 1 && saved.returnReview.reason === reason).then(saved => {
-      if (saved && !signal.aborted) { returnDialog.close(); say("已打回修订，原因与本版报告已保留"); }
+      if (saved && !signal.aborted) { restoreAfterReturn(); say("已打回修订，原因与本版报告已保留"); }
     });
   }, { signal });
   signDialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); }, { signal });

@@ -14,7 +14,7 @@ export interface SoftwareTarget {
   enabled: boolean;
 }
 
-export type CompatibilityCategory = "mobile" | "tablet" | "desktop";
+export type CompatibilityCategory = "mobile" | "tablet" | "desktop" | "browser";
 
 export interface CompatibilityVersion {
   id: string;
@@ -265,6 +265,8 @@ export interface ReleaseCandidate {
   checkpoints: Record<WorkflowProgress, StageCheckpoint>;
   blockers: string[];
   evidenceCount: number;
+  /** Number of uploaded attachment files; kept separate from execution evidence. */
+  attachmentCount?: number;
   coverage: { done: number; total: number };
   targetProgress?: Record<string, PlatformProgress>;
   /** Append-only corrections also invalidate report snapshots, even after returning to the same stage. */
@@ -284,6 +286,7 @@ export interface TaskAttachmentSummary {
   createdAt: string;
   category?: TaskAttachmentCategory;
   targetId?: string;
+  uploadedBy?: { id?: string; name: string };
 }
 
 export interface TaskAttachment extends TaskAttachmentSummary {
@@ -339,6 +342,7 @@ export interface ReleaseTestingRepository {
   listEvidence(candidateId?: string): Promise<EvidenceRecord[]>;
   appendEvidence(evidence: EvidenceRecord): Promise<void>;
   listAttachments(candidateId?: string): Promise<TaskAttachmentSummary[]>;
+  countAttachments(candidateIds: readonly string[]): Promise<Record<string, number>>;
   saveAttachment(attachment: TaskAttachment): Promise<void>;
   readAttachment(id: string): Promise<TaskAttachment | undefined>;
   listTargets(): Promise<SoftwareTarget[]>;

@@ -4,6 +4,12 @@
 
 业务保存在项目的 `business` 字段中。任务沿用 `projectId` 引用所属项目，不复制业务字段。iOS、Android、macOS、Windows 等适配平台及其 `kind` 与业务分类独立。ERP 使用 `erp` 类别，提供 Q7、Q8、Q9、P1 四个适配平台，分别保存进度、提测内容和测试方案。Chrome、Edge、Safari、Firefox 属于测试方案中的「浏览器」兼容矩阵，不作为适配平台；四个 ERP 平台默认选中全部启用的浏览器，可分别调整。
 
+兼容矩阵按移动端（iOS、Android、HarmonyOS）、平板端（iPadOS、Android 平板）、桌面端（macOS、Windows）、浏览器四类展示。浏览器单独统计浏览器数量，不计入桌面系统数；卡片沿用相同列宽，版本与浏览器选项紧凑换行，窄容器使用单列。Android 只绑定 `android`，Android 平板只绑定 `android-tablet`，新测试方案不会同时选入两套 Android 版本。
+
+已有数据使用 [迁移 17](../deploy/sql/compatibility-categories.sql) 一次性修正，不在应用读取时转换旧分类或版本 ID。发布前在维护窗口停止应用写入、备份 `release_testing_settings` 与 `release_testing_candidates`，用部署管理员已配置的 PostgreSQL 连接执行 `psql -X --set ON_ERROR_STOP=on --file deploy/sql/compatibility-categories.sql`，成功后激活新代码并刷新旧页面。`deploy.bat` 只携带此文件，不自动执行该迁移，应用启动也不执行数据回填。
+
+迁移在同一事务中修正浏览器分类和 Android 绑定；按适配平台目录中的真实 `android-tablet` 平台 ID，将任务测试方案及旧提测记录的 `android-10` 至 `android-17` 选择改为对应的 `android-tablet-*` 并去重。保留版本顺序、启停设置、部分选择、显式空选择和其他任务字段；只给实际变化的任务更新修订时间，避免旧页面覆盖。冻结报告不改写。目录缺少对应平板版本时整批回滚；已删除、无法识别的平台或未知版本 ID 保留原记录，交由数据核查，不猜测映射。脚本可重跑，未变化的记录和修订时间保持不变。
+
 ## 门头数据投影
 
 任务工作台通过 `frontend/features/testing/header-model.ts` 将项目及任务转换成只读 `HeaderModel`。场景接收项目 ID、名称、业务、Logo 和汇总计数，不接收人员、附件、报告正文或任务写入能力。项目选择沿用工作台的范围接口；模块跳转沿用平台的注册及权限校验。

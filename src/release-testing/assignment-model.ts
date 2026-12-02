@@ -1,5 +1,6 @@
 import type { NotificationTaskStatus } from "../notifications/types.js";
 import type { ProjectBusiness } from "./project-business.js";
+import type { TaskNotificationDraft } from "./notification-model.js";
 
 export interface AssignmentContent {
   candidateId: string;
@@ -17,6 +18,7 @@ export interface AssignmentContent {
   sender: string;
   actorId?: string;
   taskUrl: string;
+  draft?: TaskNotificationDraft;
 }
 /** A saved assignment is ready; only explicit confirmation queues it. */
 export interface AssignmentNotice {
@@ -44,14 +46,14 @@ export interface AssignmentPreview {
   destination: string;
   content: AssignmentContent;
 }
-export interface AssignmentSendInput { requestId: string; revision: string; }
+export interface AssignmentSendInput { requestId: string; revision: string; draft?: TaskNotificationDraft; }
 export interface AssignmentStatus {
   current?: AssignmentReceipt;
   history: AssignmentReceipt[];
 }
 
 export function assignmentText(content: AssignmentContent) {
-  return { title: `任务派发｜${content.project}`, body: [content.title + "\n", `${content.taskType} · ${content.priority}`,
+  return { title: content.draft?.title ?? `任务派发｜${content.project}`, body: content.draft?.body ?? [content.title + "\n", `${content.taskType} · ${content.priority}`,
     ...(content.platforms.length ? [`平台：${content.platforms.join(" / ")}`] : []),
     ...(content.pausedPlatforms ?? []).map(item => `${item.platform} · 已暂停：${item.reasons.join("；")}`),
     ...(content.previousOwner ? [`主责调整：${content.previousOwner} → ${content.ownerName}`] : []), `通知人：${content.sender}`].join("\n") };

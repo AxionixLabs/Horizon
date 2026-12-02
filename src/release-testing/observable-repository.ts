@@ -37,6 +37,7 @@ export class ObservableReleaseTestingRepository implements ReleaseTestingReposit
   listEvidence(candidateId?: string) { return this.source.listEvidence(candidateId); }
   async appendEvidence(value: EvidenceRecord) { await this.source.appendEvidence(value); this.changed(); }
   listAttachments(candidateId?: string) { return this.source.listAttachments(candidateId); }
+  countAttachments(candidateIds: readonly string[]) { return this.source.countAttachments(candidateIds); }
   readAttachment(id: string) { return this.source.readAttachment(id); }
   listTargets() { return this.source.listTargets(); }
   listCompatibilityMatrix() { return this.source.listCompatibilityMatrix(); }

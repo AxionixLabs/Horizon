@@ -21,6 +21,7 @@ async function fixture() {
   const task = await f.create(undefined, "Home V2.6.0 · 设备连接与灯效回归");
   await f.update(task.id, { requirement: { source: "text", summary: "验证设备连接、场景切换与弱网恢复，覆盖 Android、iOS 和 Server" } });
   await prepareTaskStage(new ReleaseTestingService(f.repository), task.id, { progress: "install-running", progressStatus: "completed" });
+  await f.update(task.id, { submissions: Object.fromEntries(task.linkedTargets.map(id => [id, { version: "2.6.0" }])) });
   const browser = await chromium.launch({ executablePath, headless: true });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
   const page = await context.newPage(); page.setDefaultTimeout(12000);
@@ -127,7 +128,7 @@ test("workspace generates a multi-platform report once, keeps history and stable
       for (const theme of ["light", "dark"]) {
         await page.evaluate(value => document.body.dataset.theme = value, theme);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-        assert.equal(await action.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight), true, "generation stays within the first screen");
+        assert.equal(await action.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight), true, `generation stays within the first screen at ${width}/${theme}`);
         assert.equal(await page.locator(".rw-targets small").evaluateAll(nodes => nodes.every(el => el.getBoundingClientRect().height > 0)), true, "platform status remains visible on narrow screens");
         assert.equal(await page.locator(".rw-context").evaluate(el => {
           const title = el.querySelector("h1")!.getBoundingClientRect(), link = el.querySelector(".rd-history-trigger")!.getBoundingClientRect();
@@ -140,14 +141,14 @@ test("workspace generates a multi-platform report once, keeps history and stable
     const selectionBounds = await page.locator(".rw-generation-action").boundingBox();
     for (const input of await page.locator(".rw-targets input").all()) await input.uncheck();
     assert.equal(await action.isDisabled(), true);
-    assert.equal(await page.locator("[data-workspace-selection]").innerText(), "尚未选择平台");
+    assert.match(await page.locator("[data-workspace-selection]").innerText(), /0\s*个平台/);
     assert.deepEqual(await page.locator(".rw-generation-action").boundingBox(), selectionBounds, "an empty selection does not move the generation action");
     await page.locator("[data-workspace-generate]").evaluate(form => (form as HTMLFormElement).requestSubmit());
     assert.equal(f.flags.generatePosts, 0, "empty scope cannot submit");
-    await page.locator('input[value="home-android"]').check(); await page.locator('input[value="home-ios"]').check();
+    await page.locator('input[value="android"]').check(); await page.locator('input[value="ios"]').check();
     assert.match(await page.locator("[data-workspace-selection]").innerText(), /2\s*个平台.*1\s*份报告/s);
     const geometry = () => page.locator(".rw-controls, .rw-generate, .rw-feedback, .rd-reading-layout").evaluateAll(nodes => nodes.map(el => {
-      const { x, y, width, height } = el.getBoundingClientRect(); return { x, y, width, height };
+      const { x, y, width, height } = el.getBoundingClientRect(); return { x: x + scrollX, y: y + scrollY, width, height };
     }));
     const before = await geometry();
     const gate = deferredAction(); f.flags.generateGate = gate.promise; f.setSourceFailure(true);
@@ -164,7 +165,7 @@ test("workspace generates a multi-platform report once, keeps history and stable
     const first = (await f.reports.findLatestReport(f.task.id))!;
     assert.deepEqual(first.targetIds?.slice().sort(), ["home-android", "home-ios"]);
     await f.update(f.task.id, { requirement: { source: "text", summary: "更新后的多平台回归范围" } });
-    await page.locator('input[value="home-server"]').uncheck();
+    await page.locator('input[value="server"]').uncheck();
     await action.click(); await page.waitForFunction(() => document.querySelector("[data-report-history-count]")?.textContent === "2");
     await page.locator("[data-report-history-open]").click();
     await page.locator(".rd-version-record").nth(1).waitFor();
@@ -225,9 +226,9 @@ test("workspace generates a multi-platform report once, keeps history and stable
     await page.locator("#sign-test-report:enabled").click(); await holdReportSignature(page); await finishReportSignature(page);
     await page.locator("[data-report-history-open]").click();
     await page.locator(`[data-history-id="${second.id}"]`).getByText("已签发", { exact: true }).waitFor();
-    assert.equal(await page.locator('input[value="home-android"]').isDisabled(), true);
-    assert.equal(await page.locator('input[value="home-ios"]').isDisabled(), true);
-    assert.equal(await page.locator('input[value="home-server"]').isDisabled(), false, "uncovered platform remains available");
+    assert.equal(await page.locator('input[value="android"]').isDisabled(), true);
+    assert.equal(await page.locator('input[value="ios"]').isDisabled(), true);
+    assert.equal(await page.locator('input[value="server"]').isDisabled(), false, "uncovered platform remains available");
     assert.deepEqual(f.errors, []);
   } finally { await f.cleanup(); }
 });
@@ -258,7 +259,7 @@ test("generation holds a fast result for five seconds and distinguishes a new ve
     assert.equal(await page.locator('.rw-generation [role="status"]').evaluate(el => !el.closest("[inert]")), true);
     await page.clock.fastForward(1);
     await page.locator('.rw-generation[data-phase="ready"]').waitFor();
-    assert.match(await page.locator(".rw-generation-status").innerText(), /第 1 版 · 待主责确认/);
+    assert.match(await page.locator(".rw-generation-status").innerText(), /第 1 版 · 待申请签发/);
     await page.clock.fastForward(600);
     await page.locator("[data-report-submit]:enabled").waitFor();
     assert.match(await page.locator(".rd-snapshot-mark").innerText(), /第 1 版 · 新生成/);
@@ -292,6 +293,7 @@ test("generation remains visible for slow requests, keeps the report geometry an
     const before = await geometry();
     f.flags.generateGate = gate.promise; f.setSourceFailure(true);
     await page.locator(".rw-generate").click();
+    await page.getByRole("button", { name: "重新生成", exact: true }).click();
     assert.deepEqual(await geometry(), before, "loading preserves the old document's dimensions");
     await mkdir(".artifacts/report-generation", { recursive: true });
     await page.screenshot({ path: ".artifacts/report-generation/forming-1440.png" });
@@ -639,7 +641,7 @@ test("report review keeps stable space, returns with a reason and retains versio
       }
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await action.scrollIntoViewIfNeeded();
+    await page.locator("[data-report-approval]").evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
     const geometry = () => page.locator("[data-report-approval], .rd-feedback-row, #report-risk").evaluateAll(nodes => nodes.map(el => {
       const { x, y, width, height } = el.getBoundingClientRect(); return { x, y, width, height };
     }));
