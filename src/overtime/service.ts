@@ -46,7 +46,11 @@ export class OvertimeService {
       const previous = records.find(record => record.id === id);
       if (input.revision > 0 && !previous) throw new OvertimeError(404, "记录不存在或无权修改");
       // A repeated identical create after a lost response returns the committed record.
-      if (previous && input.revision === 0 && previous.revision === 1 && JSON.stringify({ ...input, revision: 1 }) === JSON.stringify({ date: previous.date, content: previous.content, outcome: previous.outcome, periods: previous.periods, rest: previous.rest, revision: 1 })) return { record: previous };
+      if (previous && input.revision === 0 && previous.revision === 1 && JSON.stringify({ ...input, revision: 1 }) === JSON.stringify({ date: previous.date, content: previous.content, outcome: previous.outcome, periods: previous.periods, rest: previous.rest, revision: 1 })) {
+        const error = validateRecord(previous, records);
+        if (error) fail(error);
+        return { record: previous };
+      }
       if (previous && previous.revision !== input.revision) throw new OvertimeError(409, "记录已在其他窗口更新，请重新打开后再修改；当前填写内容已保留");
       const record: OvertimeRecord = { ...input, id, personId: user.id, person: previous?.person ?? user.displayName ?? user.username ?? user.id, revision: input.revision + 1, updatedAt: new Date().toISOString() };
       const error = validateRecord(record, records);

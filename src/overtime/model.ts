@@ -84,10 +84,9 @@ export function monthCalendar(year: number, month: number, records: readonly Ove
     return { date, day, ...summarize(entries), count: entries.length };
   });
 }
-export function filterRecords(records: readonly OvertimeRecord[], { year, month = 0, search = "", person = "", status = "" }: OvertimeFilter) {
+export function filterRecords(records: readonly OvertimeRecord[], { year, month = 0, search = "" }: OvertimeFilter) {
   const query = search.trim().toLocaleLowerCase();
   return records.filter(record => Number(record.date.slice(0, 4)) === year && (!month || Number(record.date.slice(5, 7)) === month)
-    && (!person || record.personId === person) && (!status || complete(record) === (status === "complete"))
     && (!query || `${record.person} ${record.content} ${record.outcome}`.toLocaleLowerCase().includes(query)))
     .sort((a, b) => b.date.localeCompare(a.date) || a.person.localeCompare(b.person, "zh-CN") || a.id.localeCompare(b.id));
 }
@@ -95,7 +94,11 @@ export function validateRecord(record: OvertimeRecord, allRecords: readonly Over
   if (!validDate(record.date)) return "请选择有效日期（1900—9999 年）";
   if (!record.person.trim() || record.person.trim().length > 80) return "当前账号的人员姓名无效";
   if (record.personId !== undefined && (typeof record.personId !== "string" || !record.personId.trim())) return "人员身份无效";
+  if (!record.content.trim()) return "请填写加班内容";
+  if (!record.outcome.trim()) return "请填写加班产物";
   if (record.content.length > 10000 || record.outcome.length > 20000) return "内容过长，请适当精简后保存";
+  if (!record.periods.length) return "请填写加班时段";
+  if (record.periods.some(period => !period.start || !period.end)) return "请补全每段时间的开始和结束时间";
   const result = timeResult(record.periods, record.rest);
   if (result.error) return result.error;
   const durationError = minimumDurationError(result.minutes);

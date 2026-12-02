@@ -47,7 +47,7 @@ export async function overtimeFixture(options: { model?: WorkModel; enabled?: bo
   const cookies: Record<string, string> = {};
   for (const name of Object.keys(users)) cookies[name] = (await security.login(name, overtimePassword)).cookie.split(";")[0]!;
   const call = (path: string, name?: string, method = "GET", body?: unknown, headers: Record<string, string> = {}) => fetch(base + path, {
-    method, headers: { ...(name ? { cookie: cookies[name]! } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    method, headers: { ...(name ? { cookie: cookies[name]!, "x-relayhub-actor-id": users[name]!.id } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   return { base, app, repository, tasks, workflows, aiSettings, aiSettingsRepository, security, accounts, users, group, cookies, call, newId: randomUUID,
     async close() { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };

@@ -94,17 +94,21 @@
   scrollbar-width:thin;
 }
 .overtime-app .strata-months {
+  --ot-terrain-height:104px;
   position:relative;
   display:grid;
   grid-template-columns:repeat(12,minmax(72px,1fr));
   min-width:864px;
 }
-.overtime-app .terrain-definition {
+.overtime-app .time-terrain {
   position:absolute;
-  width:0;
-  height:0;
+  inset:28px 0 auto;
+  width:100%;
+  height:var(--ot-terrain-height);
   overflow:hidden;
   pointer-events:none;
+  z-index:1;
+  contain:paint;
 }
 .overtime-app .month-slice {
   position:relative;
@@ -137,22 +141,10 @@
   background:var(--ot-accent);
   border-radius:50%;
 }
-.overtime-app .month-dot.pending {
-  background:var(--ot-gold);
-}
 .overtime-app .month-art {
-  height:104px;
+  height:var(--ot-terrain-height);
   display:block;
   width:100%;
-  transition:transform .3s var(--ot-ease),opacity .3s var(--ot-ease);
-  transform-origin:center bottom;
-  opacity:.9;
-}
-.overtime-app .month-art svg {
-  width:100%;
-  height:100%;
-  overflow:hidden;
-  pointer-events:none;
 }
 .overtime-app .month-slice::after {
   content:"";
@@ -164,16 +156,11 @@
 .overtime-app .month-slice:first-child::after {
   border-left:0;
 }
-.overtime-app .month-slice:is(:hover,:focus-visible) .month-art {
-  transform:translateY(-2px);
-  opacity:1;
+.overtime-app .month-slice:is(:hover,:focus-visible) {
+  background:var(--ot-hover);
 }
 .overtime-app .month-slice.selected {
   background:var(--ot-tint);
-}
-.overtime-app .month-slice.selected .month-art {
-  transform:translateY(-4px);
-  opacity:1;
 }
 .overtime-app .month-slice.selected .month-top {
   color:var(--ot-accent);
@@ -205,11 +192,6 @@
   white-space:nowrap;
   font-variant-numeric:tabular-nums;
 }
-.overtime-app .month-bottom .pending-count {
-  font-size:10px;
-  color:var(--ot-gold);
-  white-space:nowrap;
-}
 .overtime-app .strata-caption {
   display:flex;
   gap:8px;
@@ -226,7 +208,4 @@
   border-top:1px solid var(--ot-secondary);
   border-bottom:1px solid var(--ot-secondary);
   transform:skewY(-12deg);
-}
-.overtime-app #year-note {
-  margin-left:auto;
 }

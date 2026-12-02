@@ -15,7 +15,7 @@ export interface OvertimeRecord {
 
 export type OvertimeInput = Pick<OvertimeRecord, "date" | "content" | "outcome" | "periods" | "rest" | "revision">;
 export interface YearSummary { year: number; count: number }
-export interface OvertimeFilter { year: number; month?: number; search?: string; person?: string; status?: string }
+export interface OvertimeFilter { year: number; month?: number; search?: string }
 export interface TimeResult {
   error?: string;
   minutes?: number | null;

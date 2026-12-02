@@ -238,6 +238,55 @@ it("closes transient overlays on navigation, uses today's date after midnight, a
   } finally { await browser.close(); await f.close(); }
 });
 
+it("requires complete entries and keeps a single record compact in the list and calendar", { skip: !executablePath, timeout: 60000 }, async () => {
+  const f = await overtimeFixture(), browser = await chromium.launch({ headless: true, executablePath });
+  try {
+    const page = await pageFor(browser, f, "member"); await ready(page);
+    await page.getByRole("button", { name: "填写记录", exact: true }).click();
+    const save = page.locator("#save-record");
+    assert(await save.isDisabled());
+    await page.locator("#record-form").evaluate(form => (form as HTMLFormElement).requestSubmit());
+    await page.getByRole("alert").filter({ hasText: "请填写加班内容" }).waitFor();
+    assert.equal((await f.repository.list(2026)).length, 0);
+    await page.locator("#entry-content").fill("完成发布前回归与设备连接验证");
+    await page.getByRole("button", { name: "2 小时", exact: true }).click();
+    assert(await save.isDisabled(), "outcome is required even when content and time are complete");
+    await page.locator("#entry-outcome").fill(" \n "); assert(await save.isDisabled());
+    await page.locator("#entry-outcome").fill("完成回归检查并归档验证结果"); assert(await save.isEnabled());
+    await page.getByLabel("开始时间", { exact: true }).fill(""); await page.getByLabel("结束时间", { exact: true }).fill("");
+    assert(await save.isDisabled(), "clearing all times cannot create an incomplete record");
+    await page.getByLabel("开始时间", { exact: true }).fill("18:45"); await page.getByLabel("结束时间", { exact: true }).fill("20:45");
+    await save.click(); await page.locator("#overtime-record").waitFor({ state: "detached" }); await ready(page);
+    assert.equal((await f.repository.list(2026)).length, 1);
+    const notice = page.getByRole("button", { name: "关闭提示", exact: true });
+    if (await notice.isVisible()) await notice.click();
+    await mkdir(".artifacts/overtime-compact", { recursive: true });
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 1000 }); await noOverflow(page);
+      assert.equal(await page.locator(".ledger-footer").count(), 0, "one page has no inactive pagination bar");
+      assert.equal(await page.locator(".toolbar .custom-select-trigger").count(), 0);
+      assert.doesNotMatch(await page.locator(".overtime-app .workspace").innerText(), /已填写|待补充|全部人员|全部状态/);
+      const row = await page.locator(".entry-row").boundingBox(), ledger = await page.locator(".ledger").boundingBox(); assert(row && ledger);
+      assert(ledger.y + ledger.height - row.y - row.height <= 2, "the panel ends at the last record instead of reserving empty rows");
+      const search = page.getByRole("searchbox", { name: "搜索记录" });
+      await search.fill("设备连接"); assert.equal(await page.locator(".entry-row").count(), 1);
+      await search.fill("没有这条记录"); await page.getByRole("heading", { name: "没有匹配的记录" }).waitFor();
+      await page.getByRole("button", { name: "清除搜索", exact: true }).click(); assert.equal(await page.locator(".entry-row").count(), 1);
+      if (width !== 320) {
+        await page.getByRole("heading", { name: "加班清单", exact: true }).click(); await page.mouse.move(0, 0);
+        await page.screenshot({ path: `.artifacts/overtime-compact/list-${width}.png`, fullPage: true });
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.getByRole("button", { name: "月历", exact: true }).click();
+    const agenda = await page.locator(".day-agenda").boundingBox(), record = await page.locator(".day-record").boundingBox(), actions = await page.locator(".day-actions").boundingBox(); assert(agenda && record && actions);
+    assert(agenda.height < 320, "a one-record calendar sidebar also fits its content");
+    assert(actions.y - record.y - record.height <= 2, "calendar actions follow the record without a blank filler area");
+    assert(await page.locator(".day-record").isVisible());
+    await page.locator(".day-record").click(); assert.equal(await page.locator("#entry-content").inputValue(), "完成发布前回归与设备连接验证");
+  } finally { await browser.close(); await f.close(); }
+});
+
 it("keeps long records, toolbars, export menus and the editor aligned across themes and compact viewports", { skip: !executablePath, timeout: 60000 }, async () => {
   const f = await overtimeFixture(), browser = await chromium.launch({ headless: true, executablePath });
   try {
@@ -252,8 +301,8 @@ it("keeps long records, toolbars, export menus and the editor aligned across the
         const row = await page.locator(".entry-row").boundingBox(), main = await page.locator(".ledger").boundingBox(); assert(row && main); assert(row.x >= main.x && row.x + row.width <= main.x + main.width);
         const buttons = await Promise.all(["导出当日", "填写记录"].map(name => page.getByRole("button", { name, exact: true }).boundingBox()));
         assert(buttons[0] && buttons[1]); assert.equal(buttons[0].y, buttons[1].y); assert.equal(buttons[0].height, buttons[1].height);
-        const filters = await page.locator(".toolbar .custom-select-trigger").all(); const search = await page.locator(".search-control").boundingBox(); assert(search);
-        for (const filter of filters) assert.equal((await filter.boundingBox())?.height, search.height);
+        assert.equal(await page.locator(".toolbar .custom-select-trigger").count(), 0, "people and status dropdowns are removed");
+        const search = await page.locator(".search-control").boundingBox(); assert(search); assert.equal(search.height, 40);
         if (width === 1440 || width === 390) {
           await page.getByRole("button", { name: "更多导出方式", exact: true }).click();
           await page.screenshot({ path: `.artifacts/overtime-integration/final/${theme}-${width}.png` });

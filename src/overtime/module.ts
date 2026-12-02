@@ -4,6 +4,7 @@ import type { RelayModule } from "../core/module.js";
 import { InMemoryOvertimeRepository, type OvertimeRepository } from "./repository.js";
 import { OvertimeError, OvertimeService } from "./service.js";
 import { registerOvertimeDrafts, type OvertimeDraftOptions } from "./draft-module.js";
+import { matchesOvertimeActor, OVERTIME_ACCOUNT_CHANGED } from "./http-identity.js";
 
 const base = "/api/v1/overtime";
 const recordPath = (pathname: string) => {
@@ -15,7 +16,10 @@ export function createOvertimeModule(repository: OvertimeRepository = new InMemo
   return { name: "overtime", register(context) {
     const { http } = context, closeDrafts = registerOvertimeDrafts(context, drafts);
     const run = (handler: (request: ApiRequest, params: Record<string, string>) => Promise<ApiResponse>) => async (request: ApiRequest, params: Record<string, string>): Promise<ApiResponse> => {
-      try { return { ...await handler(request, params), headers: { "cache-control": "no-store" } }; }
+      try {
+        if (["PUT", "DELETE"].includes(request.method) && !matchesOvertimeActor(request)) throw new OvertimeError(409, OVERTIME_ACCOUNT_CHANGED);
+        return { ...await handler(request, params), headers: { "cache-control": "no-store" } };
+      }
       catch (error) { return { status: error instanceof OvertimeError ? error.status : 503, body: { error: error instanceof OvertimeError ? error.message : "加班记录暂时无法保存或读取，请稍后重新读取确认" }, headers: { "cache-control": "no-store" } }; }
     };
     const access = { access: "authenticated" as const, requiredPermissions: ["overtime:read"] };

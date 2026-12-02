@@ -1,7 +1,4 @@
-/* Motion follows a change of context or value; nothing runs while the page is idle. */
-.overtime-app .month-art {
-  animation:ot-terrain-reveal .7s var(--ot-ease);
-}
+/* The time terrain owns its visible-only SVG flow; other motion follows interaction. */
 .overtime-app .records,
 .overtime-app .calendar-view,
 .overtime-app .day-records {
@@ -20,9 +17,6 @@
 .overtime-app .icon-button:active:not(:disabled),
 .overtime-app .duration-shortcuts button:active:not(:disabled) {
   transform:translateY(1px);
-}
-@keyframes ot-terrain-reveal {
-  from { opacity:0; transform:translateY(12px); }
 }
 @keyframes ot-content-enter {
   from { opacity:0; transform:translateY(4px); }

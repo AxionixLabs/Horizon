@@ -26,6 +26,7 @@ it("selects overtime dates by calendar or keyboard, preserves draft isolation an
     const popup = page.getByRole("dialog", { name: "选择加班日期" });
     assert.equal(await input.getAttribute("type"), "text");
     await page.locator("#entry-content").fill("日期调整保留这段内容");
+    await page.locator("#entry-outcome").fill("完成日期选择验证");
     await trigger.click(); await popup.waitFor();
     assert.equal(await popup.getByRole("gridcell", { selected: true }).innerText(), "1");
     await popup.getByRole("button", { name: "下个月", exact: true }).click();
@@ -68,8 +69,8 @@ it("selects overtime dates by calendar or keyboard, preserves draft isolation an
     await trigger.click(); assert(await popup.getByRole("button", { name: "清除", exact: true }).isDisabled());
     await page.locator("#entry-content").click(); assert.equal(await popup.count(), 0, "outside click dismisses calendar without losing the draft");
     await page.getByRole("button", { name: "2 小时", exact: true }).click();
-    await input.fill("2025-02-29"); await page.locator("#save-record").click();
-    await page.getByRole("alert").filter({ hasText: "请选择有效日期" }).waitFor();
+    await input.fill("2025-02-29"); assert(await page.locator("#save-record").isDisabled());
+    assert.match(await page.locator("#save-record").getAttribute("title") ?? "", /请选择有效日期/);
     assert.equal(await input.getAttribute("aria-invalid"), "true");
     await trigger.click();
     await page.clock.setFixedTime(new Date("2026-12-02T00:01:00+08:00"));

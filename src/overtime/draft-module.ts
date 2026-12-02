@@ -11,6 +11,7 @@ import { WorkflowError } from "../workflows/types.js";
 import { exact, object } from "../workflows/validation.js";
 import { draftMessage, OvertimeDraftService } from "./draft-service.js";
 import { OVERTIME_WORKFLOW } from "./draft-workflow.js";
+import { matchesOvertimeActor } from "./http-identity.js";
 
 export const overtimeDraftCapability = (available: () => boolean): AiCapabilityDefinition => ({
   id: OVERTIME_WORKFLOW, name: "加班单起草", category: "内容起草", supportsPrompt: true,
@@ -38,6 +39,7 @@ export function registerOvertimeDrafts(context: RelayModuleContext, options?: Ov
     try {
       if (!service) throw new WorkflowError("disabled", 503);
       if (!request.principal || request.principal.kind !== "user") throw new WorkflowError("access_denied", 403);
+      if (!matchesOvertimeActor(request)) throw new WorkflowError("account_changed", 409);
       return { status, body: await action(request, params, service), headers: { "cache-control": "no-store" } };
     } catch (error) {
       return { status: error instanceof WorkflowError ? error.status : 503,

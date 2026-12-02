@@ -8,8 +8,10 @@ import { WorkflowError } from "../workflows/types.js";
 import { exact, hash, id, object } from "../workflows/validation.js";
 import { draftDay, OVERTIME_WORKFLOW, OVERTIME_WORKFLOW_VERSION, overtimeDraftWorkflow } from "./draft-workflow.js";
 import type { OvertimeDraftView } from "./draft-types.js";
+import { OVERTIME_ACCOUNT_CHANGED } from "./http-identity.js";
 
 export const draftMessages: Record<string, string> = {
+  account_changed: OVERTIME_ACCOUNT_CHANGED,
   invalid_input: "起草请求无效，请重新打开记录后再试",
   prompt_missing: "起草提示词尚未配置，请联系超管在 AI 能力设置中填写",
   personnel_unbound: "当前账号未绑定有效人员，请联系超管确认人员绑定后起草",

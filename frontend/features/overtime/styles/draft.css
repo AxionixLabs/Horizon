@@ -1,0 +1,53 @@
+.overtime-app .draft-assistant { margin-bottom:16px; min-width:0; }
+.overtime-app .draft-toolbar { display:grid; grid-template-columns:minmax(0,1fr) 68px 116px; align-items:center; gap:12px; }
+.overtime-app .draft-feedback { display:flex; align-items:center; gap:8px; height:44px; min-width:0; color:var(--ot-secondary); font-size:12px; line-height:1.65; }
+.overtime-app .draft-status-text { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; animation:draft-status-in .18s ease both; }
+.overtime-app .draft-status-mark { display:flex; align-items:center; justify-content:center; gap:3px; width:20px; height:20px; flex:none; color:var(--ot-accent); }
+.overtime-app .draft-status-mark>span { width:5px; height:5px; border-radius:50%; background:currentColor; opacity:.6; }
+.overtime-app .draft-status-mark svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+.overtime-app .draft-status-mark i { width:3px; height:13px; border-radius:2px; background:currentColor; animation:draft-working-wave 1.3s ease-in-out infinite; }
+.overtime-app .draft-status-mark i:nth-child(2) { animation-delay:.14s; }
+.overtime-app .draft-status-mark i:nth-child(3) { animation-delay:.28s; }
+.overtime-app .draft-assistant[data-phase="error"] .draft-feedback { color:var(--ot-danger); }
+.overtime-app .draft-assistant[data-phase="error"] .draft-status-mark { color:inherit; }
+.overtime-app .draft-source-toggle { display:grid; place-items:center; height:40px; padding:0; width:68px; font-size:12px; }
+.overtime-app .draft-source-toggle[data-visible="false"] { visibility:hidden; }
+.overtime-app .draft-source-toggle[aria-expanded="true"] { color:var(--ot-accent); }
+.overtime-app .draft-generate { position:relative; isolation:isolate; width:116px; height:40px; white-space:nowrap; }
+.overtime-app .draft-generate[data-attention="true"] { border-color:var(--ot-accent); background:var(--ot-tint); color:var(--ot-accent); }
+.overtime-app .draft-attention-sheen { position:absolute; inset:0; overflow:hidden; border-radius:inherit; pointer-events:none; }
+.overtime-app .draft-generate[data-attention="true"] .draft-attention-sheen::before {
+  content:""; position:absolute; inset:0; opacity:0;
+  background:linear-gradient(110deg,transparent 25%,color-mix(in srgb,var(--ot-accent) 18%,transparent) 48%,transparent 72%);
+  animation:draft-attention-sweep 1.8s ease-in-out 3;
+}
+.overtime-app .draft-input { position:relative; display:block; min-width:0; border-radius:8px; }
+.overtime-app .draft-input textarea { display:block; }
+.overtime-app .draft-input::after,.overtime-app .draft-field-arrival { position:absolute; inset:0; border:1px solid var(--ot-accent); border-radius:inherit; pointer-events:none; opacity:0; }
+.overtime-app .draft-input[data-working="true"]::after { content:""; animation:draft-field-working 1.8s ease-in-out infinite; }
+.overtime-app .draft-field-arrival { border-width:2px; animation:draft-field-arrive .6s ease-out both; }
+.overtime-app .draft-source-shell { display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows .24s var(--ot-ease),opacity .18s ease; }
+.overtime-app .draft-source-shell[data-open="true"] { grid-template-rows:1fr; opacity:1; }
+.overtime-app .draft-source-clip { min-height:0; overflow:hidden; }
+.overtime-app .draft-source-panel { margin-top:10px; padding:12px 14px; border:1px solid var(--ot-line); border-radius:8px; color:var(--ot-secondary); font-size:12px; line-height:1.7; }
+.overtime-app .draft-source-panel p { margin:0 0 6px; }
+.overtime-app .draft-source-panel ul { max-height:140px; overflow:auto; scrollbar-gutter:stable; margin:0; padding-left:18px; }
+.overtime-app .draft-source-panel li { overflow-wrap:anywhere; }
+.overtime-app .draft-source-panel time { margin-left:8px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+@keyframes draft-status-in { from { opacity:.2; transform:translateY(2px); } to { opacity:1; transform:translateY(0); } }
+@keyframes draft-working-wave { 0%,100% { opacity:.35; transform:scaleY(.45); } 50% { opacity:.9; transform:scaleY(1); } }
+@keyframes draft-field-working { 0%,100% { opacity:.15; } 50% { opacity:.55; } }
+@keyframes draft-field-arrive { 0% { opacity:0; } 20% { opacity:.85; } 100% { opacity:0; } }
+@keyframes draft-attention-sweep { 0%,8% { opacity:0; transform:translateX(-110%); } 24%,48% { opacity:1; } 72%,100% { opacity:0; transform:translateX(110%); } }
+@media(max-width:600px) {
+  .overtime-app .draft-toolbar { grid-template-columns:minmax(0,1fr) 68px 116px; row-gap:4px; }
+  .overtime-app .draft-source-toggle { grid-column:2; grid-row:1; }
+  .overtime-app .draft-generate { grid-column:3; grid-row:1; }
+  .overtime-app .draft-feedback { grid-column:1 / -1; grid-row:2; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .overtime-app .draft-status-text,.overtime-app .draft-status-mark i,.overtime-app .draft-input[data-working="true"]::after,
+  .overtime-app .draft-field-arrival,.overtime-app .draft-generate[data-attention="true"] .draft-attention-sheen::before { animation:none; }
+  .overtime-app .draft-input[data-working="true"]::after { opacity:.4; }
+  .overtime-app .draft-source-shell { transition:none; }
+}

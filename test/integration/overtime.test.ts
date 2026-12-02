@@ -41,12 +41,17 @@ it("rejects incomplete, short, overlapping and stale writes; preserves valid rec
   try {
     for (const year of ["", "1899", "10000", "2026.1", "invalid"]) assert.equal((await f.call(`${path}?year=${year}`, "member")).status, 400);
     for (const patch of [
+      { content: "" }, { content: " \n\t " }, { outcome: "" }, { outcome: " \n\t " }, { periods: [] },
+      { periods: [{ start: "", end: "", nextDay: false }] },
+      { periods: [{ start: "18:45", end: "20:45", nextDay: false }, { start: "", end: "", nextDay: false }] },
       { date: "2026-02-30" }, { periods: "wrong" }, { periods: [{ start: "18:45", end: "", nextDay: false }] },
       { periods: [{ start: "18:15", end: "19:44", nextDay: false }] }, { periods: [{ start: "18:20", end: "18:40", nextDay: false }] },
       { rest: -1 }, { revision: -1 }, { revision: 1.2 }, { content: "x".repeat(10001) }, { periods: [{ start: "18:45", end: "20:45", nextDay: "false" }] },
     ]) assert.equal((await save(overtimeInput(patch))).status, 400, JSON.stringify(patch).slice(0, 100));
     const id = f.newId(), input = overtimeInput({ date: "2026-12-31", periods: [{ start: "23:00", end: "01:00", nextDay: true }] });
     const created = await save(input, id); assert.equal(created.status, 200);
+    assert.equal((await save({ ...input, revision: 1, content: "" }, id)).status, 400, "editing cannot erase required content");
+    assert.equal((await f.repository.list(2026))[0]!.content, input.content, "rejected edits leave the stored record intact");
     assert.equal((await save(input, id)).status, 200, "identical retried create returns existing record");
     assert.equal((await save(overtimeInput({ date: "2027-01-01", periods: [{ start: "00:30", end: "02:00", nextDay: false }] }))).status, 400, "overlap across years is checked server-side");
     const writes = await Promise.all([save(overtimeInput({ date: "2026-12-31", revision: 1, content: "更新一" }), id), save(overtimeInput({ date: "2026-12-31", revision: 1, content: "更新二" }), id)]);
@@ -54,7 +59,9 @@ it("rejects incomplete, short, overlapping and stale writes; preserves valid rec
     assert.equal((await f.call(`${path}/${id}?revision=1`, "member", "DELETE")).status, 409);
     const overlap = await Promise.all([save(overtimeInput({ date: "2026-12-02" })), save(overtimeInput({ date: "2026-12-02" }))]);
     assert.deepEqual(overlap.map(result => result.status).sort(), [200, 400]);
-    const draft = await save(overtimeInput({ date: "2028-01-01", periods: [], content: "" })); assert.equal(draft.status, 200);
+    const draft = await save(overtimeInput({ date: "2028-01-01", periods: [], content: "" })); assert.equal(draft.status, 400);
+    assert.equal((await f.repository.list(2028)).length, 0, "incomplete submissions create no record");
+    assert.equal((await save(overtimeInput({ date: "2028-01-01" }))).status, 200);
     const years = await (await f.call("/api/v1/overtime/years", "member")).json() as { years: { year: number; count: number }[] };
     assert.deepEqual(years.years, [{ year: 2028, count: 1 }, { year: 2026, count: 2 }]);
     assert.equal((await f.call(`${path}/${id}?revision=2`, "member", "DELETE")).status, 204);
