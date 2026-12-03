@@ -13,7 +13,7 @@ const config = {
   timeoutMs: 1000,
   notificationQueue: { driver: "inline" as const, name: "test-notifications", redisUrl: "redis://127.0.0.1:6379",
     attempts: 2, backoffMs: 10, workerConcurrency: 1 },
-  storage: { driver: "memory" as const, databaseUrl: "postgres://relayhub:relayhub@127.0.0.1:5432/relayhub" },
+  storage: { driver: "memory" as const, databaseUrl: "postgres://platform:platform@127.0.0.1:5432/platform" },
 };
 
 function testRunEvent(): DomainEvent {
@@ -22,10 +22,10 @@ function testRunEvent(): DomainEvent {
     type: "test_run",
     source: "jenkins",
     occurredAt: "2026-01-01T00:00:00Z",
-    repository: "relayhub",
+    repository: "platform",
     branch: "main",
     commit: "abcdef12",
-    dedupKey: "jenkins:test:relayhub:1",
+    dedupKey: "jenkins:test:horizon:1",
     payload: { passed: 10, failed: 1 },
   };
 }
@@ -73,9 +73,9 @@ describe("Relay runtime", () => {
     assert(capabilities.includes("audit.events.query"));
     assert(capabilities.includes("tests.runs.ingest"));
     const preview = await application.capabilities.invoke("notifications.preview-push", {
-      payload: { ref: "refs/heads/main", repository: { name: "relayhub" }, commits: [] },
+      payload: { ref: "refs/heads/main", repository: { name: "platform" }, commits: [] },
     }) as { markdown: string };
-    assert.match(preview.markdown, /relayhub/);
+    assert.match(preview.markdown, /horizon/);
     const queue = await application.capabilities.invoke("notifications.queue.status", {}) as { ready: boolean };
     assert.equal(queue.ready, true);
 

@@ -11,6 +11,7 @@ import { authorizeWebhook } from "./security/http.js";
 import { ApiRequestBodyError } from "./core/http-routes.js";
 import { rejectCrossOriginWrite } from "./security/module.js";
 import { eventStreamResponder } from "./http/event-stream.js";
+import { PLATFORM_EVENT_HEADER } from "./branding.js";
 
 const MAX_BODY_BYTES = 1024 * 1024;
 // Push hooks include changed file paths even though notifications only use commit summaries.
@@ -114,7 +115,7 @@ export function createRelayHttpServer(config: Pick<Config, "releaseId" | "access
           const denied = authenticator.authorize(principal, route);
           if (denied) {
             // Human-facing report links are commonly opened from DingTalk's
-            // external browser, where the RelayHub session cookie is absent.
+            // external browser, where the platform session cookie is absent.
             // Keep the report protected, but send the browser to the login
             // screen instead of exposing an API-shaped AUTH_REQUIRED payload.
             if ((denied.status === 401 || principal?.passwordChangeRequired) && request.method === "GET" && (url.pathname === "/reports/qa" || /^\/api\/v1\/test-reports\/[A-Za-z0-9_-]{8,128}\/page$/.test(url.pathname))) {
@@ -179,7 +180,7 @@ export function createRelayHttpServer(config: Pick<Config, "releaseId" | "access
 
     try {
       const body = await readBody(request, MAX_WEBHOOK_BODY_BYTES);
-      if (!request.headers["x-relayhub-event"] && !request.headers["x-github-event"] && !request.headers["x-gitlab-event"]) {
+      if (!request.headers[PLATFORM_EVENT_HEADER] && !request.headers["x-github-event"] && !request.headers["x-gitlab-event"]) {
         if (body.length > MAX_BODY_BYTES) throw new RequestBodyTooLargeError("request body exceeds 1 MiB");
         let payload: unknown;
         try { payload = JSON.parse(body.toString("utf8")); }
@@ -197,7 +198,7 @@ export function createRelayHttpServer(config: Pick<Config, "releaseId" | "access
       if (!authorizeWebhook(config.access, request.headers, body, request.socket.remoteAddress)) {
         json(response, 401, { error: "Webhook source is not authorized" }); return;
       }
-      if (request.headers["x-relayhub-event"] === "release") {
+      if (request.headers[PLATFORM_EVENT_HEADER] === "release") {
         let payload: unknown;
         try { payload = JSON.parse(body.toString("utf8")); }
         catch { json(response, 400, { error: "invalid JSON" }); return; }

@@ -14,18 +14,18 @@ import { createNotificationWorker } from "../../src/notifications/worker.js";
 import { notificationTask } from "../helpers/notification-fixture.js";
 import type { DeliveryResult, NotificationTask } from "../../src/notifications/types.js";
 
-const databaseUrl = process.env.RELAYHUB_TEST_DATABASE_URL, redisUrl = process.env.RELAYHUB_TEST_REDIS_URL;
+const databaseUrl = process.env.TEST_DATABASE_URL, redisUrl = process.env.TEST_REDIS_URL;
 const enabled = Boolean(databaseUrl && redisUrl);
 
 it("recovers notification crashes and protects final receipts using real PostgreSQL and Redis in an isolated schema and queue",
   { skip: !enabled, timeout: 30_000 }, async t => {
-    const nonce = randomUUID().replaceAll("-", ""), schema = `relayhub_verify_${nonce}`;
+    const nonce = randomUUID().replaceAll("-", ""), schema = `platform_verify_${nonce}`;
     const root = new Pool({ connectionString: databaseUrl!, max: 1 });
     const scoped = new URL(databaseUrl!); scoped.searchParams.set("options", `-c search_path=${schema}`);
     const database = new PostgresDatabase(scoped.href);
     const config = { driver: "redis" as const, name: `verify_${nonce}`, redisUrl: redisUrl!,
       attempts: 2, backoffMs: 10, workerConcurrency: 1 };
-    const rawQueue = new Queue<NotificationTask, DeliveryResult>(config.name, { connection: { url: redisUrl! }, prefix: "relayhub" });
+    const rawQueue = new Queue<NotificationTask, DeliveryResult>(config.name, { connection: { url: redisUrl! }, prefix: "platform" });
     const queue = new BullMqNotificationQueue(config, rawQueue);
     const repository = new PostgresNotificationTaskRepository(database);
     let sends = 0;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { THEMES } from "../../src/management-ui/themes.js";
 import { Icon } from "../shared/Icon.js";
 import { applyTheme, savedTheme } from "./theme.js";
+import { platformStorageKey } from "../../src/branding.js";
 
 export function ThemePicker() {
   const [theme, setTheme] = useState(savedTheme);
@@ -10,7 +11,7 @@ export function ThemePicker() {
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     applyTheme(theme);
-    try { localStorage.setItem("relayhub.theme", theme.id); } catch { /* Storage can be disabled. */ }
+    try { localStorage.setItem(platformStorageKey("theme"), theme.id); } catch { /* Storage can be disabled. */ }
   }, [theme]);
   useEffect(() => {
     if (!open) return;

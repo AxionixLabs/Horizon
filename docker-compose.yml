@@ -7,13 +7,13 @@ services:
     security_opt:
       - seccomp=unconfined
     environment:
-      POSTGRES_DB: relayhub
-      POSTGRES_USER: relayhub
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-relayhub}
+      POSTGRES_DB: platform
+      POSTGRES_USER: platform
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-platform}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U relayhub -d relayhub"]
+      test: ["CMD-SHELL", "pg_isready -U platform -d platform"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -31,7 +31,7 @@ services:
       retries: 10
 
   api:
-    image: relayhub-api
+    image: platform-api
     build: .
     restart: unless-stopped
     ports:
@@ -47,7 +47,7 @@ services:
       NOTIFICATION_QUEUE_DRIVER: redis
       REDIS_URL: redis://redis:6379
       STORAGE_DRIVER: postgres
-      DATABASE_URL: postgres://relayhub:${POSTGRES_PASSWORD:-relayhub}@postgres:5432/relayhub
+      DATABASE_URL: postgres://platform:${POSTGRES_PASSWORD:-platform}@postgres:5432/platform
     volumes:
       - calendar_data:/app/data/calendars
       - zentao_bugs_data:/app/data/zentao-bugs-events
@@ -60,7 +60,7 @@ services:
         condition: service_healthy
 
   worker:
-    image: relayhub-api
+    image: platform-api
     restart: unless-stopped
     command: ["node", "dist/worker.js"]
     env_file: .env
@@ -68,7 +68,7 @@ services:
       NOTIFICATION_QUEUE_DRIVER: redis
       REDIS_URL: redis://redis:6379
       STORAGE_DRIVER: postgres
-      DATABASE_URL: postgres://relayhub:${POSTGRES_PASSWORD:-relayhub}@postgres:5432/relayhub
+      DATABASE_URL: postgres://platform:${POSTGRES_PASSWORD:-platform}@postgres:5432/platform
     depends_on:
       postgres:
         condition: service_healthy

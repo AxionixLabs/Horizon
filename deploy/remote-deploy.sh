@@ -29,7 +29,7 @@ chmod 700 "$DEPLOY_DIR/.deployments" "$BACKUP_DIR"
 chmod 600 "$STAGE_DIR/.env"
 previous_image=""
 if [ -f docker-compose.yml ]; then previous_image="$(docker compose images -q api | head -n 1)"; fi
-if [ -n "$previous_image" ]; then docker tag "$previous_image" "relayhub-api:before-$RELEASE_ID"; fi
+if [ -n "$previous_image" ]; then docker tag "$previous_image" "platform-api:before-$RELEASE_ID"; fi
 set --
 for item in .env docker-compose.yml Dockerfile package.json package-lock.json tsconfig.json .dockerignore src deploy; do
   if [ -e "$item" ]; then set -- "$@" "$item"; fi
@@ -69,7 +69,9 @@ rollback() {
     if [ -f "$BACKUP_DIR/previous-runtime.tar.gz" ]; then tar -xzf "$BACKUP_DIR/previous-runtime.tar.gz" -C "$DEPLOY_DIR"; fi
     if [ -f "$DEPLOY_DIR/.env" ]; then chmod 600 "$DEPLOY_DIR/.env"; fi
     if [ -n "$previous_image" ]; then
-      docker tag "relayhub-api:before-$RELEASE_ID" relayhub-api
+      docker tag "platform-api:before-$RELEASE_ID" platform-api
+      previous_service_image="$(awk '/^  api:/{in_api=1; next} in_api && /^[^ ]/{exit} in_api && /image:/{print $2; exit}' docker-compose.yml)"
+      [ -z "$previous_service_image" ] || docker tag "platform-api:before-$RELEASE_ID" "$previous_service_image"
       if docker compose config --services | grep -qx 'zentao-bugs-events'; then
         docker compose up -d --no-deps api worker zentao-bugs-events || true
       else
@@ -91,19 +93,19 @@ rollback() {
     fi
   fi
   case "$STAGE_DIR" in
-    /tmp/relayhub-stage-*) rm -rf -- "$STAGE_DIR" ;;
+    /tmp/platform-stage-*) rm -rf -- "$STAGE_DIR" ;;
   esac
   exit "$result"
 }
 trap rollback EXIT
 
 echo "[INFO] Building release $RELEASE_ID..."
-docker build --build-arg "RELAYHUB_RELEASE_ID=$RELEASE_ID" -t "relayhub-api:$RELEASE_ID" "$STAGE_DIR"
+docker build --build-arg "RELEASE_ID=$RELEASE_ID" -t "platform-api:$RELEASE_ID" "$STAGE_DIR"
 echo '[INFO] Validating staged configuration...'
 # Compose resolves quoting, interpolation and service overrides exactly as it will at activation.
 # Pass the resolved environment over stdin so credentials never enter arguments or log output.
 docker compose --project-directory "$STAGE_DIR" -f "$STAGE_DIR/docker-compose.yml" config --format json |
-  docker run --rm -i --network none "relayhub-api:$RELEASE_ID" node --input-type=module -e "
+  docker run --rm -i --network none "platform-api:$RELEASE_ID" node --input-type=module -e "
     import {loadConfig} from './dist/config.js';
     try {
       let input = ''; for await (const chunk of process.stdin) input += chunk;
@@ -119,26 +121,27 @@ switched=true
 # Runtime data and prior deployment backups are never included in the uploaded archive.
 tar -C "$STAGE_DIR" -cf - . | tar -C "$DEPLOY_DIR" -xf -
 chmod 600 "$DEPLOY_DIR/.env"
-docker tag "relayhub-api:$RELEASE_ID" relayhub-api
+docker tag "platform-api:$RELEASE_ID" platform-api
 mkdir -p redis/data
 chown -R 999:1000 redis/data
 chmod 750 redis/data
+
 for service in postgres redis; do
   if [ -z "$(docker compose ps --status running --quiet "$service")" ]; then docker compose up -d "$service"; fi
 done
 echo '[INFO] Applying phone loan database migration...'
 attempt=0
-until docker compose exec -T postgres pg_isready -U relayhub -d relayhub >/dev/null 2>&1; do
+until docker compose exec -T postgres pg_isready -U platform -d platform >/dev/null 2>&1; do
   attempt=$((attempt + 1))
   if [ "$attempt" -ge 20 ]; then echo '[ERROR] PostgreSQL was not ready for the phone loan migration.' >&2; exit 1; fi
   sleep 2
 done
-docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U relayhub -d relayhub < "$STAGE_DIR/deploy/sql/phone-loans.sql"
-docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U relayhub -d relayhub < "$STAGE_DIR/deploy/sql/ai-workflows.sql"
-docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U relayhub -d relayhub < "$STAGE_DIR/deploy/sql/ai-capability-settings.sql"
-docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U relayhub -d relayhub < "$STAGE_DIR/deploy/sql/ai-capability-prompts.sql"
-docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U relayhub -d relayhub < "$STAGE_DIR/deploy/sql/ai-capability-presets.sql"
-docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U relayhub -d relayhub < "$STAGE_DIR/deploy/sql/personal-work-facts.sql"
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/phone-loans.sql"
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/ai-workflows.sql"
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/ai-capability-settings.sql"
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/ai-capability-prompts.sql"
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/ai-capability-presets.sql"
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/personal-work-facts.sql"
 docker compose up -d --no-deps --remove-orphans api worker
 
 echo '[INFO] Checking API, storage, worker, recovery and configured producers...'
@@ -167,7 +170,7 @@ docker compose exec -T api node -e "fetch('http://127.0.0.1:8000/api/v1/runtime'
 config_sha="$(sha256sum .env | cut -d ' ' -f 1)"
 echo '[INFO] Synchronizing the active Nginx upload limit...'
 nginx_switched=true
-sh "$STAGE_DIR/deploy/sync-nginx-upload.sh" apply "$BACKUP_DIR/nginx" "$STAGE_DIR/deploy/nginx/relayhub.conf" "${DEPLOY_NGINX_CONFIG_DIR:-/etc/nginx/conf.d}"
+sh "$STAGE_DIR/deploy/sync-nginx-upload.sh" apply "$BACKUP_DIR/nginx" "$STAGE_DIR/deploy/nginx/platform.conf" "${DEPLOY_NGINX_CONFIG_DIR:-/etc/nginx/conf.d}"
 echo '[INFO] Checking uploads through the public proxy...'
 attempt=0
 until sh "$STAGE_DIR/deploy/check-upload-proxy.sh"; do
@@ -175,7 +178,7 @@ until sh "$STAGE_DIR/deploy/check-upload-proxy.sh"; do
   if [ "$attempt" -ge 5 ]; then echo '[ERROR] Public BUG upload endpoint failed its proxy check.' >&2; exit 1; fi
   sleep 1
 done
-printf '{"releaseId":"%s","image":"relayhub-api:%s","configurationSha256":"%s","deployedAt":"%s"}\n'   "$RELEASE_ID" "$RELEASE_ID" "$config_sha" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$BACKUP_DIR/release.json"
+printf '{"releaseId":"%s","image":"platform-api:%s","configurationSha256":"%s","deployedAt":"%s"}\n'   "$RELEASE_ID" "$RELEASE_ID" "$config_sha" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$BACKUP_DIR/release.json"
 cp "$BACKUP_DIR/release.json" "$DEPLOY_DIR/.deployments/current.json"
 docker compose ps
 echo "[OK] Release $RELEASE_ID is healthy."

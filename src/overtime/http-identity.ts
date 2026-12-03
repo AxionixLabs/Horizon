@@ -1,6 +1,8 @@
 import type { ApiRequest } from "../core/http-routes.js";
 
-export const OVERTIME_ACTOR_HEADER = "x-relayhub-actor-id";
+import { OVERTIME_ACTOR_HEADER } from "../branding.js";
+
+export { OVERTIME_ACTOR_HEADER };
 export const OVERTIME_ACCOUNT_CHANGED = "登录账号已变化或页面已过期，请先复制当前填写内容，再刷新页面后操作";
 
 /** An expected identity is a precondition, never an alternate owner or authorization. */

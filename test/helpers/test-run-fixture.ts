@@ -1,9 +1,9 @@
 export function testRunInput(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     externalId: "ci-100",
-    project: "relayhub",
+    project: "horizon",
     source: "jenkins",
-    repository: "relayhub",
+    repository: "horizon",
     branch: "main",
     commit: "abcdef12",
     triggeredBy: "alice",

@@ -2,6 +2,7 @@ import type { ReleaseCandidate } from "../../../src/release-testing/types.js";
 import { DEFAULT_TASK_QUERY, parseTaskQuery, type TaskDetailData, type TaskQuery, type TaskWorkspaceBoard } from "../../../src/release-testing/task-catalog.js";
 import { ApiError, requestJson } from "../../shared/api.js";
 import { reconcile } from "../../shared/reconcile.js";
+import { platformStorageKey } from "../../../src/branding.js";
 
 export async function loadBoard(signal?: AbortSignal, query: TaskQuery = DEFAULT_TASK_QUERY): Promise<TaskWorkspaceBoard> {
   const params = new URLSearchParams(Object.entries(query).filter(([key, value]) => value !== DEFAULT_TASK_QUERY[key as keyof TaskQuery]).map(([key, value]) => [key, String(value)]));
@@ -14,7 +15,7 @@ export async function loadBoard(signal?: AbortSignal, query: TaskQuery = DEFAULT
 interface BoardSnapshot { board?: TaskWorkspaceBoard; loading: boolean; error: string; orderPending?: boolean; query: TaskQuery; detail?: TaskDetailData; detailLoading?: boolean; detailError?: string; detailDeleted?: boolean }
 
 function savedQuery(): TaskQuery {
-  try { return parseTaskQuery(new URLSearchParams(localStorage.getItem("relayhub.task-query") ?? "")); } catch { return { ...DEFAULT_TASK_QUERY }; }
+  try { return parseTaskQuery(new URLSearchParams(localStorage.getItem(platformStorageKey("task-query")) ?? "")); } catch { return { ...DEFAULT_TASK_QUERY }; }
 }
 
 function retainOrder<T extends { id: string }>(before: T[], after: T[]): T[] {
@@ -71,7 +72,7 @@ export function createBoardStore(read: typeof loadBoard = loadBoard) {
     },
     setQuery(change: Partial<TaskQuery>) {
       const query = { ...snapshot.query, ...change };
-      try { localStorage.setItem("relayhub.task-query", new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)])).toString()); } catch { /* Storage is optional. */ }
+      try { localStorage.setItem(platformStorageKey("task-query"), new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)])).toString()); } catch { /* Storage is optional. */ }
       publish({ ...snapshot, query });
       return this.refresh();
     },

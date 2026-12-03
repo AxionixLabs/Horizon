@@ -1,3 +1,4 @@
+import { PLATFORM_BRAND } from "../branding.js";
 import { AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header, HeadingLevel, LevelFormat, Packer, PageNumber, Paragraph, Table, TableCell, TableLayoutType, TableRow, TabStopType, TextRun, VerticalAlign, WidthType } from "docx";
 import type { IParagraphOptions, IParagraphStyleOptions, IRunOptions, ParagraphChild } from "docx";
 import { groupReportCompatibility } from "./compatibility.js";
@@ -164,7 +165,7 @@ export async function renderTestReportDocx(report: TestReport): Promise<Buffer> 
     run: { font, ...run, sizeComplexScript: run.size }, paragraph: { spacing: { after: id === "ReportMeta" ? 100 : 160, line: 330 } },
   }));
   return Packer.toBuffer(new Document({
-    title: doc.reportTitle, subject: doc.taskTitle, creator: "Quality lab", description: "冻结测试报告",
+    title: doc.reportTitle, subject: doc.taskTitle, creator: PLATFORM_BRAND.name, description: "冻结测试报告",
     styles: { default: {
       document: { run: { font, size: 22, sizeComplexScript: 22, color: "252925" }, paragraph: { spacing: { after: 160, line: 330 } } },
       title: { run: { font, size: 52, bold: true, color: "000000" }, paragraph: { spacing: { before: 80, after: 180 }, keepNext: true } },

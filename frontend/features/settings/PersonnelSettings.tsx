@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { platformStorageKey } from "../../../src/branding.js";
 import type { TestPersonnel, WorkflowBoard } from "../../../src/release-testing/types.js";
 import type { BoardStore } from "../testing/board-store.js";
 import { requestJson } from "../../shared/api.js";
@@ -30,7 +31,7 @@ export function PersonnelSettings({ board, store, active }: { board: WorkflowBoa
   const [resetAccount, setResetAccount] = useState<{ account: PlatformAccount; department?: string }>();
   const [accountPerson, setAccountPerson] = useState<TestPersonnel>();
   const [adding, setAdding] = useState(false), [busy, setBusy] = useState(false), [refreshingId, setRefreshingId] = useState(""), [syncProgress, setSyncProgress] = useState<SyncProgress>();
-  const [syncRoot, setSyncRoot] = useState(() => { try { return localStorage.getItem("relayhub.personnel.sync-root") || "智能信息化部"; } catch { return "智能信息化部"; } });
+  const [syncRoot, setSyncRoot] = useState(() => { try { return localStorage.getItem(platformStorageKey("personnel.sync-root")) || "智能信息化部"; } catch { return "智能信息化部"; } });
   const locked = useRef(false);
   const personnel = board.personnel ?? [];
   const entries = useMemo(() => personnelEntries(personnel, canManageAccounts ? accounts ?? [] : []), [personnel, accounts, canManageAccounts]);
@@ -63,7 +64,7 @@ export function PersonnelSettings({ board, store, active }: { board: WorkflowBoa
     const rootDepartment = syncRoot.trim();
     if (!rootDepartment) { notify("请输入钉钉同步部门", true); return; }
     locked.current = true; setBusy(true); setSyncProgress({ status: "running", phase: "departments", processed: 0 });
-    try { localStorage.setItem("relayhub.personnel.sync-root", rootDepartment); } catch { /* Private browsing may deny storage. */ }
+    try { localStorage.setItem(platformStorageKey("personnel.sync-root"), rootDepartment); } catch { /* Private browsing may deny storage. */ }
     try {
       const started = await requestJson<{ jobId: string }>("/api/v1/management/personnel/sync", { method: "POST", body: JSON.stringify({ rootDepartment }) });
       let result: { total: number; added: number; updated: number; disabled: number } | undefined;

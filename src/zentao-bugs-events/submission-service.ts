@@ -9,6 +9,7 @@ import type { LogAnalysisDraft, LogAnalysisSnapshot, LogSubmissionNotifier, LogS
 import { InMemoryLogSubmissionRepository, type LogSubmissionRepository } from "./submission-repository.js";
 import { currentAttempt, SubmissionTasks, SubmissionRequestConflict,
   type SubmissionTaskContext, type SubmissionTaskOptions } from "./submission-tasks.js";
+import { PLATFORM_SUBMISSION_LABEL, PLATFORM_SUBMISSION_PREFIX } from "../branding.js";
 
 export class LogSubmissionConflict extends Error {
   constructor(readonly submissionId: string) {
@@ -444,7 +445,7 @@ export class ZentaoBugSubmissionService {
   private async createOutcome(context: SubmissionTaskContext, record: LogSubmissionRecord,
     analysis: LogAnalysisDraft, token: string): Promise<LogSubmissionOutcome> {
     if (!this.workflowClient) throw new Error("ZenTao submission workflow unavailable");
-    const creationKey = record.creationKey ?? `relayhub-${createHash("sha256").update(record.submissionId).digest("hex")}`;
+    const creationKey = record.creationKey ?? `${PLATFORM_SUBMISSION_PREFIX}${createHash("sha256").update(record.submissionId).digest("hex")}`;
     if (record.creationKey || context.attempt.operation === "reconcile") {
       const found = await this.workflowClient.findCreatedBug?.(record.source.productID!, creationKey, token, context.signal);
       if (!found) throw new Error("Creation outcome remains unknown");
@@ -454,7 +455,7 @@ export class ZentaoBugSubmissionService {
     }
     const analyzed: LogSubmissionRecord = { ...record, status: "analyzed", analysis, outcome: undefined, error: undefined };
     const request = parseZentaoBugCreateInput(await submissionBugRequest(analyzed, token, this.workflowClient));
-    request.bug.steps = `<!-- RelayHub submission: ${creationKey} -->${request.bug.steps ?? ""}`;
+    request.bug.steps = `<!-- ${PLATFORM_SUBMISSION_LABEL}: ${creationKey} -->${request.bug.steps ?? ""}`;
     const zentaoAttachments = record.attachments.filter(attachment => attachment.role !== "reference_image");
     await context.update({ status: "creating_bug", analysis, creationKey });
     let created;

@@ -69,4 +69,4 @@ npm run build:frontend
 node --import tsx --test test/unit/overtime.test.ts test/unit/overtime-export.test.ts test/integration/overtime.test.ts test/integration/overtime-browser.test.ts test/integration/overtime-postgres.test.ts
 ```
 
-PostgreSQL 集成测试通过 `RELAYHUB_TEST_POSTGRES_URL` 指定独立测试数据库，在随机 schema 内建表并清理，未配置时跳过。不应指向生产库。浏览器测试使用隔离内存数据，不调用真实通知。
+PostgreSQL 集成测试通过 `TEST_POSTGRES_URL` 指定独立测试数据库，在随机 schema 内建表并清理，未配置时跳过。不应指向生产库。浏览器测试使用隔离内存数据，不调用真实通知。

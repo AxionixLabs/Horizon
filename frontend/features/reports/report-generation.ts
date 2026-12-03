@@ -1,3 +1,4 @@
+import { PLATFORM_BRAND } from "../../../src/branding.js";
 const receiptKey = "report-generation-receipt";
 const minimumDuration = 5000;
 
@@ -36,7 +37,7 @@ export function startReportGeneration(root: HTMLElement, signal: AbortSignal, pr
         <div class="rw-manuscript-section"><b>01</b><div><i></i><i></i><i></i></div></div>
         <div class="rw-manuscript-matrix"><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div class="rw-manuscript-section rw-manuscript-last"><b>02</b><div><i></i><i></i></div></div>
-        <span class="rw-manuscript-folio">QUALITY LAB <b>01</b></span>
+        <span class="rw-manuscript-folio">${PLATFORM_BRAND.name} <b>01</b></span>
         <span class="rw-manuscript-scan"></span>
       </div>
     </div>

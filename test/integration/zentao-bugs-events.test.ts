@@ -16,7 +16,7 @@ const config: Config = {
   host: "127.0.0.1", port: 8000, dingTalkAccessToken: "token", dingTalkSecret: "secret", timeoutMs: 1000,
   notificationQueue: { driver: "inline", name: "test", redisUrl: "redis://127.0.0.1:6379",
     attempts: 1, backoffMs: 1, workerConcurrency: 1 },
-  storage: { driver: "memory", databaseUrl: "postgres://relayhub:relayhub@127.0.0.1/relayhub" },
+  storage: { driver: "memory", databaseUrl: "postgres://platform:platform@127.0.0.1/platform" },
   access: { trustedWebhookIps: ["127.0.0.1"] },
 };
 

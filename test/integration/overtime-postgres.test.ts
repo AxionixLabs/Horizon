@@ -8,7 +8,7 @@ import { OvertimeService } from "../../src/overtime/service.js";
 import type { ApiPrincipal } from "../../src/core/http-routes.js";
 import { overtimeInput } from "../helpers/overtime-fixture.js";
 
-const url = process.env.RELAYHUB_TEST_POSTGRES_URL;
+const url = process.env.TEST_POSTGRES_URL;
 it("persists overtime across restart, serializes overlap validation and rolls back failed writes", { skip: !url }, async () => {
   const control = new PostgresDatabase(url!), schema = `overtime_test_${randomUUID().replaceAll("-", "")}`;
   const scoped = new URL(url!); scoped.searchParams.set("options", `-c search_path=${schema}`);

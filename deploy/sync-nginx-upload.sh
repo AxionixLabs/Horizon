@@ -28,25 +28,25 @@ nginx -t
 
 # Preserve the live webhook authentication directives. Only the body limit is managed here.
 target=""
-for candidate in "$CONFIG_DIR/relayhub.conf" "$CONFIG_DIR/notification.conf"; do
+for candidate in "$CONFIG_DIR/platform.conf" "$CONFIG_DIR/notification.conf"; do
   [ -f "$candidate" ] || continue
-  [ -z "$target" ] || { echo '[ERROR] Multiple RelayHub proxy configurations exist; refusing an ambiguous update.' >&2; exit 1; }
+  [ -z "$target" ] || { echo '[ERROR] Multiple platform proxy configurations exist; refusing an ambiguous update.' >&2; exit 1; }
   target="$candidate"
 done
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 [ ! -e "$BACKUP_DIR/target" ] || { echo '[ERROR] Nginx backup already exists.' >&2; exit 1; }
 if [ -n "$target" ]; then
-  nginx -T 2>/dev/null | grep -Fxq "# configuration file $target:" || { echo '[ERROR] RelayHub proxy configuration is not loaded by Nginx.' >&2; exit 1; }
-  grep -Eq '^[[:space:]]*proxy_pass[[:space:]]+http://(127\.0\.0\.1:8000|relayhub_api);' "$target" || { echo '[ERROR] Unexpected RelayHub proxy upstream.' >&2; exit 1; }
-  [ "$(grep -Ec '^[[:space:]]*server[[:space:]]*\{' "$target")" -eq 1 ] || { echo '[ERROR] Expected one RelayHub virtual host.' >&2; exit 1; }
+  nginx -T 2>/dev/null | grep -Fxq "# configuration file $target:" || { echo '[ERROR] Platform proxy configuration is not loaded by Nginx.' >&2; exit 1; }
+  grep -Eq '^[[:space:]]*proxy_pass[[:space:]]+http://(127\.0\.0\.1:8000|[A-Za-z0-9_]+);' "$target" || { echo '[ERROR] Unexpected platform proxy upstream.' >&2; exit 1; }
+  [ "$(grep -Ec '^[[:space:]]*server[[:space:]]*\{' "$target")" -eq 1 ] || { echo '[ERROR] Expected one platform virtual host.' >&2; exit 1; }
   cp -p "$target" "$BACKUP_DIR/previous.conf"
 else
-  target="$CONFIG_DIR/relayhub.conf"
+  target="$CONFIG_DIR/platform.conf"
   touch "$BACKUP_DIR/created"
 fi
 printf '%s\n' "$target" > "$BACKUP_DIR/target"
-temporary="$(mktemp "$CONFIG_DIR/.relayhub-upload.XXXXXX")"
+temporary="$(mktemp "$CONFIG_DIR/.platform-upload.XXXXXX")"
 changed=false
 cleanup() {
   result=$?
@@ -69,9 +69,12 @@ if [ -f "$BACKUP_DIR/previous.conf" ]; then
 else
   cp "$SOURCE_CONFIG" "$temporary"
 fi
+# Keep live auth rules while using a neutral internal variable prefix. The
+# protocol remains unchanged.
+sed -Ei 's/[[:alnum:]_]+_zentao_authorization/platform_zentao_authorization/g' "$temporary"
 changed=true
 mv -f -- "$temporary" "$target"
 nginx -t
-nginx -T 2>/dev/null | grep -Fxq "# configuration file $target:" || { echo '[ERROR] Updated RelayHub proxy configuration is not loaded.' >&2; exit 1; }
+nginx -T 2>/dev/null | grep -Fxq "# configuration file $target:" || { echo '[ERROR] Updated Platform proxy configuration is not loaded.' >&2; exit 1; }
 nginx -s reload
-echo "[OK] Active RelayHub proxy upload limit: $limit."
+echo "[OK] Active platform proxy upload limit: $limit."

@@ -35,8 +35,8 @@ describe("notification access policy", () => {
     assert.equal(authorizeWebhook(settings, github, Buffer.from("changed"), "127.0.0.1"), false);
     assert.equal(authorizeWebhook(settings, { "x-gitlab-event": "Push Hook", "x-gitlab-token": token }, body), true);
     assert.equal(authorizeWebhook(settings, { "x-gitlab-event": "Push Hook" }, body, "127.0.0.1"), false);
-    assert.equal(authorizeWebhook(settings, { "x-relayhub-event": "release", authorization: `Bearer ${token}` }, body), true);
-    assert.equal(authorizeWebhook(settings, { ...github, "x-relayhub-event": "release" }, body), false);
+    assert.equal(authorizeWebhook(settings, { "x-platform-event": "release", authorization: `Bearer ${token}` }, body), true);
+    assert.equal(authorizeWebhook(settings, { ...github, "x-platform-event": "release" }, body), false);
     assert.equal(authorizeWebhook(settings, { ...github, "x-gitlab-event": "Push Hook" }, body), false);
     assert.equal(authorizeWebhook(settings, {}, body, "127.0.0.1"), false);
   });

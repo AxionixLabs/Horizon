@@ -26,7 +26,7 @@ async function setupService(clock: () => Date) {
 }
 
 it("checks at Shanghai 17:00 on working dates and routes only the frozen user's devices", async t => {
-  const directory = await mkdtemp(join(tmpdir(), "relayhub-phone-calendar-"));
+  const directory = await mkdtemp(join(tmpdir(), "horizon-phone-calendar-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const calendarFile = join(directory, "calendar.json");
   await writeFile(calendarFile, JSON.stringify({ years: [2026], holidays: ["2026-12-07"], workdays: ["2026-12-06"] }));

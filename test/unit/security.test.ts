@@ -8,7 +8,7 @@ import { InMemorySecurityRepository, newAuthUser } from "../../src/security/repo
 import { hashPassword, verifyPassword } from "../../src/security/password.js";
 import type { AuthConfig } from "../../src/security/auth-config.js";
 
-const config: AuthConfig = { sessionTtlMs: 3_600_000, cookieName: "relayhub_session", secureCookie: false };
+const config: AuthConfig = { sessionTtlMs: 3_600_000, cookieName: "platform_session", secureCookie: false };
 
 it("clears obsolete stored group grants on startup without changing members, roles or valid extra grants", async () => {
   const repository = new InMemorySecurityRepository();
@@ -102,7 +102,7 @@ describe("security roles and groups", () => {
 });
 
 it("validates authentication settings without a disabled-mode escape hatch", () => {
-  assert.deepEqual(loadAuthConfig({ AUTH_ENABLED: "false", ADMIN_API_TOKEN: "old-token" }), { sessionTtlMs: 43200000, cookieName: "relayhub_session", secureCookie: false });
+  assert.deepEqual(loadAuthConfig({ AUTH_ENABLED: "false", ADMIN_API_TOKEN: "old-token" }), { sessionTtlMs: 43200000, cookieName: "platform_session", secureCookie: false });
   for (const env of [{ AUTH_SESSION_TTL_MS: "1" }, { AUTH_SESSION_TTL_MS: "99999999999999999" }, { AUTH_SESSION_TTL_MS: "NaN" }, { AUTH_COOKIE_NAME: "bad;cookie" }, { AUTH_BOOTSTRAP_USERNAME: "root" }, { AUTH_BOOTSTRAP_USERNAME: "root", AUTH_BOOTSTRAP_PASSWORD: "short" }]) assert.throws(() => loadAuthConfig(env));
   assert.equal(loadAuthConfig({ AUTH_SECURE_COOKIE: "true" }).secureCookie, true);
 });
@@ -148,7 +148,7 @@ it("expires and revokes sessions, reflects disabled accounts, and bounds login a
   const session = await repository.findSession(createHash("sha256").update(token).digest("hex")); assert(session);
   await repository.saveSession({ ...session, expiresAt: new Date(0).toISOString() });
   assert.equal(await service.authenticate(request), undefined);
-  assert.equal(await service.authenticate({ ...request, headers: { cookie: "relayhub_session=broken" } }), undefined);
+  assert.equal(await service.authenticate({ ...request, headers: { cookie: "platform_session=broken" } }), undefined);
   assert.equal(await service.authenticate({ ...request, headers: {} }), undefined);
   assert.match(await service.logout({ headers: {} }), /Max-Age=0/);
   for (let index = 0; index < 10; index++) await assert.rejects(service.login("nobody", "wrong-password", "1.1.1.1"), /用户名或密码/);

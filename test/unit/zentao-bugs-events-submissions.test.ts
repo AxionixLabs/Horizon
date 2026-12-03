@@ -737,7 +737,7 @@ describe("ZenTao log submissions", () => {
 });
 
 describe("DingTalk log routing webhook", () => {
-  it("sends the fixed relayhub event contract without exposing the connector URL", async () => {
+  it("sends the fixed horizon event contract without exposing the connector URL", async () => {
     let requestedUrl = "";
     let requestedInit: RequestInit | undefined;
     const notifier = new DingTalkLogSubmissionNotifier("https://connector.dingtalk.com/webhook/flow/test-flow", 1_000,
@@ -756,12 +756,12 @@ describe("DingTalk log routing webhook", () => {
     assert.equal(requestedInit?.method, "POST");
     assert.equal(new Headers(requestedInit?.headers).get("content-type"), "application/json");
     assert.deepEqual({ ...payload, occurredAt: "<timestamp>" }, {
-      eventId: "relayhub",
+      eventId: "platform",
       occurredAt: "<timestamp>",
       schemaVersion: 1,
       level: "warning",
       eventType: "zentao_bug_not_created",
-      source: "relayhub",
+      source: "platform",
       title: "【待确认】未发现明确异常",
       userId: "ding-user-123",
       content: "1、指定应用NEEWER Home在日志/截图/录屏中无法分析出有效缺陷，请补充说明",

@@ -22,7 +22,7 @@ function record(status: LogSubmissionRecord["status"], fill: number): LogSubmiss
 }
 
 async function temporary(action: (directory: string) => Promise<void>): Promise<void> {
-  const directory = await mkdtemp(join(tmpdir(), "relayhub-zentao-submissions-"));
+  const directory = await mkdtemp(join(tmpdir(), "horizon-zentao-submissions-"));
   try { await action(directory); }
   finally { await rm(directory, { recursive: true, force: true }); }
 }

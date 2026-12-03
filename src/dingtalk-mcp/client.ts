@@ -1,5 +1,6 @@
 import { detailUrl } from "./config.js";
 import { DingTalkMcpSessionError, validateCookies, type SessionCookie } from "./session.js";
+import { PLATFORM_BRAND } from "../branding.js";
 
 export interface McpEndpoint {
   instanceId: string;
@@ -40,7 +41,7 @@ export async function fetchEndpoint(instanceId: string, cookies: SessionCookie[]
     if (cookie.length > 65_536) throw new DingTalkMcpSessionError("session_unavailable");
     const response = await request(target.href, { redirect: "manual", signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
       headers: { Accept: "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8", Cookie: cookie,
-        Referer: "https://login.dingtalk.com/", "User-Agent": "RelayHub-DingTalk-MCP/1.0" } });
+        Referer: "https://login.dingtalk.com/", "User-Agent": `${PLATFORM_BRAND.name}-DingTalk-MCP/1.0` } });
     try {
       if ([301, 302, 303, 307, 308, 401, 403].includes(response.status)) throw new DingTalkMcpSessionError("login_required");
       if (!response.ok) throw new DingTalkMcpSessionError("upstream_unavailable");

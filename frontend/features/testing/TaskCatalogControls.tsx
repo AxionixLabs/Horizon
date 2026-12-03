@@ -3,13 +3,14 @@ import { TASK_TYPE_OPTIONS } from "../../../src/release-testing/task-types.js";
 import { taskStageOptions, parseTaskQuery, type TaskQuery, type TaskWorkspaceBoard } from "../../../src/release-testing/task-catalog.js";
 import { Select } from "../../shared/Select.js";
 import { TaskActionableTab } from "./TaskActionableTab.js";
+import { platformStorageKey } from "../../../src/branding.js";
 
 export type TaskLayout = "cards" | "list";
 export const TASK_VIEW_LABELS = { active: "当前任务", actionable: "待我处理", history: "历史任务", archived: "已归档" } as const;
 type SavedView = { name: string; query: TaskQuery };
 function readViews(): SavedView[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem("relayhub.task-views") ?? "[]");
+    const value: unknown = JSON.parse(localStorage.getItem(platformStorageKey("task-views")) ?? "[]");
     if (!Array.isArray(value)) return [];
     return value.slice(0, 8).flatMap(item => {
       if (!item || typeof item.name !== "string" || typeof item.query !== "object") return [];
@@ -26,7 +27,7 @@ export function TaskCatalogControls({ board, query, layout, change, setLayout }:
   useEffect(() => setSearch(query.q), [query.q]);
   const persist = (next: SavedView[]) => {
     setSaved(next);
-    try { localStorage.setItem("relayhub.task-views", JSON.stringify(next)); } catch { /* Optional preference storage. */ }
+    try { localStorage.setItem(platformStorageKey("task-views"), JSON.stringify(next)); } catch { /* Optional preference storage. */ }
   };
   const save = () => {
     const label = name.trim();

@@ -5,7 +5,7 @@ import { InMemoryTestReportRepository, PostgresTestReportRepository } from "../.
 import type { TestReportListQuery } from "../../src/test-reports/types.js";
 import { seedReportDirectory } from "../helpers/report-directory-fixture.js";
 
-const databaseUrl = process.env.RELAYHUB_TEST_REPORT_DATABASE_URL;
+const databaseUrl = process.env.TEST_REPORT_DATABASE_URL;
 test("PostgreSQL report pagination and latest identity match the in-memory repository on persisted snapshots", { skip: !databaseUrl }, async () => {
   const client = new Client({ connectionString: databaseUrl });
   await client.connect();

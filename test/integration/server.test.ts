@@ -12,7 +12,7 @@ const config = { host: "127.0.0.1", port: 8000,
   dingTalkAccessToken: "token", dingTalkSecret: "SECsecret", timeoutMs: 1000,
   notificationQueue: { driver: "inline" as const, name: "test-notifications", redisUrl: "redis://127.0.0.1:6379",
     attempts: 2, backoffMs: 10, workerConcurrency: 1 },
-  storage: { driver: "memory" as const, databaseUrl: "postgres://relayhub:relayhub@127.0.0.1:5432/relayhub" } };
+  storage: { driver: "memory" as const, databaseUrl: "postgres://platform:platform@127.0.0.1:5432/platform" } };
 
 interface TestResponse {
   status: number;
@@ -68,7 +68,7 @@ describe("webhook relay", () => {
         url: "http://manuals.example/", pipelineUrl: "http://gitlab.example/manuals/-/pipelines/1",
         documents: 76, occurredAt: "2026-09-16T08:00:00Z" });
       for (const [body, headers] of [[push, { "x-gitlab-event": "Push Hook" }],
-        [release, { "x-relayhub-event": "release" }]] as const) {
+        [release, { "x-platform-event": "release" }]] as const) {
         for (let attempt = 0; attempt < 2; attempt++) {
           assert.equal((await request(`${url}/webhook`, { method: "POST", body, headers })).status, 200);
         }
@@ -163,7 +163,7 @@ describe("webhook relay", () => {
         documents: 76, occurredAt: "2026-09-15T12:00:00Z" });
       for (let attempt = 0; attempt < 2; attempt++) {
         const response = await request(`${url}/webhook`, { method: "POST", body,
-          headers: { "x-relayhub-event": "release" } });
+          headers: { "x-platform-event": "release" } });
         assert.equal(response.status, 200);
         assert.equal(response.json<{ type: string }>().type, "release");
       }
@@ -187,7 +187,7 @@ describe("webhook relay", () => {
     try {
       for (const body of ["not-json", "{}", '{"status":"failed"}']) {
         const response = await request(`${url}/webhook`, { method: "POST", body,
-          headers: { "x-relayhub-event": "release" } });
+          headers: { "x-platform-event": "release" } });
         assert.equal(response.status, 400);
       }
     } finally {
@@ -207,13 +207,13 @@ describe("webhook relay", () => {
     };
     const { server, url } = await listen();
     try {
-      const body = JSON.stringify({ ref: "refs/heads/main", repository: { name: "relayhub" },
+      const body = JSON.stringify({ ref: "refs/heads/main", repository: { name: "platform" },
         commits: [{ id: "abcdef123", message: "feat: relay" }] });
       const response = await request(`${url}/webhook`, { method: "POST", body,
         headers: { "x-github-event": "push" } });
       assert.equal(response.status, 200);
       assert.equal(response.json<{ queued: boolean }>().queued, false);
-      assert.match(dingMarkdown, /\*\*📦 relayhub · main\*\*/);
+      assert.match(dingMarkdown, /\*\*📦 horizon · main\*\*/);
       assert.match(dingMarkdown, /\*\*📝 提交信息\*\*/);
       assert.match(dingMarkdown, /\n\nfeat: relay$/);
       assert.doesNotMatch(dingMarkdown, /\*\*feat: relay\*\*/);
@@ -232,7 +232,7 @@ describe("webhook relay", () => {
     };
     const { server, url } = await listen(redisConfig, application);
     try {
-      const body = JSON.stringify({ ref: "refs/heads/main", project: { name: "relayhub" }, commits: [] });
+      const body = JSON.stringify({ ref: "refs/heads/main", project: { name: "platform" }, commits: [] });
       const response = await request(`${url}/webhook`, {
         method: "POST",
         body,
@@ -274,7 +274,7 @@ describe("webhook relay", () => {
     try {
       const delivery = await request(`${url}/webhook`, {
         method: "POST",
-        body: JSON.stringify({ ref: "refs/heads/main", project: { name: "relayhub" }, commits: [] }),
+        body: JSON.stringify({ ref: "refs/heads/main", project: { name: "platform" }, commits: [] }),
         headers: { "x-gitlab-event": "Push Hook" },
       });
       assert.equal(delivery.status, 502);
@@ -319,9 +319,9 @@ describe("webhook relay", () => {
     try {
       const input = {
         externalId: "pipeline-42",
-        project: "relayhub",
+        project: "platform",
         source: "jenkins",
-        repository: "relayhub",
+        repository: "platform",
         branch: "main",
         startedAt: "2026-01-01T00:00:00Z",
         completedAt: "2026-01-01T00:00:01Z",
@@ -335,7 +335,7 @@ describe("webhook relay", () => {
       assert.equal(created.status, 201);
       const run = created.json<{ id: string }>();
 
-      const queried = await request(`${url}/api/v1/test-runs?project=relayhub&branch=main`);
+      const queried = await request(`${url}/api/v1/test-runs?project=horizon&branch=main`);
       assert.equal(queried.status, 200);
       assert.equal(queried.json<unknown[]>().length, 1);
 

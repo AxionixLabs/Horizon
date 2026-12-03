@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>配置通知消息 · RelayHub</title>
+<title>配置通知消息 · Horizon</title>
 <style>
   :root{
     --bg:#F1F4F7;
@@ -288,7 +288,7 @@
       <div class="brand-mark">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6l7-3z"/></svg>
       </div>
-      <div><div class="brand-name">RelayHub</div><div class="brand-sub">数据与设置中心</div></div>
+      <div><div class="brand-name">Horizon</div><div class="brand-sub">数据与设置中心</div></div>
     </div>
     <div class="brand-divider">NEEWER<span>®</span></div>
     <div class="nav-group">工作台</div>
@@ -305,7 +305,7 @@
 
   <div class="main">
     <div class="topbar">
-      <div class="crumb">RelayHub <i>/</i> 资产管理 <i>/</i> <b>配置通知消息</b></div>
+      <div class="crumb">Horizon <i>/</i> 资产管理 <i>/</i> <b>配置通知消息</b></div>
       <div class="top-actions">
         <div class="sync"><span class="dot"></span>自动同步</div>
         <button class="btn btn-ghost" onclick="toast('已刷新')">
@@ -519,7 +519,7 @@ function renderBorrow(){
     <div class="dt-panel">
       <div class="dt-top">
         <div class="dt-av">资</div>
-        <div class="dt-who"><b>RelayHub 资产助手</b><span>企业应用机器人</span></div>
+        <div class="dt-who"><b>Horizon 资产助手</b><span>企业应用机器人</span></div>
         <span class="dt-time">18:24</span>
       </div>
       <div class="bubble">
@@ -558,7 +558,7 @@ function renderOverdue(){
       <div class="dt-top">
         <div class="dt-av">${single ? "资" : "群"}</div>
         <div class="dt-who">
-          <b>${single ? "RelayHub 资产助手" : "资产管理群"}</b>
+          <b>${single ? "Horizon 资产助手" : "资产管理群"}</b>
           <span>${single ? "企业应用机器人" : "群消息通道"}</span>
         </div>
         <span class="dt-time">17:00</span>
@@ -649,11 +649,11 @@ function switchTpl(k){
 }
 function leave(){
   if (state.dirty){
-    pendingAction.fn = () => { state.dirty = false; location.href = "RelayHub-资产管理-UI-V2.html"; };
+    pendingAction.fn = () => { state.dirty = false; location.href = "Horizon-资产管理-UI-V2.html"; };
     showConfirm();
     return;
   }
-  location.href = "RelayHub-资产管理-UI-V2.html";
+  location.href = "Horizon-资产管理-UI-V2.html";
 }
 function showConfirm(){ document.getElementById("mask").classList.add("show"); }
 function hideConfirm(){ document.getElementById("mask").classList.remove("show"); }

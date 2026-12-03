@@ -3,6 +3,7 @@ import { Queue, type JobType, type JobsOptions } from "bullmq";
 import type { NotificationQueueConfig } from "../config.js";
 import type { DeliveryResult, NotificationQueueResult, NotificationQueueStatus, NotificationTask } from "./types.js";
 import type { NotificationJobState, NotificationQueue } from "./queue.js";
+import { PLATFORM_NAMESPACE } from "../branding.js";
 
 interface QueueJobInput {
   name: string;
@@ -76,7 +77,7 @@ export class BullMqNotificationQueue implements NotificationQueue {
         enableOfflineQueue: false,
         maxRetriesPerRequest: 1,
       },
-      prefix: "relayhub",
+      prefix: PLATFORM_NAMESPACE,
     });
     this.queue.on?.("error", (error) => {
       console.error(JSON.stringify({ event: "notification.queue.error", error: error.message }));

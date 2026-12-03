@@ -16,7 +16,7 @@ import { InMemorySecurityRepository, newAuthUser } from "../../src/security/repo
 import { hashPassword } from "../../src/security/password.js";
 import type { AuthConfig } from "../../src/security/auth-config.js";
 
-const auth: AuthConfig = { sessionTtlMs: 3_600_000, cookieName: "relayhub_session", secureCookie: false };
+const auth: AuthConfig = { sessionTtlMs: 3_600_000, cookieName: "platform_session", secureCookie: false };
 const config = { releaseId: "auth-test", access: { trustedWebhookIps: [] }, notificationQueue: { driver: "inline" as const } };
 
 function call(url: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}): Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: any }> {

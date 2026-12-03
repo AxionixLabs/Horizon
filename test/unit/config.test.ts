@@ -6,7 +6,7 @@ const ENVIRONMENT_KEYS = [
   "DINGTALK_MCP_SESSION_ENABLED", "DINGTALK_MCP_INSTANCE_ID", "DINGTALK_MCP_SESSION_KEY", "DINGTALK_MCP_SESSION_DIR", "DINGTALK_MCP_BROWSER_PATH",
   "AGENT_ENABLED", "AGENT_CLIENTS_JSON", "AGENT_MAX_ROUNDS", "AGENT_MAX_DURATION_MS", "AGENT_MAX_CONCURRENT_RUNS", "AGENT_MAX_PENDING_RUNS", "AGENT_MAX_OUTPUT_TOKENS",
   "DESKFLOW_GITLAB_BASE_URL", "DESKFLOW_GITLAB_PROJECT", "DESKFLOW_GITLAB_TOKEN", "DESKFLOW_GITLAB_TIMEOUT_MS", "DESKFLOW_PUBLIC_BASE_URL",
-  "RELAYHUB_RELEASE_ID", "AUTH_SESSION_TTL_MS", "AUTH_COOKIE_NAME", "AUTH_SECURE_COOKIE", "AUTH_BOOTSTRAP_USERNAME", "AUTH_BOOTSTRAP_PASSWORD", "WEBHOOK_GITLAB_TOKEN", "WEBHOOK_GITHUB_SECRET", "WEBHOOK_RELEASE_TOKEN", "RELEASE_UPLOAD_TOKEN", "RELEASE_READ_TOKEN", "RELEASE_ARTIFACTS_DIR", "WEBHOOK_TRUSTED_IPS",
+  "RELEASE_ID", "AUTH_SESSION_TTL_MS", "AUTH_COOKIE_NAME", "AUTH_SECURE_COOKIE", "AUTH_BOOTSTRAP_USERNAME", "AUTH_BOOTSTRAP_PASSWORD", "WEBHOOK_GITLAB_TOKEN", "WEBHOOK_GITHUB_SECRET", "WEBHOOK_RELEASE_TOKEN", "RELEASE_UPLOAD_TOKEN", "RELEASE_READ_TOKEN", "RELEASE_ARTIFACTS_DIR", "WEBHOOK_TRUSTED_IPS",
   "NOTIFICATION_RECOVERY_INTERVAL_MS", "ZENTAO_STATS_ENABLED", "ZENTAO_STATS_WEBHOOK_URL",
   "ZENTAO_WEBHOOK_ENABLED", "ZENTAO_WEBHOOK_TOKEN", "ZENTAO_WEBHOOK_TRUSTED_IPS", "ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN", "ZENTAO_WEBHOOK_TEST_SECRET",
   "ZENTAO_WEBHOOK_CONNECTOR_URL",
@@ -200,13 +200,13 @@ describe("configuration", () => {
       WEB_QA_REPORT_ENABLED: "true", ZENTAO_WEB_PRODUCTS: "12,14,15,17,32" };
     withEnvironment(base, () => assert.throws(loadConfig, /require ASTRA_QA_WEB/));
     const ready = { ...base, ASTRA_QA_WEB_ACCESS_TOKEN: "web", ASTRA_QA_WEB_SECRET: "web-secret",
-      NOTIFICATION_QUEUE_DRIVER: "redis", STORAGE_DRIVER: "postgres", QA_REPORT_PUBLIC_URL: "http://relayhub.test:8000" };
+      NOTIFICATION_QUEUE_DRIVER: "redis", STORAGE_DRIVER: "postgres", QA_REPORT_PUBLIC_URL: "http://platform.test:8000" };
     withEnvironment(ready, () => {
       const config = loadConfig();
       assert.equal(config.qaReport, undefined);
       assert.equal(config.webQaReport?.profile, "web");
       assert.deepEqual(config.webQaReport?.products, ["12", "14", "15", "17", "32"]);
-      assert.equal(config.webQaReport?.publicUrl, "http://relayhub.test:8000");
+      assert.equal(config.webQaReport?.publicUrl, "http://platform.test:8000");
     });
     for (const value of ["garbage", "javascript:alert(1)", "https://user:secret@host", "https://host/?key=secret", "https://host/path"]) {
       withEnvironment({ ...ready, QA_REPORT_PUBLIC_URL: value }, () => assert.throws(loadConfig, /QA_REPORT_PUBLIC_URL/));
@@ -279,7 +279,7 @@ describe("configuration", () => {
     withEnvironment({ ...reports, QA_REPORT_ENABLED: "true" }, () => assert.throws(loadConfig, /require ASTRA_QA_APP/));
     withEnvironment({ ...reports, QA_REPORT_ENABLED: "true", NOTIFICATION_QUEUE_DRIVER: "redis",
       ASTRA_QA_APP_ACCESS_TOKEN: "app-token", ASTRA_QA_APP_SECRET: "app-secret", ZENTAO_BASE_URL: "https://zentao.example/zentao",
-      QA_REPORT_CALENDAR_FILE: "calendar.json", STORAGE_DRIVER: "postgres", QA_REPORT_PUBLIC_URL: "http://relayhub.test" }, () => {
+      QA_REPORT_CALENDAR_FILE: "calendar.json", STORAGE_DRIVER: "postgres", QA_REPORT_PUBLIC_URL: "http://platform.test" }, () => {
       const config = loadConfig();
       assert.equal(config.qaReport?.enabled, true);
       assert.equal(config.qaReport?.baseUrl, "https://zentao.example/zentao/");
@@ -301,7 +301,7 @@ describe("configuration", () => {
     withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret" }, () => {
       assert.deepEqual(loadConfig(), {
         releaseId: "development",
-        auth: { sessionTtlMs: 43200000, cookieName: "relayhub_session", secureCookie: false },
+        auth: { sessionTtlMs: 43200000, cookieName: "platform_session", secureCookie: false },
         access: { gitlabToken: undefined, githubSecret: undefined, releaseToken: undefined,
           trustedWebhookIps: ["127.0.0.1", "::1"] },
         host: "0.0.0.0",
@@ -315,7 +315,7 @@ describe("configuration", () => {
           summaries: { qaDigest: false, webTasks: false, pipelineFailure: false, zentaoBugSummary: false, timeoutMs: 8000 } },
         notificationQueue: {
           driver: "inline",
-          name: "relayhub-notifications",
+          name: "platform-notifications",
           redisUrl: "redis://127.0.0.1:6379",
           attempts: 5,
           backoffMs: 1000,
@@ -324,7 +324,7 @@ describe("configuration", () => {
         },
         storage: {
           driver: "memory",
-          databaseUrl: "postgres://relayhub:relayhub@127.0.0.1:5432/relayhub",
+          databaseUrl: "postgres://platform:platform@127.0.0.1:5432/platform",
         },
       });
     });
@@ -332,10 +332,10 @@ describe("configuration", () => {
 
   it("loads PostgreSQL storage settings", () => {
     withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", STORAGE_DRIVER: "postgres",
-      DATABASE_URL: "postgresql://relayhub:secret@postgres:5432/relayhub" }, () => {
+      DATABASE_URL: "postgresql://platform:secret@postgres:5432/platform" }, () => {
       assert.deepEqual(loadConfig().storage, {
         driver: "postgres",
-        databaseUrl: "postgresql://relayhub:secret@postgres:5432/relayhub",
+        databaseUrl: "postgresql://platform:secret@postgres:5432/platform",
       });
     });
   });

@@ -6,6 +6,7 @@ import { normalizeTestRun, TestRunValidationError, type TestRunDefaults } from "
 import { InMemoryTestRunRepository, type TestRunRepository } from "./repository.js";
 import { TestManagementService, TestRunNotFoundError } from "./service.js";
 import type { QualityGatePolicy, TestRun, TestRunQuery, TestRunStatus } from "./types.js";
+import { PLATFORM_BRAND } from "../branding.js";
 
 type Json = Record<string, unknown>;
 
@@ -153,7 +154,7 @@ export function createTestManagementModule(
       }));
       cleanups.push(capabilities.register({
         name: "tests.runs.get",
-        description: "Get one test run by its RelayHub id.",
+        description: `Get one test run by its ${PLATFORM_BRAND.name} id.`,
         access: "read",
         inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
         execute: (input) => service.get(string(object(input, "input").id, "id")),

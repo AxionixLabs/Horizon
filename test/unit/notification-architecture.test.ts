@@ -13,11 +13,11 @@ function event(overrides: Partial<DomainEvent> = {}): DomainEvent {
     type: "push",
     source: "github",
     occurredAt: "2026-01-01T00:00:00.000Z",
-    repository: "relayhub",
+    repository: "horizon",
     branch: "main",
     actor: "alice",
     commit: "abcdef12",
-    dedupKey: "github:push:relayhub:abcdef12",
+    dedupKey: "github:push:horizon:abcdef12",
     payload: {},
     ...overrides,
   };
@@ -44,7 +44,7 @@ describe("notification architecture", () => {
 
     await bus.publish(event());
 
-    assert.deepEqual(received, ["all:push", "push:relayhub"]);
+    assert.deepEqual(received, ["all:push", "push:horizon"]);
   });
 
   it("matches rules and skips duplicate deliveries inside the dedup window", async () => {

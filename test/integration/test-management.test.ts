@@ -11,7 +11,7 @@ describe("test management", () => {
   it("normalizes suites and derives run status and counts", () => {
     const run = normalizeTestRun(testRunInput());
 
-    assert.equal(run.id, "jenkins:relayhub:ci-100");
+    assert.equal(run.id, "jenkins:horizon:ci-100");
     assert.equal(run.status, "failed");
     assert.equal(run.durationMs, 2000);
     assert.deepEqual(run.counts, { total: 3, passed: 1, failed: 1, skipped: 1, error: 0 });
@@ -44,9 +44,9 @@ describe("test management", () => {
 
     const releaseRuns = await service.query({ branch: "release" });
     releaseRuns[0]!.project = "mutated";
-    const aggregate = await service.summarize({ project: "relayhub" });
+    const aggregate = await service.summarize({ project: "horizon" });
 
-    assert.equal((await service.get(passed.id)).project, "relayhub");
+    assert.equal((await service.get(passed.id)).project, "horizon");
     assert.equal(aggregate.runs, 2);
     assert.equal(aggregate.failedRuns, 1);
     assert.equal(aggregate.counts.total, 4);
@@ -70,7 +70,7 @@ describe("test management", () => {
     assert.equal(summary.failedRuns, 1);
     assert.equal(gate.passed, false);
     assert.equal(gate.violations.length, 2);
-    assert.deepEqual(observed, ["jenkins:test_run:relayhub:ci-100"]);
+    assert.deepEqual(observed, ["jenkins:test_run:horizon:ci-100"]);
     assert(application.capabilities.list().some((item) => item.name === "tests.runs.ingest" && item.access === "action"));
 
     await application.dispose();

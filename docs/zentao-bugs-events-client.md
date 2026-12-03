@@ -70,4 +70,4 @@ Content-Type: application/json
 
 开发和测试可使用内存仓储，重启不保留数据；生产通过 `STORAGE_DRIVER=postgres` 和 `DATABASE_URL` 启用持久恢复。任务处理器在后台启动，不阻塞 HTTP；停机先停止领取和巡检，再结束持有租约的任务，最后关闭数据库。
 
-验证真实 PostgreSQL 竞争行为时，设置专用测试库 `RELAYHUB_TEST_SUBMISSION_DATABASE_URL`，运行 `npx tsx --test test/integration/zentao-submission-storage.test.ts`。测试创建独立 schema，结束后仅删除本次测试 schema，不向真实禅道建单。
+验证真实 PostgreSQL 竞争行为时，设置专用测试库 `TEST_SUBMISSION_DATABASE_URL`，运行 `npx tsx --test test/integration/zentao-submission-storage.test.ts`。测试创建独立 schema，结束后仅删除本次测试 schema，不向真实禅道建单。

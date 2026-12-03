@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>资产管理 · RelayHub</title>
+<title>资产管理 · Horizon</title>
 <style>
   :root{
     --bg:#F1F4F7;
@@ -551,7 +551,7 @@
         </svg>
       </div>
       <div>
-        <div class="brand-name">RelayHub</div>
+        <div class="brand-name">Horizon</div>
         <div class="brand-sub">数据与设置中心</div>
       </div>
     </div>
@@ -574,7 +574,7 @@
   <!-- 主区 -->
   <div class="main">
     <div class="topbar">
-      <div class="crumb">RelayHub <i>/</i> <b>资产管理</b></div>
+      <div class="crumb">Horizon <i>/</i> <b>资产管理</b></div>
       <div class="top-actions">
         <div class="sync"><span class="dot"></span>自动同步</div>
         <button class="btn btn-ghost" onclick="toast('已刷新资产列表')">
@@ -1504,8 +1504,8 @@ function showPage(name){
   $("#pageLedger").style.display = name === "ledger" ? "" : "none";
   $("#pageP02").style.display = name === "p02" ? "" : "none";
   $(".crumb").innerHTML = name === "p02"
-    ? 'RelayHub <i>/</i> <b>资产管理</b> <i>/</i> 配置通知消息'
-    : 'RelayHub <i>/</i> <b>资产管理</b>';
+    ? 'Horizon <i>/</i> <b>资产管理</b> <i>/</i> 配置通知消息'
+    : 'Horizon <i>/</i> <b>资产管理</b>';
   if (name === "p02") renderP02(currentTpl);
   window.scrollTo(0, 0);
 }
@@ -1708,7 +1708,7 @@ function buildPreview(t){
       <div class="dt-top">
         <div class="dt-av">${isGroup ? "群" : "资"}</div>
         <div class="dt-who">
-          <b>${isGroup ? "资产管理群" : "RelayHub 资产助手"}</b>
+          <b>${isGroup ? "资产管理群" : "Horizon 资产助手"}</b>
           <span>${isGroup ? "群消息通道" : "企业应用机器人"}</span>
         </div>
         <span class="dt-time">${t.time}</span>

@@ -10,7 +10,7 @@ import { prepareTaskStage } from "../helpers/release-testing-fixture.js";
 import { flowActor, releaseFlowHttp } from "../helpers/release-flow-http.js";
 import type { SqlExecutor } from "../../src/storage/database.js";
 
-const databaseUrl = process.env.RELAYHUB_TEST_REPORT_DATABASE_URL;
+const databaseUrl = process.env.TEST_REPORT_DATABASE_URL;
 test("PostgreSQL deletes report content atomically, persists the version barrier and retains no downloadable snapshot", { skip: !databaseUrl }, async () => {
   const client = new Client({ connectionString: databaseUrl }); await client.connect();
   const f = await releaseFlowHttp();

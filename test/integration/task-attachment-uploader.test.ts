@@ -43,8 +43,8 @@ test("attachment uploads snapshot the authenticated user for every category and 
   } finally { await f.close(); }
 });
 
-test("PostgreSQL retains uploader snapshots across repository recreation and repeated migration, with atomic upload rollback", { skip: !process.env.RELAYHUB_TEST_POSTGRES_URL }, async () => {
-  const client = new Client({ connectionString: process.env.RELAYHUB_TEST_POSTGRES_URL });
+test("PostgreSQL retains uploader snapshots across repository recreation and repeated migration, with atomic upload rollback", { skip: !process.env.TEST_POSTGRES_URL }, async () => {
+  const client = new Client({ connectionString: process.env.TEST_POSTGRES_URL });
   await client.connect();
   const f = await releaseFlowHttp();
   try {

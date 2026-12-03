@@ -41,7 +41,7 @@ describe("React platform settings", { skip: !executablePath }, () => {
     await page.goto(base + "/management#settings", { waitUntil: "networkidle" });
     await page.locator("#settings-platform > summary").click();
     // The native toggle event persists expansion asynchronously; callers may reload immediately.
-    await page.waitForFunction(() => localStorage.getItem("relayhub.settings.section.v2.platform") === "expanded");
+    await page.waitForFunction(() => localStorage.getItem("platform.settings.section.v2.platform") === "expanded");
     } catch (error) {
       await context.close(); server.closeAllConnections();
       await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose();

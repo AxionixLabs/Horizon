@@ -9,9 +9,9 @@ COPY vite.config.ts tsconfig.frontend.json ./
 RUN npm run build
 
 FROM node:24-alpine AS runtime
-ARG RELAYHUB_RELEASE_ID=development
-LABEL org.opencontainers.image.revision=$RELAYHUB_RELEASE_ID
-ENV RELAYHUB_RELEASE_ID=$RELAYHUB_RELEASE_ID
+ARG RELEASE_ID=development
+LABEL org.opencontainers.image.revision=$RELEASE_ID
+ENV RELEASE_ID=$RELEASE_ID
 ENV NODE_ENV=production
 WORKDIR /app
 COPY package.json package-lock.json ./

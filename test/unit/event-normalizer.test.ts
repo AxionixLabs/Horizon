@@ -25,7 +25,7 @@ describe("push event normalizer", () => {
     const result = normalizePushEvent({
       ref: "refs/heads/main",
       after: "head-sha",
-      repository: { name: "relayhub" },
+      repository: { name: "horizon" },
       pusher: { name: "alice" },
       head_commit: { id: "head-sha", timestamp: "2026-01-01T00:00:00Z" },
       commits: [{ id: "older-sha" }, { id: "head-sha" }],
@@ -33,12 +33,12 @@ describe("push event normalizer", () => {
 
     assert.equal(result.type, "push");
     assert.equal(result.source, "github");
-    assert.equal(result.repository, "relayhub");
+    assert.equal(result.repository, "horizon");
     assert.equal(result.branch, "main");
     assert.equal(result.actor, "alice");
     assert.equal(result.commit, "head-sha");
     assert.equal(result.occurredAt, "2026-01-01T00:00:00Z");
-    assert.equal(result.dedupKey, "github:push:relayhub:head-sha");
+    assert.equal(result.dedupKey, "github:push:horizon:head-sha");
   });
 
   it("normalizes GitLab project and actor fields", () => {
@@ -57,7 +57,7 @@ describe("push event normalizer", () => {
   });
 
   it("keeps a deterministic identity when a push has no commit SHA", () => {
-    const payload = { ref: "refs/heads/main", repository: { name: "relayhub" }, commits: [] };
+    const payload = { ref: "refs/heads/main", repository: { name: "horizon" }, commits: [] };
     assert.equal(normalizePushEvent(payload, "github").dedupKey, normalizePushEvent(payload, "github").dedupKey);
   });
 });

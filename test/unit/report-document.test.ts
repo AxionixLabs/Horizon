@@ -55,14 +55,14 @@ test("the priority chart uses frozen BUG counts and keeps unclassified values se
 test("the report cover and signing confirmation use the configured project logo with a safe fallback", () => {
   const logo = "data:image/png;base64,cHJvamVjdA==";
   const html = renderTestReportDocument(releaseReport, { standalone: true, projectLogoDataUrl: logo });
-  assert.ok(renderTestReportPage(releaseReport, { projectLogoDataUrl: logo }).includes(`<link rel="icon" href="${logo}">`));
+  assert.ok(renderTestReportPage(releaseReport, { projectLogoDataUrl: logo }).includes('<link rel="icon" type="image/svg+xml" href="/management/assets/horizon-v1.svg">'));
   assert.ok(html.includes(`<img class="rd-project-logo" src="${logo}"`));
   assert.ok(html.includes(`<img class="rd-sign-project-logo" src="${logo}"`));
   for (const source of [undefined, 'data:image/svg+xml;base64,PHN2Zy8+', 'x" onerror="alert(1)']) {
     const fallback = renderTestReportDocument(releaseReport, { ...(source ? { projectLogoDataUrl: source } : {}) });
     assert.ok(fallback.includes(`<img class="rd-project-logo" src="${PROJECT_LOGO_CONFIG.generic}"`));
     assert.doesNotMatch(fallback, /onerror=|data:image\/svg/);
-    assert.ok(renderTestReportPage(releaseReport, { projectLogoDataUrl: source }).includes(`<link rel="icon" href="${PROJECT_LOGO_CONFIG.generic}">`));
+    assert.ok(renderTestReportPage(releaseReport, { projectLogoDataUrl: source }).includes('<link rel="icon" type="image/svg+xml" href="/management/assets/horizon-v1.svg">'));
   }
 });
 

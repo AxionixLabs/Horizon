@@ -1,5 +1,7 @@
 // Minimal read-only Streamable HTTP client: no model or model SDK is involved.
 // All errors exposed to callers are controlled messages, never upstream bodies or URLs.
+import { PLATFORM_NAMESPACE } from "../branding.js";
+
 export class McpQueryError extends Error {}
 
 export type JsonObject = Record<string, unknown>;
@@ -77,7 +79,7 @@ export class DingTalkMcp {
 
   async initialize(): Promise<void> {
     const result = await this.rpc("initialize", { protocolVersion: this.protocolVersion, capabilities: {},
-      clientInfo: { name: "relayhub-dingtalk-mcp", version: "1.0.0" } });
+      clientInfo: { name: `${PLATFORM_NAMESPACE}-dingtalk-mcp`, version: "1.0.0" } });
     if (typeof result.protocolVersion !== "string" || !["2025-03-26", "2025-06-18", "2025-11-25"].includes(result.protocolVersion)) {
       throw new McpQueryError("Unsupported MCP protocol version");
     }

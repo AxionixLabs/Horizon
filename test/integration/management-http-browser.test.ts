@@ -23,9 +23,9 @@ it("opens notifications, retries with the same request ID and adds platforms on 
   app.events.subscribe("task_notification", event => f.delivery.handle(event).then(() => undefined));
   await app.initialize();
   const server = createRelayHttpServer({ notificationQueue: { driver: "inline" } }, app);
-  const base = (await listenForBrowser(server)).replace("127.0.0.1", "relayhub.test");
+  const base = (await listenForBrowser(server)).replace("127.0.0.1", "platform.test");
   // A regular HTTP hostname reproduces LAN browser restrictions; no secure-origin override.
-  const browser = await chromium.launch({ headless: true, executablePath, args: ["--host-resolver-rules=MAP relayhub.test 127.0.0.1", "--no-proxy-server"] });
+  const browser = await chromium.launch({ headless: true, executablePath, args: ["--host-resolver-rules=MAP platform.test 127.0.0.1", "--no-proxy-server"] });
   const page = await browser.newPage(); page.setDefaultTimeout(8000);
   const errors: string[] = [], requests: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -40,7 +40,7 @@ it("opens notifications, retries with the same request ID and adds platforms on 
     assert.equal(f.messages.length, 0);
     await page.route("**/notifications/send", async route => {
       requests.push((route.request().postDataJSON() as { requestId: string }).requestId);
-      const response = await route.fetch({ url: route.request().url().replace("relayhub.test", "127.0.0.1"), headers: { ...route.request().headers(), host: new URL(base).host } });
+      const response = await route.fetch({ url: route.request().url().replace("platform.test", "127.0.0.1"), headers: { ...route.request().headers(), host: new URL(base).host } });
       // The server has sent the message, but the first response is lost at the browser.
       if (requests.length === 1) await route.fulfill({ status: 502, json: { error: "暂未收到发送结果，请重试确认" } });
       else await route.fulfill({ response });

@@ -8,7 +8,7 @@ import { CapabilityRegistry } from "../../src/core/capability-registry.js";
 import { PostgresDatabase } from "../../src/storage/database.js";
 import { agentClient, agentConfig, otherAgentClient } from "../helpers/agent-fixture.js";
 
-const databaseUrl = process.env.RELAYHUB_TEST_AGENT_DATABASE_URL;
+const databaseUrl = process.env.TEST_AGENT_DATABASE_URL;
 
 it("uses PostgreSQL to arbitrate duplicate submissions, competing workers, recovery and late completion",
   { skip: !databaseUrl, timeout: 30_000 }, async () => {

@@ -1,12 +1,13 @@
 import { useRef, useState, type ReactNode } from "react";
 import "./settings-section.css";
+import { platformStorageKey } from "../../../src/branding.js";
 
 /** Shared settings disclosure. Keep its body mounted so navigation and folding
  * preserve drafts; callers use `open` to dismiss any top-layer controls. */
 export function SettingsSection({ id, title, description, className, actions, children }: {
   id: string; title: string; description: string; className?: string; actions?: (expand: () => void) => ReactNode; children: (open: boolean) => ReactNode;
 }) {
-  const storageKey = `relayhub.settings.section.v2.${id}`;
+  const storageKey = platformStorageKey(`settings.section.v2.${id}`);
   const [open, setOpen] = useState(() => {
     try { return localStorage.getItem(storageKey) === "expanded"; } catch { return false; }
   });

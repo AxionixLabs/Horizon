@@ -113,7 +113,7 @@ describe("durable submission queue", () => {
     const repository = new InMemoryLogSubmissionRepository(); let posts = 0, lookups = 0, exists = false;
     const client = { bugViewUrl: (id: number) => `https://zentao.example/${id}`, resolveCurrentUser: async () => ({ account: "qa", name: "QA" }),
       resolveProduct: async () => ({ id: 1, name: "Product" }), resolveAssignee: async () => undefined,
-      async createBugWithFiles(bug: { steps?: string }) { posts++; assert.match(bug.steps!, /^<!-- RelayHub submission: relayhub-[a-f0-9]{64} -->/); assert.doesNotMatch(bug.steps!, /<p>RelayHub submission:/); throw new Error("timed out"); },
+      async createBugWithFiles(bug: { steps?: string }) { posts++; assert.match(bug.steps!, /^<!-- Platform submission: horizon-[a-f0-9]{64} -->/); assert.doesNotMatch(bug.steps!, /<p>Platform submission:/); throw new Error("timed out"); },
       async findCreatedBug() { lookups++; return exists ? { created: true as const, bugId: 42, attachments: [] } : undefined; } };
     const service = new ZentaoBugSubmissionService(repository, { analyze: () => analysis }, client);
     try {
@@ -177,7 +177,7 @@ describe("durable submission queue", () => {
 });
 
 describe("ZenTao creation reconciliation", () => {
-  const key = `relayhub-${"a".repeat(64)}`;
+  const key = `horizon-${"a".repeat(64)}`;
   it("looks up the exact product and submission marker using read-only requests", async () => {
     const calls: string[] = [];
     const client = new HttpZentaoBugsClient({ url: "https://zentao.example/api.php/v2/bugs" }, async (input, init) => {
@@ -185,7 +185,7 @@ describe("ZenTao creation reconciliation", () => {
       assert.equal((init?.headers as Record<string, string>).token, "private-token");
       assert.equal(init?.method ?? "GET", "GET");
       if (url.pathname.endsWith("/products/1/bugs")) return Response.json({ status: "success", bugs: [{ id: 42 }], pager: { pageTotal: 1 } });
-      return Response.json({ id: 42, product: 1, steps: `<!-- RelayHub submission: ${key} -->` });
+      return Response.json({ id: 42, product: 1, steps: `<!-- Platform submission: ${key} -->` });
     });
     assert.equal((await client.findCreatedBug(1, key, "private-token"))?.bugId, 42); assert.equal(calls.length, 2);
   });
@@ -196,7 +196,7 @@ describe("ZenTao creation reconciliation", () => {
         if (mode === "unavailable") return new Response(null, { status: 403 });
         if (url.pathname.includes("/products/")) return Response.json({ bugs: mode === "missing" ? [] : [{ id: 42 }, { id: 43 }] });
         return Response.json({ id: Number(url.pathname.split("/").at(-1)), product: mode === "wrong-product" ? 2 : 1,
-          steps: `<p>RelayHub submission: ${key}</p>` });
+          steps: `<p>Platform submission: ${key}</p>` });
       });
       if (mode === "missing") assert.equal(await client.findCreatedBug(1, key, "token"), undefined);
       else await assert.rejects(client.findCreatedBug(1, key, "token"), /could not be verified/);

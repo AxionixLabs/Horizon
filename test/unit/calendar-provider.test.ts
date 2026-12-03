@@ -16,7 +16,7 @@ function document(year: number) {
 }
 
 async function temporary(action: (directory: string) => Promise<void>) {
-  const directory = await mkdtemp(join(tmpdir(), "relayhub-calendar-auto-"));
+  const directory = await mkdtemp(join(tmpdir(), "horizon-calendar-auto-"));
   try { await action(directory); }
   finally {
     assert(resolve(directory).startsWith(resolve(tmpdir()) + sep));

@@ -1,3 +1,4 @@
+import { PLATFORM_BRAND } from "../../../src/branding.js";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { TestPersonnel } from "../../../src/release-testing/types.js";
 import { ApiError } from "../../shared/api.js";
@@ -30,7 +31,7 @@ export function AssetsPage({ personnel }: { personnel?: TestPersonnel[] }) {
     return () => window.removeEventListener("hashchange", update);
   }, []);
   useEffect(() => {
-    document.title = route === "notifications" ? "配置通知消息 · RelayHub" : "资产管理 · RelayHub";
+    document.title = `${route === "notifications" ? "配置通知消息" : "资产管理"} · ${PLATFORM_BRAND.name}`;
   }, [route]);
   return <div className="assets-module">
     <div hidden={route !== "ledger"}><AssetLedger personnel={personnel} /></div>

@@ -8,7 +8,7 @@ import { PostgresNotificationTemplateRepository } from "../../src/phone-loans/te
 import { PhoneLoanTemplateService } from "../../src/phone-loans/template-service.js";
 import { PostgresDatabase } from "../../src/storage/database.js";
 
-const databaseUrl = process.env.RELAYHUB_TEST_PHONE_LOAN_DATABASE_URL;
+const databaseUrl = process.env.TEST_PHONE_LOAN_DATABASE_URL;
 
 test("keeps the phone loan migration in deploy/sql as an idempotent script", async () => {
   const sql = (await readFile("deploy/sql/phone-loans.sql", "utf8")).replace(/\r\n/g, "\n").trim();

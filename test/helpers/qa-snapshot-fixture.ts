@@ -5,7 +5,7 @@ import type { QaData } from "../../src/reporting/snapshot.js";
 import { ZentaoClient, type ZentaoBug } from "../../src/reporting/zentao.js";
 
 export const qaSettings: QaReportConfig = { enabled: true, profile: "web", baseUrl: "http://zentao.test/zentao/",
-  token: "private-token", products: ["12", "14"], publicUrl: "http://relayhub.test" };
+  token: "private-token", products: ["12", "14"], publicUrl: "http://platform.test" };
 export const qaAt = (date = "2026-09-22") => new Date(`${date}T17:30:00+08:00`);
 export function qaBug(id: number, overrides: Partial<ZentaoBug> = {}): ZentaoBug {
   return { id, product: 12, title: `问题 ${id}`, priority: 2, status: "active", resolution: "", owner: "测试用户",

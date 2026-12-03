@@ -5,6 +5,7 @@ import type { DomainEvent } from "../events/types.js";
 import type { QaDigest } from "./digest.js";
 import type { QaReportJob } from "./service.js";
 import { shanghaiDateTime } from "../integrations/work-calendar.js";
+import { PLATFORM_NAMESPACE } from "../branding.js";
 
 export const QA_REPORT_SCHEDULE = { pattern: "0 30 17 * * *", tz: "Asia/Shanghai" };
 const SCHEDULER_ID = "astra-qa-app-daily";
@@ -46,13 +47,13 @@ export function startQaReportScheduler(
   let closing: Promise<void> | undefined;
   const name = `${config.name}-qa-reports${profile === "web" ? "-web" : ""}`;
   const queue = new clients.Queue<{ event?: DomainEvent<QaDigest>; scheduledAt?: number }>(name, {
-    prefix: "relayhub", connection: { url: config.redisUrl, maxRetriesPerRequest: 1, enableOfflineQueue: false },
+    prefix: PLATFORM_NAMESPACE, connection: { url: config.redisUrl, maxRetriesPerRequest: 1, enableOfflineQueue: false },
   });
   const worker = new clients.Worker<{ event?: DomainEvent<QaDigest>; scheduledAt?: number }, string>(name, (job) => process({
     scheduledAt: job.data.scheduledAt ?? job.opts.prevMillis ?? Number.NaN, attemptsMade: job.attemptsMade,
     maxAttempts: job.opts.attempts ?? 3, event: job.data.event,
     save: (event) => job.updateData({ ...job.data, event }),
-  }), { prefix: "relayhub", connection: { url: config.redisUrl, maxRetriesPerRequest: null }, concurrency: 1, autorun: false });
+  }), { prefix: PLATFORM_NAMESPACE, connection: { url: config.redisUrl, maxRetriesPerRequest: null }, concurrency: 1, autorun: false });
   const logError = (error: Error) => console.error(JSON.stringify({ event: "qa-report.scheduler.error", error: error.message }));
   queue.on("error", logError);
   worker.on("error", logError);

@@ -34,8 +34,8 @@ async function fixture(insecureOrigin = false) {
   await accounts.saveUser(newAuthUser({ username: "admin", displayName: "管理员", passwordHash: hashPassword("test-password-123"), roles: ["admin"], active: true }));
   const server = createRelayHttpServer({ notificationQueue: { driver: "inline" } }, app);
   const address = await listenForBrowser(server);
-  const base = insecureOrigin ? address.replace("127.0.0.1", "relayhub.test") : address;
-  const browser = await chromium.launch({ headless: true, executablePath, args: insecureOrigin ? ["--host-resolver-rules=MAP relayhub.test 127.0.0.1", "--no-proxy-server"] : [] });
+  const base = insecureOrigin ? address.replace("127.0.0.1", "platform.test") : address;
+  const browser = await chromium.launch({ headless: true, executablePath, args: insecureOrigin ? ["--host-resolver-rules=MAP platform.test 127.0.0.1", "--no-proxy-server"] : [] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
   const page = await context.newPage(); page.setDefaultTimeout(8000);
   return { base, page, context, security, accounts, member, tasks, task, repository, async close() { await browser.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };

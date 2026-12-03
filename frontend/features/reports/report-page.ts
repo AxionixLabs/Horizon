@@ -1,3 +1,4 @@
+import { PLATFORM_BRAND } from "../../../src/branding.js";
 import { renderReportMain } from "../../../src/test-reports/document.js";
 import { mountReportBranding } from "./report-branding.js";
 import { mountReportInteractions } from "./report-interactions.js";
@@ -22,7 +23,7 @@ export function mountReportPage(root: HTMLElement): () => void {
       const currentMain = root.querySelector("main")!;
       main.inert = currentMain.inert;
       currentMain.replaceWith(main);
-      document.title = `${report.model.document.reportTitle} · ${report.model.document.taskTitle}`;
+      document.title = `${report.model.document.reportTitle} · ${report.model.document.taskTitle} · ${PLATFORM_BRAND.name}`;
       mountReportBranding(main, signal);
       interactions.refreshDocument();
     });

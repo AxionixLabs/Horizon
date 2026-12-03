@@ -32,13 +32,13 @@ exit 0
     for (const mode of ["success", "invalid", "reload-failure", "unloaded", "ambiguous", "fresh"]) {
       const directory = join(root, mode), backup = join(root, `${mode}-backup`);
       await mkdir(directory);
-      const target = join(directory, mode === "fresh" ? "relayhub.conf" : "notification.conf");
+      const target = join(directory, mode === "fresh" ? "platform.conf" : "notification.conf");
       if (mode !== "fresh") await writeFile(target, original);
-      if (mode === "ambiguous") await writeFile(join(directory, "relayhub.conf"), original);
+      if (mode === "ambiguous") await writeFile(join(directory, "platform.conf"), original);
       const execute = (action: "apply" | "restore") => run(bash, ["-c",
         'export PATH="$1:$PATH"; exec sh "$2" "$3" "$4" "$5" "$6"', "nginx-test", shellPath(bin),
         shellPath(resolve("deploy/sync-nginx-upload.sh")), action, shellPath(backup),
-        shellPath(resolve("deploy/nginx/relayhub.conf")), shellPath(directory)], {
+        shellPath(resolve("deploy/nginx/platform.conf")), shellPath(directory)], {
         env: { ...process.env, NGINX_TEST_MODE: mode, NGINX_TEST_TARGET: shellPath(target) }, timeout: 10_000,
       });
       if (["success", "fresh"].includes(mode)) {

@@ -61,7 +61,7 @@ it("lets super administrators delete other people's records with the current act
     assert.equal((await f.call(`${path}/${id}`, "member", "PUT", overtimeInput())).status, 200);
     assert.equal((await f.call(`${path}/${otherId}`, "second", "PUT", overtimeInput())).status, 200);
     for (const name of ["member", "second", "admin"]) assert.equal((await f.call(`${path}/${id}?revision=1`, name, "DELETE")).status, 403);
-    assert.equal((await f.call(`${path}/${id}?revision=1`, "root", "DELETE", undefined, { "x-relayhub-actor-id": f.users.member!.id })).status, 409, "the actor is the signed-in super administrator, not the record owner");
+    assert.equal((await f.call(`${path}/${id}?revision=1`, "root", "DELETE", undefined, { "x-platform-actor-id": f.users.member!.id })).status, 409, "the actor is the signed-in super administrator, not the record owner");
     assert.equal((await f.call(`${path}/${id}`, "root", "PUT", overtimeInput({ revision: 1 }))).status, 404, "delete permission does not allow editing someone else's content");
     assert.equal((await f.call(`${path}/${id}`, "member", "PUT", overtimeInput({ revision: 1, content: "本人刚更新的记录" }))).status, 200);
     assert.equal((await f.call(`${path}/${id}?revision=0`, "root", "DELETE")).status, 400);

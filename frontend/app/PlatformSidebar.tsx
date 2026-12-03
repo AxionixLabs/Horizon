@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef } from "react";
-import securityIcon from "../assets/security.png";
+import { PLATFORM_BRAND } from "../../src/branding.js";
 import neewerLogo from "../assets/neewer.png";
 import { Icon } from "../shared/Icon.js";
 import type { PageId } from "./modules.js";
@@ -27,8 +27,8 @@ export function PlatformSidebar({ page, collapsed, onToggle, permissions, paths,
         <feDisplacementMap in="SourceGraphic" in2="edge" scale="9" xChannelSelector="R" yChannelSelector="G" />
       </filter>
     </defs></svg>
-    <a className="platform-brand" href="#home" aria-label="RelayHub 平台总览"><img src={securityIcon} alt="" /><div><strong>RelayHub</strong><span>数据与设置中心</span></div></a>
-    <div className="platform-sidebar-context"><img src={neewerLogo} alt="NEEWER" /><span>工程协作空间</span></div>
+    <a className="platform-brand" href="#home" aria-label={`${PLATFORM_BRAND.name} 平台总览`}><img src={PLATFORM_BRAND.logoUrl} alt="" /><div><strong>{PLATFORM_BRAND.name}</strong><span>{PLATFORM_BRAND.description}</span></div></a>
+    <div className="platform-sidebar-context"><img src={neewerLogo} alt="NEEWER" /></div>
     <button className="platform-sidebar-toggle" type="button" aria-label={collapsed ? "展开侧边栏" : "折叠侧边栏"} aria-expanded={!collapsed} onClick={onToggle}><Icon name="chevron" /></button>
     <nav ref={nav} aria-label="主导航">
       <div ref={lens} className="platform-nav-lens" aria-hidden="true"><div className="platform-nav-lens-optics" style={{ backdropFilter: `url("#${filterId}") blur(2px)` }} /><div className="platform-nav-lens-surface" /></div>

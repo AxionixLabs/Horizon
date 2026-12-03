@@ -1109,7 +1109,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       await page.locator("#settings-platform > summary").click();
       assert.equal(await page.locator("#targets").isVisible(), true);
       await page.locator("#settings-platform > summary").click();
-      await page.waitForFunction(() => localStorage.getItem("relayhub.settings.section.v2.platform") === "collapsed");
+      await page.waitForFunction(() => localStorage.getItem("platform.settings.section.v2.platform") === "collapsed");
       await refresh(page);
       assert.equal(await page.locator("#targets").isVisible(), false);
       await page.evaluate(() => { location.hash = "overview"; });
@@ -1122,7 +1122,7 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
       assert.equal(await page.locator("#personnel-list").isVisible(), true);
       await page.locator("#settings-personnel > summary").click();
       assert.equal(await page.locator("#personnel-list").isVisible(), false);
-      await page.waitForFunction(() => localStorage.getItem("relayhub.settings.section.v2.personnel") === "collapsed");
+      await page.waitForFunction(() => localStorage.getItem("platform.settings.section.v2.personnel") === "collapsed");
       await page.reload({ waitUntil: "networkidle" });
       assert.equal(await page.locator("#targets").isVisible(), false);
       assert.equal(await page.locator("#personnel-form").isVisible(), false);

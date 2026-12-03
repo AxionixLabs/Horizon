@@ -2,6 +2,7 @@ import { Queue, Worker } from "bullmq";
 import { setTimeout as delay } from "node:timers/promises";
 import type { NotificationQueueConfig } from "../config.js";
 import { shanghaiDateTime } from "../integrations/work-calendar.js";
+import { PLATFORM_NAMESPACE } from "../branding.js";
 
 export const ZENTAO_STATISTICS_SCHEDULE = { pattern: "0 0 17 * * *", tz: "Asia/Shanghai" };
 const SCHEDULER_ID = "zentao-statistics-daily";
@@ -42,11 +43,11 @@ export function startStatisticsScheduler(
   let closing: Promise<void> | undefined;
   const name = `${config.name}-zentao-statistics`;
   const queue = new clients.Queue<{ scheduledAt?: number }>(name, {
-    prefix: "relayhub", connection: { url: config.redisUrl, maxRetriesPerRequest: 1, enableOfflineQueue: false },
+    prefix: PLATFORM_NAMESPACE, connection: { url: config.redisUrl, maxRetriesPerRequest: 1, enableOfflineQueue: false },
   });
   const worker = new clients.Worker<{ scheduledAt?: number }, string>(name,
     job => process(job.data.scheduledAt ?? job.opts.prevMillis ?? Number.NaN),
-    { prefix: "relayhub", connection: { url: config.redisUrl, maxRetriesPerRequest: null }, concurrency: 1, autorun: false });
+    { prefix: PLATFORM_NAMESPACE, connection: { url: config.redisUrl, maxRetriesPerRequest: null }, concurrency: 1, autorun: false });
   const logError = (_error: unknown) => console.error(JSON.stringify({ event: "zentao-statistics.scheduler.error", error: "Statistics scheduler unavailable" }));
   queue.on("error", logError);
   worker.on("error", logError);

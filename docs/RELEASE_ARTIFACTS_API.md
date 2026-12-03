@@ -1,6 +1,6 @@
-# RelayHub 发布制品 API
+# Horizon 发布制品 API
 
-RelayHub 为研发流水线、桌面软件、测试工具和 DeviceMesh 提供统一的 APK/IPA 发布与下载入口。文件保存在 `RELEASE_ARTIFACTS_DIR` 指定的持久化目录，版本元数据保存在 RelayHub 数据库中。
+Horizon 为研发流水线、桌面软件、测试工具和 DeviceMesh 提供统一的 APK/IPA 发布与下载入口。文件保存在 `RELEASE_ARTIFACTS_DIR` 指定的持久化目录，版本元数据保存在 Horizon 数据库中。
 
 ## 认证
 
@@ -32,7 +32,7 @@ Authorization: Bearer <token>
 
 ```bash
 curl --fail-with-body --silent --show-error \
-  -X POST "$RELAYHUB_URL/api/v1/releases" \
+  -X POST "$PLATFORM_URL/api/v1/releases" \
   -H "Authorization: Bearer $RELEASE_UPLOAD_TOKEN" \
   -F "project=neewer-home" \
   -F "channel=ios-test" \
@@ -46,7 +46,7 @@ curl --fail-with-body --silent --show-error \
 
 ```bash
 curl --fail-with-body --silent --show-error \
-  -X POST "$RELAYHUB_URL/api/v1/releases" \
+  -X POST "$PLATFORM_URL/api/v1/releases" \
   -H "Authorization: Bearer $RELEASE_UPLOAD_TOKEN" \
   -H "Content-Type: application/octet-stream" \
   -H "X-Filename: NeewerHome.apk" \
@@ -78,4 +78,4 @@ GET /api/v1/releases/{id}/download
 
 ## 与 DeviceMesh 的关系
 
-RelayHub 是跨端发布和下载的权威入口。DeviceMesh 可以使用查询接口展示版本列表，再通过下载接口取得包并安装到真机；文件不需要在桌面软件、RelayHub 和 DeviceMesh 之间重复上传。
+Horizon 是跨端发布和下载的权威入口。DeviceMesh 可以使用查询接口展示版本列表，再通过下载接口取得包并安装到真机；文件不需要在桌面软件、Horizon 和 DeviceMesh 之间重复上传。

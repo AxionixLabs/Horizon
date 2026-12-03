@@ -8,9 +8,9 @@ import { PostgresReleaseTestingRepository } from "../../src/release-testing/repo
 import { taskReportSources } from "../../src/test-reports/task-sources.js";
 import type { SoftwareTarget } from "../../src/release-testing/types.js";
 
-it("corrects stored compatibility data once without runtime aliases, preserves choices and rolls back incomplete catalogs", { skip: !process.env.RELAYHUB_TEST_POSTGRES_URL, timeout: 20_000 }, async () => {
+it("corrects stored compatibility data once without runtime aliases, preserves choices and rolls back incomplete catalogs", { skip: !process.env.TEST_POSTGRES_URL, timeout: 20_000 }, async () => {
   const schema = `compatibility_${randomUUID().replaceAll("-", "")}`;
-  const pool = new Pool({ connectionString: process.env.RELAYHUB_TEST_POSTGRES_URL, options: `-c search_path=${schema} -c statement_timeout=5000`, max: 1 });
+  const pool = new Pool({ connectionString: process.env.TEST_POSTGRES_URL, options: `-c search_path=${schema} -c statement_timeout=5000`, max: 1 });
   const client = await pool.connect();
   const sql = (await readFile("deploy/sql/compatibility-categories.sql", "utf8")).replaceAll("\r\n", "\n");
   const legacy = cloneCompatibilityMatrix();

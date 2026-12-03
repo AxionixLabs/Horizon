@@ -8,13 +8,13 @@ import { createManagementUiModule, MANAGEMENT_CSP } from "../../src/management-u
 import { modules, resolvePage } from "../../frontend/app/modules.js";
 
 it("serves only built public assets, fails clearly when missing and cleans up routes", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "relayhub-frontend-"));
+  const directory = await mkdtemp(join(tmpdir(), "horizon-frontend-"));
   const app = createRelayApplication([createManagementUiModule(directory)]);
   const request = async (path: string) => app.http.resolve("GET", path)?.handle({ method: "GET", url: new URL(path, "http://localhost"), headers: {}, body: undefined });
   try {
     assert.equal((await request("/management"))?.status, 503);
     await mkdir(join(directory, "assets"));
-    await writeFile(join(directory, "index.html"), "<!doctype html><main>RelayHub</main>");
+    await writeFile(join(directory, "index.html"), "<!doctype html><main>Horizon</main>");
     await writeFile(join(directory, "assets", "index-hash.js"), "export const version=1");
     const page = await request("/management/");
     assert.equal(page?.status, 200);

@@ -1,14 +1,15 @@
 import { DingTalkContactMcp } from "../integrations/dingtalk-contact-mcp.js";
 import type { LogSubmissionNotificationInput, LogSubmissionNotificationReceipt,
   LogSubmissionNotifier, LogSubmissionUserDirectory } from "./types.js";
+import { PLATFORM_NAMESPACE } from "../branding.js";
 
 export interface DingTalkLogSubmissionPayload {
-  eventId: "relayhub";
+  eventId: typeof PLATFORM_NAMESPACE;
   occurredAt: string;
   schemaVersion: 1;
   level: "warning";
   eventType: "zentao_bug_not_created";
-  source: "relayhub";
+  source: typeof PLATFORM_NAMESPACE;
   title: string;
   userId: string;
   content: string;
@@ -85,12 +86,12 @@ export class DingTalkLogSubmissionNotifier implements LogSubmissionNotifier {
     signal?: AbortSignal): Promise<LogSubmissionNotificationReceipt> {
     const occurredAt = new Date().toISOString();
     const payload: DingTalkLogSubmissionPayload = {
-      eventId: "relayhub",
+      eventId: PLATFORM_NAMESPACE,
       occurredAt,
       schemaVersion: 1,
       level: "warning",
       eventType: "zentao_bug_not_created",
-      source: "relayhub",
+      source: PLATFORM_NAMESPACE,
       title: input.title,
       userId: input.userId,
       content: `1、${input.reason}`,

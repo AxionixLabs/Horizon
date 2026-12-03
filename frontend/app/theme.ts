@@ -1,7 +1,8 @@
 import { resolveTheme, type THEMES } from "../../src/management-ui/themes.js";
+import { platformStorageKey } from "../../src/branding.js";
 
 export function savedTheme() {
-  try { return resolveTheme(localStorage.getItem("relayhub.theme")); }
+  try { return resolveTheme(localStorage.getItem(platformStorageKey("theme"))); }
   catch { return resolveTheme(null); }
 }
 

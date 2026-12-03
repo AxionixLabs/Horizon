@@ -5,14 +5,14 @@ import type { AgentDecision, AgentRun } from "../../src/agent/types.js";
 import type { NotificationTaskRecord } from "../../src/notifications/types.js";
 import { notificationTask } from "./notification-fixture.js";
 
-export const agentClient = { id: "web", token: "test-agent-web-token-".repeat(3), channels: ["test"], repositories: ["ToolBox/RelayHub"] };
+export const agentClient = { id: "web", token: "test-agent-web-token-".repeat(3), channels: ["test"], repositories: ["ToolBox/Horizon"] };
 export const otherAgentClient = { id: "app", token: "test-agent-app-token-".repeat(3), channels: ["app"], repositories: ["*"] };
 export const agentConfig = loadAgentConfig({ AGENT_ENABLED: "true", AGENT_CLIENTS_JSON: JSON.stringify([agentClient, otherAgentClient]) });
 export const taskDecision: AgentDecision = { type: "tool", name: "notification_task", arguments: { id: "task-1" } };
 export const finalDecision: AgentDecision = { type: "final", summary: "任务已入队，尚未确认送达。", evidence: [1], outcome: "answered" };
 
 export function agentTask(): NotificationTaskRecord {
-  return { task: { ...notificationTask(), event: { ...notificationTask().event, repository: "ToolBox/RelayHub" } },
+  return { task: { ...notificationTask(), event: { ...notificationTask().event, repository: "ToolBox/Horizon" } },
     status: "queued", attemptsMade: 1, updatedAt: new Date().toISOString(),
     lastError: "timeout https://private.example/?key=secret", deliveries: [{ attempt: 1, status: "failed",
       error: "timeout private-secret", recordedAt: new Date().toISOString(),

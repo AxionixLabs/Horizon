@@ -1,7 +1,8 @@
 import { mountReportReading } from "./report-reading.js";
 import { mountReportDefects } from "./report-defects.js";
+import { platformStorageKey } from "../../../src/branding.js";
 
-const themeKey = "relayhub.report.theme";
+const themeKey = platformStorageKey("report.theme");
 type Theme = "light" | "dark";
 
 export function recommendedReportFormat(platform: string, userAgent: string, touchPoints: number): "docx" | "pages" {

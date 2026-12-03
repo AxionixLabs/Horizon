@@ -14,7 +14,7 @@ it("edits application owners/links, shows live task previews and retains scene/n
   try {
     const template = await f.create(undefined, "保持当前任务列表");
     const projects: DeliveryProject[] = [];
-    for (const name of ["Framix", "DeviceMesh", "RelayHub", "未配置工具"]) projects.push(await f.json<DeliveryProject>("/api/v1/management/projects", "POST", { name, owner: "负责人", business: "productivity" }, "root", 201));
+    for (const name of ["Framix", "DeviceMesh", "Horizon", "未配置工具"]) projects.push(await f.json<DeliveryProject>("/api/v1/management/projects", "POST", { name, owner: "负责人", business: "productivity" }, "root", 201));
     const a = projects[0]!, b = projects[1]!;
     await f.repository.saveCandidate({ ...template, id: "application-latest", projectId: a.id, title: "完成 Windows 首版调试与发布流程联调", updatedAt: "2026-12-02T12:00:00.000Z" });
     await f.repository.saveCandidate({ ...template, id: "application-other", projectId: b.id, title: "核对资产归属", updatedAt: "2026-12-02T12:00:00.000Z" });

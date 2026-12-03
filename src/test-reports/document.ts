@@ -1,3 +1,4 @@
+import { PLATFORM_BRAND } from "../branding.js";
 import type { TestReport } from "./types.js";
 import type { ReportDocumentOptions } from "./view/options.js";
 import { reportHtml } from "./html.js";
@@ -17,7 +18,7 @@ export function renderReportMain(report: TestReport, options: ReportDocumentOpti
   return `<main class="rd-paper"><div class="rd-reading-layout">${renderReportNavigation(chapters)}<div class="rd-reading-content">
 ${renderReportCover(report, options)}<div class="rd-shell">${renderReportPeople(report)}
 ${chapters.map(chapter => chapter.html).join("\n")}
-<footer class="rd-footer"><span>Quality lab / ${h(doc.projectName)} · 测试报告</span><a href="#" data-report-action="top">回到顶部 ${icon("up")}</a></footer></div></div></div></main>`;
+<footer class="rd-footer"><span>${h(PLATFORM_BRAND.name)} / ${h(doc.projectName)} · 测试报告</span><a href="#" data-report-action="top">回到顶部 ${icon("up")}</a></footer></div></div></div></main>`;
 }
 
 /** Compose the initial server document from the same body used for live corrections. */

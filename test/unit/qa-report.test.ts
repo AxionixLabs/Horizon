@@ -38,7 +38,7 @@ describe("App QA workday digest", () => {
   });
 
   it("loads a maintained calendar file and rejects conflicts or incomplete schemas", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "relayhub-calendar-"));
+    const directory = await mkdtemp(join(tmpdir(), "horizon-calendar-"));
     const path = join(directory, "calendar.json");
     try {
       await writeFile(path, JSON.stringify({ years: [2027], holidays: ["2027-01-01"], workdays: [] }));

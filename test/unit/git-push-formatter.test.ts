@@ -24,20 +24,20 @@ describe("Git push formatter", () => {
   it("keeps the single-commit DingTalk layout stable without bold details", () => {
     const result = formatGitPush({
       ref: "refs/heads/main",
-      project: { name: "RelayHub" },
+      project: { name: "Horizon" },
       user_name: "王铖",
       commits: [{ id: "d4ccd29c1234", message: "fix: preserve emoji in DingTalk notifications" }],
     });
 
     assert.equal(result.text, [
-      "📦 RelayHub · main",
+      "📦 Horizon · main",
       "👤 提交人： 王铖",
       "🔖 Commit： d4ccd29c",
       "📝 提交信息",
       "fix: preserve emoji in DingTalk notifications",
     ].join("\n"));
     assert.equal(result.markdown, [
-      "**📦 RelayHub · main**",
+      "**📦 Horizon · main**",
       "",
       "> 👤 **提交人：** 王铖  ",
       "> 🔖 **Commit：** `d4ccd29c`",

@@ -8,7 +8,7 @@ import { PostgresLogSubmissionRepository } from "../../src/zentao-bugs-events/su
 import { SubmissionTasks } from "../../src/zentao-bugs-events/submission-tasks.js";
 import type { LogSubmissionRecord } from "../../src/zentao-bugs-events/types.js";
 
-const databaseUrl = process.env.RELAYHUB_TEST_SUBMISSION_DATABASE_URL;
+const databaseUrl = process.env.TEST_SUBMISSION_DATABASE_URL;
 
 it("persists queued attempts and arbitrates claims and fencing with PostgreSQL across independent workers",
   { skip: !databaseUrl, timeout: 30_000 }, async () => {

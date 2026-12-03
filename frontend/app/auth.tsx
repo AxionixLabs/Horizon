@@ -4,7 +4,7 @@ import { AUTH_CHANGED_EVENT, AUTH_CHANNEL, notifyAuthChanged } from "../shared/a
 import { startLiveSync } from "../shared/live-sync.js";
 import { createAuthSession, parseAuthSnapshot, type AuthSnapshot } from "./auth-session.js";
 import { Icon } from "../shared/Icon.js";
-import securityIcon from "../assets/security.png";
+import { PLATFORM_BRAND, PLATFORM_NAMESPACE } from "../../src/branding.js";
 import { ChangePasswordDialog } from "./ChangePasswordDialog.js";
 
 export type { AuthUser } from "./auth-session.js";
@@ -31,9 +31,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       timer = setTimeout(() => void refresh(), 50);
     };
     try { channel = new BroadcastChannel(AUTH_CHANNEL); channel.onmessage = event => { if (event.data === "changed") changed(); }; } catch { /* Polling remains available. */ }
-    window.addEventListener("relayhub:session-expired", expired);
+    window.addEventListener(`${PLATFORM_NAMESPACE}:session-expired`, expired);
     window.addEventListener(AUTH_CHANGED_EVENT, changed);
-    return () => { clearTimeout(timer); channel?.close(); session.cancel(); window.removeEventListener("relayhub:session-expired", expired); window.removeEventListener(AUTH_CHANGED_EVENT, changed); };
+    return () => { clearTimeout(timer); channel?.close(); session.cancel(); window.removeEventListener(`${PLATFORM_NAMESPACE}:session-expired`, expired); window.removeEventListener(AUTH_CHANGED_EVENT, changed); };
   }, [refresh, session]);
   useEffect(() => {
     if (!snapshot.user) return;
@@ -106,15 +106,15 @@ export function LoginPage() {
     <div className="auth-layout">
       <section className="auth-story" aria-labelledby="auth-story-title">
         <div className="auth-story-head">
-          <div className="auth-brand-lockup"><img src={securityIcon} alt="" /><div><strong>RelayHub</strong><span>数据与设置中心</span></div></div>
+          <div className="auth-brand-lockup"><img src={PLATFORM_BRAND.logoUrl} alt="" /><div><strong id="auth-story-title">{PLATFORM_BRAND.name}</strong><span>{PLATFORM_BRAND.description}</span></div></div>
           <span className="auth-workspace-state"><i />工作空间在线</span>
         </div>
-        <div className="auth-story-copy"><p className="auth-kicker">RelayHub / NEEWER</p><h1 id="auth-story-title">工程协作空间</h1></div>
+        <div className="auth-story-copy"><p className="auth-kicker">{PLATFORM_BRAND.name} / NEEWER</p></div>
         <div className="auth-route" aria-label="工作路径：任务、验证、发布"><div className="auth-route-line"><span className="is-active" /><span className="is-active" /><span /></div><div className="auth-route-labels"><span><b>01</b>任务</span><span><b>02</b>验证</span><span><b>03</b>发布</span></div></div>
         <div className="auth-story-foot"><strong>NEEWER</strong><span>受控访问</span></div>
       </section>
       <section className="auth-card" aria-labelledby="auth-title">
-        <div className="auth-card-top"><span className="auth-card-kicker">RelayHub / 访问入口</span><span className="auth-card-index">01</span></div>
+        <div className="auth-card-top"><span className="auth-card-kicker">{PLATFORM_BRAND.name} / 访问入口</span><span className="auth-card-index">01</span></div>
         <div className="auth-card-heading"><h2 id="auth-title">登录</h2><p>使用平台账号</p></div>
         <form noValidate aria-busy={busy} onSubmit={event => { event.preventDefault(); void submit(); }}>
           <label className="auth-field"><span>账号</span><div className="auth-input-wrap"><span className="auth-input-index" aria-hidden="true">01</span><input ref={usernameInput} aria-label="账号" required autoComplete="username" readOnly={busy} value={username} onChange={event => setUsername(event.target.value)} /></div></label>
@@ -122,7 +122,7 @@ export function LoginPage() {
           <div className="auth-feedback"><p className="auth-error" role="alert" aria-atomic="true">{error && <><span aria-hidden="true">!</span><span className="auth-error-message">{error}</span></>}</p></div>
           <button className="auth-submit" type="submit" disabled={busy} aria-busy={busy}><span>{busy ? "正在验证" : "登录"}</span><Icon name="arrow" /></button>
         </form>
-        <div className="auth-card-foot"><span>数据与设置中心</span><span>RelayHub · NEEWER</span></div>
+        <div className="auth-card-foot"><span>{PLATFORM_BRAND.description}</span><span>{PLATFORM_BRAND.name} · NEEWER</span></div>
       </section>
     </div>
   </main>;

@@ -1,3 +1,4 @@
+import { PLATFORM_BRAND } from "../../../src/branding.js";
 import { useEffect, useRef, useState } from "react";
 import { useFeedback } from "../../shared/FeedbackProvider.js";
 import { useBeforeUnload } from "../../shared/useBeforeUnload.js";
@@ -378,7 +379,7 @@ function PreviewPanel({ template, title, body, channel, groupReady }: {
     <div className="tpl-dt">
       <div className="tpl-dt-head">
         <span className="tpl-dt-avatar">{single ? "资" : "群"}</span>
-        <span className="tpl-dt-who"><b>{single ? "RelayHub 资产助手" : "资产管理群"}</b><span>{single ? "企业应用机器人" : "群消息通道"}</span></span>
+        <span className="tpl-dt-who"><b>{single ? `${PLATFORM_BRAND.name} 资产助手` : "资产管理群"}</b><span>{single ? "企业应用机器人" : "群消息通道"}</span></span>
         <span className="tpl-dt-time">{template === "overdue" ? "17:00" : "18:24"}</span>
       </div>
       <div className="tpl-bubble">

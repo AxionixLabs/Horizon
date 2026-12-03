@@ -1,5 +1,6 @@
 import type { SqlExecutor } from "../storage/database.js";
 import { AgentError, type AgentRun } from "./types.js";
+import { PLATFORM_NAMESPACE } from "../branding.js";
 
 export interface AgentRepository {
   create(run: AgentRun, maxPending: number): Promise<{ run: AgentRun; created: boolean }>;
@@ -66,7 +67,7 @@ export class PostgresAgentRepository implements AgentRepository {
       await client.query("BEGIN");
       try {
         // Admission and idempotency are atomic across all API processes.
-        await client.query("SELECT pg_advisory_xact_lock(hashtext('relayhub-agent-admission'))");
+        await client.query(`SELECT pg_advisory_xact_lock(hashtext('${PLATFORM_NAMESPACE}-agent-admission'))`);
         const previous = await client.query<{ data: AgentRun }>(
           "SELECT data FROM agent_runs WHERE client_id = $1 AND key_hash = $2", [run.clientId, run.keyHash]);
         let result: { run: AgentRun; created: boolean };

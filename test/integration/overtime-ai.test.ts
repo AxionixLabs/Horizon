@@ -11,12 +11,12 @@ it("rejects a stale tab's expected account before generating or saving for a new
   const f = await overtimeFixture({ enabled: true, model: async request => { calls++; return draftModelResult(request); } });
   try {
     await seedPersonalActivity(f.tasks, f.users.second!.id);
-    const oldAccount = { "x-relayhub-actor-id": f.users.member!.id };
+    const oldAccount = { "x-platform-actor-id": f.users.member!.id };
     const save = await f.call(`/api/v1/overtime/records/${f.newId()}`, "second", "PUT", overtimeInput(), oldAccount);
     assert.equal(save.status, 409); assert.equal((await f.repository.list(2026)).length, 0);
     const submit = await f.call("/api/v1/overtime/ai/drafts", "second", "POST", { date: "2026-12-01", requestId: f.newId() }, oldAccount);
     assert.equal(submit.status, 409); assert.equal(calls, 0);
-    const absent = { "x-relayhub-actor-id": "" };
+    const absent = { "x-platform-actor-id": "" };
     assert.equal((await f.call(`/api/v1/overtime/records/${f.newId()}`, "member", "PUT", overtimeInput(), absent)).status, 409);
     assert.equal((await f.call("/api/v1/overtime/ai/drafts", "member", "POST", { date: "2026-12-01", requestId: f.newId() }, absent)).status, 409);
     assert.equal((await f.repository.list(2026)).length, 0); assert.equal(calls, 0);

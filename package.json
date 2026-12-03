@@ -1,5 +1,5 @@
 {
-  "name": "relayhub",
+  "name": "platform",
   "version": "1.0.0",
   "description": "AI-ready engineering event and capability hub",
   "main": "dist/index.js",

@@ -112,8 +112,8 @@ const debugTokenFile = join(storageDirectory, ".env.debug-token");
 async function retainDebugToken(submissionId: string, token: string): Promise<void> {
   await mkdir(storageDirectory, { recursive: true });
   const encoded = Buffer.from(token, "utf8").toString("base64");
-  await writeFile(debugTokenFile, `RELAYHUB_DEBUG_ZENTAO_SUBMISSION_ID=${submissionId}\n`
-    + `RELAYHUB_DEBUG_ZENTAO_TOKEN_BASE64=${encoded}\n`, { encoding: "utf8", mode: 0o600 });
+  await writeFile(debugTokenFile, `DEBUG_ZENTAO_SUBMISSION_ID=${submissionId}\n`
+    + `DEBUG_ZENTAO_TOKEN_BASE64=${encoded}\n`, { encoding: "utf8", mode: 0o600 });
   submissionTokens.clear();
   submissionTokens.set(submissionId, token);
 }
@@ -140,8 +140,8 @@ async function restoreDebugToken(): Promise<void> {
     const separator = line.indexOf("=");
     return separator < 1 ? [line, ""] : [line.slice(0, separator), line.slice(separator + 1)];
   }));
-  const submissionId = values.get("RELAYHUB_DEBUG_ZENTAO_SUBMISSION_ID") ?? "";
-  const encoded = values.get("RELAYHUB_DEBUG_ZENTAO_TOKEN_BASE64") ?? "";
+  const submissionId = values.get("DEBUG_ZENTAO_SUBMISSION_ID") ?? "";
+  const encoded = values.get("DEBUG_ZENTAO_TOKEN_BASE64") ?? "";
   const token = Buffer.from(encoded, "base64").toString("utf8");
   if (!/^[A-Za-z0-9._:-]{1,128}$/.test(submissionId) || !encoded || Buffer.from(token, "utf8").toString("base64") !== encoded
     || !token.trim() || token.length > 8_192 || /[\r\n]/.test(token)) {

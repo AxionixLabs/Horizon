@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ZentaoBugAttachment, ZentaoBugAttachmentResult, ZentaoBugCreateInput, ZentaoBugCreateResult,
   ZentaoBugsClient, ZentaoBugsEventsConfig, ZentaoBugCreateWithAttachmentResult } from "./types.js";
+import { PLATFORM_SUBMISSION_LABEL, PLATFORM_SUBMISSION_PREFIX } from "../branding.js";
 
 type JsonObject = Record<string, unknown>;
 
@@ -560,7 +561,7 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
 
   async findCreatedBug(productId: number, creationKey: string, token: string,
     signal?: AbortSignal): Promise<ZentaoBugCreateWithAttachmentResult | undefined> {
-    if (!Number.isSafeInteger(productId) || productId < 1 || !/^relayhub-[a-f0-9]{64}$/.test(creationKey)) throw new Error("Invalid creation lookup");
+    if (!Number.isSafeInteger(productId) || productId < 1 || !new RegExp(`^${PLATFORM_SUBMISSION_PREFIX}[a-f0-9]{64}$`).test(creationKey)) throw new Error("Invalid creation lookup");
     const requestToken = credential(token);
     const requestSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs);
     const seen = new Set<number>();
@@ -586,7 +587,7 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
           if (detail.status !== undefined && detail.status !== "success") throw new Error();
           const bug = object(detail.bug ?? detail.data ?? detail);
           if (bugId(bug.id) !== id || bugId(bug.product) !== productId) throw new Error();
-          if (typeof bug.steps === "string" && new RegExp(`(?:<!--\\s*)?RelayHub submission:\\s*${creationKey}(?:\\s*-->)?(?![a-f0-9])`).test(bug.steps)) matches.push(id);
+          if (typeof bug.steps === "string" && new RegExp(`(?:<!--\\s*)?${PLATFORM_SUBMISSION_LABEL}:\\s*${creationKey}(?:\\s*-->)?(?![a-f0-9])`).test(bug.steps)) matches.push(id);
         }
         const pager = data.pager === undefined ? undefined : object(data.pager);
         const total = pager?.pageTotal === undefined ? undefined : Number(pager.pageTotal);
@@ -696,7 +697,7 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
     if (this.apiStyle === "v1") {
       const temporary = new Map<string, number>();
       for (const attachment of attachments) {
-        const uid = `relayhub-${randomUUID()}`;
+        const uid = `${PLATFORM_SUBMISSION_PREFIX}${randomUUID()}`;
         const upload = new FormData();
         upload.append("uid", uid);
         upload.append("imgFile", new Blob([attachmentBytes(attachment)], { type: attachment.mediaType }), attachment.fileName);

@@ -18,10 +18,10 @@ function event(id = "event-1"): DomainEvent {
     type: "push",
     source: "gitlab",
     occurredAt: "2026-01-01T00:00:00Z",
-    repository: "relayhub",
+    repository: "horizon",
     branch: "main",
     commit: "abcdef12",
-    dedupKey: "gitlab:push:relayhub:abcdef12",
+    dedupKey: "gitlab:push:horizon:abcdef12",
     payload: {},
   };
 }
@@ -33,7 +33,7 @@ function task(): NotificationTask {
     channel: "dingtalk",
     message: { title: "Push", markdown: "push" },
     event: event(),
-    dedupKey: "push-rule:dingtalk:gitlab:push:relayhub:abcdef12",
+    dedupKey: "push-rule:dingtalk:gitlab:push:horizon:abcdef12",
     dedupWindowMs: 60_000,
     createdAt: "2026-01-01T00:00:00Z",
   };
@@ -65,7 +65,7 @@ describe("persistent event and notification lifecycle", () => {
     await application.events.publish(event("duplicate-id"));
 
     const results = await application.capabilities.invoke("audit.events.query", {
-      type: "push", source: "gitlab", repository: "relayhub",
+      type: "push", source: "gitlab", repository: "horizon",
     }) as DomainEvent[];
 
     assert.equal(results.length, 1);

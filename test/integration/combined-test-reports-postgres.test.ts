@@ -11,7 +11,7 @@ import type { TestReportListQuery } from "../../src/test-reports/types.js";
 import { flowActor, releaseFlowHttp } from "../helpers/release-flow-http.js";
 import { prepareTaskStage } from "../helpers/release-testing-fixture.js";
 
-const databaseUrl = process.env.RELAYHUB_TEST_REPORT_DATABASE_URL;
+const databaseUrl = process.env.TEST_REPORT_DATABASE_URL;
 test("PostgreSQL shares report identity across requirements, commits every member atomically and preserves deletion barriers", { skip: !databaseUrl }, async () => {
   const client = new Client({ connectionString: databaseUrl }); await client.connect();
   const f = await releaseFlowHttp();

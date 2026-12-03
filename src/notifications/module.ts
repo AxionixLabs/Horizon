@@ -7,6 +7,7 @@ import { NotificationTaskNotFoundError, NotificationTaskStateError } from "./que
 import { NotificationRecovery } from "./recovery.js";
 import type { NotificationDeliveryGuard } from "./notification-center.js";
 import type { NotificationChannel, NotificationRule } from "./types.js";
+import { PLATFORM_BRAND } from "../branding.js";
 
 function limit(value: unknown): number {
   const result = value === undefined ? 20 : Number(value);
@@ -43,7 +44,7 @@ export function createNotificationModule(
         event => notificationService.handle(event).then(() => undefined)));
       const unregisterChannels = capabilities.register({
         name: "notifications.channels.list",
-        description: "List notification channels configured in this RelayHub instance.",
+        description: `List notification channels configured in this ${PLATFORM_BRAND.name} instance.`,
         access: "read",
         inputSchema: { type: "object", additionalProperties: false },
         execute: () => [{ name: "dingtalk" }, ...(config.dingTalkApp ? [{ name: "dingtalk-astra-qa-app" }] : []),

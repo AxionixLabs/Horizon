@@ -15,6 +15,7 @@ import { loadDeskflowUpdateConfig, type DeskflowUpdateConfig } from "./deskflow-
 import { loadDingTalkMcpSessionConfig, type DingTalkMcpSessionConfig } from "./dingtalk-mcp/config.js";
 import { loadReleaseTestingConfig, type ReleaseTestingConfig } from "./release-testing/config.js";
 import { loadPhoneLoanNotificationConfig, type PhoneLoanNotificationConfig } from "./phone-loans/config.js";
+import { PLATFORM_NAMESPACE } from "./branding.js";
 
 export type NotificationQueueDriver = "inline" | "redis";
 
@@ -71,7 +72,7 @@ function storageConfig(): StorageConfig {
     throw new Error("STORAGE_DRIVER must be 'memory' or 'postgres'");
   }
   const databaseUrl = process.env.DATABASE_URL?.trim()
-    || "postgres://relayhub:relayhub@127.0.0.1:5432/relayhub";
+    || `postgres://${PLATFORM_NAMESPACE}:${PLATFORM_NAMESPACE}@127.0.0.1:5432/${PLATFORM_NAMESPACE}`;
   let parsedDatabaseUrl: URL;
   try { parsedDatabaseUrl = new URL(databaseUrl); }
   catch { throw new Error("DATABASE_URL must be a valid URL"); }
@@ -100,7 +101,7 @@ function notificationQueueConfig(): NotificationQueueConfig {
   if (driver !== "inline" && driver !== "redis") {
     throw new Error("NOTIFICATION_QUEUE_DRIVER must be 'inline' or 'redis'");
   }
-  const name = process.env.NOTIFICATION_QUEUE_NAME?.trim() || "relayhub-notifications";
+  const name = process.env.NOTIFICATION_QUEUE_NAME?.trim() || `${PLATFORM_NAMESPACE}-notifications`;
   if (!/^[a-zA-Z0-9_-]+$/.test(name)) {
     throw new Error("NOTIFICATION_QUEUE_NAME may only contain letters, numbers, underscores, and hyphens");
   }
@@ -197,7 +198,7 @@ export function loadConfig(): Config {
   }
   return {
     host: process.env.APP_HOST ?? "0.0.0.0",
-    releaseId: process.env.RELAYHUB_RELEASE_ID?.trim() || "development",
+    releaseId: process.env.RELEASE_ID?.trim() || "development",
     port,
     dingTalkAccessToken: required("ASTRA_QA_ACCESS_TOKEN"),
     dingTalkSecret: required("ASTRA_QA_SECRET"),

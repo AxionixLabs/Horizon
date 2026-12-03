@@ -73,7 +73,7 @@ it("configures business defaults in stable rows and carries them into editable n
     await section.scrollIntoViewIfNeeded();
     await page.screenshot({ path: ".artifacts/task-defaults/settings-mobile.png", fullPage: true });
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.evaluate(() => { localStorage.setItem("relayhub.theme", "ocean"); });
+    await page.evaluate(() => { localStorage.setItem("platform.theme", "ocean"); });
     await page.reload({ waitUntil: "networkidle" });
     await page.screenshot({ path: ".artifacts/task-defaults/settings-dark.png", fullPage: true });
     await page.locator("#new-candidate").click();

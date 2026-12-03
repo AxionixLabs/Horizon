@@ -7,7 +7,7 @@ import { qaAppConfig } from "../helpers/qa-snapshot-fixture.js";
 
 it("authenticates management operations before parsing bodies or accessing queues and requires a session for report data", async () => {
   const token = "test-admin-secret".repeat(3);
-  const config = { ...qaAppConfig, access: { trustedWebhookIps: [] }, auth: { sessionTtlMs: 3600000, cookieName: "relayhub_session", secureCookie: false, bootstrapUsername: "admin", bootstrapPassword: "test-admin-password" } };
+  const config = { ...qaAppConfig, access: { trustedWebhookIps: [] }, auth: { sessionTtlMs: 3600000, cookieName: "platform_session", secureCookie: false, bootstrapUsername: "admin", bootstrapPassword: "test-admin-password" } };
   const app = createDefaultRelayApplication(config), server = createRelayServer(config, app);
   await app.initialize();
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -50,7 +50,7 @@ it("authenticates management operations before parsing bodies or accessing queue
     assert.match(managementPolicy, /script-src 'self'/);
     assert.doesNotMatch(managementPolicy, /unsafe-eval|script-src[^;]*unsafe-inline/);
     const managementBody = await management.text();
-    assert.match(managementBody, /数据与设置中心/);
+    assert.match(managementBody, /Horizon · 集成工作平台/);
     assert.match(managementBody, /<script type="module"[^>]+src="\/management\/assets\//);
     assert.doesNotMatch(managementBody, /const initial|localStorage|nonce=/);
     const settings = await fetch(base + "/management?view=settings");

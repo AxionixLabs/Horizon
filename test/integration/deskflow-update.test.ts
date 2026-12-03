@@ -13,7 +13,7 @@ const config: Config = {
   host: "127.0.0.1", port: 0, dingTalkAccessToken: "token", dingTalkSecret: "secret", timeoutMs: 1_000,
   notificationQueue: { driver: "inline", name: "test", redisUrl: "redis://127.0.0.1:6379",
     attempts: 1, backoffMs: 1, workerConcurrency: 1 },
-  storage: { driver: "memory", databaseUrl: "postgres://relayhub:relayhub@127.0.0.1:5432/relayhub" },
+  storage: { driver: "memory", databaseUrl: "postgres://platform:platform@127.0.0.1:5432/platform" },
 };
 
 const servers: ReturnType<typeof createRelayServer>[] = [];

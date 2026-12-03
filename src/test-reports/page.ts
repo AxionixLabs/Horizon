@@ -1,7 +1,8 @@
+import { PLATFORM_BRAND } from "../branding.js";
 import type { ReportTaskWorkspace, TestReport } from "./types.js";
 import { renderWorkspaceControls, renderWorkspacePreparation } from "./workspace-view.js";
 import { reportStatusLabel as statusLabel, reportRegressionText, sortedReportBugs, reportLifecycle, reportRequirementRows, reportTaskTypeLabel, REPORT_REQUIREMENT_HEADERS } from "./presentation.js";
-import { reportProjectLogo, reportHtml } from "./html.js";
+import { reportHtml } from "./html.js";
 import { renderTestReportDocument } from "./document.js";
 import { renderReportToolbar } from "./view/toolbar.js";
 import type { ReportDocumentOptions } from "./view/options.js";
@@ -11,14 +12,14 @@ export const TEST_REPORT_CSP = "default-src 'none'; script-src 'self'; style-src
 
 export function renderTestReportPage(report: TestReport, options: ReportDocumentOptions = {}): string {
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${reportHtml(report.model.document.reportTitle)} · ${reportHtml(report.model.document.taskTitle)}</title>
-<link rel="icon" href="${reportHtml(reportProjectLogo(options))}">
+<title>${reportHtml(report.model.document.reportTitle)} · ${reportHtml(report.model.document.taskTitle)} · ${PLATFORM_BRAND.name}</title>
+<link rel="icon" type="image/svg+xml" href="${PLATFORM_BRAND.logoUrl}">
 <link rel="stylesheet" href="/management/release-report.css"><script type="module" src="/management/release-report.js"></script>
 </head><body class="rd-document release-report${options.workspace ? " rw-workspace" : ""}"${options.workspace ? ` data-workspace-task="${reportHtml(options.workspace.candidateId)}" data-workspace-unsaved="${Boolean(options.workspaceUnsaved)}"` : ""} data-standalone-report data-report-id="${reportHtml(report.id)}" ${options.preview ? "" : `data-report-page-state="${reportLifecycle(report).state}"`} data-can-sign="${Boolean(options.canSign)}" data-can-generate="${Boolean(options.canGenerate)}"${options.preview ? ' data-preview="true"' : ""}>${renderTestReportDocument(report, { ...options, standalone: true })}</body></html>`;
 }
 
 export function renderEmptyReportWorkspace(workspace: ReportTaskWorkspace, unsaved: boolean): string {
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>测试报告 · ${reportHtml(workspace.title)}</title><link rel="icon" href="${reportHtml(reportProjectLogo(workspace))}"><link rel="stylesheet" href="/management/release-report.css"><script type="module" src="/management/release-report.js"></script></head><body class="rd-document release-report rw-workspace" data-standalone-report data-workspace-task="${reportHtml(workspace.candidateId)}" data-workspace-unsaved="${unsaved}">
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>测试报告 · ${reportHtml(workspace.title)} · ${PLATFORM_BRAND.name}</title><link rel="icon" type="image/svg+xml" href="${PLATFORM_BRAND.logoUrl}"><link rel="stylesheet" href="/management/release-report.css"><script type="module" src="/management/release-report.js"></script></head><body class="rd-document release-report rw-workspace" data-standalone-report data-workspace-task="${reportHtml(workspace.candidateId)}" data-workspace-unsaved="${unsaved}">
 ${renderReportToolbar(undefined, { standalone: true })}${renderWorkspaceControls(workspace, unsaved)}<main class="rd-paper"><div class="rd-reading-layout rw-preparation-layout">${renderWorkspacePreparation()}</div></main><div class="rd-live" role="status" aria-live="polite"></div></body></html>`;
 }
 

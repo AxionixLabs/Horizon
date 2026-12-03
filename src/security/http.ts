@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
 import type { AccessConfig } from "./config.js";
+import { PLATFORM_EVENT_HEADER } from "../branding.js";
 
 export function matchesSecret(actual: string | string[] | undefined, expected: string): boolean {
   if (typeof actual !== "string") return false;
@@ -10,7 +11,7 @@ export function matchesSecret(actual: string | string[] | undefined, expected: s
 
 export function authorizeWebhook(settings: AccessConfig | undefined, headers: IncomingHttpHeaders, body: Buffer,
   remoteAddress?: string): boolean {
-  const release = headers["x-relayhub-event"] === "release";
+  const release = headers[PLATFORM_EVENT_HEADER] === "release";
   const github = Boolean(headers["x-github-event"]), gitlab = Boolean(headers["x-gitlab-event"]);
   if (Number(release) + Number(github) + Number(gitlab) !== 1) return false;
   if (release && settings?.releaseToken) return matchesSecret(headers.authorization, `Bearer ${settings.releaseToken}`);

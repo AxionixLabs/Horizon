@@ -1,3 +1,4 @@
+import { PLATFORM_BRAND } from "../../src/branding.js";
 import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { HomePage } from "../features/home/HomePage.js";
 const TestingWorkspace = lazy(() => import("../features/testing/TestingWorkspace.js").then(module => ({ default: module.TestingWorkspace })));
@@ -70,7 +71,7 @@ function PlatformApp() {
   // same user's permissions must not clear the active store subscriptions.
   useEffect(() => () => store.dispose(), [store]);
   useEffect(() => {
-    document.title = `${modules.find(module => module.page === page)?.title} · RelayHub`;
+    document.title = `${modules.find(module => module.page === page)?.title} · ${PLATFORM_BRAND.name}`;
   }, [page]);
   const current = modules.find(module => module.page === page)!;
   const PlantsView = preparedModulePage("plants") ?? PlantsPage, AssetsView = preparedModulePage("assets") ?? AssetsPage;
@@ -84,7 +85,7 @@ function PlatformApp() {
     <PlatformSidebar page={page} collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} permissions={auth.permissions} paths={modulePaths} onDenied={message => notify(message, true)} />
     <main className="platform-main" id="platform-content" tabIndex={-1}>
       <header className="platform-topbar">
-        <div className="platform-breadcrumb"><span>RelayHub</span><span aria-hidden="true">/</span><strong>{current.title}</strong></div>
+        <div className="platform-breadcrumb"><span>{PLATFORM_BRAND.name}</span><span aria-hidden="true">/</span><strong>{current.title}</strong></div>
         <div className="platform-toolbar">
           <button className="platform-sync-status" type="button" data-state={orderPending ? "order" : sync} disabled={!orderPending || loading} title={orderPending ? "任务列表有变化，点击更新当前页" : `${syncLabel}：自动同步保留当前页面和未保存内容`} aria-label={orderPending ? "应用列表更新" : syncLabel} onClick={() => void refresh()}><i aria-hidden="true" /><span>{orderPending ? "更新列表" : syncLabel}</span></button>
           <div className="platform-task-actions" hidden={locked || !["tasks", "settings"].includes(page) || !board}>

@@ -76,7 +76,7 @@ if [ "$1" = run ]; then
   [ "$DEPLOY_TEST_MODE" != configuration-failure ] && [ "$input" = '{"services":{"api":{"environment":{"QA_REPORT_ENABLED":"true"}}}}' ]
   exit $?
 fi
-if [ "$1" = tag ] && [ "$3" = relayhub-api ]; then echo "$2" > "$DEPLOY_TEST_STATE/image"; fi
+if [ "$1" = tag ] && [ "$3" = platform-api ]; then echo "$2" > "$DEPLOY_TEST_STATE/image"; fi
 exit 0
 `);
     for (const name of ["flock", "chown", "sleep"]) await executable(name, "#!/bin/sh\nexit 0\n");

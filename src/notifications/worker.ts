@@ -3,6 +3,7 @@ import type { NotificationQueueConfig } from "../config.js";
 import { NotificationCenter } from "./notification-center.js";
 import type { NotificationTaskRepository } from "./repository.js";
 import type { DeliveryResult, NotificationTask } from "./types.js";
+import { PLATFORM_NAMESPACE } from "../branding.js";
 
 export async function processNotificationTask(
   center: NotificationCenter,
@@ -44,7 +45,7 @@ export function createNotificationWorker(
       result => job.updateData({ ...job.data, deliveryReceipt: result })),
     {
       connection: { url: config.redisUrl, maxRetriesPerRequest: null },
-      prefix: "relayhub",
+      prefix: PLATFORM_NAMESPACE,
       concurrency: config.workerConcurrency,
     },
   );

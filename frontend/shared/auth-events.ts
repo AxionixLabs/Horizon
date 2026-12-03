@@ -1,5 +1,7 @@
-export const AUTH_CHANGED_EVENT = "relayhub:permissions-changed";
-export const AUTH_CHANNEL = "relayhub:auth";
+import { PLATFORM_NAMESPACE } from "../../src/branding.js";
+
+export const AUTH_CHANGED_EVENT = `${PLATFORM_NAMESPACE}:permissions-changed`;
+export const AUTH_CHANNEL = `${PLATFORM_NAMESPACE}:auth`;
 
 /** A hint only: every recipient obtains its own permissions from the server. */
 export function notifyAuthChanged() {

@@ -11,7 +11,7 @@ import { listenForBrowser } from "../helpers/browser-server.js";
 const token = "r".repeat(32);
 
 async function withServer(run: (base: string) => Promise<void>): Promise<void> {
-  const directory = await mkdtemp(join(tmpdir(), "relayhub-release-test-"));
+  const directory = await mkdtemp(join(tmpdir(), "horizon-release-test-"));
   const access = { releaseUploadToken: token, releaseReadToken: token, trustedWebhookIps: [] };
   const application = createRelayApplication([createReleaseArtifactModule({ access }, undefined, directory)]);
   await application.initialize();
@@ -38,7 +38,7 @@ function form(content: string, version: string): FormData {
 
 describe("release artifact API", () => {
   it("does not fall back to admin or webhook credentials", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "relayhub-release-auth-test-"));
+    const directory = await mkdtemp(join(tmpdir(), "horizon-release-auth-test-"));
     const admin = "a".repeat(32), webhook = "w".repeat(32);
     const access = { adminToken: admin, releaseToken: webhook, trustedWebhookIps: [] };
     const application = createRelayApplication([createReleaseArtifactModule({ access }, undefined, directory)]);

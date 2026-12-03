@@ -7,7 +7,7 @@ import { PostgresSecurityRepository, newAuthUser } from "../../src/security/repo
 import { SecurityService } from "../../src/security/service.js";
 import { hashPassword } from "../../src/security/password.js";
 
-const databaseUrl = process.env.RELAYHUB_TEST_POSTGRES_URL;
+const databaseUrl = process.env.TEST_POSTGRES_URL;
 it("provisions existing authentication tables without changing accounts and keeps personnel IDs unique", { skip: !databaseUrl }, async () => {
   const control = new PostgresDatabase(databaseUrl!);
   const schema = `auth_provision_${randomUUID().replaceAll("-", "")}`;

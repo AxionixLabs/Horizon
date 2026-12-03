@@ -23,9 +23,9 @@ function task(overrides: Partial<NotificationTask> = {}): NotificationTask {
     type: "push",
     source: "gitlab",
     occurredAt: "2026-01-01T00:00:00Z",
-    repository: "relayhub",
+    repository: "horizon",
     branch: "main",
-    dedupKey: "gitlab:push:relayhub:abcdef12",
+    dedupKey: "gitlab:push:horizon:abcdef12",
     payload: {},
   };
   return {
@@ -34,7 +34,7 @@ function task(overrides: Partial<NotificationTask> = {}): NotificationTask {
     channel: "dingtalk",
     message: { title: "Push", markdown: "push", text: "push" },
     event,
-    dedupKey: "push-rule:dingtalk:gitlab:push:relayhub:abcdef12",
+    dedupKey: "push-rule:dingtalk:gitlab:push:horizon:abcdef12",
     dedupWindowMs: 60_000,
     createdAt: "2026-01-01T00:00:00Z",
     ...overrides,
@@ -76,7 +76,7 @@ describe("BullMQ notification queue", () => {
     const deduplication = client.jobs[0]?.opts?.deduplication;
     assert.equal(deduplication?.ttl, 60_000);
     assert.match(deduplication?.id ?? "", /^[a-f0-9]{64}$/);
-    assert.doesNotMatch(deduplication?.id ?? "", /relayhub/);
+    assert.doesNotMatch(deduplication?.id ?? "", /horizon/);
   });
 
   it("reports queue state and closes its Redis client", async () => {

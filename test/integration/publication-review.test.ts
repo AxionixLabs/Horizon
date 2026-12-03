@@ -12,7 +12,7 @@ const config: Config = {
   host: "127.0.0.1", port: 8000, dingTalkAccessToken: "astra-token", dingTalkSecret: "astra-secret", timeoutMs: 1000,
   dingTalkApp: { accessToken: "other-token", secret: "other-secret" }, publicationReview: {},
   notificationQueue: { driver: "inline", name: "test-review", redisUrl: "redis://127.0.0.1:6379", attempts: 2, backoffMs: 10, workerConcurrency: 1 },
-  storage: { driver: "memory", databaseUrl: "postgres://relayhub:relayhub@127.0.0.1:5432/relayhub" },
+  storage: { driver: "memory", databaseUrl: "postgres://platform:platform@127.0.0.1:5432/platform" },
 };
 
 function request(url: string, body?: unknown): Promise<{ status: number; body: any }> {

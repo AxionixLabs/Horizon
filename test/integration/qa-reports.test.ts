@@ -60,7 +60,7 @@ describe("QA report integration", () => {
         { name: "dingtalk" }, { name: "dingtalk-astra-qa-app" }, { name: "dingtalk-astra-qa-web" },
       ]);
       await app.events.publish({ id: "push", source: "gitlab", type: "push", occurredAt: current.toISOString(), dedupKey: "push",
-        payload: { ref: "refs/heads/main", repository: { name: "relayhub" }, commits: [] } });
+        payload: { ref: "refs/heads/main", repository: { name: "horizon" }, commits: [] } });
       assert.equal(sent[1]?.token, "main-token");
       assert.equal(sent[1]?.body.at, undefined);
       // A delayed/retried report must never @all on the following day.
