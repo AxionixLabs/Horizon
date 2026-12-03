@@ -118,7 +118,8 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
 
   const activeTarget = taskTargets.find(target => target.id === activeTargetId);
   const activeProgress = task?.targetProgress?.[activeTargetId];
-  const canProgress = canEdit && canAdvanceTaskStage(user, activeProgress?.currentProgress);
+  const progressOwnerIssue = task ? taskOwnerIssue({ assignees: draft?.assignees ?? task.assignees }, board.personnel ?? []) : "任务不存在";
+  const canProgress = canEdit && !progressOwnerIssue && canAdvanceTaskStage(user, activeProgress?.currentProgress);
   const records = task ? recordsFor(board, task, activeTargetId) : [];
   const targetAttachment = (value: TaskAttachmentSummary) => !value.targetId || value.targetId === activeTargetId;
   const submissionAttachments = files.filter(value => value.category === "submission" && targetAttachment(value));
@@ -268,7 +269,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
   const advanceDisabled = !activeTarget || !activeProgress || !canProgress || controlsBusy || hasUnsavedChanges || Boolean(advancement.reason);
   const readOnlyReason = taskReadOnlyReason(user, task, board.personnel ?? []);
   const ownerIssue = taskOwnerIssue(task, board.personnel ?? []);
-  const advanceTitle = !activeTarget ? "请在任务摘要中选择平台" : !canProgress ? canEdit ? "提测确认和上线由管理员操作；任务主责可推进业务执行阶段" : readOnlyReason : hasUnsavedChanges ? "请先保存修改并处理待上传附件" : advancement.reason ?? `仅推进 ${platformLabel(activeTarget.platform)}`;
+  const advanceTitle = !activeTarget ? "请在任务摘要中选择平台" : progressOwnerIssue ? progressOwnerIssue : !canProgress ? canEdit ? "提测确认和上线由管理员操作；任务主责可推进业务执行阶段" : readOnlyReason : hasUnsavedChanges ? "请先保存修改并处理待上传附件" : advancement.reason ?? `仅推进 ${platformLabel(activeTarget.platform)}`;
   const nextStage = profile.stages[profile.stages.findIndex(stage => stage.id === activeProgress?.currentProgress) + 1];
   const platformSelector = <DetailPlatformEntries targets={taskTargets} selectedId={activeTargetId} disabled={controlsBusy} onSelect={selectPlatform} />;
   const platformPrompt = <DetailPlatformPrompt />;
@@ -309,7 +310,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
           <div className="detail-summary-group detail-execution-slot detail-platform-surface" data-detail-platform-context={activeTargetId || undefined} data-platform-kind={activeTarget?.platform}>
             {activeTarget && activeProgress ? <DetailProgressFields draft={draft} progressOptions={progressOptions} statusEnabled={statusEnabled} showBlockers={showBlockers}
               blockersInvalid={validateFields && statusEnabled && draft.progressStatus === "paused" && !draft.blockers.trim()} blockersRef={blockersInputRef}
-              canCorrect={canCorrectStage && !controlsBusy} canStatus={canEdit && !controlsBusy && activeProgress.currentProgress !== "release-flow"}
+              canCorrect={canCorrectStage && !controlsBusy} canStatus={canEdit && !progressOwnerIssue && !controlsBusy && activeProgress.currentProgress !== "release-flow"}
               onStage={selectStage} onChange={updateDraft} /> : platformPrompt}
           </div>
           <section className="detail-summary-group detail-task-fields" aria-label="任务全局信息">

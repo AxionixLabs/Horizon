@@ -7,7 +7,7 @@ import { defaultTaskType } from "./task-types.js";
 import { configuredApplicationSettings, updateApplicationSettings, ApplicationSettingsValidationError } from "./application-settings.js";
 import { DEFAULT_TASK_QUERY, resolveTaskScope, taskOverview, taskSignal, type TaskDetailData, type TaskQuery, type TaskWorkspaceBoard } from "./task-catalog.js";
 import { withDefaultCompatibility } from "./compatibility.js";
-import { canAdvanceTaskStage, isTaskAdministrator, requireTaskOperator, TaskAccessDeniedError, type TaskActor } from "./task-permissions.js";
+import { canAdvanceTaskStage, isTaskAdministrator, requireTaskOperator, taskOwnerIssue, TaskAccessDeniedError, type TaskActor } from "./task-permissions.js";
 import { aggregatePlatformProgress, platformAdvanceState } from "./workflow.js";
 import { nextWorkflowStage, profileAllowsStage, taskWorkflow, workflowProfile, type WorkflowProfile } from "./workflow-profiles.js";
 import { scopedTaskFingerprint } from "./task-approval.js";
@@ -689,6 +689,8 @@ export class ReleaseTestingService {
 
     const hasProgressInput = input.progressStatus !== undefined || input.progressPercent !== undefined || input.blockers !== undefined;
     if (hasProgressInput) {
+      const ownerIssue = taskOwnerIssue(candidate, await this.repository.listPersonnel());
+      if (ownerIssue) throw new ReleaseTestingValidationError(`无法更新进度：${ownerIssue}`);
       if (!input.targetId) throw new ReleaseTestingValidationError("请指定需要更新状态的适配平台");
       const progress = candidate.targetProgress?.[input.targetId];
       if (!progress) throw new ReleaseTestingValidationError("任务平台进度数据不完整，请先检查任务");
@@ -775,6 +777,8 @@ export class ReleaseTestingService {
     if (input.expectedUpdatedAt !== candidate.updatedAt) throw new ReleaseTestingValidationError("任务已被更新，请重新打开任务后推进");
     const profile = taskWorkflow(candidate, await this.repository.listProjects());
     aggregatePlatformProgress(candidate, profile);
+    const ownerIssue = taskOwnerIssue(candidate, await this.repository.listPersonnel());
+    if (ownerIssue) throw new ReleaseTestingValidationError(`无法推进阶段：${ownerIssue}`);
     const advancement = platformAdvanceState(candidate, input.targetId, profile);
     if (advancement.reason) throw new ReleaseTestingValidationError(advancement.reason);
     const beforeActivity = structuredClone(candidate);

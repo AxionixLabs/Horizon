@@ -26,10 +26,11 @@ it("creates unassigned tasks, reserves changes to administrators, and transfers 
     await f.update(empty.id, { targetId, progressPercent: 100 }, "member", 403);
     await f.advance(task.id, 403, "member", targetId);
     assert.deepEqual(await f.read(task.id), before);
-    await f.advance(task.id, 200, "admin", targetId);
-    await f.advance(task.id, 200, "admin", targetId);
+    await f.advance(task.id, 400, "admin", targetId);
+    await f.update(task.id, { targetId, progressPercent: 100 }, "admin", 400);
+    await f.update(task.id, { assignees: { ownerId: "owner-person", supportIds: [], relatedIds: [] } }, "admin");
     await f.update(task.id, { targetId, progressPercent: 37, requirement: { source: "text", summary: "管理员预先整理" } }, "admin");
-    const assigned = await f.update(task.id, { assignees: { ownerId: "owner-person", supportIds: [], relatedIds: [] } }, "admin");
+    const assigned = await f.read(task.id);
     assert.equal(assigned.targetProgress![targetId]!.progressPercent, 37);
     await f.update(task.id, { targetId, progressPercent: 62 }, "member");
     await f.update(task.id, { assignees: { ownerId: "", supportIds: [], relatedIds: [] } }, "member", 403);
@@ -37,6 +38,8 @@ it("creates unassigned tasks, reserves changes to administrators, and transfers 
     assert.equal(cleared.owner, ""); assert.equal(cleared.targetProgress![targetId]!.progressPercent, 62);
     assert.equal(cleared.requirement?.summary, "管理员预先整理");
     await f.update(task.id, { targetId, progressPercent: 100 }, "member", 403);
+    await f.update(task.id, { targetId, progressPercent: 100 }, "admin", 400);
+    await f.update(task.id, { assignees: { ownerId: "owner-person", supportIds: [], relatedIds: [] } }, "admin");
     await f.advance(task.id, 400, "admin", targetId);
     await f.update(task.id, { targetId, progressPercent: 100 }, "admin");
     await f.advance(task.id, 200, "admin", targetId);
@@ -51,7 +54,24 @@ it("creates unassigned tasks, reserves changes to administrators, and transfers 
     assert.equal((await board("admin", "unassigned=true")).taskPage.total, 1);
     await f.repository.savePersonnel((await f.repository.listPersonnel()).map(person => ({ ...person, enabled: false })));
     await f.update(task.id, { targetId, progressPercent: 40 }, "member", 403);
-    await f.update(task.id, { targetId, progressPercent: 40 }, "admin");
+    await f.update(task.id, { targetId, progressPercent: 40 }, "admin", 400);
+  } finally { await f.close(); }
+});
+
+it("blocks progress edits and stage advancement for unassigned App, Web and productivity tasks", async () => {
+  const f = await releaseFlowHttp();
+  try {
+    const web = await f.json<{ id: string }>("/api/v1/management/projects", "POST", { name: "未分配 Web", owner: "负责人", business: "web", targets: [flowTargets[0]] }, "root", 201);
+    const productivity = await f.json<{ id: string }>("/api/v1/management/projects", "POST", { name: "未分配效能", owner: "负责人", business: "productivity", targets: [flowTargets[0]] }, "root", 201);
+    for (const [label, projectId] of [["App", f.project.id], ["Web", web.id], ["效能平台", productivity.id]] as const) {
+      const task = await f.json<ReleaseCandidate>("/api/v1/management/tasks", "POST", {
+        projectId, title: `${label} 未分配任务`, owner: "", assignees: { ownerId: "", supportIds: [], relatedIds: [] }, linkedTargets: [flowTargets[0]],
+      }, "admin", 201);
+      await f.update(task.id, { targetId: flowTargets[0], progressPercent: 50 }, "admin", 400);
+      await f.advance(task.id, 400, "admin", flowTargets[0]);
+      await f.update(task.id, { assignees: { ownerId: "owner-person", supportIds: [], relatedIds: [] } }, "admin");
+      await f.update(task.id, { targetId: flowTargets[0], progressPercent: 50 }, "admin", 200);
+    }
   } finally { await f.close(); }
 });
 

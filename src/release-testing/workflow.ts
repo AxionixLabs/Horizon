@@ -7,7 +7,8 @@ type Progress = PlatformProgress | ReleaseCandidate;
 export function platformAdvanceState(candidate: ReleaseCandidate, targetId: string, profile: WorkflowProfile = workflowProfile()) {
   const progress = candidate.targetProgress?.[targetId];
   let reason: string | undefined;
-  if (!targetId || !candidate.linkedTargets.includes(targetId)) reason = "请指定任务内需要推进的平台";
+  if (!candidate.assignees?.ownerId) reason = "请先指定任务主责";
+  else if (!targetId || !candidate.linkedTargets.includes(targetId)) reason = "请指定任务内需要推进的平台";
   else if (!progress) reason = "任务平台进度数据无效，请先检查任务";
   else if (rank(progress, profile) < 0) reason = "当前阶段不适用于此业务，请由超管调整至业务流程内的阶段";
   else if (progress.currentProgress === "release-flow") {
