@@ -24,7 +24,7 @@ npm run dev
 .\deploy.bat
 ```
 
-部署始终使用本地根目录 `.env`，并同步覆盖服务器 `.env`。目标为 `192.168.2.82:2033:/service/relayhub`（现有安装目录）。部署前按本次变更完成相关测试、类型检查及必要构建；不强制运行完整 `npm run verify`。部署脚本只负责打包、上传和替换。
+部署始终使用本地根目录 `.env`，并同步覆盖服务器 `.env`。目标为 `192.168.2.82:2033:/service/platform`。部署前按本次变更完成相关测试、类型检查及必要构建；不强制运行完整 `npm run verify`。部署脚本只负责打包、上传和替换。
 
 生产服务器首次启用无端口访问时，将 [deploy/nginx/platform.conf](deploy/nginx/platform.conf) 合并到 Nginx 配置，确认 `nginx -t` 通过后执行 `systemctl reload nginx`。API 只接受服务器本机 `127.0.0.1:8000` 的代理请求。
 

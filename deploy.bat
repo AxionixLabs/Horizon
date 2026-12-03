@@ -7,7 +7,7 @@ rem The local .env is authoritative and is synchronized to the server on every d
 set "DEPLOY_HOST=192.168.2.82"
 set "DEPLOY_PORT=2033"
 set "DEPLOY_USER=root"
-set "DEPLOY_DIR=/service/relayhub"
+set "DEPLOY_DIR=/service/platform"
 set "DEPLOY_NONCE=%RANDOM%-%RANDOM%"
 set "REMOTE_ARCHIVE=/tmp/platform-deploy-%DEPLOY_NONCE%.tar.gz"
 set "REMOTE_STAGE=/tmp/platform-stage-%DEPLOY_NONCE%"
