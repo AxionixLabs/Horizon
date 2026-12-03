@@ -28,7 +28,8 @@
 .personalization-color output { font-size:12px; font-variant-numeric:tabular-nums; }
 .personalization-hint { display:flex; flex-wrap:wrap; gap:8px; margin:0; color:var(--muted); font-size:12px; line-height:1.5; }
 .personalization-hint button { padding:0; border:0; background:none; color:var(--blue); text-decoration:underline; text-underline-offset:3px; font:inherit; }
-.personalization-message { flex:0 0 auto; min-height:44px; padding:8px 24px; color:var(--muted); font-size:12px; line-height:20px; }
+.personalization-message { flex:0 0 auto; min-height:0; padding:0 24px; color:var(--muted); font-size:12px; line-height:20px; }
+.personalization-message:not(:empty) { padding-block:8px; }
 .personalization-message[data-error=true] { color:var(--red); }
 .project-personalization-dialog :disabled { cursor:not-allowed; }
 @media(max-width:640px) {

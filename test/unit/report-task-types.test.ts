@@ -29,11 +29,15 @@ it("maps mixed types to requirements in HTML, Markdown and Word without changing
   assert.match(scope, /设备资源完善<\/a><small[^>]*>测试资源管理<\/small>/);
   const markdown = renderTestReportMarkdown(report);
   assert.match(markdown, /任务类型：2 类任务/);
-  assert.match(markdown, /\| 兼容验证<br>系统兼容 \| 主责甲 \| Android · 1.3.0/);
-  assert.match(markdown, /\| 兼容验证<br>系统兼容 \| 主责甲 \| iOS · 1.3.0/);
+  assert.match(markdown, /\| 兼容验证<br>系统兼容 \| 主责甲 \| Android · 1.3.0<br>iOS · 1.3.0 \| 内测已完成<br>内测已完成 \|/);
+  assert.equal(markdown.match(/\| 兼容验证<br>系统兼容/g)?.length, 1, "Markdown keeps one requirement row for its platforms");
   assert.match(markdown, /设备资源完善<br>测试资源管理 \| 主责乙/);
   const xml = strFromU8(unzipSync(await renderTestReportDocx(report))["word/document.xml"]!);
   assert.match(xml, /2 类任务/);
+  const requirementTable = [...xml.matchAll(/<w:tbl>[\s\S]*?<\/w:tbl>/g)].find(match => match[0].includes("需求 / 类型"))?.[0];
+  assert.ok(requirementTable);
+  assert.equal((requirementTable.match(/w:vMerge w:val="restart"/g) ?? []).length, 2, "each requirement keeps one merged name and owner pair");
+  assert.match(requirementTable, /w:vMerge w:val="continue"/);
   const cells = [...xml.matchAll(/<w:tc>[\s\S]*?<\/w:tc>/g)].map(match => match[0]);
   assert(cells.some(cell => /兼容验证[\s\S]*<w:br\/>[\s\S]*系统兼容/.test(cell)));
   assert(cells.some(cell => /设备资源完善[\s\S]*<w:br\/>[\s\S]*测试资源管理/.test(cell)));

@@ -8,6 +8,7 @@ import { Select } from "../../shared/Select.js";
 import { CloseButton } from "./PlatformDialog.js";
 import { ProjectPersonalizationPreview } from "./ProjectPersonalizationPreview.js";
 import "./project-personalization.css";
+import "../testing/task-save-attention.css";
 
 const toHex = (rgb: PlanetRgb) => "#" + rgb.map(value => value.toString(16).padStart(2, "0")).join("");
 const toRgb = (hex: string): PlanetRgb => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
@@ -87,8 +88,8 @@ export function ProjectPersonalizationDialog({ project, projects, busy, onClose,
           </fieldset>
         </div>
       </div>
-      <div className="personalization-message" role="status" data-error={Boolean(error)}>{error || (dirty ? "修改尚未保存" : "")}</div>
-      <footer className="target-add-actions"><button type="button" className="btn" disabled={busy} onClick={close}>取消</button><button type="submit" className="btn primary" disabled={busy || !dirty} aria-busy={busy}>保存</button></footer>
+      <div className="personalization-message" role="status" data-error={Boolean(error)}>{error}</div>
+      <footer className="target-add-actions"><button type="button" className="btn" disabled={busy} onClick={close}>取消</button><button type="submit" className={`btn primary${dirty ? " save-needs-attention" : ""}`} disabled={busy || !dirty} aria-busy={busy} title={dirty ? "有未保存的修改" : "保存"}>保存</button></footer>
     </form>
   </Dialog>, document.body);
 }

@@ -45,9 +45,9 @@ export function TaskSettingsDialog({ task, board, store, onClose }: {
       setSelected(updated.linkedTargets);
       setBaseline({ key: platformKey(updated.linkedTargets), revision: updated.updatedAt });
       store.updateBoard(value => ({ ...value, candidates: value.candidates.map(candidate => candidate.id === updated.id ? updated : candidate) }));
-      setMessage("已保存");
+      setMessage("");
       try { await store.refresh({ background: true }); }
-      catch { setMessage("已保存，列表刷新失败，请稍后刷新"); setError(true); }
+      catch { setMessage("列表刷新失败，请稍后刷新"); setError(true); }
     } catch (cause) { setMessage(cause instanceof Error ? cause.message : "保存失败，请重试"); setError(true); }
     finally { locked.current = false; setBusy(false); }
   };

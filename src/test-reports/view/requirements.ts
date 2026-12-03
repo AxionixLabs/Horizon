@@ -1,4 +1,4 @@
-import { REPORT_REQUIREMENT_HEADERS, reportRequirementRows } from "../presentation.js";
+import { REPORT_REQUIREMENT_HEADERS, reportRequirementRows, reportRequirementTableRows } from "../presentation.js";
 import type { TestReport } from "../types.js";
 import { reportHtml as h } from "../html.js";
 import { externalLink, icon } from "./shared.js";
@@ -16,13 +16,13 @@ export function renderReportRequirements(report: TestReport): string {
   let index = 0;
   const content = groups.map(group => `<section class="rd-requirement-source" data-requirement-source="${group.source}"><header><strong>${group.source === "requirements" ? "需求说明" : "人工补充"}</strong><span>${group.items.length} 项</span></header><ol class="rd-changes">${group.items.map(item => `<li><span class="rd-change-index">${++index}</span><div><h3>${requirementText(item.title)}</h3></div></li>`).join("")}</ol></section>`).join("");
   const rows = reportRequirementRows(report.model);
-  const members = report.model.requirements?.flatMap(task => task.platforms.map((_, index) => ({ task, first: index === 0 }))) ?? [];
+  const members = reportRequirementTableRows(report.model);
   const body = rows.map((row, index) => {
-    const { task, first } = members[index]!;
+    const member = members[index]!;
     return `<tr>${row.map((cell, column) => {
-      if (column < 2 && !first) return "";
-      const span = column < 2 ? ` rowspan="${task.platforms.length}"` : "";
-      const content = column === 0 ? `<a href="/management?task=${encodeURIComponent(task.candidateId)}#tasks" target="_blank" rel="noopener noreferrer">${h(task.title)}</a><small class="rd-requirement-type">${h(task.testType)}</small>` : h(cell);
+      if (column < 2 && !member.first) return "";
+      const span = column < 2 ? ` rowspan="${member.rowSpan}"` : "";
+      const content = column === 0 ? `<a href="/management?task=${encodeURIComponent(member.task.candidateId)}#tasks" target="_blank" rel="noopener noreferrer">${h(member.task.title)}</a><small class="rd-requirement-type">${h(member.task.testType)}</small>` : h(cell);
       return `<td${span}>${content}</td>`;
     }).join("")}</tr>`;
   }).join("");

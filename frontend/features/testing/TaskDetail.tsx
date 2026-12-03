@@ -136,34 +136,35 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
     if (next.has(versionId)) next.delete(versionId); else next.add(versionId);
     updateTesting({ compatibilityVersionIds: [...next] });
   };
-  const setFeedback = (value: string, kind: DetailFeedbackKind = "success") => {
+  const setFeedback = (value = "", kind: DetailFeedbackKind = "success") => {
     if (kind === "success") { setMessage(""); setMessageKind("info"); setFeedbackSequence(value => value + 1); return; }
     setMessage(value); setMessageKind(kind); setFeedbackSequence(value => value + 1);
   };
+  const focusSave = () => document.querySelector<HTMLButtonElement>("#save-state")?.focus({ preventScroll: true });
   const selectPlatform = (targetId: string) => {
     if (!task || busy || busyRef.current || targetId === activeTargetId || !task.linkedTargets.includes(targetId)) return;
-    if (hasUnsavedChanges) { setFeedback("请先保存修改，并上传或移除待上传附件，再切换平台", "warning"); return; }
+    if (hasUnsavedChanges) { focusSave(); return; }
     loadTask(task, targetId);
     setSelectedTargetId(targetId);
     setPlatformRemoved(false);
     setPages(value => ({ ...value, records: 0, files: 0, plan: 0 }));
     setFeedback("");
   };
-  const refreshAfter = async (success: string) => {
-    try { await store.refresh({ background: true }); setFeedback(success); }
-    catch { setFeedback(`${success}，列表刷新失败，请稍后刷新`, "warning"); }
+  const refreshAfter = async () => {
+    try { await store.refresh({ background: true }); setFeedback(); }
+    catch { setFeedback("列表刷新失败，请稍后刷新", "warning"); }
   };
 
   const selectStage = (progress: string) => {
     if (!canCorrectStage || !task || !activeTarget || !activeProgress || busy || !isCorrectableProgress(progress) || !profileAllowsStage(profile, progress) || activeProgress.currentProgress === progress) return;
-    if (hasUnsavedChanges) { setFeedback("请先保存当前修改，并上传或移除待上传附件，再调整阶段", "warning"); return; }
+    if (hasUnsavedChanges) { focusSave(); return; }
     setStageCorrection({ taskId: task.id, targetId: activeTargetId, platformLabel: platformLabel(activeTarget.platform), fromLabel: taskProgressLabel(board, activeProgress, profile), toLabel: profile.stages.find(stage => stage.id === progress)!.label, progress, expectedUpdatedAt: task.updatedAt });
   };
   const stageCorrected = (updated: ReleaseCandidate) => {
     loadTask(updated, activeTargetId);
     setStageCorrection(undefined);
     store.updateTask(updated);
-    void refreshAfter("平台阶段已调整，调整原因已记录");
+    void refreshAfter();
   };
 
   const save = async (previewNotification = false) => {
@@ -198,7 +199,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
       }) });
       loadTask(updated, activeTargetId);
       store.updateTask(updated);
-      await refreshAfter(canConfigure && (draft.title.trim() !== task.title || draft.priority !== task.priority || draft.taskType !== task.taskType) ? "任务信息已保存" : "任务状态已保存");
+      await refreshAfter();
       if (previewNotification) setNotificationOpen(true);
     } catch (error) { setFeedback(error instanceof Error ? error.message : "保存失败，请重试", "error"); }
     finally { busyRef.current = false; setBusy(false); setSaving(false); }
@@ -212,11 +213,11 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
       loadTask(updated, activeTargetId);
       store.updateTask(updated);
       if (updated.targetProgress?.[activeTargetId]?.currentProgress === "release-flow" && updated.targetProgress[activeTargetId]!.releaseState === "report-preparation") {
-        await refreshAfter("当前平台已完成内测，主责可生成报告并申请签发");
+        await refreshAfter();
       } else if (updated.targetProgress?.[activeTargetId]?.releaseState === "launched") {
-        await refreshAfter("当前平台已确认上线");
+        await refreshAfter();
       } else {
-        await refreshAfter("当前平台已推进至下一阶段");
+        await refreshAfter();
       }
     } catch (error) { setFeedback(error instanceof Error ? error.message : "推进失败，请重试", "error"); }
     finally { busyRef.current = false; setBusy(false); }
@@ -243,7 +244,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
         completed++;
         setFileQueues(value => ({ ...value, [kind]: value[kind].filter(item => item !== file) }));
       }
-      await refreshAfter(`${config.pageLabel}已上传${completed > 1 ? `（${completed} 个）` : ""}`);
+      await refreshAfter();
     } catch (error) { setFeedback(completed ? `已上传 ${completed}/${queue.length} 个，${error instanceof Error ? error.message : "后续上传失败"}` : (error instanceof Error ? error.message : "上传失败，请稍后重试"), "error"); }
     finally { busyRef.current = false; setBusy(false); }
   };
@@ -276,7 +277,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
   const advancement = platformAdvanceState(task, activeTargetId, profile);
   const advanceDisabled = !activeTarget || !activeProgress || !canProgress || controlsBusy || hasUnsavedChanges || Boolean(advancement.reason);
   const readOnlyReason = taskReadOnlyReason(user, task, board.personnel ?? []);
-  const advanceTitle = !activeTarget ? "请在任务摘要中选择平台" : progressOwnerIssue ? progressOwnerIssue : !canProgress ? canEdit ? "提测确认和上线由管理员操作；任务主责可推进业务执行阶段" : readOnlyReason : hasUnsavedChanges ? "请先保存修改并处理待上传附件" : advancement.reason ?? `仅推进 ${platformLabel(activeTarget.platform)}`;
+  const advanceTitle = !activeTarget ? "请在任务摘要中选择平台" : hasUnsavedChanges || progressOwnerIssue ? "" : !canProgress ? canEdit ? "提测确认和上线由管理员操作；任务主责可推进业务执行阶段" : readOnlyReason : advancement.reason ?? `仅推进 ${platformLabel(activeTarget.platform)}`;
   const nextStage = profile.stages[profile.stages.findIndex(stage => stage.id === activeProgress?.currentProgress) + 1];
   const platformSelector = <DetailPlatformEntries targets={taskTargets} selectedId={activeTargetId} disabled={controlsBusy} onSelect={selectPlatform} />;
   const platformPrompt = <DetailPlatformPrompt />;
@@ -287,7 +288,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
     return progress?.currentProgress === "release-flow" && (progress.releaseState === "pending-signature" || progress.releaseState === "pending-release");
   }).map(target => platformLabel(target.platform)) : [];
   const reportWarning = canConfigure && affectedReports.length
-    ? `保存${metadataFields.join("、")}修改后，${affectedReports.join("、")}将退回报告准备，需重新生成报告并申请签发。请先保存任务。` : "";
+    ? "报告有修改待更新" : "";
   const taskNotice = deleted ? "任务已被删除，当前内容仅供查看"
     : readError ? "详情刷新失败，重新载入后可继续编辑"
     : task.archivedAt ? "任务已归档，仅供查看"
@@ -301,6 +302,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
     : platformRemoved && hasUnsavedChanges ? () => void discardRemovedPlatformDraft()
     : remoteChanged ? () => void reloadRemote() : undefined;
   const advanceLabel = !activeTarget ? "请先选择平台" : reportPreparing ? "报告准备" : releaseWaiting ? "待签发" : releaseReady ? "确认已上线" : releaseLaunched ? "已上线" : nextStage?.id === "release-flow" ? profile.reports ? "完成内测" : profile.testing ? "完成测试，待发布" : "完成自测，待发布" : `推进至${nextStage?.shortLabel ?? "下一阶段"}`;
+  const advanceHint = releaseWaiting ? "通过上方测试报告入口查看和签发报告" : advanceDisabled && !hasUnsavedChanges && !progressOwnerIssue ? advanceTitle : undefined;
   return <><Dialog id="evidence-modal" titleId="evidence-title" className={`evidence-dialog${activeProgress ? " has-platform-progress" : ""}`} backdropClassName="evidence-modal" initialFocus={closeRef} returnFocus={returnFocus.current} onClose={() => void close()}>
     <TaskDetailHeader task={task} project={project}
       typeEditor={{ value: draft.taskType, canEdit: canConfigure, onChange: taskType => updateDraft({ taskType }) }}
@@ -352,7 +354,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
           emptyTitle={profile.selfTesting ? "还没有阶段记录" : "还没有阶段证据记录"} />
       </DetailPage>
     </div>
-    <TaskDetailFooter message={message} kind={messageKind} sequence={feedbackSequence} progressHint={advanceDisabled || releaseWaiting ? releaseWaiting ? "通过上方测试报告入口查看和签发报告" : advanceTitle : undefined}
+    <TaskDetailFooter message={message} kind={messageKind} sequence={feedbackSequence} progressHint={advanceHint}
       busy={busy} saving={saving} dirty={dirty} canSave={canEdit} canNotify={!deleted && view === "execute" && permissions.includes("management:read")}
       onSave={() => void save()} onNotify={() => { if (dirty) void save(true); else setNotificationOpen(true); }}
       progressAction={<button className="detail-button primary" id="advance-stage" type="button" aria-label={activeTarget ? `${platformLabel(activeTarget.platform)} · ${advanceLabel}` : advanceLabel} disabled={advanceDisabled || releaseWaiting} onClick={() => void advance()}>

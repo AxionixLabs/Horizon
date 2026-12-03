@@ -32,7 +32,7 @@
 .notice-close:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .notice[hidden] { display: none; }
 .notice.show { animation: feedback-in .18s ease-out; }
-.confirm-backdrop { position: fixed; inset: 0; z-index: 12; display: grid; place-items: center; padding: 20px; background: rgba(16, 29, 34, .52); backdrop-filter: blur(4px); }
+.confirm-backdrop { position: fixed; inset: 0; z-index: 12; display: grid; place-items: center; padding: 20px; background: rgba(16, 29, 34, .52); backdrop-filter: blur(4px); pointer-events: auto; }
 .confirm-dialog { width: min(420px, 100%); max-height: calc(100dvh - 40px); overflow: auto; overscroll-behavior: contain; display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--ink); padding: 22px; box-shadow: 0 28px 90px rgba(18, 34, 40, .28); animation: feedback-in .18s ease-out; }
 .confirm-icon { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 13px; background: color-mix(in srgb, var(--red) 12%, var(--panel)); color: var(--red); font-size: 20px; font-weight: 800; }
 .confirm-copy { min-width: 0; overflow-wrap: anywhere; }

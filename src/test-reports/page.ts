@@ -1,7 +1,8 @@
 import { PLATFORM_BRAND } from "../branding.js";
+import { platformLabel } from "../release-testing/catalog.js";
 import type { ReportTaskWorkspace, TestReport } from "./types.js";
 import { renderWorkspaceControls, renderWorkspacePreparation } from "./workspace-view.js";
-import { reportStatusLabel as statusLabel, reportRegressionText, sortedReportBugs, reportLifecycle, reportRequirementRows, reportTaskTypeLabel, REPORT_REQUIREMENT_HEADERS } from "./presentation.js";
+import { reportStatusLabel as statusLabel, reportRegressionText, sortedReportBugs, reportLifecycle, reportRequirementTableGroups, reportTaskTypeLabel, REPORT_REQUIREMENT_HEADERS } from "./presentation.js";
 import { reportHtml } from "./html.js";
 import { renderTestReportDocument } from "./document.js";
 import { renderReportToolbar } from "./view/toolbar.js";
@@ -33,8 +34,12 @@ export function renderTestReportMarkdown(report: TestReport): string {
       ...group.targets.map(target => `- ${target.name}：${statusLabel(target.progress)}${target.status === "blocked" ? " · 阻塞" : ""}`), "",
       ...(table.rows.length ? [`| ${table.headers.join(" | ")} |`, `| ${table.headers.map(() => "---").join(" | ")} |`, ...table.rows.map(row => `| ${row.map(cell).join(" | ")} |`)] : [table.empty]), ""];
   });
-  const requirementRows = reportRequirementRows(model);
-  const requirementLines = requirementRows.length ? [`| ${REPORT_REQUIREMENT_HEADERS.join(" | ")} |`, "| --- | --- | --- | --- |", ...requirementRows.map(row => `| ${row.map(cell).join(" | ")} |`), ""] : [];
+  const requirementGroups = reportRequirementTableGroups(model);
+  const requirementLines = requirementGroups.length ? [`| ${REPORT_REQUIREMENT_HEADERS.join(" | ")} |`, "| --- | --- | --- | --- |", ...requirementGroups.map(group => {
+    const platforms = cell(group.rows.map(({ platform }) => `${platformLabel(platform.platform)} · ${platform.version || "未填写版本"}`).join("\n"));
+    const progress = cell(group.rows.map(({ platform }) => platform.status === "completed" ? "内测已完成" : statusLabel(platform.status)).join("\n"));
+    return `| ${cell(`${group.task.title}\n${group.task.testType}`)} | ${cell(group.task.owner)} | ${platforms} | ${progress} |`;
+  }), ""] : [];
   const lines = [`# ${model.document.reportTitle}`, "", `- 项目集：${model.document.projectName}`, ...(model.release ? [`- 发布版本：${model.release.version}`, `- 发布需求：${model.release.candidateIds.length} 个`] : []), `- 任务：${model.document.taskTitle}`, `- 任务类型：${reportTaskTypeLabel(model)}`, `- 客户端版本：${model.document.clientVersions.join(" / ") || "未提供"}`, `- 测试主责：${model.document.owner}`, `- 生成时间：${model.document.generatedAt}`, `- 报告指纹：${report.fingerprint}`, "", "## 一、测试结论", "", `- 结论：${reportLifecycle(report).label}`, `- 未解决 BUG：${model.conclusion.unresolvedBugCount}`, `- 测试结论：${model.conclusion.reviewText}`, "", "## 二、风险及预警", "", ...model.risks.map(item => `- ${item}`), "", "## 三、版本内容", "", ...requirementLines, "| 需求内容 | 来源 |", "| --- | --- |", ...model.versionContents.map(item => `| ${cell(item.title)} | ${item.source === "requirements" ? "需求说明" : "人工补充"} |`), ...(model.requirementAttachments?.length ? ["", "| 需求附件 | 大小 |", "| --- | --- |", ...model.requirementAttachments.map(file => `| ${cell(file.taskTitle ? `${file.taskTitle} · ${file.fileName}` : file.fileName)} | ${Math.ceil(file.size / 1024)} KB |`)] : []), "", ...(scope ? ["## 四、通用回归测试范围", "", scope, ""] : []),
     ...(compatibilityLines.length ? [`## ${scope ? "五" : "四"}、兼容性与适配`, "", ...compatibilityLines, ""] : []),
     `## ${["四", "五", "六"][Number(Boolean(scope)) + Number(compatibilityLines.length > 0)]}、遗留缺陷`, "", "| BUG | 问题描述 | 优先级 | 负责人 | 状态 |", "| --- | --- | --- | --- | --- |", ...sortedReportBugs(model.bugs).map(item => `| [#${item.id}](${item.url}) | ${item.title.replaceAll("|", "\\|")} | P${item.priority || "-"} | ${item.owner || "未提供"} | ${statusLabel(item.status)} |`), ""];

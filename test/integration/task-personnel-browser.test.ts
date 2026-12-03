@@ -42,7 +42,7 @@ it("edits task people only in the administrator overview and keeps pickers and f
   const save = async () => {
     const [response] = await Promise.all([page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith(`/tasks/${f.task.id}`)), page.locator("#save-state").click()]);
     assert.equal(response.status(), 200);
-    await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
+    await page.locator("#save-state[disabled]").waitFor();
   };
   const bounds = () => page.locator(".detail-people-editor, .detail-people-editor .react-select > .custom-select-trigger, .detail-people-editor .select-tag-control, .detail-footer").evaluateAll(nodes => nodes.map(node => {
     const box = node.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height, right: box.right };

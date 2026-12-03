@@ -9,7 +9,6 @@ import "./assignment-notice.css";
 const labels: Record<AssignmentReceipt["status"], string> = { pending: "待发送", queued: "已入队", processing: "发送中", retrying: "重试中",
   sent: "已发送", failed: "发送失败", enqueue_failed: "入队失败", cancelled: "已取消", skipped: "已跳过", ready: "待通知", disabled: "派发通知未启用" };
 const pending = new Set(["pending", "queued", "processing", "retrying"]);
-const time = (value: string) => new Date(value).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 export function AssignmentNoticeField({ children, ownerId, changed, taskId, version, disabled }: {
   children: ReactNode; ownerId: string; changed: boolean; taskId?: string; version?: string; disabled: boolean;
@@ -45,9 +44,9 @@ export function AssignmentNoticeField({ children, ownerId, changed, taskId, vers
   }, [taskId, version, dialog]);
   const current = !changed && status?.current?.content.ownerId === ownerId ? status.current : undefined;
   const busy = !!current && pending.has(current.status);
-  const reason = !ownerId ? "请先指定主责" : !taskId || changed ? "保存后可手动通知" : enabled === undefined ? "正在读取通知配置" : !enabled ? "派发通知未启用" : busy ? "通知正在发送" : "";
-  const message = changed || !taskId ? ownerId ? "保存后可手动通知" : "请先指定主责" : error || (current ? `${labels[current.status]}${current.status === "sent" ? ` · ${time(current.updatedAt)}` : ""}` : reason || "待通知");
-  const unavailable = disabled || !!reason || !!error;
+  const unavailableReason = !taskId || changed || enabled === undefined || !enabled || busy;
+  const message = error;
+  const unavailable = disabled || !ownerId || unavailableReason || !!error;
   const sent = current?.status === "sent", failed = !!current?.canRetry || !!error;
   const attention = !unavailable && current?.status === "ready";
   useEffect(() => {
@@ -71,7 +70,7 @@ export function AssignmentNoticeField({ children, ownerId, changed, taskId, vers
   const show = (page: "preview" | "history") => { setOpen(false); setDialog(page); };
   return <div className="assignment-owner-field" ref={root} data-has-history={!!status?.history.length}>
     {children}
-    <span ref={noticeAnchor} className="assignment-notify-anchor" tabIndex={unavailable ? 0 : undefined} aria-label={message}>
+    <span ref={noticeAnchor} className="assignment-notify-anchor" tabIndex={unavailable && message ? 0 : undefined} aria-label={message || undefined}>
       <button type="button" className="assignment-notify-action" disabled={unavailable} data-state={busy ? "busy" : sent ? "sent" : failed ? "failed" : attention ? "ready" : "idle"}
         aria-label={busy ? labels[current!.status] : sent ? "已通知，查看发送记录" : current?.canRetry ? "重试通知" : "通知主责"}
         aria-describedby={messageId} aria-busy={busy} onClick={() => show(sent || current?.canRetry ? "history" : "preview")}>
@@ -87,7 +86,7 @@ export function AssignmentNoticeField({ children, ownerId, changed, taskId, vers
       {!!status?.history.length && <button type="button" ref={trigger} className="assignment-notice-history" aria-label="派发通知更多操作" aria-expanded={open} disabled={disabled} onClick={() => setOpen(value => !value)} title="派发通知记录与操作">•••</button>}
     </div>
     <div ref={menu} className="assignment-history-popover" popover="manual" data-dialog-popup aria-hidden={!open} inert={!open}>
-      <button type="button" disabled={disabled || !!reason} onClick={() => show("preview")}>再次通知</button>
+      <button type="button" disabled={disabled || !ownerId || unavailableReason || !!error} onClick={() => show("preview")}>再次通知</button>
       <button type="button" onClick={() => show("history")}>发送记录</button>
     </div>
     {dialog && taskId && <AssignmentNotificationDialog taskId={taskId} initialPage={dialog} onClose={() => setDialog(undefined)} />}

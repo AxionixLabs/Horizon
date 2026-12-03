@@ -45,7 +45,7 @@ it("keeps four ERP platforms independent with browser compatibility choices and 
     assert(await compatibility.locator('img').evaluateAll(nodes => nodes.length === 4 && nodes.every(node => (node as HTMLImageElement).complete && (node as HTMLImageElement).naturalWidth > 0)));
     await page.getByRole('checkbox', { name: '浏览器 Safari', exact: true }).uncheck();
     await page.locator('#save-state').click();
-    await page.waitForFunction(() => document.querySelector('#detail-feedback')?.textContent === '任务状态已保存');
+    await page.locator("#save-state[disabled]").waitFor();
     const saved = await f.read(task.id);
     assert.deepEqual(saved.testing?.[target.id]?.compatibilityVersionIds, browsers.filter(id => id !== 'browser-Safari'));
     for (const item of erpTargets.slice(1)) assert.deepEqual(saved.testing?.[item.id]?.compatibilityVersionIds, browsers);
@@ -66,7 +66,7 @@ it("keeps four ERP platforms independent with browser compatibility choices and 
     await page.locator("#task-progress-status-select .custom-select-trigger").click();
     await page.getByRole("option", { name: "已完成", exact: true }).click();
     await page.locator("#save-state").click();
-    await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
+    await page.locator("#save-state[disabled]").waitFor();
     await page.locator("#advance-stage").click();
     await page.waitForFunction(() => document.querySelector("#advance-stage")?.textContent?.includes("确认已上线"));
     await page.screenshot({ path: ".artifacts/erp-browsers/workflow-desktop.png" });

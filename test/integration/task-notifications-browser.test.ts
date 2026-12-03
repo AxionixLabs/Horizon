@@ -50,7 +50,7 @@ it("previews without sending, removes real recipients, edits content and keeps t
     await page.getByRole("spinbutton", { name: "进度比例" }).fill("80");
     const [saved] = await Promise.all([page.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/tasks/${f.task.id}`)), page.locator("#save-state").click()]);
     assert.equal(saved.status(), 200);
-    await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
+    await page.locator("#save-state[disabled]").waitFor();
     assert.equal(await page.locator("#preview-task-notification").count(), 1);
     await page.locator("#detail-execute-tab").click();
     await page.locator("#preview-task-notification").click();

@@ -94,8 +94,11 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-people { margin: 0; }
 #evidence-modal .detail-people div { min-width: 0; }
 #evidence-modal .detail-owner-editor { min-width: 0; }
-#evidence-modal .detail-owner-warning { margin: 5px 0 0; color: var(--red); font-size: 11px; line-height: 16px; }
-#evidence-modal .detail-owner-editor .custom-select-trigger[aria-invalid=true] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--red) 12%, transparent); }
+#evidence-modal .detail-owner-editor[data-owner-invalid=true] .custom-select-trigger[aria-invalid=true] { animation: detail-owner-attention 2.2s ease-in-out 3; box-shadow: 0 0 0 2px color-mix(in srgb, var(--red) 12%, transparent); }
+@keyframes detail-owner-attention {
+  0%, 100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--red) 12%, transparent); }
+  50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--red) 24%, transparent); }
+}
 #evidence-modal dt { margin: 0 0 2px; color: var(--detail-muted); font-size: 12px; }
 #evidence-modal dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--detail-ink); font-size: 13px; }
 #evidence-modal .detail-fields > * { min-width: 0; }
@@ -251,6 +254,7 @@ body.task-detail-open { overflow: hidden; }
 }
 @media (prefers-reduced-motion:reduce) {
   #evidence-modal * { transition: none !important; }
+  #evidence-modal .detail-owner-editor[data-owner-invalid=true] .custom-select-trigger[aria-invalid=true] { animation: none; }
   /* 当前流程和下一阶段提示是状态反馈，需要在减少动态效果模式下仍保持可见。 */
   #evidence-modal .detail-stop.is-connector-current:not(.is-blocked) .detail-stop-connector { animation: detail-route-beam 2.2s linear infinite !important; }
   #evidence-modal .detail-stop.is-next:not(.is-terminal) .detail-tick { animation: detail-next-pulse 2.2s ease-in-out infinite !important; }

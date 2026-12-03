@@ -14,7 +14,7 @@ async function status(page: Page, label: string) {
 }
 async function save(page: Page) {
   await page.locator("#save-state").click();
-  await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent === "任务状态已保存");
+  await page.locator("#save-state[disabled]").waitFor();
   await page.locator('#save-state[disabled]').waitFor();
 }
 

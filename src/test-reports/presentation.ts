@@ -50,6 +50,35 @@ export function reportStatusLabel(value: string): string {
 /** The scope table is frozen provenance shared by HTML, Word and Markdown. */
 export const REPORT_REQUIREMENT_HEADERS = ["需求 / 类型", "测试主责", "平台 / 提测版本", "测试进度"];
 
+type ReportRequirement = NonNullable<TestReportModel["requirements"]>[number];
+
+/** Frozen requirement rows with the same task grouping used by the HTML scope table. */
+export interface ReportRequirementTableRow {
+  task: ReportRequirement;
+  platform: ReportRequirement["platforms"][number];
+  first: boolean;
+  rowSpan: number;
+}
+
+export function reportRequirementTableRows(model: TestReportModel): ReportRequirementTableRow[] {
+  return (model.requirements ?? []).flatMap(task => task.platforms.map((platform, index) => ({
+    task, platform, first: index === 0, rowSpan: task.platforms.length,
+  })));
+}
+
+export interface ReportRequirementTableGroup {
+  task: ReportRequirement;
+  rows: ReportRequirementTableRow[];
+}
+
+export function reportRequirementTableGroups(model: TestReportModel): ReportRequirementTableGroup[] {
+  return reportRequirementTableRows(model).reduce<ReportRequirementTableGroup[]>((groups, row) => {
+    if (row.first) groups.push({ task: row.task, rows: [] });
+    groups[groups.length - 1]!.rows.push(row);
+    return groups;
+  }, []);
+}
+
 /** Summarize mixed types without concatenating every type on the report cover. */
 export function reportTaskTypeLabel(model: TestReportModel): string {
   const types = [...new Set(model.requirements?.map(task => task.testType))];
@@ -57,6 +86,6 @@ export function reportTaskTypeLabel(model: TestReportModel): string {
 }
 
 export function reportRequirementRows(model: TestReportModel): string[][] {
-  return (model.requirements ?? []).flatMap(task => task.platforms.map(platform => [`${task.title}\n${task.testType}`, task.owner,
-    `${platformLabel(platform.platform)} · ${platform.version || "未填写版本"}`, platform.status === "completed" ? "内测已完成" : reportStatusLabel(platform.status)]));
+  return reportRequirementTableRows(model).map(({ task, platform }) => [`${task.title}\n${task.testType}`, task.owner,
+    `${platformLabel(platform.platform)} · ${platform.version || "未填写版本"}`, platform.status === "completed" ? "内测已完成" : reportStatusLabel(platform.status)]);
 }

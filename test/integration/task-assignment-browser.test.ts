@@ -56,7 +56,7 @@ it("manually confirms owner notifications in the shared preview, preserves layou
     const task = (await f.repository.listCandidates()).find(task => task.title === "派发通知页面验收")!;
     await page.locator(`[data-task-open="${task.id}"]`).click();
     await page.locator("#evidence-modal").waitFor();
-    await page.waitForFunction(() => document.querySelector(".assignment-notify-anchor [role=status]")?.textContent === "待通知");
+    await page.locator(".assignment-notify-action[data-state=ready]").waitFor();
     const notify = page.locator(".assignment-notify-action");
     assert.equal(await notify.innerText(), "", "the owner action uses an icon without a visible text label");
     assert.equal(await notify.getAttribute("data-state"), "ready");
@@ -150,7 +150,7 @@ it("manually confirms owner notifications in the shared preview, preserves layou
     assert.deepEqual(f.messages[0]!.message.atUserIds, ["dd-next"]);
     assert.match(await page.locator(".task-notification-record-content").first().innerText(), /请先评估工作量与依赖/);
     await page.getByRole("button", { name: "关闭通知预览", exact: true }).click();
-    await page.waitForFunction(() => document.querySelector(".assignment-notify-anchor [role=status]")?.textContent?.includes("已发送"));
+    await page.locator(".assignment-notify-action[data-state=sent]").waitFor();
     assert.equal(await notify.getAttribute("data-state"), "sent");
     assert.deepEqual(await actionGeometry(), readyGeometry, "history appearing does not move the notification icon");
     await page.getByRole("button", { name: "已通知，查看发送记录", exact: true }).click();
@@ -185,8 +185,6 @@ it("manually confirms owner notifications in the shared preview, preserves layou
       assert(await page.locator(".assignment-owner-field").evaluate(node => node.scrollWidth <= node.clientWidth));
       const action = page.getByRole("button", { name: "通知主责", exact: true });
       assert(await action.isDisabled());
-      await page.locator(".assignment-notify-anchor").focus();
-      await page.getByRole("tooltip").filter({ hasText: "保存后可手动通知" }).waitFor();
       const button = await action.boundingBox(), picker = await page.locator("#detail-owner-select > button").boundingBox();
       assert(button && picker && button.y + button.height <= picker.y, "manual entry stays in the label row");
       await page.locator("#evidence-modal").screenshot({ path: `.artifacts/task-assignment-manual/detail-${width}.png` });
@@ -194,7 +192,7 @@ it("manually confirms owner notifications in the shared preview, preserves layou
     await resize(1440);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.locator("#save-state").click();
-    await page.waitForFunction(() => document.querySelector(".assignment-notify-anchor [role=status]")?.textContent === "待通知");
+    await page.locator(".assignment-notify-action[data-state=ready]").waitFor();
     assert.equal(await notify.getAttribute("data-state"), "ready");
     await notify.evaluate(node => { for (const animation of node.getAnimations({ subtree: true })) { animation.pause(); animation.currentTime = 180; } });
     assert.equal(await notify.evaluate(node => node.getAnimations({ subtree: true }).length), 2);

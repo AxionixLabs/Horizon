@@ -36,7 +36,9 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const notify = useCallback((message: string, error = false) => {
     // Successful operations should be reflected by the updated view itself.
     // Keep the global toast channel for actionable failures only.
-    if (active.current && error) setNotice({ id: ++sequence.current, message, error: true });
+    if (!active.current) return;
+    if (error) setNotice({ id: ++sequence.current, message, error: true });
+    else setNotice(undefined);
   }, []);
   const confirm = useCallback<FeedbackActions["confirm"]>((title, message, acceptLabel = "确认") => {
     if (!active.current) return Promise.resolve(false);

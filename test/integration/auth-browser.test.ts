@@ -205,7 +205,8 @@ it("creates without personnel and locks unassigned task controls until an admini
     assert.equal(await f.page.getByRole("button", { name: "进度减少 1%", exact: true }).isDisabled(), true);
     assert.equal(await f.page.getByRole("button", { name: "进度增加 1%", exact: true }).isDisabled(), true);
     assert.equal(await f.page.locator("#advance-stage").isDisabled(), true);
-    assert.match(await f.page.locator("#detail-task-status").innerText(), /尚未分配主责/);
+    assert.equal(await f.page.locator("#detail-owner-select .custom-select-trigger").getAttribute("aria-invalid"), "true");
+    assert.equal(await f.page.locator(".detail-update .task-status-trigger").count(), 0);
     await f.page.screenshot({ path: ".artifacts/unassigned-task/member-locked.png" });
     await f.page.locator(".detail-close").click();
     await accountAction(f.page, "退出登录");
@@ -297,7 +298,7 @@ it("lets the bound task owner edit per-platform percentages and advance complete
     const save = async () => {
       const [response] = await Promise.all([f.page.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/tasks/${f.task.id}`)), f.page.locator("#save-state").click()]);
       assert.equal(response.status(), 200);
-      await f.page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
+      await f.page.locator("#save-state[disabled]").waitFor();
       return response.request().postDataJSON();
     };
     assert.equal(await stage.isDisabled(), true);

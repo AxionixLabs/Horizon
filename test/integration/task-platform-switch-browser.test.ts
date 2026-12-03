@@ -41,7 +41,7 @@ test("inline platform selection defaults to the first platform, protects drafts 
     const save = async () => {
       const [response] = await Promise.all([page.waitForResponse(r => r.url().endsWith(taskPath) && r.request().method() === "PATCH"), page.locator("#save-state").click()]);
       assert.equal(response.status(), 200);
-      await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.endsWith("任务状态已保存"));
+      await page.locator("#save-state[disabled]").waitFor();
       return response.request().postDataJSON();
     };
     await page.locator('[data-platform-focus="home-ios"]').first().click();
@@ -109,7 +109,7 @@ test("inline platform selection defaults to the first platform, protects drafts 
     await page.locator("#testing-content").fill("Android 专属测试方案");
     await select("ios").click();
     assert.equal(await selected(), "home-android");
-    assert.match(await page.locator("#detail-feedback").innerText(), /请先保存/);
+    assert.equal(await page.locator("#save-state").evaluate(node => node === document.activeElement), true);
     assert.equal(await page.locator("#testing-content").inputValue(), "Android 专属测试方案");
     failSave = true;
     await page.locator("#save-state").click();
@@ -135,7 +135,7 @@ test("inline platform selection defaults to the first platform, protects drafts 
     await select("ios").click(); assert.equal(await selected(), "home-android");
     const [upload] = await Promise.all([page.waitForResponse(r => r.url().endsWith("/attachment")), page.locator("#upload-test-plan").click()]);
     assert.equal(upload.status(), 201);
-    await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.includes("测试附件已上传"));
+    await page.locator("#upload-test-plan:disabled").waitFor();
     await select("ios").click();
     assert.equal(await page.locator('#detail-plan-panel .detail-record').count(), 0);
     await select("android").click();
@@ -165,7 +165,7 @@ test("inline platform selection defaults to the first platform, protects drafts 
     await page.locator("#detail-plan-tab").click();
     failUploadName = "";
     await page.locator("#upload-test-plan").click();
-    await page.waitForFunction(() => document.querySelector("#detail-feedback")?.textContent?.includes("测试附件已上传"));
+    await page.locator("#upload-test-plan:disabled").waitFor();
     const attachments = (await f.json<{ attachments: Array<{ fileName: string; category: string; targetId?: string }> }>(`/api/v1/management/tasks/${task.id}`)).attachments;
     assert.deepEqual(attachments.filter(file => ["first-plan.pdf", "retry-plan.pdf"].includes(file.fileName)).map(file => ({ fileName: file.fileName, category: file.category, targetId: file.targetId })).sort((a, b) => a.fileName.localeCompare(b.fileName)), [
       { fileName: "first-plan.pdf", category: "testing", targetId: "home-ios" },

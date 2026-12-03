@@ -9,6 +9,8 @@
 #evidence-modal .task-report-entry-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #evidence-modal .task-report-entry.is-warning:not(:disabled) { --report-warning: light-dark(#825519,#e5bd82); color: var(--report-warning); background: color-mix(in srgb,var(--report-warning) 7%,var(--panel)); border-color: color-mix(in srgb,var(--report-warning) 32%,var(--detail-line)); }
 #evidence-modal .task-report-entry.is-warning:hover:not(:disabled) { background: color-mix(in srgb,var(--report-warning) 12%,var(--panel)); border-color: var(--report-warning); }
+#evidence-modal .task-report-entry.is-warning:not(:disabled)::before { content: ""; position: absolute; inset: -4px; border: 1px solid var(--report-warning); border-radius: 11px; pointer-events: none; animation: report-warning-signal 2.6s ease-out infinite; }
+@keyframes report-warning-signal { 0%, 25% { opacity: .55; transform: scale(1); } 85%, 100% { opacity: 0; transform: scale(1.06, 1.16); } }
 /* A report coming off the press: one short double beat, then a quiet pause.
    Only painted layers move; the header's grid tracks stay fixed. */
 #evidence-modal .task-report-entry.is-actionable:not(:disabled) { color: var(--action-ink); background: var(--action); border-color: var(--action); font-weight: 600; box-shadow: 0 3px 0 color-mix(in srgb,var(--action) 24%,transparent); animation: report-ready-beat 4.8s ease-in-out infinite; }
@@ -43,6 +45,7 @@
   50% { opacity: 1; }
 }
 @media (prefers-reduced-motion:reduce) {
+  #evidence-modal .task-report-entry.is-warning:not(:disabled)::before { animation: none; opacity: .55; }
   #evidence-modal .task-report-entry.is-actionable:not(:disabled),
   #evidence-modal .task-report-entry.is-actionable:not(:disabled) .task-report-print svg { animation: none; }
   /* Keep pending work visible without scaling or translation. This local, slow

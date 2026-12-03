@@ -1,6 +1,5 @@
 import { useRef } from "react";
 import { Icon } from "../../shared/Icon.js";
-import { TaskFieldFeedback } from "./TaskDetailFeedback.js";
 
 export interface ReportEntryState {
   available: boolean;
@@ -19,12 +18,9 @@ export function TaskReportAction({ id, label, disabled, busy = false, actionable
   onClick: () => void;
 }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const warningId = `${id}-warning`;
-  return <><button id={id} ref={buttonRef} className={`task-report-entry${warning ? " is-warning" : actionable ? " is-actionable" : ""}`} type="button"
-    disabled={disabled} aria-busy={busy} aria-describedby={warning ? warningId : undefined} title={warning ? undefined : title} onClick={onClick}>
+  return <button id={id} ref={buttonRef} className={`task-report-entry${warning ? " is-warning" : actionable ? " is-actionable" : ""}`} type="button"
+    disabled={disabled} aria-busy={busy} aria-label={warning ? `${label}有修改待更新` : undefined} title={warning ? "有修改待更新" : title} onClick={onClick}>
     <span className="task-report-print" aria-hidden="true"><Icon name="report" /></span>
-    <span className="task-report-entry-label">{label}{warning ? " · 需更新" : ""}</span>
-  </button>
-    {warning && <TaskFieldFeedback id={warningId} message={warning} inputRef={buttonRef} kind="warning" />}
-  </>;
+    <span className="task-report-entry-label">{label}</span>
+  </button>;
 }

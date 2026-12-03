@@ -2,7 +2,7 @@ import { PLATFORM_BRAND } from "../branding.js";
 import { AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header, HeadingLevel, LevelFormat, Packer, PageNumber, Paragraph, Table, TableCell, TableLayoutType, TableRow, TabStopType, TextRun, VerticalAlign, WidthType } from "docx";
 import type { IParagraphOptions, IParagraphStyleOptions, IRunOptions, ParagraphChild } from "docx";
 import { groupReportCompatibility } from "./compatibility.js";
-import { reportStatusLabel, reportRegressionText, sortedReportBugs, reportLifecycle, reportRequirementRows, reportTaskTypeLabel, REPORT_REQUIREMENT_HEADERS } from "./presentation.js";
+import { reportStatusLabel, reportRegressionText, sortedReportBugs, reportLifecycle, reportRequirementRows, reportRequirementTableRows, reportTaskTypeLabel, REPORT_REQUIREMENT_HEADERS } from "./presentation.js";
 import type { TestReport } from "./types.js";
 
 const pageWidth = 9638;
@@ -47,7 +47,7 @@ function dateLabel(value: string): string {
   }).format(date).replaceAll("/", "-");
 }
 
-type Cell = string | { text: string; link: string };
+type Cell = string | { text: string; link?: string; rowSpan?: number };
 function table(headers: string[], rows: Cell[][], widths: number[], centered: number[] = []): Table {
   return new Table({
     width: { size: pageWidth, type: WidthType.DXA }, columnWidths: widths, layout: TableLayoutType.FIXED,
@@ -62,6 +62,7 @@ function table(headers: string[], rows: Cell[][], widths: number[], centered: nu
         const link = typeof value === "string" ? undefined : value.link;
         return new TableCell({
           width: { size: widths[column]!, type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER,
+          ...(typeof value === "string" || value.rowSpan === undefined ? {} : { rowSpan: value.rowSpan }),
           margins: { top: 120, bottom: 120, left: 140, right: 140 },
           shading: { fill: index === 0 ? "303A33" : index % 2 === 0 ? "F3F5F2" : "FFFFFF" },
           children: [new Paragraph({ style: "ReportTable", alignment: centered.includes(column) ? AlignmentType.CENTER : AlignmentType.LEFT,
@@ -126,6 +127,14 @@ export async function renderTestReportDocx(report: TestReport): Promise<Buffer> 
     return [group.label, group.targets.map(target => `${group.targets.length > 1 ? `${target.name}：` : ""}${reportStatusLabel(target.progress)}${target.status === "blocked" ? " · 阻塞" : ""}`).join("\n"),
       [...systems.values()].map(system => `${system.label}　${system.versions.join(" · ")}`).join("\n")];
   });
+  const requirementRows = reportRequirementRows(model);
+  const requirementMembers = reportRequirementTableRows(model);
+  const requirementTableRows: Cell[][] = requirementRows.map((row, index) => {
+    const member = requirementMembers[index]!;
+    return member.first
+      ? [{ text: row[0]!, rowSpan: member.rowSpan }, { text: row[1]!, rowSpan: member.rowSpan }, row[2]!, row[3]!]
+      : [row[2]!, row[3]!];
+  });
   const children: Array<Paragraph | Table> = [
     new Paragraph({ heading: HeadingLevel.TITLE, children: runs(doc.reportTitle, { size: 52, bold: true, color: "000000" }) }),
     paragraph(doc.taskTitle, "ReportBody", { spacing: { after: 280 }, children: runs(doc.taskTitle, { size: 26, color: "000000" }) }),
@@ -138,7 +147,7 @@ export async function renderTestReportDocx(report: TestReport): Promise<Buffer> 
     ...model.risks.map(value => paragraph(value, "ReportBody", { numbering: { reference: "report-risks", level: 0 } })),
     ...(model.risks.length ? [] : [paragraph("未配置风险说明", "ReportMeta")]),
     heading("三、版本内容"),
-    ...(model.requirements?.length ? [table(REPORT_REQUIREMENT_HEADERS, reportRequirementRows(model), [3338, 1500, 3000, 1800])] : []),
+    ...(model.requirements?.length ? [table(REPORT_REQUIREMENT_HEADERS, requirementTableRows, [3338, 1500, 3000, 1800])] : []),
     ...model.versionContents.flatMap((item, index) => [
       heading(`${index + 1}　${item.title}`, true),
       paragraph(`来源　${item.source === "requirements" ? "需求说明" : "人工补充"}`, "ReportMeta"),
