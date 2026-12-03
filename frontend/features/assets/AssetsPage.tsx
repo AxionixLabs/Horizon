@@ -142,12 +142,12 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
       <header className="assets-card-head">
         <div>
           <h1 className="assets-title" id="assets-title">资产管理</h1>
-          <p className="assets-sub">{canManage ? "管理测试组设备资料与借还登记" : "查看设备资料与当前使用人，写操作需管理员权限"}</p>
+          <p className="assets-sub">维护测试组设备资料与借还登记</p>
         </div>
-        {canManage && <div className="assets-head-actions">
+        <div className="assets-head-actions">
           <button type="button" className="btn" onClick={() => { location.hash = NOTIFICATIONS_HASH; }}>配置通知消息</button>
           <button type="button" className="btn primary" disabled={loading || Boolean(error && !inventory)} onClick={() => setAction({ type: "create" })}>新增资产</button>
-        </div>}
+        </div>
       </header>
 
       <div className="assets-filters" role="search" aria-label="资产筛选">
