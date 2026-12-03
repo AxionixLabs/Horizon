@@ -130,7 +130,7 @@ export function DetailAttachmentPage({ active, onPage, children, platformSelecto
 function DetailAttachments({ kind, selectedFiles, items, page, disabled, onFiles, onUpload }: AttachmentPageProps) {
   const config = attachmentTypes[kind];
   return <>
-    <div className="detail-library-head detail-attachment-head"><h3>附件上传</h3><small>可选，可一次选择多个文件</small></div>
+    <div className="detail-library-head detail-attachment-head"><h3>附件上传</h3><small>可选择或拖入文件，可一次上传多个</small></div>
     <div className="detail-upload">
       <FilePicker id={config.inputId} summaryId={config.summaryId} ariaLabel={config.ariaLabel}
         multiple files={selectedFiles} accept={config.accept} disabled={disabled} onChange={onFiles} />

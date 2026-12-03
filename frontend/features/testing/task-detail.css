@@ -93,6 +93,9 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-schedule-fields .detail-input-label input { min-height: var(--detail-control-height); }
 #evidence-modal .detail-people { margin: 0; }
 #evidence-modal .detail-people div { min-width: 0; }
+#evidence-modal .detail-owner-editor { min-width: 0; }
+#evidence-modal .detail-owner-warning { margin: 5px 0 0; color: var(--red); font-size: 11px; line-height: 16px; }
+#evidence-modal .detail-owner-editor .custom-select-trigger[aria-invalid=true] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--red) 12%, transparent); }
 #evidence-modal dt { margin: 0 0 2px; color: var(--detail-muted); font-size: 12px; }
 #evidence-modal dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--detail-ink); font-size: 13px; }
 #evidence-modal .detail-fields > * { min-width: 0; }

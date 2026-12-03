@@ -74,7 +74,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
   const [saving, setSaving] = useState(false);
   const controlsBusy = busy && !saving;
   const busyRef = useRef(false);
-  const { draft, requirement, submissions, testing, selfTesting, revision, dirty, loadTask, updateDraft, updateRequirement, updateSubmission, updateTesting, updateSelfTesting } = useTaskDetailDraft(task, activeTargetId, busy, board.targets, board.compatibilityMatrix);
+  const { draft, requirement, submissions, testing, selfTesting, revision, dirty, loadTask, syncTaskRevision, updateDraft, updateRequirement, updateSubmission, updateTesting, updateSelfTesting } = useTaskDetailDraft(task, activeTargetId, busy, board.targets, board.compatibilityMatrix);
   const [message, setMessage] = useState("");
   const [messageKind, setMessageKind] = useState<DetailFeedbackKind>("info");
   const [feedbackSequence, setFeedbackSequence] = useState(0);
@@ -136,7 +136,10 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
     if (next.has(versionId)) next.delete(versionId); else next.add(versionId);
     updateTesting({ compatibilityVersionIds: [...next] });
   };
-  const setFeedback = (value: string, kind: DetailFeedbackKind = "success") => { setMessage(value); setMessageKind(kind); setFeedbackSequence(value => value + 1); };
+  const setFeedback = (value: string, kind: DetailFeedbackKind = "success") => {
+    if (kind === "success") { setMessage(""); setMessageKind("info"); setFeedbackSequence(value => value + 1); return; }
+    setMessage(value); setMessageKind(kind); setFeedbackSequence(value => value + 1);
+  };
   const selectPlatform = (targetId: string) => {
     if (!task || busy || busyRef.current || targetId === activeTargetId || !task.linkedTargets.includes(targetId)) return;
     if (hasUnsavedChanges) { setFeedback("请先保存修改，并上传或移除待上传附件，再切换平台", "warning"); return; }
@@ -231,7 +234,12 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
         const data = new FormData(); data.append("attachment", file);
         data.append("category", config.category);
         if (kind !== "requirement" && activeTargetId) data.append("targetId", activeTargetId);
-        await requestJson<ReleaseCandidate>(`/api/v1/management/tasks/${encodeURIComponent(task.id)}/attachment`, { method: "POST", body: data });
+        const updated = await requestJson<ReleaseCandidate>(`/api/v1/management/tasks/${encodeURIComponent(task.id)}/attachment`, { method: "POST", body: data });
+        // Uploading an attachment also advances the task revision. Keep the
+        // editor on the version returned by the server so the next save does
+        // not submit the revision captured before the upload.
+        syncTaskRevision(updated);
+        store.updateTask(updated);
         completed++;
         setFileQueues(value => ({ ...value, [kind]: value[kind].filter(item => item !== file) }));
       }
@@ -268,7 +276,6 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
   const advancement = platformAdvanceState(task, activeTargetId, profile);
   const advanceDisabled = !activeTarget || !activeProgress || !canProgress || controlsBusy || hasUnsavedChanges || Boolean(advancement.reason);
   const readOnlyReason = taskReadOnlyReason(user, task, board.personnel ?? []);
-  const ownerIssue = taskOwnerIssue(task, board.personnel ?? []);
   const advanceTitle = !activeTarget ? "请在任务摘要中选择平台" : progressOwnerIssue ? progressOwnerIssue : !canProgress ? canEdit ? "提测确认和上线由管理员操作；任务主责可推进业务执行阶段" : readOnlyReason : hasUnsavedChanges ? "请先保存修改并处理待上传附件" : advancement.reason ?? `仅推进 ${platformLabel(activeTarget.platform)}`;
   const nextStage = profile.stages[profile.stages.findIndex(stage => stage.id === activeProgress?.currentProgress) + 1];
   const platformSelector = <DetailPlatformEntries targets={taskTargets} selectedId={activeTargetId} disabled={controlsBusy} onSelect={selectPlatform} />;
@@ -286,10 +293,10 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
     : task.archivedAt ? "任务已归档，仅供查看"
     : platformRemoved ? hasUnsavedChanges ? "所选平台已移除，当前草稿已保留" : "所选平台已移除，请重新选择"
     : remoteChanged ? "此任务已有新修改，当前草稿已保留"
-    : readOnlyReason || ownerIssue || "";
-  const noticeKind: DetailFeedbackKind = deleted || readError ? "error" : task.archivedAt ? "info" : remoteChanged || platformRemoved || (!readOnlyReason && ownerIssue) ? "warning" : "info";
+    : "";
+  const noticeKind: DetailFeedbackKind = deleted || readError ? "error" : task.archivedAt ? "info" : remoteChanged || platformRemoved ? "warning" : "info";
   const noticeLabel = deleted ? "已删除" : readError ? "读取失败" : task.archivedAt ? "已归档" : platformRemoved ? "平台已移除"
-    : remoteChanged ? "有新修改" : readOnlyReason ? "只读" : task.assignees?.ownerId ? "主责异常" : "主责待分配";
+    : remoteChanged ? "有新修改" : "";
   const reloadNotice = readError ? () => void store.refreshDetail()
     : platformRemoved && hasUnsavedChanges ? () => void discardRemovedPlatformDraft()
     : remoteChanged ? () => void reloadRemote() : undefined;

@@ -13,6 +13,7 @@
 .react-select .custom-select-trigger[aria-invalid=true] { border-color: var(--red); }
 .react-select .custom-select-trigger:disabled { background: color-mix(in srgb, var(--quiet) 9%, var(--panel)); border-color: color-mix(in srgb, var(--quiet) 30%, var(--line)); opacity: .6; cursor: default; }
 .select-tag-control { display: flex; align-items: center; gap: 6px; height: 44px; padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.select-tag-control:not([data-disabled=true]), .select-tag-control:not([data-disabled=true]) .select-selected-tags { cursor: pointer; }
 .select-tag-control:focus-within { border-color: var(--theme-primary); }
 .select-selected-tags { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; height: 32px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
 .select-selected-tags::-webkit-scrollbar { display: none; }

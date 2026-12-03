@@ -62,6 +62,10 @@ export function Select(props: SelectProps) {
     if (props.multiple) props.onChange(selected.includes(value) ? selected.filter(item => item !== value) : [...selected, value]);
     else { props.onChange(value); close(true); }
   };
+  const openPicker = () => {
+    if (disabled) return;
+    setQuery(""); setOpen(true);
+  };
   const keyDown = (event: KeyboardEvent) => {
     if (event.target === search.current && event.key === "Enter") { event.preventDefault(); return; }
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) || (event.target === search.current && ["Home", "End"].includes(event.key))) return;
@@ -78,7 +82,11 @@ export function Select(props: SelectProps) {
     <span id={`${id}-label`}>{label}{searchable && <small>{props.multiple ? "可多选" : props.required ? "必选" : ""}</small>}</span>
     <div ref={root} className={`custom-select react-select${searchable ? " personnel-picker" : ""}${open ? " open" : ""}`} id={`${id}-select`}>
       <input type="hidden" id={id} value={props.multiple ? JSON.stringify(props.value) : props.value} />
-      {tags ? <div ref={tagControl} className="select-tag-control" data-disabled={disabled || undefined}>
+      {tags ? <div ref={tagControl} className="select-tag-control" data-disabled={disabled || undefined}
+        onClick={event => {
+          if (event.target instanceof Element && event.target.closest("button")) return;
+          openPicker();
+        }}>
         <div className="select-selected-tags">{!selected.length && <span className="select-tag-placeholder">{props.placeholder || addLabel}</span>}{selected.map(value => {
           const option = options.find(item => item.value === value);
           return <span className="select-selected-tag" key={value} title={[option?.label ?? value, option?.description].filter(Boolean).join(" · ")}><span>{option?.label ?? value}</span><button type="button" disabled={disabled} aria-label={`移除${option?.label ?? value}`} onClick={() => { if (props.multiple) props.onChange(selected.filter(item => item !== value)); trigger.current?.focus({ preventScroll: true }); }}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg></button></span>;

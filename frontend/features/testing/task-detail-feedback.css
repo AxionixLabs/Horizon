@@ -7,7 +7,7 @@
 [data-kind=error]:is(.task-operation-feedback,.task-status-notice,.task-field-feedback) { --feedback-tone: var(--red); }
 [data-kind=warning]:is(.task-operation-feedback,.task-status-notice,.task-field-feedback) { --feedback-tone: light-dark(#825519,#e5bd82); }
 [data-kind=success]:is(.task-operation-feedback,.task-status-notice,.task-field-feedback) { --feedback-tone: var(--green); }
-#evidence-modal .task-operation-feedback { position: absolute; z-index: 8; left: 50%; bottom: calc(100% + 12px); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(600px,calc(100% - 32px)); min-width: 0; padding: 9px 10px 9px 14px; border: 1px solid color-mix(in srgb,var(--feedback-tone) 30%,var(--line)); border-radius: 10px; background: var(--panel); color: var(--feedback-tone); box-shadow: 0 6px 22px #0002; }
+#evidence-modal .task-operation-feedback { position: absolute; z-index: 2; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(460px,calc(100% - 48px)); min-width: 0; padding: 8px 9px 8px 12px; border: 1px solid color-mix(in srgb,var(--feedback-tone) 30%,var(--line)); border-radius: 9px; background: var(--panel); color: var(--feedback-tone); box-shadow: 0 4px 14px #0002; }
 #evidence-modal .task-operation-feedback[hidden], #evidence-modal .task-status-notice[hidden] { display: none; }
 #evidence-modal .task-feedback-copy { min-width: 0; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 12px; line-height: 20px; }
 #evidence-modal .task-feedback-icon-button, .task-feedback-popover .task-feedback-icon-button { display: grid; place-items: center; width: 24px; height: 24px; flex: none; padding: 0; border: 0; border-radius: 5px; background: transparent; color: inherit; font-family: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
@@ -24,3 +24,4 @@
 .task-field-feedback:popover-open { display: flex; align-items: flex-start; gap: 8px; padding: 9px 12px; color: var(--feedback-tone); font-size: 12px; line-height: 20px; overflow-wrap: anywhere; }
 .task-field-feedback .task-feedback-icon { margin-top: 2px; }
 @media(prefers-reduced-motion:reduce) { .task-feedback-icon.is-busy { animation: none; } }
+@media (max-width: 700px) { #evidence-modal .task-operation-feedback { max-width: calc(100% - 24px); } }

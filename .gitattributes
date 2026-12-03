@@ -1,4 +1,3 @@
-# NEEWER 部署脚本按目标系统保持固定换行格式。
-*.sh text eol=lf
+# 文本文件提交和检出统一使用 LF；Windows 批处理脚本保留 CRLF。
+* text=auto eol=lf
 *.bat text eol=crlf
-deploy/nginx/*.conf text eol=lf

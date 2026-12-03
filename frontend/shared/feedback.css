@@ -1,15 +1,16 @@
-.platform-feedback { position: relative; z-index: 120; }
+.platform-feedback { position: relative; z-index: 120; pointer-events: none; }
 .notice {
   position: fixed;
-  top: 50%;
   left: 50%;
+  bottom: 24px;
   z-index: 14;
-  width: min(430px, calc(100vw - 32px));
+  width: min(380px, calc(100vw - 40px));
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr) 24px;
   gap: 11px;
   align-items: start;
-  transform: translate(-50%, -50%);
+  transform: translateX(-50%);
+  pointer-events: auto;
   border: 1px solid color-mix(in srgb, var(--green) 28%, var(--line));
   background: color-mix(in srgb, var(--green) 7%, var(--panel));
   color: var(--ink);
@@ -40,4 +41,5 @@
 .confirm-dialog p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .confirm-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 5px; }
 @keyframes feedback-in { from { opacity: 0; } to { opacity: 1; } }
+@media (max-width: 600px) { .notice { bottom: 16px; width: calc(100vw - 24px); } }
 @media (prefers-reduced-motion: reduce) { .notice.show, .confirm-dialog { animation: none; } }

@@ -100,3 +100,10 @@
   border-color: var(--detail-muted);
   color: var(--detail-ink);
 }
+
+#evidence-modal .file-picker.is-dragging {
+  border-style: solid;
+  border-color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 8%, var(--panel));
+  color: var(--detail-ink);
+}

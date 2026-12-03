@@ -22,6 +22,9 @@ export function useTaskDetailDraft(task: ReleaseCandidate | undefined, targetId:
   const loadTask = useCallback((value: ReleaseCandidate, selectedTargetId: string) => {
     setEditor(snapshotFor(value, selectedTargetId, targets, matrix));
   }, [targets, matrix]);
+  const syncTaskRevision = useCallback((value: ReleaseCandidate) => {
+    setEditor(current => ({ ...current, revision: value.updatedAt }));
+  }, []);
 
   useLayoutEffect(() => {
     if (task && !dirty && !busy) loadTask(task, targetId);
@@ -45,5 +48,5 @@ export function useTaskDetailDraft(task: ReleaseCandidate | undefined, targetId:
     if (!targetId) return;
     setEditor(value => ({ ...value, selfTesting: { ...value.selfTesting, [targetId]: { content } } }));
   };
-  return { ...editor, dirty, loadTask, updateDraft, updateRequirement, updateSubmission, updateTesting, updateSelfTesting };
+  return { ...editor, dirty, loadTask, syncTaskRevision, updateDraft, updateRequirement, updateSubmission, updateTesting, updateSelfTesting };
 }

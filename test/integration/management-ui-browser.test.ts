@@ -615,7 +615,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       const ids = before.candidates.map(task => task.id);
       const added = await service.createCandidate({ projectId: home.id, title: "其他窗口新建", owner: "主责", linkedTargets: home.targets });
       await page.locator(`[data-task-id="${ids[2]}"] .task-sort-handle`).dragTo(page.locator(`[data-task-id="${ids[0]}"]`));
-      await page.waitForFunction(() => document.querySelector("#notice")?.textContent?.includes("任务顺序已保存"));
+      await page.waitForFunction(expected => JSON.stringify([...document.querySelectorAll<HTMLElement>("[data-task-id]")].map(node => node.dataset.taskId)) === JSON.stringify(expected), [ids[2], ids[0], ids[1], added.id]);
       assert.deepEqual((await service.board()).candidates.map(task => task.id), [ids[2], ids[0], ids[1], added.id]);
       assert.equal(await page.locator("[data-task-id]").count(), 4);
       let release!: () => void;
@@ -695,7 +695,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
     } finally { await f.close(); }
   });
 
-  it("shares centered feedback across views and dismisses confirmations without unintended writes", async () => {
+  it("keeps successful operations quiet while preserving actionable feedback", async () => {
     const f = await fixture();
     try {
       const { page, base } = f;
@@ -703,14 +703,8 @@ describe("integrated management platform", { skip: !executablePath }, () => {
       await page.locator("#settings-platform > summary").click();
       for (const view of ["tasks", "settings", "tasks"]) {
         await page.locator(`.platform-sidebar a[href="#${view}"]`).click();
-        await page.locator("#refresh").click();
-        await page.waitForFunction(() => document.querySelector("#notice .notice-message")?.textContent === "任务列表已刷新。");
-        assert.equal(await page.locator("#notice").count(), 1);
-        const rect = await page.locator("#notice").boundingBox();
-        const viewport = await page.evaluate(() => ({ width: document.documentElement.getBoundingClientRect().width, height: innerHeight }));
-        assert.ok(rect && Math.abs(rect.x + rect.width / 2 - viewport.width / 2) < 1 && Math.abs(rect.y + rect.height / 2 - viewport.height / 2) < 1, JSON.stringify({ rect, viewport }));
-        await page.getByRole("button", { name: "关闭提示" }).click();
-        await page.locator("#notice").waitFor({ state: "hidden" });
+        await Promise.all([page.waitForResponse("**/api/v1/management/board"), page.locator("#refresh").click()]);
+        assert.equal(await page.locator("#notice").isVisible(), false);
       }
       // Server-provided messages remain text, including markup-looking payloads.
       await page.route("**/api/v1/management/board", route => route.fulfill({ status: 409, json: { error: "<img src=x onerror=alert(1)> 暂不可读取" } }), { times: 1 });
@@ -723,7 +717,7 @@ describe("integrated management platform", { skip: !executablePath }, () => {
     } finally { await f.close(); }
   });
 
-  it("replaces stale notice timers and pauses dismissal while reading or using the close button", async () => {
+  it("does not create a success notice during repeated refreshes", async () => {
     const f = await fixture();
     try {
       const { page, base } = f;
@@ -733,24 +727,13 @@ describe("integrated management platform", { skip: !executablePath }, () => {
         const response = page.waitForResponse("**/api/v1/management/board");
         await page.locator("#refresh").click();
         await response;
-        await page.locator("#notice").waitFor({ state: "visible" });
         await page.waitForFunction(() => !(document.querySelector("#refresh") as HTMLButtonElement)?.disabled);
       };
       await refresh();
       await page.clock.runFor(3000);
       await refresh();
       await page.clock.runFor(2000);
-      assert.equal(await page.locator("#notice").isVisible(), true);
-      await page.locator("#notice").hover();
-      await page.clock.runFor(5000);
-      assert.equal(await page.locator("#notice").isVisible(), true);
-      await page.locator(".notice-close").focus();
-      await page.mouse.move(1, 1);
-      await page.clock.runFor(5000);
-      assert.equal(await page.locator("#notice").isVisible(), true);
-      await page.locator("#refresh").focus();
-      await page.clock.runFor(4300);
-      await page.locator("#notice").waitFor({ state: "hidden" });
+      assert.equal(await page.locator("#notice").isVisible(), false);
       assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
   });

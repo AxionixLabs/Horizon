@@ -12,6 +12,7 @@ import type { Draft } from "./task-detail-model.js";
 import { DetailInput } from "./TaskDetailLayout.js";
 import { TaskFieldFeedback } from "./TaskDetailFeedback.js";
 import { PAUSED_REASON_REQUIRED, progressBlockersLabel, workflowStatusLabels } from "../../../src/release-testing/workflow-labels.js";
+import { taskOwnerIssue } from "../../../src/release-testing/task-permissions.js";
 
 export function DetailCompletionFields({ draft, disabled, priorityDisabled, onChange }: {
   draft: Draft;
@@ -48,11 +49,15 @@ export function DetailPeopleEditor({ personnel, value, disabled, onChange, assig
 }) {
   const selected = value ?? { ownerId: "", supportIds: [], relatedIds: [] };
   const options = taskPersonnelOptions(personnel, [selected.ownerId, ...selected.supportIds, ...selected.relatedIds]);
+  const ownerIssue = taskOwnerIssue({ assignees: selected }, personnel);
   return <div className="detail-people detail-people-editor" id="detail-people">
-    <AssignmentNoticeField {...assignment} ownerId={selected.ownerId} changed={selected.ownerId !== assignment.savedOwnerId} disabled={disabled}>
-    <PersonSelect id="detail-owner" label={TASK_PERSON_LABELS.owner} value={selected.ownerId} options={[{ value: "", label: "待分配" }, ...options]} placeholder="待分配" disabled={disabled}
-      onChange={ownerId => onChange({ ...selected, ownerId })} />
-    </AssignmentNoticeField>
+    <div className="detail-owner-editor">
+      <AssignmentNoticeField {...assignment} ownerId={selected.ownerId} changed={selected.ownerId !== assignment.savedOwnerId} disabled={disabled}>
+      <PersonSelect id="detail-owner" label={TASK_PERSON_LABELS.owner} value={selected.ownerId} options={[{ value: "", label: "待分配" }, ...options]} placeholder="待分配" disabled={disabled}
+        invalid={Boolean(ownerIssue)} onChange={ownerId => onChange({ ...selected, ownerId })} />
+      </AssignmentNoticeField>
+      {ownerIssue && <p className="detail-owner-warning" role="status">{ownerIssue}</p>}
+    </div>
     <PersonSelect id="detail-supports" label={TASK_PERSON_LABELS.support} multiple value={selected.supportIds} options={options} disabled={disabled}
       removableTags onChange={supportIds => onChange({ ...selected, supportIds })} />
     <PersonSelect id="detail-related" label={TASK_PERSON_LABELS.related} multiple value={selected.relatedIds} options={options} disabled={disabled}

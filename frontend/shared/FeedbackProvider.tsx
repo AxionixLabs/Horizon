@@ -34,7 +34,9 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const [focused, setFocused] = useState(false);
   const cancel = useRef<HTMLButtonElement>(null);
   const notify = useCallback((message: string, error = false) => {
-    if (active.current) setNotice({ id: ++sequence.current, message, error });
+    // Successful operations should be reflected by the updated view itself.
+    // Keep the global toast channel for actionable failures only.
+    if (active.current && error) setNotice({ id: ++sequence.current, message, error: true });
   }, []);
   const confirm = useCallback<FeedbackActions["confirm"]>((title, message, acceptLabel = "确认") => {
     if (!active.current) return Promise.resolve(false);
@@ -57,7 +59,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     if (!notice || hovered || focused || confirmation) return;
-    const timer = window.setTimeout(() => setNotice(undefined), 4200);
+    const timer = window.setTimeout(() => setNotice(undefined), 4000);
     return () => window.clearTimeout(timer);
   }, [notice, hovered, focused, confirmation]);
   useEffect(() => {

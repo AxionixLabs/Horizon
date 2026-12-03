@@ -12,6 +12,7 @@ function FeedbackIcon({ kind }: { kind: DetailFeedbackKind }) {
 
 /** Operation receipts float above the actions; they never resize the form. */
 export function TaskDetailFeedback({ message, kind = "info" }: { message: string; kind?: DetailFeedbackKind }) {
+  const visibleMessage = kind === "success" ? "" : message;
   const popupId = useId();
   const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null), popup = useRef<HTMLDivElement>(null);
   const copy = useRef<HTMLParagraphElement>(null);
@@ -30,20 +31,21 @@ export function TaskDetailFeedback({ message, kind = "info" }: { message: string
   }, []);
   useLayoutEffect(() => { if (open) popup.current?.focus({ preventScroll: true }); }, [open]);
   useEffect(() => {
-    if (!message || kind !== "success" || paused || open) return;
-    const timer = setTimeout(() => setDismissed(true), 4500);
+    if (!visibleMessage || kind === "busy" || paused || open) return;
+    const duration = kind === "error" ? 4000 : 2600;
+    const timer = setTimeout(() => setDismissed(true), duration);
     return () => clearTimeout(timer);
-  }, [message, kind, paused, open]);
-  return <div ref={root} className="task-operation-feedback" data-kind={kind} hidden={!message || dismissed}
+  }, [visibleMessage, kind, paused, open]);
+  return <div ref={root} className="task-operation-feedback" data-kind={kind} hidden={!visibleMessage || dismissed}
     onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false); }}>
     <FeedbackIcon kind={kind} />
-    <p ref={copy} className="task-feedback-copy" id="detail-feedback" data-kind={kind} role="status" aria-live="polite" aria-atomic="true">{message}</p>
+    <p ref={copy} className="task-feedback-copy" id="detail-feedback" data-kind={kind} role="status" aria-live="polite" aria-atomic="true">{visibleMessage}</p>
     <button ref={trigger} type="button" className="task-feedback-icon-button" style={{ visibility: truncated ? "visible" : "hidden" }}
       aria-label="展开操作反馈" aria-expanded={open} aria-controls={popupId} tabIndex={truncated ? 0 : -1} onClick={() => setOpen(value => !value)}>···</button>
     <button type="button" className="task-feedback-icon-button" aria-label="关闭操作反馈" onClick={() => { close(); setDismissed(true); }}>×</button>
     <div ref={popup} id={popupId} className="task-feedback-popover" popover="manual" data-dialog-popup role="region" aria-label="操作反馈详情" aria-hidden={!open} inert={!open} tabIndex={-1}>
       <div className="task-feedback-popover-head"><span>操作反馈</span><button className="task-feedback-icon-button" type="button" aria-label="收起操作反馈" onClick={() => close(true)}>×</button></div>
-      <p>{message}</p>
+      <p>{visibleMessage}</p>
     </div>
   </div>;
 }

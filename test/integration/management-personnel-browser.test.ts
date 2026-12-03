@@ -134,7 +134,6 @@ describe("React personnel settings", { skip: !executablePath }, () => {
       flags.failWrite = false;
       await page.locator("#personnel-match-confirm").click();
       await page.locator("#personnel-add-modal").waitFor({ state: "detached" });
-      await page.waitForFunction(() => document.querySelector("#notice")?.textContent?.includes("已新增"));
       assert.deepEqual(requests.at(-1)?.value, { name: "林泽", userId: "fixture-dev", department: "研发中心", position: "后端工程师", jobNumber: "B002" });
       assert.equal(f.reads(), 2);
       assert.deepEqual(f.errors, []);
