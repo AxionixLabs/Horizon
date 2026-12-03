@@ -48,9 +48,9 @@ export function TaskDetailFeedback({ message, kind = "info" }: { message: string
   </div>;
 }
 
-/** Persistent restrictions are a small header marker with an explicit disclosure. */
-export function TaskStatusNotice({ message, label, kind = "info", onReload }: {
-  message: string; label: string; kind?: DetailFeedbackKind; onReload?: () => void;
+/** Persistent restrictions reuse the update metadata slot, with details on demand. */
+export function TaskStatusNotice({ message, label, context, kind = "info", onReload }: {
+  message: string; label: string; context?: string; kind?: DetailFeedbackKind; onReload?: () => void;
 }) {
   const popupId = useId();
   const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null), popup = useRef<HTMLDivElement>(null);
@@ -67,6 +67,7 @@ export function TaskStatusNotice({ message, label, kind = "info", onReload }: {
     <div ref={popup} id={popupId} className="task-feedback-popover" popover="manual" data-dialog-popup role="region" aria-label="任务状态详情" aria-hidden={!open} inert={!open} tabIndex={-1}>
       <div className="task-feedback-popover-head"><span>{label}</span><button className="task-feedback-icon-button" type="button" aria-label="收起任务状态" onClick={() => close(true)}>×</button></div>
       <p>{message}</p>
+      {context && <p className="task-status-context">{context}</p>}
       {onReload && <button type="button" className="detail-reload-link" onClick={() => { close(); onReload(); }}>载入最新</button>}
     </div>
   </div>;

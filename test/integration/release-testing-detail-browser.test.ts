@@ -210,7 +210,14 @@ describe("task detail browser behavior", { skip: !executablePath }, () => {
         await page.locator(".task-operation-feedback:not([hidden])").waitFor();
         assert.equal(await page.locator("#detail-feedback").innerText(), longError, "an identical retried error opens a new receipt");
         await page.locator(".task-status-trigger").click();
-        assert.match(await page.getByRole("region", { name: "任务状态详情" }).innerText(), /尚未分配主责/);
+        const status = page.getByRole("region", { name: "任务状态详情" });
+        assert.match(await status.innerText(), /尚未分配主责/);
+        assert.match(await status.innerText(), /更新于/);
+        assert.equal(await page.locator(".detail-update .task-status-trigger").innerText(), "主责待分配");
+        assert.equal(await page.locator(".detail-header > .task-status-notice").count(), 0, "no status is positioned below the close button");
+        assert.equal(await page.locator(".detail-dates").evaluate(node => node.scrollWidth <= node.clientWidth), true);
+        const statusBox = (await status.boundingBox())!;
+        assert(statusBox.x >= 0 && statusBox.x + statusBox.width <= width);
         assert.deepEqual(await frame(), before);
         await page.keyboard.press("Escape");
       }

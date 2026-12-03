@@ -184,6 +184,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
         expectedUpdatedAt: revision,
         ...(canConfigure && draft.title.trim() !== task.title ? { title: draft.title.trim() } : {}),
         ...(canConfigure && draft.priority !== task.priority ? { priority: draft.priority } : {}),
+        ...(canConfigure && draft.taskType !== task.taskType ? { taskType: draft.taskType } : {}),
         ...(canSaveStatus ? { progressStatus: draft.progressStatus, progressPercent: draft.progressPercent, blockers: draft.blockers.split(/[；;\n]/).map(value => value.trim()).filter(Boolean) } : {}),
         ...(peopleChanged ? { assignees: draft.assignees } : {}),
         ...(draft.plannedCompletionDate !== (task.plannedCompletionDate ?? "") ? { plannedCompletionDate: draft.plannedCompletionDate } : {}),
@@ -193,7 +194,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
       }) });
       loadTask(updated, activeTargetId);
       store.updateTask(updated);
-      await refreshAfter(canConfigure && (draft.title.trim() !== task.title || draft.priority !== task.priority) ? "任务信息已保存" : "任务状态已保存");
+      await refreshAfter(canConfigure && (draft.title.trim() !== task.title || draft.priority !== task.priority || draft.taskType !== task.taskType) ? "任务信息已保存" : "任务状态已保存");
       if (previewNotification) setNotificationOpen(true);
     } catch (error) { setFeedback(error instanceof Error ? error.message : "保存失败，请重试", "error"); }
     finally { busyRef.current = false; setBusy(false); setSaving(false); }
@@ -271,30 +272,34 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
   const nextStage = profile.stages[profile.stages.findIndex(stage => stage.id === activeProgress?.currentProgress) + 1];
   const platformSelector = <DetailPlatformEntries targets={taskTargets} selectedId={activeTargetId} disabled={controlsBusy} onSelect={selectPlatform} />;
   const platformPrompt = <DetailPlatformPrompt />;
-  const metadataChanged = draft.title.trim() !== task.title || draft.priority !== task.priority;
+  const metadataFields = [draft.title.trim() !== task.title ? "名称" : "", draft.priority !== task.priority ? "优先级" : "", draft.taskType !== task.taskType ? "任务类型" : ""].filter(Boolean);
+  const metadataChanged = metadataFields.length > 0;
   const affectedReports = profile.reports && metadataChanged ? taskTargets.filter(target => {
     const progress = task.targetProgress?.[target.id];
     return progress?.currentProgress === "release-flow" && (progress.releaseState === "pending-signature" || progress.releaseState === "pending-release");
   }).map(target => platformLabel(target.platform)) : [];
+  const reportWarning = canConfigure && affectedReports.length
+    ? `保存${metadataFields.join("、")}修改后，${affectedReports.join("、")}将退回报告准备，需重新生成报告并申请签发。请先保存任务。` : "";
   const taskNotice = deleted ? "任务已被删除，当前内容仅供查看"
     : readError ? "详情刷新失败，重新载入后可继续编辑"
     : task.archivedAt ? "任务已归档，仅供查看"
     : platformRemoved ? hasUnsavedChanges ? "所选平台已移除，当前草稿已保留" : "所选平台已移除，请重新选择"
     : remoteChanged ? "此任务已有新修改，当前草稿已保留"
-    : readOnlyReason || (affectedReports.length ? `修改名称或优先级后，${affectedReports.join("、")}将退回报告准备，需要重新生成报告并申请签发。` : ownerIssue || "");
-  const noticeKind: DetailFeedbackKind = deleted || readError ? "error" : remoteChanged || platformRemoved || affectedReports.length || ownerIssue ? "warning" : "info";
+    : readOnlyReason || ownerIssue || "";
+  const noticeKind: DetailFeedbackKind = deleted || readError ? "error" : task.archivedAt ? "info" : remoteChanged || platformRemoved || (!readOnlyReason && ownerIssue) ? "warning" : "info";
   const noticeLabel = deleted ? "已删除" : readError ? "读取失败" : task.archivedAt ? "已归档" : platformRemoved ? "平台已移除"
-    : remoteChanged ? "有新修改" : readOnlyReason ? "只读" : affectedReports.length ? "报告需更新" : task.assignees?.ownerId ? "主责异常" : "主责待分配";
+    : remoteChanged ? "有新修改" : readOnlyReason ? "只读" : task.assignees?.ownerId ? "主责异常" : "主责待分配";
   const reloadNotice = readError ? () => void store.refreshDetail()
     : platformRemoved && hasUnsavedChanges ? () => void discardRemovedPlatformDraft()
     : remoteChanged ? () => void reloadRemote() : undefined;
   const advanceLabel = !activeTarget ? "请先选择平台" : reportPreparing ? "报告准备" : releaseWaiting ? "待签发" : releaseReady ? "确认已上线" : releaseLaunched ? "已上线" : nextStage?.id === "release-flow" ? profile.reports ? "完成内测" : profile.testing ? "完成测试，待发布" : "完成自测，待发布" : `推进至${nextStage?.shortLabel ?? "下一阶段"}`;
   return <><Dialog id="evidence-modal" titleId="evidence-title" className={`evidence-dialog${activeProgress ? " has-platform-progress" : ""}`} backdropClassName="evidence-modal" initialFocus={closeRef} returnFocus={returnFocus.current} onClose={() => void close()}>
     <TaskDetailHeader task={task} project={project}
+      typeEditor={{ value: draft.taskType, canEdit: canConfigure, onChange: taskType => updateDraft({ taskType }) }}
       titleEditor={{ value: draft.title, canEdit: canConfigure, disabled: busy, invalid: canConfigure && !draft.title.trim(), inputRef: titleInputRef,
         onChange: title => updateDraft({ title }) }}
       notice={taskNotice} noticeLabel={noticeLabel} noticeKind={noticeKind} onReload={reloadNotice}
-      reportEntry={reportEntry} showReports={profile.reports} busy={busy} closeRef={closeRef}
+      reportEntry={reportEntry} reportWarning={reportWarning} showReports={profile.reports} busy={busy} closeRef={closeRef}
       onClose={() => void close()} onReports={() => window.open(reportWorkspaceUrl(task.id, undefined, hasUnsavedChanges), "_blank", "noopener,noreferrer")} />
     {activeProgress && <TaskDetailRoute stages={profile.stages} progress={activeProgress} />}
     <DetailNavigation selfTesting={profile.selfTesting} testing={profile.testing} active={view} busy={busy} counts={{ requirement: requirementAttachments.length, files: activeTargetId ? submissionAttachments.length : 0, plan: activeTargetId ? testingAttachments.length : 0, records: records.length }} onChange={setView} />

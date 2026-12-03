@@ -8,6 +8,7 @@ import { taskProgressLabel } from "./board-model.js";
 export interface Draft {
   title: string;
   priority: ReleaseCandidate["priority"];
+  taskType: ReleaseCandidate["taskType"];
   progress: WorkflowProgress;
   progressStatus: WorkflowProgressStatus;
   progressPercent: number;
@@ -42,7 +43,7 @@ export function requirementForEditor(value?: RequirementContent): RequirementCon
 
 export function draftFor(task: ReleaseCandidate, targetId = ""): Draft {
   const progress = targetId ? task.targetProgress?.[targetId] ?? task : task;
-  return { title: task.title, priority: task.priority, progress: progress.currentProgress, progressStatus: progress.progressStatus, progressPercent: progress.progressPercent ?? (progress.progressStatus === "completed" ? 100 : 0), blockers: progress.blockers.join("；"),
+  return { title: task.title, priority: task.priority, taskType: task.taskType, progress: progress.currentProgress, progressStatus: progress.progressStatus, progressPercent: progress.progressPercent ?? (progress.progressStatus === "completed" ? 100 : 0), blockers: progress.blockers.join("；"),
     plannedCompletionDate: task.plannedCompletionDate ?? "", actualCompletionDate: task.actualCompletionDate ?? "",
     ...(task.assignees ? { assignees: { ...task.assignees, supportIds: [...task.assignees.supportIds], relatedIds: [...task.assignees.relatedIds] } } : {}) };
 }
@@ -62,8 +63,8 @@ export function recordsFor(board: WorkflowBoard, task: ReleaseCandidate, targetI
     const activity = value.activity;
     const base = { id: value.id, kind: value.kind, title: value.title, date: value.createdAt };
     if (!activity) return { ...base, meta: `${profile.stages.find(stage => stage.id === value.stage)?.label ?? WORKFLOW_PROGRESS_LABELS[value.stage]} · 证据` };
-    if (activity.type === "title" || activity.type === "priority") return { ...base, actor: activity.actor.name, scope: "整个任务", meta: `${activity.before} → ${activity.after}`,
-      changes: [{ label: activity.type === "title" ? "任务名称" : "优先级", before: activity.before, after: activity.after }] };
+    if (activity.type === "title" || activity.type === "priority" || activity.type === "taskType") return { ...base, actor: activity.actor.name, scope: "整个任务", meta: `${activity.before} → ${activity.after}`,
+      changes: [{ label: ({ title: "任务名称", priority: "优先级", taskType: "任务类型" })[activity.type], before: activity.before, after: activity.after }] };
     if (activity.type === "owner") return { ...base, actor: activity.actor.name, scope: "整个任务", meta: `${activity.before.name || "未分配"} → ${activity.after.name || "未分配"}`,
       changes: [{ label: "任务主责", before: activity.before.name || "未分配", after: activity.after.name || "未分配" }] };
     const { before, after } = activity;

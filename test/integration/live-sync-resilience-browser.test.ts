@@ -170,6 +170,7 @@ it("preserves scroll, caret, pending files and control geometry through remote e
       await page.locator(".platform-theme-grid").getByRole("button", { name: theme.name, exact: true }).click();
       await requirement(page, f.task.id);
       const field = page.locator("#requirement-summary");
+      const draftTitle = await page.locator("#task-title").inputValue();
       const text = Array.from({ length: 50 }, (_, i) => `第 ${i + 1} 行待保存需求，远端同步不得覆盖。`).join("\n");
       await field.fill(text);
       await page.locator('#detail-requirement input[type="file"]').setInputFiles({ name: "pending-requirement.txt", mimeType: "text/plain", buffer: Buffer.from("local pending attachment") });
@@ -187,9 +188,13 @@ it("preserves scroll, caret, pending files and control geometry through remote e
         });
         const before = await positions();
         const title = `同步布局版本 ${String(++revision).padStart(2, "0")}`;
+        const refreshed = page.waitForResponse(async response => response.request().method() === "GET"
+          && new URL(response.url()).pathname === `/api/v1/management/tasks/${f.task.id}`
+          && response.ok() && (await response.json() as { task?: { title: string } }).task?.title === title);
         await f.tasks.updateCandidate(f.task.id, { title });
-        await page.locator(".evidence-dialog").getByRole("heading", { name: title, exact: true }).waitFor();
+        await refreshed;
         await page.getByRole("button", { name: "任务状态：有新修改", exact: true }).waitFor(); await settlePaint(page);
+        assert.equal(await page.locator("#task-title").inputValue(), draftTitle, "remote changes retain the entire editing draft");
         assert.deepEqual(await positions(), before, `${theme.id} at ${width}px must preserve editing geometry and caret`);
         assert.equal(await field.inputValue(), text);
         assert.equal(await page.locator('#detail-requirement input[type="file"]').evaluate(node => (node as HTMLInputElement).files?.[0]?.name), "pending-requirement.txt");

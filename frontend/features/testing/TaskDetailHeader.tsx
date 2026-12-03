@@ -1,5 +1,7 @@
 import type { Ref } from "react";
-import type { DeliveryProject, PlatformProgress, ReleaseCandidate, WorkflowBoard } from "../../../src/release-testing/types.js";
+import type { DeliveryProject, PlatformProgress, ReleaseCandidate, TaskType, WorkflowBoard } from "../../../src/release-testing/types.js";
+import { TASK_TYPE_OPTIONS } from "../../../src/release-testing/task-types.js";
+import { Select } from "../../shared/Select.js";
 import { ProjectLogo } from "../../shared/BrandIcon.js";
 import { Icon } from "../../shared/Icon.js";
 import { dateLabel } from "./task-detail-model.js";
@@ -7,15 +9,17 @@ import { TaskReportAction, type ReportEntryState } from "./TaskReportAction.js";
 import { TaskTitleEditor, type TaskTitleEditorProps } from "./TaskTitleEditor.js";
 import { TaskStatusNotice, type DetailFeedbackKind } from "./TaskDetailFeedback.js";
 
-export function TaskDetailHeader({ task, project, titleEditor, notice, noticeLabel, noticeKind, onReload, reportEntry, showReports = true, busy, closeRef, onClose, onReports }: {
+export function TaskDetailHeader({ task, project, titleEditor, typeEditor, notice, noticeLabel, noticeKind, onReload, reportEntry, reportWarning, showReports = true, busy, closeRef, onClose, onReports }: {
   task: ReleaseCandidate;
   titleEditor: TaskTitleEditorProps;
+  typeEditor: { value: TaskType; canEdit: boolean; onChange: (value: TaskType) => void };
   notice?: string;
   noticeLabel: string;
   noticeKind?: DetailFeedbackKind;
   onReload?: () => void;
   project?: DeliveryProject;
   reportEntry: ReportEntryState;
+  reportWarning?: string;
   showReports?: boolean;
   busy: boolean;
   closeRef: Ref<HTMLButtonElement>;
@@ -23,18 +27,27 @@ export function TaskDetailHeader({ task, project, titleEditor, notice, noticeLab
   onReports: () => void;
 }) {
   const projectName = project?.name ?? task.projectId;
+  const updatedLabel = `更新于 ${dateLabel(task.updatedAt)}`;
   return <header className="detail-header" data-reports={showReports} inert={busy}>
     <div className="detail-heading-copy">
       <div className="detail-context">
         {project ? <ProjectLogo project={project} /> : <Icon name="tasks" />}
-        <span title={`${projectName} · ${task.taskType}`}>{projectName} · {task.taskType}</span>
+        <span className="detail-project-name" title={projectName}>{projectName}</span><span aria-hidden="true">·</span>
+        {typeEditor.canEdit ? <div className="detail-type-editor"><Select id="task-type" label="任务类型" value={typeEditor.value}
+          options={TASK_TYPE_OPTIONS} menuMinWidth={300} disabled={busy} onChange={value => typeEditor.onChange(value as TaskType)} /></div>
+          : <span className="detail-task-type" title={task.taskType}>{task.taskType}</span>}
       </div>
       <TaskTitleEditor {...titleEditor} />
-      <div className="detail-dates"><span>创建于 {dateLabel(task.createdAt)}</span><span>更新于 {dateLabel(task.updatedAt)}</span></div>
+      <div className="detail-dates">
+        <span>创建于 {dateLabel(task.createdAt)}</span>
+        <div className="detail-update" data-notice={Boolean(notice)}>
+          <span className="detail-updated-time" aria-hidden={notice ? true : undefined}>{updatedLabel}</span>
+          <TaskStatusNotice message={notice || ""} label={noticeLabel} context={updatedLabel} kind={noticeKind} onReload={onReload} />
+        </div>
+      </div>
     </div>
-    <TaskStatusNotice message={notice || ""} label={noticeLabel} kind={noticeKind} onReload={onReload} />
     {showReports && <TaskReportAction id="task-report-entry" label="测试报告" disabled={!reportEntry.available}
-      actionable={reportEntry.actionable} title={!reportEntry.available ? "暂无可查看或生成的报告" : "在新标签页打开报告工作页"} onClick={onReports} />}
+      actionable={reportEntry.actionable} warning={reportWarning} title={!reportEntry.available ? "暂无可查看或生成的报告" : "在新标签页打开报告工作页"} onClick={onReports} />}
     <button className="detail-close" id="close-evidence" ref={closeRef} type="button" aria-label="关闭任务详情" onClick={onClose}>
       <span aria-hidden="true">×</span>
     </button>

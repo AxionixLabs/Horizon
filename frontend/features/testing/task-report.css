@@ -7,6 +7,8 @@
 #evidence-modal .task-report-print { position: relative; display: grid; place-items: center; width: 24px; height: 24px; flex: none; }
 #evidence-modal .task-report-print::after { content: ""; position: absolute; bottom: 1px; left: 4px; width: 16px; height: 3px; border: 1px solid currentColor; border-top: 0; border-radius: 0 0 2px 2px; opacity: .65; }
 #evidence-modal .task-report-entry-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#evidence-modal .task-report-entry.is-warning:not(:disabled) { --report-warning: light-dark(#825519,#e5bd82); color: var(--report-warning); background: color-mix(in srgb,var(--report-warning) 7%,var(--panel)); border-color: color-mix(in srgb,var(--report-warning) 32%,var(--detail-line)); }
+#evidence-modal .task-report-entry.is-warning:hover:not(:disabled) { background: color-mix(in srgb,var(--report-warning) 12%,var(--panel)); border-color: var(--report-warning); }
 /* A report coming off the press: one short double beat, then a quiet pause.
    Only painted layers move; the header's grid tracks stay fixed. */
 #evidence-modal .task-report-entry.is-actionable:not(:disabled) { color: var(--action-ink); background: var(--action); border-color: var(--action); font-weight: 600; box-shadow: 0 3px 0 color-mix(in srgb,var(--action) 24%,transparent); animation: report-ready-beat 4.8s ease-in-out infinite; }

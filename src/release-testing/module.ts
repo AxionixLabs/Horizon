@@ -86,6 +86,7 @@ function dateField(value: unknown, name: string): string | undefined {
 function validateTaskUpdate(value: Json, capability = false): void {
   if (value.title !== undefined && typeof value.title !== "string") throw new ReleaseTestingValidationError("任务名称必须是文本");
   if (value.priority !== undefined && !["P0", "P1", "P2", "P3"].includes(value.priority as string)) throw new ReleaseTestingValidationError("优先级无效");
+  if (value.taskType !== undefined && (typeof value.taskType !== "string" || !TASK_TYPES.includes(value.taskType as TaskType))) throw new ReleaseTestingValidationError("任务类型无效");
   if (Object.keys(value).some(key => !(capability && key === "id") && !CANDIDATE_UPDATE_FIELDS.some(field => field === key))) {
     throw new ReleaseTestingValidationError("任务更新包含不支持的字段；请在平台详情内推进或使用超管阶段调整");
   }

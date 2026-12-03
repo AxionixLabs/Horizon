@@ -9,7 +9,7 @@ import { prepareTaskStage } from "../helpers/release-testing-fixture.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "/usr/bin/chromium"].find(existsSync);
-it("edits names and priorities in the task draft with responsive layout, loss protection, permissions and report warnings", { skip: !executablePath, timeout: 60000 }, async () => {
+it("edits task metadata with responsive layout, loss protection, permissions and an integrated report warning", { skip: !executablePath, timeout: 60000 }, async () => {
   const owner = { ...flowActor("member"), personnelUserId: "owner-user" };
   const f = await releaseFlowHttp([], { owner }), task = await f.create();
   const browser = await chromium.launch({ executablePath, headless: true });
@@ -17,7 +17,7 @@ it("edits names and priorities in the task draft with responsive layout, loss pr
   page.setDefaultTimeout(8000);
   let actor = "admin", failSave = false;
   const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
-  await page.route("**/*", async route => {
+  await page.context().route("**/*", async route => {
     const url = new URL(route.request().url());
     if (url.pathname === "/api/v1/auth/me") {
       const user = actor === "owner" ? owner : flowActor(actor);
@@ -32,6 +32,10 @@ it("edits names and priorities in the task draft with responsive layout, loss pr
   const priority = async (value: string) => {
     await page.locator("#task-priority-select > button").click();
     await page.locator(`#task-priority-options [data-value="${value}"]`).click();
+  };
+  const taskType = async (value: string) => {
+    await page.locator("#task-type-select > button").click();
+    await page.locator(`#task-type-options [data-value="${value}"]`).click();
   };
   const save = async (status = 200, id = task.id) => {
     const response = page.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/tasks/${id}`));
@@ -51,11 +55,13 @@ it("edits names and priorities in the task draft with responsive layout, loss pr
     assert.equal(await page.locator("#task-title").evaluate(node => node === document.activeElement), true);
     assert.equal(await page.locator("#detail-feedback").innerText(), "");
     assert.equal((await f.read(task.id)).title, task.title);
+    await taskType("系统兼容");
     await priority("P0"); await page.locator("#task-planned-completion").fill("2026-12-15");
     await page.locator("#task-title").fill(task.title);
     assert.equal(await page.locator("#task-title-error").count(), 0);
     assert.equal(await page.locator("#detail-feedback").innerText(), "");
     assert.equal(await page.locator("#task-priority").inputValue(), "P0");
+    assert.equal(await page.locator("#task-type").inputValue(), "系统兼容");
     assert.equal(await page.locator("#task-planned-completion").inputValue(), "2026-12-15");
     assert.equal(await page.locator("#evidence-title").innerText(), task.title);
     const title = "Neewer Home · 跨平台连接稳定性与设备兼容回归";
@@ -72,35 +78,54 @@ it("edits names and priorities in the task draft with responsive layout, loss pr
     assert.equal(await page.locator("#task-title").inputValue(), title);
     assert.equal((await f.read(task.id)).priority, task.priority, "selection and blur do not autosave");
     failSave = true; await save(503);
+    assert.equal(await page.locator("#task-type").inputValue(), "系统兼容", "failed saves retain the selected type");
     assert.equal(await page.locator("#task-title").inputValue(), title);
     assert.equal(await page.locator("#task-priority").inputValue(), "P0");
     const payload = await save();
     assert.equal(payload.title, title); assert.equal(payload.priority, "P0"); assert.equal(payload.expectedUpdatedAt, task.updatedAt);
+    assert.equal(payload.taskType, "系统兼容");
     assert.equal(await page.locator("#task-title").inputValue(), title, "saved title remains directly editable");
     const saved = await f.read(task.id);
     assert.equal(saved.title, title); assert.equal(saved.priority, "P0");
+    assert.equal(saved.taskType, "系统兼容");
     assert.equal(saved.plannedCompletionDate, "2026-12-15"); assert.equal(saved.requirement?.summary, "保留同一次编辑的需求草稿");
     await page.locator("#detail-records-tab").click();
     assert.match(await page.locator("#detail-records").innerText(), /修改任务名称/);
     assert.match(await page.locator("#detail-records").innerText(), /调整优先级/);
+    assert.match(await page.locator("#detail-records").innerText(), /调整任务类型/);
     await page.locator("#close-evidence").click();
     const card = page.locator(`[data-task-id="${task.id}"]`);
     assert.match(await card.innerText(), /跨平台连接稳定性/);
+    assert.equal(await card.locator(".thread-kind").innerText(), "系统兼容");
     assert.equal(await card.getByLabel("优先级 P0", { exact: true }).count(), 1);
     await open();
     await page.locator("#task-title").fill("保留我的并发草稿");
+    await taskType("版本回归");
     await f.update(task.id, { priority: "P2" }, "admin");
     await save(400);
     assert.equal(await page.locator("#task-title").inputValue(), "保留我的并发草稿");
+    assert.equal(await page.locator("#task-type").inputValue(), "版本回归");
+    assert.equal((await f.read(task.id)).taskType, "系统兼容");
     assert.equal((await f.read(task.id)).title, title);
     await page.locator("#close-evidence").click(); await page.locator("#confirm-accept").click();
     await prepareTaskStage(new ReleaseTestingService(f.repository), task.id, { progress: "release-flow" });
     const report = await f.generate(task.id, 201, "root", ["home-android"]); await f.submit(report.id);
     await open();
     const headerBeforeWarning = await page.locator(".detail-header").boundingBox();
-    await priority("P1");
-    assert.match(await page.locator("#detail-task-status").innerText(), /Android将退回报告准备/);
-    assert.deepEqual(await page.locator(".detail-header").boundingBox(), headerBeforeWarning, "report warnings share the fixed metadata line");
+    await taskType("测试资源管理");
+    const reportEntry = page.locator("#task-report-entry");
+    assert.equal(await reportEntry.innerText(), "测试报告 · 需更新");
+    assert.match(await page.locator("#task-report-entry-warning").innerText(), /保存任务类型修改后/);
+    assert.match(await page.locator("#task-report-entry-warning").innerText(), /Android将退回报告准备/);
+    assert.equal(await page.locator(".task-status-notice").isVisible(), false, "the report warning has no separate status badge");
+    assert.deepEqual(await page.locator(".detail-header").boundingBox(), headerBeforeWarning, "report warnings reuse the existing button");
+    const opened = page.context().waitForEvent("page");
+    await reportEntry.click();
+    const reportPage = await opened; await reportPage.waitForLoadState("domcontentloaded");
+    assert.equal(new URL(reportPage.url()).searchParams.get("unsaved"), "1");
+    assert.match(await reportPage.locator("#workspace-feedback").innerText(), /未保存的修改/);
+    assert.equal(await reportPage.locator("[data-workspace-generate] button[type=submit]").isDisabled(), true);
+    await reportPage.close();
     await mkdir(".artifacts/task-metadata", { recursive: true });
     for (const width of [1440, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 });
@@ -110,6 +135,22 @@ it("edits names and priorities in the task draft with responsive layout, loss pr
         const { x, y, width, height } = node.getBoundingClientRect(); return { x, y, width, height };
       }));
       const beforeFocus = await frame();
+      const reportBox = await reportEntry.boundingBox();
+      await taskType("系统兼容");
+      assert.equal(await reportEntry.innerText(), "测试报告");
+      await taskType("测试资源管理");
+      assert.equal(await reportEntry.innerText(), "测试报告 · 需更新");
+      assert.deepEqual(await reportEntry.boundingBox(), reportBox, "report label changes keep the same button dimensions");
+      assert.deepEqual(await frame(), beforeFocus);
+      await reportEntry.focus();
+      const warning = page.getByRole("tooltip").filter({ hasText: "Android将退回报告准备" });
+      await warning.waitFor();
+      const warningBox = (await warning.boundingBox())!;
+      assert(warningBox.x >= 0 && warningBox.x + warningBox.width <= width);
+      assert.deepEqual(await frame(), beforeFocus);
+      await page.keyboard.press("Escape");
+      assert.equal(await warning.isVisible(), false);
+      assert(await page.locator("#evidence-modal").isVisible());
       await page.getByRole("textbox", { name: "任务名称", exact: true }).focus();
       assert.deepEqual(await frame(), beforeFocus, "focusing the title never moves or covers the task summary");
       await page.locator("#task-title").fill(title.repeat(4));
@@ -124,6 +165,18 @@ it("edits names and priorities in the task draft with responsive layout, loss pr
       const fields = page.locator(".detail-schedule-fields"); await fields.scrollIntoViewIfNeeded();
       assert.equal(await fields.evaluate(node => node.scrollWidth <= node.clientWidth), true);
       assert.equal(await page.locator(".detail-header").evaluate(node => node.scrollWidth <= node.clientWidth), true);
+      const headerFrame = await frame();
+      await page.locator("#task-type-select > button").click();
+      const popup = page.locator("#task-type-select .select-popover");
+      const bounds = (await popup.boundingBox())!;
+      assert(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+      assert.equal(await page.locator("#task-type-options [role=option]").count(), 15);
+      assert.equal(await page.locator("#task-type-options [role=group]").count(), 4);
+      assert.deepEqual(await frame(), headerFrame, "type selection does not shift the header or summary");
+      assert(await page.locator("#task-type-value").evaluate(node => node.scrollWidth <= node.clientWidth + 1), "the selected type fits the context line");
+      await page.locator("#evidence-modal").screenshot({ path: `.artifacts/task-metadata/type-${width}.png` });
+      await page.keyboard.press("Escape");
+      assert(await page.locator("#evidence-modal").isVisible(), "Escape closes the type menu without discarding the draft");
       const [p, planned, actual] = await Promise.all([page.locator("#task-priority-select").boundingBox(), page.locator("#task-planned-completion").boundingBox(), page.locator("#task-actual-completion").boundingBox()]);
       assert(p && planned && actual);
       if (width > 640) {
@@ -135,17 +188,23 @@ it("edits names and priorities in the task draft with responsive layout, loss pr
       await page.locator("#evidence-modal").screenshot({ path: `.artifacts/task-metadata/edit-${width}.png` });
     }
     await page.setViewportSize({ width: 1440, height: 1000 }); await save();
+    assert.equal(await reportEntry.innerText(), "测试报告");
+    assert.equal(await page.locator("#task-report-entry-warning").count(), 0);
     assert.equal((await f.read(task.id)).targetProgress!["home-android"]!.releaseState, "report-preparation");
     actor = "owner"; await open();
+    assert.equal(await page.locator("#task-type-select").count(), 0);
+    assert.equal(await page.locator(".detail-task-type").innerText(), "测试资源管理");
     assert.equal(await page.locator("#task-title").count(), 0);
     assert.equal(await page.locator("#task-priority-select > button").isDisabled(), true);
     assert.equal(await page.locator("#task-planned-completion").isDisabled(), false);
     const current = await f.read(task.id);
     await f.repository.saveCandidate({ ...current, archivedAt: new Date().toISOString() }); actor = "root"; await open();
+    assert.equal(await page.locator(".detail-update .task-status-trigger").innerText(), "已归档");
+    assert.equal(await page.locator("#task-type-select").count(), 0);
     assert.equal(await page.locator("#task-title").count(), 0);
     assert.equal(await page.locator("#task-priority-select > button").isDisabled(), true);
     const emptyTask = await f.create([], "未关联平台的任务"); await open(emptyTask.id);
-    await page.locator("#task-title").fill("未关联平台也能修改名称"); await priority("P0"); await save(200, emptyTask.id);
+    await page.locator("#task-title").fill("未关联平台也能修改名称"); await priority("P0"); await taskType("技术预研"); await save(200, emptyTask.id);
     await page.locator("#detail-records-tab").click();
     assert.match(await page.locator("#detail-records").innerText(), /修改任务名称/);
     assert.match(await page.locator("#detail-records").innerText(), /调整优先级/);

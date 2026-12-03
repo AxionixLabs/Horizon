@@ -16,17 +16,11 @@
 .task-feedback-popover::backdrop { background: transparent; }
 .task-feedback-popover-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; line-height: 24px; }
 .task-feedback-popover p { margin: 8px 0 0; font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; white-space: pre-wrap; }
-#evidence-modal .task-status-notice { position: absolute; right: 24px; top: 64px; }
-#evidence-modal .task-status-trigger { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; height: 28px; padding: 0 8px; border: 1px solid color-mix(in srgb,var(--feedback-tone) 25%,var(--line)); border-radius: 8px; background: var(--panel); color: var(--feedback-tone); font-size: 12px; cursor: pointer; }
+#evidence-modal .task-status-notice { flex: none; max-width: 100%; }
+.task-feedback-popover .task-status-context { color: var(--muted); font-size: 12px; }
+#evidence-modal .task-status-trigger { display: flex; align-items: center; justify-content: center; gap: 4px; height: 24px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--feedback-tone); font-size: inherit; line-height: 20px; white-space: nowrap; cursor: pointer; }
 #evidence-modal .task-status-trigger:hover, #evidence-modal .task-status-trigger[aria-expanded=true] { background: var(--surface-alt); }
-#evidence-modal .detail-header[data-reports=false] .task-status-trigger { width: 36px; padding: 0; }
-#evidence-modal .detail-header[data-reports=false] .task-status-trigger > span { display: none; }
 #evidence-modal .task-status-notice .detail-reload-link { margin-top: 12px; }
 .task-field-feedback:popover-open { display: flex; align-items: flex-start; gap: 8px; padding: 9px 12px; color: var(--feedback-tone); font-size: 12px; line-height: 20px; overflow-wrap: anywhere; }
 .task-field-feedback .task-feedback-icon { margin-top: 2px; }
-@media(max-width:900px) {
-  #evidence-modal .task-status-notice { right: 16px; top: 60px; }
-  #evidence-modal .task-status-trigger { width: 36px; padding: 0; }
-  #evidence-modal .task-status-trigger > span { display: none; }
-}
 @media(prefers-reduced-motion:reduce) { .task-feedback-icon.is-busy { animation: none; } }
