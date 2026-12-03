@@ -48,7 +48,15 @@ export function reportStatusLabel(value: string): string {
 }
 
 /** The scope table is frozen provenance shared by HTML, Word and Markdown. */
+export const REPORT_REQUIREMENT_HEADERS = ["需求 / 类型", "测试主责", "平台 / 提测版本", "测试进度"];
+
+/** Summarize mixed types without concatenating every type on the report cover. */
+export function reportTaskTypeLabel(model: TestReportModel): string {
+  const types = [...new Set(model.requirements?.map(task => task.testType))];
+  return types.length > 1 ? `${types.length} 类任务` : types[0] ?? model.document.testType;
+}
+
 export function reportRequirementRows(model: TestReportModel): string[][] {
-  return (model.requirements ?? []).flatMap(task => task.platforms.map(platform => [task.title, task.owner,
+  return (model.requirements ?? []).flatMap(task => task.platforms.map(platform => [`${task.title}\n${task.testType}`, task.owner,
     `${platformLabel(platform.platform)} · ${platform.version || "未填写版本"}`, platform.status === "completed" ? "内测已完成" : reportStatusLabel(platform.status)]));
 }

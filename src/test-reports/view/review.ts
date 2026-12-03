@@ -2,7 +2,7 @@ import type { TestReport } from "../types.js";
 import type { ReportDocumentOptions } from "./options.js";
 import { reportHtml, reportProjectLogo } from "../html.js";
 import { icon, reportDate as date, reportPlatformVersions } from "./shared.js";
-import { reportLifecycle } from "../presentation.js";
+import { reportLifecycle, reportTaskTypeLabel } from "../presentation.js";
 import { renderReportEditor } from "../editor-document.js";
 import { renderReportHistoryDialog } from "./history.js";
 import { reportLifecycleMark } from "./lifecycle.js";
@@ -17,7 +17,7 @@ function renderReportSigning(report: TestReport, options: ReportDocumentOptions)
   return `<dialog class="rd-sign-dialog" aria-labelledby="report-sign-title" data-sign-state="idle"><form data-sign-form>
 <header class="rd-sign-header"><h2 id="report-sign-title">${icon("document")}签发报告</h2><button type="button" class="rd-control rd-icon-only" data-sign-close aria-label="关闭签发确认">${icon("close")}</button></header>
 <div class="rd-sign-body"><div class="rd-sign-paper-stack"><section class="rd-sign-paper" aria-label="本次签发的报告">
-<p class="rd-sign-type">${h(doc.testType)}</p><div class="rd-sign-project"><img class="rd-sign-project-logo" src="${h(logo)}" alt="" width="36" height="36"><h3>${h(doc.projectName)}</h3></div>
+<p class="rd-sign-type">${h(reportTaskTypeLabel(report.model))}</p><div class="rd-sign-project"><img class="rd-sign-project-logo" src="${h(logo)}" alt="" width="36" height="36"><h3>${h(doc.projectName)}</h3></div>
 <p class="rd-sign-task">${h(doc.taskTitle)}</p><div class="rd-sign-platforms" aria-label="签发平台与版本">${platforms}</div>
 <div class="rd-sign-record"><div class="rd-sign-record-copy"><span>报告指纹</span><code data-sign-fingerprint title="${h(report.fingerprint)}">${h(report.fingerprint.slice(0, 12).match(/.{1,4}/g)?.join(" · ") || report.fingerprint)}</code><small data-sign-summary></small><span class="rd-sign-receipt" data-sign-receipt></span></div>
 <div class="rd-sign-orbit" aria-hidden="true"><svg class="rd-sign-ring" viewBox="0 0 100 100"><circle class="rd-sign-track" cx="50" cy="50" r="44"/><circle class="rd-sign-progress" cx="50" cy="50" r="44" pathLength="100"/></svg><div class="rd-sign-ring-center"><div class="rd-sign-ring-icons"><span class="rd-sign-print">${icon("fingerprint")}</span><span class="rd-sign-check">${icon("check")}</span></div><span data-sign-state-label>等待签发</span></div></div></div>

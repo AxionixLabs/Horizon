@@ -4,6 +4,7 @@ import { TASK_TYPES, type DeliveryProject, type ReleaseCandidate, type SoftwareT
 import { TARGET_PLATFORM_IDS } from "./catalog.js";
 import { PROJECT_BUSINESSES } from "./project-business.js";
 import { platformAdvanceState } from "./workflow.js";
+import { emptyTaskTypeCounts, type TaskTypeCounts } from "./task-types.js";
 
 export const TASK_VIEWS = ["active", "actionable", "history", "archived", "all", "attention"] as const;
 export const TASK_SORTS = ["manual", "updated", "created", "priority"] as const;
@@ -59,6 +60,8 @@ export interface TaskSignal {
 }
 export interface TaskPage {
   items: ReleaseCandidate[]; total: number; page: number; pageSize: number;
+  /** Current view and other filters, before the type filter and pagination. */
+  taskTypeCounts: TaskTypeCounts;
   actionableP0Count: number;
   attentionCounts: Record<"all" | "blocked" | "paused" | "ready", number>;
   counts: Record<"active" | "actionable" | "history" | "archived" | "all" | "attention", number>;
@@ -108,13 +111,12 @@ export function resolveTaskScope(query: TaskQuery, projects: DeliveryProject[], 
 /** In-memory repository semantics mirror the PostgreSQL predicates. */
 export function queryTaskPage(tasks: ReleaseCandidate[], scope: TaskQueryScope, projects: DeliveryProject[] = []): TaskPage {
   const { query, actorOwnerIds, administrator } = scope;
-  const base = tasks.filter(task => (!scope.projectIds || scope.projectIds.includes(task.projectId))
+  const scopeTasks = tasks.filter(task => (!scope.projectIds || scope.projectIds.includes(task.projectId))
     && (!scope.targetIds || task.linkedTargets.some(id => scope.targetIds!.includes(id)))
     && (!query.ownerId || task.assignees?.ownerId === query.ownerId)
     && (!query.unassigned || !task.assignees?.ownerId)
     && (!query.mine || actorOwnerIds.includes(task.assignees?.ownerId ?? ""))
     && (!query.priority || task.priority === query.priority)
-    && (!query.taskType || task.taskType === query.taskType)
     && (!query.q || `${task.id}\n${task.title}`.toLocaleLowerCase().includes(query.q.toLocaleLowerCase()))
     && (!query.stage || task.linkedTargets.some(id => { const progress = task.targetProgress?.[id]; return (!scope.targetIds || scope.targetIds.includes(id)) && (progress?.currentProgress === "release-flow" ? progress.releaseState : progress?.currentProgress) === query.stage; })));
   const views = (task: ReleaseCandidate) => {
@@ -123,6 +125,9 @@ export function queryTaskPage(tasks: ReleaseCandidate[], scope: TaskQueryScope, 
       actionable: !signal.archived && ((administrator && ((!signal.completed && !task.assignees?.ownerId) || signal.awaitingReview || signal.readyToLaunch)) || (owner && (signal.blocked || signal.paused || signal.ready || (profile.reports && task.linkedTargets.some(id => (!scope.targetIds || scope.targetIds.includes(id)) && task.targetProgress?.[id]?.releaseState === "report-preparation"))))),
       attention: !signal.archived && (query.attention ? signal[query.attention] : signal.blocked || signal.paused || signal.ready) };
   };
+  const taskTypeCounts = emptyTaskTypeCounts();
+  for (const task of scopeTasks) if (views(task)[query.view]) taskTypeCounts[task.taskType]++;
+  const base = scopeTasks.filter(task => !query.taskType || task.taskType === query.taskType);
   const counts = Object.fromEntries(TASK_VIEWS.map(view => [view, base.filter(task => views(task)[view]).length])) as TaskPage["counts"];
   const actionableP0Count = base.filter(task => task.priority === "P0" && views(task).actionable).length;
   const sorted = base.filter(task => views(task)[query.view]).sort((a, b) => {
@@ -136,5 +141,5 @@ export function queryTaskPage(tasks: ReleaseCandidate[], scope: TaskQueryScope, 
   const signals = base.map(task => taskSignal(task, taskWorkflow(task, projects), scope.targetIds)).filter(task => !task.archived);
   const attentionCounts = { all: signals.filter(task => task.blocked || task.paused || task.ready).length,
     blocked: signals.filter(task => task.blocked).length, paused: signals.filter(task => task.paused).length, ready: signals.filter(task => task.ready).length };
-  return { items: sorted.slice((page - 1) * query.pageSize, page * query.pageSize).map(taskSummary), total, page, pageSize: query.pageSize, counts, attentionCounts, actionableP0Count };
+  return { items: sorted.slice((page - 1) * query.pageSize, page * query.pageSize).map(taskSummary), total, page, pageSize: query.pageSize, counts, attentionCounts, actionableP0Count, taskTypeCounts };
 }

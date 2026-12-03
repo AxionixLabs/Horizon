@@ -2,6 +2,7 @@ import { workflowProfile } from "./workflow-profiles.js";
 import { PROJECT_BUSINESSES } from "./project-business.js";
 import { supportsProgressStatus } from "./types.js";
 import type { TaskQueryScope } from "./task-catalog.js";
+import { TASK_TYPES } from "./task-types.js";
 
 // Stage predicates are generated from the same profiles as domain advancement.
 const executionStageSql = `(CASE COALESCE(project.data->>'business', 'app') ${PROJECT_BUSINESSES.map(({ id }) =>
@@ -51,14 +52,17 @@ export function taskPageSql(scope: TaskQueryScope): { text: string; values: unkn
   if (query.unassigned) where.push(unassigned);
   if (query.mine) where.push(`(${owner})`);
   if (query.priority) where.push(`data->>'priority' = ${bind(query.priority)}`);
-  if (query.taskType) where.push(`data->>'taskType' = ${bind(query.taskType)}`);
   if (query.q) where.push(`strpos(lower(id || E'\n' || (data->>'title')), lower(${bind(query.q)})) > 0`);
   if (query.stage) where.push(`EXISTS (SELECT 1 FROM jsonb_array_elements_text(data->'linkedTargets') target_id
     WHERE ${targetParam ? `target_id = ANY(${targetParam}::text[]) AND ` : ""}CASE WHEN data->'targetProgress'->target_id->>'currentProgress' = 'release-flow' THEN data->'targetProgress'->target_id->>'releaseState' ELSE data->'targetProgress'->target_id->>'currentProgress' END = ${bind(query.stage)})`);
   const order = { manual: "COALESCE((data->>'sortOrder')::double precision, 9007199254740991), data->>'createdAt', id",
     updated: "data->>'updatedAt' DESC, data->>'createdAt', id", created: "data->>'createdAt' DESC, id", priority: "data->>'priority', data->>'createdAt', id" }[query.sort];
+  const typeFilter = query.taskType ? `data->>'taskType' = ${bind(query.taskType)}` : "true";
+  const typeCounts = TASK_TYPES.map(type => `${bind(type)}::text, count(*) FILTER (WHERE data->>'taskType' = ${bind(type)})`).join(", ");
   const pageSize = bind(query.pageSize), page = bind(query.page);
-  return { values, text: `WITH source AS (${taskFactsSql(targetParam)}), filtered AS (SELECT * FROM source WHERE ${where.join(" AND ")}),
+  return { values, text: `WITH source AS (${taskFactsSql(targetParam)}), scoped AS (SELECT * FROM source WHERE ${where.join(" AND ")}),
+    type_totals AS (SELECT jsonb_build_object(${typeCounts}) AS "taskTypeCounts" FROM scoped WHERE ${view[query.view]}),
+    filtered AS (SELECT * FROM scoped WHERE ${typeFilter}),
     totals AS (SELECT jsonb_build_object(${Object.entries(view).map(([key, expression]) => `'${key}', count(*) FILTER (WHERE ${expression})`).join(", ")}) AS counts,
       (count(*) FILTER (WHERE (${actionable}) AND data->>'priority' = 'P0'))::int AS "actionableP0Count",
       jsonb_build_object('all', count(*) FILTER (WHERE NOT archived AND (blocked OR paused OR ready)), 'blocked', count(*) FILTER (WHERE NOT archived AND blocked), 'paused', count(*) FILTER (WHERE NOT archived AND paused), 'ready', count(*) FILTER (WHERE NOT archived AND ready)) AS "attentionCounts" FROM filtered),
@@ -67,5 +71,5 @@ export function taskPageSql(scope: TaskQueryScope): { text: string; values: unkn
     selected AS (SELECT data - ARRAY['requirement','submissions','testing','selfTesting','stageCorrections','attachmentRevisions','attachmentRevision','submissionAttachmentId']::text[] AS item
       FROM filtered WHERE ${view[query.view]} ORDER BY ${order}
       LIMIT ${pageSize}::int OFFSET (SELECT (page - 1) * ${pageSize}::int FROM bounds))
-    SELECT COALESCE((SELECT jsonb_agg(item) FROM selected), '[]'::jsonb) AS items, total, page, ${pageSize}::int AS "pageSize", counts, "attentionCounts", "actionableP0Count" FROM bounds` };
+    SELECT COALESCE((SELECT jsonb_agg(item) FROM selected), '[]'::jsonb) AS items, total, page, ${pageSize}::int AS "pageSize", counts, "attentionCounts", "actionableP0Count", "taskTypeCounts" FROM bounds CROSS JOIN type_totals` };
 }

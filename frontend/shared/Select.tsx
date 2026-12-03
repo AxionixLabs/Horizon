@@ -3,7 +3,7 @@ import { useAnchoredPopover } from "./useAnchoredPopover.js";
 import { matchesPersonQuery } from "./person-search.js";
 import "./select.css";
 
-export interface SelectOption { value: string; label: string; description?: string; group?: string; icon?: ReactNode; disabled?: boolean }
+export interface SelectOption { value: string; label: string; description?: string; group?: string; count?: number; icon?: ReactNode; disabled?: boolean }
 export type SelectProps = {
   id: string;
   label: string;
@@ -14,6 +14,7 @@ export type SelectProps = {
   required?: boolean;
   invalid?: boolean;
   disabled?: boolean;
+  menuMinWidth?: number;
   selectionUnit?: string;
   selectionSummary?: string;
   removableTags?: boolean;
@@ -32,9 +33,12 @@ export function Select(props: SelectProps) {
   const tags = props.multiple && props.removableTags;
   const labels = selected.map(value => options.find(option => option.value === value)?.label).filter(Boolean).join("、");
   const matches = options.filter(option => matchesPersonQuery(query, option.label, option.description));
-  const groups = [...new Set(matches.map(option => option.group))].map(label => ({ label, options: matches.filter(option => option.group === label) }));
+  const groups = [...new Set(matches.map(option => option.group))].map(label => {
+    const options = matches.filter(option => option.group === label);
+    return { label, options, count: options.every(option => option.count !== undefined) ? options.reduce((sum, option) => sum + option.count!, 0) : undefined };
+  });
   const close = (restoreFocus = false) => { setOpen(false); if (restoreFocus) trigger.current?.focus({ preventScroll: true }); };
-  useAnchoredPopover(open, root, tags ? tagControl : trigger, menu, close);
+  useAnchoredPopover(open, root, tags ? tagControl : trigger, menu, close, { minWidth: props.menuMinWidth });
   useLayoutEffect(() => {
     if (!open) return;
     if (searchable) search.current?.focus({ preventScroll: true });
@@ -84,9 +88,9 @@ export function Select(props: SelectProps) {
       <div ref={menu} className={`select-popover${searchable ? " personnel-menu" : " custom-select-menu"}`} popover="manual" data-dialog-popup aria-hidden={!open} inert={!open} tabIndex={-1} onKeyDown={keyDown}>
         {searchable && <div className="personnel-search"><input ref={search} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索姓名或拼音" aria-label={`搜索${label}`} autoComplete="off" /></div>}
         <div className={`select-options${searchable ? " personnel-options" : ""}`} id={`${id}-options`} role="listbox" aria-labelledby={`${id}-label`} aria-multiselectable={props.multiple || undefined}>
-          {groups.map(group => <div key={group.label ?? ""} role={group.label ? "group" : "presentation"} aria-label={group.label}>
-            {group.label && <div className="select-group-label" aria-hidden="true">{group.label}</div>}
-            {group.options.map(option => <button key={option.value} type="button" className={`${searchable ? "personnel-option" : "custom-select-option"}${selected.includes(option.value) ? " selected" : ""}`} role="option" tabIndex={-1} data-value={option.value} data-person-id={searchable ? option.value : undefined} aria-selected={selected.includes(option.value)} disabled={option.disabled} title={option.label} onClick={() => choose(option.value)}>{option.icon}<span className="select-option-copy"><span>{option.label}</span>{option.description && <small>{option.description}</small>}</span></button>)}
+          {groups.map(group => <div key={group.label ?? ""} role={group.label ? "group" : "presentation"} aria-label={group.label} aria-description={group.label && group.count !== undefined ? `${group.count} 项` : undefined}>
+            {group.label && <div className="select-group-label" aria-hidden="true"><span>{group.label}</span>{group.count !== undefined && <small className="select-group-count">{group.count}</small>}</div>}
+            {group.options.map(option => <button key={option.value} type="button" className={`${searchable ? "personnel-option" : "custom-select-option"}${selected.includes(option.value) ? " selected" : ""}`} role="option" tabIndex={-1} data-value={option.value} data-person-id={searchable ? option.value : undefined} aria-selected={selected.includes(option.value)} aria-description={option.count !== undefined ? `${option.count} 项` : undefined} disabled={option.disabled} title={option.label} onClick={() => choose(option.value)}>{option.icon}<span className="select-option-copy"><span>{option.label}</span>{option.description && <small>{option.description}</small>}</span>{option.count !== undefined && <small className="select-option-count" aria-hidden="true">{option.count}</small>}</button>)}
           </div>)}
           {!matches.length && <p className="personnel-picker-empty">{options.length ? "没有匹配的人员" : props.emptyMessage || "暂无可选项"}</p>}
         </div>

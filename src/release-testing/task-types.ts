@@ -28,7 +28,12 @@ export const TASK_TYPE_GROUPS = [
 ] as const;
 
 export type TaskType = typeof TASK_TYPE_GROUPS[number]["types"][number]["value"];
+export type TaskTypeCounts = Record<TaskType, number>;
 export const TASK_TYPES: readonly TaskType[] = TASK_TYPE_GROUPS.flatMap(group => group.types.map(type => type.value));
+
+export function emptyTaskTypeCounts(): TaskTypeCounts {
+  return Object.fromEntries(TASK_TYPES.map(type => [type, 0])) as TaskTypeCounts;
+}
 export const TASK_TYPE_OPTIONS = TASK_TYPE_GROUPS.flatMap(group => group.types.map(type => ({
   value: type.value, label: type.value, description: type.description, group: group.label,
 })));

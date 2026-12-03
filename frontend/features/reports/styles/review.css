@@ -109,11 +109,22 @@
 .rw-regenerate-dialog > p { color: var(--secondary); font-size: 14px; line-height: 1.8; }
 
 .rd-requirement-scope { overflow: auto; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 20px; }
-.rd-requirement-scope table { border-collapse: collapse; width: 100%; font-size: 12px; line-height: 20px; }
-.rd-requirement-scope th,.rd-requirement-scope td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.rd-document .rd-requirement-scope table { border-collapse: collapse; table-layout: fixed; width: 100%; min-width: 0; font-size: 12px; line-height: 20px; }
+.rd-document .rd-requirement-scope th,.rd-document .rd-requirement-scope td { text-align: left; vertical-align: middle; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: normal; overflow-wrap: anywhere; }
+.rd-requirement-scope th:nth-child(1) { width: 34%; }
+.rd-requirement-scope th:nth-child(2) { width: 15%; }
+.rd-requirement-scope th:nth-child(3) { width: 31%; }
+.rd-requirement-scope th:nth-child(4) { width: 20%; }
+.rd-requirement-type { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; line-height: 18px; }
 .rd-requirement-scope th { background: var(--raised); color: var(--secondary); font-weight: 500; }
 .rd-requirement-scope tr:last-child td { border-bottom: 0; }
 .rd-system-coverage { overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .rd-document .rd-requirement-scope th,.rd-document .rd-requirement-scope td { padding: 8px 6px; font-size: 11px; line-height: 18px; }
+  .rd-requirement-scope th:nth-child(1) { width: 36%; }
+  .rd-requirement-scope th:nth-child(2) { width: 20%; }
+  .rd-requirement-scope th:nth-child(3) { width: 24%; }
+}
 @media print {
   .rd-requirement-scope { overflow: visible; }
 }

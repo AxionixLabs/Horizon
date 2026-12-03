@@ -1,7 +1,7 @@
 import { AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header, HeadingLevel, LevelFormat, Packer, PageNumber, Paragraph, Table, TableCell, TableLayoutType, TableRow, TabStopType, TextRun, VerticalAlign, WidthType } from "docx";
 import type { IParagraphOptions, IParagraphStyleOptions, IRunOptions, ParagraphChild } from "docx";
 import { groupReportCompatibility } from "./compatibility.js";
-import { reportStatusLabel, reportRegressionText, sortedReportBugs, reportLifecycle, reportRequirementRows } from "./presentation.js";
+import { reportStatusLabel, reportRegressionText, sortedReportBugs, reportLifecycle, reportRequirementRows, reportTaskTypeLabel, REPORT_REQUIREMENT_HEADERS } from "./presentation.js";
 import type { TestReport } from "./types.js";
 
 const pageWidth = 9638;
@@ -77,7 +77,7 @@ function information(report: TestReport): Table {
   const doc = report.model.document;
   const names = (values: string[]) => values.join("、") || "未配置";
   const rows = [
-    ["项目", doc.projectName, "任务类型", doc.testType],
+    ["项目", doc.projectName, "任务类型", reportTaskTypeLabel(report.model)],
     ...(report.model.release ? [["发布版本", report.model.release.version, "关联需求", `${report.model.release.candidateIds.length} 个`]] : []),
     ["客户端版本", doc.clientVersions.join("\n") || "未提供", "签发状态", reportLifecycle(report).label],
     ["测试主责", doc.owner, "测试支撑", names(doc.testSupports)],
@@ -137,7 +137,7 @@ export async function renderTestReportDocx(report: TestReport): Promise<Buffer> 
     ...model.risks.map(value => paragraph(value, "ReportBody", { numbering: { reference: "report-risks", level: 0 } })),
     ...(model.risks.length ? [] : [paragraph("未配置风险说明", "ReportMeta")]),
     heading("三、版本内容"),
-    ...(model.requirements?.length ? [table(["需求", "测试主责", "平台 / 提测版本", "测试进度"], reportRequirementRows(model), [3338, 1500, 3000, 1800])] : []),
+    ...(model.requirements?.length ? [table(REPORT_REQUIREMENT_HEADERS, reportRequirementRows(model), [3338, 1500, 3000, 1800])] : []),
     ...model.versionContents.flatMap((item, index) => [
       heading(`${index + 1}　${item.title}`, true),
       paragraph(`来源　${item.source === "requirements" ? "需求说明" : "人工补充"}`, "ReportMeta"),

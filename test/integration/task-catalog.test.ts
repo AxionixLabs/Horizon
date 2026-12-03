@@ -6,6 +6,7 @@ import { parseTaskQuery, queryTaskPage, resolveTaskScope, taskSignal, type TaskW
 import { PostgresReleaseTestingRepository } from "../../src/release-testing/repository.js";
 import { ReleaseTestingService } from "../../src/release-testing/service.js";
 import type { ReleaseCandidate } from "../../src/release-testing/types.js";
+import { emptyTaskTypeCounts } from "../../src/release-testing/task-types.js";
 
 
 it("pages 1000 tasks with full counts, bounded summaries, exact filters and independent details", async () => {
@@ -52,15 +53,26 @@ it("filters types before pagination and derives view and attention counts from t
     assert.equal(page.candidates.length, 5);
     assert(page.candidates.every(task => task.taskType === "线上问题"));
     assert.equal(page.taskPage.total, 18);
+    const typeCounts = { ...emptyTaskTypeCounts(), "线上问题": 18, "版本回归": 36 };
+    assert.deepEqual(page.taskPage.taskTypeCounts, typeCounts, "type choices count all matches in the view before type selection and pagination");
     assert.deepEqual(page.taskPage.counts, { active: 18, actionable: 2, history: 1, archived: 1, all: 19, attention: 2 });
     assert.deepEqual(page.taskPage.attentionCounts, { all: 2, blocked: 2, paused: 0, ready: 0 });
     assert.equal((await read("&view=attention")).candidates.length, 2);
     assert.equal((await read("&view=history")).candidates[0]!.id, "task-0030");
     assert.equal((await read("&view=archived")).candidates[0]!.id, "task-0000");
+    assert.deepEqual((await read("&view=history")).taskPage.taskTypeCounts, { ...emptyTaskTypeCounts(), "线上问题": 1, "版本回归": 2 });
+    assert.deepEqual((await read("&view=archived")).taskPage.taskTypeCounts, { ...emptyTaskTypeCounts(), "线上问题": 1, "版本回归": 2 });
+    assert.deepEqual((await read("&view=attention&platform=ios")).taskPage.taskTypeCounts, emptyTaskTypeCounts());
+    assert.deepEqual((await read("&view=attention&platform=android")).taskPage.taskTypeCounts, { ...emptyTaskTypeCounts(), "线上问题": 2, "版本回归": 4 }, "multiple platforms count as one task");
     assert.equal((await read("&priority=P0")).taskPage.total, 8);
+    assert.deepEqual((await read("&priority=P0")).taskPage.taskTypeCounts, { ...emptyTaskTypeCounts(), "线上问题": 8, "版本回归": 16 });
+    for (const query of ["&projectId=missing", "&business=web", "&ownerId=missing", "&unassigned=true", "&q=does-not-exist"]) {
+      assert.deepEqual((await read(query)).taskPage.taskTypeCounts, emptyTaskTypeCounts(), query);
+    }
     assert.equal((await read("&platform=ios")).taskPage.attentionCounts.all, 0);
     const empty = await f.json<TaskWorkspaceBoard>(`/api/v1/management/board?taskType=${encodeURIComponent("技术预研")}&page=9`);
     assert.equal(empty.taskPage.total, 0); assert.equal(empty.taskPage.page, 1);
+    assert.deepEqual(empty.taskPage.taskTypeCounts, typeCounts, "an empty selected type does not hide alternatives");
     assert.equal((await f.json<TaskWorkspaceBoard>("/api/v1/management/board?taskType=")).taskPage.total, 54);
   } finally { await f.close(); }
 });
@@ -176,7 +188,7 @@ it("PostgreSQL pagination and aggregate signals match the memory repository", { 
     tasks.forEach((task, index) => { task.taskType = index % 3 === 0 ? "线上问题" : "版本回归"; });
     for (const task of tasks) { await repo.saveCandidate(task); await f.repository.saveCandidate(task); }
     for (const params of ["", "page=2", "view=history", "view=archived", "view=all&page=999", "view=attention&attention=blocked", "view=attention&platform=ios", "view=attention&platform=android&attention=blocked", "platform=ios&stage=test-running", "view=actionable", "unassigned=true", "unassigned=true&view=actionable", "mine=true", "stage=test-running", "platform=ios&priority=P1", "sort=priority", "sort=updated", "sort=created", "q=%25%27", `projectId=${f.project.id}`,
-      "taskType=线上问题&pageSize=3&page=2", "taskType=版本回归&view=history", "taskType=线上问题&view=archived", "taskType=技术预研&page=9", "taskType=线上问题&view=attention", "taskType=版本回归&priority=P0&view=actionable", "taskType=线上问题&platform=ios", "taskType=版本回归&mine=true"]) {
+      "taskType=线上问题&pageSize=3&page=2", "taskType=版本回归&view=history", "taskType=线上问题&view=archived", "taskType=技术预研&page=9", "taskType=线上问题&view=attention", "taskType=版本回归&priority=P0&view=actionable", "taskType=线上问题&platform=ios", "taskType=版本回归&mine=true", "projectId=missing", "business=web", "ownerId=missing", "stage=pending-release", "q=task-0001"]) {
       const query = parseTaskQuery(new URLSearchParams(params));
       for (const [actorOwnerIds, administrator] of [[["owner-person"], true], [[], true], [["owner-person"], false], [[], false]] as const) {
         const scope = resolveTaskScope(query, projects, targets, [...actorOwnerIds], administrator);
