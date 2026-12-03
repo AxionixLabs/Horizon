@@ -1,11 +1,13 @@
 import type { TaskType, TestPriority, WorkflowBoard } from "../../../src/release-testing/types.js";
 import type { ProjectBusiness } from "../../../src/release-testing/project-business.js";
 import { availableDefaultRelatedIds } from "../../../src/release-testing/task-defaults.js";
+import { defaultTaskType } from "../../../src/release-testing/task-types.js";
 
 export interface NewTaskDraft {
   projectId: string;
   title: string;
   taskType: TaskType;
+  taskTypeSelected: boolean;
   ownerId: string;
   supportIds: string[];
   relatedIds: string[];
@@ -19,12 +21,16 @@ export function projectTargets(board: WorkflowBoard, id: string) {
   return board.targets.filter(target => target.enabled && project?.targets.includes(target.id));
 }
 export function initialTaskDraft(_board: WorkflowBoard): NewTaskDraft {
-  return { projectId: "", title: "", taskType: "需求测试", ownerId: "", supportIds: [], relatedIds: [], manualRelatedIds: [], priority: "P1", targetIds: [] };
+  return { projectId: "", title: "", taskType: defaultTaskType(), taskTypeSelected: false, ownerId: "", supportIds: [], relatedIds: [], manualRelatedIds: [], priority: "P1", targetIds: [] };
+}
+
+export function selectTaskType(draft: NewTaskDraft, taskType: TaskType): NewTaskDraft {
+  return { ...draft, taskType, taskTypeSelected: true };
 }
 
 export function selectTaskProject(board: WorkflowBoard, draft: NewTaskDraft, projectId: string): NewTaskDraft {
   const business = board.projects.find(project => project.id === projectId)?.business;
-  const next = { ...draft, projectId, targetIds: projectTargets(board, projectId).map(target => target.id) };
+  const next = { ...draft, projectId, taskType: draft.taskTypeSelected ? draft.taskType : defaultTaskType(business), targetIds: projectTargets(board, projectId).map(target => target.id) };
   if (business === draft.defaultBusiness) return next;
   const defaults = business ? availableDefaultRelatedIds(board.taskDefaults, business, board.personnel ?? []) : [];
   return { ...next, defaultBusiness: business, relatedIds: [...new Set([...defaults, ...draft.manualRelatedIds])] };

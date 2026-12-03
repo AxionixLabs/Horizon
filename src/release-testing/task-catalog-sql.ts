@@ -51,6 +51,7 @@ export function taskPageSql(scope: TaskQueryScope): { text: string; values: unkn
   if (query.unassigned) where.push(unassigned);
   if (query.mine) where.push(`(${owner})`);
   if (query.priority) where.push(`data->>'priority' = ${bind(query.priority)}`);
+  if (query.taskType) where.push(`data->>'taskType' = ${bind(query.taskType)}`);
   if (query.q) where.push(`strpos(lower(id || E'\n' || (data->>'title')), lower(${bind(query.q)})) > 0`);
   if (query.stage) where.push(`EXISTS (SELECT 1 FROM jsonb_array_elements_text(data->'linkedTargets') target_id
     WHERE ${targetParam ? `target_id = ANY(${targetParam}::text[]) AND ` : ""}CASE WHEN data->'targetProgress'->target_id->>'currentProgress' = 'release-flow' THEN data->'targetProgress'->target_id->>'releaseState' ELSE data->'targetProgress'->target_id->>'currentProgress' END = ${bind(query.stage)})`);

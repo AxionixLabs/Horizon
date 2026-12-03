@@ -1,5 +1,6 @@
 import type { TargetPlatformId, TARGET_KIND_LABELS } from "./catalog.js";
 import type { ProjectBusiness } from "./project-business.js";
+import type { TaskType } from "./task-types.js";
 import type { ApplicationSettings, ApplicationRecentTask } from "./application-settings.js";
 import type { TaskPage, TaskQueryScope, TaskSignal } from "./task-catalog.js";
 
@@ -123,24 +124,7 @@ export type StageStatus = "pending" | "in-progress" | "passed" | "blocked" | "sk
 
 export type TestPriority = "P0" | "P1" | "P2" | "P3";
 
-export const TASK_TYPES = [
-  "需求测试",
-  "系统兼容",
-  "插件集成",
-  "版本回归",
-  "缺陷验证",
-  "线上问题",
-  "自动化测试",
-  "AI 测试建设",
-  "测试工具建设",
-  "测试环境建设",
-  "测试资源管理",
-  "测试规范建设",
-  "测试资产建设",
-  "技术预研",
-  "其他",
-] as const;
-export type TaskType = typeof TASK_TYPES[number];
+export { TASK_TYPES, type TaskType } from "./task-types.js";
 
 export interface DeliveryProject {
   id: string;

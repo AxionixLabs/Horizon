@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { TASK_TYPES, type TaskType, type TestPriority, type WorkflowBoard } from "../../../src/release-testing/types.js";
+import type { TaskType, TestPriority, WorkflowBoard } from "../../../src/release-testing/types.js";
+import { TASK_TYPE_OPTIONS } from "../../../src/release-testing/task-types.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import type { BoardStore } from "./board-store.js";
-import { initialTaskDraft, projectTargets, reconcileTaskDraft, selectTaskProject, selectTaskRelatedIds, taskFormData, type NewTaskDraft } from "./new-task-model.js";
+import { initialTaskDraft, projectTargets, reconcileTaskDraft, selectTaskProject, selectTaskRelatedIds, selectTaskType, taskFormData, type NewTaskDraft } from "./new-task-model.js";
 import { taskPersonnelOptions } from "./task-personnel.js";
 import { Dialog } from "../../shared/Dialog.js";
 import { Select } from "../../shared/Select.js";
@@ -82,7 +83,7 @@ export function NewTaskDialog({ board, store, onCreated, onClose }: Props) {
             placeholder="选择项目" required invalid={invalid === "project-id"} disabled={busy}
             onChange={id => { setDraft(current => selectTaskProject(board, current, id)); setInvalid(""); }} />
           <Select id="candidate-task-type" label="任务类型" value={draft.taskType}
-            options={TASK_TYPES.map(value => ({ value, label: value }))} disabled={busy} onChange={value => update("taskType", value as TaskType)} />
+            options={TASK_TYPE_OPTIONS} disabled={busy} onChange={value => { setDraft(current => selectTaskType(current, value as TaskType)); setInvalid(""); }} />
         </div>
         <div className="form-grid">
           <AssignmentNoticeField ownerId={draft.ownerId} changed disabled={busy}>

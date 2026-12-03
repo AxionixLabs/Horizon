@@ -3,6 +3,7 @@ import { recordTaskActivity } from "./task-activity.js";
 import type { ReleaseTestingConfig } from "./config.js";
 import { normalizeAssignees } from "./task-assignees.js";
 import { availableTaskDefaults, availableDefaultRelatedIds } from "./task-defaults.js";
+import { defaultTaskType } from "./task-types.js";
 import { configuredApplicationSettings, updateApplicationSettings, ApplicationSettingsValidationError } from "./application-settings.js";
 import { DEFAULT_TASK_QUERY, resolveTaskScope, taskOverview, taskSignal, type TaskDetailData, type TaskQuery, type TaskWorkspaceBoard } from "./task-catalog.js";
 import { withDefaultCompatibility } from "./compatibility.js";
@@ -149,7 +150,11 @@ function validDate(value: string | undefined, label: string): string | undefined
 }
 
 function validPriority(value: TestPriority | undefined): TestPriority { return value === "P0" || value === "P1" || value === "P2" || value === "P3" ? value : "P1"; }
-function validTaskType(value: TaskType | undefined): TaskType { return value && TASK_TYPES.includes(value) ? value : "需求测试"; }
+function validTaskType(value: TaskType | undefined, business: ProjectBusiness): TaskType {
+  if (value === undefined) return defaultTaskType(business);
+  if (!TASK_TYPES.includes(value)) throw new ReleaseTestingValidationError("任务类型无效");
+  return value;
+}
 function targetNames(ids: string[], catalog: SoftwareTarget[]): string[] { return [...new Set(ids.map(id => catalog.find(target => target.id === id)?.name).filter((value): value is string => Boolean(value)))]; }
 function validTargets(ids: string[] | undefined, catalog: SoftwareTarget[]): string[] { const values = ids ?? []; const allowed = new Set(catalog.filter(target => target.enabled).map(target => target.id)); if (values.some(value => !allowed.has(value))) throw new ReleaseTestingValidationError("适配平台必须来自当前设置列表"); return [...new Set(values)]; }
 const REQUIREMENT_SOURCES: RequirementSourceKind[] = ["zentao", "text", "attachment", "chat", "oral", "none"];
@@ -574,7 +579,7 @@ export class ReleaseTestingService {
     const timestamp = now();
     const profile = workflowProfile(project.business), initial = profile.stages[0]!.id;
     if (!profile.testing && plannedSubmitDate) throw new ReleaseTestingValidationError("效能平台无需预计提测日期");
-    const candidate: ReleaseCandidate = { id: randomUUID(), projectId: project.id, title: input.title.trim(), owner: input.owner?.trim() ?? "", taskType: validTaskType(input.taskType), testSupports: cleanPeople(input.testSupports), developers: cleanPeople(input.developers), priority: validPriority(input.priority), ...(plannedSubmitDate ? { plannedSubmitDate } : {}), ...(plannedCompletionDate ? { plannedCompletionDate } : {}), ...(actualCompletionDate ? { actualCompletionDate } : {}), linkedApps: targetNames(normalizedTargets, catalog), linkedTargets: normalizedTargets, currentProgress: initial, progressStatus: "in-progress", progressPercent: 0, checkpoints: stageMap(initial, profile), blockers: [], evidenceCount: 0, coverage: { done: 0, total: 0 }, updatedAt: timestamp, createdAt: timestamp };
+    const candidate: ReleaseCandidate = { id: randomUUID(), projectId: project.id, title: input.title.trim(), owner: input.owner?.trim() ?? "", taskType: validTaskType(input.taskType, project.business), testSupports: cleanPeople(input.testSupports), developers: cleanPeople(input.developers), priority: validPriority(input.priority), ...(plannedSubmitDate ? { plannedSubmitDate } : {}), ...(plannedCompletionDate ? { plannedCompletionDate } : {}), ...(actualCompletionDate ? { actualCompletionDate } : {}), linkedApps: targetNames(normalizedTargets, catalog), linkedTargets: normalizedTargets, currentProgress: initial, progressStatus: "in-progress", progressPercent: 0, checkpoints: stageMap(initial, profile), blockers: [], evidenceCount: 0, coverage: { done: 0, total: 0 }, updatedAt: timestamp, createdAt: timestamp };
     const personnel = await this.repository.listPersonnel();
     const defaultRelatedIds = availableDefaultRelatedIds(await this.repository.getTaskDefaults(), project.business, personnel);
     if (input.assignees !== undefined) Object.assign(candidate, normalizeAssignees(input.assignees, personnel, defaultRelatedIds));

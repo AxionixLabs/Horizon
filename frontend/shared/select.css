@@ -36,6 +36,8 @@
 .react-select .select-option-copy { display: grid; min-width: 0; gap: 3px; text-align: left; }
 .react-select .select-option-copy small { color: var(--muted); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
 .react-select .select-options { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px; }
+.react-select .select-group-label { padding: 8px 10px 4px; color: var(--muted); font-size: 11px; font-weight: 600; line-height: 18px; }
+.react-select .select-options > [role=group] + [role=group] { margin-top: 4px; border-top: 1px solid var(--line); }
 .react-select .custom-select-menu { z-index: 50; overscroll-behavior: contain; }
 .react-select .custom-select-option { justify-content: flex-start; }
 .react-select .custom-select-option.selected { font-weight: 700; }

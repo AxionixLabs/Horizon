@@ -1,6 +1,6 @@
 import { supportsProgressStatus, WORKFLOW_STAGE_CATALOG } from "./types.js";
 import { taskWorkflow, workflowProfile, profileAllowsStage, type WorkflowProfile } from "./workflow-profiles.js";
-import type { DeliveryProject, ReleaseCandidate, SoftwareTarget, WorkflowBoard } from "./types.js";
+import { TASK_TYPES, type DeliveryProject, type ReleaseCandidate, type SoftwareTarget, type WorkflowBoard } from "./types.js";
 import { TARGET_PLATFORM_IDS } from "./catalog.js";
 import { PROJECT_BUSINESSES } from "./project-business.js";
 import { platformAdvanceState } from "./workflow.js";
@@ -9,10 +9,10 @@ export const TASK_VIEWS = ["active", "actionable", "history", "archived", "all",
 export const TASK_SORTS = ["manual", "updated", "created", "priority"] as const;
 export interface TaskQuery {
   view: typeof TASK_VIEWS[number]; sort: typeof TASK_SORTS[number]; page: number; pageSize: number;
-  q: string; projectId: string; business: string; platform: string; ownerId: string; stage: string; priority: string;
+  q: string; projectId: string; business: string; platform: string; ownerId: string; stage: string; priority: string; taskType: string;
   mine: boolean; unassigned: boolean; attention: "" | "blocked" | "paused" | "ready";
 }
-export const DEFAULT_TASK_QUERY: TaskQuery = { view: "active", sort: "manual", page: 1, pageSize: 24, q: "", projectId: "", business: "", platform: "", ownerId: "", stage: "", priority: "", mine: false, unassigned: false, attention: "" };
+export const DEFAULT_TASK_QUERY: TaskQuery = { view: "active", sort: "manual", page: 1, pageSize: 24, q: "", projectId: "", business: "", platform: "", ownerId: "", stage: "", priority: "", taskType: "", mine: false, unassigned: false, attention: "" };
 export class TaskQueryError extends Error {}
 
 /** Public filters never accept an actor ID or role supplied by the caller. */
@@ -23,7 +23,7 @@ export function parseTaskQuery(params: URLSearchParams): TaskQuery {
     if (query[key].length > 160) throw new TaskQueryError("筛选内容过长");
   }
   const choices = { view: TASK_VIEWS, sort: TASK_SORTS, platform: ["", ...TARGET_PLATFORM_IDS], business: ["", ...PROJECT_BUSINESSES.map(value => value.id)],
-    stage: ["", ...WORKFLOW_STAGE_CATALOG.filter(stage => stage.id !== "release-flow").map(stage => stage.id), "report-preparation", "pending-signature", "pending-release", "launched"], priority: ["", "P0", "P1", "P2", "P3"], attention: ["", "blocked", "paused", "ready"] };
+    stage: ["", ...WORKFLOW_STAGE_CATALOG.filter(stage => stage.id !== "release-flow").map(stage => stage.id), "report-preparation", "pending-signature", "pending-release", "launched"], priority: ["", "P0", "P1", "P2", "P3"], taskType: ["", ...TASK_TYPES], attention: ["", "blocked", "paused", "ready"] };
   for (const [key, values] of Object.entries(choices)) {
     const value = params.get(key);
     if (value === null) continue;
@@ -114,6 +114,7 @@ export function queryTaskPage(tasks: ReleaseCandidate[], scope: TaskQueryScope, 
     && (!query.unassigned || !task.assignees?.ownerId)
     && (!query.mine || actorOwnerIds.includes(task.assignees?.ownerId ?? ""))
     && (!query.priority || task.priority === query.priority)
+    && (!query.taskType || task.taskType === query.taskType)
     && (!query.q || `${task.id}\n${task.title}`.toLocaleLowerCase().includes(query.q.toLocaleLowerCase()))
     && (!query.stage || task.linkedTargets.some(id => { const progress = task.targetProgress?.[id]; return (!scope.targetIds || scope.targetIds.includes(id)) && (progress?.currentProgress === "release-flow" ? progress.releaseState : progress?.currentProgress) === query.stage; })));
   const views = (task: ReleaseCandidate) => {

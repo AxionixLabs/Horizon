@@ -40,6 +40,7 @@ function parseJson(body: Buffer): ParsedTaskCreate {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("object required");
     const fields: Record<string, string> = {};
     for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      if (key === "taskType" && typeof item !== "string") throw new Error("taskType must be text");
       if (key === "attachment") continue;
       if (typeof item === "string") fields[key] = item;
       else if (key === "assignees") fields[key] = JSON.stringify(item);
