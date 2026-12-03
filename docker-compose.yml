@@ -77,12 +77,12 @@ services:
 
 volumes:
   postgres_data:
-    name: relayhub_postgres_data
+    name: platform_postgres_data
   calendar_data:
-    name: relayhub_calendar_data
+    name: platform_calendar_data
   zentao_bugs_data:
-    name: relayhub_zentao_bugs_data
+    name: platform_zentao_bugs_data
   dingtalk_mcp_data:
-    name: relayhub_dingtalk_mcp_data
+    name: platform_dingtalk_mcp_data
   release_artifacts_data:
-    name: relayhub_release_artifacts_data
+    name: platform_release_artifacts_data
