@@ -14,16 +14,16 @@ export async function seedReportDirectory(repository: TestReportRepository) {
     report.model.document.reportTitle = `${report.projectName} 测试报告`;
     report.model.document.taskTitle = ["设备连接与灯效回归", "蓝牙重连与参数同步", "弱网恢复与场景切换", "多设备联动与固件升级", "iOS 兼容矩阵回归"][index % 5]!;
     report.model.document.owner = index % 2 ? "测试主责乙" : "测试主责甲";
-    report.approvalState = index % 3 ? "pending-signature" : "signed";
-    if (report.approvalState === "signed") {
-      report.signedAt = report.generatedAt;
-      report.signatures = [{ userId: "admin", displayName: "签发管理员", role: "admin", signedAt: report.generatedAt }];
-    }
+    report.approvalState = "signed";
+    report.version = index + 1;
+    report.signedAt = report.generatedAt;
+    report.signatures = [{ userId: "admin", displayName: "签发管理员", role: "admin", signedAt: report.generatedAt }];
     await repository.saveReport(report); reports.push(report);
   }
   const old = structuredClone(reports[9]!);
   old.id = "directory-historical"; old.generatedAt = "2026-11-25T04:00:00.000Z";
   old.model.document.taskTitle = "旧版 100%_ 回归 <script>";
+  old.version = 0;
   await repository.saveReport(old); reports.push(old);
   return reports;
 }

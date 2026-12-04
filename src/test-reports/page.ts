@@ -2,7 +2,7 @@ import { PLATFORM_BRAND } from "../branding.js";
 import { platformLabel } from "../release-testing/catalog.js";
 import type { ReportTaskWorkspace, TestReport } from "./types.js";
 import { renderWorkspaceControls, renderWorkspacePreparation } from "./workspace-view.js";
-import { reportStatusLabel as statusLabel, reportRegressionText, sortedReportBugs, reportLifecycle, reportRequirementTableGroups, reportTaskTypeLabel, REPORT_REQUIREMENT_HEADERS } from "./presentation.js";
+import { reportStatusLabel as statusLabel, reportRegressionText, sortedReportBugs, reportLifecycle, reportRequirementTableGroups, reportTaskTypeLabel, reportVersionLabel, REPORT_REQUIREMENT_HEADERS } from "./presentation.js";
 import { reportHtml } from "./html.js";
 import { renderTestReportDocument } from "./document.js";
 import { renderReportToolbar } from "./view/toolbar.js";
@@ -44,7 +44,7 @@ export function renderTestReportMarkdown(report: TestReport): string {
     ...(compatibilityLines.length ? [`## ${scope ? "五" : "四"}、兼容性与适配`, "", ...compatibilityLines, ""] : []),
     `## ${["四", "五", "六"][Number(Boolean(scope)) + Number(compatibilityLines.length > 0)]}、遗留缺陷`, "", "| BUG | 问题描述 | 优先级 | 负责人 | 状态 |", "| --- | --- | --- | --- | --- |", ...sortedReportBugs(model.bugs).map(item => `| [#${item.id}](${item.url}) | ${item.title.replaceAll("|", "\\|")} | P${item.priority || "-"} | ${item.owner || "未提供"} | ${statusLabel(item.status)} |`), ""];
   if (model.dataQualityWarnings.length) lines.push("## 数据范围与校验说明", "", ...model.dataQualityWarnings.map(item => `- ${item}`), "");
-  lines.push("## 报告签发", "", `- 签发状态：${reportLifecycle(report).label}`, `- 报告版本：${report.version ?? "未编号"}`, `- 正文修正：${report.contentHistory?.length ?? 0} 次`, "");
+  lines.push("## 报告签发", "", `- 签发状态：${reportLifecycle(report).label}`, `- 报告版本：${reportVersionLabel(report)}`, `- 正文修正：${report.contentHistory?.length ?? 0} 次`, "");
   if (report.invalidReason) lines.push(`- 提示：${reportLifecycle(report).notice}；${report.invalidReason}`, "");
   if (report.returnReview) lines.push(`- 打回原因：${report.returnReview.reason}`, `- 打回人：${report.returnReview.displayName} · ${report.returnReview.returnedAt}`, "");
   for (const change of report.contentHistory ?? []) lines.push(`- 正文修正：${change.fields.join("、")}（${change.displayName} · ${change.editedAt}）${change.removedBugIds.length ? `；删除缺陷：${change.removedBugIds.map(id => `#${id}`).join("、")}` : ""}`);

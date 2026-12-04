@@ -46,7 +46,7 @@ test("owner applies before signing; administrators cannot modify, generate, sign
   } finally { await f.close(); }
 });
 
-test("withdrawal rejects stale administrator windows; resubmission has a new application and an immutable returned original", async () => {
+test("withdrawal rejects stale administrator windows; returned reports are revised in place", async () => {
   const f = await fixture();
   try {
     const edited = await f.service.updateContent(f.report.id, { ...editableReportContent(f.report), conclusion: "人工确认结论", bugIds: [], expectedRevision: 0 }, flowActor());
@@ -63,10 +63,12 @@ test("withdrawal rejects stale administrator windows; resubmission has a new app
     const revisions = await Promise.allSettled([f.service.revise(returned.id, returned.reviewRevision!, flowActor()), f.service.revise(returned.id, returned.reviewRevision!, flowActor())]);
     assert.equal(revisions.filter(result => result.status === "fulfilled").length, 1);
     const revised = revisions.find(result => result.status === "fulfilled")!.value;
-    assert.equal(revised.revisedFromId, returned.id); assert.equal(revised.approvalState, "draft");
+    assert.equal(revised.id, returned.id); assert.equal(revised.revisedFromId, undefined); assert.equal(revised.approvalState, "draft");
     assert.equal(revised.model.conclusion.reviewText, "人工确认结论"); assert.deepEqual(revised.model.bugs, []);
-    assert.deepEqual((await f.service.getReport(returned.id)).model, returned.model);
-    assert.equal((await f.service.getReport(returned.id)).approvalState, "returned");
+    assert.ok(revised.model.document.generatedAt > returned.model.document.generatedAt);
+    const revisedModelAtReturn = structuredClone(revised.model); revisedModelAtReturn.document.generatedAt = returned.model.document.generatedAt;
+    assert.deepEqual(revisedModelAtReturn, returned.model);
+    assert.equal((await f.service.getReport(returned.id)).approvalState, "draft");
     await f.submit(revised.id); await f.sign(revised.id, "admin");
   } finally { await f.close(); }
 });

@@ -1,7 +1,7 @@
 import { taskWorkflow, workflowProfile, profileAllowsStage } from "../../../src/release-testing/workflow-profiles.js";
 import { TaskNotificationDialog } from "./TaskNotificationDialog.js";
 import { useAuth } from "../../app/auth.js";
-import { canAdvanceTaskStage, canOperateTask, isTaskAdministrator, taskOwnerIssue, taskReadOnlyReason } from "../../../src/release-testing/task-permissions.js";
+import { canAdvanceTaskStage, canOperateTask, isTaskAdministrator, taskOwnerIssue } from "../../../src/release-testing/task-permissions.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReleaseCandidate, TaskAttachmentSummary, WorkflowBoard } from "../../../src/release-testing/types.js";
 import { isCorrectableProgress, supportsProgressStatus } from "../../../src/release-testing/types.js";
@@ -71,6 +71,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
   const [notificationOpen, setNotificationOpen] = useState(false);
   const reportEntry = useTaskReportEntry(taskId, task?.updatedAt, profile.reports);
   const [busy, setBusy] = useState(false);
+  const [advancing, setAdvancing] = useState(false);
   const [saving, setSaving] = useState(false);
   const controlsBusy = busy && !saving;
   const busyRef = useRef(false);
@@ -207,7 +208,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
 
   const advance = async () => {
     if (!canProgress || !task || !activeTargetId || busy || busyRef.current || hasUnsavedChanges || platformAdvanceState(task, activeTargetId, profile).reason) return;
-    busyRef.current = true; setBusy(true); setFeedback("推进中…", "busy");
+    busyRef.current = true; setBusy(true); setAdvancing(true); setFeedback();
     try {
       const updated = await requestJson<ReleaseCandidate>(`/api/v1/management/tasks/${encodeURIComponent(task.id)}/advance`, { method: "POST", body: JSON.stringify({ expectedUpdatedAt: task.updatedAt, targetId: activeTargetId }) });
       loadTask(updated, activeTargetId);
@@ -220,7 +221,7 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
         await refreshAfter();
       }
     } catch (error) { setFeedback(error instanceof Error ? error.message : "推进失败，请重试", "error"); }
-    finally { busyRef.current = false; setBusy(false); }
+    finally { busyRef.current = false; setBusy(false); setAdvancing(false); }
   };
 
   const upload = async (kind: AttachmentKind) => {
@@ -276,8 +277,6 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
   const releaseLaunched = activeProgress?.currentProgress === "release-flow" && activeProgress.releaseState === "launched";
   const advancement = platformAdvanceState(task, activeTargetId, profile);
   const advanceDisabled = !activeTarget || !activeProgress || !canProgress || controlsBusy || hasUnsavedChanges || Boolean(advancement.reason);
-  const readOnlyReason = taskReadOnlyReason(user, task, board.personnel ?? []);
-  const advanceTitle = !activeTarget ? "请在任务摘要中选择平台" : hasUnsavedChanges || progressOwnerIssue ? "" : !canProgress ? canEdit ? "提测确认和上线由管理员操作；任务主责可推进业务执行阶段" : readOnlyReason : advancement.reason ?? `仅推进 ${platformLabel(activeTarget.platform)}`;
   const nextStage = profile.stages[profile.stages.findIndex(stage => stage.id === activeProgress?.currentProgress) + 1];
   const platformSelector = <DetailPlatformEntries targets={taskTargets} selectedId={activeTargetId} disabled={controlsBusy} onSelect={selectPlatform} />;
   const platformPrompt = <DetailPlatformPrompt />;
@@ -302,7 +301,6 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
     : platformRemoved && hasUnsavedChanges ? () => void discardRemovedPlatformDraft()
     : remoteChanged ? () => void reloadRemote() : undefined;
   const advanceLabel = !activeTarget ? "请先选择平台" : reportPreparing ? "报告准备" : releaseWaiting ? "待签发" : releaseReady ? "确认已上线" : releaseLaunched ? "已上线" : nextStage?.id === "release-flow" ? profile.reports ? "完成内测" : profile.testing ? "完成测试，待发布" : "完成自测，待发布" : `推进至${nextStage?.shortLabel ?? "下一阶段"}`;
-  const advanceHint = releaseWaiting ? "通过上方测试报告入口查看和签发报告" : advanceDisabled && !hasUnsavedChanges && !progressOwnerIssue ? advanceTitle : undefined;
   return <><Dialog id="evidence-modal" titleId="evidence-title" className={`evidence-dialog${activeProgress ? " has-platform-progress" : ""}`} backdropClassName="evidence-modal" initialFocus={closeRef} returnFocus={returnFocus.current} onClose={() => void close()}>
     <TaskDetailHeader task={task} project={project}
       typeEditor={{ value: draft.taskType, canEdit: canConfigure, onChange: taskType => updateDraft({ taskType }) }}
@@ -354,10 +352,11 @@ export function TaskDetail({ board, store, taskId, focusedTarget = "", onClose, 
           emptyTitle={profile.selfTesting ? "还没有阶段记录" : "还没有阶段证据记录"} />
       </DetailPage>
     </div>
-    <TaskDetailFooter message={message} kind={messageKind} sequence={feedbackSequence} progressHint={advanceHint}
+    <TaskDetailFooter message={message} kind={messageKind} sequence={feedbackSequence}
       busy={busy} saving={saving} dirty={dirty} canSave={canEdit} canNotify={!deleted && view === "execute" && permissions.includes("management:read")}
       onSave={() => void save()} onNotify={() => { if (dirty) void save(true); else setNotificationOpen(true); }}
-      progressAction={<button className="detail-button primary" id="advance-stage" type="button" aria-label={activeTarget ? `${platformLabel(activeTarget.platform)} · ${advanceLabel}` : advanceLabel} disabled={advanceDisabled || releaseWaiting} onClick={() => void advance()}>
+      progressAction={<button className="detail-button primary" id="advance-stage" type="button" aria-label={activeTarget ? `${platformLabel(activeTarget.platform)} · ${advanceLabel}` : advanceLabel} aria-busy={advancing} disabled={advanceDisabled || releaseWaiting} onClick={() => void advance()}>
+          {advancing && <span className="detail-advance-spinner" aria-hidden="true" />}
           {activeTarget && <PlatformIcon platform={activeTarget.platform} />}<span>{advanceLabel}</span>
         </button>} />
   </Dialog>

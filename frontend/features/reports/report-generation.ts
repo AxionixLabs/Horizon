@@ -11,8 +11,8 @@ export function showGenerationReceipt(root: HTMLElement): void {
     const receipt = value as Record<string, unknown>;
     if (receipt.id !== root.dataset.reportId || typeof receipt.at !== "number" || Date.now() - receipt.at > 60000) return;
     const mark = root.querySelector<HTMLElement>(".rd-snapshot-mark");
-    if (mark && typeof receipt.version === "number") {
-      mark.textContent = `第 ${receipt.version} 版 · ${receipt.fresh === true ? "新生成" : "已复用"}`;
+    if (mark && typeof receipt.fresh === "boolean") {
+      mark.textContent = typeof receipt.version === "number" ? `第 ${receipt.version} 版 · ${receipt.fresh ? "新生成" : "已复用"}` : `未签发 · ${receipt.fresh ? "新生成" : "已复用"}`;
       mark.classList.add("rw-version-receipt");
     }
   } catch { /* Storage can be unavailable; successful generation must still open its report. */ }
@@ -88,11 +88,10 @@ export function startReportGeneration(root: HTMLElement, signal: AbortSignal, pr
       if (disposed || signal.aborted) return false;
       overlay.dataset.phase = "ready";
       overlay.querySelector("h2")!.textContent = fresh ? "新报告已成稿" : "报告已就绪";
-      const version = report.version ?? 1;
-      status.textContent = fresh ? `第 ${version} 版 · 待申请签发` : `内容未变 · 沿用第 ${version} 版`;
+      status.textContent = fresh ? "新报告 · 待申请签发" : "内容未变 · 沿用当前报告";
       await wait(600);
       if (disposed || signal.aborted) return false;
-      try { sessionStorage.setItem(receiptKey, JSON.stringify({ id: report.id, version, fresh, at: Date.now() })); } catch { /* Optional visual receipt. */ }
+      try { sessionStorage.setItem(receiptKey, JSON.stringify({ id: report.id, ...(typeof report.version === "number" ? { version: report.version } : {}), fresh, at: Date.now() })); } catch { /* Optional visual receipt. */ }
       return true;
     }
   };

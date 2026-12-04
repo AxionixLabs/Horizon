@@ -8,7 +8,7 @@ import { releasePlatformOptions, releaseRequirementScopes } from "./release-plan
 import { aggregatePlatformProgress } from "../release-testing/workflow.js";
 import { scopedTaskFingerprint as taskFingerprint, scopedTaskFacts } from "../release-testing/task-approval.js";
 import { taskReportSources } from "./task-sources.js";
-import { frozenReportScopes, normalizedScopes, reportScopes, scopeKeys } from "./scopes.js";
+import { frozenReportScopes, normalizedScopes, reportContains, reportScopes, scopeKeys } from "./scopes.js";
 import { reportDeletionVersion } from "./report-list.js";
 import { editableReportContent, parseReportContent, reportSourceBugs } from "./content.js";
 import type { ZentaoBug } from "../reporting/zentao.js";
@@ -55,6 +55,10 @@ function parseReleaseSelection(value: unknown, candidateId: string): ReportRelea
 }
 
 function unique(values: string[]): string[] { return [...new Set(values.map(value => value.trim()).filter(Boolean))]; }
+
+function isSignedReport(record: TestReport | DeletedTestReport): record is TestReport {
+  return !("deletedAt" in record) && record.approvalState === "signed";
+}
 
 function stable(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
@@ -343,13 +347,23 @@ export class TestReportService {
       dataQualityWarnings: [...warnings, ...(regressionScopeText.trim() ? ["通用回归范围来自项目配置，内容在生成时冻结。"] : []),
         "遗留缺陷按禅道产品查询，尚未按本次任务或版本筛选。", "报告签发记录与内容指纹将作为本次报告的审计依据。"],
     };
-    const records = (await Promise.all(scopes.map(scope => this.repository.listTaskReportRecords(scope.candidateId)))).flat();
-    const predecessors = await Promise.all(scopes.flatMap(scope => scope.targetIds.map(id => this.repository.findLatestReport(scope.candidateId, id))));
-    const report: TestReport = { id: randomUUID(), version: Math.max(0, ...records.map(record => record.version ?? 0)) + 1,
-      generatedBy: actor?.displayName?.trim() || actor?.username?.trim() || actor?.id || "系统", supersedesReportIds: unique(predecessors.flatMap(value => value ? [value.id] : [])),
+    const requestedScopeKey = scopes.map(scope => ({ candidateId: scope.candidateId, targetIds: [...scope.targetIds].sort() }))
+      .sort((left, right) => left.candidateId.localeCompare(right.candidateId) || left.targetIds.join("\u0000").localeCompare(right.targetIds.join("\u0000")));
+    const sameWorkingScope = latest && stable(reportScopes(latest).map(scope => ({ candidateId: scope.candidateId, targetIds: [...scope.targetIds].sort() }))
+      .sort((left, right) => left.candidateId.localeCompare(right.candidateId) || left.targetIds.join("\u0000").localeCompare(right.targetIds.join("\u0000")))) === stable(requestedScopeKey)
+      && stable(latest.model.release ?? null) === stable(release ?? null);
+    const working = latest && sameWorkingScope && (latest.approvalState === "draft" || latest.approvalState === "returned") ? latest : undefined;
+    const report: TestReport = { id: working?.id ?? randomUUID(),
+      generatedBy: actor?.displayName?.trim() || actor?.username?.trim() || actor?.id || "系统",
       candidateId, ...(combined ? { scopes: members.map(member => member.scope) } : {}), projectId: project.id, projectName: project.name, ruleSetId: ruleSet.id, templateId: ruleSet.templateId,
       generatedAt, sourceFingerprint: inputFingerprint, targetIds: unique(scopes.flatMap(scope => scope.targetIds)).sort(), taskSnapshotFingerprint: entryScope.taskSnapshotFingerprint,
       status: "ready", approvalState: "draft", signatures: [], reviewRevision: 0, workflowHistory: [], fingerprint: fingerprint(model), model };
+    if (working) {
+      clearLegacyConfirmations(report);
+      delete report.version; delete report.application; delete report.revisedFromId; delete report.returnReview;
+      delete report.contentHistory; delete report.signedAt; delete report.signedTargetIds; delete report.signedTaskSnapshotFingerprint;
+      delete report.latestReportId; delete report.invalidReason; delete report.signingBlockedReason; delete report.actions;
+    }
     await this.repository.saveReport(report);
     return this.withSigningStatus(report, actor);
   }
@@ -372,6 +386,10 @@ export class TestReportService {
     this.checkReviewRevision(report, expectedReviewRevision);
     const role: "admin" | "super_admin" | undefined = actor.roles.includes("super_admin") ? "super_admin" : actor.roles.includes("admin") ? "admin" : undefined;
     if (!role) throw new TestReportValidationError("只有管理员或超管可以签发测试报告");
+    if (report.version === undefined) {
+      const related = (await Promise.all(reportScopes(report).map(scope => this.repository.listTaskReportRecords(scope.candidateId)))).flat();
+      report.version = Math.max(0, ...related.filter(isSignedReport).map(record => record.version ?? 0)) + 1;
+    }
     const signatures = [...(report.signatures ?? [])];
     if (signatures.some(signature => signature.userId === actor.id)) throw new TestReportValidationError("当前账号已经签发过这份报告");
     signatures.push({ userId: actor.id, displayName: actor.displayName?.trim() || actor.username?.trim() || actor.id, role, signedAt: now(), reviewRevision: report.reviewRevision ?? 0 });
@@ -406,7 +424,7 @@ export class TestReportService {
       if (!report || !task) throw new TestReportNotFoundError(reportId);
       await service.requireReportWorkflow(task);
       if (await service.replacement(report)) throw new TestReportValidationError("这份报告已有新版，请打开最新报告修正");
-      if (report.approvalState !== "draft") throw new TestReportValidationError("仅草稿报告可编辑，请先撤回申请或创建修订版");
+      if (report.approvalState !== "draft") throw new TestReportValidationError("仅当前草稿报告可编辑，请先撤回申请或修订打回报告");
       const blocked = await service.reportBlock(report);
       if (blocked) throw new TestReportValidationError(blocked);
       service.checkReviewRevision(report, content.expectedRevision);
@@ -542,17 +560,18 @@ export class TestReportService {
       if (!previous || !task) throw new TestReportNotFoundError(reportId);
       await service.requireReportWorkflow(task);
       service.checkReviewRevision(previous, expectedRevision);
-      if (previous.approvalState !== "returned" || await service.replacement(previous)) throw new TestReportValidationError("仅当前已打回报告可以创建修订版");
+      if (previous.approvalState !== "returned" || await service.replacement(previous)) throw new TestReportValidationError("仅当前已打回报告可以修订");
       const issue = await service.reportBlock(previous);
       if (issue) throw new TestReportValidationError(issue);
       if ((await service.reportMembers(previous)).some(({ task: member, scope }) => scope.targetIds.some(id => member.targetProgress![id]!.releaseState !== "report-preparation"))) throw new TestReportValidationError("所选平台不在报告准备状态");
       const relatedRecords = (await Promise.all(reportScopes(previous).map(scope => reports.listTaskReportRecords(scope.candidateId)))).flat();
       const generatedAt = new Date(Math.max(Date.now(), ...relatedRecords.map(record => Date.parse(record.generatedAt) + 1))).toISOString();
       const model = structuredClone(previous.model); model.document.generatedAt = generatedAt;
-      const report: TestReport = { ...structuredClone(previous), id: randomUUID(), version: Math.max(0, ...relatedRecords.map(record => record.version ?? 0)) + 1,
-        generatedAt, generatedBy: actor.displayName || actor.username || actor.id, revisedFromId: previous.id, supersedesReportIds: [previous.id],
+      const report: TestReport = { ...structuredClone(previous),
+        generatedAt, generatedBy: actor.displayName || actor.username || actor.id,
         model, fingerprint: fingerprint(model), approvalState: "draft", reviewRevision: 0, signatures: [], workflowHistory: [] };
       clearLegacyConfirmations(report);
+      delete report.version; delete report.revisedFromId; delete report.supersedesReportIds;
       delete report.returnReview; delete report.application; delete report.actions; delete report.invalidReason; delete report.signingBlockedReason;
       delete report.latestReportId; delete report.signedAt; delete report.signedTargetIds; delete report.signedTaskSnapshotFingerprint;
       await reports.saveReport(report);
@@ -573,12 +592,14 @@ export class TestReportService {
 
   private async listTaskVersions(candidateId: string): Promise<ReportVersionEntry[]> {
     const records = await this.repository.listTaskReportRecords(candidateId);
-    return this.taskVersions(await Promise.all(records.map(record => "deletedAt" in record ? record : this.withSigningStatus(record))));
+    const decorated = await Promise.all(records.map(record => "deletedAt" in record ? record : this.withSigningStatus(record)));
+    const history = decorated.filter(record => "deletedAt" in record ? record.version !== undefined : record.approvalState === "signed");
+    return this.taskVersions(history);
   }
 
-  private taskVersions(records: Array<TestReport | DeletedTestReport>): ReportVersionEntry[] {
+  private taskVersions(records: Array<TestReport | DeletedTestReport>, allRecords = records): ReportVersionEntry[] {
     const newest = new Map<string, string>();
-    for (const record of records) for (const target of scopeKeys(record)) if (!newest.has(target)) newest.set(target, record.id);
+    for (const record of allRecords) for (const target of scopeKeys(record)) if (!newest.has(target)) newest.set(target, record.id);
     return records.map(record => ({ id: record.id, version: record.version, generatedAt: record.generatedAt,
       ...("deletedAt" in record ? { platforms: [], signers: [], deletedAt: record.deletedAt, isCurrent: false } : {
         generatedBy: record.generatedBy, platforms: [...new Set(record.model.platformResults.map(platform => platform.platform))],
@@ -638,8 +659,11 @@ export class TestReportService {
 
   /** New snapshots supersede only overlapping platform scopes; tombstones never resurrect old approval. */
   private async replacement(report: TestReport): Promise<{ id?: string } | undefined> {
+    if (report.approvalState !== "signed") return undefined;
     for (const scope of reportScopes(report)) for (const targetId of scope.targetIds) {
-      const latest = await this.repository.findLatestReport(scope.candidateId, targetId);
+      const latest = (await this.repository.listTaskReportRecords(scope.candidateId))
+        .filter((record): record is TestReport => isSignedReport(record) && reportContains(record, scope.candidateId, targetId))
+        .sort((left, right) => right.generatedAt.localeCompare(left.generatedAt) || right.id.localeCompare(left.id))[0];
       if (!latest || latest.id !== report.id) return { id: latest?.id };
     }
   }
@@ -719,7 +743,7 @@ export class TestReportService {
         seen.add(item.id);
         const saved = await this.repository.findReport(item.id);
         // A partial replacement or deleted task must never remain in the signing queue.
-        if (!saved || !await this.releaseRepository.findCandidate(saved.candidateId) || await this.replacement(saved)) continue;
+        if (!saved || saved.approvalState !== "pending-signature" || !await this.releaseRepository.findCandidate(saved.candidateId) || await this.replacement(saved)) continue;
         const report = await this.withSigningStatus(saved, actor);
         items.push({ id: report.id, candidateId: report.candidateId, candidateIds: reportScopes(report).map(scope => scope.candidateId), projectId: report.projectId,
           projectName: report.projectName, taskTitle: item.taskTitle, platforms: item.platforms,

@@ -1,9 +1,9 @@
-import type { TestReport, ReportVersionEntry } from "../../../src/test-reports/types.js";
+import type { TestReport } from "../../../src/test-reports/types.js";
 import { renderReportApproval } from "../../../src/test-reports/view/review.js";
 import { requestJson } from "../../shared/api.js";
 import { editableReportContent } from "../../../src/test-reports/content.js";
 import { renderReportStateRailContent } from "../../../src/test-reports/view/lifecycle.js";
-import { reportLifecycle } from "../../../src/test-reports/presentation.js";
+import { reportLifecycle, reportVersionLabel } from "../../../src/test-reports/presentation.js";
 import { mountReportEditor } from "./report-editor.js";
 import { mountReportSigning } from "./report-signing.js";
 
@@ -150,9 +150,8 @@ export function mountReportReview(root: HTMLElement, signal: AbortSignal, refres
     catch (cause) {
       if (signal.aborted) return;
       try {
-        const history = await requestJson<ReportVersionEntry[]>(`${endpoint}/versions`, { signal });
-        const recovered = history.find(item => item.revisedFromId === id && item.isCurrent && !item.deletedAt);
-        if (recovered) next = await requestJson<TestReport>(`/api/v1/test-reports/${encodeURIComponent(recovered.id)}`, { signal });
+        const recovered = await requestJson<TestReport>(endpoint, { signal });
+        if (recovered.id === id && recovered.approvalState === "draft") next = recovered;
       } catch { /* Keep the original and allow a fresh read. Never replay a write. */ }
       if (!next) say(cause instanceof Error ? cause.message : "修订版创建失败，请重试");
     } finally { busy = false; updateControls(); }
@@ -189,7 +188,7 @@ export function mountReportReview(root: HTMLElement, signal: AbortSignal, refres
     if (event.target.closest("[data-report-sign]") && report && readable && !busy && !editor.active() && report.actions?.sign) {
       signRevision = report.reviewRevision ?? 0;
       signing.reset();
-      root.querySelector<HTMLElement>("[data-sign-summary]")!.textContent = `第 ${report.version ?? 1} 版 · 正文修正 ${report.contentHistory?.length ?? 0} 次`;
+      root.querySelector<HTMLElement>("[data-sign-summary]")!.textContent = `${reportVersionLabel(report)} · 正文修正 ${report.contentHistory?.length ?? 0} 次`;
       signDialog.showModal(); updateControls();
     }
 

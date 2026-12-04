@@ -2,7 +2,7 @@ import type { TestReport } from "../types.js";
 import type { ReportDocumentOptions } from "./options.js";
 import { reportHtml, reportProjectLogo } from "../html.js";
 import { icon, reportDate as date, reportPlatformVersions } from "./shared.js";
-import { reportLifecycle, reportTaskTypeLabel } from "../presentation.js";
+import { reportLifecycle, reportTaskTypeLabel, reportVersionLabel } from "../presentation.js";
 import { renderReportEditor } from "../editor-document.js";
 import { renderReportHistoryDialog } from "./history.js";
 import { reportLifecycleMark } from "./lifecycle.js";
@@ -40,14 +40,14 @@ export function renderReportApproval(report: TestReport): string {
     : `<span class="rd-action-status">${report.latestReportId ? "已生成新版" : state.availability !== "available" ? "本版仅供查阅" : state.returned ? "待主责修订" : state.state === "draft" ? "待主责申请" : state.state === "pending-signature" ? "等待管理员签发" : "已完成签发"}</span>`;
   const secondary = actions?.edit ? button("data-report-edit", "编辑正文") : actions?.withdraw ? button("data-report-withdraw", "撤回申请") : actions?.return ? button("data-report-return", "打回修订") : "";
   const reasons = [report.returnReview ? `退回原因：${report.returnReview.reason}` : "", report.invalidReason ? `${state.notice}：${report.invalidReason}` : ""].filter(Boolean);
-  return `<div class="rd-signoff-copy"><div class="rd-signoff-meta"><span>签发记录 · 第 ${report.version ?? 1} 版</span></div>
+  return `<div class="rd-signoff-copy"><div class="rd-signoff-meta"><span>签发记录 · ${reportVersionLabel(report)}</span></div>
 <div class="rd-signoff-state"><strong data-report-state="${state.state}">${reportLifecycleMark(state.state)}${state.label}</strong>${state.state === "signed" && state.availability === "available" ? '<div class="rd-seal" aria-label="报告已签发"><span>测试通过</span><small>已签发</small></div>' : ""}</div>
 <div class="rd-signoff-details"${reasons.length ? ' tabindex="0" role="region" aria-label="签发详情"' : ""}><p class="rd-signoff-summary">${h(credit)}</p>${reasons.map(reason => `<p class="rd-review-warning">${h(reason)}</p>`).join("") || (report.contentHistory?.length ? `<small>正文修正 ${report.contentHistory.length} 次</small>` : "")}</div></div>
 <div class="rd-signoff-action"><div class="rd-signoff-primary">${primary}</div><div class="rd-signoff-secondary">${secondary}</div></div>`;
 }
 
 function renderRevisionDialogs(): string {
-  return `<dialog class="rd-bug-dialog rd-return-dialog" aria-labelledby="report-return-title"><form data-return-form><header><h2 id="report-return-title">打回修订</h2><button type="button" class="rd-control rd-icon-only" data-return-close aria-label="关闭打回修订">${icon("close")}</button></header><p class="rd-return-description">本版保留为打回记录，主责可创建修订版并重新申请签发。</p><label class="rd-review-field">打回原因<textarea name="returnReason" maxlength="2000" required placeholder="需要补充或修正的内容"></textarea></label><p class="rd-return-error" data-return-error role="alert"></p><footer><button type="button" class="rd-control" data-return-close>取消</button><button type="submit" class="rd-control rd-primary">确认打回</button></footer></form></dialog>`;
+  return `<dialog class="rd-bug-dialog rd-return-dialog" aria-labelledby="report-return-title"><form data-return-form><header><h2 id="report-return-title">打回修订</h2><button type="button" class="rd-control rd-icon-only" data-return-close aria-label="关闭打回修订">${icon("close")}</button></header><p class="rd-return-description">当前报告保留退回原因，主责可继续修订并重新申请签发。</p><label class="rd-review-field">打回原因<textarea name="returnReason" maxlength="2000" required placeholder="需要补充或修正的内容"></textarea></label><p class="rd-return-error" data-return-error role="alert"></p><footer><button type="button" class="rd-control" data-return-close>取消</button><button type="submit" class="rd-control rd-primary">确认打回</button></footer></form></dialog>`;
 }
 
 

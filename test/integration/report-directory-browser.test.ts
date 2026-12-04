@@ -69,11 +69,8 @@ test("report directory finds history, preserves filters, refreshes signatures an
     await page.locator("#report-project-select > button").click();
     await page.getByRole("option", { name: "Neewer Home", exact: true }).click();
     await page.waitForFunction(() => document.querySelector(".report-directory-count")?.textContent === "共 5 份");
-    await page.locator("#report-approval-select > button").click();
-    assert.deepEqual(await page.getByRole("option").allTextContents(), ["全部状态", "草稿", "待签发", "已签发"]);
-    await page.getByRole("option", { name: "已签发", exact: true }).click();
-    await page.waitForFunction(() => document.querySelectorAll(".report-directory-row").length === 2);
-    await page.goBack(); await page.waitForFunction(() => document.querySelectorAll(".report-directory-row").length === 5);
+    assert.equal(await page.locator("#report-approval-select").count(), 0, "目录不提供临时状态筛选");
+    await page.waitForFunction(() => document.querySelectorAll(".report-directory-row").length === 5);
     // Refresh keeps visible rows, and a changed signature comes back from stored data.
     const changed = reports[8]!; changed.approvalState = "signed"; changed.signatures = [{ userId: "admin", displayName: "新签发人", role: "admin", signedAt: changed.generatedAt }];
     await f.reports.saveReport(changed);

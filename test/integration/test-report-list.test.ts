@@ -20,8 +20,8 @@ test("report directory lists latest snapshots, pages all versions, filters liter
     const last = await list("?versions=all&page=999");
     assert.equal(last.page, 2); assert.equal(last.total, 11); assert.equal(last.items.length, 4);
     assert.equal(last.items.at(-1)!.isLatest, false);
-    assert.equal((await list("?approval=signed")).total, 4);
-    assert.equal((await list("?approval=signed&versions=all")).total, 5);
+    assert.equal((await list("?approval=signed")).total, 10);
+    assert.equal((await list("?approval=signed&versions=all")).total, 11);
     assert.equal((await list("?project=home")).total, 5);
     assert.equal((await list("?q=studio")).total, 5);
     assert.equal((await list(`?q=${encodeURIComponent("测试主责甲")}`)).total, 5);
@@ -32,12 +32,12 @@ test("report directory lists latest snapshots, pages all versions, filters liter
     const snapshot = await f.reports.findReport(reports[0]!.id);
     first.items[0]!.platforms.push("server");
     assert.deepEqual(await f.reports.findReport(reports[0]!.id), snapshot);
-    // A new pending report supersedes the signed one even inside the signed filter.
+    // A new unsigned report does not hide the previously signed history.
     const next = structuredClone(reports[9]!); next.id = "directory-newest"; next.generatedAt = "2026-11-27T00:00:00.000Z";
     next.approvalState = "pending-signature"; next.signatures = []; delete next.signedAt;
     await f.reports.saveReport(next);
-    assert.equal((await list("?approval=signed")).total, 3);
-    assert.equal((await list("?approval=signed&versions=all")).total, 5);
+    assert.equal((await list("?approval=signed")).total, 10);
+    assert.equal((await list("?approval=signed&versions=all")).total, 11);
   } finally { await f.close(); }
 });
 

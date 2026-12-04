@@ -40,7 +40,7 @@ test("browser switches platforms in place from the first platform, generates one
       const [response] = await Promise.all([page.waitForResponse(response => response.url().endsWith("/advance")), page.locator("#advance-stage:enabled").click()]);
       assert.equal(response.status(), 200); assert.equal(response.request().postDataJSON().targetId, targetId);
       const saved = await response.json(); assert.equal(saved.targetProgress[targetId].releaseState ?? saved.targetProgress[targetId].currentProgress, next);
-      await page.waitForFunction(() => !document.querySelector("#detail-feedback")?.textContent?.includes("推进中"));
+      await page.locator("#advance-stage[aria-busy=false]").waitFor();
     };
     for (const targetId of ["home-android", "home-ios"]) {
       await page.locator(`[data-detail-platform="${targetId}"]`).click();
@@ -89,7 +89,11 @@ test("browser switches platforms in place from the first platform, generates one
     for (const targetId of ["home-ios", "home-android"]) {
       await page.locator(`[data-detail-platform="${targetId}"]`).click();
       await page.waitForFunction(() => document.querySelector("#advance-stage")?.textContent?.endsWith("确认已上线"));
+      await page.locator("#advance-stage").hover();
+      assert.equal(await page.locator("#detail-feedback").isVisible(), false, "advance state is represented by the button without a floating prompt");
       await advance(targetId, "launched");
+      await page.locator("#advance-stage").hover();
+      assert.equal(await page.locator("#detail-feedback").isVisible(), false, "launched state does not create a floating prompt");
       await page.locator("#detail-execute-tab").click();
     }
     assert.equal((await f.read(task.id)).targetProgress!["home-server"]!.currentProgress, "to-submit");

@@ -1,5 +1,5 @@
 import type { TestReport } from "../types.js";
-import { reportLifecycle } from "../presentation.js";
+import { reportLifecycle, reportVersionLabel } from "../presentation.js";
 import { reportHtml as h } from "../html.js";
 import { icon } from "./shared.js";
 
@@ -19,7 +19,7 @@ export function renderReportStateRailContent(report: TestReport): string {
   const link = report.latestReportId
     ? `<a href="/api/v1/test-reports/${encodeURIComponent(report.latestReportId)}/page">打开新版${icon("arrow")}</a>`
     : `<a href="#report-conclusion" data-report-nav="conclusion">${state.returned ? "修订详情" : state.availability === "invalid" ? "查看原因" : "签发记录"}${icon("arrow")}</a>`;
-  return `<div class="rd-state-rail-inner"><span class="rd-state-rail-mark">${reportLifecycleMark(state.state)}</span><div class="rd-state-rail-copy"><strong>${h(state.label)}</strong><small title="${h(detail)}">${h(detail)}</small></div><div class="rd-state-rail-meta"><span>第 ${report.version ?? 1} 版</span>${link}</div></div>`;
+  return `<div class="rd-state-rail-inner"><span class="rd-state-rail-mark">${reportLifecycleMark(state.state)}</span><div class="rd-state-rail-copy"><strong>${h(state.label)}</strong><small title="${h(detail)}">${h(detail)}</small></div><div class="rd-state-rail-meta"><span>${reportVersionLabel(report)}</span>${link}</div></div>`;
 }
 
 export function renderReportStateRail(report: TestReport): string {

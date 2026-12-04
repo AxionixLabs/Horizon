@@ -2,7 +2,7 @@ import { PLATFORM_BRAND } from "../branding.js";
 import { AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header, HeadingLevel, LevelFormat, Packer, PageNumber, Paragraph, Table, TableCell, TableLayoutType, TableRow, TabStopType, TextRun, VerticalAlign, WidthType } from "docx";
 import type { IParagraphOptions, IParagraphStyleOptions, IRunOptions, ParagraphChild } from "docx";
 import { groupReportCompatibility } from "./compatibility.js";
-import { reportStatusLabel, reportRegressionText, sortedReportBugs, reportLifecycle, reportRequirementRows, reportRequirementTableRows, reportTaskTypeLabel, REPORT_REQUIREMENT_HEADERS } from "./presentation.js";
+import { reportStatusLabel, reportRegressionText, sortedReportBugs, reportLifecycle, reportRequirementRows, reportRequirementTableRows, reportTaskTypeLabel, reportVersionLabel, REPORT_REQUIREMENT_HEADERS } from "./presentation.js";
 import type { TestReport } from "./types.js";
 
 const pageWidth = 9638;
@@ -99,7 +99,7 @@ function information(report: TestReport): Table {
 function signing(report: TestReport): Array<Paragraph | Table> {
   const records = (report.signatures ?? []).map(signature => [signature.displayName, dateLabel(signature.signedAt)]);
   return [heading("报告签发"),
-    paragraph(`${reportLifecycle(report).label}　·　报告版本 ${report.version ?? "未编号"}　·　正文修正 ${report.contentHistory?.length ?? 0} 次`),
+    paragraph(`${reportLifecycle(report).label}　·　报告版本 ${reportVersionLabel(report)}　·　正文修正 ${report.contentHistory?.length ?? 0} 次`),
     ...(report.invalidReason ? [paragraph(`${reportLifecycle(report).notice}；${report.invalidReason}`, "ReportMeta")] : []),
     ...(records.length ? [table(["签发人", "签发时间 北京时间"], records, [3212, 6426])] : []),
     ...(report.returnReview ? [paragraph(`打回原因　${report.returnReview.reason}`), paragraph(`${report.returnReview.displayName} · ${dateLabel(report.returnReview.returnedAt)}`, "ReportMeta")] : []),

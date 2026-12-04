@@ -17,7 +17,7 @@ async function fixture() {
   return { ...f, task };
 }
 
-test("task report history includes empty and deleted-only histories and shares the report version projection", async () => {
+test("task report history contains only signed snapshots", async () => {
   const f = await fixture();
   const path = `/api/v1/test-reports/workspace/history?candidateId=${f.task.id}`;
   try {
@@ -29,18 +29,15 @@ test("task report history includes empty and deleted-only histories and shares t
     await f.json(`/api/v1/test-reports/${report.id}/return`, "POST", { reason: "补充执行证据", expectedReviewRevision: 1 });
     const history = await f.json<ReportVersionEntry[]>(path);
     assert.deepEqual(history, await f.json(`/api/v1/test-reports/${report.id}/versions`));
-    assert.equal(history[0]?.returnReview?.reason, "补充执行证据");
-    assert.deepEqual(history[0]?.workflowHistory?.map(event => event.action), ["submitted", "returned"]);
+    assert.deepEqual(history, [], "打回中的临时报告不进入签发历史");
     const returned = await f.json<TestReport>(`/api/v1/test-reports/${report.id}`);
     await f.raw(`/api/v1/test-reports/${report.id}`, "DELETE", { expectedVersion: reportDeletionVersion(returned) });
     const deleted = await f.json<ReportVersionEntry[]>(path);
-    assert.equal(deleted.length, 1);
-    assert.ok(deleted[0]?.deletedAt);
-    assert.equal(reportLifecycle(deleted[0]!).availability, "deleted");
+    assert.deepEqual(deleted, [], "未签发报告删除后不留下历史记录");
   } finally { await f.close(); }
 });
 
-test("returned reports retain frozen content, require a new version and leave other platform scopes untouched", async () => {
+test("returned reports are regenerated in place and leave signed platform history untouched", async () => {
   const f = await fixture();
   try {
     const first = await f.generate(f.task.id, 201, "root", ["home-android"]);
@@ -53,10 +50,8 @@ test("returned reports retain frozen content, require a new version and leave ot
     assert.equal(returned.reviewRevision, 2);
     assert.deepEqual(returned.model, first.model);
     assert.equal(returned.fingerprint, first.fingerprint);
-    const drafts = await f.json<TestReportList>("/api/v1/test-reports/list?approval=draft&pageSize=1");
-    assert.equal(drafts.total, 1);
-    assert.deepEqual(drafts.items.map(item => item.id), [first.id], "draft filter includes returned originals, excluding signed reports");
-    assert.equal(reportLifecycle(drafts.items[0]!).label, "草稿");
+    const directory = await f.json<TestReportList>("/api/v1/test-reports/list?approval=signed&pageSize=1");
+    assert.deepEqual(directory.items.map(item => item.id), [ios.id], "报告目录只显示已签发报告");
     assert.equal(returned.actions?.edit, false, "draft presentation cannot unlock a returned original");
     assert.equal(returned.actions?.submit, false);
     assert.equal(returned.actions?.revise, true);
@@ -65,33 +60,22 @@ test("returned reports retain frozen content, require a new version and leave ot
     assert.equal((await f.read(f.task.id)).targetProgress!["home-ios"]!.releaseState, "pending-release");
     const [next, repeated] = await Promise.all([f.generate(f.task.id, 201, "root", ["home-android"]), f.generate(f.task.id, 201, "root", ["home-android"])]);
     assert.equal(next.id, repeated.id, "concurrent requests reuse the newly generated valid snapshot");
-    assert.notEqual(next.id, first.id, "a returned snapshot is never revived even if the source did not change");
-    const allDrafts = await f.json<TestReportList>("/api/v1/test-reports/list?approval=draft&versions=all&pageSize=1&page=2");
-    assert.equal(allDrafts.total, 2);
-    assert.deepEqual(allDrafts.items.map(item => item.id), [first.id], "draft pagination counts returned and unsubmitted versions together");
-    assert.equal(next.version, 3);
-    assert.deepEqual(next.supersedesReportIds, [first.id]);
+    assert.equal(next.id, first.id, "打回报告原地重新生成");
+    const allDrafts = await f.json<TestReportList>("/api/v1/test-reports/list?approval=draft&versions=all&pageSize=1");
+    assert.equal(allDrafts.total, 1, "临时草稿保留在工作区，不进入签发历史");
+    assert.equal(allDrafts.items[0]!.id, next.id);
+    assert.equal(next.version, undefined);
+    assert.equal(next.supersedesReportIds, undefined);
     assert.equal(next.returnReview, undefined);
     const old = await f.json<TestReport>(`/api/v1/test-reports/${first.id}`);
-    assert.equal(old.latestReportId, next.id);
-    assert.deepEqual(old.returnReview, returned.returnReview);
+    assert.equal(old.id, next.id);
     const versions = await f.json<ReportVersionEntry[]>(`/api/v1/test-reports/${next.id}/versions`);
-    assert.deepEqual(versions.map(version => version.version), [3, 2, 1]);
-    assert.equal(versions[2]!.returnReview?.reason, "补充弱网恢复证据与兼容性结果");
-    assert.equal(versions[1]!.approvalState, "signed");
-    assert.equal(versions[2]!.isCurrent, false);
-    assert.equal(versions[0]!.isCurrent, true);
-    assert.equal(reportLifecycle(versions[2]!).label, "草稿");
-    assert.equal(reportLifecycle(versions[2]!).context, "已替换");
-    assert.equal(reportLifecycle(versions[0]!).context, "当前版本 · 重新生成");
-    assert.equal(versions[2]!.latestReportId, next.id);
-    assert.match(renderReportStateRailContent(old), /草稿[\s\S]*打开新版/);
-    assert.match(renderReportApproval(old), /草稿[\s\S]*退回原因[\s\S]*补充弱网恢复证据[\s\S]*已生成新版/);
-    assert.doesNotMatch(renderReportApproval(old), /待主责修订/);
+    assert.deepEqual(versions.map(version => version.version), [1]);
+    assert.equal(versions[0]!.approvalState, "signed");
     const list = await f.json<{ items: Array<{ id: string; approvalState: string }> }>("/api/v1/test-reports/list?versions=all&approval=returned");
-    assert.deepEqual(list.items.map(item => item.id), [first.id]);
+    assert.deepEqual(list.items, []);
     const markdown = await (await f.raw(`/api/v1/test-reports/${first.id}/download?format=md`)).text();
-    assert.match(markdown, /签发状态：草稿/); assert.match(markdown, /补充弱网恢复证据/);
+    assert.match(markdown, /签发状态：草稿/); assert.match(markdown, /报告版本：未签发/);
     (await f.submit(next.id), await f.sign(next.id, "root"));
   } finally { await f.close(); }
 });
@@ -112,20 +96,17 @@ test("report availability is consistent across the document, workspace, director
     const list = await f.json<TestReportList>("/api/v1/test-reports/list");
     assert.equal(reportLifecycle(list.items[0]!).availability, "invalid");
     const versions = await f.json<ReportVersionEntry[]>(`/api/v1/test-reports/${first.id}/versions`);
-    assert.equal(reportLifecycle(versions[0]!).availability, "invalid");
+    assert.deepEqual(versions, [], "未签发报告不进入版本历史");
     assert.match(await (await f.raw(`/api/v1/test-reports/${first.id}/download?format=md`)).text(), /内容已变化，请重新生成/);
     const next = await f.generate(f.task.id);
-    assert.equal(reportLifecycle(next).context, "当前版本 · 重新生成");
+    assert.equal(reportLifecycle(next).context, "当前版本");
     assert.equal(reportLifecycle(next).label, "草稿");
     const replaced = await f.json<TestReport>(`/api/v1/test-reports/${first.id}`);
-    assert.equal(reportLifecycle(replaced).context, "已替换");
-    assert.equal(replaced.latestReportId, next.id);
+    assert.equal(replaced.id, next.id);
+    assert.equal(replaced.latestReportId, undefined);
     await f.raw(`/api/v1/test-reports/${next.id}`, "DELETE", { expectedVersion: reportDeletionVersion(next) });
-    const afterDeletion = await f.json<ReportVersionEntry[]>(`/api/v1/test-reports/${first.id}/versions`);
-    assert.equal(reportLifecycle(afterDeletion[0]!).availability, "deleted");
-    assert.equal(reportLifecycle(afterDeletion[1]!).availability, "invalid", "deleting the replacement cannot revive the old snapshot or offer a missing link");
-    assert.equal(afterDeletion[1]!.latestReportId, undefined);
-    assert.deepEqual((await f.reports.findReport(first.id))!.model, frozen);
+    const afterDeletion = await f.json<ReportVersionEntry[]>(`/api/v1/test-reports/workspace/history?candidateId=${f.task.id}`);
+    assert.deepEqual(afterDeletion, [], "删除未签发报告不留下历史记录");
   } finally { await f.close(); }
 });
 

@@ -75,8 +75,9 @@ export class InMemoryTestReportRepository implements TestReportRepository {
     const projects = new Map<string, string>();
     const entries = sorted.flatMap(report => {
       if ("deletedAt" in report) return [];
-      const isLatest = reportScopes(report).some(scope => scope.targetIds.some(targetId => this.latestRecord(scope.candidateId, targetId)?.id === report.id));
       if (!projects.has(report.projectId)) projects.set(report.projectId, report.projectName);
+      const isLatest = reportScopes(report).some(scope => scope.targetIds.some(targetId => this.latestRecord(scope.candidateId, targetId,
+        query.approval === "signed" ? record => "deletedAt" in record ? false : record.approvalState === "signed" : undefined)?.id === report.id));
       return [summarizeReport(report, isLatest)];
     });
     const needle = query.query.toLowerCase();
@@ -94,8 +95,9 @@ export class InMemoryTestReportRepository implements TestReportRepository {
     return value ? structuredClone(value) : undefined;
   }
 
-  private latestRecord(candidateId: string, targetId?: string): ReportRecord | undefined {
+  private latestRecord(candidateId: string, targetId?: string, predicate?: (record: ReportRecord) => boolean): ReportRecord | undefined {
     return [...this.reports.values()].filter(report => reportContains(report, candidateId, targetId))
+      .filter(report => !predicate || predicate(report))
       .sort((left, right) => right.generatedAt.localeCompare(left.generatedAt) || right.id.localeCompare(left.id))[0];
   }
 
@@ -217,6 +219,7 @@ export class PostgresTestReportRepository implements TestReportRepository {
               jsonb_array_elements(${scopesSql("newer")}) newer_member
             WHERE newer_member->>'candidateId' = member->>'candidateId'
               AND (newer.generated_at, newer.id) > (current.generated_at, current.id)
+              AND ($3 <> 'signed' OR newer.data->>'approvalState' = 'signed')
               AND newer_member->'targetIds' ? scope.target_id
           )
         ) AS is_latest
@@ -233,7 +236,7 @@ export class PostgresTestReportRepository implements TestReportRepository {
     paged AS (SELECT * FROM filtered ORDER BY generated_at DESC, id DESC
       LIMIT $6::integer OFFSET (SELECT (page - 1) * $6::integer FROM pagination)),
     projects AS (SELECT DISTINCT ON (project_id) project_id AS id, data->>'projectName' AS name
-      FROM ranked WHERE NOT (data ? 'deletedAt') ORDER BY project_id, generated_at DESC, ranked.id DESC)
+      FROM ranked WHERE NOT (data ? 'deletedAt') AND ($3 <> 'signed' OR data->>'approvalState' = 'signed') ORDER BY project_id, generated_at DESC, ranked.id DESC)
     SELECT total, page,
       coalesce((SELECT jsonb_agg(jsonb_build_object('report', data, 'isLatest', is_latest)
         ORDER BY generated_at DESC, id DESC) FROM paged), '[]'::jsonb) AS records,

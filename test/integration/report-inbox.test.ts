@@ -13,8 +13,7 @@ test("signing inbox follows applications, permissions, returns, revisions and in
     const task = await f.create();
     await prepareTaskStage(new ReleaseTestingService(f.repository), task.id, { progress: "release-flow" });
     const draft = await f.generate(task.id);
-    assert.equal((await inbox()).items[0]?.state, "draft");
-    assert.equal((await inbox()).items[0]?.canSign, false);
+    assert.deepEqual(await inbox(), { items: [] }, "草稿不进入签发夹");
     const pending = await f.submit(draft.id);
     const current = (await inbox()).items;
     assert.equal(current.length, 1, "three platforms count as one report");
@@ -25,24 +24,20 @@ test("signing inbox follows applications, permissions, returns, revisions and in
     assert.equal((await inbox("member")).items[0]?.state, "pending-signature");
     assert.equal("model" in current[0]!, false, "inbox sends receipts, not full document snapshots");
     const withdrawn = await f.json<TestReport>(`/api/v1/test-reports/${draft.id}/withdraw`, "POST", { expectedRevision: pending.reviewRevision ?? 0 });
-    assert.equal((await inbox()).items[0]?.state, "draft");
-    assert.equal((await inbox()).items[0]?.canSign, false);
+    assert.deepEqual(await inbox(), { items: [] }, "撤回后的草稿不进入签发夹");
     const resubmitted = await f.submit(withdrawn.id);
     const returned = await f.json<TestReport>(`/api/v1/test-reports/${draft.id}/return`, "POST", { reason: "请核对回归范围", expectedReviewRevision: resubmitted.reviewRevision ?? 0 }, "root2");
-    assert.equal((await inbox()).items[0]?.state, "returned");
-    assert.equal((await inbox()).items[0]?.canSign, false);
+    assert.deepEqual(await inbox(), { items: [] }, "打回报告不进入签发夹");
     const revised = await f.json<TestReport>(`/api/v1/test-reports/${draft.id}/revise`, "POST", { expectedRevision: returned.reviewRevision ?? 0 });
-    assert.deepEqual((await inbox()).items.map(item => item.id), [revised.id]);
-    await f.submit(revised.id); await f.sign(revised.id, "root2");
-    assert.equal((await inbox()).items[0]?.state, "signed");
-    assert.equal((await inbox()).items[0]?.canSign, false);
+    assert.deepEqual(await inbox(), { items: [] }, "草稿修订后仍需重新申请签发");
+    await f.submit(revised.id);
+    assert.equal((await inbox()).items[0]?.state, "pending-signature");
+    await f.sign(revised.id, "root2");
+    assert.deepEqual(await inbox(), { items: [] }, "已签发报告进入历史，不留在签发夹");
     const changed = await f.read(task.id);
     changed.targetProgress![changed.linkedTargets[0]!]!.releaseReportId = "another-report";
     await f.repository.saveCandidate(changed);
-    assert.equal((await inbox()).items[0]?.state, "invalid");
-    assert.equal((await inbox()).items[0]?.approvalState, "signed", "availability must not overwrite the approval history shown by task receipts");
-    assert.ok((await inbox()).items[0]?.invalidReason);
-    assert.equal((await inbox()).items[0]?.canSign, false);
+    assert.deepEqual(await inbox(), { items: [] });
     await f.repository.deleteCandidate(task.id);
     assert.deepEqual(await inbox(), { items: [] });
     const original = f.reports.listReports;
@@ -60,6 +55,8 @@ test("inbox excludes partially replaced reports and reads all pages in oldest-ap
     await prepareTaskStage(service, task.id, { progress: "release-flow" });
     const combined = await f.generate(task.id);
     const scoped = await f.generate(task.id, 201, "root", ["home-ios"]);
+    assert.deepEqual((await f.json<ReportInbox>("/api/v1/test-reports/inbox")).items.map(item => item.id), []);
+    await f.submit(scoped.id);
     assert.deepEqual((await f.json<ReportInbox>("/api/v1/test-reports/inbox")).items.map(item => item.id), [scoped.id]);
     const ids: string[] = [];
     for (let index = 0; index < 51; index++) {
@@ -72,7 +69,7 @@ test("inbox excludes partially replaced reports and reads all pages in oldest-ap
       ids.push(report.id);
     }
     const result = await f.json<ReportInbox>("/api/v1/test-reports/inbox");
-    assert.deepEqual(result.items.filter(item => item.canSign).map(item => item.id), ids);
+    assert.deepEqual(result.items.filter(item => item.canSign).map(item => item.id), [...ids, scoped.id]);
     assert.equal(result.items.length, 52);
     assert.equal(result.items.some(item => item.id === combined.id), false);
     assert.equal(new Set(result.items.map(item => item.id)).size, result.items.length);

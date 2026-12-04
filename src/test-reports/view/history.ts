@@ -1,7 +1,7 @@
 import type { ReportVersionEntry } from "../types.js";
 import { reportHtml } from "../html.js";
 import { platformLabel } from "../../release-testing/catalog.js";
-import { reportLifecycle } from "../presentation.js";
+import { reportLifecycle, reportVersionLabel } from "../presentation.js";
 import { reportLifecycleMark } from "./lifecycle.js";
 import { icon, reportDate as date } from "./shared.js";
 
@@ -39,12 +39,12 @@ export function renderReportHistory(entries: ReportVersionEntry[], currentId?: s
     const open = `<a class="rd-control" href="${h(href(entry.id))}">${entry.id === currentId ? "查看本版" : "查看报告"}</a>`;
     const corrections = (entry.corrections ?? []).map(change => `<blockquote><strong>正文修正 · ${h(change.fields.join("、"))}</strong>${change.removedBugIds.length ? `删除缺陷：${h(change.removedBugIds.map(id => `#${id}`).join("、"))}` : ""}${change.restoredBugIds.length ? ` 恢复缺陷：${h(change.restoredBugIds.map(id => `#${id}`).join("、"))}` : ""}<small>${h(change.displayName)} · ${h(date(change.editedAt))}</small></blockquote>`).join("");
     return `<article class="rd-version-record" data-history-id="${h(entry.id)}" data-report-state="${state.state}"${entry.id === currentId ? ' aria-current="true"' : ""}>
-<header><div class="rd-version-heading"><strong>${entry.version ? `第 ${entry.version} 版` : "冻结快照"}</strong>${versionState(entry)}</div>${open}</header>
+<header><div class="rd-version-heading"><strong>${entry.version !== undefined ? reportVersionLabel({ version: entry.version, approvalState: entry.approvalState }) : "已签发记录"}</strong>${versionState(entry)}</div>${open}</header>
 <div class="rd-version-meta">${entry.platforms.length ? `<span>${entry.platforms.map(platform => h(platformLabel(platform))).join(" · ")}</span>` : ""}<time datetime="${h(entry.generatedAt)}">${h(date(entry.generatedAt))}</time>${entry.generatedBy ? `<span>${h(entry.generatedBy)}</span>` : ""}</div>
 <p class="rd-version-context"><span>${state.context}</span>${entry.id === currentId ? '<span class="rd-current-reading">当前阅读</span>' : ""}</p>
 ${state.availability === "invalid" ? `<p class="rd-version-reason">${h(state.notice)}：${h(entry.invalidReason ?? "")}</p>` : ""}${versionReturn(entry)}${workflowRecords(entry)}${corrections}${entry.signers.length ? `<p>签发人：${h(entry.signers.join("、"))}</p>` : ""}</article>`;
   }).join("");
   const deleted = entries.filter(entry => entry.deletedAt);
   const operations = deleted.length ? `<section class="rd-history-operations" aria-label="操作记录"><h3>操作记录</h3><ol>${deleted.map(entry => `<li data-history-id="${h(entry.id)}"><span>删除第 ${entry.version ?? "未编号"} 版报告</span><time datetime="${h(entry.deletedAt!)}">${h(date(entry.deletedAt!))}</time></li>`).join("")}</ol></section>` : "";
-  return reports + operations || '<p class="rd-history-empty">还没有生成报告</p>';
+  return reports + operations || '<p class="rd-history-empty">还没有已签发报告</p>';
 }

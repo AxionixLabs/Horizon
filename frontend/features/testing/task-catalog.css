@@ -43,7 +43,8 @@
 .task-save-view-popover button { height: 36px; border: 0; border-radius: 6px; background: var(--theme-primary); color: #fff; padding: 0 12px; cursor: pointer; }
 .task-catalog-results { position: relative; min-height: 240px; background: var(--surface-alt); }
 /* Cards grow with the page; lists and empty results use the panel surface. */
-.task-catalog-results[data-layout="list"], .task-catalog-results[data-empty] { background: var(--panel); }
+.task-catalog-results[data-layout="list"] { min-height: 0; background: var(--panel); }
+.task-catalog-results[data-empty] { min-height: 240px; background: var(--panel); }
 .task-catalog-results[data-loading] .thread-grid { opacity: .45; }
 .task-catalog-loading { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); z-index: 2; border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; background: var(--panel); color: var(--ink); font-size: 12px; box-shadow: 0 4px 16px #0001; }
 .task-catalog-loading::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; border: 1.5px solid var(--line); border-top-color: var(--theme-primary); border-radius: 50%; vertical-align: -2px; animation: task-catalog-spin .7s linear infinite; }

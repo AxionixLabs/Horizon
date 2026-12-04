@@ -12,6 +12,11 @@ export function reportApprovalLabel(state: TestReportApprovalState | undefined):
   return { draft: "草稿", signed: "已签发", "pending-signature": "待签发" }[reportApprovalState(state)];
 }
 
+/** Unsigned working reports never receive a historical version number. */
+export function reportVersionLabel(report: { version?: number; approvalState?: TestReportApprovalState }): string {
+  return report.approvalState === "signed" && report.version !== undefined ? `第 ${report.version} 版` : "未签发";
+}
+
 /** Three display states; availability and review history never grant workflow permissions. */
 export function reportLifecycle(report: {
   approvalState?: TestReportApprovalState; signingBlockedReason?: string; invalidReason?: string; latestReportId?: string;

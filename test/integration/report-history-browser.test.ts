@@ -39,7 +39,7 @@ test("one history entry loads on demand, retries without shifting and discards l
     assert.deepEqual(await page.locator("main").boundingBox(), before);
     fail = false;
     await page.getByRole("button", { name: "重新读取", exact: true }).click();
-    await dialog.getByText("还没有生成报告", { exact: true }).waitFor();
+    await dialog.getByText("还没有已签发报告", { exact: true }).waitFor();
     assert.deepEqual(await dialog.boundingBox(), bounds);
     await page.keyboard.press("Escape");
     assert.equal(await trigger.evaluate(el => el === document.activeElement), true);

@@ -121,13 +121,13 @@ export function mountReportWorkspace(root: HTMLElement, signal: AbortSignal) {
     const hasCorrections = correctedTargets.some(id => targetIds.includes(id)) || workspace.reports.some(report => report.isCurrent && (report.corrections ?? 0) > 0 && report.targetIds.some(id => targetIds.includes(id)));
     const replacements = new Set<string>();
     for (const scope of scopes) {
-      const existing = scope.candidateId === candidateId ? workspace.reports.filter(report => report.isCurrent && !report.deletedAt && report.approvalState === "draft")
+      const existing = scope.candidateId === candidateId ? workspace.reports.filter(report => report.isCurrent && !report.deletedAt && (report.approvalState === "draft" || report.approvalState === "returned"))
         : workspace.relatedTasks?.find(task => task.candidateId === scope.candidateId)?.reports ?? [];
       for (const report of existing) if (report.targetIds.some(id => scope.targetIds.includes(id))) replacements.add(report.id);
     }
     const matching = workspace.reports.some(report => report.isCurrent && selectionKey(report.scopes ?? [{ candidateId, targetIds: report.targetIds }]) === selectionKey(scopes) && releaseKey(report.release) === releaseKey(release));
     const replacing = replacements.size > 0 && !matching;
-    regenerationDialog.querySelector("p")!.textContent = `${replacing ? `本次范围将替换 ${replacements.size} 份已有报告的重叠范围。` : ""}发布范围或源数据有变化时，将生成新的报告修订，人工修正和已移除的缺陷不会自动沿用。原报告保留在报告记录中。`;
+    regenerationDialog.querySelector("p")!.textContent = `${replacing ? `本次范围将替换 ${replacements.size} 份已有报告的重叠范围。` : ""}发布范围或源数据有变化时，将覆盖当前未签发报告，人工修正和已移除的缺陷不会自动沿用。已签发报告保留在报告记录中。`;
     const relatedCorrections = workspace.relatedTasks?.some(task => scopes.some(scope => scope.candidateId === task.candidateId && task.reports.some(report => report.corrections > 0 && report.targetIds.some(id => scope.targetIds.includes(id)))));
     if (!confirmed && (hasCorrections || relatedCorrections || replacing)) { regenerationDialog.showModal(); return; }
     busy = true; controls(); feedback.dataset.error = "false"; feedback.textContent = "正在读取任务与缺陷快照。";

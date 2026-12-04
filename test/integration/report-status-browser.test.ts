@@ -28,10 +28,11 @@ test("three report states retain return and availability notices without shiftin
     { key: "signed", label: "已签发", values: { approvalState: "signed", signatures: [{ userId: "reviewer", displayName: "测试负责人", role: "admin", signedAt: base.generatedAt }] } },
     { key: "signed", label: "已签发", values: { approvalState: "signed", invalidReason: "报告覆盖的平台签发已失效，请重新生成报告" } },
   ];
-  const history: ReportVersionEntry[] = states.slice(0, 5).map((state, index) => ({
-    ...state.values, id: index ? `history-${index}` : base.id, version: 5 - index, generatedAt: base.generatedAt,
-    platforms: index === 1 ? ["android"] : index === 2 ? ["server"] : ["ios"], signers: [], isCurrent: index < 3, ...(index === 0 ? { supersedesReportIds: ["previous-report"] } : {}),
-  }));
+  const history: ReportVersionEntry[] = [
+    { id: base.id, version: 5, generatedAt: base.generatedAt, approvalState: "signed", platforms: ["ios"], signers: ["测试负责人"], isCurrent: true },
+    { id: "history-1", version: 4, generatedAt: base.generatedAt, approvalState: "signed", platforms: ["android"], signers: ["测试负责人"], isCurrent: false,
+      invalidReason: "任务共用内容或报告覆盖的平台已变化，请重新生成报告后签发", latestReportId: "new-report", returnReview: returned.returnReview },
+  ];
   let report = structuredClone(base);
   const browser = await chromium.launch({ executablePath, headless: true });
   try {
@@ -107,11 +108,10 @@ test("three report states retain return and availability notices without shiftin
         await page.locator(".rd-version-record").first().waitFor();
         const dialog = page.locator(".rd-history-dialog");
         assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
-        assert.equal(await dialog.locator('[data-history-id="history-2"] .rd-status-badge').innerText(), "草稿");
-        assert.equal(await dialog.locator('[data-history-id="history-3"] .rd-status-badge').innerText(), "草稿");
-        assert.equal(await dialog.locator('[data-report-state="returned"], [data-report-state="invalid"], [data-report-state="superseded"]').count(), 0);
-        assert.match(await dialog.innerText(), /内容已变化，请重新生成[\s\S]*任务共用内容/);
+        assert.equal(await dialog.locator('.rd-version-record[data-report-state="signed"]').count(), 2);
+        assert.equal(await dialog.locator('.rd-version-record[data-report-state="draft"], .rd-version-record[data-report-state="pending-signature"], .rd-version-record[data-report-state="returned"]').count(), 0);
         assert.match(await dialog.innerText(), /已替换/);
+        assert.doesNotMatch(await dialog.innerText(), /草稿|待签发|退回修订/);
         await dialog.screenshot({ path: `.artifacts/report-status/history-${width}-${theme}.png` });
         const reason = dialog.locator(".rd-version-return").first();
         const bounds = await dialog.boundingBox();
