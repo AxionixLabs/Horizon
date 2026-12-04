@@ -57,7 +57,8 @@
 .rd-document .rd-version-summary-label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 12px; }
 .rd-document .rd-versions { display: grid; width: 100%; gap: 14px; }
 .rd-document .rd-version-group { display: grid; gap: 8px; }
-.rd-document .rd-version-group-title { font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.rd-document .rd-version-group-title { color: var(--ink); font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.rd-document a.rd-version-group-title { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .rd-document .rd-version-group-items { display: flex; flex-wrap: wrap; gap: 20px 28px; }
 .rd-document .rd-version { display: grid; grid-template-columns: 28px minmax(0,1fr); column-gap: 12px; align-items: center; max-width: 100%; }
 .rd-document .rd-version-logo { grid-row: span 2; display: grid; place-items: center; width: 28px; height: 28px; }
