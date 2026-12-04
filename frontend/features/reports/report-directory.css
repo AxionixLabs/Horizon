@@ -4,7 +4,7 @@
 .report-directory .report-page-heading > div { display: flex; align-items: baseline; gap: 16px; }
 .report-directory .report-page-heading h1 { margin: 0; font-size: 28px; }
 .report-directory-count { min-width: 64px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.report-directory-tools { display: grid; grid-template-columns: minmax(240px,1fr) 200px 160px; align-items: end; gap: 16px; }
+.report-directory-tools { display: grid; grid-template-columns: minmax(0,1fr) 200px; align-items: end; gap: 16px; }
 .report-directory-tools .report-opening { margin: 0; padding: 0; gap: 8px; }
 .report-directory-tools .report-field, .report-directory-tools .select-field { gap: 8px; color: var(--muted); font-size: 13px; }
 .report-directory-tools .report-field input { background: var(--panel); }
@@ -62,7 +62,7 @@
 .report-directory-error button { border: 0; padding: 4px 0; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; background: none; cursor: pointer; }
 .report-version-tabs button:focus-visible, .report-directory-open:focus-visible, .report-directory-delete:focus-visible, .report-directory-title a:focus-visible { outline: 2px solid var(--action); outline-offset: 3px; }
 @media (max-width:1100px) {
-  .report-directory-tools { grid-template-columns: minmax(220px,1fr) 160px 140px; gap: 12px; }
+  .report-directory-tools { grid-template-columns: minmax(0,1fr) 160px; gap: 12px; }
   .report-directory-columns, .report-directory-row { grid-template-columns: minmax(0,1fr) 144px 108px var(--report-action-width); gap: 12px; padding-inline: 16px; }
   .report-directory-platforms > span > span { display: none; }
 }
