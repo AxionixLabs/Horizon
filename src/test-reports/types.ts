@@ -7,7 +7,8 @@ export type TestReportStatus = "ready" | "blocked";
 export type TestReportApprovalState = "draft" | "pending-signature" | "signed" | "returned";
 
 export interface ReportScopeInput { candidateId: string; targetIds: string[] }
-export interface ReportReleaseSelection { version: string; candidateIds: string[]; platforms: TargetPlatformId[] }
+/** Report scope selected by requirements and platforms; client versions come from frozen task data. */
+export interface ReportReleaseSelection { candidateIds: string[]; platforms: TargetPlatformId[] }
 export interface ReportRequirementSelection {
   candidateId: string;
   title: string;

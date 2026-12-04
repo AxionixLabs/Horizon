@@ -44,3 +44,26 @@ export function reportPlatformVersions(report: TestReport) {
     return { platform, label, version: [...new Set(versions)].join(" / ") };
   });
 }
+
+export interface ReportRequirementVersionGroup {
+  candidateId?: string;
+  title: string;
+  platforms: Array<{ platform: string; label: string; version?: string }>;
+}
+
+/** Keep each actual build attached to the requirement that supplied it. */
+export function reportRequirementVersionGroups(report: TestReport): ReportRequirementVersionGroup[] {
+  const requirements = report.model.requirements ?? [];
+  if (requirements.length) return requirements.map(task => ({
+    candidateId: task.candidateId,
+    title: task.title,
+    platforms: task.platforms.map(item => ({ platform: item.platform, label: platformLabel(item.platform), version: item.version?.trim() || undefined })),
+  })).filter(group => group.platforms.length);
+  return [{ title: "", platforms: reportPlatformVersions(report).map(item => ({ ...item, version: item.version || undefined })) }]
+    .filter(group => group.platforms.length);
+}
+
+export function reportRequirementVersionText(report: TestReport): string {
+  return reportRequirementVersionGroups(report).flatMap(group => group.platforms.map(item =>
+    `${group.title ? `${group.title} · ` : ""}${item.label} ${item.version || "未提供版本"}`)).join("\n") || "未提供";
+}

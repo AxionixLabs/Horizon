@@ -3,7 +3,7 @@ import { AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header
 import type { IParagraphOptions, IParagraphStyleOptions, IRunOptions, ParagraphChild } from "docx";
 import type { TestReport } from "./types.js";
 import { groupReportCompatibility } from "./compatibility.js";
-import { reportDocumentContent, type ReportContentTable, type ReportDocumentBlock, type ReportDocumentSection } from "./content.js";
+import { reportDocumentContent, reportDownloadSigningSection, type ReportContentTable, type ReportDocumentBlock, type ReportDocumentSection } from "./content.js";
 
 const pageWidth = 9638;
 const font = { ascii: "Calibri", hAnsi: "Calibri", eastAsia: "Microsoft YaHei", cs: "Calibri" };
@@ -141,6 +141,11 @@ function renderCompatibilitySection(report: TestReport, section: ReportDocumentS
 /** Native Word styles, lists, links and tables remain editable in Word and Pages. */
 export async function renderTestReportDocx(report: TestReport): Promise<Buffer> {
   const content = reportDocumentContent(report);
+  const archive: ReportContentTable = {
+    ...content.archive,
+    widths: [1800, pageWidth - 1800],
+    rows: [...content.archive.rows, { label: { text: "内容指纹" }, value: { text: content.fingerprint } }],
+  };
   let sectionNumber = 0;
   const numberedSections = content.sections.flatMap(section => {
     const number = section.key === "warnings" ? undefined : ++sectionNumber;
@@ -150,10 +155,9 @@ export async function renderTestReportDocx(report: TestReport): Promise<Buffer> 
     new Paragraph({ heading: HeadingLevel.TITLE, children: runs(content.title, { size: 52, bold: true, color: "000000" }) }),
     renderContentTable(content.metadata),
     ...numberedSections,
-    ...renderContentSection(content.signing),
+    ...renderContentSection(reportDownloadSigningSection(content)),
     heading(content.archiveTitle),
-    renderContentTable(content.archive),
-    paragraph(content.fingerprint, "ReportCode"),
+    renderContentTable(archive),
   ];
   const paragraphStyles: IParagraphStyleOptions[] = Object.entries(textStyles).map(([id, run]) => ({
     id, name: ({ ReportBody: "报告正文", ReportMeta: "报告辅助信息", ReportLead: "报告结论", ReportTable: "报告表格", ReportCode: "报告指纹" })[id],

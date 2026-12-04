@@ -50,8 +50,13 @@ export function reportChapters(report: TestReport, options: ReportDocumentOption
   const warningsSection = contentSection("warnings");
   const warningBlock = warningsSection?.blocks.find(block => block.kind === "list");
   const warnings = warningBlock?.kind === "list" ? warningBlock.items : [];
-  const archiveValues = documentContent.archive.rows.map(row => `${row.label?.text ?? ""} / ${row.value?.text ?? ""}`).map(h);
+  const archiveRows = [...documentContent.archive.rows, { label: { text: "内容指纹" }, value: { text: documentContent.fingerprint } }];
+  const archiveTable = `<div class="rd-table-wrap rd-archive-table-wrap" role="region" aria-label="报告归档" tabindex="0"><table class="rd-archive-table"><colgroup><col class="rd-archive-field-column"><col></colgroup><thead><tr><th scope="col">归档字段</th><th scope="col">记录</th></tr></thead><tbody>${archiveRows.map((row, index) => {
+    const fingerprint = index === archiveRows.length - 1;
+    const value = fingerprint ? `<div class="rd-archive-fingerprint"><code data-report-fingerprint>${h(row.value?.text ?? "")}</code><button type="button" class="rd-control rd-icon-only" data-report-action="copy" aria-label="复制指纹" title="复制指纹">${icon("copy")}</button></div>` : h(row.value?.text ?? "");
+    return `<tr><th scope="row">${h(row.label?.text ?? "")}</th><td>${value}</td></tr>`;
+  }).join("")}</tbody></table></div>`;
   chapters.push({ key: "fingerprint", label: documentContent.archiveTitle, html: `${warnings.length ? `<details class="rd-disclosure"><summary>${h(warningsSection?.title ?? "")} <span>${warnings.length} 项说明 ${icon("chevron")}</span></summary><ul>${warnings.map(item => `<li>${h(item)}</li>`).join("")}</ul></details>` : ""}
-<section id="report-fingerprint" data-report-section="fingerprint" tabindex="-1" class="rd-archive"><div><h2>${h(documentContent.archiveTitle)}</h2><p>内容指纹不等同于签名验真</p></div><div><div class="rd-fingerprint"><div class="rd-hash"><span>SHA-256 / 内容指纹</span><code data-report-fingerprint>${h(documentContent.fingerprint)}</code></div><button type="button" class="rd-control rd-icon-only" data-report-action="copy" aria-label="复制指纹" title="复制指纹">${icon("copy")}</button></div><div class="rd-archive-meta">${archiveValues.map(value => `<span>${value}</span>`).join("")}</div></div></section>` });
+<section id="report-fingerprint" data-report-section="fingerprint" tabindex="-1" class="rd-archive"><div><h2>${h(documentContent.archiveTitle)}</h2><p>内容指纹不等同于签名验真</p></div><div>${archiveTable}</div></section>` });
   return chapters;
 }

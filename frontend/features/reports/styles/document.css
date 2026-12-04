@@ -53,7 +53,12 @@
 .rd-document .rd-cover h1 { min-width: 0; font: 400 clamp(24px,6.4cqi,48px)/1.15 var(--display); letter-spacing: -.02em; overflow-wrap: anywhere; }
 .rd-document .rd-cover-subtitle { width: 100%; margin-top: 16px; font-size: 24px; line-height: 1.4; font-weight: 400; word-break: keep-all; }
 .rd-document .rd-task { color: var(--secondary); margin-top: 12px; font-size: 14px; }
-.rd-document .rd-versions { display: flex; width: 100%; margin-top: 28px; gap: 20px 28px; }
+.rd-document .rd-version-summary { width: 100%; margin-top: 28px; }
+.rd-document .rd-version-summary-label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+.rd-document .rd-versions { display: grid; width: 100%; gap: 14px; }
+.rd-document .rd-version-group { display: grid; gap: 8px; }
+.rd-document .rd-version-group-title { font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.rd-document .rd-version-group-items { display: flex; flex-wrap: wrap; gap: 20px 28px; }
 .rd-document .rd-version { display: grid; grid-template-columns: 28px minmax(0,1fr); column-gap: 12px; align-items: center; max-width: 100%; }
 .rd-document .rd-version-logo { grid-row: span 2; display: grid; place-items: center; width: 28px; height: 28px; }
 .rd-document .rd-version-logo img,.rd-document .rd-version-logo svg { display: block; width: 28px; height: 28px; object-fit: contain; }
@@ -141,6 +146,14 @@
 .rd-document .rd-archive { display: grid; padding: 40px 0; scroll-margin-top: 80px; outline: none; }
 .rd-document .rd-archive h2 { font-size: 22px; font-weight: 500; }
 .rd-document .rd-archive p { color: var(--muted); font-size: 12px; margin-top: 8px; }
+.rd-document .rd-archive-table-wrap { min-width: 0; }
+.rd-document .rd-archive-table { min-width: 0 !important; }
+.rd-document .rd-archive-table th,.rd-document .rd-archive-table td { white-space: normal; overflow-wrap: anywhere; }
+.rd-document .rd-archive-table thead th { text-align: left; }
+.rd-document .rd-archive-table tbody th { width: 160px; color: var(--ink); background: var(--surface); font-weight: 400; }
+.rd-document .rd-archive-table .rd-archive-field-column { width: 160px; }
+.rd-document .rd-archive-fingerprint { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.rd-document .rd-archive-fingerprint code { min-width: 0; flex: 1; font: inherit; overflow-wrap: anywhere; }
 .rd-document .rd-fingerprint { display: flex; align-items: center; gap: 24px; }
 .rd-document .rd-hash { min-width: 0; flex: 1; }
 .rd-document .rd-hash span { color: var(--muted); font-size: 12px; display: block; margin-bottom: 8px; }
@@ -385,6 +398,7 @@
   .rd-document .rd-chapter,.rd-document .rd-archive,.rd-document .rd-verdict { scroll-margin-top: 76px; }
   .rd-document .rd-chapter-heading { flex-wrap: wrap; }
   .rd-document .rd-platform-name { gap: 8px; }
+  .rd-document .rd-archive-table .rd-archive-field-column,.rd-document .rd-archive-table tbody th { width: 120px; }
   .rd-document .rd-compatibility-requirement { padding: 10px 12px; }
   .rd-document .rd-system-card { width: 32px; height: 32px; }
   .rd-document .rd-system-card > img { width: 32px; height: 32px; }

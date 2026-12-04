@@ -5,7 +5,7 @@ import { reportHtml } from "./html.js";
 import { renderTestReportDocument } from "./document.js";
 import { renderReportToolbar } from "./view/toolbar.js";
 import type { ReportDocumentOptions } from "./view/options.js";
-import { reportDocumentContent, type ReportContentCell, type ReportDocumentBlock, type ReportDocumentSection } from "./content.js";
+import { reportDocumentContent, reportDownloadSigningSection, type ReportContentCell, type ReportDocumentBlock, type ReportDocumentSection } from "./content.js";
 import { reportLifecycle } from "./presentation.js";
 
 export const TEST_REPORT_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
@@ -47,6 +47,7 @@ export function renderTestReportMarkdown(report: TestReport): string {
   for (const section of content.sections) {
     lines.push(...renderSection(section, section.key === "warnings" ? undefined : ++sectionNumber));
   }
-  lines.push(...renderSection(content.signing), `## ${content.archiveTitle}`, "", ...renderTable(content.archive), "", `SHA-256 / 内容指纹：${content.fingerprint}`, "");
+  const archive = { ...content.archive, rows: [...content.archive.rows, { label: { text: "内容指纹" }, value: { text: content.fingerprint } }] };
+  lines.push(...renderSection(reportDownloadSigningSection(content)), `## ${content.archiveTitle}`, "", ...renderTable(archive), "");
   return lines.join("\n");
 }

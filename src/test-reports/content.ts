@@ -3,6 +3,7 @@ import { reportDate } from "./view/shared.js";
 import { REPORT_REQUIREMENT_HEADERS, reportLifecycle, reportRegressionText, reportRequirementTableRows, reportStatusLabel, reportTaskDisplayLabel, reportTaskTypeLabel, sortedReportBugs } from "./presentation.js";
 import { groupReportCompatibility, compatibilityTable } from "./compatibility.js";
 import { platformLabel } from "../release-testing/catalog.js";
+import { reportRequirementVersionText } from "./view/shared.js";
 
 export class ReportContentValidationError extends Error {}
 
@@ -95,6 +96,20 @@ export interface ReportDocumentContent {
   fingerprint: string;
 }
 
+/** Downloaded reports omit the internal correction audit shown in the online report. */
+export function reportDownloadSigningSection(content: ReportDocumentContent): ReportDocumentSection {
+  const correctionNote = "正文修正与缺陷删除仅对本报告生效，不修改禅道。";
+  return {
+    ...content.signing,
+    blocks: content.signing.blocks.flatMap<ReportDocumentBlock>(block => {
+      if (block.kind === "list") return [];
+      if (block.kind !== "paragraph") return [block];
+      if (block.text === correctionNote) return [];
+      return [{ ...block, text: block.text.replace(/　·　正文修正 \d+ 次$/, "") }];
+    }),
+  };
+}
+
 export interface ReportContent {
   metadata: ReportContentField[];
   people: ReportContentField[];
@@ -131,8 +146,8 @@ export function reportContent(report: TestReport): ReportContent {
     { label: "项目集", value: doc.projectName },
     { label: "任务", value: reportTaskDisplayLabel(model) },
     { label: "任务类型", value: reportTaskTypeLabel(model) },
-    ...(model.release ? [{ label: "发布版本", value: model.release.version }, { label: "关联需求", value: `${model.release.candidateIds.length} 个` }] : []),
-    { label: "客户端版本", value: doc.clientVersions.join("\n") || "未提供" },
+    ...((model.requirements?.length ?? 0) > 1 ? [{ label: "关联需求", value: `${model.requirements!.length} 个` }] : []),
+    { label: "提测版本", value: reportRequirementVersionText(report) },
     { label: "签发状态", value: reportLifecycle(report).label },
     ...people,
   ];
@@ -196,6 +211,11 @@ export function reportDocumentContent(report: TestReport): ReportDocumentContent
     progress: { text: platform.status === "completed" ? "内测已完成" : reportStatusLabel(platform.status) },
   })), "无关联需求", false, [3500, 1500, 2500, 2100]);
   const versionTable = table([{ key: "title", label: "版本内容" }, { key: "source", label: "来源" }], content.versionContents.map(item => ({ title: { text: item.title }, source: { text: item.source === "requirements" ? "需求说明" : "人工补充" } })), "无版本内容");
+  const versionBlocks: ReportDocumentBlock[] = [
+    ...(requirementTable.rows.length ? [{ kind: "paragraph" as const, text: "关联需求与提测范围", style: "meta" as const }, { kind: "table" as const, table: requirementTable }] : []),
+    ...(content.versionContents.length ? [{ kind: "paragraph" as const, text: "版本变更内容", style: "meta" as const }, { kind: "table" as const, table: versionTable }] : []),
+    ...(model.requirementAttachments?.length ? [{ kind: "table" as const, table: table([{ key: "file", label: "需求附件" }, { key: "size", label: "大小" }], model.requirementAttachments.map(file => ({ file: { text: file.taskTitle ? `${file.taskTitle} · ${file.fileName}` : file.fileName }, size: { text: `${Math.ceil(file.size / 1024)} KB` } })), "无需求附件") }] : []),
+  ];
   const bugs = table(content.bugTable.columns, content.bugTable.rows, content.bugTable.empty, true);
   const compatibilityGroups = groupReportCompatibility(model);
   const compatibilityBlocks = compatibilityGroups.flatMap(group => {
@@ -214,12 +234,7 @@ export function reportDocumentContent(report: TestReport): ReportDocumentContent
       ...(content.conclusion.gateReasons.length ? [{ kind: "list" as const, items: content.conclusion.gateReasons.map(reason => `待确认　${reason}`), style: "meta" as const }] : []),
     ]),
     section("risk", "风险及预警", [{ kind: "list", items: content.risks }]),
-    section("version", "本次版本内容", [
-      ...(requirementTable.rows.length ? [{ kind: "paragraph" as const, text: "关联需求与提测范围", style: "meta" as const }, { kind: "table" as const, table: requirementTable }] : []),
-      { kind: "paragraph", text: "版本变更内容", style: "meta" },
-      { kind: "table", table: versionTable },
-      ...(model.requirementAttachments?.length ? [{ kind: "table" as const, table: table([{ key: "file", label: "需求附件" }, { key: "size", label: "大小" }], model.requirementAttachments.map(file => ({ file: { text: file.taskTitle ? `${file.taskTitle} · ${file.fileName}` : file.fileName }, size: { text: `${Math.ceil(file.size / 1024)} KB` } })), "无需求附件") }] : []),
-    ]),
+    ...(versionBlocks.length ? [section("version", "本次版本内容", versionBlocks)] : []),
     ...(content.regressionScopeText.trim() ? [section("scope", "通用回归测试范围", [{ kind: "paragraph", text: content.regressionScopeText }])] : []),
     ...(compatibilityGroups.length ? [section("compatibility", "兼容性与适配", compatibilityBlocks)] : []),
     section("bugs", "遗留缺陷", [{ kind: "table", table: bugs }], `${content.bugs.length} 项未解决`),

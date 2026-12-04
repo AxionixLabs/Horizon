@@ -41,16 +41,16 @@ export class TestReportSourceError extends Error {
 function now(): string { return new Date().toISOString(); }
 
 function parseReleaseSelection(value: unknown, candidateId: string): ReportReleaseSelection {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new TestReportValidationError("请填写发布版本并选择需求和平台");
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new TestReportValidationError("请选择需求和平台");
   const input = value as Record<string, unknown>;
-  if (Object.keys(input).some(key => !["version", "candidateIds", "platforms"].includes(key))
-    || typeof input.version !== "string" || !input.version.trim() || input.version.trim().length > 80 || /[\u0000-\u001f\u007f]/u.test(input.version)) throw new TestReportValidationError("发布版本不能为空，最多 80 字，不能包含控制字符");
+  // Accept the retired field from an older browser, but never persist or use it.
+  if (Object.keys(input).some(key => !["version", "candidateIds", "platforms"].includes(key))) throw new TestReportValidationError("报告范围参数无效");
   if (!Array.isArray(input.candidateIds) || !input.candidateIds.length || input.candidateIds.length > 50
     || input.candidateIds.some(id => typeof id !== "string" || !id.trim() || id.length > 128)
     || new Set(input.candidateIds).size !== input.candidateIds.length || !input.candidateIds.includes(candidateId)) throw new TestReportValidationError("请选择 1–50 个不重复的需求，并包含当前需求");
   if (!Array.isArray(input.platforms) || !input.platforms.length || input.platforms.some(platform => !TARGET_PLATFORM_IDS.includes(platform))
     || new Set(input.platforms).size !== input.platforms.length) throw new TestReportValidationError("请选择不重复的有效发布平台");
-  return { version: input.version.trim(), candidateIds: [...input.candidateIds as string[]].sort(),
+  return { candidateIds: [...input.candidateIds as string[]].sort(),
     platforms: TARGET_PLATFORM_IDS.filter(platform => (input.platforms as string[]).includes(platform)) };
 }
 
@@ -330,8 +330,7 @@ export class TestReportService {
       }
     }
     const model: TestReportModel = {
-      ...(release ? { release } : {}),
-      document: { projectName: project.name, taskTitle: members.map(member => member.task.title).join("、"), reportTitle: `${project.name}${release ? ` ${release.version}` : ""} 测试报告`,
+      document: { projectName: project.name, taskTitle: members.map(member => member.task.title).join("、"), reportTitle: `${project.name} 测试报告`,
         testType: unique(members.map(member => member.task.taskType)).join("、"), clientVersions: unique(parts.flatMap(part => part.sources.clientVersions)),
         owner: unique(members.map(member => member.task.owner)).join("、"), testSupports: unique(members.flatMap(member => member.task.testSupports)), developers: unique(members.flatMap(member => member.task.developers)),
         generatedAt, templateId: ruleSet.templateId, ruleSetId: ruleSet.id, ruleSetVersion: ruleSet.version },
@@ -350,8 +349,7 @@ export class TestReportService {
     const requestedScopeKey = scopes.map(scope => ({ candidateId: scope.candidateId, targetIds: [...scope.targetIds].sort() }))
       .sort((left, right) => left.candidateId.localeCompare(right.candidateId) || left.targetIds.join("\u0000").localeCompare(right.targetIds.join("\u0000")));
     const sameWorkingScope = latest && stable(reportScopes(latest).map(scope => ({ candidateId: scope.candidateId, targetIds: [...scope.targetIds].sort() }))
-      .sort((left, right) => left.candidateId.localeCompare(right.candidateId) || left.targetIds.join("\u0000").localeCompare(right.targetIds.join("\u0000")))) === stable(requestedScopeKey)
-      && stable(latest.model.release ?? null) === stable(release ?? null);
+      .sort((left, right) => left.candidateId.localeCompare(right.candidateId) || left.targetIds.join("\u0000").localeCompare(right.targetIds.join("\u0000")))) === stable(requestedScopeKey);
     const working = latest && sameWorkingScope && (latest.approvalState === "draft" || latest.approvalState === "returned") ? latest : undefined;
     const report: TestReport = { id: working?.id ?? randomUUID(),
       generatedBy: actor?.displayName?.trim() || actor?.username?.trim() || actor?.id || "系统",

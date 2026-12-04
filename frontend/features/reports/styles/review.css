@@ -140,6 +140,3 @@
 @media print {
   .rd-requirement-scope { overflow: visible; }
 }
-
-.rd-document .rd-release-version { color: var(--secondary); font-size: 14px; margin-top: 16px; }
-.rd-document .rd-release-version strong { color: var(--ink); font-weight: 500; }

@@ -18,6 +18,9 @@ html:has(.rd-sign-dialog[open]) { overflow: hidden; }
 .rd-document .rd-sign-project h3 { flex: 1; min-width: 0; font: 400 32px/1.2 var(--display); letter-spacing: -.02em; overflow-wrap: anywhere; }
 .rd-document .rd-sign-task { margin-top: 12px; color: var(--secondary); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
 .rd-document .rd-sign-platforms { display: flex; flex-wrap: wrap; gap: 14px 24px; margin-top: 20px; }
+.rd-document .rd-sign-platform-group { display: grid; gap: 6px; min-width: 0; }
+.rd-document .rd-sign-platform-task { color: var(--secondary); font-size: 11px; line-height: 16px; overflow-wrap: anywhere; }
+.rd-document .rd-sign-platform-items { display: flex; flex-wrap: wrap; gap: 14px 24px; }
 .rd-document .rd-sign-platform { display: flex; align-items: center; gap: 9px; min-width: 108px; max-width: 100%; }
 .rd-document .rd-sign-platform img { display: block; width: 24px; height: 24px; object-fit: contain; flex: none; }
 .rd-document .rd-sign-platform > span { display: grid; gap: 1px; min-width: 0; }
@@ -69,7 +72,7 @@ html:has(.rd-sign-dialog[open]) { overflow: hidden; }
   .rd-document .rd-sign-body { padding: 20px 16px; }
   .rd-document .rd-sign-paper { padding: 20px 16px; }
   .rd-document .rd-sign-project h3 { font-size: 27px; }
-  .rd-document .rd-sign-platforms { gap: 12px 16px; }
+  .rd-document .rd-sign-platforms,.rd-document .rd-sign-platform-items { gap: 12px 16px; }
   .rd-document .rd-sign-platform { min-width: 98px; gap: 7px; }
   .rd-document .rd-sign-record { grid-template-columns: minmax(0,1fr) 76px; gap: 8px; }
   .rd-document .rd-sign-orbit { width: 76px; height: 76px; }

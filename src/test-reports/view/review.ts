@@ -1,7 +1,7 @@
 import type { TestReport } from "../types.js";
 import type { ReportDocumentOptions } from "./options.js";
 import { reportHtml, reportProjectLogo } from "../html.js";
-import { icon, reportDate as date, reportPlatformVersions } from "./shared.js";
+import { icon, reportDate as date, reportRequirementVersionGroups } from "./shared.js";
 import { reportLifecycle, reportTaskDisplayLabel, reportTaskTypeLabel, reportVersionLabel } from "../presentation.js";
 import { renderReportEditor } from "../editor-document.js";
 import { renderReportHistoryDialog } from "./history.js";
@@ -12,8 +12,8 @@ function renderReportSigning(report: TestReport, options: ReportDocumentOptions)
   const logo = reportProjectLogo(options);
   const signer = options.signer, name = signer?.displayName?.trim() || signer?.username?.trim() || "当前账号";
   const role = signer?.roles.includes("super_admin") ? "超管" : signer?.roles.includes("admin") ? "管理员" : "成员";
-  const platforms = reportPlatformVersions(report).map(({ platform, label, version }) =>
-    `<div class="rd-sign-platform"><img data-sign-platform="${h(platform)}" alt="" width="24" height="24"><span><small>${h(label)}</small><strong>${h(version || "未提供版本")}</strong></span></div>`).join("");
+  const platforms = reportRequirementVersionGroups(report).map(group => `<div class="rd-sign-platform-group">${group.title ? `<small class="rd-sign-platform-task">${h(group.title)}</small>` : ""}<div class="rd-sign-platform-items">${group.platforms.map(({ platform, label, version }) =>
+    `<div class="rd-sign-platform"><img data-sign-platform="${h(platform)}" alt="" width="24" height="24"><span><small>${h(label)}</small><strong>${h(version || "未提供版本")}</strong></span></div>`).join("")}</div></div>`).join("");
   return `<dialog class="rd-sign-dialog" aria-labelledby="report-sign-title" data-sign-state="idle"><form data-sign-form>
 <header class="rd-sign-header"><h2 id="report-sign-title">${icon("document")}签发报告</h2><button type="button" class="rd-control rd-icon-only" data-sign-close aria-label="关闭签发确认">${icon("close")}</button></header>
 <div class="rd-sign-body"><div class="rd-sign-paper-stack"><section class="rd-sign-paper" aria-label="本次签发的报告">
