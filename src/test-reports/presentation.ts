@@ -90,6 +90,12 @@ export function reportTaskTypeLabel(model: TestReportModel): string {
   return types.length > 1 ? `${types.length} 类任务` : types[0] ?? model.document.testType;
 }
 
+/** Keep combined reports readable in compact metadata and signing surfaces. */
+export function reportTaskDisplayLabel(model: TestReportModel): string {
+  const count = model.requirements?.length ?? 0;
+  return count > 1 ? `${count} 个关联需求` : model.document.taskTitle;
+}
+
 export function reportRequirementRows(model: TestReportModel): string[][] {
   return reportRequirementTableRows(model).map(({ task, platform }) => [`${task.title}\n${task.testType}`, task.owner,
     `${platformLabel(platform.platform)} · ${platform.version || "未填写版本"}`, platform.status === "completed" ? "内测已完成" : reportStatusLabel(platform.status)]);

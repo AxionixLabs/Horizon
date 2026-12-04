@@ -118,6 +118,8 @@
 .rw-regenerate-dialog > p { color: var(--secondary); font-size: 14px; line-height: 1.8; }
 
 .rd-requirement-scope { overflow: auto; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 20px; }
+.rd-subsection-label { margin: 18px 0 8px; color: var(--secondary); font-size: 13px; font-weight: 600; letter-spacing: .01em; }
+.rd-subsection-label:first-child { margin-top: 0; }
 .rd-document .rd-requirement-scope table { border-collapse: collapse; table-layout: fixed; width: 100%; min-width: 0; font-size: 12px; line-height: 20px; }
 .rd-document .rd-requirement-scope th,.rd-document .rd-requirement-scope td { text-align: left; vertical-align: middle; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: normal; overflow-wrap: anywhere; }
 .rd-requirement-scope th:nth-child(1) { width: 34%; }

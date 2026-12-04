@@ -1,6 +1,6 @@
 import type { ReportBug, ReportContentFields, ReportContentInput, ReportVersionContent, TestReport } from "./types.js";
 import { reportDate } from "./view/shared.js";
-import { REPORT_REQUIREMENT_HEADERS, reportLifecycle, reportRegressionText, reportRequirementTableGroups, reportStatusLabel, reportTaskTypeLabel, sortedReportBugs } from "./presentation.js";
+import { REPORT_REQUIREMENT_HEADERS, reportLifecycle, reportRegressionText, reportRequirementTableRows, reportStatusLabel, reportTaskDisplayLabel, reportTaskTypeLabel, sortedReportBugs } from "./presentation.js";
 import { groupReportCompatibility, compatibilityTable } from "./compatibility.js";
 import { platformLabel } from "../release-testing/catalog.js";
 
@@ -61,6 +61,10 @@ export interface ReportContentTable {
   columns: ReportTableColumn[];
   rows: Array<Record<string, ReportContentCell>>;
   empty: string;
+  /** Only long tables that may continue onto another page repeat their header. */
+  repeatHeader?: boolean;
+  /** Optional fixed widths for editable document renderers such as DOCX. */
+  widths?: number[];
 }
 
 export type ReportDocumentBlock =
@@ -125,7 +129,7 @@ export function reportContent(report: TestReport): ReportContent {
   ];
   const metadata: ReportContentField[] = [
     { label: "项目集", value: doc.projectName },
-    { label: "任务", value: doc.taskTitle },
+    { label: "任务", value: reportTaskDisplayLabel(model) },
     { label: "任务类型", value: reportTaskTypeLabel(model) },
     ...(model.release ? [{ label: "发布版本", value: model.release.version }, { label: "关联需求", value: `${model.release.candidateIds.length} 个` }] : []),
     { label: "客户端版本", value: doc.clientVersions.join("\n") || "未提供" },
@@ -161,6 +165,7 @@ export function reportContent(report: TestReport): ReportContent {
         status: { text: reportStatusLabel(bug.status) },
       })),
       empty: "无遗留缺陷",
+      repeatHeader: true,
     },
     dataQualityWarnings: [...model.dataQualityWarnings],
     archive: [
@@ -172,8 +177,8 @@ export function reportContent(report: TestReport): ReportContent {
   };
 }
 
-function table(columns: ReportTableColumn[], rows: Array<Record<string, ReportContentCell>>, empty: string): ReportContentTable {
-  return { columns, rows, empty };
+function table(columns: ReportTableColumn[], rows: Array<Record<string, ReportContentCell>>, empty: string, repeatHeader = false, widths?: number[]): ReportContentTable {
+  return { columns, rows, empty, ...(repeatHeader ? { repeatHeader: true } : {}), ...(widths ? { widths } : {}) };
 }
 
 function section(key: string, title: string, blocks: ReportDocumentBlock[], detail?: string): ReportDocumentSection {
@@ -185,21 +190,23 @@ export function reportDocumentContent(report: TestReport): ReportDocumentContent
   const model = report.model, content = reportContent(report), doc = model.document;
   const metadataColumns = [{ key: "label", label: "字段" }, { key: "value", label: "内容" }];
   const metadataRows = content.metadata.map(field => ({ label: { text: field.label }, value: { text: field.value } }));
-  const requirementGroups = reportRequirementTableGroups(model);
-  const requirementTable = table(REPORT_REQUIREMENT_HEADERS.map((label, index) => ({ key: ["requirement", "owner", "platform", "progress"][index]!, label })), requirementGroups.flatMap(group => {
-    const platforms = group.rows.map(row => `${platformLabel(row.platform.platform)} · ${row.platform.version || "未填写版本"}`).join("\n");
-    const progress = group.rows.map(row => row.platform.status === "completed" ? "内测已完成" : reportStatusLabel(row.platform.status)).join("\n");
-    return [{ requirement: { text: `${group.task.title}\n${group.task.testType}`, link: `/management?task=${encodeURIComponent(group.task.candidateId)}#tasks` }, owner: { text: group.task.owner }, platform: { text: platforms }, progress: { text: progress } }];
-  }), "无关联需求");
+  const requirementTable = table(REPORT_REQUIREMENT_HEADERS.map((label, index) => ({ key: ["requirement", "owner", "platform", "progress"][index]!, label })), reportRequirementTableRows(model).map(({ task, platform }) => ({
+    requirement: { text: `${task.title}\n${task.testType}`, link: `/management?task=${encodeURIComponent(task.candidateId)}#tasks` },
+    owner: { text: task.owner },
+    platform: { text: `${platformLabel(platform.platform)} · ${platform.version || "未填写版本"}` },
+    progress: { text: platform.status === "completed" ? "内测已完成" : reportStatusLabel(platform.status) },
+  })), "无关联需求", false, [3500, 1500, 2500, 2100]);
   const versionTable = table([{ key: "title", label: "版本内容" }, { key: "source", label: "来源" }], content.versionContents.map(item => ({ title: { text: item.title }, source: { text: item.source === "requirements" ? "需求说明" : "人工补充" } })), "无版本内容");
-  const bugs = table(content.bugTable.columns, content.bugTable.rows, content.bugTable.empty);
-  const compatibilitySections = groupReportCompatibility(model).map(group => {
+  const bugs = table(content.bugTable.columns, content.bugTable.rows, content.bugTable.empty, true);
+  const compatibilityGroups = groupReportCompatibility(model);
+  const compatibilityBlocks = compatibilityGroups.flatMap(group => {
     const compatibility = compatibilityTable(group);
     const columns = compatibility.headers.map((label, index) => ({ key: `column${index}`, label }));
     const rows = compatibility.rows.map(row => Object.fromEntries(row.map((value, index) => [`column${index}`, { text: value }])) as Record<string, ReportContentCell>);
-    return section(`compatibility-${group.platform}`, `${group.label} · 兼容性与适配`, [
-      { kind: "table", table: table(columns, rows, compatibility.empty) },
-    ], compatibility.summary);
+    return [
+      { kind: "paragraph" as const, text: `${group.label}　·　${compatibility.summary}`, style: "meta" as const },
+      { kind: "table" as const, table: table(columns, rows, compatibility.empty, false, compatibility.headers.length === 3 ? [3500, 3000, 2600] : [3200, 5900]) },
+    ];
   });
   const sections: ReportDocumentSection[] = [
     section("conclusion", "测试结论", [
@@ -209,12 +216,13 @@ export function reportDocumentContent(report: TestReport): ReportDocumentContent
     ]),
     section("risk", "风险及预警", [{ kind: "list", items: content.risks }]),
     section("version", "本次版本内容", [
-      ...(requirementTable.rows.length ? [{ kind: "table" as const, table: requirementTable }] : []),
+      ...(requirementTable.rows.length ? [{ kind: "paragraph" as const, text: "关联需求与提测范围", style: "meta" as const }, { kind: "table" as const, table: requirementTable }] : []),
+      { kind: "paragraph", text: "版本变更内容", style: "meta" },
       { kind: "table", table: versionTable },
       ...(model.requirementAttachments?.length ? [{ kind: "table" as const, table: table([{ key: "file", label: "需求附件" }, { key: "size", label: "大小" }], model.requirementAttachments.map(file => ({ file: { text: file.taskTitle ? `${file.taskTitle} · ${file.fileName}` : file.fileName }, size: { text: `${Math.ceil(file.size / 1024)} KB` } })), "无需求附件") }] : []),
-    ], `${content.versionContents.length} 项版本内容`),
+    ]),
     ...(content.regressionScopeText.trim() ? [section("scope", "通用回归测试范围", [{ kind: "paragraph", text: content.regressionScopeText }])] : []),
-    ...compatibilitySections,
+    ...(compatibilityGroups.length ? [section("compatibility", "兼容性与适配", compatibilityBlocks)] : []),
     section("bugs", "遗留缺陷", [{ kind: "table", table: bugs }], `${content.bugs.length} 项未解决`),
     ...(content.dataQualityWarnings.length ? [section("warnings", "数据范围与校验说明", [{ kind: "list", items: content.dataQualityWarnings }])] : []),
   ];
@@ -229,7 +237,7 @@ export function reportDocumentContent(report: TestReport): ReportDocumentContent
   return {
     title: doc.reportTitle,
     documentProperties: {
-      subject: doc.taskTitle,
+      subject: reportTaskDisplayLabel(model),
       description: `${doc.reportTitle} · ${reportLifecycle(report).label}`,
       header: `${doc.projectName}\t${doc.reportTitle}`,
     },

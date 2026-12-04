@@ -335,21 +335,30 @@
 .rd-document .rd-bug-line .rd-bug-text { flex: 1; }
 .rd-document .rd-compatibility-groups { display: grid; gap: 16px; }
 .rd-document .rd-compatibility-group { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-.rd-document .rd-compatibility-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 20px; }
+.rd-document .rd-compatibility-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 16px; }
 .rd-document .rd-platform-name { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .rd-document .rd-platform-logo { display: grid; place-items: center; flex: none; width: 40px; height: 40px; color: var(--secondary); }
 .rd-document .rd-platform-logo img { display: block; width: 28px; height: 28px; object-fit: contain; }
 .rd-document[data-theme="dark"] [data-report-platform-logo]:is([data-report-platform-logo="ios"],[data-report-platform-logo="ipados"],[data-report-platform-logo="macos"]) { filter: invert(1); }
 .rd-document .rd-platform-name h3 { font-size: 16px; font-weight: 500; }
 .rd-document .rd-platform-name > div { min-width: 0; overflow-wrap: anywhere; }
-.rd-document .rd-platform-results { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--secondary); font-size: 12px; overflow-wrap: anywhere; }
-.rd-document .rd-system-list { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,140px),1fr)); gap: 8px; list-style: none; padding: 0; }
-.rd-document .rd-system-card { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); break-inside: avoid; }
-.rd-document .rd-system-logo { display: grid; place-items: center; flex: none; width: 36px; height: 36px; color: var(--secondary); }
-.rd-document .rd-system-logo img { display: block; width: 36px; height: 36px; object-fit: contain; border-radius: 8px; }
-.rd-document .rd-system-copy { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
-.rd-document .rd-system-copy small { color: var(--muted); font-size: 11px; line-height: 1.4; }
-.rd-document .rd-system-copy strong { color: var(--ink); font-size: 16px; font-weight: 500; line-height: 1.4; }
+.rd-document .rd-platform-name small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.rd-document .rd-compatibility-task-list { display: grid; gap: 10px; }
+.rd-document .rd-compatibility-task { min-width: 0; padding: 14px 16px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); break-inside: avoid; }
+.rd-document .rd-compatibility-task > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 24px; margin-bottom: 12px; }
+.rd-document .rd-compatibility-task-title { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.rd-document .rd-compatibility-task-index { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border: 1px solid var(--line); border-radius: 50%; color: var(--secondary); font-size: 12px; }
+.rd-document .rd-compatibility-task-title h4 { color: var(--ink); font-size: 14px; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
+.rd-document .rd-compatibility-task-title h4 a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.rd-document .rd-compatibility-task-title small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+.rd-document .rd-compatibility-task-results { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px; flex: none; color: var(--secondary); font-size: 12px; text-align: right; }
+.rd-document .rd-compatibility-system-table { overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.rd-document .rd-compatibility-system-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(100px,.38fr); gap: 16px; align-items: center; min-height: 40px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.rd-document .rd-compatibility-system-row:last-child { border-bottom: 0; }
+.rd-document .rd-compatibility-system-head { min-height: 32px; color: var(--muted); background: var(--raised); font-size: 11px; }
+.rd-document .rd-compatibility-system-row strong { display: block; color: var(--ink); font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.rd-document .rd-compatibility-system-row code { color: var(--secondary); font: inherit; overflow-wrap: anywhere; }
+.rd-document .rd-compatibility-empty { margin: 0; color: var(--muted); font-size: 12px; }
 .rd-document .rd-regression-text { white-space:pre-wrap; overflow-wrap:anywhere; color:var(--secondary); font-size:15px; line-height:1.9; }
 .rd-document .rd-disclosure summary > span { display: inline-flex; align-items: center; gap: 12px; }
 .rd-document .rd-disclosure[open] summary .rd-icon { transform: rotate(180deg); }
@@ -379,10 +388,10 @@
   .rd-document .rd-chapter-heading { flex-wrap: wrap; }
   .rd-document .rd-platform-name { gap: 8px; }
   .rd-document .rd-compatibility-group { padding: 16px; }
-  .rd-document .rd-system-list { grid-template-columns: repeat(auto-fill,minmax(min(100%,112px),1fr)); }
-  .rd-document .rd-system-card { padding: 8px; gap: 8px; }
-  .rd-document .rd-system-logo,.rd-document .rd-system-logo img { width: 32px; height: 32px; }
-  .rd-document .rd-platform-results { font-size: 12px; }
+  .rd-document .rd-compatibility-task { padding: 12px; }
+  .rd-document .rd-compatibility-task > header { display: grid; gap: 8px; }
+  .rd-document .rd-compatibility-task-results { justify-content: flex-start; text-align: left; }
+  .rd-document .rd-compatibility-system-row { grid-template-columns: minmax(0,1fr) minmax(88px,.45fr); gap: 8px; padding-inline: 10px; }
   .rd-document .rd-reading-content { padding-top: 4px; }
   .rd-document .rd-bug-dialog { padding: 24px; }
   .rd-document .rd-bug-dialog footer { flex-direction: column; align-items: stretch; }

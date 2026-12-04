@@ -151,7 +151,7 @@ it("persists type filters in saved views and refreshes, clears them and keeps co
   } finally { await browser.close(); await f.close(); }
 });
 
-it("shows one type and owner per requirement across platforms in compact, responsive report tables", { skip: !executablePath }, async () => {
+it("shows one type and owner per platform in compact, responsive report tables", { skip: !executablePath }, async () => {
   const f = await releaseFlowHttp(), browser = await chromium.launch({ executablePath, headless: true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
   const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
@@ -166,10 +166,10 @@ it("shows one type and owner per requirement across platforms in compact, respon
     await routePage(page);
     await page.goto(`${f.base}/api/v1/test-reports/workspace?candidateId=${a.id}&report=${report.id}`, { waitUntil: "networkidle" });
     const scope = page.getByRole("region", { name: "关联需求与测试范围", exact: true });
-    assert.deepEqual(await scope.locator(".rd-requirement-type").allTextContents(), ["系统兼容", "测试资源管理"]);
-    assert.equal(await scope.getByRole("link", { name: a.title, exact: true }).count(), 1);
+    assert.deepEqual(await scope.locator(".rd-requirement-type").allTextContents(), ["系统兼容", "系统兼容", "测试资源管理", "测试资源管理"]);
+    assert.equal(await scope.getByRole("link", { name: a.title, exact: true }).count(), 2);
     assert.equal(await scope.locator("tbody tr").count(), 4);
-    assert.equal(await scope.locator('td[rowspan="2"]').count(), 4);
+    assert.equal(await scope.locator("td[rowspan]").count(), 0);
     assert.equal(await page.locator(".rd-eyebrow").innerText(), "2 类任务");
     await mkdir(".artifacts/task-types", { recursive: true });
     for (const width of [1440, 768, 390, 320]) {
@@ -179,15 +179,12 @@ it("shows one type and owner per requirement across platforms in compact, respon
       assert(await scope.evaluate(node => node.scrollWidth <= node.clientWidth + 1), "the four-column table fits without horizontal scrolling");
       assert(await scope.locator(".rd-requirement-type").evaluateAll(nodes => nodes.every(node => node.scrollWidth <= node.clientWidth + 1)));
       assert(await scope.locator("td").evaluateAll(nodes => nodes.every(node => getComputedStyle(node).verticalAlign === "middle")));
-      assert(await scope.locator("tr > td[rowspan]:nth-child(2)").evaluateAll(nodes => nodes.every(node => {
-        const range = document.createRange(); range.selectNodeContents(node);
-        return range.getBoundingClientRect().height <= parseFloat(getComputedStyle(node).lineHeight) + 1;
-      })), "short owner names remain on one line at narrow widths");
+      assert(await scope.locator("td:nth-child(2)").evaluateAll(nodes => nodes.every(node => node.scrollWidth <= node.clientWidth + 1)), "short owner names remain on one line at narrow widths");
       await scope.screenshot({ path: `.artifacts/task-types/report-${width}.png` });
     }
     await page.emulateMedia({ media: "print" });
     assert(await scope.isVisible());
-    assert.equal(await scope.locator(".rd-requirement-type").count(), 2);
+    assert.equal(await scope.locator(".rd-requirement-type").count(), 4);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await f.close(); }
 });

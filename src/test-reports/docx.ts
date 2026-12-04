@@ -39,13 +39,17 @@ function heading(text: string, subheading = false): Paragraph {
     keepNext: true, widowControl: true, children: runs(text, { size: subheading ? 24 : 32, bold: true, color: "000000" }) });
 }
 
-type Cell = string | { text: string; link?: string; rowSpan?: number };
-function table(headers: string[], rows: Cell[][], widths: number[], centered: number[] = []): Table {
+type Cell = string | { text: string; link?: string };
+
+function table(headers: string[], rows: Cell[][], widths: number[], centered: number[] = [], repeatHeader = false): Table {
   return new Table({
     width: { size: pageWidth, type: WidthType.DXA }, columnWidths: widths, layout: TableLayoutType.FIXED,
     borders: { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border },
     rows: [headers, ...rows].map((values, index) => new TableRow({
-      tableHeader: index === 0,
+      // `tblHeader` is a pagination instruction, not a visual style.  Mark
+      // only the actual long-running table header; emitting `tblHeader=off`
+      // on every other row makes some importers associate adjacent tables.
+      ...(repeatHeader && index === 0 ? { tableHeader: true } : {}),
       // Long user-authored records may flow across pages instead of leaving a large gap.
       cantSplit: index === 0 || values.every(value => (typeof value === "string" ? value : value.text).length < 500),
       children: values.map((value, column) => {
@@ -54,7 +58,6 @@ function table(headers: string[], rows: Cell[][], widths: number[], centered: nu
         const link = typeof value === "string" ? undefined : value.link;
         return new TableCell({
           width: { size: widths[column]!, type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER,
-          ...(typeof value === "string" || value.rowSpan === undefined ? {} : { rowSpan: value.rowSpan }),
           margins: { top: 120, bottom: 120, left: 140, right: 140 },
           shading: { fill: index === 0 ? "303A33" : index % 2 === 0 ? "F3F5F2" : "FFFFFF" },
           children: [new Paragraph({ style: "ReportTable", alignment: centered.includes(column) ? AlignmentType.CENTER : AlignmentType.LEFT,
@@ -69,9 +72,9 @@ function table(headers: string[], rows: Cell[][], widths: number[], centered: nu
 
 function renderContentTable(content: ReportContentTable): Table {
   const count = content.columns.length;
-  const widths = count === 2 ? [2500, pageWidth - 2500] : Array.from({ length: count }, () => Math.floor(pageWidth / count));
+  const widths = content.widths?.length === count ? content.widths : count === 2 ? [2500, pageWidth - 2500] : Array.from({ length: count }, () => Math.floor(pageWidth / count));
   const rows = content.rows.map(row => content.columns.map(column => row[column.key] ?? { text: "" }));
-  return table(content.columns.map(column => column.label), rows.length ? rows : [content.columns.map((_, index) => ({ text: index === 0 ? content.empty : "" }))], widths);
+  return table(content.columns.map(column => column.label), rows.length ? rows : [content.columns.map((_, index) => ({ text: index === 0 ? content.empty : "" }))], widths, [], content.repeatHeader === true);
 }
 
 function renderContentBlock(block: ReportDocumentBlock): Array<Paragraph | Table> {
@@ -80,17 +83,39 @@ function renderContentBlock(block: ReportDocumentBlock): Array<Paragraph | Table
   return prose(block.text, block.style === "meta" ? "ReportMeta" : block.style === "lead" ? "ReportLead" : "ReportBody");
 }
 
-function renderContentSection(section: ReportDocumentSection): Array<Paragraph | Table> {
-  return [heading(section.title), ...(section.detail ? [paragraph(section.detail, "ReportMeta")] : []), ...section.blocks.flatMap(renderContentBlock)];
+/**
+ * Keep adjacent tables structurally separate in the DOCX XML.  Word itself
+ * handles back-to-back tables well, but other renderers can carry a repeated
+ * header across the boundary when there is no paragraph between them.
+ */
+function renderContentBlocks(blocks: ReportDocumentBlock[]): Array<Paragraph | Table> {
+  const rendered: Array<Paragraph | Table> = [];
+  let previousWasTable = false;
+  for (const block of blocks) {
+    if (previousWasTable && block.kind === "table") {
+      rendered.push(new Paragraph({ spacing: { before: 0, after: 0, line: 1 }, children: [] }));
+    }
+    rendered.push(...renderContentBlock(block));
+    previousWasTable = block.kind === "table";
+  }
+  return rendered;
+}
+
+function renderContentSection(section: ReportDocumentSection, number?: number): Array<Paragraph | Table> {
+  const numerals = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
+  const title = number === undefined ? section.title : `${numerals[number - 1] ?? number}、${section.title}`;
+  return [heading(title), ...(section.detail ? [paragraph(section.detail, "ReportMeta")] : []), ...renderContentBlocks(section.blocks)];
 }
 
 /** Native Word styles, lists, links and tables remain editable in Word and Pages. */
 export async function renderTestReportDocx(report: TestReport): Promise<Buffer> {
   const content = reportDocumentContent(report);
+  let sectionNumber = 0;
+  const numberedSections = content.sections.flatMap(section => renderContentSection(section, section.key === "warnings" ? undefined : ++sectionNumber));
   const children: Array<Paragraph | Table> = [
     new Paragraph({ heading: HeadingLevel.TITLE, children: runs(content.title, { size: 52, bold: true, color: "000000" }) }),
     renderContentTable(content.metadata),
-    ...content.sections.flatMap(renderContentSection),
+    ...numberedSections,
     ...renderContentSection(content.signing),
     heading(content.archiveTitle),
     renderContentTable(content.archive),

@@ -26,6 +26,7 @@ ${renderReportToolbar(undefined, { standalone: true })}${renderWorkspaceControls
 
 export function renderTestReportMarkdown(report: TestReport): string {
   const content = reportDocumentContent(report);
+  const sectionNumerals = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
   const cell = (value: string) => value.replaceAll("|", "\\|").replace(/\r?\n/g, "<br>");
   const tableCell = (value: ReportContentCell) => value.link ? `[${cell(value.text)}](${value.link})` : cell(value.text);
   const renderTable = (table: { columns: Array<{ label: string; key: string }>; rows: Array<Record<string, ReportContentCell>>; empty: string }) => [
@@ -35,14 +36,17 @@ export function renderTestReportMarkdown(report: TestReport): string {
   ];
   const renderBlock = (block: ReportDocumentBlock): string[] => block.kind === "table" ? renderTable(block.table) : block.kind === "list" ? block.items.map(item => `- ${item}`) : block.text.split(/\n\s*\n/);
   const renderSection = (section: ReportDocumentSection, number?: number): string[] => [
-    `## ${number === undefined ? "" : `${number}、`}${section.title}`.trim(),
+    `## ${number === undefined ? "" : `${sectionNumerals[number - 1] ?? number}、`}${section.title}`.trim(),
     ...(section.detail ? ["", section.detail] : []),
     "",
     ...section.blocks.flatMap(renderBlock),
     "",
   ];
   const lines = [`# ${content.title}`, "", `## ${content.metadataTitle}`, "", ...renderTable(content.metadata), ""];
-  content.sections.forEach((section, index) => lines.push(...renderSection(section, index + 1)));
+  let sectionNumber = 0;
+  for (const section of content.sections) {
+    lines.push(...renderSection(section, section.key === "warnings" ? undefined : ++sectionNumber));
+  }
   lines.push(...renderSection(content.signing), `## ${content.archiveTitle}`, "", ...renderTable(content.archive), "");
   return lines.join("\n");
 }
