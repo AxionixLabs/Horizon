@@ -146,14 +146,6 @@
 .rd-document .rd-archive { display: grid; padding: 40px 0; scroll-margin-top: 80px; outline: none; }
 .rd-document .rd-archive h2 { font-size: 22px; font-weight: 500; }
 .rd-document .rd-archive p { color: var(--muted); font-size: 12px; margin-top: 8px; }
-.rd-document .rd-archive-table-wrap { min-width: 0; }
-.rd-document .rd-archive-table { min-width: 0 !important; }
-.rd-document .rd-archive-table th,.rd-document .rd-archive-table td { white-space: normal; overflow-wrap: anywhere; }
-.rd-document .rd-archive-table thead th { text-align: left; }
-.rd-document .rd-archive-table tbody th { width: 160px; color: var(--ink); background: var(--surface); font-weight: 400; }
-.rd-document .rd-archive-table .rd-archive-field-column { width: 160px; }
-.rd-document .rd-archive-fingerprint { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.rd-document .rd-archive-fingerprint code { min-width: 0; flex: 1; font: inherit; overflow-wrap: anywhere; }
 .rd-document .rd-fingerprint { display: flex; align-items: center; gap: 24px; }
 .rd-document .rd-hash { min-width: 0; flex: 1; }
 .rd-document .rd-hash span { color: var(--muted); font-size: 12px; display: block; margin-bottom: 8px; }
@@ -352,7 +344,6 @@
 .rd-document .rd-compatibility-requirement-index { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border: 1px solid var(--line); border-radius: 50%; color: var(--secondary); font-size: 11px; }
 .rd-document .rd-compatibility-requirement-heading h3 { min-width: 0; margin: 0; color: var(--ink); font-size: 14px; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
 .rd-document .rd-compatibility-requirement-heading h3 a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
-.rd-document .rd-compatibility-requirement-disabled { cursor: not-allowed; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .rd-document .rd-compatibility-platform-list { display: grid; gap: 10px; }
 .rd-document .rd-compatibility-group { min-width: 0; }
 .rd-document .rd-compatibility-group + .rd-compatibility-group { padding-top: 10px; border-top: 1px solid var(--line); }
@@ -398,7 +389,6 @@
   .rd-document .rd-chapter,.rd-document .rd-archive,.rd-document .rd-verdict { scroll-margin-top: 76px; }
   .rd-document .rd-chapter-heading { flex-wrap: wrap; }
   .rd-document .rd-platform-name { gap: 8px; }
-  .rd-document .rd-archive-table .rd-archive-field-column,.rd-document .rd-archive-table tbody th { width: 120px; }
   .rd-document .rd-compatibility-requirement { padding: 10px 12px; }
   .rd-document .rd-system-card { width: 32px; height: 32px; }
   .rd-document .rd-system-card > img { width: 32px; height: 32px; }

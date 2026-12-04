@@ -28,11 +28,9 @@ export function renderReportCompatibility(groups: ReportCompatibilityGroup[]): s
   const showRequirementTitles = entries.length > 1 || entries.some(requirement => requirement.title);
   return `<div class="rd-compatibility-requirements">${entries.map((requirement, index) => {
     const taskName = requirement.title || "当前需求";
-    const taskTitle = entries.length > 1
-      ? `<span class="rd-compatibility-requirement-disabled" aria-disabled="true" title="合并报告中的需求暂不支持跳转">${h(taskName)}</span>`
-      : requirement.candidateId
-        ? `<a href="/management?task=${encodeURIComponent(requirement.candidateId)}#tasks" target="_blank" rel="noopener noreferrer">${h(taskName)}</a>`
-        : h(taskName);
+    const taskTitle = requirement.candidateId
+      ? `<a href="/management?task=${encodeURIComponent(requirement.candidateId)}#tasks" target="_blank" rel="noopener noreferrer">${h(taskName)}</a>`
+      : h(taskName);
     const heading = showRequirementTitles ? `<header class="rd-compatibility-requirement-heading"><span class="rd-compatibility-requirement-index">${index + 1}</span><h3>${taskTitle}</h3></header>` : "";
     const platforms = requirement.platforms.map(({ group, task }) => renderCompatibilityPlatform(group, task, taskName)).join("");
     return `<article class="rd-compatibility-requirement" data-report-requirement="${h(requirement.candidateId ?? String(index))}">${heading}<div class="rd-compatibility-platform-list">${platforms}</div></article>`;
