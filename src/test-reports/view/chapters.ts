@@ -1,13 +1,14 @@
 import type { TestReport } from "../types.js";
 import type { ReportDocumentOptions } from "./options.js";
 import { reportHtml } from "../html.js";
-import { reportStatusLabel, reportRegressionText } from "../presentation.js";
+import { reportStatusLabel } from "../presentation.js";
 import { groupReportCompatibility } from "../compatibility.js";
 import { icon } from "./shared.js";
 import { renderReportApproval } from "./review.js";
 import { renderReportDefects } from "./defects.js";
 import { renderReportCompatibility } from "./compatibility.js";
 import { renderReportRequirements } from "./requirements.js";
+import { reportDocumentContent } from "../content.js";
 
 export interface ReportChapter {
   key: string;
@@ -18,20 +19,39 @@ export interface ReportChapter {
 
 /** Visibility, numbering, navigation and reading counts share this ordered chapter list. */
 export function reportChapters(report: TestReport, options: ReportDocumentOptions): ReportChapter[] {
-  const model = report.model, doc = model.document, h = reportHtml;
-  const groups = groupReportCompatibility(model), scopeText = reportRegressionText(model);
+  const model = report.model, h = reportHtml, documentContent = reportDocumentContent(report);
+  const contentSection = (key: string) => documentContent.sections.find(section => section.key === key);
+  const sectionTitle = (key: string) => contentSection(key)?.title ?? "";
+  const groups = groupReportCompatibility(model);
   const chapters: ReportChapter[] = [];
   const add = (key: string, label: string, heading: string, content: string, detail = "") => {
     const number = ["一", "二", "三", "四", "五", "六"][chapters.length]!;
     chapters.push({ key, label, number, html: `<section id="report-${key}" data-report-section="${key}" tabindex="-1" class="rd-chapter"><header class="rd-chapter-heading"><h2><span>${number}、</span>${heading}</h2>${detail ? `<p>${detail}</p>` : ""}</header>${content}</section>` });
   };
-  add("conclusion", "测试结论", "测试结论", `<div class="rd-conclusion-body"><p>${h(model.conclusion.reviewText || "尚未填写测试结论")}</p>${model.conclusion.gateReasons.length ? `<ul class="rd-gates">${model.conclusion.gateReasons.map(reason => `<li>${h(reason)}</li>`).join("")}</ul>` : ""}</div>${!options.preview ? `<div class="rd-signoff" data-report-approval>${renderReportApproval(report)}</div><div class="rd-feedback-row"><div class="rd-report-feedback" data-report-feedback role="status"></div>${options.standalone ? '<button type="button" class="rd-control" data-report-reload hidden>重新读取</button>' : ""}</div>` : ""}`, options.preview ? h(reportStatusLabel(model.conclusion.status)) : "");
-  add("risk", "风险及预警", "风险及预警", `<div class="rd-risk-list">${model.risks.length ? model.risks.map((risk, index) => `<article class="rd-risk-lead"><span class="rd-risk-index">${index + 1}</span><p>${h(risk)}</p></article>`).join("") : '<p class="rd-empty">未提供风险评估</p>'}</div>`);
-  add("version", "版本内容", "本次版本内容", renderReportRequirements(report), `${model.versionContents.length} 项版本内容`);
-  if (scopeText.trim()) add("scope", "回归范围", "通用回归范围", `<div class="rd-regression-text">${h(scopeText)}</div>`);
-  if (groups.length) add("compatibility", "兼容性测试", "兼容性与适配", renderReportCompatibility(groups));
-  add("bugs", "遗留缺陷", "遗留缺陷", renderReportDefects(report, options), `${model.bugs.length} 项未解决`);
-  chapters.push({ key: "fingerprint", label: "报告归档", html: `${model.dataQualityWarnings.length ? `<details class="rd-disclosure"><summary>数据范围与限制 <span>${model.dataQualityWarnings.length} 项说明 ${icon("chevron")}</span></summary><ul>${model.dataQualityWarnings.map(item => `<li>${h(item)}</li>`).join("")}</ul></details>` : ""}
-<section id="report-fingerprint" data-report-section="fingerprint" tabindex="-1" class="rd-archive"><div><h2>报告归档</h2><p>内容指纹不等同于签名验真</p></div><div><div class="rd-fingerprint"><div class="rd-hash"><span>SHA-256 / 内容指纹</span><code data-report-fingerprint>${h(report.fingerprint)}</code></div><button type="button" class="rd-control rd-icon-only" data-report-action="copy" aria-label="复制指纹" title="复制指纹">${icon("copy")}</button></div><div class="rd-archive-meta"><span>报告编号 / ${h(report.id)}</span><span>规则集 / ${h(report.ruleSetId)} · v${h(doc.ruleSetVersion)}</span><span>模板 / ${h(report.templateId)}</span></div></div></section>` });
+  const reportSection = contentSection("conclusion");
+  const riskSection = contentSection("risk");
+  const versionSection = contentSection("version");
+  const compatibilitySection = documentContent.sections.find(section => section.key.startsWith("compatibility"));
+  const bugsSection = contentSection("bugs");
+  const conclusionTextBlock = reportSection?.blocks.find(block => block.kind === "paragraph" && block.style !== "lead");
+  const conclusionText = conclusionTextBlock?.kind === "paragraph" ? conclusionTextBlock.text : "";
+  const riskBlock = riskSection?.blocks.find(block => block.kind === "list");
+  const risks = riskBlock?.kind === "list" ? riskBlock.items : [];
+  const conclusionSection = contentSection("conclusion")!;
+  const scopeSection = contentSection("scope");
+  const scopeBlock = scopeSection?.blocks.find(block => block.kind === "paragraph");
+  const scopeText = scopeBlock?.kind === "paragraph" ? scopeBlock.text : "";
+  add("conclusion", sectionTitle("conclusion"), sectionTitle("conclusion"), `<div class="rd-conclusion-body"><p>${h(conclusionText)}</p>${conclusionSection.blocks.some(block => block.kind === "list") ? `<ul class="rd-gates">${conclusionSection.blocks.filter(block => block.kind === "list").flatMap(block => block.kind === "list" ? block.items : []).map(reason => `<li>${h(reason.replace(/^待确认　/, ""))}</li>`).join("")}</ul>` : ""}</div>${!options.preview ? `<div class="rd-signoff" data-report-approval>${renderReportApproval(report)}</div><div class="rd-feedback-row"><div class="rd-report-feedback" data-report-feedback role="status"></div>${options.standalone ? '<button type="button" class="rd-control" data-report-reload hidden>重新读取</button>' : ""}</div>` : ""}`, options.preview ? h(reportStatusLabel(model.conclusion.status)) : "");
+  add("risk", sectionTitle("risk"), sectionTitle("risk"), `<div class="rd-risk-list">${risks.map((risk, index) => `<article class="rd-risk-lead"><span class="rd-risk-index">${index + 1}</span><p>${h(risk)}</p></article>`).join("")}</div>`);
+  add("version", sectionTitle("version"), sectionTitle("version"), renderReportRequirements(report), versionSection?.detail ?? "");
+  if (scopeText.trim()) add("scope", sectionTitle("scope"), sectionTitle("scope"), `<div class="rd-regression-text">${h(scopeText)}</div>`);
+  if (groups.length) add("compatibility", compatibilitySection?.title ?? "", compatibilitySection?.title ?? "", renderReportCompatibility(groups));
+  add("bugs", sectionTitle("bugs"), sectionTitle("bugs"), renderReportDefects(report, options), bugsSection?.detail ?? "");
+  const warningsSection = contentSection("warnings");
+  const warningBlock = warningsSection?.blocks.find(block => block.kind === "list");
+  const warnings = warningBlock?.kind === "list" ? warningBlock.items : [];
+  const archiveValues = documentContent.archive.rows.map(row => `${row.label?.text ?? ""} / ${row.value?.text ?? ""}`).map(h);
+  chapters.push({ key: "fingerprint", label: documentContent.archiveTitle, html: `${warnings.length ? `<details class="rd-disclosure"><summary>${h(warningsSection?.title ?? "")} <span>${warnings.length} 项说明 ${icon("chevron")}</span></summary><ul>${warnings.map(item => `<li>${h(item)}</li>`).join("")}</ul></details>` : ""}
+<section id="report-fingerprint" data-report-section="fingerprint" tabindex="-1" class="rd-archive"><div><h2>${h(documentContent.archiveTitle)}</h2><p>内容指纹不等同于签名验真</p></div><div><div class="rd-fingerprint"><div class="rd-hash"><span>SHA-256 / 内容指纹</span><code data-report-fingerprint>${h(documentContent.fingerprint)}</code></div><button type="button" class="rd-control rd-icon-only" data-report-action="copy" aria-label="复制指纹" title="复制指纹">${icon("copy")}</button></div><div class="rd-archive-meta">${archiveValues.map(value => `<span>${value}</span>`).join("")}</div></div></section>` });
   return chapters;
 }

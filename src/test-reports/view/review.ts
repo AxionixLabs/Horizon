@@ -40,10 +40,18 @@ export function renderReportApproval(report: TestReport): string {
     : `<span class="rd-action-status">${report.latestReportId ? "已生成新版" : state.availability !== "available" ? "本版仅供查阅" : state.returned ? "待主责修订" : state.state === "draft" ? "待主责申请" : state.state === "pending-signature" ? "等待管理员签发" : "已完成签发"}</span>`;
   const secondary = actions?.edit ? button("data-report-edit", "编辑正文") : actions?.withdraw ? button("data-report-withdraw", "撤回申请") : actions?.return ? button("data-report-return", "打回修订") : "";
   const reasons = [report.returnReview ? `退回原因：${report.returnReview.reason}` : "", report.invalidReason ? `${state.notice}：${report.invalidReason}` : ""].filter(Boolean);
-  return `<div class="rd-signoff-copy"><div class="rd-signoff-meta"><span>签发记录 · ${reportVersionLabel(report)}</span></div>
-<div class="rd-signoff-state"><strong data-report-state="${state.state}">${reportLifecycleMark(state.state)}${state.label}</strong>${state.state === "signed" && state.availability === "available" ? '<div class="rd-seal" aria-label="报告已签发"><span>测试通过</span><small>已签发</small></div>' : ""}</div>
-<div class="rd-signoff-details"${reasons.length ? ' tabindex="0" role="region" aria-label="签发详情"' : ""}><p class="rd-signoff-summary">${h(credit)}</p>${reasons.map(reason => `<p class="rd-review-warning">${h(reason)}</p>`).join("") || (report.contentHistory?.length ? `<small>正文修正 ${report.contentHistory.length} 次</small>` : "")}</div></div>
-<div class="rd-signoff-action"><div class="rd-signoff-primary">${primary}</div><div class="rd-signoff-secondary">${secondary}</div></div>`;
+  const completed = state.state === "signed" && state.availability === "available" && !secondary;
+  const creditMarkup = latest
+    ? `<span class="rd-signoff-person">${h(latest.displayName)}</span><time datetime="${h(latest.at)}">${h(date(latest.at))}</time><span class="rd-signoff-action-label">${h(descriptions[latest.action])}</span>`
+    : returned
+      ? `<span class="rd-signoff-person">${h(returned.displayName)}</span><time datetime="${h(returned.returnedAt)}">${h(date(returned.returnedAt))}</time><span class="rd-signoff-action-label">打回</span>`
+      : signature
+        ? `<span class="rd-signoff-person">${h(signature.displayName)}</span><time datetime="${h(signature.signedAt)}">${h(date(signature.signedAt))}</time><span class="rd-signoff-action-label">签发</span>`
+        : `<span>${h(credit)}</span>`;
+  return `<div class="rd-signoff-copy"><div class="rd-signoff-meta"><span>签发记录</span></div>
+<div class="rd-signoff-state"><strong data-report-state="${state.state}">${reportLifecycleMark(state.state)}${state.label}</strong>${state.state === "signed" && state.availability === "available" ? `<div class="rd-seal" aria-label="报告已签发"><span class="rd-seal-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><circle class="rd-seal-orbit" cx="24" cy="24" r="19"/><path class="rd-seal-paper" d="M17 10.5h10.5L34 17v20.5H17z"/><path class="rd-seal-fold" d="M27.5 10.5V17H34"/><path class="rd-seal-check" d="m20.5 27 3 3 7-8"/></svg></span><span class="rd-seal-copy"><small>签发</small><strong>${reportVersionLabel(report)}</strong></span></div>` : ""}</div>
+<div class="rd-signoff-details"${reasons.length ? ' tabindex="0" role="region" aria-label="签发详情"' : ""}><p class="rd-signoff-summary">${creditMarkup}</p>${reasons.map(reason => `<p class="rd-review-warning">${h(reason)}</p>`).join("") || (report.contentHistory?.length ? `<small>正文修正 ${report.contentHistory.length} 次</small>` : "")}</div></div>
+<div class="rd-signoff-action${completed ? " is-complete" : ""}"><div class="rd-signoff-primary">${primary}</div>${secondary ? `<div class="rd-signoff-secondary">${secondary}</div>` : ""}</div>`;
 }
 
 function renderRevisionDialogs(): string {

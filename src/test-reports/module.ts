@@ -10,7 +10,7 @@ import { renderEmptyReportWorkspace, renderTestReportPage, TEST_REPORT_CSP } fro
 import { TestReportConflictError, TestReportForbiddenError, TestReportNotFoundError, TestReportService, TestReportSourceError, TestReportValidationError, type TestReportZentaoSource } from "./service.js";
 import type { ReportRuleSet, TestReportRepository } from "./types.js";
 import { hasPermission } from "../security/types.js";
-import { ReportContentValidationError } from "./content.js";
+import { reportDocumentContent, ReportContentValidationError } from "./content.js";
 import { isStoredTaskOwner, TaskAccessDeniedError } from "../release-testing/task-permissions.js";
 import { createTestReportExporter, ReportExportError, reportExportFormat, type TestReportExporter } from "./export.js";
 
@@ -177,7 +177,7 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
               const report = await service.getReport(params.id!, request.principal!);
               const result = await exporter.export(report, format, request.signal);
               const types = { docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", md: "text/markdown; charset=utf-8" };
-              const filename = `${report.model.document.reportTitle.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 100)}-${report.id.slice(0, 8)}.${format}`;
+              const filename = `${reportDocumentContent(report).title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 100)}-${report.id.slice(0, 8)}.${format}`;
               return { status: 200, contentType: "application/octet-stream", headers: {
                 "content-type": types[format], "content-disposition": `attachment; filename="test-report-${report.id}.${format}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
                 "content-length": String(result.length), "cache-control": "no-store", "x-content-type-options": "nosniff",

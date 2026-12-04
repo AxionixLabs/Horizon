@@ -1,14 +1,14 @@
 /* Interaction polish: unslop by Damir Sokolovsky (@heydamir), CC BY 4.0. */
-.assignment-owner-field { position: relative; min-width: 0; align-self: start; }
-.assignment-owner-field > .select-field > span:first-child { padding-right: 64px; }
-.assignment-notice-line { position: absolute; top: -2px; right: 0; display: flex; align-items: center; height: 24px; color: var(--muted); font-size: 12px; }
+.assignment-owner-field { position: relative; min-width: 0; align-self: start; font-size: 12px; }
+.assignment-owner-field > .select-field > span:first-child { padding-right: 0; }
+.assignment-notice-line { position: absolute; top: -2px; left: calc(4em + 32px); display: flex; align-items: center; height: 24px; color: var(--muted); font-size: 12px; }
 .assignment-owner-field .assignment-notice-line button { border: 0; background: transparent; color: inherit; padding: 0 3px; min-height: 24px; font: inherit; flex: none; cursor: pointer; }
 .assignment-owner-field .assignment-notice-line button:disabled { cursor: not-allowed; opacity: .5; }
 .assignment-notice-history { margin-left: auto; width: 24px; display: grid; place-items: center; }
 .assignment-history-popover { position: fixed; inset: auto; margin: 0; padding: 5px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); box-shadow: 0 14px 40px #0002; font-family: inherit; }
 .assignment-history-popover::backdrop { background: transparent; }
 
-.assignment-notify-anchor { position: absolute; top: -2px; right: 28px; width: 24px; height: 24px; border-radius: 6px; }
+.assignment-notify-anchor { position: absolute; top: -2px; left: calc(4em + 4px); width: 24px; height: 24px; border-radius: 6px; }
 .assignment-notify-anchor:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .assignment-owner-field .assignment-notify-action { position: relative; display: grid; place-items: center; width: 24px; height: 24px; min-height: 24px; margin: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--accent); cursor: pointer; transition: background-color 160ms ease, color 160ms ease; }
 .assignment-notify-action[data-state=ready] { background: var(--accent-pale); }

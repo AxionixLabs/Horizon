@@ -1,5 +1,8 @@
-import type { ReportContentFields, ReportContentInput, TestReport } from "./types.js";
-import { reportRegressionText } from "./presentation.js";
+import type { ReportBug, ReportContentFields, ReportContentInput, ReportVersionContent, TestReport } from "./types.js";
+import { reportDate } from "./view/shared.js";
+import { REPORT_REQUIREMENT_HEADERS, reportLifecycle, reportRegressionText, reportRequirementTableGroups, reportStatusLabel, reportTaskTypeLabel, sortedReportBugs } from "./presentation.js";
+import { groupReportCompatibility, compatibilityTable } from "./compatibility.js";
+import { platformLabel } from "../release-testing/catalog.js";
 
 export class ReportContentValidationError extends Error {}
 
@@ -36,4 +39,206 @@ export function parseReportContent(input: unknown): ReportContentInput {
       if (Object.keys(row).some(key => key !== "title")) fail("版本内容包含不支持的字段");
       return { title: text(row.title, "版本内容", 10000, true) }; }),
     regressionScopeText: text(value.regressionScopeText, "通用回归范围", 50000), bugIds: value.bugIds as number[] };
+}
+
+/** A report field is content, while its renderer decides the layout. */
+export interface ReportContentField {
+  label: string;
+  value: string;
+}
+
+export interface ReportTableColumn {
+  key: string;
+  label: string;
+}
+
+export interface ReportContentCell {
+  text: string;
+  link?: string;
+}
+
+export interface ReportContentTable {
+  columns: ReportTableColumn[];
+  rows: Array<Record<string, ReportContentCell>>;
+  empty: string;
+}
+
+export type ReportDocumentBlock =
+  | { kind: "paragraph"; text: string; style?: "body" | "meta" | "lead" }
+  | { kind: "list"; items: string[]; style?: "body" | "meta" }
+  | { kind: "table"; table: ReportContentTable };
+
+export interface ReportDocumentSection {
+  key: string;
+  title: string;
+  detail?: string;
+  blocks: ReportDocumentBlock[];
+}
+
+export interface ReportDocumentContent {
+  title: string;
+  documentProperties: {
+    subject: string;
+    description: string;
+    header: string;
+  };
+  metadataTitle: string;
+  metadata: ReportContentTable;
+  sections: ReportDocumentSection[];
+  signing: ReportDocumentSection;
+  archiveTitle: string;
+  archive: ReportContentTable;
+  fingerprint: string;
+}
+
+export interface ReportContent {
+  metadata: ReportContentField[];
+  people: ReportContentField[];
+  conclusion: {
+    status: string;
+    unresolvedBugCount: number;
+    reviewText: string;
+    gateReasons: string[];
+  };
+  risks: string[];
+  versionContents: ReportVersionContent[];
+  regressionScopeText: string;
+  bugs: ReportBug[];
+  bugTable: ReportContentTable;
+  dataQualityWarnings: string[];
+  archive: ReportContentField[];
+}
+
+/**
+ * The frozen report is the only source for exported content. HTML, DOCX and
+ * Markdown may choose different typography and layout, but they must consume
+ * the same projection and never rebuild report fields independently.
+ */
+export function reportContent(report: TestReport): ReportContent {
+  const model = report.model;
+  const doc = model.document;
+  const people: ReportContentField[] = [
+    { label: "测试主责", value: doc.owner },
+    { label: "测试支撑", value: doc.testSupports.join("、") || "未配置" },
+    { label: "相关人员", value: doc.developers.join("、") || "未配置" },
+    { label: "生成时间 · 北京时间", value: reportDate(report.generatedAt) },
+  ];
+  const metadata: ReportContentField[] = [
+    { label: "项目集", value: doc.projectName },
+    { label: "任务", value: doc.taskTitle },
+    { label: "任务类型", value: reportTaskTypeLabel(model) },
+    ...(model.release ? [{ label: "发布版本", value: model.release.version }, { label: "关联需求", value: `${model.release.candidateIds.length} 个` }] : []),
+    { label: "客户端版本", value: doc.clientVersions.join("\n") || "未提供" },
+    { label: "签发状态", value: reportLifecycle(report).label },
+    ...people,
+  ];
+  return {
+    metadata,
+    people,
+    conclusion: {
+      status: reportLifecycle(report).label,
+      unresolvedBugCount: model.conclusion.unresolvedBugCount,
+      reviewText: model.conclusion.reviewText || "尚未填写测试结论",
+      gateReasons: [...model.conclusion.gateReasons],
+    },
+    risks: model.risks.length ? [...model.risks] : ["未提供风险评估"],
+    versionContents: [...model.versionContents],
+    regressionScopeText: model.regressionScopeText,
+    bugs: [...model.bugs],
+    bugTable: {
+      columns: [
+        { key: "id", label: "编号" },
+        { key: "title", label: "问题描述" },
+        { key: "priority", label: "优先级" },
+        { key: "owner", label: "负责人" },
+        { key: "status", label: "状态" },
+      ],
+      rows: sortedReportBugs(model.bugs).map(bug => ({
+        id: { text: `#${bug.id}`, ...(bug.url ? { link: bug.url } : {}) },
+        title: { text: bug.title },
+        priority: { text: [1, 2, 3, 4].includes(bug.priority) ? `P${bug.priority}` : "未分级" },
+        owner: { text: bug.owner || "未分配" },
+        status: { text: reportStatusLabel(bug.status) },
+      })),
+      empty: "无遗留缺陷",
+    },
+    dataQualityWarnings: [...model.dataQualityWarnings],
+    archive: [
+      { label: "报告编号", value: report.id },
+      { label: "规则集", value: `${report.ruleSetId} · v${doc.ruleSetVersion}` },
+      { label: "模板", value: report.templateId },
+      { label: "内容指纹", value: report.fingerprint },
+    ],
+  };
+}
+
+function table(columns: ReportTableColumn[], rows: Array<Record<string, ReportContentCell>>, empty: string): ReportContentTable {
+  return { columns, rows, empty };
+}
+
+function section(key: string, title: string, blocks: ReportDocumentBlock[], detail?: string): ReportDocumentSection {
+  return { key, title, ...(detail ? { detail } : {}), blocks };
+}
+
+/** Canonical report document tree consumed by HTML, DOCX, Pages and Markdown. */
+export function reportDocumentContent(report: TestReport): ReportDocumentContent {
+  const model = report.model, content = reportContent(report), doc = model.document;
+  const metadataColumns = [{ key: "label", label: "字段" }, { key: "value", label: "内容" }];
+  const metadataRows = content.metadata.map(field => ({ label: { text: field.label }, value: { text: field.value } }));
+  const requirementGroups = reportRequirementTableGroups(model);
+  const requirementTable = table(REPORT_REQUIREMENT_HEADERS.map((label, index) => ({ key: ["requirement", "owner", "platform", "progress"][index]!, label })), requirementGroups.flatMap(group => {
+    const platforms = group.rows.map(row => `${platformLabel(row.platform.platform)} · ${row.platform.version || "未填写版本"}`).join("\n");
+    const progress = group.rows.map(row => row.platform.status === "completed" ? "内测已完成" : reportStatusLabel(row.platform.status)).join("\n");
+    return [{ requirement: { text: `${group.task.title}\n${group.task.testType}`, link: `/management?task=${encodeURIComponent(group.task.candidateId)}#tasks` }, owner: { text: group.task.owner }, platform: { text: platforms }, progress: { text: progress } }];
+  }), "无关联需求");
+  const versionTable = table([{ key: "title", label: "版本内容" }, { key: "source", label: "来源" }], content.versionContents.map(item => ({ title: { text: item.title }, source: { text: item.source === "requirements" ? "需求说明" : "人工补充" } })), "无版本内容");
+  const bugs = table(content.bugTable.columns, content.bugTable.rows, content.bugTable.empty);
+  const compatibilitySections = groupReportCompatibility(model).map(group => {
+    const compatibility = compatibilityTable(group);
+    const columns = compatibility.headers.map((label, index) => ({ key: `column${index}`, label }));
+    const rows = compatibility.rows.map(row => Object.fromEntries(row.map((value, index) => [`column${index}`, { text: value }])) as Record<string, ReportContentCell>);
+    return section(`compatibility-${group.platform}`, `${group.label} · 兼容性与适配`, [
+      { kind: "table", table: table(columns, rows, compatibility.empty) },
+    ], compatibility.summary);
+  });
+  const sections: ReportDocumentSection[] = [
+    section("conclusion", "测试结论", [
+      { kind: "paragraph", text: `${content.conclusion.status}　·　${content.conclusion.unresolvedBugCount} 项未解决缺陷`, style: "lead" },
+      { kind: "paragraph", text: content.conclusion.reviewText },
+      ...(content.conclusion.gateReasons.length ? [{ kind: "list" as const, items: content.conclusion.gateReasons.map(reason => `待确认　${reason}`), style: "meta" as const }] : []),
+    ]),
+    section("risk", "风险及预警", [{ kind: "list", items: content.risks }]),
+    section("version", "本次版本内容", [
+      ...(requirementTable.rows.length ? [{ kind: "table" as const, table: requirementTable }] : []),
+      { kind: "table", table: versionTable },
+      ...(model.requirementAttachments?.length ? [{ kind: "table" as const, table: table([{ key: "file", label: "需求附件" }, { key: "size", label: "大小" }], model.requirementAttachments.map(file => ({ file: { text: file.taskTitle ? `${file.taskTitle} · ${file.fileName}` : file.fileName }, size: { text: `${Math.ceil(file.size / 1024)} KB` } })), "无需求附件") }] : []),
+    ], `${content.versionContents.length} 项版本内容`),
+    ...(content.regressionScopeText.trim() ? [section("scope", "通用回归测试范围", [{ kind: "paragraph", text: content.regressionScopeText }])] : []),
+    ...compatibilitySections,
+    section("bugs", "遗留缺陷", [{ kind: "table", table: bugs }], `${content.bugs.length} 项未解决`),
+    ...(content.dataQualityWarnings.length ? [section("warnings", "数据范围与校验说明", [{ kind: "list", items: content.dataQualityWarnings }])] : []),
+  ];
+  const signingBlocks: ReportDocumentBlock[] = [
+    { kind: "paragraph", text: `${reportLifecycle(report).label}　·　报告版本 ${report.version ?? "未签发"}　·　正文修正 ${report.contentHistory?.length ?? 0} 次` },
+    ...(report.invalidReason ? [{ kind: "paragraph" as const, text: `${reportLifecycle(report).notice}；${report.invalidReason}`, style: "meta" as const }] : []),
+    ...(report.returnReview ? [{ kind: "paragraph" as const, text: `打回原因　${report.returnReview.reason}` }, { kind: "paragraph" as const, text: `${report.returnReview.displayName} · ${reportDate(report.returnReview.returnedAt)}`, style: "meta" as const }] : []),
+    ...(report.signatures?.length ? [{ kind: "table" as const, table: table([{ key: "signer", label: "签发人" }, { key: "at", label: "签发时间 北京时间" }], report.signatures.map(signature => ({ signer: { text: signature.displayName }, at: { text: reportDate(signature.signedAt) } })), "无签发记录") }] : []),
+    ...(report.contentHistory?.length ? [{ kind: "list" as const, items: report.contentHistory.map(change => `正文修正 ${change.revision}　${change.fields.join("、")}（${change.displayName} · ${reportDate(change.editedAt)}）${change.removedBugIds.length ? `；删除缺陷：${change.removedBugIds.map(id => `#${id}`).join("、")}` : ""}`) }] : []),
+    { kind: "paragraph", text: "正文修正与缺陷删除仅对本报告生效，不修改禅道。", style: "meta" },
+  ];
+  return {
+    title: doc.reportTitle,
+    documentProperties: {
+      subject: doc.taskTitle,
+      description: `${doc.reportTitle} · ${reportLifecycle(report).label}`,
+      header: `${doc.projectName}\t${doc.reportTitle}`,
+    },
+    metadataTitle: "报告信息",
+    metadata: table(metadataColumns, metadataRows, "无报告信息"),
+    sections,
+    signing: section("signing", "报告签发", signingBlocks),
+    archiveTitle: "报告归档",
+    archive: table([{ key: "label", label: "归档字段" }, { key: "value", label: "记录" }], content.archive.map(field => ({ label: { text: field.label }, value: { text: field.value } })), "无归档信息"),
+    fingerprint: report.fingerprint,
+  };
 }
