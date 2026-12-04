@@ -1,0 +1,46 @@
+/* A compact calendar control that stays inside the app's visual language. */
+.date-picker { min-width: 0; color: var(--date-ink, var(--ot-ink, var(--detail-ink, var(--ink)))); }
+.date-picker button { box-sizing: border-box; border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.date-picker button:disabled { cursor: default; }
+.date-picker svg { display: block; flex-shrink: 0; }
+.date-control { display: flex; align-items: center; height: 44px; border: 1px solid var(--date-line, var(--ot-line, var(--detail-line, var(--line)))); border-radius: 8px; background: var(--date-surface, var(--ot-surface, var(--panel))); }
+.date-control:focus-within, .date-control[data-open="true"] { border-color: var(--date-accent, var(--ot-accent, var(--accent))); outline: 2px solid color-mix(in srgb, var(--date-accent, var(--ot-accent, var(--accent))) 18%, transparent); outline-offset: 1px; }
+.date-control[data-invalid="true"] { border-color: var(--date-danger, var(--ot-danger, var(--red))); }
+.date-control > input { flex: 1; width: 0; height: 100%; min-height: 0; padding: 0 12px; border: 0; background: transparent; outline: none; color: inherit; font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.date-control[data-disabled="true"] { background: var(--date-raised, var(--ot-raised, var(--surface-alt))); }
+.date-trigger { display: flex; flex: none; align-items: center; justify-content: center; gap: 8px; height: 28px; min-height: 0; padding: 0 12px; border: 0; border-left: 1px solid var(--date-line, var(--ot-line, var(--detail-line, var(--line)))); border-radius: 0; color: var(--date-secondary, var(--ot-secondary, var(--detail-secondary, var(--secondary)))); background: transparent; font-size: 12px; line-height: 20px; white-space: nowrap; }
+.date-trigger:hover:enabled { color: var(--date-accent, var(--ot-accent, var(--accent))); }
+.date-format { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.date-popover { position: fixed; inset: auto; z-index: 120; margin: 0; padding: 12px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--date-line, var(--ot-line, var(--detail-line, var(--line)))); border-radius: 12px; background: var(--date-surface, var(--ot-surface, var(--panel))); color: var(--date-ink, var(--ot-ink, var(--detail-ink, var(--ink)))); box-shadow: var(--date-shadow, var(--ot-shadow, 0 8px 24px #0002)); font-size: 13px; line-height: 20px; }
+.date-popover:not(:popover-open) { display: none; }
+.date-heading { display: flex; flex: none; align-items: center; justify-content: space-between; min-height: 56px; padding: 0 4px 12px; border-bottom: 1px solid var(--date-line, var(--ot-line, var(--detail-line, var(--line)))); }
+.date-month-heading { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: inherit; text-align: left; }
+.date-month-heading > span { display: flex; align-items: center; gap: 4px; color: var(--date-secondary, var(--ot-secondary, var(--detail-secondary, var(--secondary)))); font-size: 12px; line-height: 20px; }
+.date-month-heading strong { font-size: 24px; line-height: 28px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.date-month-heading strong span { font-size: 14px; }
+.date-month-heading:hover { color: var(--date-accent, var(--ot-accent, var(--accent))); }
+.date-navigation { display: flex; gap: 4px; }
+.date-navigation .icon-button { display: inline-grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 8px; color: var(--date-secondary, var(--ot-secondary, var(--detail-secondary, var(--secondary)))); }
+.date-navigation .icon-button:hover:not(:disabled) { background: var(--date-raised, var(--ot-raised, var(--surface-alt))); color: var(--date-ink, var(--ot-ink, var(--detail-ink, var(--ink)))); }
+.date-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 8px 0; }
+.date-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.date-week + .date-week { margin-top: 4px; }
+.date-week [role="columnheader"] { display: grid; place-items: center; height: 24px; color: var(--date-muted, var(--ot-muted, var(--detail-muted, var(--muted)))); font-size: 12px; }
+.date-day { display: flex; align-items: center; justify-content: center; width: 100%; height: 32px; min-height: 0; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.date-day[data-outside="true"] { color: var(--date-muted, var(--ot-muted, var(--detail-muted, var(--muted)))); }
+.date-day:hover:enabled, .date-months button:hover:enabled { background: var(--date-hover, var(--ot-hover, var(--surface-alt))); border-color: var(--date-line, var(--ot-line, var(--detail-line, var(--line)))); }
+.date-day[aria-current="date"] { border-color: var(--date-accent, var(--ot-accent, var(--accent))); }
+.date-day[data-selected="true"], .date-day[data-selected="true"]:hover { background: var(--date-accent, var(--ot-accent, var(--accent))); color: var(--date-action-ink, var(--action-ink)); border-color: var(--date-accent, var(--ot-accent, var(--accent))); }
+.date-day:focus-visible { outline-offset: 1px; }
+.date-year-field { display: flex; align-items: center; gap: 8px; padding-left: 4px; }
+.date-year-field > span { color: var(--date-secondary, var(--ot-secondary, var(--detail-secondary, var(--secondary)))); font-size: 12px; }
+.date-year-field input { width: 76px; height: 36px; min-height: 0; padding: 4px 8px; border: 1px solid var(--date-line, var(--ot-line, var(--detail-line, var(--line)))); border-radius: 7px; background: var(--date-surface, var(--ot-surface, var(--panel))); color: inherit; font-size: 16px; font-variant-numeric: tabular-nums; }
+.date-months { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px 4px; }
+.date-months button { height: 40px; min-height: 0; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; font-size: 13px; line-height: 20px; }
+.date-months button[aria-pressed="true"] { color: var(--date-accent, var(--ot-accent, var(--accent))); background: var(--date-tint, var(--ot-tint, var(--accent-pale))); border-color: var(--date-line, var(--ot-line, var(--detail-line, var(--line)))); }
+.date-months p { grid-column: 1 / -1; margin: 0; color: var(--date-secondary, var(--ot-secondary, var(--detail-secondary, var(--secondary)))); text-align: center; font-size: 12px; line-height: 24px; }
+.date-footer { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--date-line, var(--ot-line, var(--detail-line, var(--line)))); }
+.date-footer button { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 8px; height: 32px; min-height: 0; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; font-size: 12px; line-height: 20px; white-space: nowrap; }
+.date-footer button:hover:enabled { background: var(--date-hover, var(--ot-hover, var(--surface-alt))); color: var(--date-accent, var(--ot-accent, var(--accent))); }
+.date-today { color: var(--date-accent, var(--ot-accent, var(--accent))) !important; }
+.date-today time { color: var(--date-secondary, var(--ot-secondary, var(--detail-secondary, var(--secondary)))); font-variant-numeric: tabular-nums; }

@@ -177,6 +177,11 @@ body.task-detail-open { overflow: hidden; }
 #evidence-modal .detail-input-control.has-action input { padding-right: 64px; }
 #evidence-modal .detail-input-action { position: absolute; top: 8px; right: 6px; display: grid; place-items: center; width: 50px; height: 24px; border-left: 1px solid var(--detail-line); color: var(--green); font-size: 12px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 #evidence-modal .detail-input-action[aria-disabled=true] { color: var(--detail-muted); opacity: .55; cursor: default; text-decoration: none; }
+#evidence-modal .detail-input-label > .date-picker { width: 100%; }
+#evidence-modal .detail-input-label > .date-picker .date-control { height: var(--detail-control-height); border-color: var(--detail-line); background: var(--panel); }
+#evidence-modal .detail-input-label > .date-picker .date-control > input { box-sizing: border-box; width: 0; height: 100%; min-height: 0; border: 0; border-radius: 0; padding: 0 11px; color: var(--detail-ink); background: transparent; font-size: 13px; }
+#evidence-modal .detail-input-label > .date-picker .date-trigger { height: 28px; border-left-color: var(--detail-line); color: var(--detail-secondary); }
+#evidence-modal .detail-input-label > .date-picker .date-popover input { box-sizing: border-box; width: 76px; height: 36px; min-height: 0; border: 1px solid var(--detail-line); border-radius: 7px; padding: 4px 8px; color: var(--detail-ink); background: var(--panel); font-size: 16px; }
 #evidence-modal .detail-build-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--detail-field-gap); }
 #evidence-modal .detail-compatibility { justify-self: stretch; width: 100%; box-sizing: border-box; min-width: 0; max-width: 100%; margin: 0; padding: 12px; border: 1px solid var(--detail-line); border-radius: 10px; background: var(--panel); }
 #evidence-modal .detail-compatibility-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }

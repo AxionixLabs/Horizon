@@ -2,6 +2,7 @@ import type { RefObject } from "react";
 import type { ReleaseCandidate, SoftwareTarget, TaskAssignees, TestPersonnel } from "../../../src/release-testing/types.js";
 import { platformLabel } from "../../../src/release-testing/catalog.js";
 import { PlatformIcon } from "../../shared/BrandIcon.js";
+import { DatePicker } from "../../shared/DatePicker.js";
 import { Select, type SelectOption } from "../../shared/Select.js";
 import { AssignmentNoticeField } from "./AssignmentNoticeField.js";
 import { PersonSelect } from "../../shared/PersonSelect.js";
@@ -23,10 +24,14 @@ export function DetailCompletionFields({ draft, disabled, priorityDisabled, onCh
   return <div className="detail-fields detail-schedule-fields" role="group" aria-label="任务优先级与完成时间">
     <Select id="task-priority" label="优先级" value={draft.priority} disabled={priorityDisabled}
       options={["P0", "P1", "P2", "P3"].map(value => ({ value, label: value }))} onChange={priority => onChange({ priority: priority as Draft["priority"] })} />
-    <DetailInput id="task-planned-completion" label="预计完成时间" type="date" value={draft.plannedCompletionDate}
-      disabled={disabled} onChange={plannedCompletionDate => onChange({ plannedCompletionDate })} />
-    <DetailInput id="task-actual-completion" label="实际完成时间" type="date" value={draft.actualCompletionDate}
-      disabled={disabled} onChange={actualCompletionDate => onChange({ actualCompletionDate })} />
+    <label className="detail-input-label" htmlFor="task-planned-completion">预计完成时间
+      <DatePicker id="task-planned-completion" value={draft.plannedCompletionDate} disabled={disabled} ariaLabel="打开预计完成时间选择器" calendarLabel="选择预计完成时间"
+        onChange={plannedCompletionDate => onChange({ plannedCompletionDate })} />
+    </label>
+    <label className="detail-input-label" htmlFor="task-actual-completion">实际完成时间
+      <DatePicker id="task-actual-completion" value={draft.actualCompletionDate} disabled={disabled} ariaLabel="打开实际完成时间选择器" calendarLabel="选择实际完成时间"
+        onChange={actualCompletionDate => onChange({ actualCompletionDate })} />
+    </label>
   </div>;
 }
 

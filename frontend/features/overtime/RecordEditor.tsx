@@ -7,7 +7,7 @@ import { OvertimeIcon as Icon } from "./OvertimeIcon.js";
 import { overtimeApi } from "./api.js";
 import { DraftAssistant } from "./DraftAssistant.js";
 import type { DraftField } from "./useOvertimeDraft.js";
-import { OvertimeDatePicker } from "./OvertimeDatePicker.js";
+import { DatePicker } from "../../shared/DatePicker.js";
 
 function openTimePicker(input: HTMLInputElement) {
   try { input.showPicker?.(); } catch { input.focus(); }
@@ -80,7 +80,7 @@ export function RecordEditor({ initial, viewerId, canDelete, records, active, on
         {error && <div className="form-error" role="alert">{error}</div>}
         {!writable && <p className="read-only-note">内容由本人填写。</p>}
         <fieldset disabled={!writable || busy || Boolean(confirmation)} className="record-fields">
-          <div className="fields record-meta form-section"><div className="field record-date"><label htmlFor="entry-date">日期</label><OvertimeDatePicker id="entry-date" value={draft.date} disabled={!writable || busy || Boolean(confirmation) || Boolean(aiFields)} onChange={date => change("date", date)} /></div><div className="field"><span>人员</span><div className="record-identity"><Icon name="person" /><span id="entry-person" title={draft.person}>{draft.person}</span></div></div><div className="field duration-field"><span>加班时间</span><div className="record-duration"><div className="net-time" aria-live="polite"><strong><span className="duration-value" key={hours(result.minutes)}>{hours(result.minutes)}</span></strong><span>小时</span></div></div></div></div>
+          <div className="fields record-meta form-section"><div className="field record-date"><label htmlFor="entry-date">日期</label><DatePicker id="entry-date" value={draft.date} required disabled={!writable || busy || Boolean(confirmation) || Boolean(aiFields)} onChange={date => change("date", date)} /></div><div className="field"><span>人员</span><div className="record-identity"><Icon name="person" /><span id="entry-person" title={draft.person}>{draft.person}</span></div></div><div className="field duration-field"><span>加班时间</span><div className="record-duration"><div className="net-time" aria-live="polite"><strong><span className="duration-value" key={hours(result.minutes)}>{hours(result.minutes)}</span></strong><span>小时</span></div></div></div></div>
           {writable && <DraftAssistant date={draft.date} personId={initial.personId} content={draft.content} outcome={draft.outcome} disabled={busy || Boolean(confirmation)}
             onLock={fields => { aiLock.current = fields; setAiFields(fields); }} onFill={text => {
             if (busyRef.current || !aiLock.current) return;
