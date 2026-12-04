@@ -339,6 +339,7 @@
 .rd-document .rd-compatibility-requirement-index { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border: 1px solid var(--line); border-radius: 50%; color: var(--secondary); font-size: 11px; }
 .rd-document .rd-compatibility-requirement-heading h3 { min-width: 0; margin: 0; color: var(--ink); font-size: 14px; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
 .rd-document .rd-compatibility-requirement-heading h3 a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.rd-document .rd-compatibility-requirement-disabled { cursor: not-allowed; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .rd-document .rd-compatibility-platform-list { display: grid; gap: 10px; }
 .rd-document .rd-compatibility-group { min-width: 0; }
 .rd-document .rd-compatibility-group + .rd-compatibility-group { padding-top: 10px; border-top: 1px solid var(--line); }
@@ -348,16 +349,13 @@
 .rd-document .rd-platform-logo img { display: block; width: 28px; height: 28px; object-fit: contain; }
 .rd-document[data-theme="dark"] [data-report-platform-logo]:is([data-report-platform-logo="ios"],[data-report-platform-logo="ipados"],[data-report-platform-logo="macos"]) { filter: invert(1); }
 .rd-document .rd-platform-name h3 { font-size: 16px; font-weight: 500; }
-.rd-document .rd-platform-name > div { min-width: 0; overflow-wrap: anywhere; }
-.rd-document .rd-platform-name small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.rd-document .rd-platform-name > div { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.rd-document .rd-platform-name small { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .rd-document .rd-platform-results { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--secondary); font-size: 12px; overflow-wrap: anywhere; }
-.rd-document .rd-system-list { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,140px),1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
-.rd-document .rd-system-card { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); break-inside: avoid; }
-.rd-document .rd-system-logo { display: grid; place-items: center; flex: none; width: 36px; height: 36px; color: var(--secondary); }
-.rd-document .rd-system-logo img { display: block; width: 36px; height: 36px; object-fit: contain; border-radius: 8px; }
-.rd-document .rd-system-copy { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
-.rd-document .rd-system-copy small { color: var(--muted); font-size: 11px; line-height: 1.4; }
-.rd-document .rd-system-copy strong { color: var(--ink); font-size: 16px; font-weight: 500; line-height: 1.4; }
+.rd-document .rd-system-list { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rd-document .rd-system-card { display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; background: transparent; color: var(--secondary); break-inside: avoid; }
+.rd-document .rd-system-card > .rd-icon { width: 24px; height: 24px; }
+.rd-document .rd-system-card > img { display: block; width: 36px; height: 36px; object-fit: contain; }
 .rd-document .rd-compatibility-empty { margin: 0; color: var(--muted); font-size: 12px; }
 .rd-document .rd-regression-text { white-space:pre-wrap; overflow-wrap:anywhere; color:var(--secondary); font-size:15px; line-height:1.9; }
 .rd-document .rd-disclosure summary > span { display: inline-flex; align-items: center; gap: 12px; }
@@ -388,9 +386,8 @@
   .rd-document .rd-chapter-heading { flex-wrap: wrap; }
   .rd-document .rd-platform-name { gap: 8px; }
   .rd-document .rd-compatibility-requirement { padding: 10px 12px; }
-  .rd-document .rd-system-list { grid-template-columns: repeat(auto-fill,minmax(min(100%,112px),1fr)); }
-  .rd-document .rd-system-card { padding: 8px; gap: 8px; }
-  .rd-document .rd-system-logo,.rd-document .rd-system-logo img { width: 32px; height: 32px; }
+  .rd-document .rd-system-card { width: 32px; height: 32px; }
+  .rd-document .rd-system-card > img { width: 32px; height: 32px; }
   .rd-document .rd-reading-content { padding-top: 4px; }
   .rd-document .rd-bug-dialog { padding: 24px; }
   .rd-document .rd-bug-dialog footer { flex-direction: column; align-items: stretch; }

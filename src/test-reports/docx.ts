@@ -2,6 +2,7 @@ import { PLATFORM_BRAND } from "../branding.js";
 import { AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header, HeadingLevel, LevelFormat, Packer, PageNumber, Paragraph, Table, TableCell, TableLayoutType, TableRow, TabStopType, TextRun, VerticalAlign, WidthType } from "docx";
 import type { IParagraphOptions, IParagraphStyleOptions, IRunOptions, ParagraphChild } from "docx";
 import type { TestReport } from "./types.js";
+import { groupReportCompatibility } from "./compatibility.js";
 import { reportDocumentContent, type ReportContentTable, type ReportDocumentBlock, type ReportDocumentSection } from "./content.js";
 
 const pageWidth = 9638;
@@ -107,11 +108,44 @@ function renderContentSection(section: ReportDocumentSection, number?: number): 
   return [heading(title), ...(section.detail ? [paragraph(section.detail, "ReportMeta")] : []), ...renderContentBlocks(section.blocks)];
 }
 
+function compactCompatibilityRows(systems: Array<{ system: string; version: string }>): string[][] {
+  const versions = new Map<string, string[]>();
+  for (const system of systems) versions.set(system.system, [...(versions.get(system.system) ?? []), system.version]);
+  return [...versions].map(([system, values]) => [`${system}　${values.join(" · ")}`]);
+}
+
+/** Keep the downloadable report's compatibility hierarchy aligned with the reading view. */
+function renderCompatibilitySection(report: TestReport, section: ReportDocumentSection, number?: number): Array<Paragraph | Table> {
+  const numerals = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
+  const blocks: Array<Paragraph | Table> = [heading(number === undefined ? section.title : `${numerals[number - 1] ?? number}、${section.title}`)];
+  const requirements = new Map<string, { title?: string; platforms: Array<{ label: string; systems: Array<{ system: string; version: string }> }> }>();
+  for (const group of groupReportCompatibility(report.model)) for (const task of group.tasks) {
+    const key = `${task.candidateId ?? ""}\u0000${task.title ?? ""}`;
+    const requirement = requirements.get(key) ?? { title: task.title, platforms: [] };
+    requirement.platforms.push({ label: group.label, systems: task.systems });
+    requirements.set(key, requirement);
+  }
+  const entries = [...requirements.values()];
+  const showRequirementTitles = entries.length > 1 || entries.some(requirement => requirement.title);
+  entries.forEach((requirement, index) => {
+    if (showRequirementTitles) blocks.push(paragraph(`${index + 1}　${requirement.title || "当前需求"}`, "ReportMeta"));
+    for (const platform of requirement.platforms) {
+      blocks.push(paragraph(`${platform.label}　·　${platform.systems.length} 个系统版本`, "ReportMeta"));
+      const rows = compactCompatibilityRows(platform.systems);
+      blocks.push(table(["系统及版本"], rows.length ? rows : [["该需求未配置兼容系统"]], [pageWidth]));
+    }
+  });
+  return blocks;
+}
+
 /** Native Word styles, lists, links and tables remain editable in Word and Pages. */
 export async function renderTestReportDocx(report: TestReport): Promise<Buffer> {
   const content = reportDocumentContent(report);
   let sectionNumber = 0;
-  const numberedSections = content.sections.flatMap(section => renderContentSection(section, section.key === "warnings" ? undefined : ++sectionNumber));
+  const numberedSections = content.sections.flatMap(section => {
+    const number = section.key === "warnings" ? undefined : ++sectionNumber;
+    return section.key === "compatibility" ? renderCompatibilitySection(report, section, number) : renderContentSection(section, number);
+  });
   const children: Array<Paragraph | Table> = [
     new Paragraph({ heading: HeadingLevel.TITLE, children: runs(content.title, { size: 52, bold: true, color: "000000" }) }),
     renderContentTable(content.metadata),
