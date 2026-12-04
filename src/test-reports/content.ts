@@ -172,7 +172,6 @@ export function reportContent(report: TestReport): ReportContent {
       { label: "报告编号", value: report.id },
       { label: "规则集", value: `${report.ruleSetId} · v${doc.ruleSetVersion}` },
       { label: "模板", value: report.templateId },
-      { label: "内容指纹", value: report.fingerprint },
     ],
   };
 }

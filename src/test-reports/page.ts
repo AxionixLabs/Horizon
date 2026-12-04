@@ -47,6 +47,6 @@ export function renderTestReportMarkdown(report: TestReport): string {
   for (const section of content.sections) {
     lines.push(...renderSection(section, section.key === "warnings" ? undefined : ++sectionNumber));
   }
-  lines.push(...renderSection(content.signing), `## ${content.archiveTitle}`, "", ...renderTable(content.archive), "");
+  lines.push(...renderSection(content.signing), `## ${content.archiveTitle}`, "", ...renderTable(content.archive), "", `SHA-256 / 内容指纹：${content.fingerprint}`, "");
   return lines.join("\n");
 }

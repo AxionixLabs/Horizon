@@ -6,7 +6,7 @@ export interface ReportCompatibilityGroup {
   label: string;
   targets: ReportPlatformResult[];
   systems: Array<ReportCompatibilitySystem & { taskTitles?: string[] }>;
-  /** The display hierarchy for combined reports: platform -> requirement -> systems. */
+  /** The display hierarchy for combined reports: requirement -> platform -> systems. */
   tasks: ReportCompatibilityTask[];
 }
 

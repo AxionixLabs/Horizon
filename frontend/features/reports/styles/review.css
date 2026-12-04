@@ -12,12 +12,12 @@
 .rd-document .rd-version-context { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .rd-document #report-conclusion { padding-block: 24px; }
 .rd-document #report-conclusion .rd-chapter-heading { margin-bottom: 16px; }
-.rd-document .rd-signoff { display: grid; grid-template-columns: minmax(0,1fr) 224px; align-items: stretch; gap: 32px; box-sizing: border-box; min-height: 144px; padding: 24px 28px; border: 1px solid var(--line); border-radius: 12px; margin-top: 16px; background: var(--bg); break-inside: avoid; }
-.rd-document .rd-signoff-copy { display: grid; grid-template-rows: auto auto auto; align-content: center; gap: 8px; min-width: 0; }
+.rd-document .rd-signoff { display: grid; grid-template-columns: minmax(0,1fr) 224px; align-items: stretch; gap: 20px; box-sizing: border-box; min-height: 116px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; margin-top: 12px; background: var(--bg); break-inside: avoid; }
+.rd-document .rd-signoff-copy { display: grid; grid-template-rows: auto auto auto; align-content: center; gap: 4px; min-width: 0; }
 .rd-document .rd-signoff-meta { display: flex; align-items: center; gap: 16px; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .rd-document .rd-signoff-details > small { color: var(--muted); font-size: 12px; }
-.rd-document .rd-signoff-state { display: flex; align-items: center; gap: 16px; min-height: 40px; }
-.rd-document .rd-signoff-state > strong { display: inline-flex; align-items: center; gap: 8px; font-size: 22px; line-height: 28px; font-weight: 500; }
+.rd-document .rd-signoff-state { display: flex; align-items: center; gap: 12px; min-height: 32px; }
+.rd-document .rd-signoff-state > strong { display: inline-flex; align-items: center; gap: 6px; font-size: 18px; line-height: 24px; font-weight: 500; }
 .rd-document .rd-signoff .rd-seal { display: inline-flex; align-items: center; gap: 8px; width: auto; height: 40px; flex: none; color: var(--status-ink); }
 .rd-document .rd-seal-mark { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid color-mix(in srgb,var(--status-ink) 48%,transparent); border-radius: 50%; background: var(--status-bg); }
 .rd-document .rd-seal-mark svg { width: 32px; height: 32px; overflow: visible; }
@@ -28,11 +28,12 @@
 .rd-document .rd-seal-copy { display: grid; gap: 1px; min-width: 34px; }
 .rd-document .rd-seal-copy small { color: var(--muted); font-size: 10px; line-height: 14px; }
 .rd-document .rd-seal-copy strong { font-size: 11px; line-height: 14px; font-weight: 500; white-space: nowrap; }
-.rd-document .rd-signoff-details { display: flex; flex-direction: column; height: 48px; line-height: 16px; overflow-y: auto; scrollbar-gutter: stable; }
-.rd-document .rd-signoff-summary { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 12px; row-gap: 4px; color: var(--secondary); font-size: 12px; line-height: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rd-document .rd-signoff-details { display: flex; flex-direction: column; min-height: 20px; max-height: 36px; line-height: 16px; overflow-y: auto; scrollbar-gutter: stable; }
+.rd-document .rd-signoff-summary { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; row-gap: 2px; color: var(--secondary); font-size: 12px; line-height: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rd-document .rd-signoff-person { color: var(--ink); font-weight: 500; }
 .rd-document .rd-signoff-summary time { font-variant-numeric: tabular-nums; }
 .rd-document .rd-signoff-action-label { color: var(--muted); }
+.rd-document .rd-signoff-correction { color: var(--muted); }
 .rd-document .rd-signoff-details .rd-review-warning { font-size: 12px; line-height: 16px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 .rd-document .rd-signoff-action { display: grid; grid-template-rows: 36px 36px; align-content: center; gap: 8px; padding-left: 32px; border-left: 1px solid var(--line); }
 .rd-document .rd-signoff-action.is-complete { display: flex; align-items: center; justify-content: center; }

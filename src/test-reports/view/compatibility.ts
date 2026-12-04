@@ -1,21 +1,36 @@
-import { groupReportCompatibility } from "../compatibility.js";
-import { reportHtml } from "../html.js";
+import type { ReportCompatibilityGroup, ReportCompatibilityTask } from "../compatibility.js";
+import { reportHtml as h } from "../html.js";
 import { reportStatusLabel } from "../presentation.js";
 import { icon } from "./shared.js";
 
-export function renderReportCompatibility(groups: ReturnType<typeof groupReportCompatibility>): string {
-  const h = reportHtml;
-  return `<div class="rd-compatibility-groups">${groups.map(group => {
+function renderTargets(targets: ReportCompatibilityTask["targets"]): string {
+  return `<div class="rd-platform-results">${targets.map(target => `<span title="${h(target.name)}">${h(reportStatusLabel(target.progress))}${target.status === "blocked" ? " · 阻塞" : ""}</span>`).join("")}</div>`;
+}
+
+function renderCompatibilityPlatform(group: ReportCompatibilityGroup, task: ReportCompatibilityTask, taskName: string): string {
   const fallback = icon(["windows", "macos", "server"].includes(group.platform) ? "desktop" : "phone");
-  const tasks = group.tasks.map((task, index) => {
-    const taskName = task.title || "当前需求";
-    const taskTitle = task.candidateId ? `<a href="/management?task=${encodeURIComponent(task.candidateId)}#tasks" target="_blank" rel="noopener noreferrer">${h(taskName)}</a>` : h(taskName);
-    const targets = task.targets.map(target => `<span title="${h(target.name)}">${h(reportStatusLabel(target.progress))}${target.status === "blocked" ? " · 阻塞" : ""}</span>`).join("");
-    const systems = task.systems.length
-      ? `<div class="rd-compatibility-system-table" role="table" aria-label="${h(taskName)} 兼容系统"><div class="rd-compatibility-system-row rd-compatibility-system-head" role="row"><span role="columnheader">系统</span><span role="columnheader">版本</span></div>${task.systems.map(system => `<div class="rd-compatibility-system-row" role="row"><span role="cell"><strong>${h(system.system)}</strong></span><span role="cell"><code>${h(system.version)}</code></span></div>`).join("")}</div>`
-      : `<p class="rd-compatibility-empty">该需求未配置兼容系统</p>`;
-    return `<article class="rd-compatibility-task" data-report-requirement="${h(task.candidateId ?? String(index))}"><header><div class="rd-compatibility-task-title"><span class="rd-compatibility-task-index">${index + 1}</span><div><h4>${taskTitle}</h4><small>${task.systems.length} 个系统版本</small></div></div><div class="rd-compatibility-task-results">${targets}</div></header>${systems}</article>`;
-  }).join("");
-  return `<article class="rd-compatibility-group" data-report-platform="${h(group.platform)}"><header class="rd-compatibility-heading"><div class="rd-platform-name"><span class="rd-platform-logo">${fallback}<img data-report-platform-logo="${h(group.platform)}" alt="" width="28" height="28" hidden></span><div><h3>${h(group.label)}</h3><small>${group.tasks.length} 个需求 · ${group.systems.length} 个系统版本</small></div></div></header><div class="rd-compatibility-task-list">${tasks}</div></article>`;
-}).join("")}</div>`;
+  const systems = task.systems.length
+    ? `<ul class="rd-system-list" aria-label="${h(taskName)} · ${h(group.label)} 兼容系统">${task.systems.map(system => `<li class="rd-system-card"><span class="rd-system-logo">${fallback}<img data-report-system-logo="${h(system.systemId)}" data-report-system-version="${h(system.version)}" data-report-system-platform="${h(system.platform)}" alt="" width="36" height="36" hidden></span><span class="rd-system-copy"><small>${h(system.system)}</small><strong>${h(system.version)}</strong></span></li>`).join("")}</ul>`
+    : `<p class="rd-compatibility-empty">该需求未配置兼容系统</p>`;
+  const targets = task.targets.length ? task.targets : group.targets;
+  return `<section class="rd-compatibility-group" data-report-platform="${h(group.platform)}"><header class="rd-compatibility-heading"><div class="rd-platform-name"><span class="rd-platform-logo">${fallback}<img data-report-platform-logo="${h(group.platform)}" alt="" width="28" height="28" hidden></span><div><h3>${h(group.label)}</h3><small>${task.systems.length} 个系统版本</small></div></div>${renderTargets(targets)}</header>${systems}</section>`;
+}
+
+export function renderReportCompatibility(groups: ReportCompatibilityGroup[]): string {
+  const requirements = new Map<string, { candidateId?: string; title?: string; platforms: Array<{ group: ReportCompatibilityGroup; task: ReportCompatibilityTask }> }>();
+  for (const group of groups) for (const task of group.tasks) {
+    const key = `${task.candidateId ?? ""}\u0000${task.title ?? ""}`;
+    const requirement = requirements.get(key) ?? { candidateId: task.candidateId, title: task.title, platforms: [] };
+    requirement.platforms.push({ group, task });
+    requirements.set(key, requirement);
+  }
+  const entries = [...requirements.values()];
+  const showRequirementTitles = entries.length > 1 || entries.some(requirement => requirement.title);
+  return `<div class="rd-compatibility-requirements">${entries.map((requirement, index) => {
+    const taskName = requirement.title || "当前需求";
+    const taskTitle = requirement.candidateId ? `<a href="/management?task=${encodeURIComponent(requirement.candidateId)}#tasks" target="_blank" rel="noopener noreferrer">${h(taskName)}</a>` : h(taskName);
+    const heading = showRequirementTitles ? `<header class="rd-compatibility-requirement-heading"><span class="rd-compatibility-requirement-index">${index + 1}</span><h3>${taskTitle}</h3></header>` : "";
+    const platforms = requirement.platforms.map(({ group, task }) => renderCompatibilityPlatform(group, task, taskName)).join("");
+    return `<article class="rd-compatibility-requirement" data-report-requirement="${h(requirement.candidateId ?? String(index))}">${heading}<div class="rd-compatibility-platform-list">${platforms}</div></article>`;
+  }).join("")}</div>`;
 }
