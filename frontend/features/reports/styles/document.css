@@ -241,7 +241,6 @@
   .rd-document .rd-cover { grid-template-columns: minmax(0,1fr) 304px; gap: 24px; }
   .rd-document .rd-versions { gap: 20px; }
   .rd-document .rd-people { grid-template-columns: 1fr 1fr; gap: 20px 24px; }
-  .rd-document .rd-archive { grid-template-columns: 200px minmax(0,1fr); gap: 24px; }
 }
 @container (max-width: 720px) {
   .rd-document .rd-shell { width: calc(100% - 40px); }
