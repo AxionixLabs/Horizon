@@ -1,10 +1,11 @@
 import { PLATFORM_BRAND } from "../branding.js";
-import { AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header, HeadingLevel, LevelFormat, Packer, PageNumber, Paragraph, Table, TableCell, TableLayoutType, TableRow, TabStopType, TextRun, VerticalAlign, WidthType } from "docx";
+import { AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header, HeadingLevel, ImageRun, LevelFormat, Packer, PageNumber, Paragraph, Table, TableCell, TableLayoutType, TableRow, TabStopType, TextRun, VerticalAlign, WidthType } from "docx";
 import type { IParagraphOptions, IParagraphStyleOptions, IRunOptions, ParagraphChild } from "docx";
 import type { TestReport } from "./types.js";
 import { groupReportCompatibility } from "./compatibility.js";
 import { reportDocumentContent, reportDownloadSigningSection, type ReportContentTable, type ReportDocumentBlock, type ReportDocumentSection } from "./content.js";
 import { reportVerificationUrl } from "./signing.js";
+import qrcode from "qrcode-generator";
 
 const pageWidth = 9638;
 const font = { ascii: "Calibri", hAnsi: "Calibri", eastAsia: "Microsoft YaHei", cs: "Calibri" };
@@ -115,6 +116,33 @@ function compactCompatibilityRows(systems: Array<{ system: string; version: stri
   return [...versions].map(([system, values]) => [`${system}　${values.join(" · ")}`]);
 }
 
+function verificationQrDataUrl(url: string): string {
+  const code = qrcode(0, "L");
+  code.addData(url);
+  code.make();
+  return code.createDataURL(3, 0);
+}
+
+/** Keep the verification address and its QR code together in the downloaded report. */
+function renderVerificationBlock(url: string): Table {
+  const qr = verificationQrDataUrl(url);
+  return new Table({
+    width: { size: pageWidth, type: WidthType.DXA }, columnWidths: [pageWidth - 2100, 2100], layout: TableLayoutType.FIXED,
+    borders: { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border },
+    rows: [new TableRow({ cantSplit: true, children: [
+      new TableCell({ width: { size: pageWidth - 2100, type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER,
+        margins: { top: 150, bottom: 150, left: 180, right: 180 }, shading: { fill: "F3F7F3" }, children: [
+          new Paragraph({ spacing: { after: 70, line: 260 }, children: runs("在线验真", { size: 20, bold: true, color: "385A47" }) }),
+          new Paragraph({ spacing: { after: 0, line: 260 }, children: [new ExternalHyperlink({ link: url, children: runs(url, { ...textStyles.ReportCode, color: "385A47" }) })] }),
+        ] }),
+      new TableCell({ width: { size: 2100, type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER,
+        margins: { top: 100, bottom: 100, left: 100, right: 100 }, shading: { fill: "F3F7F3" }, children: [
+          new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0, line: 240 }, children: [new ImageRun({ type: "gif", data: qr, transformation: { width: 76, height: 76 }, altText: { title: "在线验真二维码", description: "扫描二维码打开在线验真页面" } })] }),
+        ] }),
+    ] })],
+  });
+}
+
 /** Keep the downloadable report's compatibility hierarchy aligned with the reading view. */
 function renderCompatibilitySection(report: TestReport, section: ReportDocumentSection, number?: number): Array<Paragraph | Table> {
   const numerals = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
@@ -149,7 +177,6 @@ export async function renderTestReportDocx(report: TestReport, verificationBaseU
     rows: [...content.archive.rows,
       { label: { text: "内容指纹" }, value: { text: content.fingerprint } },
       { label: { text: "数字签名" }, value: { text: report.signatures?.at(-1)?.signature ? `Ed25519 · ${report.signatures.at(-1)?.keyId ?? "未知密钥"}` : "未生成数字签名" } },
-      { label: { text: "验真地址" }, value: { text: verificationUrl, link: verificationUrl } },
     ],
   };
   let sectionNumber = 0;
@@ -164,6 +191,7 @@ export async function renderTestReportDocx(report: TestReport, verificationBaseU
     ...renderContentSection(reportDownloadSigningSection(content)),
     heading(content.archiveTitle),
     renderContentTable(archive),
+    renderVerificationBlock(verificationUrl),
   ];
   const paragraphStyles: IParagraphStyleOptions[] = Object.entries(textStyles).map(([id, run]) => ({
     id, name: ({ ReportBody: "报告正文", ReportMeta: "报告辅助信息", ReportLead: "报告结论", ReportTable: "报告表格", ReportCode: "报告指纹" })[id],

@@ -148,11 +148,28 @@
 .rd-document .rd-archive { display: grid; padding: 40px 0; scroll-margin-top: 80px; outline: none; }
 .rd-document .rd-archive h2 { font-size: 22px; font-weight: 500; }
 .rd-document .rd-archive p { color: var(--muted); font-size: 12px; margin-top: 8px; }
-.rd-document .rd-fingerprint { display: flex; align-items: center; gap: 24px; }
-.rd-document .rd-hash { min-width: 0; flex: 1; }
-.rd-document .rd-hash span { color: var(--muted); font-size: 12px; display: block; margin-bottom: 8px; }
-.rd-document .rd-hash code { font: inherit; font-size: 13px; overflow-wrap: anywhere; }
+.rd-document .rd-archive-card,.rd-document .rd-verification { border: 1px solid var(--line); border-left: 2px solid var(--accent); border-radius: 8px; background: var(--accent-soft); }
+.rd-document .rd-archive-card { padding: 10px 12px; }
+.rd-document .rd-fingerprint { display: block; }
+.rd-document .rd-hash { min-width: 0; }
+.rd-document .rd-hash-heading { display: flex; align-items: center; gap: 6px; min-height: 22px; }
+.rd-document .rd-hash-heading > span { color: var(--muted); font-size: 12px; }
+.rd-document .rd-hash code { display: block; margin-top: 6px; font: inherit; font-size: 13px; overflow-wrap: anywhere; }
 .rd-document .rd-archive-meta { display: flex; flex-wrap: wrap; gap: 12px 32px; margin-top: 20px; color: var(--muted); font-size: 12px; }
+.rd-document .rd-verification { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 14px; margin-top: 12px; padding: 10px 12px; }
+.rd-document .rd-verification-copy { display: grid; gap: 3px; min-width: 0; }
+.rd-document .rd-verification-heading { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.rd-document .rd-verification-kicker { color: var(--accent); font-size: 12px; letter-spacing: .06em; }
+.rd-document .rd-hash-heading .rd-icon-only,.rd-document .rd-verification-heading .rd-icon-only { width: 22px; height: 22px; padding: 0; }
+.rd-document .rd-verification-heading .rd-icon-only { color: var(--muted); }
+.rd-document .rd-verification-heading .rd-icon-only:hover { color: var(--accent); }
+.rd-document .rd-verification-url { min-width: 0; overflow-wrap: anywhere; color: var(--secondary); font: 11px/1.45 ui-monospace,Consolas,monospace; }
+.rd-document .rd-verification-url:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.rd-document .rd-verification-copy small { color: var(--muted); font-size: 11px; }
+.rd-document .rd-verification-qr-wrap { display: grid; place-items: center; }
+.rd-document .rd-verification-qr { display: grid; place-items: center; width: 64px; height: 64px; padding: 5px; border: 1px solid var(--line); border-radius: 7px; background: #fff; box-shadow: 0 2px 8px #24332612; }
+.rd-document .rd-verification-qr svg { display: block; width: 100%; height: 100%; }
+.rd-document .rd-verification-qr-wrap > span { color: var(--muted); font-size: 10px; line-height: 14px; white-space: nowrap; }
 .rd-document .rd-footer { border-top: 1px solid var(--line); padding-block: 28px; display: flex; justify-content: space-between; gap: 24px; color: var(--muted); font-size: 12px; }
 .rd-document .rd-footer a { display: flex; align-items: center; gap: 8px; }
 .rd-document .rd-live:empty { display: none; }
@@ -258,6 +275,9 @@
   .rd-document .rd-change-index { align-self: start; }
   .rd-document .rd-archive { grid-template-columns: 1fr; gap: 24px; }
   .rd-document .rd-fingerprint { gap: 16px; }
+  .rd-document .rd-verification { align-items: start; gap: 14px 16px; }
+  .rd-document .rd-verification-copy { grid-column: 1; }
+  .rd-document .rd-verification-qr-wrap { grid-column: 2; grid-row: 1; }
   .rd-document .rd-archive { padding-block: 32px; }
   .rd-document .rd-footer { font-size: 11px; gap: 16px; }
 }
@@ -431,6 +451,7 @@
   .rd-document .rd-verdict-top { padding-bottom: 8px; }
   .rd-document .rd-distribution { margin-block: 16px; }
   .rd-document .rd-verdict-foot { padding-top: 12px; }
+  .rd-document .rd-hash-heading .rd-icon-only,.rd-document .rd-verification-heading .rd-icon-only { display: none; }
   .rd-document .rd-cover { padding-bottom: 28px; }
   .rd-document .rd-people { padding-block: 20px; }
   .rd-document .rd-chapter-heading h2 { font-size: 22px; }

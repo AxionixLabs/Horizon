@@ -11,4 +11,5 @@ export interface ReportDocumentOptions {
   canGenerate?: boolean;
   projectLogoDataUrl?: string;
   signer?: ReportSigner;
+  verificationBaseUrl?: string;
 }

@@ -140,7 +140,8 @@ export function mountReportInteractions(root: HTMLElement, signal: AbortSignal) 
       reading.navigate(nav.dataset.reportNav!);
       return;
     }
-    const action = event.target.closest<HTMLElement>("[data-report-action]")?.dataset.reportAction;
+    const actionTarget = event.target.closest<HTMLElement>("[data-report-action]");
+    const action = actionTarget?.dataset.reportAction;
     if (action === "print") window.print();
     if (action === "top") { event.preventDefault(); reading.top(); root.querySelector<HTMLButtonElement>("[data-report-theme]")?.focus({ preventScroll: true }); }
     if (action === "copy") {
@@ -154,6 +155,20 @@ export function mountReportInteractions(root: HTMLElement, signal: AbortSignal) 
       };
       if (!navigator.clipboard?.writeText) fallback();
       else void navigator.clipboard.writeText(code.textContent ?? "").then(() => announce("内容指纹已复制"), fallback);
+    }
+    if (action === "copy-verification-url") {
+      const value = actionTarget?.dataset.verificationUrl ?? "";
+      if (!value) return;
+      const fallback = () => {
+        if (signal.aborted) return;
+        const node = root.querySelector<HTMLElement>("[data-report-verification-url]");
+        if (!node) return;
+        const range = document.createRange(); range.selectNodeContents(node);
+        const selection = window.getSelection(); selection?.removeAllRanges(); selection?.addRange(range);
+        announce("自动复制不可用，已选中验真地址，请手动复制");
+      };
+      if (!navigator.clipboard?.writeText) fallback();
+      else void navigator.clipboard.writeText(value).then(() => announce("验真地址已复制"), fallback);
     }
   }, { signal });
   document.addEventListener("click", event => {

@@ -127,7 +127,7 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
               const unsaved = request.url.searchParams.get("unsaved") === "1";
               return { status: 200, contentType: "text/html" as const, contentSecurityPolicy: TEST_REPORT_CSP,
                 body: report ? renderTestReportPage(report, { workspace, workspaceUnsaved: unsaved, canGenerate: workspace.canGenerate,
-                  canSign: hasPermission(request.principal, "report:sign"), signer: request.principal!, projectLogoDataUrl: workspace.projectLogoDataUrl })
+                  canSign: hasPermission(request.principal, "report:sign"), signer: request.principal!, projectLogoDataUrl: workspace.projectLogoDataUrl, verificationBaseUrl: options.signing?.verificationBaseUrl })
                   : renderEmptyReportWorkspace(workspace, unsaved) };
             } catch (error) { return errorResponse(error); }
           } }),
@@ -172,7 +172,7 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
               const project = (await options.releaseRepository.listProjects()).find(item => item.id === report.projectId);
               return { status: 200, contentType: "text/html" as const, contentSecurityPolicy: TEST_REPORT_CSP, body: renderTestReportPage(report, {
                 canSign: hasPermission(request.principal, "report:sign"), canGenerate: await isStoredTaskOwner(options.releaseRepository, report.candidateId, request.principal!),
-                ...(project ? { projectLogoDataUrl: project.logoDataUrl } : {}), ...(request.principal ? { signer: request.principal } : {}),
+                ...(project ? { projectLogoDataUrl: project.logoDataUrl } : {}), ...(request.principal ? { signer: request.principal } : {}), verificationBaseUrl: options.signing?.verificationBaseUrl,
               }) };
             } catch (error) { return errorResponse(error); }
           } }),
