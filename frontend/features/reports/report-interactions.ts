@@ -175,14 +175,14 @@ export function mountReportInteractions(root: HTMLElement, signal: AbortSignal) 
     if (action === "copy") {
       const code = root.querySelector<HTMLElement>("[data-report-fingerprint]");
       if (!code) return;
-      void copyText(code.textContent ?? "", code).then(copied => { if (!copied) announce("请按 Ctrl+C 完成复制"); });
+      void copyText(code.textContent ?? "", code).then(copied => announce(copied ? "内容指纹已复制" : "复制失败，请按 Ctrl+C 完成复制"));
     }
     if (action === "copy-verification-url") {
       const value = actionTarget?.dataset.verificationUrl ?? "";
       if (!value) return;
       const node = root.querySelector<HTMLElement>("[data-report-verification-url]");
       if (!node) return;
-      void copyText(value, node).then(copied => { if (!copied) announce("请按 Ctrl+C 完成复制"); });
+      void copyText(value, node).then(copied => announce(copied ? "验真地址已复制" : "复制失败，请按 Ctrl+C 完成复制"));
     }
   }, { signal });
   document.addEventListener("click", event => {
