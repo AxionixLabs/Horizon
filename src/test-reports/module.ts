@@ -13,7 +13,7 @@ import { hasPermission } from "../security/types.js";
 import { reportDocumentContent, ReportContentValidationError } from "./content.js";
 import { isStoredTaskOwner, TaskAccessDeniedError } from "../release-testing/task-permissions.js";
 import { createTestReportExporter, ReportExportError, reportExportFormat, type TestReportExporter } from "./export.js";
-import { renderReportVerificationPage, REPORT_VERIFICATION_CSP, verifyReportDownloadPackage, verifyStoredReport } from "./verification.js";
+import { renderReportVerificationPage, REPORT_VERIFICATION_CSP, reportIdFromVerificationFile, verifyReportDownloadPackage, verifyReportFile, verifyStoredReport } from "./verification.js";
 import type { TestReportSigningConfig } from "./signing.js";
 import { TestReportSigningError } from "./signing.js";
 
@@ -62,7 +62,7 @@ function bytes(value: Buffer): AsyncIterable<Uint8Array> {
   return (async function* () { yield value; })();
 }
 
-const verificationPackageParser = { maxBytes: 50 * 1024 * 1024, parse(body: Buffer): Buffer { return body; } };
+const verificationFileParser = { maxBytes: 50 * 1024 * 1024, parse(body: Buffer): Buffer { return body; } };
 
 function errorResponse(error: unknown): ApiResponse {
   if (error instanceof TaskAccessDeniedError) return { status: 403, body: { error: error.message } };
@@ -179,8 +179,17 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
         http.register({ id: "reports.test.verify.page", method: "GET", match: exactPath("/test-report-verification"),
           handle: request => ({ status: 200, contentType: "text/html" as const, contentSecurityPolicy: REPORT_VERIFICATION_CSP,
             body: renderReportVerificationPage(request.url.searchParams.get("report") || undefined) }) }),
-        http.register({ id: "reports.test.verify.package", method: "POST", bodyParser: verificationPackageParser, match: exactPath("/api/v1/test-report-verification"),
-          handle: request => ({ status: 200, body: verifyReportDownloadPackage(request.body as Buffer, options.signing) }) }),
+        http.register({ id: "reports.test.verify.file", method: "POST", bodyParser: verificationFileParser, match: exactPath("/api/v1/test-report-verification"),
+          handle: async request => {
+            const buffer = request.body as Buffer;
+            const source = reportIdFromVerificationFile(buffer);
+            if (!source) return { status: 200, body: { ok: false, status: "invalid", message: "无法从文件中识别报告编号，请上传系统生成的 DOCX、Markdown 或合规归档包" } };
+            if (source.format === "bundle") return { status: 200, body: verifyReportDownloadPackage(buffer, options.signing) };
+            try {
+              const report = await service.getReport(source.id);
+              return { status: 200, body: await verifyReportFile(buffer, report, options.signing) };
+            } catch (error) { return { status: 200, body: { ok: false, status: "invalid", message: error instanceof Error ? error.message : "报告记录不存在，无法完成验真" } }; }
+          } }),
         http.register({ id: "reports.test.verify.record", method: "GET", match: exactPath("/api/v1/test-report-verification"),
           handle: async request => {
             try {
@@ -193,7 +202,7 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
           handle: async (request, params) => {
             try {
               const format = reportExportFormat(request.url.searchParams.get("format"));
-              if (!format) throw new TestReportValidationError("支持下载验真包、DOCX 和 Markdown；Pages 请使用 DOCX");
+              if (!format) throw new TestReportValidationError("支持下载 DOCX、Markdown 和合规归档包；Pages 请使用 DOCX");
               const report = await service.getReport(params.id!, request.principal!);
               const result = await exporter.export(report, format, request.signal);
               const types = { docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", md: "text/markdown; charset=utf-8", bundle: "application/zip" };

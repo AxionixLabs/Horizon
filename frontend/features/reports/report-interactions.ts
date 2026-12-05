@@ -49,8 +49,8 @@ export function mountReportInteractions(root: HTMLElement, signal: AbortSignal) 
   const downloadToggle = root.querySelector<HTMLButtonElement>("[data-report-download-toggle]");
   const downloadMenu = root.querySelector<HTMLElement>(".rd-download-menu");
   const downloadLinks = [...root.querySelectorAll<HTMLAnchorElement>("[data-report-download]")];
-  // The signed bundle is the safe default; raw DOCX remains available for editing.
-  const recommendation = "bundle";
+  // Raw report files are directly verifiable; the archive remains available for compliance retention.
+  const recommendation = "docx";
   for (const link of downloadLinks) {
     const badge = link.querySelector<HTMLElement>("[data-report-recommended]");
     if (badge) badge.hidden = link.dataset.reportDownload !== recommendation;
@@ -66,7 +66,7 @@ export function mountReportInteractions(root: HTMLElement, signal: AbortSignal) 
     downloading = true;
     setDownloadMenu(false);
     downloadToggle?.setAttribute("aria-busy", "true");
-    announce(`正在准备 ${link.dataset.reportDownload === "bundle" ? "验真包" : link.dataset.reportExtension?.toUpperCase()} 下载…`);
+    announce(`正在准备 ${link.dataset.reportDownload === "bundle" ? "合规归档包" : link.dataset.reportExtension?.toUpperCase()} 下载…`);
     try {
       const response = await fetch(link.href, { signal });
       if (!response.ok) {
