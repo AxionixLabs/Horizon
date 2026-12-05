@@ -44,6 +44,34 @@ export function mountReportInteractions(root: HTMLElement, signal: AbortSignal) 
     live.textContent = message;
     messageTimer = setTimeout(() => { live.textContent = ""; }, 4000);
   };
+  const selectText = (node: HTMLElement) => {
+    const range = document.createRange(); range.selectNodeContents(node);
+    const selection = window.getSelection(); selection?.removeAllRanges(); selection?.addRange(range);
+  };
+  const legacyCopy = (value: string) => {
+    const input = document.createElement("textarea");
+    input.value = value;
+    input.setAttribute("readonly", "");
+    input.style.position = "fixed";
+    input.style.opacity = "0";
+    document.body.append(input);
+    input.focus(); input.select();
+    let copied = false;
+    try { copied = document.execCommand("copy"); } catch { copied = false; }
+    input.remove();
+    return copied;
+  };
+  const copyText = async (value: string, fallbackNode: HTMLElement) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        return true;
+      }
+    } catch { /* Try the browser's legacy clipboard path below. */ }
+    if (legacyCopy(value)) return true;
+    if (!signal.aborted) selectText(fallbackNode);
+    return false;
+  };
   let sidebar: HTMLElement | null, menu: HTMLButtonElement | null;
   const download = root.querySelector<HTMLElement>(".rd-download");
   const downloadToggle = root.querySelector<HTMLButtonElement>("[data-report-download-toggle]");
@@ -147,28 +175,14 @@ export function mountReportInteractions(root: HTMLElement, signal: AbortSignal) 
     if (action === "copy") {
       const code = root.querySelector<HTMLElement>("[data-report-fingerprint]");
       if (!code) return;
-      const fallback = () => {
-        if (signal.aborted) return;
-        const range = document.createRange(); range.selectNodeContents(code);
-        const selection = window.getSelection(); selection?.removeAllRanges(); selection?.addRange(range);
-        announce("自动复制不可用，已选中指纹，请手动复制");
-      };
-      if (!navigator.clipboard?.writeText) fallback();
-      else void navigator.clipboard.writeText(code.textContent ?? "").then(() => announce("内容指纹已复制"), fallback);
+      void copyText(code.textContent ?? "", code).then(copied => { if (!copied) announce("请按 Ctrl+C 完成复制"); });
     }
     if (action === "copy-verification-url") {
       const value = actionTarget?.dataset.verificationUrl ?? "";
       if (!value) return;
-      const fallback = () => {
-        if (signal.aborted) return;
-        const node = root.querySelector<HTMLElement>("[data-report-verification-url]");
-        if (!node) return;
-        const range = document.createRange(); range.selectNodeContents(node);
-        const selection = window.getSelection(); selection?.removeAllRanges(); selection?.addRange(range);
-        announce("自动复制不可用，已选中验真地址，请手动复制");
-      };
-      if (!navigator.clipboard?.writeText) fallback();
-      else void navigator.clipboard.writeText(value).then(() => announce("验真地址已复制"), fallback);
+      const node = root.querySelector<HTMLElement>("[data-report-verification-url]");
+      if (!node) return;
+      void copyText(value, node).then(copied => { if (!copied) announce("请按 Ctrl+C 完成复制"); });
     }
   }, { signal });
   document.addEventListener("click", event => {

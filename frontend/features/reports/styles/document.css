@@ -145,7 +145,7 @@
 .rd-document .rd-disclosure summary::-webkit-details-marker { display: none; }
 .rd-document .rd-disclosure summary span { color: var(--muted); font-size: 12px; }
 .rd-document .rd-disclosure ul { padding: 0 0 20px 20px; font-size: 13px; color: var(--secondary); line-height: 2; }
-.rd-document .rd-archive { display: grid; padding: 40px 0; scroll-margin-top: 80px; outline: none; }
+.rd-document .rd-archive { display: grid; grid-template-columns: 1fr; gap: 24px; padding: 40px 0; scroll-margin-top: 80px; outline: none; }
 .rd-document .rd-archive h2 { font-size: 22px; font-weight: 500; }
 .rd-document .rd-archive p { color: var(--muted); font-size: 12px; margin-top: 8px; }
 .rd-document .rd-archive-card,.rd-document .rd-verification { border: 1px solid var(--line); border-left: 2px solid var(--accent); border-radius: 8px; background: var(--accent-soft); }
@@ -386,11 +386,9 @@
 .rd-document .rd-regression-text { white-space:pre-wrap; overflow-wrap:anywhere; color:var(--secondary); font-size:15px; line-height:1.9; }
 .rd-document .rd-disclosure summary > span { display: inline-flex; align-items: center; gap: 12px; }
 .rd-document .rd-disclosure[open] summary .rd-icon { transform: rotate(180deg); }
-.rd-document .rd-archive { grid-template-columns: 200px minmax(0,1fr); gap: 32px; }
 @container (max-width: 1180px) {
   .rd-document .rd-reading-layout { grid-template-columns: 168px minmax(0,1fr); gap: 32px; width: calc(100% - 64px); }
   .rd-document .rd-toolbar-inner { width: calc(100% - 264px); margin-left: 232px; }
-  .rd-document .rd-archive { grid-template-columns: 1fr; gap: 24px; }
   .rd-document .rd-changes li { grid-template-columns: 32px minmax(0,1fr); gap: 8px 16px; }
 }
 @container (max-width: 720px) {
