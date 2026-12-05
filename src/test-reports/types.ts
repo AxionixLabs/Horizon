@@ -129,7 +129,14 @@ export interface TestReportSignature {
   role: "admin" | "super_admin";
   signedAt: string;
   reviewRevision?: number;
+  /** Cryptographic proof added by the report signing key ring. */
+  algorithm?: "Ed25519";
+  keyId?: string;
+  signature?: string;
+  payload?: string;
 }
+
+export type TestReportSignatureStatus = "valid" | "invalid" | "unsigned" | "key-unavailable";
 
 export interface ReportVersionContent {
   title: string;
@@ -277,6 +284,8 @@ export interface TestReport {
   status: TestReportStatus;
   approvalState?: TestReportApprovalState;
   signatures?: TestReportSignature[];
+  /** Request-scoped verification result; never included in the content fingerprint. */
+  signatureStatus?: TestReportSignatureStatus;
   signedAt?: string;
   fingerprint: string;
   model: TestReportModel;

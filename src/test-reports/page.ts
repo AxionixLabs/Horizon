@@ -7,6 +7,7 @@ import { renderReportToolbar } from "./view/toolbar.js";
 import type { ReportDocumentOptions } from "./view/options.js";
 import { reportDocumentContent, reportDownloadSigningSection, type ReportContentCell, type ReportDocumentBlock, type ReportDocumentSection } from "./content.js";
 import { reportLifecycle } from "./presentation.js";
+import { reportVerificationUrl } from "./signing.js";
 
 export const TEST_REPORT_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
@@ -47,7 +48,13 @@ export function renderTestReportMarkdown(report: TestReport): string {
   for (const section of content.sections) {
     lines.push(...renderSection(section, section.key === "warnings" ? undefined : ++sectionNumber));
   }
-  const archive = { ...content.archive, rows: [...content.archive.rows, { label: { text: "内容指纹" }, value: { text: content.fingerprint } }] };
+  const signature = report.signatures?.at(-1);
+  const verificationUrl = reportVerificationUrl(report.id);
+  const archive = { ...content.archive, rows: [...content.archive.rows,
+    { label: { text: "内容指纹" }, value: { text: content.fingerprint } },
+    { label: { text: "数字签名" }, value: { text: signature?.signature ? `Ed25519 · ${signature.keyId ?? "未知密钥"}` : "未生成数字签名" } },
+    { label: { text: "验真地址" }, value: { text: verificationUrl, link: verificationUrl } },
+  ] };
   lines.push(...renderSection(reportDownloadSigningSection(content)), `## ${content.archiveTitle}`, "", ...renderTable(archive), "");
   return lines.join("\n");
 }

@@ -49,9 +49,11 @@ export function renderReportApproval(report: TestReport): string {
         ? `<span class="rd-signoff-person">${h(signature.displayName)}</span><time datetime="${h(signature.signedAt)}">${h(date(signature.signedAt))}</time><span class="rd-signoff-action-label">签发</span>`
         : `<span>${h(credit)}</span>`;
   const correctionMarkup = report.contentHistory?.length ? `<span class="rd-signoff-correction">正文修正 ${report.contentHistory.length} 次</span>` : "";
+  const verificationLabel = report.signatureStatus === "valid" ? "Ed25519 验真通过" : report.signatureStatus === "key-unavailable" ? "验真公钥不可用" : report.signatureStatus === "invalid" ? "验真失败" : "未生成数字签名";
+  const verificationMarkup = `<span class="rd-signature-status rd-signature-${report.signatureStatus ?? "unsigned"}">${h(verificationLabel)}</span>`;
   return `<div class="rd-signoff-copy"><div class="rd-signoff-meta"><span>签发记录</span></div>
 <div class="rd-signoff-state"><strong data-report-state="${state.state}">${reportLifecycleMark(state.state)}${state.label}</strong>${state.state === "signed" && state.availability === "available" ? `<div class="rd-seal" aria-label="报告已签发"><span class="rd-seal-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><circle class="rd-seal-orbit" cx="24" cy="24" r="19"/><path class="rd-seal-paper" d="M17 10.5h10.5L34 17v20.5H17z"/><path class="rd-seal-fold" d="M27.5 10.5V17H34"/><path class="rd-seal-check" d="m20.5 27 3 3 7-8"/></svg></span><span class="rd-seal-copy"><small>签发</small><strong>${reportVersionLabel(report)}</strong></span></div>` : ""}</div>
-<div class="rd-signoff-details"${reasons.length ? ' tabindex="0" role="region" aria-label="签发详情"' : ""}><p class="rd-signoff-summary">${creditMarkup}${correctionMarkup}</p>${reasons.map(reason => `<p class="rd-review-warning">${h(reason)}</p>`).join("")}</div></div>
+<div class="rd-signoff-details"${reasons.length ? ' tabindex="0" role="region" aria-label="签发详情"' : ""}><p class="rd-signoff-summary">${creditMarkup}${correctionMarkup}${verificationMarkup}</p>${reasons.map(reason => `<p class="rd-review-warning">${h(reason)}</p>`).join("")}</div></div>
 <div class="rd-signoff-action${completed ? " is-complete" : ""}"><div class="rd-signoff-primary">${primary}</div>${secondary ? `<div class="rd-signoff-secondary">${secondary}</div>` : ""}</div>`;
 }
 

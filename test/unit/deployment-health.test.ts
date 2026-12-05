@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { checkDeployment, DeploymentAuthenticationError } from "../../src/deployment/health.js";
+import { checkDeployment, DeploymentAuthenticationError, deploymentFailureMessage } from "../../src/deployment/health.js";
 
 it("accepts only the requested release with healthy stores, workers and every enabled producer", async t => {
   const healthy: Record<string, unknown> = {
@@ -46,10 +46,30 @@ it("checks the DeskFlow version manifest when the update module is configured", 
     "/api/v1/runtime": { releaseId: "release-test", modules: ["deskflow-update"] },
     "/deskflow/Version": { updateAvailable: true, latestVersion: "0.2.1" },
   };
-  t.mock.method(globalThis, "fetch", async (input: URL) => Response.json(values[input.pathname]));
+  let unavailable = false;
+  t.mock.method(globalThis, "fetch", async (input: URL) => Response.json(values[input.pathname], {
+    status: unavailable && input.pathname === "/deskflow/Version" ? 503 : 200,
+  }));
   await checkDeployment("http://service.test", "release-test");
   values["/deskflow/Version"] = { latestVersion: "0.2.1" };
   await assert.rejects(checkDeployment("http://service.test", "release-test"), /DeskFlow update endpoint/);
+  unavailable = true;
+  await assert.rejects(checkDeployment("http://service.test", "release-test"), (error: unknown) => {
+    assert.equal(deploymentFailureMessage(error), "Deployment health failed: /deskflow/Version?currentVersion=0.0.0 (HTTP 503)");
+    return true;
+  });
+});
+
+it("hides unexpected transport and response errors from deployment logs", async t => {
+  for (const failure of [new Error("https://private.test?key=secret"), new SyntaxError("response contained secret"), "secret", undefined]) {
+    t.mock.method(globalThis, "fetch", async () => { throw failure; });
+    await assert.rejects(checkDeployment("http://service.test", "release-test"), (error: unknown) => {
+      assert.equal(deploymentFailureMessage(error), "Deployment readiness check has not passed");
+      return true;
+    });
+  }
+  assert.equal(deploymentFailureMessage(new DeploymentAuthenticationError("Deployment login credentials are missing")),
+    "Deployment login credentials are missing");
 });
 
 it("authenticates status checks and revokes the session after success or failure", async t => {

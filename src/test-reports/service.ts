@@ -13,6 +13,7 @@ import { reportDeletionVersion } from "./report-list.js";
 import { editableReportContent, parseReportContent, reportSourceBugs } from "./content.js";
 import type { ZentaoBug } from "../reporting/zentao.js";
 import type { ReportBug, ReportRuleSet, ReportPlatformResult, TestReport, TestReportList, TestReportListQuery, TestReportModel, TestReportRepository, RegressionScopeRule, ReportSigner, ReportVersionEntry, ReportWorkflowEvent } from "./types.js";
+import { createReportSignature, reportSignatureStatus, type TestReportSigningConfig } from "./signing.js";
 
 /** Old JSON snapshots can carry the retired confirmation step; it never gates current reports. */
 function clearLegacyConfirmations(report: TestReport): void {
@@ -155,6 +156,7 @@ export class TestReportService {
     private readonly repository: TestReportRepository,
     private readonly releaseRepository: ReleaseTestingRepository,
     private readonly zentao?: TestReportZentaoSource,
+    private readonly signing?: TestReportSigningConfig,
   ) {}
 
   async listRuleSets(): Promise<ReportRuleSet[]> { return this.repository.listRuleSets(); }
@@ -240,7 +242,7 @@ export class TestReportService {
     }
     return this.repository.withTaskLocks(release?.candidateIds ?? scopes?.map(scope => scope.candidateId) ?? [candidateId], this.releaseRepository, async (reports, tasks) => {
       await requireReportOwner(tasks, candidateId, actor);
-      return new TestReportService(reports, tasks, this.zentao).generateLocked(candidateId, ruleSetId, targetIds, actor, scopes, release);
+      return new TestReportService(reports, tasks, this.zentao, this.signing).generateLocked(candidateId, ruleSetId, targetIds, actor, scopes, release);
     });
   }
 
@@ -369,7 +371,7 @@ export class TestReportService {
   async sign(reportId: string, actor: ReportSigner, expectedReviewRevision = 0): Promise<TestReport> {
     const report = await this.repository.findReport(reportId);
     if (!report) throw new TestReportNotFoundError(reportId);
-    return this.lockReport(report, (reports, tasks) => new TestReportService(reports, tasks, this.zentao).signLocked(reportId, actor, expectedReviewRevision));
+    return this.lockReport(report, (reports, tasks) => new TestReportService(reports, tasks, this.zentao, this.signing).signLocked(reportId, actor, expectedReviewRevision));
   }
 
   private async signLocked(reportId: string, actor: ReportSigner, expectedReviewRevision: number): Promise<TestReport> {
@@ -390,7 +392,11 @@ export class TestReportService {
     }
     const signatures = [...(report.signatures ?? [])];
     if (signatures.some(signature => signature.userId === actor.id)) throw new TestReportValidationError("当前账号已经签发过这份报告");
-    signatures.push({ userId: actor.id, displayName: actor.displayName?.trim() || actor.username?.trim() || actor.id, role, signedAt: now(), reviewRevision: report.reviewRevision ?? 0 });
+    const signedAt = now();
+    const record = this.signing
+      ? createReportSignature(report, actor, signedAt, this.signing)
+      : { userId: actor.id, displayName: actor.displayName?.trim() || actor.username?.trim() || actor.id, role, signedAt, reviewRevision: report.reviewRevision ?? 0 };
+    signatures.push(record);
     report.signatures = signatures;
     report.approvalState = "signed";
     report.signedAt = signatures.at(-1)!.signedAt;
@@ -417,7 +423,7 @@ export class TestReportService {
     if (!existing) throw new TestReportNotFoundError(reportId);
     return this.lockReport(existing, async (reports, tasks) => {
       await requireReportOwner(tasks, existing.candidateId, actor);
-      const service = new TestReportService(reports, tasks, this.zentao);
+      const service = new TestReportService(reports, tasks, this.zentao, this.signing);
       const report = await reports.findReport(reportId), task = await tasks.findCandidate(existing.candidateId);
       if (!report || !task) throw new TestReportNotFoundError(reportId);
       await service.requireReportWorkflow(task);
@@ -458,7 +464,7 @@ export class TestReportService {
     const existing = await this.repository.findReport(reportId);
     if (!existing) throw new TestReportNotFoundError(reportId);
     return this.lockReport(existing, async (reports, tasks) => {
-      const service = new TestReportService(reports, tasks, this.zentao);
+      const service = new TestReportService(reports, tasks, this.zentao, this.signing);
       const report = await reports.findReport(reportId);
       if (!report) throw new TestReportNotFoundError(reportId);
       const task = await tasks.findCandidate(report.candidateId);
@@ -503,7 +509,7 @@ export class TestReportService {
     if (!existing) throw new TestReportNotFoundError(reportId);
     return this.lockReport(existing, async (reports, tasks) => {
       await requireReportOwner(tasks, existing.candidateId, actor);
-      const service = new TestReportService(reports, tasks, this.zentao);
+      const service = new TestReportService(reports, tasks, this.zentao, this.signing);
       const report = await reports.findReport(reportId), task = await tasks.findCandidate(existing.candidateId);
       if (!report || !task) throw new TestReportNotFoundError(reportId);
       await service.requireReportWorkflow(task);
@@ -553,7 +559,7 @@ export class TestReportService {
     if (!existing) throw new TestReportNotFoundError(reportId);
     return this.lockReport(existing, async (reports, tasks) => {
       await requireReportOwner(tasks, existing.candidateId, actor);
-      const service = new TestReportService(reports, tasks, this.zentao);
+      const service = new TestReportService(reports, tasks, this.zentao, this.signing);
       const previous = await reports.findReport(reportId), task = await tasks.findCandidate(existing.candidateId);
       if (!previous || !task) throw new TestReportNotFoundError(reportId);
       await service.requireReportWorkflow(task);
@@ -668,6 +674,7 @@ export class TestReportService {
 
   private async withSigningStatus(report: TestReport, actor?: TaskActor): Promise<TestReport> {
     delete report.signingBlockedReason; delete report.latestReportId; delete report.invalidReason; delete report.actions;
+    report.signatureStatus = reportSignatureStatus(report, this.signing);
     clearLegacyConfirmations(report);
     const candidate = await this.releaseRepository.findCandidate(report.candidateId);
     const replacement = await this.replacement(report);

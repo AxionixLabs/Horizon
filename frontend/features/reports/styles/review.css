@@ -16,6 +16,9 @@
 .rd-document .rd-signoff-copy { display: grid; grid-template-rows: auto auto auto; align-content: center; gap: 4px; min-width: 0; }
 .rd-document .rd-signoff-meta { display: flex; align-items: center; gap: 16px; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .rd-document .rd-signoff-details > small { color: var(--muted); font-size: 12px; }
+.rd-document .rd-signature-status { display: inline-flex; align-items: center; margin-left: 8px; padding: 2px 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 11px; line-height: 16px; }
+.rd-document .rd-signature-valid { border-color: color-mix(in srgb,var(--positive) 42%,var(--line)); color: var(--positive); background: color-mix(in srgb,var(--positive) 8%,transparent); }
+.rd-document .rd-signature-invalid { border-color: color-mix(in srgb,var(--negative) 42%,var(--line)); color: var(--negative); background: color-mix(in srgb,var(--negative) 8%,transparent); }
 .rd-document .rd-signoff-state { display: flex; align-items: center; gap: 12px; min-height: 32px; }
 .rd-document .rd-signoff-state > strong { display: inline-flex; align-items: center; gap: 6px; font-size: 18px; line-height: 24px; font-weight: 500; }
 .rd-document .rd-signoff .rd-seal { display: inline-flex; align-items: center; gap: 8px; width: auto; height: 40px; flex: none; color: var(--status-ink); }

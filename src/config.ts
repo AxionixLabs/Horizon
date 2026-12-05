@@ -16,6 +16,7 @@ import { loadDingTalkMcpSessionConfig, type DingTalkMcpSessionConfig } from "./d
 import { loadReleaseTestingConfig, type ReleaseTestingConfig } from "./release-testing/config.js";
 import { loadPhoneLoanNotificationConfig, type PhoneLoanNotificationConfig } from "./phone-loans/config.js";
 import { PLATFORM_NAMESPACE } from "./branding.js";
+import { loadTestReportSigningConfig, type TestReportSigningConfig } from "./test-reports/signing.js";
 
 export type NotificationQueueDriver = "inline" | "redis";
 
@@ -59,6 +60,7 @@ export interface Config {
   dingTalkMcpSession?: DingTalkMcpSessionConfig;
   releaseTesting?: ReleaseTestingConfig;
   phoneLoanNotifications?: PhoneLoanNotificationConfig;
+  testReportSigning?: TestReportSigningConfig;
   timeoutMs: number;
   notificationQueue: NotificationQueueConfig;
   storage: StorageConfig;
@@ -156,6 +158,7 @@ export function loadConfig(): Config {
   const dingTalkMcpSession = loadDingTalkMcpSessionConfig();
   const releaseTesting = loadReleaseTestingConfig();
   const phoneLoanNotifications = loadPhoneLoanNotificationConfig(process.env);
+  const testReportSigning = loadTestReportSigningConfig();
   if (phoneLoanNotifications.enabled && (storage.driver !== "postgres" || notificationQueue.driver !== "redis")) {
     throw new Error("Enabled phone loan notifications require STORAGE_DRIVER=postgres and NOTIFICATION_QUEUE_DRIVER=redis");
   }
@@ -219,6 +222,7 @@ export function loadConfig(): Config {
     ...(dingTalkMcpSession ? { dingTalkMcpSession } : {}),
     ...(releaseTesting.contactMcpUrl || releaseTesting.initialGalaxyProjectUrls ? { releaseTesting } : {}),
     ...(phoneLoanNotifications.enabled ? { phoneLoanNotifications } : {}),
+    ...(testReportSigning ? { testReportSigning } : {}),
     timeoutMs,
     notificationQueue,
     storage,

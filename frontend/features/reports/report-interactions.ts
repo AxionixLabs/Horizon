@@ -49,7 +49,8 @@ export function mountReportInteractions(root: HTMLElement, signal: AbortSignal) 
   const downloadToggle = root.querySelector<HTMLButtonElement>("[data-report-download-toggle]");
   const downloadMenu = root.querySelector<HTMLElement>(".rd-download-menu");
   const downloadLinks = [...root.querySelectorAll<HTMLAnchorElement>("[data-report-download]")];
-  const recommendation = recommendedReportFormat(navigator.platform, navigator.userAgent, navigator.maxTouchPoints);
+  // The signed bundle is the safe default; raw DOCX remains available for editing.
+  const recommendation = "bundle";
   for (const link of downloadLinks) {
     const badge = link.querySelector<HTMLElement>("[data-report-recommended]");
     if (badge) badge.hidden = link.dataset.reportDownload !== recommendation;
@@ -65,7 +66,7 @@ export function mountReportInteractions(root: HTMLElement, signal: AbortSignal) 
     downloading = true;
     setDownloadMenu(false);
     downloadToggle?.setAttribute("aria-busy", "true");
-    announce(`正在准备 ${link.dataset.reportExtension?.toUpperCase()} 下载…`);
+    announce(`正在准备 ${link.dataset.reportDownload === "bundle" ? "验真包" : link.dataset.reportExtension?.toUpperCase()} 下载…`);
     try {
       const response = await fetch(link.href, { signal });
       if (!response.ok) {
@@ -77,7 +78,7 @@ export function mountReportInteractions(root: HTMLElement, signal: AbortSignal) 
       if (signal.aborted) return;
       const disposition = response.headers.get("content-disposition") ?? "";
       const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
-      const filename = encoded ? decodeURIComponent(encoded) : `test-report.${link.dataset.reportExtension}`;
+      const filename = encoded ? decodeURIComponent(encoded) : `test-report.${link.dataset.reportExtension === "bundle" ? "zip" : link.dataset.reportExtension}`;
       const objectUrl = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = objectUrl; anchor.download = filename; anchor.hidden = true;

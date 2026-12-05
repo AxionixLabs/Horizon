@@ -149,9 +149,9 @@ attempt=0
 while :; do
   health_result=0
   docker compose exec -T api node --input-type=module -e "
-    import {checkDeployment, DeploymentAuthenticationError} from './dist/deployment/health.js';
+    import {checkDeployment, DeploymentAuthenticationError, deploymentFailureMessage} from './dist/deployment/health.js';
     try { await checkDeployment('http://127.0.0.1:8000', process.argv[1], { username: process.env.AUTH_BOOTSTRAP_USERNAME, password: process.env.AUTH_BOOTSTRAP_PASSWORD }); }
-    catch (error) { console.error(error instanceof DeploymentAuthenticationError ? error.message : 'Deployment readiness check has not passed'); process.exitCode = error instanceof DeploymentAuthenticationError ? 2 : 1; }
+    catch (error) { console.error(deploymentFailureMessage(error)); process.exitCode = error instanceof DeploymentAuthenticationError ? 2 : 1; }
   " "$RELEASE_ID" || health_result=$?
   [ "$health_result" -ne 0 ] || break
   # Invalid credentials and denied permissions cannot recover through polling.

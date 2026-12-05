@@ -13,6 +13,9 @@ import { hasPermission } from "../security/types.js";
 import { reportDocumentContent, ReportContentValidationError } from "./content.js";
 import { isStoredTaskOwner, TaskAccessDeniedError } from "../release-testing/task-permissions.js";
 import { createTestReportExporter, ReportExportError, reportExportFormat, type TestReportExporter } from "./export.js";
+import { renderReportVerificationPage, REPORT_VERIFICATION_CSP, verifyReportDownloadPackage, verifyStoredReport } from "./verification.js";
+import type { TestReportSigningConfig } from "./signing.js";
+import { TestReportSigningError } from "./signing.js";
 
 type Json = Record<string, unknown>;
 
@@ -59,6 +62,8 @@ function bytes(value: Buffer): AsyncIterable<Uint8Array> {
   return (async function* () { yield value; })();
 }
 
+const verificationPackageParser = { maxBytes: 50 * 1024 * 1024, parse(body: Buffer): Buffer { return body; } };
+
 function errorResponse(error: unknown): ApiResponse {
   if (error instanceof TaskAccessDeniedError) return { status: 403, body: { error: error.message } };
   if (error instanceof TestReportForbiddenError) return { status: 403, body: { error: error.message } };
@@ -67,6 +72,7 @@ function errorResponse(error: unknown): ApiResponse {
   if (error instanceof TestReportValidationError || error instanceof ReportContentValidationError) return { status: 400, body: { error: error.message } };
   if (error instanceof TestReportSourceError) return { status: 503, body: { error: error.message } };
   if (error instanceof ReportExportError) return { status: 503, body: { error: error.message } };
+  if (error instanceof TestReportSigningError) return { status: 503, body: { error: error.message } };
   return { status: 500, body: { error: "报告操作未完成，请刷新确认后重试" } };
 }
 
@@ -75,13 +81,14 @@ export interface TestReportsModuleOptions {
   releaseRepository: ReleaseTestingRepository;
   zentao?: TestReportZentaoSource;
   exporter?: TestReportExporter;
+  signing?: TestReportSigningConfig;
 }
 
 export function createTestReportsModule(options: TestReportsModuleOptions): RelayModule {
   options = { ...options, releaseRepository: observeReleaseRepository(options.releaseRepository) };
   const repository: TestReportRepository = options.repository ?? new InMemoryTestReportRepository();
-  const service = new TestReportService(repository, options.releaseRepository, options.zentao);
-  const exporter = options.exporter ?? createTestReportExporter();
+  const service = new TestReportService(repository, options.releaseRepository, options.zentao, options.signing);
+  const exporter = options.exporter ?? createTestReportExporter(options.signing);
   return {
     name: "test-reports",
     async initialize() {
@@ -169,17 +176,31 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
               }) };
             } catch (error) { return errorResponse(error); }
           } }),
+        http.register({ id: "reports.test.verify.page", method: "GET", match: exactPath("/test-report-verification"),
+          handle: request => ({ status: 200, contentType: "text/html" as const, contentSecurityPolicy: REPORT_VERIFICATION_CSP,
+            body: renderReportVerificationPage(request.url.searchParams.get("report") || undefined) }) }),
+        http.register({ id: "reports.test.verify.package", method: "POST", bodyParser: verificationPackageParser, match: exactPath("/api/v1/test-report-verification"),
+          handle: request => ({ status: 200, body: verifyReportDownloadPackage(request.body as Buffer, options.signing) }) }),
+        http.register({ id: "reports.test.verify.record", method: "GET", match: exactPath("/api/v1/test-report-verification"),
+          handle: async request => {
+            try {
+              const id = text(request.url.searchParams.get("report"), "report");
+              const report = await service.getReport(id);
+              return { status: 200, body: verifyStoredReport(report, options.signing) };
+            } catch (error) { return errorResponse(error); }
+          } }),
         http.register({ id: "reports.test.download", method: "GET", access: "authenticated", requiredPermissions: ["report:read"], match: matchDownload,
           handle: async (request, params) => {
             try {
               const format = reportExportFormat(request.url.searchParams.get("format"));
-              if (!format) throw new TestReportValidationError("支持下载 DOCX 和 Markdown；Pages 请使用 DOCX");
+              if (!format) throw new TestReportValidationError("支持下载验真包、DOCX 和 Markdown；Pages 请使用 DOCX");
               const report = await service.getReport(params.id!, request.principal!);
               const result = await exporter.export(report, format, request.signal);
-              const types = { docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", md: "text/markdown; charset=utf-8" };
-              const filename = `${reportDocumentContent(report).title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 100)}-${report.id.slice(0, 8)}.${format}`;
+              const types = { docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", md: "text/markdown; charset=utf-8", bundle: "application/zip" };
+              const extension = format === "bundle" ? "zip" : format;
+              const filename = `${reportDocumentContent(report).title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 100)}-${report.id.slice(0, 8)}.${extension}`;
               return { status: 200, contentType: "application/octet-stream", headers: {
-                "content-type": types[format], "content-disposition": `attachment; filename="test-report-${report.id}.${format}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+                "content-type": types[format], "content-disposition": `attachment; filename="test-report-${report.id}.${extension}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
                 "content-length": String(result.length), "cache-control": "no-store", "x-content-type-options": "nosniff",
               }, body: bytes(result) };
             } catch (error) { return errorResponse(error); }
@@ -192,9 +213,9 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
   };
 }
 
-export function createConfiguredTestReportsModule(config: Pick<Config, "qaReport">, options: Omit<TestReportsModuleOptions, "zentao">): RelayModule {
+export function createConfiguredTestReportsModule(config: Pick<Config, "qaReport"> & Partial<Pick<Config, "testReportSigning">>, options: Omit<TestReportsModuleOptions, "zentao" | "signing">): RelayModule {
   const connection = config.qaReport;
-  return createTestReportsModule({ ...options, ...(connection ? { zentao: {
+  return createTestReportsModule({ ...options, signing: config.testReportSigning, ...(connection ? { zentao: {
     baseUrl: connection.baseUrl,
     async bugs(productId) {
       const source = new ZentaoClient(connection);

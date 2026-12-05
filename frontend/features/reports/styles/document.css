@@ -34,6 +34,7 @@
 .rd-document .rd-download-menu a { display: flex; align-items: center; gap: 12px; padding: 12px 10px; border-radius: 6px; }
 .rd-document .rd-download-menu a:hover,.rd-document .rd-download-menu a:focus-visible { background: var(--raised); }
 .rd-document .rd-format-icon { display: grid; place-items: center; width: 42px; height: 42px; flex: none; font-size: 10px; font-weight: 600; border: 1px solid var(--line); border-radius: 6px; color: var(--secondary); }
+.rd-document [data-report-download="bundle"] .rd-format-icon { color: var(--accent); border-color: color-mix(in srgb,var(--accent) 38%,var(--line)); background: color-mix(in srgb,var(--accent) 8%,transparent); font-size: 17px; }
 .rd-document .rd-format-text { display: grid; gap: 3px; min-width: 0; }
 .rd-document .rd-format-text strong { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 500; }
 .rd-document .rd-format-text > span { color: var(--muted); font-size: 11px; }

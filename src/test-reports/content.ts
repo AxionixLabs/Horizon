@@ -242,6 +242,7 @@ export function reportDocumentContent(report: TestReport): ReportDocumentContent
   ];
   const signingBlocks: ReportDocumentBlock[] = [
     { kind: "paragraph", text: `${reportLifecycle(report).label}　·　报告版本 ${report.version ?? "未签发"}　·　正文修正 ${report.contentHistory?.length ?? 0} 次` },
+    { kind: "paragraph", text: report.signatures?.at(-1)?.signature ? `Ed25519 数字签名　·　密钥 ${report.signatures.at(-1)?.keyId ?? "未知"}` : "内容指纹不等同于签名验真：当前未生成数字签名", style: "meta" },
     ...(report.invalidReason ? [{ kind: "paragraph" as const, text: `${reportLifecycle(report).notice}；${report.invalidReason}`, style: "meta" as const }] : []),
     ...(report.returnReview ? [{ kind: "paragraph" as const, text: `打回原因　${report.returnReview.reason}` }, { kind: "paragraph" as const, text: `${report.returnReview.displayName} · ${reportDate(report.returnReview.returnedAt)}`, style: "meta" as const }] : []),
     ...(report.signatures?.length ? [{ kind: "table" as const, table: table([{ key: "signer", label: "签发人" }, { key: "at", label: "签发时间 北京时间" }], report.signatures.map(signature => ({ signer: { text: signature.displayName }, at: { text: reportDate(signature.signedAt) } })), "无签发记录") }] : []),

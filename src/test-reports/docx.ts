@@ -4,6 +4,7 @@ import type { IParagraphOptions, IParagraphStyleOptions, IRunOptions, ParagraphC
 import type { TestReport } from "./types.js";
 import { groupReportCompatibility } from "./compatibility.js";
 import { reportDocumentContent, reportDownloadSigningSection, type ReportContentTable, type ReportDocumentBlock, type ReportDocumentSection } from "./content.js";
+import { reportVerificationUrl } from "./signing.js";
 
 const pageWidth = 9638;
 const font = { ascii: "Calibri", hAnsi: "Calibri", eastAsia: "Microsoft YaHei", cs: "Calibri" };
@@ -139,12 +140,17 @@ function renderCompatibilitySection(report: TestReport, section: ReportDocumentS
 }
 
 /** Native Word styles, lists, links and tables remain editable in Word and Pages. */
-export async function renderTestReportDocx(report: TestReport): Promise<Buffer> {
+export async function renderTestReportDocx(report: TestReport, verificationBaseUrl?: string): Promise<Buffer> {
   const content = reportDocumentContent(report);
+  const verificationUrl = reportVerificationUrl(report.id, verificationBaseUrl);
   const archive: ReportContentTable = {
     ...content.archive,
     widths: [1800, pageWidth - 1800],
-    rows: [...content.archive.rows, { label: { text: "内容指纹" }, value: { text: content.fingerprint } }],
+    rows: [...content.archive.rows,
+      { label: { text: "内容指纹" }, value: { text: content.fingerprint } },
+      { label: { text: "数字签名" }, value: { text: report.signatures?.at(-1)?.signature ? `Ed25519 · ${report.signatures.at(-1)?.keyId ?? "未知密钥"}` : "未生成数字签名" } },
+      { label: { text: "验真地址" }, value: { text: verificationUrl, link: verificationUrl } },
+    ],
   };
   let sectionNumber = 0;
   const numberedSections = content.sections.flatMap(section => {

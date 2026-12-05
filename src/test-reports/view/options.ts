@@ -5,7 +5,7 @@ export interface ReportDocumentOptions {
   workspaceUnsaved?: boolean;
   standalone?: boolean;
   downloadHref?: string;
-  downloadHrefs?: Partial<Record<"docx" | "md", string>>;
+  downloadHrefs?: Partial<Record<"docx" | "md" | "bundle", string>>;
   preview?: boolean;
   canSign?: boolean;
   canGenerate?: boolean;
