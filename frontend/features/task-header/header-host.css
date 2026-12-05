@@ -29,6 +29,7 @@
 .task-header-leading[hidden], .task-hero-size[hidden] { display: none; }
 .task-header-scene { min-width: 0; min-height: 256px; display: grid; }
 .task-header-reveal { position: relative; display: grid; min-width: 0; min-height: inherit; background: var(--header-scene-background, var(--nav)); }
+.task-header-reveal-failed { min-height: inherit; }
 .task-header-renderer { display: grid; min-width: 0; min-height: 0; opacity: 0; transition: opacity 480ms cubic-bezier(.22, .8, .25, 1); }
 .task-header-reveal[data-ready=true] .task-header-renderer { opacity: 1; }
 .task-header-loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; pointer-events: none; color: #a4bac6; font-size: 12px; opacity: 1; transition: opacity 480ms ease; }
@@ -50,6 +51,7 @@
   .task-header-renderer, .task-header-loading { transition: none; }
 }
 .task-header-unavailable { min-height: var(--header-scene-height, 256px); padding: 48px 24px 24px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 12px; color: var(--nav-muted); font-size: 13px; }
+.task-header-reveal-failed .task-header-unavailable { min-height: 0; height: 100%; box-sizing: border-box; align-items: center; padding: 24px; text-align: center; }
 .task-header-unavailable p { margin: 0; }
 .task-header-unavailable button { padding: 6px 10px; border: 1px solid currentColor; border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .task-hero-size { display: grid; place-items: center; width: 28px; height: 28px; padding: 4px; margin-right: 4px; border: 1px solid transparent; border-radius: 6px; color: var(--header-muted); background: transparent; }

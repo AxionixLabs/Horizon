@@ -13,9 +13,11 @@ class SceneBoundary extends Component<{ children: (onError: () => void) => React
   componentDidMount() { this.disposed = false; }
   componentWillUnmount() { this.disposed = true; }
   render() {
-    if (this.state.failed) return <div className="task-header-unavailable" role="status">
-      <strong>星图暂时无法显示</strong><p>可继续通过下方项目选择器查看任务。</p>
-      <button type="button" onClick={this.props.retry}>重新加载星图</button>
+    if (this.state.failed) return <div className="task-header-reveal task-header-reveal-failed" data-ready="true">
+      <div className="task-header-unavailable" role="status">
+        <strong>星图暂时无法显示</strong><p>可继续通过下方项目选择器查看任务。</p>
+        <button type="button" onClick={this.props.retry}>重新加载星图</button>
+      </div>
     </div>;
     return this.props.children(this.reportError);
   }

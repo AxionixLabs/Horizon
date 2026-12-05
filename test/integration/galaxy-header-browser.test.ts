@@ -867,6 +867,10 @@ describe("production galaxy header", { skip: !executablePath }, () => {
         (element as HTMLCanvasElement).getContext("2d")!.clearRect = () => { throw new Error("Injected galaxy drawing failure"); };
       });
       await page.getByRole("button", { name: "重新加载星图", exact: true }).waitFor();
+      const scene = await page.locator(".task-header-scene").boundingBox();
+      const unavailable = await page.locator(".task-header-unavailable strong").boundingBox();
+      assert.ok(scene && unavailable);
+      assert.ok(Math.abs((unavailable.x + unavailable.width / 2) - (scene.x + scene.width / 2)) < 2, "the failure message stays centered in the scene slot");
       assert.deepEqual(await list.boundingBox(), position);
       assert.equal(await page.locator(".task-header-tools button").count(), 0);
       await page.getByRole("button", { name: "重新加载星图", exact: true }).click();
@@ -874,6 +878,22 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       assert.equal(await list.getAttribute("data-instance"), "retained");
       assert.deepEqual(await list.boundingBox(), position);
       assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+  });
+
+  it("moves the horizon highlight smoothly with horizontal pointer motion", async () => {
+    const f = await fixture({ motion: true });
+    try {
+      const { page } = f; await expand(page);
+      const scene = await page.locator(".galaxy-scene").boundingBox();
+      assert.ok(scene);
+      const y = scene.y + scene.height * .72;
+      await page.mouse.move(scene.x + scene.width * .2, y); await page.waitForTimeout(120);
+      const left = await page.locator(".galaxy-horizon").evaluate(element => getComputedStyle(element).getPropertyValue("--horizon-glow-left"));
+      await page.mouse.move(scene.x + scene.width * .8, y); await page.waitForTimeout(720);
+      const right = await page.locator(".galaxy-horizon").evaluate(element => getComputedStyle(element).getPropertyValue("--horizon-glow-left"));
+      assert.ok(Number.parseFloat(right) > Number.parseFloat(left) + 20, `the horizon highlight follows the pointer across the scene (${left} -> ${right})`);
+      await page.locator(".galaxy-scene").screenshot({ path: ".artifacts/galaxy-horizon/pointer-right.png" });
     } finally { await f.close(); }
   });
 
