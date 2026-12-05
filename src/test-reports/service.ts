@@ -391,11 +391,13 @@ export class TestReportService {
       report.version = Math.max(0, ...related.filter(isSignedReport).map(record => record.version ?? 0)) + 1;
     }
     const signatures = [...(report.signatures ?? [])];
+    if (signatures.some(signature => signature.algorithm !== "Ed25519" || !signature.signature || !signature.payload || !signature.keyId)) {
+      throw new TestReportValidationError("这份报告包含旧版签发记录，请先执行数字签名迁移");
+    }
     if (signatures.some(signature => signature.userId === actor.id)) throw new TestReportValidationError("当前账号已经签发过这份报告");
+    if (!this.signing?.privateKeyPem) throw new TestReportValidationError("测试报告数字签名未配置，暂不能签发");
     const signedAt = now();
-    const record = this.signing
-      ? createReportSignature(report, actor, signedAt, this.signing)
-      : { userId: actor.id, displayName: actor.displayName?.trim() || actor.username?.trim() || actor.id, role, signedAt, reviewRevision: report.reviewRevision ?? 0 };
+    const record = createReportSignature(report, actor, signedAt, this.signing);
     signatures.push(record);
     report.signatures = signatures;
     report.approvalState = "signed";

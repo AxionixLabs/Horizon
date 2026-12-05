@@ -86,8 +86,8 @@ export function publicKeyFor(config: TestReportSigningConfig, keyId: string): st
 
 export function loadTestReportSigningConfig(env: NodeJS.ProcessEnv = process.env): TestReportSigningConfig | undefined {
   const keyId = env.TEST_REPORT_SIGNING_KEY_ID?.trim() || "report-v1";
-  const privateValue = env.TEST_REPORT_SIGNING_PRIVATE_KEY_B64?.trim() || env.TEST_REPORT_SIGNING_PRIVATE_KEY?.trim();
-  const publicValue = env.TEST_REPORT_SIGNING_PUBLIC_KEY_B64?.trim() || env.TEST_REPORT_SIGNING_PUBLIC_KEY?.trim();
+  const privateValue = env.TEST_REPORT_SIGNING_PRIVATE_KEY_B64?.trim();
+  const publicValue = env.TEST_REPORT_SIGNING_PUBLIC_KEY_B64?.trim();
   const publicKeysValue = env.TEST_REPORT_SIGNING_PUBLIC_KEYS_JSON?.trim();
   if (!privateValue && !publicValue && !publicKeysValue) return undefined;
   const publicKeys: Record<string, string> = {};
@@ -182,9 +182,10 @@ export function verifyReportSignature(signature: TestReportSignature, publicKeys
 
 export function reportSignatureStatus(report: TestReport, config?: TestReportSigningConfig): TestReportSignatureStatus {
   const signature = report.signatures?.at(-1);
-  if (!signature) return "unsigned";
+  if (!signature) return report.approvalState === "signed" ? "invalid" : "unsigned";
   if (reportModelFingerprint(report.model) !== report.fingerprint) return "invalid";
-  return verifyReportSignature(signature, config?.publicKeys ?? {}, { id: report.id, version: report.version, fingerprint: report.fingerprint }).status;
+  const status = verifyReportSignature(signature, config?.publicKeys ?? {}, { id: report.id, version: report.version, fingerprint: report.fingerprint }).status;
+  return status === "unsigned" && report.approvalState === "signed" ? "invalid" : status;
 }
 
 export function createArtifactManifest(report: TestReport, artifact: Uint8Array, artifactName: string, artifactFormat: "docx" | "md", config: TestReportSigningConfig, verificationUrl = reportVerificationUrl(report.id, config.verificationBaseUrl)): { manifest: ReportArtifactManifest; signature: string } {
