@@ -167,7 +167,7 @@ function renderCompatibilitySection(report: TestReport, section: ReportDocumentS
   return blocks;
 }
 
-/** Native Word styles, lists, links and tables remain editable in Word and Pages. */
+/** Native Word styles, lists, links and tables remain editable in the downloaded document. */
 export async function renderTestReportDocx(report: TestReport, verificationBaseUrl?: string): Promise<Buffer> {
   const content = reportDocumentContent(report);
   const verificationUrl = reportVerificationUrl(report.id, verificationBaseUrl);
@@ -191,7 +191,7 @@ export async function renderTestReportDocx(report: TestReport, verificationBaseU
     ...renderContentSection(reportDownloadSigningSection(content)),
     heading(content.archiveTitle),
     renderContentTable(archive),
-    new Paragraph({ keepNext: true, spacing: { before: 0, after: 0, line: 240 }, children: [] }),
+    paragraph("\u00a0", "ReportMeta", { keepNext: true, spacing: { before: 0, after: 0, line: 240 } }),
     renderVerificationBlock(verificationUrl),
   ];
   const paragraphStyles: IParagraphStyleOptions[] = Object.entries(textStyles).map(([id, run]) => ({

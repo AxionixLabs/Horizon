@@ -78,7 +78,7 @@ test("report reader themes, navigation, copy, printing and responsive layout wor
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
     assert.equal(await page.locator("#report-conclusion").count(), 1);
-    assert.deepEqual(await page.locator(".rd-chapter-heading h2").allTextContents(), ["一、测试结论", "二、风险及预警", "三、本次版本内容", "四、通用回归范围", "五、兼容性与适配", "六、遗留缺陷"]);
+    assert.deepEqual(await page.locator(".rd-chapter-heading h2").allTextContents(), ["一、测试结论", "二、风险及预警", "三、本次版本内容", "四、通用回归测试范围", "五、兼容性与适配", "六、遗留缺陷"]);
     await navigation.getByRole("link", { name: "测试结论", exact: true }).click();
     assert.equal(await page.evaluate(() => document.activeElement?.id), "report-conclusion");
     const stickyRail = await navigation.boundingBox();
@@ -133,7 +133,8 @@ test("report reader themes, navigation, copy, printing and responsive layout wor
       assert.equal((await readFile(output)).subarray(0, signature.length).toString(), signature);
     }
     await page.getByRole("button", { name: "下载报告", exact: true }).click();
-    assert.equal(await page.getByRole("menuitem", { name: /Pages 可编辑文档/ }).getAttribute("href"), `/api/v1/test-reports/${releaseReport.id}/download?format=docx`);
+    assert.equal(await page.getByRole("menuitem", { name: /Word 文档/ }).count(), 1);
+    assert.equal(await page.getByRole("menuitem", { name: /Pages/ }).count(), 0);
     await page.keyboard.press("Escape");
     assert.equal(await page.getByRole("button", { name: "下载报告", exact: true }).getAttribute("aria-expanded"), "false");
     assert.deepEqual(await page.locator("[data-report-platform]").evaluateAll(nodes => nodes.map(node => node.getAttribute("data-report-platform"))), ["ios", "android"]);
@@ -161,7 +162,7 @@ test("report reader themes, navigation, copy, printing and responsive layout wor
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `page overflow at ${width}px`);
     }
     await page.getByRole("button", { name: /^目录/ }).click();
-    await page.getByRole("navigation", { name: "报告目录" }).getByRole("link", { name: "兼容性测试", exact: true }).click();
+    await page.getByRole("navigation", { name: "报告目录" }).getByRole("link", { name: "兼容性与适配", exact: true }).click();
     assert.equal(await page.getByRole("button", { name: /^目录/ }).getAttribute("aria-expanded"), "false");
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-report-section")), "compatibility");
     await page.emulateMedia({ media: "print" });

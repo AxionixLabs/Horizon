@@ -202,7 +202,7 @@ export function createTestReportsModule(options: TestReportsModuleOptions): Rela
           handle: async (request, params) => {
             try {
               const format = reportExportFormat(request.url.searchParams.get("format"));
-              if (!format) throw new TestReportValidationError("支持下载 DOCX、Markdown 和合规归档包；Pages 请使用 DOCX");
+              if (!format) throw new TestReportValidationError("支持下载 DOCX、Markdown 和合规归档包");
               const report = await service.getReport(params.id!, request.principal!);
               const result = await exporter.export(report, format, request.signal);
               const types = { docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", md: "text/markdown; charset=utf-8", bundle: "application/zip" };

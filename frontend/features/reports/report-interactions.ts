@@ -5,13 +5,6 @@ import { platformStorageKey } from "../../../src/branding.js";
 const themeKey = platformStorageKey("report.theme");
 type Theme = "light" | "dark";
 
-export function recommendedReportFormat(platform: string, userAgent: string, touchPoints: number): "docx" | "pages" {
-  if (/Android|iPhone|iPad|iPod/i.test(userAgent) || (/Mac/i.test(platform) && touchPoints > 1)) return "docx";
-  if (/Mac/i.test(platform)) return "pages";
-  if (/Win/i.test(platform)) return "docx";
-  return "docx";
-}
-
 function savedTheme(): Theme | undefined {
   try { const value = localStorage.getItem(themeKey); return value === "light" || value === "dark" ? value : undefined; }
   catch { return undefined; }

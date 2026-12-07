@@ -199,7 +199,7 @@ function section(key: string, title: string, blocks: ReportDocumentBlock[], deta
   return { key, title, ...(detail ? { detail } : {}), blocks };
 }
 
-/** Canonical report document tree consumed by HTML, DOCX, Pages and Markdown. */
+/** Canonical report document tree consumed by HTML, DOCX and Markdown. */
 export function reportDocumentContent(report: TestReport): ReportDocumentContent {
   const model = report.model, content = reportContent(report), doc = model.document;
   const metadataColumns = [{ key: "label", label: "字段" }, { key: "value", label: "内容" }];
