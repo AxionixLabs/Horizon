@@ -191,6 +191,7 @@ export async function renderTestReportDocx(report: TestReport, verificationBaseU
     ...renderContentSection(reportDownloadSigningSection(content)),
     heading(content.archiveTitle),
     renderContentTable(archive),
+    new Paragraph({ keepNext: true, spacing: { before: 0, after: 0, line: 240 }, children: [] }),
     renderVerificationBlock(verificationUrl),
   ];
   const paragraphStyles: IParagraphStyleOptions[] = Object.entries(textStyles).map(([id, run]) => ({
