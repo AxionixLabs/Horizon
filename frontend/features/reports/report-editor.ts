@@ -112,11 +112,22 @@ export function mountReportEditor(root: HTMLElement, signal: AbortSignal, save: 
       insert(root.querySelector<HTMLElement>(".rd-conclusion-body > p")!, textarea("conclusion", "测试结论", content.conclusion, 10000, true));
       const riskEditor = insert(root.querySelector<HTMLElement>(".rd-risk-list")!, `<div data-content-risks>${content.risks.map(riskRow).join("")}</div><button type="button" class="rd-inline-add" data-content-add-risk aria-label="新增风险">${addIcon}<span>新增风险</span></button>`);
       risks = riskEditor.querySelector("[data-content-risks]")!;
-      const versionEditor = insert(root.querySelector<HTMLElement>(".rd-requirement-sources")!, `<div data-content-versions>${content.versionContents.map(row => versionRow(row.title)).join("")}</div><button type="button" class="rd-inline-add" data-content-add-version aria-label="新增内容">${addIcon}<span>新增内容</span></button>`);
+      const versionSources = root.querySelector<HTMLElement>(".rd-requirement-sources");
+      const versionEditor = insert(versionSources ?? root.querySelector<HTMLElement>("#report-version")!, `${versionSources ? "" : '<h3 class="rd-inline-scope-title">版本内容</h3>'}<div data-content-versions>${content.versionContents.map(row => versionRow(row.title)).join("")}</div><button type="button" class="rd-inline-add" data-content-add-version aria-label="新增内容">${addIcon}<span>新增内容</span></button>`, Boolean(versionSources));
       versions = versionEditor.querySelector("[data-content-versions]")!;
       versionCount = root.querySelector<HTMLElement>("#report-version .rd-chapter-heading > p")!;
-      const originalCount = versionCount.textContent;
-      restore.push(() => { versionCount.textContent = originalCount; });
+      const versionHeading = root.querySelector<HTMLElement>("#report-version .rd-chapter-heading");
+      let createdVersionCount = false;
+      if (!versionCount && versionHeading) {
+        versionCount = document.createElement("p");
+        versionHeading.append(versionCount);
+        createdVersionCount = true;
+      }
+      const originalCount = versionCount?.textContent ?? "";
+      restore.push(() => {
+        if (createdVersionCount) versionCount?.remove();
+        else if (versionCount) versionCount.textContent = originalCount;
+      });
       const scope = root.querySelector<HTMLElement>(".rd-regression-text");
       insert(scope ?? root.querySelector<HTMLElement>("#report-version")!, `${scope ? "" : '<h3 class="rd-inline-scope-title">通用回归范围</h3>'}${textarea("regressionScopeText", "通用回归范围", content.regressionScopeText, 50000)}`, Boolean(scope));
       bugs = insert(root.querySelector<HTMLElement>(".rd-defects")!, `<div class="rd-inline-bug-heading"><span data-content-bug-count></span></div><div class="rd-inline-bugs">${sortedReportBugs(source).map(bug => `<div class="rd-editor-bug" data-content-bug-row="${bug.id}"><span class="rd-inline-bug-id">#${bug.id}</span><span class="rd-editor-bug-title" title="${h(bug.title)}">${h(bug.title)}</span><span>${[1, 2, 3, 4].includes(bug.priority) ? `P${bug.priority}` : "—"}</span><span class="rd-inline-bug-owner" title="${h(bug.owner || "未分配")}">${h(bug.owner || "未分配")}</span><span class="rd-inline-bug-state">${h(reportStatusLabel(bug.status))}</span><button type="button" class="rd-control" data-content-toggle-bug="${bug.id}"></button></div>`).join("") || '<p class="rd-empty">无遗留缺陷</p>'}</div>`);

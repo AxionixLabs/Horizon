@@ -352,7 +352,11 @@ export class TestReportService {
       .sort((left, right) => left.candidateId.localeCompare(right.candidateId) || left.targetIds.join("\u0000").localeCompare(right.targetIds.join("\u0000")));
     const sameWorkingScope = latest && stable(reportScopes(latest).map(scope => ({ candidateId: scope.candidateId, targetIds: [...scope.targetIds].sort() }))
       .sort((left, right) => left.candidateId.localeCompare(right.candidateId) || left.targetIds.join("\u0000").localeCompare(right.targetIds.join("\u0000")))) === stable(requestedScopeKey);
-    const working = latest && sameWorkingScope && (latest.approvalState === "draft" || latest.approvalState === "returned") ? latest : undefined;
+    // A matching draft was already returned above. When its frozen source
+    // changes, create a new draft so the old editable snapshot remains
+    // auditable and the workspace can open the new report. Returned reports
+    // retain their identity when they are regenerated in the same scope.
+    const working = latest && sameWorkingScope && latest.approvalState === "returned" ? latest : undefined;
     const report: TestReport = { id: working?.id ?? randomUUID(),
       generatedBy: actor?.displayName?.trim() || actor?.username?.trim() || actor?.id || "系统",
       candidateId, ...(combined ? { scopes: members.map(member => member.scope) } : {}), projectId: project.id, projectName: project.name, ruleSetId: ruleSet.id, templateId: ruleSet.templateId,
@@ -588,7 +592,10 @@ export class TestReportService {
   async getVersions(reportId: string): Promise<ReportVersionEntry[]> {
     const report = await this.repository.findReport(reportId);
     if (!report) throw new TestReportNotFoundError(reportId);
-    return this.listTaskVersions(report.candidateId);
+    // The standalone report can show its own unsent correction audit so an
+    // owner can verify deleted/restored defects. Workspace history remains
+    // limited to signed snapshots.
+    return this.listTaskVersions(report.candidateId, true);
   }
 
   async getTaskVersions(candidateId: string): Promise<ReportVersionEntry[]> {
@@ -596,10 +603,11 @@ export class TestReportService {
     return this.listTaskVersions(candidateId);
   }
 
-  private async listTaskVersions(candidateId: string): Promise<ReportVersionEntry[]> {
+  private async listTaskVersions(candidateId: string, includeDraftCorrections = false): Promise<ReportVersionEntry[]> {
     const records = await this.repository.listTaskReportRecords(candidateId);
     const decorated = await Promise.all(records.map(record => "deletedAt" in record ? record : this.withSigningStatus(record)));
-    const history = decorated.filter(record => "deletedAt" in record ? record.version !== undefined : record.approvalState === "signed");
+    const history = decorated.filter(record => "deletedAt" in record ? record.version !== undefined
+      : record.approvalState === "signed" || (includeDraftCorrections && record.approvalState === "draft" && Boolean(record.contentHistory?.length)));
     return this.taskVersions(history);
   }
 
@@ -665,10 +673,12 @@ export class TestReportService {
 
   /** New snapshots supersede only overlapping platform scopes; tombstones never resurrect old approval. */
   private async replacement(report: TestReport): Promise<{ id?: string } | undefined> {
-    if (report.approvalState !== "signed") return undefined;
+    const signed = report.approvalState === "signed";
     for (const scope of reportScopes(report)) for (const targetId of scope.targetIds) {
       const latest = (await this.repository.listTaskReportRecords(scope.candidateId))
-        .filter((record): record is TestReport => isSignedReport(record) && reportContains(record, scope.candidateId, targetId))
+        .filter((record): record is TestReport => !("deletedAt" in record)
+          && (signed ? isSignedReport(record) : record.approvalState !== undefined && ["draft", "returned", "pending-signature"].includes(record.approvalState))
+          && reportContains(record, scope.candidateId, targetId))
         .sort((left, right) => right.generatedAt.localeCompare(left.generatedAt) || right.id.localeCompare(left.id))[0];
       if (!latest || latest.id !== report.id) return { id: latest?.id };
     }

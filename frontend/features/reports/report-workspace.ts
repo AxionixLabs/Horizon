@@ -27,7 +27,6 @@ export function mountReportWorkspace(root: HTMLElement, signal: AbortSignal) {
   const requirements = () => workspace ? workspaceRequirements(workspace).filter(task => requirementIds().includes(task.candidateId)) : [];
   const selection = (): ReportScopeInput[] => normalizedScopes(releaseRequirementScopes(requirements(), platforms()));
   const releaseSelection = (): ReportReleaseSelection => ({ candidateIds: requirementIds().sort(), platforms: platforms().sort() });
-  const releaseKey = (release: ReportReleaseSelection | undefined) => release ? JSON.stringify({ candidateIds: [...release.candidateIds].sort(), platforms: [...release.platforms].sort() }) : "";
   const selectionKey = (scopes: ReportScopeInput[]) => JSON.stringify(normalizedScopes(scopes));
   const initialSelection: { platforms?: TargetPlatformId[]; requirements?: (ReportRequirementSelection & { owner: string })[] } = JSON.parse(form.dataset.workspaceInitialSelection || "{}");
   const platformPreferences = new Map<string, boolean>();
@@ -123,7 +122,10 @@ export function mountReportWorkspace(root: HTMLElement, signal: AbortSignal) {
         : workspace.relatedTasks?.find(task => task.candidateId === scope.candidateId)?.reports ?? [];
       for (const report of existing) if (report.targetIds.some(id => scope.targetIds.includes(id))) replacements.add(report.id);
     }
-    const matching = workspace.reports.some(report => report.isCurrent && selectionKey(report.scopes ?? [{ candidateId, targetIds: report.targetIds }]) === selectionKey(scopes) && releaseKey(report.release) === releaseKey(release));
+    // The current report model intentionally no longer persists the obsolete
+    // release/version wrapper. Its frozen candidate/platform scopes are the
+    // authoritative identity for regeneration and lost-response recovery.
+    const matching = workspace.reports.some(report => report.isCurrent && selectionKey(report.scopes ?? [{ candidateId, targetIds: report.targetIds }]) === selectionKey(scopes));
     const replacing = replacements.size > 0 && !matching;
     regenerationDialog.querySelector("p")!.textContent = `${replacing ? `本次范围将替换 ${replacements.size} 份已有报告的重叠范围。` : ""}测试范围或源数据有变化时，将覆盖当前未签发报告，人工修正和已移除的缺陷不会自动沿用。已签发报告保留在报告记录中。`;
     const relatedCorrections = workspace.relatedTasks?.some(task => scopes.some(scope => scope.candidateId === task.candidateId && task.reports.some(report => report.corrections > 0 && report.targetIds.some(id => scope.targetIds.includes(id)))));
@@ -142,7 +144,7 @@ export function mountReportWorkspace(root: HTMLElement, signal: AbortSignal) {
         try {
           const saved = await reload();
           const recovered = saved.reports.find(report => !previousIds.has(report.id) && !report.deletedAt && report.isCurrent
-            && selectionKey(report.scopes ?? [{ candidateId, targetIds: report.targetIds }]) === selectionKey(scopes) && releaseKey(report.release) === releaseKey(release));
+            && selectionKey(report.scopes ?? [{ candidateId, targetIds: report.targetIds }]) === selectionKey(scopes));
           if (recovered) { await complete(recovered); return; }
         } catch { readFailed = true; }
         if (signal.aborted) return;
