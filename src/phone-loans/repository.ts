@@ -9,6 +9,7 @@ export interface PhoneLoanRepository {
   nextSystemAssetId(): Promise<string>;
   wasReturn(id: string, version: number): Promise<boolean>;
   create(record: AssetRecord, action: PhoneLoanAction): Promise<void>;
+  removeMany(records: readonly AssetRecord[]): Promise<string[]>;
   compareAndSwap(record: AssetRecord, expectedVersion: number, action: PhoneLoanAction, event?: PhoneLoanEvent): Promise<boolean>;
   freezeReminders(date: string, buildEvents: ReminderEvents): Promise<number>;
   pending(): Promise<PhoneLoanEvent[]>;
@@ -43,6 +44,17 @@ export class InMemoryPhoneLoanRepository implements PhoneLoanRepository {
     if (this.records.has(record.id)) throw new Error("Phone asset already exists");
     this.records.set(record.id, structuredClone(record));
     this.actions.set(`${record.id}/${record.version}`, structuredClone(action));
+  }
+
+  async removeMany(records: readonly AssetRecord[]): Promise<string[]> {
+    const removed: string[] = [];
+    for (const record of records) {
+      if (!this.records.has(record.id)) continue;
+      this.records.delete(record.id);
+      for (const key of this.actions.keys()) if (key.startsWith(`${record.id}/`)) this.actions.delete(key);
+      removed.push(record.id);
+    }
+    return removed;
   }
 
   async compareAndSwap(record: AssetRecord, expectedVersion: number, action: PhoneLoanAction,
@@ -105,6 +117,17 @@ export class PostgresPhoneLoanRepository implements PhoneLoanRepository {
       await client.query("INSERT INTO phone_loan_assets (id, version, record) VALUES ($1, $2, $3)",
         [record.id, record.version, record]);
       await this.insertAction(client, record, action);
+    });
+  }
+
+  async removeMany(records: readonly AssetRecord[]): Promise<string[]> {
+    return this.transaction(async client => {
+      const ids = records.map(record => record.id);
+      if (ids.length === 0) return [];
+      await client.query("DELETE FROM phone_loan_actions WHERE asset_id = ANY($1::text[])", [ids]);
+      const result = await client.query<{ id: string }>(
+        "DELETE FROM phone_loan_assets WHERE id = ANY($1::text[]) RETURNING id", [ids]);
+      return result.rows.map(row => row.id);
     });
   }
 

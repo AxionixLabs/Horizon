@@ -79,12 +79,6 @@ function category(value: unknown): AssetCategory {
   return value as AssetCategory;
 }
 
-/** 本版只开放手机录入；其余三类保留枚举给查询和历史数据。 */
-function createCategory(value: unknown): AssetCategory {
-  if (value === undefined || value === null || value === "phone") return "phone";
-  throw invalid("本版仅开放手机录入");
-}
-
 function borrowType(value: unknown): BorrowType {
   if (value !== "internal" && value !== "external") throw invalid("借用方式无效");
   return value;
@@ -105,30 +99,18 @@ function queryValues(value: string | readonly string[] | undefined): string[] {
   return raw.flatMap(item => item.split(",")).map(item => item.trim()).filter(Boolean);
 }
 
-/** 字段按类别裁剪：不属于该类别的字段有值就拒绝，避免脏数据。 */
+/** 按类别使用固定字段，其他字段统一忽略，空值保留为空。 */
 function assetDetails(input: CreateAssetInput | UpdateAssetInput, assetCategory: AssetCategory): AssetDetails {
   const brand = text(input.brand, "品牌");
-  const allowedModel = assetCategory === "phone" || assetCategory === "tablet" || assetCategory === "laptop";
-  const allowedName = assetCategory === "accessory";
-  const allowedDeviceId = assetCategory === "phone" || assetCategory === "tablet";
-  const model = text(input.model, "型号");
-  const name = text(input.name, allowedName ? "配件名称" : "名称");
-  const imei = text(input.imei, "IMEI");
-  const osVersion = text(input.osVersion, "系统版本");
-  const internalUse = text(input.internalUse, "内测用途");
-  if (!allowedModel && model) throw invalid("该资产类别不填写型号");
-  if (!allowedName && name) throw invalid("名称仅用于其他配件");
-  if (!allowedDeviceId && imei) throw invalid("该资产类别不填写 IMEI");
-  if (!allowedDeviceId && osVersion) throw invalid("该资产类别不填写系统版本");
-  if (assetCategory !== "phone" && internalUse) throw invalid("内测用途仅用于手机");
+  const model = assetCategory === "accessory" ? undefined : text(input.model, "型号");
+  const name = assetCategory === "accessory" ? text(input.name, "配件名称") : undefined;
+  const imei = assetCategory === "phone" || assetCategory === "tablet" ? text(input.imei, "IMEI") : undefined;
+  const osVersion = assetCategory === "accessory" ? undefined : text(input.osVersion, "系统版本");
+  const internalUse = assetCategory === "phone" ? text(input.internalUse, "内测用途") : undefined;
   return {
     category: assetCategory,
     brand,
-    model: allowedModel ? model : undefined,
-    name: allowedName ? name : undefined,
-    imei: allowedDeviceId ? imei : undefined,
-    osVersion: allowedDeviceId ? osVersion : undefined,
-    internalUse: assetCategory === "phone" ? internalUse : undefined,
+    model, name, imei, osVersion, internalUse,
   };
 }
 
@@ -344,7 +326,7 @@ export class PhoneLoanService {
     const date = phoneLoanDate(this.clock());
     const record: AssetRecord = {
       id: randomUUID(), systemAssetId: await this.repository.nextSystemAssetId(), version: 1,
-      createdAt: this.clock().toISOString(), ...assetDetails(input, createCategory(input.category)), currentLoan: null,
+      createdAt: this.clock().toISOString(), ...assetDetails(input, category(input.category)), currentLoan: null,
     };
     await this.repository.create(record, { kind: "create", date, actorId });
     return present(record, date);
@@ -402,6 +384,19 @@ export class PhoneLoanService {
     const previous = normalize(await this.requireAsset(id));
     if (await this.isRepeatedReturn(previous, version)) return present(previous, date);
     throw this.conflict();
+  }
+
+  async remove(ids: readonly string[]): Promise<string[]> {
+    const uniqueIds = [...new Set(ids.map(id => id.trim()).filter(Boolean))];
+    if (uniqueIds.length === 0) throw invalid("请选择要删除的资产");
+    if (uniqueIds.length > 200) throw invalid("单次最多删除 200 条资产");
+    const records: AssetRecord[] = [];
+    for (const id of uniqueIds) {
+      const stored = await this.repository.read(id);
+      if (stored) records.push(normalize(stored));
+    }
+    if (records.length === 0) return [];
+    return this.repository.removeMany(records);
   }
 
   async scheduleReminders(date: string, workday: (value: string) => boolean = isWorkday): Promise<number> {

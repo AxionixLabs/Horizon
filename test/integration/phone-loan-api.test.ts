@@ -29,7 +29,7 @@ function setup(personnel: TestPersonnel[] = []) {
   return { templates, runtime, call };
 }
 
-test("POST only accepts phone assets and rejects delayed categories or non-phone fields", async () => {
+test("POST supports all asset categories and keeps category-specific fields", async () => {
   const { call, runtime } = setup();
   try {
     const created = await call("POST", "/api/v1/management/phone-loans", { brand: "Apple", model: "iPhone" });
@@ -39,14 +39,13 @@ test("POST only accepts phone assets and rejects delayed categories or non-phone
     assert.match(asset.systemAssetId, /^AST-\d{6}$/);
 
     for (const body of [
-      { category: "tablet" },
-      { category: "laptop" },
-      { category: "accessory", name: "数据线" },
-      { category: "phone", name: "错误字段" },
+      { category: "tablet", model: "iPad", osVersion: "iPadOS", imei: "serial" },
+      { category: "laptop", model: "MacBook", osVersion: "macOS" },
+      { category: "accessory", name: "数据线", brand: "绿联" },
     ]) {
       const response = await call("POST", "/api/v1/management/phone-loans", body);
-      assert.equal(response.status, 400, JSON.stringify(body));
-      assert.match((response.body as { error: string }).error, /本版仅开放手机录入|名称仅用于其他配件/);
+      assert.equal(response.status, 201, JSON.stringify(body));
+      assert.equal((response.body as { category: string }).category, body.category);
     }
     assert.equal((await call("POST", "/api/v1/management/phone-loans", { brand: "X" }, member)).status, 201);
   } finally {
@@ -54,17 +53,34 @@ test("POST only accepts phone assets and rejects delayed categories or non-phone
   }
 });
 
-test("PATCH keeps category read-only and rejects non-phone fields", async () => {
+test("PATCH keeps category read-only and ignores fields outside the category", async () => {
   const { call, runtime } = setup();
   try {
     const created = (await call("POST", "/api/v1/management/phone-loans",
       { brand: "Apple", model: "iPhone" })).body as { id: string };
     const path = `/api/v1/management/phone-loans/${created.id}`;
     assert.equal((await call("PATCH", path, { version: 1, category: "tablet" })).status, 400);
-    assert.equal((await call("PATCH", path, { version: 1, name: "错误字段" })).status, 400);
+    const ignored = await call("PATCH", path, { version: 1, brand: "Apple", model: "iPhone", name: "不属于手机的字段" });
+    assert.equal(ignored.status, 200);
+    assert.equal((ignored.body as { name?: string }).name, undefined);
     const updated = await call("PATCH", path, { version: 1, brand: "Apple Inc." });
     assert.equal(updated.status, 200);
     assert.equal((updated.body as { brand: string }).brand, "Apple Inc.");
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test("members can delete selected assets and deleted records leave the list", async () => {
+  const { call, runtime } = setup();
+  try {
+    const first = (await call("POST", "/api/v1/management/phone-loans", { model: "One" }, member)).body as { id: string };
+    const second = (await call("POST", "/api/v1/management/phone-loans", { model: "Two" }, member)).body as { id: string };
+    const deleted = await call("DELETE", "/api/v1/management/phone-loans", { ids: [first.id, second.id] }, member);
+    assert.equal(deleted.status, 200);
+    assert.deepEqual((deleted.body as { deletedIds: string[] }).deletedIds.sort(), [first.id, second.id].sort());
+    const listed = await call("GET", "/api/v1/management/phone-loans", undefined, member);
+    assert.equal((listed.body as { total: number }).total, 0);
   } finally {
     await runtime.dispose();
   }

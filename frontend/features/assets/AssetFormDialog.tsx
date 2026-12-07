@@ -92,6 +92,12 @@ export function AssetFormDialog({ mode, device, onClose, onSaved, onRecheck }: {
     setValues(current => ({ ...current, [key]: value }));
   }
 
+  function changeCategory(value: AssetCategory) {
+    const available = new Set(CATEGORY_FIELDS[value].map(field => field.key));
+    setCategory(value);
+    setValues(current => Object.fromEntries(ALL_FIELDS.map(key => [key, available.has(key) ? current[key] : ""])) as FieldValues);
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (locked.current || busy || uncertain || conflict) return;
@@ -99,9 +105,8 @@ export function AssetFormDialog({ mode, device, onClose, onSaved, onRecheck }: {
     setBusy(true);
     setError("");
     const allowed = new Set(fields.map(field => field.key));
-    // 本版只开放手机录入：创建时类别固定 phone，M02 类别只读沿用后端返回的类别。
     const draft: AssetDraft = {
-      category: mode === "create" ? "phone" : category,
+      category,
       brand: allowed.has("brand") ? text(values.brand) : undefined,
       model: allowed.has("model") ? text(values.model) : undefined,
       name: allowed.has("name") ? text(values.name) : undefined,
@@ -149,11 +154,10 @@ export function AssetFormDialog({ mode, device, onClose, onSaved, onRecheck }: {
               <Select id="asset-category" label="资产类别" value={category} disabled={busy}
                 options={ASSET_CATEGORY_OPTIONS.map(option => ({
                   value: option.value,
-                  label: option.value === "phone" ? option.label : `${option.label}（后续版本）`,
-                  disabled: option.value !== "phone",
+                  label: option.label,
                 }))}
-                onChange={() => setCategory("phone")} />
-              <p className="asset-hint">本版仅开放手机录入，其他类别随借还流水一并开放。</p>
+                onChange={value => changeCategory(value as AssetCategory)} />
+              <p className="asset-hint">不同类别展示对应字段，未填写内容会保持为空。</p>
             </div>
             : <div className="asset-form-grid" style={{ marginBottom: 16 }}>
               <div className="asset-field">

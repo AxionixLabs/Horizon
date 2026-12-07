@@ -1,4 +1,5 @@
 import { ApiError, requestJson } from "../../shared/api.js";
+import { strToU8, zipSync } from "fflate";
 
 /** 资产管理接口层：字段与查询参数以 V2.2 与 PM 契约裁定为准，组件不直接拼请求体。 */
 export const PHONE_LOANS_PATH = "/api/v1/management/phone-loans";
@@ -163,6 +164,17 @@ export async function loadInventory(query: InventoryQuery, signal?: AbortSignal)
   return readInventory(await requestJson<unknown>(`${PHONE_LOANS_PATH}?${params.toString()}`, { signal }));
 }
 
+export async function loadAllInventory(query: InventoryQuery, signal?: AbortSignal): Promise<AssetView[]> {
+  const first = await loadInventory({ ...query, page: 1 }, signal);
+  const pages = Math.max(1, Math.ceil(first.total / first.pageSize));
+  const all = [...first.devices];
+  for (let page = 2; page <= pages; page += 1) {
+    const next = await loadInventory({ ...query, page }, signal);
+    all.push(...next.devices);
+  }
+  return all;
+}
+
 /** 只提交当前类别有效的字段，空值不发送。 */
 function assetPayload(draft: AssetDraft): Record<string, unknown> {
   const payload: Record<string, unknown> = { category: draft.category };
@@ -204,6 +216,66 @@ export async function returnAsset(id: string, version: number): Promise<void> {
   await requestJson(`${PHONE_LOANS_PATH}/${encodeURIComponent(id)}/return`, {
     method: "POST", body: JSON.stringify({ version }),
   });
+}
+
+export async function deleteAssets(ids: readonly string[]): Promise<string[]> {
+  const response = await requestJson<{ deletedIds: string[] }>(PHONE_LOANS_PATH, {
+    method: "DELETE", body: JSON.stringify({ ids }),
+  });
+  return response.deletedIds;
+}
+
+export interface AssetExportField {
+  key: string;
+  label: string;
+  value: (asset: AssetView) => string;
+}
+
+export const ASSET_EXPORT_FIELDS: readonly AssetExportField[] = [
+  { key: "systemAssetId", label: "系统资产 ID", value: asset => asset.systemAssetId },
+  { key: "category", label: "资产类别", value: asset => ({ phone: "手机", tablet: "平板", laptop: "笔记本电脑", accessory: "其他配件" }[asset.category]) },
+  { key: "brand", label: "品牌", value: asset => asset.brand ?? "" },
+  { key: "model", label: "名称/型号", value: asset => asset.model ?? asset.name ?? "" },
+  { key: "imei", label: "IMEI", value: asset => asset.imei ?? "" },
+  { key: "osVersion", label: "系统版本", value: asset => asset.osVersion ?? "" },
+  { key: "internalUse", label: "内测用途", value: asset => asset.internalUse ?? "" },
+  { key: "status", label: "设备状态", value: asset => asset.status === "available" ? "空闲" : asset.isOverdue ? "已超期" : "已借出" },
+  { key: "borrowType", label: "借用方式", value: asset => asset.borrowType ? ({ internal: "组内协调", external: "组外借用" }[asset.borrowType]) : "" },
+  { key: "user", label: "使用人", value: asset => asset.userName ?? asset.userId ?? "" },
+  { key: "dueDate", label: "预计归还", value: asset => asset.dueDate ?? "" },
+  { key: "note", label: "备注", value: asset => asset.note ?? "" },
+];
+
+function xml(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;").replaceAll("'", "&apos;");
+}
+
+export function downloadInventoryXlsx(assets: readonly AssetView[], fields: readonly AssetExportField[]): void {
+  const headers = fields.map(field => field.label);
+  const rows = [headers, ...assets.map(asset => fields.map(field => field.value(asset)))];
+  const cells = rows.map((row, rowIndex) => `<row r="${rowIndex + 1}">${row.map((value, columnIndex) => {
+    const ref = `${String.fromCharCode(65 + columnIndex)}${rowIndex + 1}`;
+    return `<c r="${ref}" t="inlineStr"><is><t>${xml(value)}</t></is></c>`;
+  }).join("")}</row>`).join("");
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${cells}</sheetData></worksheet>`;
+  const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="资产列表" sheetId="1" r:id="rId1"/></sheets></workbook>`;
+  const types = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`;
+  const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+  const workbookRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`;
+  const bytes = zipSync({
+    "[Content_Types].xml": strToU8(types),
+    "_rels/.rels": strToU8(rels),
+    "xl/workbook.xml": strToU8(workbook),
+    "xl/_rels/workbook.xml.rels": strToU8(workbookRels),
+    "xl/worksheets/sheet1.xml": strToU8(sheet),
+  });
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `Horizon-资产列表-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 export interface TemplateContent {

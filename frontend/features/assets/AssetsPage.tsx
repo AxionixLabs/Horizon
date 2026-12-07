@@ -6,14 +6,17 @@ import { useFeedback } from "../../shared/FeedbackProvider.js";
 import { PersonSelect } from "../../shared/PersonSelect.js";
 import { Select } from "../../shared/Select.js";
 import { AssetDetailDrawer } from "./AssetDetailDrawer.js";
+import { AssetExportDialog } from "./AssetExportDialog.js";
 import { AssetFormDialog } from "./AssetFormDialog.js";
+import { DeleteConfirmDialog } from "./DeleteConfirmDialog.js";
 import { BorrowDialog } from "./BorrowDialog.js";
 import { NotificationTemplatesPage } from "./NotificationTemplatesPage.js";
 import { ReturnDialog } from "./ReturnDialog.js";
 import { CATEGORY_LABELS, MODE_LABELS, PAGE_SIZE, displayName, dueOf, identifierOf, statusOf } from "./assets-model.js";
 import {
   ASSET_CATEGORY_OPTIONS, inventoryQuery, loadInventory,
-  type AssetView, type InventoryQuery, type InventoryView,
+  deleteAssets, downloadInventoryXlsx, loadAllInventory,
+  type AssetExportField, type AssetView, type InventoryQuery, type InventoryView,
 } from "./phone-loan-api.js";
 import "./assets-page.css";
 
@@ -51,6 +54,10 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
   const [error, setError] = useState("");
   const [action, setAction] = useState<LedgerAction>();
   const [detail, setDetail] = useState<AssetView>();
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [exportOpen, setExportOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const controller = useRef<AbortController | undefined>(undefined);
   const sequence = useRef(0);
   const loaded = useRef(false);
@@ -110,20 +117,63 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
   }
   /** 条件变化即查询；条件未变化不发请求，分页回到第 1 页。 */
   function applyDrafts(next: InventoryQuery) {
+    setSelectedIds(new Set());
     setDrafts(next);
     const target: InventoryQuery = { ...next, keyword: next.keyword.trim(), page: 1 };
     setQuery(current => sameFilters(current, target) ? current : target);
   }
   function resetFilters() {
     const empty = inventoryQuery();
+    setSelectedIds(new Set());
     setDrafts(empty);
     setQuery(current => current.page === 1 && sameFilters(current, empty) ? current : empty);
   }
-  function changePage(page: number) { setQuery(current => ({ ...current, page })); }
+  function changePage(page: number) { setSelectedIds(new Set()); setQuery(current => ({ ...current, page })); }
   function onSaved(message: string) {
     setAction(undefined);
+    setSelectedIds(new Set());
     notify(message);
     void load(query, "silent");
+  }
+  function toggleSelected(id: string) {
+    setSelectedIds(current => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
+  function togglePageSelected(checked: boolean) {
+    setSelectedIds(current => {
+      const next = new Set(current);
+      devices.forEach(device => checked ? next.add(device.id) : next.delete(device.id));
+      return next;
+    });
+  }
+  async function confirmDeleteSelected() {
+    if (!selectedIds.size || deleteBusy) return;
+    setDeleteBusy(true);
+    try {
+      const deleted = await deleteAssets([...selectedIds]);
+      setSelectedIds(new Set());
+      setDeleteOpen(false);
+      notify(`已删除 ${deleted.length} 条资产`);
+      void load(query, "silent");
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : "删除失败，请重试", true);
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
+  async function exportSelected(fields: readonly AssetExportField[]) {
+    try {
+      const assets = await loadAllInventory(query);
+      downloadInventoryXlsx(assets, fields);
+      setExportOpen(false);
+      notify(`已导出 ${assets.length} 条资产`);
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : "导出失败，请重试", true);
+      throw cause;
+    }
   }
   function onRecheck(cause?: ApiError) {
     setAction(undefined);
@@ -145,6 +195,7 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
           <p className="assets-sub">维护测试组设备资料与借还登记</p>
         </div>
         <div className="assets-head-actions">
+          <button type="button" className="btn" disabled={loading || Boolean(error && !inventory)} onClick={() => setExportOpen(true)}>导出</button>
           <button type="button" className="btn" onClick={() => { location.hash = NOTIFICATIONS_HASH; }}>配置通知消息</button>
           <button type="button" className="btn primary" disabled={loading || Boolean(error && !inventory)} onClick={() => setAction({ type: "create" })}>新增资产</button>
         </div>
@@ -210,12 +261,21 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
                   description={canManage ? "先录入设备资料，借还登记在台账行内完成。" : "管理员还没有录入设备资料。"}
                   action={canManage ? <button type="button" className="btn primary" onClick={() => setAction({ type: "create" })}>新增资产</button> : undefined} />
               : <>
+                {selectedIds.size > 0 && <div className="assets-selection-bar">
+                  <span>已勾选 {selectedIds.size} 条</span>
+                  <button type="button" className="btn danger" onClick={() => setDeleteOpen(true)}>删除所选</button>
+                  <button type="button" className="btn" onClick={() => setSelectedIds(new Set())}>取消选择</button>
+                </div>}
                 <div className="assets-table-wrap" role="region" aria-label="资产列表" tabIndex={0}>
                   <table className="assets-table">
                     <thead><tr>
+                      {canManage && <th scope="col" className="assets-check-cell"><input type="checkbox" aria-label="选择当前页全部资产"
+                        checked={devices.length > 0 && devices.every(device => selectedIds.has(device.id))}
+                        onChange={event => togglePageSelected(event.target.checked)} /></th>}
                       <th scope="col">资产类别</th>
                       <th scope="col">品牌与名称／型号</th>
                       <th scope="col">IMEI</th>
+                      <th scope="col">系统版本</th>
                       <th scope="col">设备状态</th>
                       <th scope="col">借用方式</th>
                       <th scope="col">使用人</th>
@@ -226,6 +286,8 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
                       const status = statusOf(device);
                       const due = dueOf(device);
                       return <tr key={device.id}>
+                        {canManage && <td className="assets-check-cell"><input type="checkbox" aria-label={`选择${displayName(device)}`}
+                          checked={selectedIds.has(device.id)} onChange={() => toggleSelected(device.id)} /></td>}
                         <td>{CATEGORY_LABELS[device.category]}</td>
                         <td>
                           <button type="button" className="assets-cell-name" title={displayName(device)} onClick={() => setDetail(device)}><span className="assets-cell-title">{displayName(device)}</span></button>
@@ -235,6 +297,7 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
                           <span className="assets-mono">{identifierOf(device)}</span>
                           {!device.imei && <div className="assets-cell-sub">系统标识</div>}
                         </td>
+                        <td>{device.osVersion || <span className="assets-empty-text">—</span>}</td>
                         <td><span className="asset-chip" data-tone={status.key}>{status.label}</span></td>
                         <td>{device.borrowType ? MODE_LABELS[device.borrowType] : <span className="assets-empty-text">—</span>}</td>
                         <td>{device.status === "borrowed" ? (device.userName || device.userId || <span className="assets-empty-text">—</span>) : <span className="assets-empty-text">—</span>}</td>
@@ -277,6 +340,9 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
     {action?.type === "edit" && <AssetFormDialog mode="edit" device={action.device} onClose={() => setAction(undefined)} onSaved={onSaved} onRecheck={onRecheck} />}
     {action?.type === "borrow" && <BorrowDialog device={action.device} personnel={personnel} onClose={() => setAction(undefined)} onSaved={onSaved} onRecheck={onRecheck} />}
     {action?.type === "return" && <ReturnDialog device={action.device} onClose={() => setAction(undefined)} onSaved={onSaved} onRecheck={onRecheck} />}
+    {exportOpen && <AssetExportDialog onClose={() => setExportOpen(false)} onExport={exportSelected} />}
+    {deleteOpen && <DeleteConfirmDialog count={selectedIds.size} busy={deleteBusy}
+      onClose={() => setDeleteOpen(false)} onConfirm={() => void confirmDeleteSelected()} />}
   </section>;
 }
 

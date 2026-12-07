@@ -44,6 +44,14 @@ function queryValues(params: URLSearchParams, name: string): string[] | undefine
   return values.length ? values : undefined;
 }
 
+function bodyIds(value: unknown): string[] {
+  const body = input(value);
+  if (!Array.isArray(body.ids) || body.ids.some(id => typeof id !== "string")) {
+    throw new PhoneLoanError("invalid", "资产编号列表无效");
+  }
+  return body.ids.map(id => id.trim()).filter(Boolean);
+}
+
 function listQuery(params: URLSearchParams): AssetListQuery {
   return {
     category: queryValues(params, "category"), keyword: queryText(params, "keyword"),
@@ -185,6 +193,11 @@ export function createPhoneLoanModule(service: PhoneLoanService, templates: Phon
               const asset = await service.create(input(request.body) as CreateAssetInput, request.principal!.id);
               return view(asset, personnel);
             }, 201);
+          } }),
+        http.register({ id: "phone-loans.delete", method: "DELETE", access: "authenticated", requiredPermissions: READ_PERMISSION,
+          match: exactPath(PATH), handle: request => {
+            if (!canManage(request.principal)) return { status: 403, body: { error: "权限不足" } };
+            return respond(async () => ({ deletedIds: await service.remove(bodyIds(request.body)) }));
           } }),
         http.register({ id: "phone-loans.update", method: "PATCH", access: "authenticated", requiredPermissions: READ_PERMISSION,
           match(path) {

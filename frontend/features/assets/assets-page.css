@@ -43,7 +43,7 @@
 .assets-table-zone { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .assets-table-wrap { flex: 1; min-height: 0; margin-top: 14px; overflow: auto; }
 .assets-table-wrap:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.assets-table { width: 100%; min-width: 1020px; border-collapse: collapse; font-size: 13px; }
+.assets-table { width: 100%; min-width: 1120px; border-collapse: collapse; font-size: 13px; }
 .assets-table thead th {
   position: sticky;
   top: 0;
@@ -61,6 +61,12 @@
 .assets-table tbody td { padding: 13px 16px; border-bottom: 1px solid var(--line-soft); color: var(--ink); vertical-align: middle; }
 .assets-table tbody tr:last-child td { border-bottom: 0; }
 .assets-table tbody tr:hover td { background: color-mix(in srgb, var(--theme-primary) 2%, var(--panel)); }
+.assets-check-cell { width: 42px; padding-left: 20px !important; padding-right: 4px !important; text-align: center !important; }
+.assets-check-cell input { width: 15px; height: 15px; accent-color: var(--theme-primary); }
+.assets-selection-bar { display: flex; align-items: center; gap: 10px; margin: 14px 24px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-alt); color: var(--muted); font-size: 12.5px; }
+.assets-selection-bar .btn { min-height: 32px; }
+.assets-selection-bar .btn:first-of-type { margin-left: auto; }
+.assets-selection-bar .btn.danger { color: var(--bad); }
 
 .assets-cell-name { padding: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600; line-height: 1.35; text-align: left; cursor: pointer; }
 .assets-cell-name:hover { color: var(--theme-primary); text-decoration: underline; text-underline-offset: 3px; }
@@ -141,6 +147,14 @@
 .asset-modal-body { flex: 1; overflow-y: auto; padding: 20px 24px; }
 .asset-modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 24px; border-top: 1px solid var(--line); background: var(--panel); }
 .asset-modal-foot .btn { min-height: 40px; }
+.asset-export-modal { width: min(520px, 100%); }
+.asset-modal-narrow { width: min(448px, 100%); }
+.asset-delete-message { margin: 0; color: var(--ink); font-size: 13px; line-height: 1.7; }
+.asset-modal-foot .btn.danger { color: var(--bad); }
+.asset-export-select-all { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; color: var(--muted); font-size: 13px; }
+.asset-export-select-all label, .asset-export-fields label { display: flex; align-items: center; gap: 9px; cursor: pointer; }
+.asset-export-select-all input, .asset-export-fields input { width: 15px; height: 15px; accent-color: var(--theme-primary); }
+.asset-export-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; padding: 14px; border: 1px solid var(--line-soft); border-radius: 10px; color: var(--ink); font-size: 12.5px; }
 
 .asset-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .asset-field { display: grid; gap: 7px; min-width: 0; }
