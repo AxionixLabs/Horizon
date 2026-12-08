@@ -53,7 +53,7 @@ export function reportStatusLabel(value: string): string {
 }
 
 /** The scope table is frozen provenance shared by HTML, Word and Markdown. */
-export const REPORT_REQUIREMENT_HEADERS = ["需求 / 类型", "测试主责", "平台 / 提测版本", "测试进度"];
+export const REPORT_REQUIREMENT_HEADERS = ["需求 / 类型", "任务主责", "平台 / 提测版本", "测试进度"];
 
 type ReportRequirement = NonNullable<TestReportModel["requirements"]>[number];
 

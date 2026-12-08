@@ -139,10 +139,10 @@ export function reportContent(report: TestReport): ReportContent {
   const model = report.model;
   const doc = model.document;
   const people: ReportContentField[] = [
-    { label: "测试主责", value: doc.owner },
-    { label: "测试支撑", value: doc.testSupports.join("、") || "未配置" },
+    { label: "任务主责", value: doc.owner },
+    { label: "任务支撑", value: doc.testSupports.join("、") || "未配置" },
     { label: "相关人员", value: doc.developers.join("、") || "未配置" },
-    { label: "生成时间 · 北京时间", value: reportDate(report.generatedAt) },
+    { label: "生成时间", value: reportDate(report.generatedAt) },
   ];
   const metadata: ReportContentField[] = [
     { label: "项目集", value: doc.projectName },
@@ -155,7 +155,7 @@ export function reportContent(report: TestReport): ReportContent {
   ];
   // The download view reuses the original metadata values and labels. It only
   // selects four fields; it must not reformat or rebuild their contents.
-  const compactLabels = new Set(["任务类型", "关联需求", "测试主责", "生成时间 · 北京时间"]);
+  const compactLabels = new Set(["任务类型", "关联需求", "任务主责", "生成时间"]);
   const compactMetadata = metadata.filter(field => compactLabels.has(field.label));
   return {
     metadata,
@@ -252,7 +252,7 @@ export function reportDocumentContent(report: TestReport): ReportDocumentContent
     { kind: "paragraph", text: report.signatures?.at(-1)?.signature ? `Ed25519 数字签名　·　密钥 ${report.signatures.at(-1)?.keyId ?? "未知"}` : "内容指纹不等同于签名验真：当前未生成数字签名", style: "meta" },
     ...(report.invalidReason ? [{ kind: "paragraph" as const, text: `${reportLifecycle(report).notice}；${report.invalidReason}`, style: "meta" as const }] : []),
     ...(report.returnReview ? [{ kind: "paragraph" as const, text: `打回原因　${report.returnReview.reason}` }, { kind: "paragraph" as const, text: `${report.returnReview.displayName} · ${reportDate(report.returnReview.returnedAt)}`, style: "meta" as const }] : []),
-    ...(report.signatures?.length ? [{ kind: "table" as const, table: table([{ key: "signer", label: "签发人" }, { key: "at", label: "签发时间 北京时间" }], report.signatures.map(signature => ({ signer: { text: signature.displayName }, at: { text: reportDate(signature.signedAt) } })), "无签发记录") }] : []),
+    ...(report.signatures?.length ? [{ kind: "table" as const, table: table([{ key: "signer", label: "签发人" }, { key: "at", label: "签发时间" }], report.signatures.map(signature => ({ signer: { text: signature.displayName }, at: { text: reportDate(signature.signedAt) } })), "无签发记录") }] : []),
     ...(report.contentHistory?.length ? [{ kind: "list" as const, items: report.contentHistory.map(change => `正文修正 ${change.revision}　${change.fields.join("、")}（${change.displayName} · ${reportDate(change.editedAt)}）${change.removedBugIds.length ? `；删除缺陷：${change.removedBugIds.map(id => `#${id}`).join("、")}` : ""}`) }] : []),
     { kind: "paragraph", text: "正文修正与缺陷删除仅对本报告生效，不修改禅道。", style: "meta" },
   ];
