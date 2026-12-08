@@ -73,6 +73,44 @@ function looksLikeImei(value: string): boolean {
   return !/^0+$/.test(value);
 }
 
+function luhnValid(digits: string): boolean {
+  let sum = 0;
+  for (let index = 0; index < digits.length; index += 1) {
+    let digit = Number(digits[digits.length - 1 - index]);
+    if (index % 2 === 1) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+  }
+  return sum % 10 === 0;
+}
+
+/**
+ * Parse the UTF-16LE string inside the hex Parcel printed by
+ * `service call iphonesubinfo 1 s16 com.android.shell`.
+ * Each 8-hex word is little-endian; the ASCII column in quotes is ignored.
+ */
+export function parseParcelImei(output: string): string | undefined {
+  const words = [...output.replace(/'[^']*'/g, " ").matchAll(/(?:^|\s)([0-9a-fA-F]{8})(?=\s|$)/g)]
+    .map(match => match[1]!);
+  if (words.length === 0) return undefined;
+  const bytes: number[] = [];
+  for (const word of words) {
+    const pairs = word.match(/../g)!;
+    for (let index = pairs.length - 1; index >= 0; index -= 1) {
+      bytes.push(Number.parseInt(pairs[index]!, 16));
+    }
+  }
+  let text = "";
+  for (let index = 0; index + 1 < bytes.length; index += 2) {
+    text += String.fromCharCode(bytes[index]! | (bytes[index + 1]! << 8));
+  }
+  const digits = text.replace(/\D/g, "");
+  if (digits.length !== 15 || !luhnValid(digits)) return undefined;
+  return digits;
+}
+
 /** Best-effort IMEI extraction from `dumpsys iphonesubinfo`; Android 10+ often returns nothing. */
 export function parseImei(output: string): string | undefined {
   const labeled = /(?:device\s*id|getdeviceid\s*\(\s*\)|imei(?:\s*\([^)]*\))?)\s*[=:]\s*([0-9][0-9\s-]{12,24})/gi;

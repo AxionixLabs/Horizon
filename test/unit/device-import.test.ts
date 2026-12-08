@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseAdbDevices, parseGetprop, parseImei } from "../../src/device-import/props.js";
+import { parseAdbDevices, parseGetprop, parseImei, parseParcelImei } from "../../src/device-import/props.js";
 
 test("parses getprop values, including spaces, and keeps missing fields undefined", () => {
   const props = parseGetprop([
@@ -55,4 +55,20 @@ test("extracts a readable IMEI but tolerates restricted or dirty output", () => 
   assert.equal(parseImei("Permission Denial: requires READ_PHONE_STATE"), undefined);
   assert.equal(parseImei(""), undefined);
   assert.equal(parseImei("Device ID = not available"), undefined);
+});
+
+const REAL_PARCEL = [
+  "Result: Parcel(",
+  "0x00000000: 00000000 0000000f 00360038 00350033 '........8.6.3.5.'",
+  "0x00000010: 00330031 00380030 00340036 00300039 '1.3.0.8.6.4.9.0.'",
+  "0x00000020: 00330031 00000031                   '1.3.1...        ')",
+].join("\n");
+
+test("parses the service-call Parcel IMEI, validates Luhn and rejects bad payloads", () => {
+  assert.equal(parseParcelImei(REAL_PARCEL), "863513086490131");
+  assert.equal(parseParcelImei(REAL_PARCEL.replace("00330031 00000031", "00330031 00000032")), undefined);
+  assert.equal(parseParcelImei(REAL_PARCEL.replace(" 00330031 00000031", "")), undefined);
+  assert.equal(parseParcelImei("Result: Parcel(\n0x00000000: 00000000 '....')"), undefined);
+  assert.equal(parseParcelImei("Error: Permission Denial: can't dump iphonesubinfo"), undefined);
+  assert.equal(parseParcelImei(""), undefined);
 });

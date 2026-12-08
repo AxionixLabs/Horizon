@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
 import { ASSET_CATEGORIES, type AssetCategory } from "../src/phone-loans/types.js";
-import { parseAdbDevices, parseGetprop, parseImei, type AdbDevice, type AndroidProps } from "../src/device-import/props.js";
+import { parseAdbDevices, parseGetprop, parseImei, parseParcelImei, type AdbDevice, type AndroidProps } from "../src/device-import/props.js";
 
 const DEFAULT_BASE_URL = "http://192.168.2.82";
 const ASSET_PATH = "/api/v1/management/phone-loans";
@@ -114,15 +114,24 @@ function runAdb(adb: string, args: string[]): string {
   return result.stdout ?? "";
 }
 
+function readImei(adb: string, serial: string): string | undefined {
+  try {
+    const parcel = runAdb(adb, ["-s", serial, "shell", "service call iphonesubinfo 1 s16 com.android.shell"]);
+    const imei = parseParcelImei(parcel);
+    if (imei) return imei;
+  } catch {
+    // Fall through to the legacy dumpsys path.
+  }
+  try {
+    return parseImei(runAdb(adb, ["-s", serial, "shell", "dumpsys", "iphonesubinfo"]));
+  } catch {
+    return undefined;
+  }
+}
+
 function readProps(adb: string, serial: string): AndroidProps & { imei?: string } {
   const props = parseGetprop(runAdb(adb, ["-s", serial, "shell", "getprop"]));
-  let imei: string | undefined;
-  try {
-    imei = parseImei(runAdb(adb, ["-s", serial, "shell", "dumpsys", "iphonesubinfo"]));
-  } catch {
-    imei = undefined;
-  }
-  return { ...props, imei };
+  return { ...props, imei: readImei(adb, serial) };
 }
 
 async function chooseDevice(devices: AdbDevice[], requested: string | undefined, prompt: Prompter): Promise<AdbDevice> {
