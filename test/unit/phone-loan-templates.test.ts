@@ -10,7 +10,11 @@ import { PhoneLoanTemplateService } from "../../src/phone-loans/template-service
 test("ships the two V2.2 default templates and a closed default frequency", () => {
   const loan = defaultNotificationTemplate("loan");
   assert.equal(loan.title, "设备借出 · {{品牌}} {{型号}}");
-  for (const variable of ["品牌", "型号", "登记日期", "预计归还日期"]) assert.match(loan.body, new RegExp(`\\{\\{${variable}\\}\\}`));
+  assert.equal(loan.body,
+    "已于 {{登记日期}} 登记借出 {{品牌}} {{型号}}，使用人：{{使用人}}，预计归还日期：{{预计归还日期}}。");
+  for (const variable of ["品牌", "型号", "使用人", "登记日期", "预计归还日期"]) {
+    assert.match(loan.body, new RegExp(`\\{\\{${variable}\\}\\}`));
+  }
   const overdue = defaultNotificationTemplate("overdue");
   assert.equal(overdue.title, "超期提醒 · {{提醒日期}}");
   assert.match(overdue.body, /提醒日期/);
@@ -27,6 +31,13 @@ test("rejects missing or unsupported variables, over-long titles and invalid fre
     { title: "{{超期设备清单}}", body: loan.body }), /设备清单变量只能用在正文/);
   assert.throws(() => normalizeNotificationTemplate("loan", { title: "长".repeat(61), body: loan.body }), /60/);
   assert.doesNotThrow(() => normalizeNotificationTemplate("loan", { title: "长".repeat(60), body: loan.body }));
+  assert.doesNotThrow(() => normalizeNotificationTemplate("loan",
+    { title: "{{使用人}} 借出提醒", body: "{{品牌}} {{型号}} {{登记日期}} {{预计归还日期}}" }));
+  assert.equal(normalizeNotificationTemplate("loan",
+    { title: "{{使用人}} 借出提醒",
+      body: "{{品牌}} {{型号}} {{登记日期}} {{预计归还日期}} 使用人：{{使用人}}" }).title, "{{使用人}} 借出提醒");
+  assert.throws(() => normalizeNotificationTemplate("loan",
+    { title: loan.title, body: "{{品牌}} {{型号}} {{登记日期}} 使用人：{{使用人}}" }), /正文缺少变量/);
   const overdue = defaultNotificationTemplate("overdue");
   assert.throws(() => normalizeNotificationTemplate("overdue", { title: overdue.title, body: "缺少清单" }), /正文缺少变量/);
 
@@ -60,9 +71,9 @@ test("template saves are last-write-wins and return the whole page", async () =>
 });
 
 test("renders single variables, keeps the list variable for the renderer and escapes inserted values", () => {
-  const rendered = renderNotificationText("{{品牌}}/{{型号}}/{{预计归还日期}}", {
-    品牌: "Apple", 型号: "iPhone", 预计归还日期: undefined as unknown as string,
+  const rendered = renderNotificationText("{{品牌}}/{{型号}}/{{使用人}}/{{预计归还日期}}", {
+    品牌: "Apple", 型号: "iPhone", 使用人: "张三", 预计归还日期: undefined as unknown as string,
   });
-  assert.equal(rendered, "Apple/iPhone/—");
+  assert.equal(rendered, "Apple/iPhone/张三/—");
   assert.equal(escapeMarkdown("[a]*b*_c_"), "\\[a\\]\\*b\\*\\_c\\_");
 });

@@ -14,6 +14,7 @@ import { PhoneLoanService } from "../../src/phone-loans/service.js";
 import { InMemoryNotificationTemplateRepository } from "../../src/phone-loans/template-repository.js";
 import { PhoneLoanTemplateService } from "../../src/phone-loans/template-service.js";
 import type { PhoneLoanEvent } from "../../src/phone-loans/types.js";
+import type { TestPersonnel } from "../../src/release-testing/types.js";
 
 const groupRules: PhoneLoanNotificationConfig = {
   enabled: true, link: "https://relay.test/management/#assets",
@@ -102,14 +103,64 @@ it("sends borrow notices to the group and @s the borrower", async () => {
   await service.borrow(asset.id,
     { version: asset.version, borrowType: "external", userId: "user-one", dueDate: "2026-12-02" }, "admin");
   const [event] = await service.pending();
-  const domainEvent: DomainEvent<PhoneLoanEvent> = { id: event!.id, type: "phone_loan", source: "api",
-    occurredAt: now.toISOString(), dedupKey: event!.id, payload: event! };
-  const tasks = new NotificationRuleEngine(phoneLoanNotificationRules(groupRules)).evaluate(domainEvent);
+  const evaluate = (payload: PhoneLoanEvent) => new NotificationRuleEngine(phoneLoanNotificationRules(groupRules))
+    .evaluate({ id: payload.id, type: "phone_loan", source: "api", occurredAt: now.toISOString(),
+      dedupKey: payload.id, payload });
+  const tasks = evaluate(event!);
   assert.equal(tasks.length, 1);
   assert.equal(tasks[0]?.channel, PHONE_LOAN_GROUP_CHANNEL);
   assert.deepEqual(tasks[0]?.message.atUserIds, ["user-one"]);
   assert.match(tasks[0]!.message.markdown, /型号一/);
+  assert.match(tasks[0]!.message.markdown, /使用人：user-one/);
   assert.equal(tasks[0]?.message.actions?.[0]?.title, "查看资产台账");
+
+  const named = evaluate({ ...event!, devices: [{ ...event!.devices[0]!, userName: "张三" }] });
+  assert.match(named[0]!.message.markdown, /使用人：张三/);
+  const anonymous = evaluate({ ...event!,
+    devices: [{ ...event!.devices[0]!, userName: undefined, userId: undefined }] });
+  assert.match(anonymous[0]!.message.markdown, /使用人：—/);
+});
+
+it("enriches borrow events with the person name before dispatch", async () => {
+  const now = new Date("2026-11-30T02:00:00.000Z");
+  const clock = () => now;
+  const { service, templates } = await setupService(clock);
+  const person: TestPersonnel = { id: "p1", name: "张三", userId: "user-one", enabled: true,
+    createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" };
+  const asset = await service.create({ brand: "甲", model: "型号一" }, "admin");
+  await service.borrow(asset.id,
+    { version: asset.version, borrowType: "external", userId: "user-one", dueDate: "2026-12-02" }, "admin");
+
+  const observed: DomainEvent<PhoneLoanEvent>[] = [];
+  let complete!: () => void;
+  const dispatched = new Promise<void>(resolve => { complete = resolve; });
+  const pending = service.pending.bind(service);
+  service.pending = async () => {
+    const events = await pending();
+    if (events.length === 0) complete();
+    return events;
+  };
+  const mark = service.markDispatched.bind(service);
+  service.markDispatched = async id => {
+    await mark(id);
+    if ((await pending()).length === 0) complete();
+  };
+  const runtime = new RelayRuntime();
+  runtime.events.subscribe("phone_loan", event => { observed.push(event as DomainEvent<PhoneLoanEvent>); });
+  runtime.register(createPhoneLoanModule(service, templates, { listPersonnel: async () => [person] }, groupRules, clock));
+  try {
+    await runtime.initialize();
+    await Promise.race([dispatched, new Promise((_, reject) => {
+      const timeout = setTimeout(() => reject(new Error("Phone loan dispatch did not complete")), 3000);
+      timeout.unref();
+    })]);
+    assert.equal(observed.length, 1);
+    assert.equal(observed[0]?.payload.devices[0]?.userName, "张三");
+    const tasks = new NotificationRuleEngine(phoneLoanNotificationRules(groupRules)).evaluate(observed[0]!);
+    assert.match(tasks[0]!.message.markdown, /使用人：张三/);
+  } finally {
+    await runtime.dispose();
+  }
 });
 
 it("returning clears the loan without creating an outbox event", async () => {

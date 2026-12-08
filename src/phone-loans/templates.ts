@@ -22,7 +22,8 @@ export interface NotificationTemplate {
 
 export const DEFAULT_OVERDUE_FREQUENCY: OverdueFrequency = { mode: "off", n: 3 };
 
-const BORROW_SINGLE_VARIABLES = ["品牌", "型号", "登记日期", "预计归还日期"] as const;
+const BORROW_SINGLE_VARIABLES = ["品牌", "型号", "使用人", "登记日期", "预计归还日期"] as const;
+const BORROW_REQUIRED_VARIABLES = ["品牌", "型号", "登记日期", "预计归还日期"] as const;
 const OVERDUE_SINGLE_VARIABLES = ["提醒日期"] as const;
 const LIST_VARIABLE = "超期设备清单";
 const MAX_TITLE_CHARS = 60;
@@ -31,7 +32,7 @@ const VARIABLE_PATTERN = /\{\{\s*([^{}]+?)\s*\}\}/g;
 
 const DEFAULT_LOAN: Pick<NotificationTemplate, "title" | "body"> = {
   title: "设备借出 · {{品牌}} {{型号}}",
-  body: "已于 {{登记日期}} 登记借出 {{品牌}} {{型号}}，预计归还日期：{{预计归还日期}}。",
+  body: "已于 {{登记日期}} 登记借出 {{品牌}} {{型号}}，使用人：{{使用人}}，预计归还日期：{{预计归还日期}}。",
 };
 
 const DEFAULT_OVERDUE: Pick<NotificationTemplate, "title" | "body"> = {
@@ -69,7 +70,7 @@ function singleVariables(key: NotificationTemplateKey): readonly string[] {
 }
 
 function requiredBodyVariables(key: NotificationTemplateKey): readonly string[] {
-  return key === "loan" ? BORROW_SINGLE_VARIABLES : [LIST_VARIABLE, ...OVERDUE_SINGLE_VARIABLES];
+  return key === "loan" ? BORROW_REQUIRED_VARIABLES : [LIST_VARIABLE, ...OVERDUE_SINGLE_VARIABLES];
 }
 
 function requiredText(value: unknown, label: string): string {

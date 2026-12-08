@@ -31,6 +31,7 @@ function render(event: PhoneLoanEvent, link: string): RenderedMessage {
   const values: Record<string, string> = {
     "品牌": escapeMarkdown(device?.brand ?? "—"),
     "型号": escapeMarkdown(device ? displayName(device) : "—"),
+    "使用人": escapeMarkdown(device?.userName ?? device?.userId ?? "—"),
     "登记日期": event.date,
     "预计归还日期": device?.dueDate ?? "—",
     "提醒日期": event.date,

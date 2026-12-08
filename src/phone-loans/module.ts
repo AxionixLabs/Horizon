@@ -143,11 +143,14 @@ export function createPhoneLoanModule(service: PhoneLoanService, templates: Phon
         }
         phase = "dispatch";
         const pending = await service.pending();
+        const personnel = await directory.listPersonnel().catch(() => {
+          console.error(JSON.stringify({ event: "phone-loan.personnel.failed" }));
+          return [];
+        });
         let failed = false;
         for (const event of pending) {
           if (stopped) return;
           try {
-            const personnel = event.kind === "overdue-group" ? await directory.listPersonnel() : [];
             const devices = event.devices.map(device => ({ ...device,
               userName: personnel.find(person => person.userId === device.userId)?.name ?? device.userName }));
             await events.publish({ id: event.id, type: "phone_loan", source: "api", occurredAt: now.toISOString(),
