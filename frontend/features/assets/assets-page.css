@@ -93,6 +93,11 @@
 
 .assets-table-foot { display: flex; align-items: center; gap: 12px; margin-top: auto; padding: 14px 24px 18px; color: var(--quiet); font-size: 12.5px; }
 .assets-table-foot .assets-pager { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.assets-page-size { display: inline-flex; align-items: center; gap: 6px; color: var(--quiet); font-size: 12.5px; }
+.assets-page-size select { height: 30px; min-height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+.assets-page-size select:hover:not(:disabled) { border-color: var(--control-line); color: var(--ink); }
+.assets-page-size select:focus-visible { outline: 2px solid var(--theme-primary); outline-offset: 2px; }
+.assets-page-size select:disabled { opacity: .55; cursor: default; }
 .assets-pager button { min-width: 32px; min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
 .assets-pager button:hover:not(:disabled) { border-color: var(--control-line); color: var(--ink); }
 .assets-pager button:disabled { opacity: .45; cursor: default; }
