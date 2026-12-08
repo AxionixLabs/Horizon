@@ -153,12 +153,10 @@ export function reportContent(report: TestReport): ReportContent {
     { label: "签发状态", value: reportLifecycle(report).label },
     ...people,
   ];
-  const compactMetadata: ReportContentField[] = [
-    { label: "任务类型", value: reportTaskTypeLabel(model) },
-    { label: "关联需求", value: model.requirements?.map(task => task.title).join("、") || doc.taskTitle },
-    { label: "测试主责", value: doc.owner },
-    { label: "生成时间", value: reportDate(report.generatedAt) },
-  ];
+  // The download view reuses the original metadata values and labels. It only
+  // selects four fields; it must not reformat or rebuild their contents.
+  const compactLabels = new Set(["任务类型", "关联需求", "测试主责", "生成时间 · 北京时间"]);
+  const compactMetadata = metadata.filter(field => compactLabels.has(field.label));
   return {
     metadata,
     compactMetadata,
