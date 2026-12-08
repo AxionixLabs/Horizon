@@ -17,8 +17,8 @@
 .tpl-tag.warn { border-color: color-mix(in srgb, var(--bad) 25%, var(--line)); background: var(--red-pale); color: var(--bad); }
 .tpl-bar .btn { min-height: 38px; }
 
-.tpl-banner { display: flex; align-items: flex-start; gap: 9px; padding: 9px 13px; border: 1px solid color-mix(in srgb, var(--assets-warn, #ab7933) 32%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--assets-warn, #ab7933) 10%, var(--panel)); color: var(--ink); font-size: 11.5px; line-height: 1.6; }
-.tpl-banner svg { flex: 0 0 15px; margin-top: 1px; color: var(--assets-warn, #ab7933); }
+.tpl-banner { display: flex; align-items: flex-start; gap: 9px; padding: 9px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-alt); color: var(--ink); font-size: 11.5px; line-height: 1.6; }
+.tpl-banner svg { flex: 0 0 15px; margin-top: 1px; color: var(--theme-primary); }
 .tpl-banner b { font-weight: 600; }
 
 .tpl-grid { display: grid; grid-template-columns: 240px minmax(0, 1fr) 400px; align-items: start; gap: 24px; }
@@ -75,9 +75,6 @@
 .tpl-right { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: 0 10px 30px color-mix(in srgb, var(--nav) 6%, transparent); }
 .tpl-sample { display: flex; align-items: center; gap: 7px; margin: 0 0 11px; color: var(--quiet); font-size: 11.5px; }
 .tpl-sample b { color: var(--muted); font-weight: 600; }
-.tpl-preview-tabs { display: flex; gap: 4px; margin-bottom: 12px; padding: 3px; border-radius: 8px; background: var(--surface-alt); }
-.tpl-preview-tabs button { flex: 1; min-height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
-.tpl-preview-tabs button[aria-selected="true"] { background: var(--panel); color: var(--theme-primary); font-weight: 600; box-shadow: 0 1px 3px color-mix(in srgb, var(--nav) 10%, transparent); }
 
 .tpl-dt { padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--surface-alt) 30%, var(--panel)); }
 .tpl-dt-head { display: flex; align-items: center; gap: 9px; margin-bottom: 13px; padding-bottom: 11px; border-bottom: 1px dashed var(--line); }
@@ -86,6 +83,7 @@
 .tpl-dt-who span { color: var(--quiet); font-size: 10.5px; }
 .tpl-dt-time { margin-left: auto; color: var(--quiet); font-size: 10.5px; }
 .tpl-bubble { padding: 12px 13px; border-radius: 10px; background: color-mix(in srgb, var(--surface-alt) 62%, var(--panel)); }
+.tpl-bubble-at { margin-bottom: 6px; color: var(--theme-primary); font-size: 12px; font-weight: 500; line-height: 1.6; overflow-wrap: anywhere; }
 .tpl-bubble-title { margin-bottom: 7px; color: var(--ink); font-size: 12.5px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
 .tpl-bubble-text { color: var(--secondary); font-size: 12px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tpl-bubble-text + .tpl-bubble-text { margin-top: 6px; }
@@ -97,8 +95,8 @@
 .tpl-device-late { padding: 1px 5px; border-radius: 4px; background: var(--red-pale); color: var(--bad); font-size: 10.5px; white-space: nowrap; }
 .tpl-link-row { display: flex; align-items: center; justify-content: space-between; margin-top: 11px; padding-top: 9px; border-top: 1px solid var(--line); color: var(--theme-primary); font-size: 11.5px; }
 .tpl-card-button { margin-top: 11px; padding: 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--theme-primary); font-size: 11.5px; text-align: center; }
+.tpl-privacy { margin: 12px 0 0; padding: 9px 11px; border: 1px solid var(--line-soft); border-radius: 8px; background: color-mix(in srgb, var(--surface-alt) 42%, var(--panel)); color: var(--muted); font-size: 11.5px; line-height: 1.6; }
 .tpl-preview-note { margin: 13px 0 0; padding-top: 11px; border-top: 1px dashed var(--line); color: var(--quiet); font-size: 10.8px; line-height: 1.65; }
-.tpl-preview-note.warn { color: var(--assets-warn, #ab7933); }
 
 @media (max-width: 1439px) {
   .tpl-grid { grid-template-columns: 240px minmax(0, 1fr); }
