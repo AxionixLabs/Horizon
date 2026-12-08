@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { isWorkday } from "../integrations/work-calendar.js";
 import { PhoneLoanError } from "./errors.js";
 import type { PhoneLoanRepository } from "./repository.js";
@@ -254,30 +254,16 @@ function overdueEvents(records: readonly AssetRecord[], date: string, frequency:
   workday: (date: string) => boolean, titleTemplate: string, bodyTemplate: string,
   groupEnabled: boolean): PhoneLoanEvent[] {
   const devices: PhoneLoanDeviceSnapshot[] = [];
-  const byUser = new Map<string, PhoneLoanDeviceSnapshot[]>();
   for (const record of records) {
     const loan = record.currentLoan;
     if (!loan || loan.borrowType !== "external" || !loan.dueDate) continue;
     if (!matchesOverdueFrequency(loan.dueDate, date, frequency, workday)) continue;
-    const device = deviceSnapshot(record, overdueDays(loan, date));
-    devices.push(device);
-    const owned = byUser.get(loan.userId) ?? [];
-    owned.push(device);
-    byUser.set(loan.userId, owned);
+    devices.push(deviceSnapshot(record, overdueDays(loan, date)));
   }
-  if (devices.length === 0) return [];
-  const notification = { titleTemplate, bodyTemplate };
-  const events: PhoneLoanEvent[] = [];
-  if (groupEnabled) {
-    events.push({ id: `phone-loan-overdue-group-${date}`, kind: "overdue-group", date,
-      recipientIds: [], devices, notification });
-  }
-  for (const [userId, owned] of byUser) {
-    const hash = createHash("sha256").update(userId).digest("hex");
-    events.push({ id: `phone-loan-overdue-personal-${date}-${hash}`, kind: "overdue-personal", date,
-      recipientIds: [userId], devices: owned, notification });
-  }
-  return events;
+  if (devices.length === 0 || !groupEnabled) return [];
+  const recipientIds = [...new Set(devices.map(device => device.userId).filter((value): value is string => Boolean(value)))];
+  return [{ id: `phone-loan-overdue-group-${date}`, kind: "overdue-group", date,
+    recipientIds, devices, notification: { titleTemplate, bodyTemplate } }];
 }
 
 export class PhoneLoanService {

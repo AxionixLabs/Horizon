@@ -125,7 +125,7 @@ export interface PhoneLoanNotificationSnapshot {
 
 export interface PhoneLoanEvent {
   id: string;
-  kind: "external-borrow" | "internal-transfer" | "overdue-group" | "overdue-personal";
+  kind: "external-borrow" | "internal-transfer" | "overdue-group";
   /** 北京时间自然日。 */
   date: string;
   recipientIds: string[];

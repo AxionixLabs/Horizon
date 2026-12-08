@@ -1,16 +1,8 @@
-export const PHONE_LOAN_DIRECT_CHANNEL = "dingtalk-phone-loan-direct";
 export const PHONE_LOAN_GROUP_CHANNEL = "dingtalk-phone-loan-group";
-
-export interface PhoneLoanDingTalkDirectConfig {
-  appKey: string;
-  appSecret: string;
-  robotCode: string;
-}
 
 export type PhoneLoanNotificationConfig = { enabled: false } | {
   enabled: true;
-  direct: PhoneLoanDingTalkDirectConfig;
-  group?: { accessToken: string; secret: string };
+  group: { accessToken: string; secret: string };
   link: string;
   calendarFile?: string;
 };
@@ -34,19 +26,12 @@ export function loadPhoneLoanNotificationConfig(env: NodeJS.ProcessEnv): PhoneLo
     throw new Error("PHONE_LOAN_LINK must be an absolute HTTP(S) URL without credentials");
   }
   const calendarFile = env.PHONE_LOAN_CALENDAR_FILE?.trim();
-  const groupAccessToken = env.PHONE_LOAN_DINGTALK_GROUP_ACCESS_TOKEN?.trim();
-  const groupSecret = env.PHONE_LOAN_DINGTALK_GROUP_SECRET?.trim();
-  if (Boolean(groupAccessToken) !== Boolean(groupSecret)) {
-    throw new Error("PHONE_LOAN_DINGTALK_GROUP_ACCESS_TOKEN and PHONE_LOAN_DINGTALK_GROUP_SECRET must be configured together");
-  }
   return {
     enabled: true,
-    direct: {
-      appKey: required("PHONE_LOAN_DINGTALK_APP_KEY"),
-      appSecret: required("PHONE_LOAN_DINGTALK_APP_SECRET"),
-      robotCode: required("PHONE_LOAN_DINGTALK_ROBOT_CODE"),
+    group: {
+      accessToken: required("PHONE_LOAN_DINGTALK_GROUP_ACCESS_TOKEN"),
+      secret: required("PHONE_LOAN_DINGTALK_GROUP_SECRET"),
     },
-    ...(groupAccessToken && groupSecret ? { group: { accessToken: groupAccessToken, secret: groupSecret } } : {}),
     link: link.href,
     ...(calendarFile ? { calendarFile } : {}),
   };

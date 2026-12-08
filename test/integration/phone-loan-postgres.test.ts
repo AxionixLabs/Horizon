@@ -73,10 +73,12 @@ test("transactions preserve loan state, audit, templates and reminders across Po
       assert.deepEqual(await Promise.all([
         service.scheduleReminders("2026-12-01"),
         other.scheduleReminders("2026-12-01"),
-      ]), [2, 2]);
+      ]), [1, 1]);
       const sendable = await other.pending();
-      assert.equal(sendable.length, 3);
-      assert.equal(sendable.find(event => event.kind === "overdue-personal")?.recipientIds[0], "u1");
+      assert.equal(sendable.length, 2);
+      const overdueGroup = sendable.find(event => event.kind === "overdue-group");
+      assert.deepEqual(overdueGroup?.recipientIds, ["u1"]);
+      assert.deepEqual(overdueGroup?.devices.map(item => item.id), [asset.id]);
 
       const borrowed = (borrowAttempts.find(result => result.status === "fulfilled") as PromiseFulfilledResult<{
         version: number;
@@ -87,7 +89,7 @@ test("transactions preserve loan state, audit, templates and reminders across Po
       assert.deepEqual(await other.list({ page: 1 }), await other.list({ page: 1 }));
       assert.equal((await other.list()).items[0]?.brand, "Apple Inc.");
       assert.deepEqual(await other.pending(), sendable);
-      assert.equal(await other.scheduleReminders("2026-12-01"), 2);
+      assert.equal(await other.scheduleReminders("2026-12-01"), 1);
       await assert.rejects(other.return(asset.id, borrowed.version, "operator"), { code: "conflict" });
 
       const [returned, repeated] = await Promise.all([

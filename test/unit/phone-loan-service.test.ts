@@ -263,7 +263,7 @@ test("overdue frequencies follow workdays, the due date + 1 start, and the biwee
   assert.equal(matchesOverdueFrequency("2026-11-25", "2026-11-25", { mode: "off", n: 3 }, weekday), false);
 });
 
-test("overdue scans send one group summary plus one personal list per user, and skip the group when not configured", async () => {
+test("overdue scans send one group summary with every overdue user and skip when no group channel", async () => {
   const { service, templates } = setup();
   await setFrequency(templates, { mode: "every_n", n: 1 });
   const one = await service.create({ brand: "甲", model: "型号一" }, admin);
@@ -272,14 +272,14 @@ test("overdue scans send one group summary plus one personal list per user, and 
   await service.borrow(two.id, { version: two.version, borrowType: "external", userId: "u2", dueDate: "2026-11-29" }, admin);
   await flush(service);
 
-  assert.equal(await service.scheduleReminders("2026-12-01", weekday), 3);
+  assert.equal(await service.scheduleReminders("2026-12-01", weekday), 1);
   const events = await service.pending();
-  const group = events.find(event => event.kind === "overdue-group")!;
+  assert.equal(events.length, 1);
+  const group = events[0]!;
+  assert.equal(group.kind, "overdue-group");
+  assert.deepEqual(group.recipientIds, ["u1", "u2"]);
   assert.deepEqual(group.devices.map(device => device.model), ["型号一", "型号二"]);
   assert.equal(group.notification?.titleTemplate, "超期提醒 · {{提醒日期}}");
-  const personal = events.filter(event => event.kind === "overdue-personal");
-  assert.deepEqual(personal.map(event => event.recipientIds), [["u1"], ["u2"]]);
-  assert.deepEqual(personal.map(event => event.devices.map(device => device.model)), [["型号一"], ["型号二"]]);
 
   const quiet = setup({ group: false });
   await setFrequency(quiet.templates, { mode: "every_n", n: 1 });
@@ -287,8 +287,8 @@ test("overdue scans send one group summary plus one personal list per user, and 
   await quiet.service.borrow(only.id,
     { version: only.version, borrowType: "external", userId: "u1", dueDate: "2026-11-29" }, admin);
   await flush(quiet.service);
-  assert.equal(await quiet.service.scheduleReminders("2026-12-01", weekday), 1);
-  assert.equal((await quiet.service.pending()).some(event => event.kind === "overdue-group"), false);
+  assert.equal(await quiet.service.scheduleReminders("2026-12-01", weekday), 0);
+  assert.deepEqual(await quiet.service.pending(), []);
 });
 
 test("overdue scans are frozen per date, closed frequency sends nothing, and repeat scans reuse the saved result", async () => {
@@ -298,9 +298,9 @@ test("overdue scans are frozen per date, closed frequency sends nothing, and rep
   await service.borrow(asset.id, { version: asset.version, borrowType: "external", userId: "u1", dueDate: "2026-11-29" }, admin);
   await flush(service);
   assert.equal(await service.scheduleReminders("2026-11-30", weekday), 0);
-  assert.equal(await service.scheduleReminders("2026-12-01", weekday), 2);
-  assert.equal(await service.scheduleReminders("2026-12-01", weekday), 2);
-  assert.equal((await service.pending()).length, 2);
+  assert.equal(await service.scheduleReminders("2026-12-01", weekday), 1);
+  assert.equal(await service.scheduleReminders("2026-12-01", weekday), 1);
+  assert.equal((await service.pending()).length, 1);
 
   await setFrequency(templates, { mode: "off", n: 2 });
   assert.equal(await service.scheduleReminders("2026-12-02", weekday), 0);

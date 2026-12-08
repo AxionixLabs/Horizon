@@ -63,9 +63,7 @@ import { PhoneLoanTemplateService } from "./phone-loans/template-service.js";
 export type RelayApplication = RelayRuntime;
 
 function phoneLoanGroupReady(config: Config): boolean {
-  const phoneLoans = config.phoneLoanNotifications;
-  if (!phoneLoans?.enabled) return false;
-  return Boolean(phoneLoans.group);
+  return config.phoneLoanNotifications?.enabled ?? false;
 }
 
 export function createRelayApplication(modules: Iterable<RelayModule> = []): RelayApplication {

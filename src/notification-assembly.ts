@@ -17,17 +17,14 @@ import { createDefaultNotificationCenter } from "./notifications/defaults.js";
 import { taskNotificationRules } from "./release-testing/notification-rules.js";
 import { DingTalkChannel } from "./notifications/channels/dingtalk.js";
 import { PHONE_LOAN_GROUP_CHANNEL } from "./phone-loans/config.js";
-import { DingTalkPhoneLoanDirectChannel } from "./phone-loans/dingtalk-channel.js";
 import { phoneLoanNotificationRules } from "./phone-loans/notification-rules.js";
 import { overtimeNotificationRules } from "./overtime/notification-rules.js";
 
 function phoneLoanChannels(config: Config) {
   const phoneLoans = config.phoneLoanNotifications;
   if (!phoneLoans?.enabled) return [];
-  return [new DingTalkPhoneLoanDirectChannel(phoneLoans.direct, config.timeoutMs),
-    ...(phoneLoans.group
-      ? [new DingTalkChannel(phoneLoans.group.accessToken, phoneLoans.group.secret, config.timeoutMs, PHONE_LOAN_GROUP_CHANNEL)]
-      : [])];
+  return [new DingTalkChannel(phoneLoans.group.accessToken, phoneLoans.group.secret, config.timeoutMs,
+    PHONE_LOAN_GROUP_CHANNEL)];
 }
 
 export function applicationNotificationRules(config: Config) {

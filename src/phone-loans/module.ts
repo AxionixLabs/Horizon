@@ -71,8 +71,7 @@ function canManage(principal: ApiPrincipal | undefined): boolean {
 }
 
 function channelAvailability(config?: PhoneLoanNotificationConfig): { groupReady: boolean } {
-  if (!config?.enabled) return { groupReady: false };
-  return { groupReady: Boolean(config.group) };
+  return { groupReady: Boolean(config?.enabled) };
 }
 
 async function respond(run: () => Promise<unknown>, status = 200): Promise<ApiResponse> {
@@ -151,13 +150,8 @@ export function createPhoneLoanModule(service: PhoneLoanService, templates: Phon
             const personnel = event.kind === "overdue-group" ? await directory.listPersonnel() : [];
             const devices = event.devices.map(device => ({ ...device,
               userName: personnel.find(person => person.userId === device.userId)?.name ?? device.userName }));
-            const deliveries = event.recipientIds.length > 1
-              ? event.recipientIds.map((recipient, index) => ({ ...event, id: `${event.id}-${index + 1}`, recipientIds: [recipient], devices }))
-              : [{ ...event, devices }];
-            for (const delivery of deliveries) {
-              await events.publish({ id: delivery.id, type: "phone_loan", source: "api", occurredAt: now.toISOString(),
-                dedupKey: delivery.id, payload: delivery });
-            }
+            await events.publish({ id: event.id, type: "phone_loan", source: "api", occurredAt: now.toISOString(),
+              dedupKey: event.id, payload: { ...event, devices } });
             await service.markDispatched(event.id);
           } catch {
             failed = true;
