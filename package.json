@@ -23,6 +23,7 @@
     "build:frontend": "vite build",
     "typecheck:frontend": "tsc -p tsconfig.frontend.json",
     "dev:management": "node --import tsx scripts/dev-management.ts",
+    "import:device": "tsx scripts/import-device.ts",
     "pretest": "npm run build:frontend",
     "pretest:integration": "npm run build:frontend"
   },
