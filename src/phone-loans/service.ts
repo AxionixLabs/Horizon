@@ -13,7 +13,8 @@ import {
 export { PhoneLoanError } from "./errors.js";
 
 const DAY_MS = 86_400_000;
-const PAGE_SIZE = 20;
+const PAGE_SIZES = [20, 50, 100] as const;
+const DEFAULT_PAGE_SIZE = 20;
 const shanghaiDate = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
 });
@@ -289,6 +290,10 @@ export class PhoneLoanService {
     const date = phoneLoanDate(this.clock());
     const page = query.page ?? 1;
     if (!Number.isSafeInteger(page) || page < 1) throw invalid("页码无效");
+    const pageSize = query.pageSize ?? DEFAULT_PAGE_SIZE;
+    if (!(PAGE_SIZES as readonly number[]).includes(pageSize)) {
+      throw invalid("每页条数只能是 20、50 或 100");
+    }
     const filterCategories = new Set(queryValues(query.category).map(category));
     const filterStatuses = new Set(queryValues(query.status).map(assetStatus));
     const filterBorrowTypes = new Set(queryValues(query.borrowType).map(borrowType));
@@ -318,8 +323,8 @@ export class PhoneLoanService {
       return true;
     });
     filtered.sort((left, right) => right.createdAt.localeCompare(left.createdAt) || left.id.localeCompare(right.id));
-    const start = (page - 1) * PAGE_SIZE;
-    return { items: filtered.slice(start, start + PAGE_SIZE), total: filtered.length, page, pageSize: PAGE_SIZE };
+    const start = (page - 1) * pageSize;
+    return { items: filtered.slice(start, start + pageSize), total: filtered.length, page, pageSize };
   }
 
   async create(input: CreateAssetInput, actorId: string): Promise<AssetView> {

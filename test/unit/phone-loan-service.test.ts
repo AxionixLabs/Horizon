@@ -49,7 +49,7 @@ async function seed(repository: InMemoryPhoneLoanRepository,
   return record;
 }
 
-test("creates phone assets with readable system IDs and rejects the delayed categories", async () => {
+test("creates all asset categories with incremental system IDs and ignores fields outside the category", async () => {
   const { service } = setup();
   const phone = await service.create({}, admin);
   assert.equal(phone.category, "phone");
@@ -63,15 +63,35 @@ test("creates phone assets with readable system IDs and rejects the delayed cate
   assert.equal(detailed.internalUse, "兼容性测试");
   assert.equal(detailed.systemAssetId, "AST-000002");
 
-  for (const input of [
-    { category: "tablet" as const },
-    { category: "laptop" as const },
-    { category: "accessory" as const, name: "数据线" },
-    { category: "phone" as const, name: "错误字段" },
-    { category: "unknown" as never },
-  ]) {
-    await assert.rejects(service.create(input, admin), { code: "invalid" });
-  }
+  const tablet = await service.create({ category: "tablet", brand: "Apple", model: "iPad",
+    imei: "serial", osVersion: "iPadOS" }, admin);
+  assert.equal(tablet.category, "tablet");
+  assert.equal(tablet.model, "iPad");
+  assert.equal(tablet.imei, "serial");
+  assert.equal(tablet.osVersion, "iPadOS");
+  assert.equal(tablet.internalUse, undefined);
+  assert.equal(tablet.systemAssetId, "AST-000003");
+
+  const laptop = await service.create({ category: "laptop", brand: "Apple", model: "MacBook" }, admin);
+  assert.equal(laptop.category, "laptop");
+  assert.equal(laptop.brand, "Apple");
+  assert.equal(laptop.model, "MacBook");
+  assert.equal(laptop.imei, undefined);
+  assert.equal(laptop.systemAssetId, "AST-000004");
+
+  const accessory = await service.create({ category: "accessory", brand: "绿联", name: "数据线" }, admin);
+  assert.equal(accessory.category, "accessory");
+  assert.equal(accessory.brand, "绿联");
+  assert.equal(accessory.name, "数据线");
+  assert.equal(accessory.model, undefined);
+  assert.equal(accessory.systemAssetId, "AST-000005");
+
+  const ignored = await service.create({ category: "phone", name: "错误字段" }, admin);
+  assert.equal(ignored.category, "phone");
+  assert.equal(ignored.name, undefined);
+  assert.equal(ignored.systemAssetId, "AST-000006");
+
+  await assert.rejects(service.create({ category: "unknown" as never }, admin), { code: "invalid" });
 });
 
 test("borrows with a single user and borrow type; external requires the due date and internal forbids it", async () => {
@@ -140,6 +160,17 @@ test("lists by server pagination, five filters and creation time descending", as
   assert.equal(first.items[0]?.systemAssetId, created.at(-1)?.systemAssetId);
   const second = await service.list({ page: 2 });
   assert.equal(second.items.length, 5);
+  const fifty = await service.list({ page: 1, pageSize: 50 });
+  assert.equal(fifty.pageSize, 50);
+  assert.equal(fifty.items.length, 25);
+  const hundred = await service.list({ page: 1, pageSize: 100 });
+  assert.equal(hundred.pageSize, 100);
+  assert.equal(hundred.items.length, 25);
+  const beyond = await service.list({ page: 3, pageSize: 20 });
+  assert.equal(beyond.items.length, 0);
+  assert.equal(beyond.total, 25);
+  await assert.rejects(service.list({ pageSize: 30 }), { code: "invalid" });
+  assert.equal((await service.list({ keyword: "apple", pageSize: 50 })).total, 12);
   assert.equal((await service.list({ keyword: "apple" })).total, 12);
   assert.equal((await service.list({ category: "phone" })).total, 25);
 
@@ -205,6 +236,10 @@ test("filters accept repeated or comma values, AND across fields, and fuzzy user
   assert.equal(firstPage.total, 28);
   assert.equal(firstPage.items.length, 20);
   assert.equal((await service.list({ category: ["phone", "tablet"], page: 2 })).items.length, 8);
+  assert.equal((await service.list({ category: ["phone", "tablet"], pageSize: 50 })).items.length, 28);
+  assert.equal((await service.list({ category: ["phone", "tablet"], pageSize: 100 })).items.length, 28);
+  assert.equal((await service.list({ category: ["phone", "tablet"], page: 2, pageSize: 50 })).items.length, 0);
+  await assert.rejects(service.list({ pageSize: 10 }), { code: "invalid" });
 });
 
 test("overdue frequencies follow workdays, the due date + 1 start, and the biweekly Monday anchor", () => {

@@ -86,18 +86,30 @@ test("members can delete selected assets and deleted records leave the list", as
   }
 });
 
-test("GET keeps the four-category filter while page size stays fixed at 20", async () => {
+test("GET keeps the four-category filter and honors pageSize 20/50/100", async () => {
   const { call, runtime } = setup();
   try {
     for (let index = 0; index < 22; index += 1) {
       assert.equal((await call("POST", "/api/v1/management/phone-loans", { model: `M${index}` })).status, 201);
     }
-    const page = await call("GET", "/api/v1/management/phone-loans?page=1&pageSize=100&category=phone");
+    const page = await call("GET", "/api/v1/management/phone-loans?page=1&category=phone");
     assert.equal(page.status, 200);
     const first = page.body as { devices: unknown[]; total: number; pageSize: number };
     assert.equal(first.total, 22);
     assert.equal(first.devices.length, 20);
     assert.equal(first.pageSize, 20);
+    const fifty = await call("GET", "/api/v1/management/phone-loans?pageSize=50&category=phone");
+    assert.equal((fifty.body as { pageSize: number }).pageSize, 50);
+    assert.equal((fifty.body as { devices: unknown[] }).devices.length, 22);
+    const hundred = await call("GET", "/api/v1/management/phone-loans?pageSize=100&category=phone");
+    assert.equal((hundred.body as { pageSize: number }).pageSize, 100);
+    assert.equal((hundred.body as { devices: unknown[] }).devices.length, 22);
+    const combo = await call("GET", "/api/v1/management/phone-loans?page=2&pageSize=20&category=phone");
+    assert.equal((combo.body as { devices: unknown[] }).devices.length, 2);
+    const beyond = await call("GET", "/api/v1/management/phone-loans?page=2&pageSize=50&category=phone");
+    assert.equal((beyond.body as { devices: unknown[] }).devices.length, 0);
+    assert.equal((beyond.body as { total: number }).total, 22);
+    assert.equal((await call("GET", "/api/v1/management/phone-loans?pageSize=30")).status, 400);
     const review = await call("GET", "/api/v1/management/phone-loans?category=tablet");
     assert.equal((review.body as { total: number }).total, 0);
     const byStatus = await call("GET", "/api/v1/management/phone-loans?status=idle");

@@ -57,6 +57,7 @@ function listQuery(params: URLSearchParams): AssetListQuery {
     category: queryValues(params, "category"), keyword: queryText(params, "keyword"),
     status: queryValues(params, "status"), borrowType: queryValues(params, "borrowType"),
     userId: queryValues(params, "userId"), page: queryNumber(params, "page"),
+    pageSize: queryNumber(params, "pageSize"),
   };
 }
 
