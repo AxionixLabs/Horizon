@@ -3,7 +3,7 @@ import { AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header
 import type { IParagraphOptions, IParagraphStyleOptions, IRunOptions, ParagraphChild } from "docx";
 import type { TestReport } from "./types.js";
 import { groupReportCompatibility } from "./compatibility.js";
-import { reportDocumentContent, reportDownloadSigningSection, type ReportContentTable, type ReportDocumentBlock, type ReportDocumentSection } from "./content.js";
+import { reportDocumentContent, reportDownloadSigningSection, type ReportContentField, type ReportContentTable, type ReportDocumentBlock, type ReportDocumentContent, type ReportDocumentSection } from "./content.js";
 import { reportVerificationUrl } from "./signing.js";
 import qrcode from "qrcode-generator";
 
@@ -78,6 +78,28 @@ function renderContentTable(content: ReportContentTable): Table {
   const widths = content.widths?.length === count ? content.widths : count === 2 ? [2500, pageWidth - 2500] : Array.from({ length: count }, () => Math.floor(pageWidth / count));
   const rows = content.rows.map(row => content.columns.map(column => row[column.key] ?? { text: "" }));
   return table(content.columns.map(column => column.label), rows.length ? rows : [content.columns.map((_, index) => ({ text: index === 0 ? content.empty : "" }))], widths, [], content.repeatHeader === true);
+}
+
+/** Keep the downloaded report cover readable without duplicating the full metadata list. */
+function renderCompactMetadata(fields: ReportContentField[]): Table {
+  const widths = [1500, 3300, 1500, pageWidth - 6300];
+  return new Table({
+    width: { size: pageWidth, type: WidthType.DXA }, columnWidths: widths, layout: TableLayoutType.FIXED,
+    borders: { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border },
+    rows: [fields.slice(0, 2), fields.slice(2)].map(row => new TableRow({
+      cantSplit: true,
+      children: row.flatMap((field, index) => [
+        new TableCell({ width: { size: widths[index * 2]!, type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER,
+          margins: { top: 120, bottom: 120, left: 140, right: 140 }, shading: { fill: "F3F5F2" }, children: [
+            new Paragraph({ style: "ReportTable", spacing: { after: 0, line: 280 }, children: runs(field.label, { ...textStyles.ReportTable, bold: true, color: "385A47" }) }),
+          ] }),
+        new TableCell({ width: { size: widths[index * 2 + 1]!, type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER,
+          margins: { top: 120, bottom: 120, left: 140, right: 140 }, children: [
+            new Paragraph({ style: "ReportTable", spacing: { after: 0, line: 280 }, children: runs(field.value, textStyles.ReportTable) }),
+          ] }),
+      ]),
+    })),
+  });
 }
 
 function renderContentBlock(block: ReportDocumentBlock): Array<Paragraph | Table> {
@@ -186,7 +208,7 @@ export async function renderTestReportDocx(report: TestReport, verificationBaseU
   });
   const children: Array<Paragraph | Table> = [
     new Paragraph({ heading: HeadingLevel.TITLE, children: runs(content.title, { size: 52, bold: true, color: "000000" }) }),
-    renderContentTable(content.metadata),
+    renderCompactMetadata(content.compactMetadata),
     ...numberedSections,
     ...renderContentSection(reportDownloadSigningSection(content)),
     heading(content.archiveTitle),

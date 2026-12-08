@@ -58,6 +58,17 @@ test("DOCX gives all report sections native styles, explicit Chinese type, lists
   assert.deepEqual(report, frozen);
 });
 
+test("DOCX uses a compact two-row four-column report header", async () => {
+  const xml = parts(await renderTestReportDocx(structuredClone(releaseReport))).get("word/document.xml")!;
+  const tables = [...xml.matchAll(/<w:tbl>[\s\S]*?<\/w:tbl>/g)].map(match => match[0]);
+  const metadata = tables[0]!;
+  assert.ok(metadata);
+  assert.equal((metadata.match(/<w:tr>/g) ?? []).length, 2);
+  assert.equal((metadata.match(/<w:tc>/g) ?? []).length, 8);
+  for (const label of ["任务类型", "关联需求", "测试主责", "生成时间"]) assert.match(metadata, new RegExp(label));
+  assert.doesNotMatch(metadata, /提测版本|任务名称|所属项目|测试支撑|相关人员|签发状态/);
+});
+
 test("DOCX retains defect order and safe links, repeating table headers and long records without truncation", async () => {
   const report = structuredClone(releaseReport), bug = report.model.bugs[0]!;
   report.model.bugs = [

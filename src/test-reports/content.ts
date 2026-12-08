@@ -89,6 +89,7 @@ export interface ReportDocumentContent {
   };
   metadataTitle: string;
   metadata: ReportContentTable;
+  compactMetadata: ReportContentField[];
   sections: ReportDocumentSection[];
   signing: ReportDocumentSection;
   archiveTitle: string;
@@ -112,6 +113,7 @@ export function reportDownloadSigningSection(content: ReportDocumentContent): Re
 
 export interface ReportContent {
   metadata: ReportContentField[];
+  compactMetadata: ReportContentField[];
   people: ReportContentField[];
   conclusion: {
     status: string;
@@ -151,8 +153,15 @@ export function reportContent(report: TestReport): ReportContent {
     { label: "签发状态", value: reportLifecycle(report).label },
     ...people,
   ];
+  const compactMetadata: ReportContentField[] = [
+    { label: "任务类型", value: reportTaskTypeLabel(model) },
+    { label: "关联需求", value: model.requirements?.map(task => task.title).join("、") || doc.taskTitle },
+    { label: "测试主责", value: doc.owner },
+    { label: "生成时间", value: reportDate(report.generatedAt) },
+  ];
   return {
     metadata,
+    compactMetadata,
     people,
     conclusion: {
       status: reportLifecycle(report).label,
@@ -258,6 +267,7 @@ export function reportDocumentContent(report: TestReport): ReportDocumentContent
     },
     metadataTitle: "报告信息",
     metadata: table(metadataColumns, metadataRows, "无报告信息"),
+    compactMetadata: content.compactMetadata,
     sections,
     signing: section("signing", "报告签发", signingBlocks),
     archiveTitle: "报告归档",
