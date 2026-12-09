@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseAdbDevices, parseGetprop, parseImei, parseParcelImei } from "../../src/device-import/props.js";
+import { firstImei, parseAdbDevices, parseGetprop, parseGetpropImei, parseImei, parseParcelImei } from "../../src/device-import/props.js";
 
 test("parses getprop values, including spaces, and keeps missing fields undefined", () => {
   const props = parseGetprop([
@@ -46,12 +46,13 @@ test("parses adb devices, unauthorized and offline states, and ignores banners",
 });
 
 test("extracts a readable IMEI but tolerates restricted or dirty output", () => {
-  assert.equal(parseImei("Phone Subscriber Info:\n  Device ID = 867400000000001\n"), "867400000000001");
-  assert.equal(parseImei("getDeviceId(): 867400000000002"), "867400000000002");
-  assert.equal(parseImei("IMEI (slot 1): 867400000000003"), "867400000000003");
+  assert.equal(parseImei("Phone Subscriber Info:\n  Device ID = 867400000000012\n"), "867400000000012");
+  assert.equal(parseImei("getDeviceId(): 867400000000020"), "867400000000020");
+  assert.equal(parseImei("IMEI (slot 1): 867400000000038"), "867400000000038");
   assert.equal(parseImei("Device ID = null"), undefined);
   assert.equal(parseImei("Device ID = 12345"), undefined);
   assert.equal(parseImei("Device ID = 000000000000000"), undefined);
+  assert.equal(parseImei("Device ID = 863513086490132"), undefined);
   assert.equal(parseImei("Permission Denial: requires READ_PHONE_STATE"), undefined);
   assert.equal(parseImei(""), undefined);
   assert.equal(parseImei("Device ID = not available"), undefined);
@@ -71,4 +72,37 @@ test("parses the service-call Parcel IMEI, validates Luhn and rejects bad payloa
   assert.equal(parseParcelImei("Result: Parcel(\n0x00000000: 00000000 '....')"), undefined);
   assert.equal(parseParcelImei("Error: Permission Denial: can't dump iphonesubinfo"), undefined);
   assert.equal(parseParcelImei(""), undefined);
+});
+
+test("scans getprop IMEI keys in order and skips dirty or Luhn-invalid values", () => {
+  const output = [
+    "[gsm.sim.imei]: [unknown]",
+    "[gsm.sim.imei1]: [863513086490132]",
+    "[persist.radio.imei]: []",
+    "[persist.vendor.radio.imei]: [not available]",
+    "[ril.gsm.imei]: [863513086490131,863513086490132]",
+    "[ro.imei]: [12345]",
+  ].join("\n");
+  assert.equal(parseGetpropImei(output), "863513086490131");
+  assert.equal(parseGetpropImei("[gsm.sim.imei]: [863513086490132]"), undefined);
+  assert.equal(parseGetpropImei("[persist.radio.imei]: [\n"), undefined);
+  assert.equal(parseGetpropImei(""), undefined);
+});
+
+test("tries IMEI readers in service-call, dumpsys, getprop order", () => {
+  const calls: string[] = [];
+  const reading = firstImei([
+    { source: "service-call", read: () => { calls.push("service-call"); throw new Error("denied"); } },
+    { source: "dumpsys", read: () => { calls.push("dumpsys"); return "863513086490132"; } },
+    { source: "getprop", read: () => { calls.push("getprop"); return "863513086490131"; } },
+  ]);
+  assert.deepEqual(reading, { source: "getprop", imei: "863513086490131" });
+  assert.deepEqual(calls, ["service-call", "dumpsys", "getprop"]);
+
+  const first = firstImei([
+    { source: "service-call", read: () => "863513086490131" },
+    { source: "dumpsys", read: () => { calls.push("should-not-run"); return "863513086490131"; } },
+  ]);
+  assert.deepEqual(first, { source: "service-call", imei: "863513086490131" });
+  assert.equal(firstImei([{ source: "service-call", read: () => undefined }]), undefined);
 });

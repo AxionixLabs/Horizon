@@ -69,8 +69,7 @@ export function parseAdbDevices(output: string): AdbDevice[] {
 }
 
 function looksLikeImei(value: string): boolean {
-  if (!/^\d{14,17}$/.test(value)) return false;
-  return !/^0+$/.test(value);
+  return /^\d{15}$/.test(value) && !/^0+$/.test(value) && luhnValid(value);
 }
 
 function luhnValid(digits: string): boolean {
@@ -84,6 +83,57 @@ function luhnValid(digits: string): boolean {
     sum += digit;
   }
   return sum % 10 === 0;
+}
+
+export const IMEI_GETPROP_KEYS = [
+  "gsm.sim.imei", "gsm.sim.imei1", "gsm.sim.imei2",
+  "persist.radio.imei", "persist.radio.imei1", "persist.radio.imei2",
+  "persist.vendor.radio.imei", "persist.vendor.radio.imei1", "persist.vendor.radio.imei2",
+  "ril.gsm.imei", "ro.imei", "ro.ril.oem.imei", "ro.ril.oem.imei1", "ro.ril.oem.imei2",
+] as const;
+
+function getpropValues(output: string): Map<string, string> {
+  const values = new Map<string, string>();
+  for (const line of output.split(/\r?\n/)) {
+    const match = /^\s*\[([^\]]+)\]\s*:\s*\[(.*)\]\s*$/.exec(line);
+    if (match) values.set(match[1]!.trim(), match[2]!);
+  }
+  return values;
+}
+
+/** Last-resort getprop IMEI scan; first 15-digit Luhn-valid value in key order wins. */
+export function parseGetpropImei(output: string): string | undefined {
+  const values = getpropValues(output);
+  for (const key of IMEI_GETPROP_KEYS) {
+    const value = values.get(key);
+    if (!value) continue;
+    for (const candidate of value.match(/\d{15}/g) ?? []) {
+      if (looksLikeImei(candidate)) return candidate;
+    }
+  }
+  return undefined;
+}
+
+export type ImeiSource = "service-call" | "dumpsys" | "getprop";
+
+export interface ImeiReading {
+  source: ImeiSource;
+  imei: string;
+}
+
+/** Try readers in order, skipping errors and invalid values. */
+export function firstImei(
+  readers: ReadonlyArray<{ source: ImeiSource; read: () => string | undefined }>,
+): ImeiReading | undefined {
+  for (const reader of readers) {
+    try {
+      const imei = reader.read();
+      if (imei && looksLikeImei(imei)) return { source: reader.source, imei };
+    } catch {
+      // A failing method must not block the next one.
+    }
+  }
+  return undefined;
 }
 
 /**

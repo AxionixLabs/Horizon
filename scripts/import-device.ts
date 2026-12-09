@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
 import { ASSET_CATEGORIES, type AssetCategory } from "../src/phone-loans/types.js";
-import { parseAdbDevices, parseGetprop, parseImei, parseParcelImei, type AdbDevice, type AndroidProps } from "../src/device-import/props.js";
+import { firstImei, parseAdbDevices, parseGetprop, parseGetpropImei, parseImei, parseParcelImei, type AdbDevice, type AndroidProps, type ImeiSource } from "../src/device-import/props.js";
 
 const DEFAULT_BASE_URL = "http://192.168.2.82";
 const ASSET_PATH = "/api/v1/management/phone-loans";
@@ -114,24 +114,25 @@ function runAdb(adb: string, args: string[]): string {
   return result.stdout ?? "";
 }
 
-function readImei(adb: string, serial: string): string | undefined {
-  try {
-    const parcel = runAdb(adb, ["-s", serial, "shell", "service call iphonesubinfo 1 s16 com.android.shell"]);
-    const imei = parseParcelImei(parcel);
-    if (imei) return imei;
-  } catch {
-    // Fall through to the legacy dumpsys path.
-  }
-  try {
-    return parseImei(runAdb(adb, ["-s", serial, "shell", "dumpsys", "iphonesubinfo"]));
-  } catch {
-    return undefined;
-  }
+function readImei(adb: string, serial: string, getpropOutput: string): { imei: string; source: ImeiSource } | undefined {
+  return firstImei([
+    { source: "service-call", read: () => parseParcelImei(runAdb(adb,
+      ["-s", serial, "shell", "service call iphonesubinfo 1 s16 com.android.shell"])) },
+    { source: "dumpsys", read: () => parseImei(runAdb(adb, ["-s", serial, "shell", "dumpsys", "iphonesubinfo"])) },
+    { source: "getprop", read: () => parseGetpropImei(getpropOutput) },
+  ]);
 }
 
-function readProps(adb: string, serial: string): AndroidProps & { imei?: string } {
-  const props = parseGetprop(runAdb(adb, ["-s", serial, "shell", "getprop"]));
-  return { ...props, imei: readImei(adb, serial) };
+function readProps(adb: string, serial: string): AndroidProps & { imei?: string; imeiSource?: ImeiSource } {
+  let getpropOutput = "";
+  try {
+    getpropOutput = runAdb(adb, ["-s", serial, "shell", "getprop"]);
+  } catch {
+    // Device fields fall back to the interactive prompts.
+  }
+  const props = parseGetprop(getpropOutput);
+  const reading = readImei(adb, serial, getpropOutput);
+  return { ...props, ...(reading ? { imei: reading.imei, imeiSource: reading.source } : {}) };
 }
 
 async function chooseDevice(devices: AdbDevice[], requested: string | undefined, prompt: Prompter): Promise<AdbDevice> {
@@ -165,11 +166,16 @@ async function chooseDevice(devices: AdbDevice[], requested: string | undefined,
   return usable[index - 1]!;
 }
 
-function printDetected(props: AndroidProps & { imei?: string }): void {
+function printDetected(props: AndroidProps & { imei?: string; imeiSource?: ImeiSource }): void {
   const name = [props.brand ?? props.manufacturer, props.model].filter(Boolean).join(" ") || "未知型号";
   const os = props.osVersion ? `Android ${props.osVersion}${props.sdk ? `（SDK ${props.sdk}）` : ""}` : "系统版本未读取到";
   console.log(`检测到设备：${name}，${os}${props.serial ? `，序列号 ${props.serial}` : ""}`);
-  console.log(`IMEI：${props.imei ?? "未读取到（Android 10+ 通常限制读取，需手输或留空）"}`);
+  if (props.imei) {
+    console.log(`IMEI：${props.imei}`);
+    console.log(`IMEI 来源：${props.imeiSource}`);
+  } else {
+    console.log("IMEI：未读取到（service-call / dumpsys / getprop 均失败，需手输或留空）");
+  }
 }
 
 async function ask(prompt: Prompter, label: string, fallback?: string): Promise<string | undefined> {
