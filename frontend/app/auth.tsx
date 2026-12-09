@@ -4,6 +4,7 @@ import { AUTH_CHANGED_EVENT, AUTH_CHANNEL, notifyAuthChanged } from "../shared/a
 import { startLiveSync } from "../shared/live-sync.js";
 import { createAuthSession, parseAuthSnapshot, type AuthSnapshot } from "./auth-session.js";
 import { Icon } from "../shared/Icon.js";
+import { HorizonBackdrop, usePrefersReducedMotion } from "../shared/HorizonBackdrop.js";
 import { PLATFORM_BRAND, PLATFORM_NAMESPACE } from "../../src/branding.js";
 import { ChangePasswordDialog } from "./ChangePasswordDialog.js";
 
@@ -84,7 +85,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
 export function LoginPage() {
   const { login } = useAuth();
   const [username, setUsername] = useState(""), [password, setPassword] = useState(""), [showPassword, setShowPassword] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState("");
-  const locked = useRef(false), usernameInput = useRef<HTMLInputElement>(null), passwordInput = useRef<HTMLInputElement>(null);
+  const page = useRef<HTMLElement>(null), locked = useRef(false), usernameInput = useRef<HTMLInputElement>(null), passwordInput = useRef<HTMLInputElement>(null);
+  const reducedMotion = usePrefersReducedMotion();
   const submit = async () => {
     if (locked.current) return;
     if (!username.trim() || !password) {
@@ -101,8 +103,8 @@ export function LoginPage() {
     // Successful login either unmounts this page or navigates to a report.
     // Keep it busy until then rather than briefly reverting to the idle form.
   };
-  return <main className="auth-page">
-    <div className="auth-background" aria-hidden="true"><span className="auth-grid" /><span className="auth-orbit auth-orbit-one" /><span className="auth-orbit auth-orbit-two" /><span className="auth-signal auth-signal-one" /><span className="auth-signal auth-signal-two" /><span className="auth-signal auth-signal-three" /><span className="auth-signal-dot" /></div>
+  return <main ref={page} className="auth-page">
+    <div className="auth-background" aria-hidden="true"><HorizonBackdrop variant="auth" reducedMotion={reducedMotion} interactiveTargetRef={page} /></div>
     <div className="auth-layout">
       <section className="auth-story" aria-labelledby="auth-story-title">
         <div className="auth-story-head">
@@ -118,7 +120,42 @@ export function LoginPage() {
         <div className="auth-card-heading"><h2 id="auth-title">登录</h2><p>使用平台账号</p></div>
         <form noValidate aria-busy={busy} onSubmit={event => { event.preventDefault(); void submit(); }}>
           <label className="auth-field"><span>账号</span><div className="auth-input-wrap"><span className="auth-input-index" aria-hidden="true">01</span><input ref={usernameInput} aria-label="账号" required autoComplete="username" readOnly={busy} value={username} onChange={event => setUsername(event.target.value)} /></div></label>
-          <label className="auth-field"><span>密码</span><div className="auth-input-wrap"><span className="auth-input-index" aria-hidden="true">02</span><input ref={passwordInput} aria-label="密码" required type={showPassword ? "text" : "password"} autoComplete="current-password" readOnly={busy} value={password} onChange={event => setPassword(event.target.value)} /><button className="auth-password-toggle" type="button" aria-label={showPassword ? "隐藏密码" : "显示密码"} onClick={() => setShowPassword(current => !current)}>{showPassword ? "隐藏" : "显示"}</button></div></label>
+          <label className="auth-field">
+            <span>密码</span>
+            <div className="auth-input-wrap">
+              <span className="auth-input-index" aria-hidden="true">02</span>
+              <input
+                ref={passwordInput}
+                aria-label="密码"
+                required
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                readOnly={busy}
+                value={password}
+                onChange={event => setPassword(event.target.value)}
+              />
+              <button
+                className="auth-password-clear"
+                type="button"
+                aria-label="清空密码"
+                disabled={!password || busy}
+                onClick={() => {
+                  setPassword("");
+                  passwordInput.current?.focus({ preventScroll: true });
+                }}
+              >
+                <Icon name="close" />
+              </button>
+              <button
+                className="auth-password-toggle"
+                type="button"
+                aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                onClick={() => setShowPassword(current => !current)}
+              >
+                <Icon name={showPassword ? "eye" : "eye-closed"} />
+              </button>
+            </div>
+          </label>
           <div className="auth-feedback"><p className="auth-error" role="alert" aria-atomic="true">{error && <><span aria-hidden="true">!</span><span className="auth-error-message">{error}</span></>}</p></div>
           <button className="auth-submit" type="submit" disabled={busy} aria-busy={busy}><span>{busy ? "正在验证" : "登录"}</span><Icon name="arrow" /></button>
         </form>
