@@ -144,7 +144,7 @@ export function LoginPage() {
                   passwordInput.current?.focus({ preventScroll: true });
                 }}
               >
-                <Icon name="close" />
+                <Icon name="circle-close" />
               </button>
               <button
                 className="auth-password-toggle"

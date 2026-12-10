@@ -10,6 +10,7 @@ const paths: Record<IconName, string> = {
   arrow: "M4 12h16m-6-6 6 6-6 6",
   theme: "M12 3a9 9 0 1 0 0 18V3Z",
   close: "m6 6 12 12M6 18 18 6",
+  "circle-close": "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm-3 5 6 6m0-6-6 6",
   lock: "M6 10h12v10H6V10Zm3 0V7a3 3 0 0 1 6 0v3M12 14v2",
   key: "M14 10a5 5 0 1 0-4 4L7 17H4v3H1v-3l9-9M17 7h.01",
   logout: "M10 4H4v16h6M10 12h11m-4-4 4 4-4 4",
@@ -20,8 +21,8 @@ const paths: Record<IconName, string> = {
   devices: "M14 4H3v13h8M1 20h10M15 9h6v12h-6V9Zm2 9h2",
   "black-hole": "M2.94 16.23a10 4-25 1 0 18.12-8.46 10 4-25 1 0-18.12 8.46ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z",
   supernova: "m12 6 1.6 4.4L18 12l-4.4 1.6L12 18l-1.6-4.4L6 12l4.4-1.6L12 6ZM12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
-  eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
-  "eye-closed": "M2 12c2.6 2.7 5.9 4 10 4s7.4-1.3 10-4M6 9 4 7m14 2 2-2M10 10 8.5 8m5.5 2L15.5 8",
+  eye: "M2.5 12c2.5-4.1 5.7-6.2 9.5-6.2s7 2.1 9.5 6.2c-2.5 4.1-5.7 6.2-9.5 6.2S5 16.1 2.5 12Zm9.5 3.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z",
+  "eye-closed": "M3 13c2.4-3.2 5.4-4.8 9-4.8s6.6 1.6 9 4.8M6.8 10.8 5.2 8.7m11.9 2.1 1.7-2.1",
 };
 export function Icon({ name }: { name: IconName }) {
   return <svg className="platform-icon-line" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;

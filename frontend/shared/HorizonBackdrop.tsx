@@ -60,11 +60,10 @@ export function HorizonBackdrop({ variant = "galaxy", reducedMotion, interactive
     };
     const schedule = () => { if (!starsFrame) starsFrame = requestAnimationFrame(paint); };
     const createStars = (x: number, y: number, distance: number) => {
-      const horizonY = height * .83 + (y / Math.max(height, 1) - .5) * Math.min(34, height * .08);
       const count = Math.max(1, Math.min(5, Math.floor(distance / 18)));
       for (let index = 0; index < count; index++) {
         const maxLife = 24 + Math.random() * 26;
-        particles.push({ x: x + (Math.random() - .5) * 18, y: horizonY + (Math.random() - .5) * 16, size: .7 + Math.random() * 1.5, alpha: .48 + Math.random() * .52, life: maxLife, maxLife, vx: (Math.random() - .5) * .24, vy: (Math.random() - .5) * .12, phase: Math.random() * Math.PI * 2 });
+        particles.push({ x: x + (Math.random() - .5) * 18, y: y + (Math.random() - .5) * 16, size: .7 + Math.random() * 1.5, alpha: .48 + Math.random() * .52, life: maxLife, maxLife, vx: (Math.random() - .5) * .24, vy: (Math.random() - .5) * .12, phase: Math.random() * Math.PI * 2 });
       }
       if (particles.length > 72) particles.splice(0, particles.length - 72);
       schedule();
