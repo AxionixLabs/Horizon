@@ -113,20 +113,20 @@ export function LoginPage() {
         </div>
         <div className="auth-story-copy"><p className="auth-kicker">{PLATFORM_BRAND.name} / NEEWER</p></div>
         <div className="auth-route" aria-label="工作路径：任务、验证、发布"><div className="auth-route-line"><span className="is-active" /><span className="is-active" /><span /></div><div className="auth-route-labels"><span><b>01</b>任务</span><span><b>02</b>验证</span><span><b>03</b>发布</span></div></div>
-        <div className="auth-story-foot"><strong>NEEWER</strong><span>受控访问</span></div>
       </section>
       <section className="auth-card" aria-labelledby="auth-title">
         <div className="auth-card-top"><span className="auth-card-kicker">{PLATFORM_BRAND.name} / 访问入口</span><span className="auth-card-index">01</span></div>
         <div className="auth-card-heading"><h2 id="auth-title">登录</h2><p>使用平台账号</p></div>
         <form noValidate aria-busy={busy} onSubmit={event => { event.preventDefault(); void submit(); }}>
-          <label className="auth-field"><span>账号</span><div className="auth-input-wrap"><span className="auth-input-index" aria-hidden="true">01</span><input ref={usernameInput} aria-label="账号" required autoComplete="username" readOnly={busy} value={username} onChange={event => setUsername(event.target.value)} /></div></label>
+          <label className="auth-field"><span className="auth-field-label">账号</span><div className="auth-input-wrap"><span className="auth-input-index" aria-hidden="true"><Icon name="user" /></span><input ref={usernameInput} aria-label="账号" placeholder="账号" required autoComplete="username" readOnly={busy} value={username} onChange={event => setUsername(event.target.value)} /></div></label>
           <label className="auth-field">
-            <span>密码</span>
+            <span className="auth-field-label">密码</span>
             <div className="auth-input-wrap">
-              <span className="auth-input-index" aria-hidden="true">02</span>
+              <span className="auth-input-index" aria-hidden="true"><Icon name="lock" /></span>
               <input
                 ref={passwordInput}
                 aria-label="密码"
+                placeholder="密码"
                 required
                 type={showPassword ? "text" : "password"}
                 autoComplete="current-password"
@@ -157,7 +157,7 @@ export function LoginPage() {
             </div>
           </label>
           <div className="auth-feedback"><p className="auth-error" role="alert" aria-atomic="true">{error && <><span aria-hidden="true">!</span><span className="auth-error-message">{error}</span></>}</p></div>
-          <button className="auth-submit" type="submit" disabled={busy} aria-busy={busy}><span>{busy ? "正在验证" : "登录"}</span><Icon name="arrow" /></button>
+          <button className="auth-submit" type="submit" disabled={busy} aria-busy={busy}><span>{busy ? "正在验证" : "登录"}</span></button>
         </form>
         <div className="auth-card-foot"><span>{PLATFORM_BRAND.description}</span><span>{PLATFORM_BRAND.name} · NEEWER</span></div>
       </section>
