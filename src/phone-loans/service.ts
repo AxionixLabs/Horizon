@@ -313,6 +313,12 @@ export class PhoneLoanService {
     return { items: filtered.slice(start, start + pageSize), total: filtered.length, page, pageSize };
   }
 
+  /** 只读视图，供设备资产接口判断状态，不改变任何数据。 */
+  async find(id: string): Promise<AssetView | undefined> {
+    const record = await this.repository.read(id);
+    return record ? present(normalize(record), phoneLoanDate(this.clock())) : undefined;
+  }
+
   async create(input: CreateAssetInput, actorId: string): Promise<AssetView> {
     const date = phoneLoanDate(this.clock());
     const record: AssetRecord = {

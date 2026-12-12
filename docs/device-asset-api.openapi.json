@@ -1,0 +1,117 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Horizon 设备资产接口",
+    "version": "1.0.0",
+    "description": "Horizon 服务端接口。请求头 X-Client-Account 必带，账号须在 DEVICE_ASSET_CLIENT_ACCOUNTS 名单内。错误不使用响应字段，由 HTTP 状态码表示，错误响应无 body。"
+  },
+  "servers": [{ "url": "http://192.168.2.82" }],
+  "components": {
+    "securitySchemes": {
+      "clientAccount": { "type": "apiKey", "in": "header", "name": "X-Client-Account" }
+    },
+    "schemas": {
+      "Asset": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "systemAssetId": { "type": "string", "example": "AST-000231" },
+          "version": { "type": "integer" },
+          "category": { "type": "string", "example": "phone" },
+          "brand": { "type": "string" },
+          "model": { "type": "string" },
+          "imei": { "type": "string", "nullable": true },
+          "osVersion": { "type": "string" },
+          "internalUse": { "type": "string" },
+          "userId": { "type": "string", "nullable": true },
+          "userName": { "type": "string", "nullable": true },
+          "borrowType": { "type": "string", "nullable": true, "enum": ["internal", "external"] },
+          "dueDate": { "type": "string", "nullable": true },
+          "borrowedAt": { "type": "string", "nullable": true },
+          "note": { "type": "string", "nullable": true },
+          "overdueDays": { "type": "integer" },
+          "isOverdue": { "type": "boolean" },
+          "createdAt": { "type": "string" }
+        }
+      },
+      "ReportRequest": {
+        "type": "object",
+        "properties": {
+          "serial": { "type": "string", "minLength": 4, "maxLength": 64, "description": "仅用于查重，不写入台账", "example": "a50a63e5" },
+          "category": { "type": "string", "enum": ["phone"], "default": "phone" },
+          "brand": { "type": "string", "maxLength": 200 },
+          "model": { "type": "string", "maxLength": 200 },
+          "imei": { "type": "string", "maxLength": 32 },
+          "osVersion": { "type": "string", "maxLength": 200 },
+          "internalUse": { "type": "string", "maxLength": 100 }
+        }
+      },
+      "LookupResponse": {
+        "type": "object",
+        "properties": {
+          "count": { "type": "integer" },
+          "matches": { "type": "array", "items": { "$ref": "#/components/schemas/Asset" } }
+        }
+      },
+      "ReturnRequest": {
+        "type": "object",
+        "required": ["version"],
+        "properties": { "version": { "type": "integer", "minimum": 1 } }
+      }
+    }
+  },
+  "security": [{ "clientAccount": [] }],
+  "paths": {
+    "/device-assets/report": {
+      "post": {
+        "summary": "上报设备",
+        "operationId": "reportAsset",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReportRequest" } } } },
+        "responses": {
+          "201": { "description": "新建成功", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Asset" } } } },
+          "400": { "description": "参数错误：serial 格式 / 类别 / 字段超长 / JSON 非法" },
+          "403": { "description": "账号未授权" },
+          "409": { "description": "设备已存在（IMEI 或 serial 命中）" },
+          "413": { "description": "请求体过大" },
+          "500": { "description": "服务端异常" }
+        }
+      }
+    },
+    "/device-assets/lookup": {
+      "get": {
+        "summary": "查询资产",
+        "operationId": "lookupAsset",
+        "parameters": [
+          { "name": "imei", "in": "query", "schema": { "type": "string", "maxLength": 32 } },
+          { "name": "model", "in": "query", "schema": { "type": "string", "maxLength": 200 } },
+          { "name": "brand", "in": "query", "schema": { "type": "string", "maxLength": 200 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 } }
+        ],
+        "responses": {
+          "200": { "description": "查询成功，查不到返回 count=0", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LookupResponse" } } } },
+          "400": { "description": "缺少查询条件或 limit 非法" },
+          "403": { "description": "账号未授权" },
+          "500": { "description": "服务端异常" }
+        }
+      }
+    },
+    "/device-assets/{id}/return": {
+      "post": {
+        "summary": "登记归还",
+        "description": "判序：资产存在 → 是否处于借出 → 版本。重复提交（版本等于归还前或归还后）幂等返回 200。",
+        "operationId": "returnAsset",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReturnRequest" } } } },
+        "responses": {
+          "200": { "description": "归还成功，返回资产对象", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Asset" } } } },
+          "400": { "description": "version 缺失或非正整数" },
+          "403": { "description": "账号未授权" },
+          "404": { "description": "资产不存在" },
+          "409": { "description": "设备未处于借出状态" },
+          "412": { "description": "版本已变化，需重新查询" },
+          "500": { "description": "服务端异常" }
+        }
+      }
+    }
+  }
+}

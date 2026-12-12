@@ -1,0 +1,103 @@
+# 设备资产接口 · 前端调试说明
+
+## 启动
+
+```powershell
+$env:DEVICE_ASSET_CLIENT_ACCOUNTS="zhangsan"
+npm run dev
+```
+
+监听 `0.0.0.0:8000`，局域网直接访问：`http://<内网IP>:8000`。
+
+本地是内存存储，重启数据清空。
+
+## 请求头
+
+每个请求都要带：
+
+```
+X-Client-Account: zhangsan
+Content-Type: application/json   （仅 POST）
+```
+
+账号必须在服务端配置的名单里，否则 403。
+
+## 三个接口
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/device-assets/report` | 上报设备，成功 201 返回资产 |
+| GET | `/device-assets/lookup` | 查询，参数 `imei` 或 `model` |
+| POST | `/device-assets/{id}/return` | 归还，body 只有 `version` |
+
+### 上报
+
+```json
+{ "serial": "a50a63e5", "brand": "Xiaomi", "model": "25019PNF3C", "imei": "356938035643809", "osVersion": "17", "internalUse": "自动化测试" }
+```
+
+成功返回资产对象：
+
+```json
+{ "id": "a-1", "systemAssetId": "AST-000001", "version": 1, "category": "phone", "brand": "Xiaomi", "model": "25019PNF3C", "imei": "356938035643809", "createdAt": "2026-12-12T06:28:59.554Z" }
+```
+
+### 查询
+
+`GET /device-assets/lookup?imei=356938035643809` 或 `?model=25019PNF3C`（可加 `brand`、`limit`）
+
+```json
+{ "count": 1, "matches": [ { "id": "a-1", "version": 1, "brand": "Xiaomi", "userId": null } ] }
+```
+
+查不到：`{ "count": 0, "matches": [] }`，是 200，不是错误。
+
+### 归还
+
+```json
+{ "version": 2 }
+```
+
+成功 200 返回资产，借用字段清空、`version` 递增。
+
+## 状态码
+
+错误响应**没有 body**，不要对错误做 `res.json()`。
+
+| 码 | 含义 |
+|---|---|
+| 200 | 成功 |
+| 201 | 上报成功 |
+| 400 | 参数错误 / 没带账号 |
+| 403 | 账号不在名单 |
+| 404 | 资产不存在 |
+| 409 | 上报：设备已存在；归还：设备没借出 |
+| 412 | 归还：version 过期，需重新查询 |
+| 413 | 请求体过大 |
+| 500 | 服务端异常 |
+
+## 六个坑
+
+1. **409 没有 body**，按接口上下文解释：上报看到 409 就是“已存在”，归还看到 409 就是“没借出”。
+2. **归还前必须先查询拿 `version`**，猜版本一定 412。
+3. **412 只出现在归还**，意思是数据被改过，重新查一次再还。
+4. **IMEI 随便传**：空串、`null`、读不到的值都不会报错，服务端识别不出就当没传。
+5. **`serial` 不会出现在返回里**，它只用来查重。
+6. **不要带 Cookie**：接口跨域用的是 `Access-Control-Allow-Origin: *`，用 `credentials: "include"` 会被浏览器拦。
+
+## curl 速查
+
+```powershell
+$base = "http://10.0.80.123:8000"
+
+curl.exe -s -X POST "$base/device-assets/report" `
+  -H "Content-Type: application/json" -H "X-Client-Account: zhangsan" `
+  -d '{\"model\":\"25019PNF3C\",\"imei\":\"356938035643809\"}'
+
+curl.exe -s "$base/device-assets/lookup?imei=356938035643809" -H "X-Client-Account: zhangsan"
+
+curl.exe -s -X POST "$base/device-assets/<id>/return" `
+  -H "Content-Type: application/json" -H "X-Client-Account: zhangsan" -d '{\"version\":2}'
+```
+
+浏览器 F12 里如果看到 CORS 报错，先看 Network 里的 `OPTIONS` 请求是不是 204，再看响应头有没有 `access-control-allow-origin`。

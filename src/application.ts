@@ -55,6 +55,9 @@ import { createSecurityModule } from "./security/module.js";
 import { InMemorySecurityRepository, PostgresSecurityRepository } from "./security/repository.js";
 import { loadAuthConfig } from "./security/auth-config.js";
 import { createPhoneLoanModule } from "./phone-loans/module.js";
+import { createDeviceAssetsModule } from "./device-assets/module.js";
+import { DeviceAssetService } from "./device-assets/service.js";
+import { InMemoryDeviceSerialRepository, PostgresDeviceSerialRepository } from "./device-assets/repository.js";
 import { InMemoryPhoneLoanRepository, PostgresPhoneLoanRepository } from "./phone-loans/repository.js";
 import { PhoneLoanService } from "./phone-loans/service.js";
 import { InMemoryNotificationTemplateRepository, PostgresNotificationTemplateRepository } from "./phone-loans/template-repository.js";
@@ -114,6 +117,9 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
     createManagementUiModule(),
     createPhoneLoanModule(phoneLoanService, phoneLoanTemplates, releaseTestingRepository, config.phoneLoanNotifications),
+    ...(config.deviceAssets ? [createDeviceAssetsModule(
+      new DeviceAssetService(phoneLoanService, database ? new PostgresDeviceSerialRepository(database) : new InMemoryDeviceSerialRepository()),
+      config.deviceAssets)] : []),
     createOvertimeModule(database ? new PostgresOvertimeRepository(database) : new InMemoryOvertimeRepository(), config.ai ? {
       ai: config.ai, settings: aiSettings, repository: database ? new PostgresWorkflowRepository(database) : new InMemoryWorkflowRepository(),
       facts: new PersonalTaskFacts(releaseTestingRepository), resolvePrincipal: id => securityService.resolvePrincipal(id),

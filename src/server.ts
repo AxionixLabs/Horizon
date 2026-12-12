@@ -82,6 +82,15 @@ export function createRelayHttpServer(config: Pick<Config, "releaseId" | "access
     const correlationId = requestId(request);
     response.setHeader("x-request-id", correlationId);
     const url = new URL(request.url ?? "/", "http://localhost");
+    // 设备资产接口联调日志：记录请求头与最终状态码，便于前端定位 400/403。
+    if (url.pathname.startsWith("/device-assets/")) {
+      console.warn(JSON.stringify({ event: "device-assets.request", method: request.method, path: url.pathname,
+        query: url.search, account: request.headers["x-client-account"] ?? null,
+        contentType: request.headers["content-type"] ?? null, origin: request.headers.origin ?? null,
+        contentLength: request.headers["content-length"] ?? null }));
+      response.on("finish", () => console.warn(JSON.stringify({ event: "device-assets.response",
+        method: request.method, path: url.pathname, status: response.statusCode })));
+    }
     if (request.method === "GET" && url.pathname === "/health") {
       json(response, 200, { status: "ok" });
       return;
@@ -166,14 +175,17 @@ export function createRelayHttpServer(config: Pick<Config, "releaseId" | "access
           }
         } else json(response, result.status, result.body, result.headers);
       } catch (error) {
+        // 设备资产接口的错误也要带 CORS 头，否则浏览器只能看到网络错误。
+        const cors = url.pathname.startsWith("/device-assets/")
+          ? { "access-control-allow-origin": "*" } : undefined;
         if (error instanceof InvalidJsonError || error instanceof URIError) {
-          json(response, 400, { error: error.message }); return;
+          json(response, 400, { error: error.message }, cors); return;
         }
-        if (error instanceof RequestBodyTooLargeError) { json(response, 413, { error: error.message }); return; }
-        if (error instanceof ApiRequestBodyError) { json(response, error.status, { error: error.message }); return; }
+        if (error instanceof RequestBodyTooLargeError) { json(response, 413, { error: error.message }, cors); return; }
+        if (error instanceof ApiRequestBodyError) { json(response, error.status, { error: error.message }, cors); return; }
         console.error(JSON.stringify({ event: "http.request.error", requestId: correlationId,
           error: error instanceof Error ? error.message : "request failed" }));
-        json(response, 500, { error: error instanceof Error ? error.message : "request failed" });
+        json(response, 500, { error: error instanceof Error ? error.message : "request failed" }, cors);
       }
       return;
     }
