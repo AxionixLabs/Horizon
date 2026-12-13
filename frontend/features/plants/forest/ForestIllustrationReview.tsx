@@ -7,7 +7,7 @@ import { ForestSiteOverlay } from "./ForestSiteOverlay.js";
 
 const bundled=import.meta.glob<string>("./paint/enchanted/*.webp",{eager:true,query:"?url",import:"default"});
 type ReviewState={kind:"idle"|"loading"}|{kind:"error";message:string}|{kind:"ready";url:string};
-function IllustrationAsset({id,sites,environment,living,samples}:{id:IllustrationId;sites:boolean;environment:ForestEnvironment;living:boolean;samples:boolean}){
+function IllustrationAsset({id,sites,environment,living,samples,occlusion}:{id:IllustrationId;sites:boolean;environment:ForestEnvironment;living:boolean;samples:boolean;occlusion:boolean}){
   const layout=ILLUSTRATION_LAYOUTS[id],art=layout.art;
   const bundledUrl=bundled["./paint/enchanted/"+art.name];
   const [file,setFile]=useState<File|null>(null);
@@ -55,7 +55,7 @@ function IllustrationAsset({id,sites,environment,living,samples}:{id:Illustratio
     </div>
     <div className="forest-preview-stage" data-art-review={state.kind} data-illustration={id} data-terrain={layout.terrain}>
       {state.kind==="ready"?<>{living?<ForestIllustrationMotion url={state.url} environment={environment} onError={error}/>:<img className="forest-illustration-image" src={state.url} alt={layout.label} width={art.width} height={art.height} onError={error}/>}
-        {id==="canopy"&&samples&&<ForestBotanicalReview environment={environment}/>}
+        {id==="canopy"&&samples&&<ForestBotanicalReview environment={environment} occlusion={occlusion}/>}
         {sites&&<ForestSiteOverlay sites={layout.sites}/>}</>:<div className="forest-illustration-placeholder" role={state.kind==="error"?"alert":"status"}>{state.kind==="error"?state.message:state.kind==="loading"?"正在校验本地插画…":"请选取 "+art.name}</div>}
     </div>
     <p>{id==="canopy"?"已选构图 · 林下植被保持完整，六处仅为隐形根部锚点。样本不代表真实植物；固定光斑仍需独立昼夜素材解决。":id==="neutral"?"历史裸土方案 · 不作为正式构图。":"历史溪流方案 · 不作为正式构图。"} {living?"当前是同一原画的动态光学试验，并非独立昼夜及天气重绘。":"无处理原画。"}</p>
@@ -64,11 +64,13 @@ function IllustrationAsset({id,sites,environment,living,samples}:{id:Illustratio
 export function ForestIllustrationReview({sites,environment,living}:{sites:boolean;environment:ForestEnvironment;living:boolean}){
   const [id,setId]=useState<IllustrationId>(ILLUSTRATION_DEFAULT);
   const [samples,setSamples]=useState(false);
+  const [occlusion,setOcclusion]=useState(true);
   return <section className="forest-illustration-review" aria-label="幻光森林插画校对">
     <div role="group" aria-label="候选插画" className="forest-illustration-choices">
       {(["canopy","neutral","glowing"] as const).map(value=><button key={value} type="button" aria-pressed={value===id} onClick={()=>setId(value)}>{ILLUSTRATION_LAYOUTS[value].label}</button>)}
     </div>
     {id==="canopy"&&<label className="forest-embedded-toggle"><input type="checkbox" checked={samples} onChange={e=>setSamples(e.target.checked)}/> 植株融合校对（非业务样本）</label>}
-    <IllustrationAsset key={id} id={id} sites={sites} environment={environment} living={living} samples={samples}/>
+    {id==="canopy"&&samples&&<label className="forest-embedded-toggle"><input type="checkbox" checked={occlusion} onChange={e=>setOcclusion(e.target.checked)}/> 原画枝叶遮挡</label>}
+    <IllustrationAsset key={id} id={id} sites={sites} environment={environment} living={living} samples={samples} occlusion={occlusion}/>
   </section>;
 }
