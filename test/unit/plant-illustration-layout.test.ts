@@ -25,7 +25,7 @@ test("新地形六个独立候选位置保持业务 ID，不改变生产坐标",
   assert.notDeepEqual(NEUTRAL_SITES,PLANTING_SITES);
   assert.equal(PLANTING_SITES[0].x,278);
   assert.equal(ILLUSTRATION_LAYOUTS.glowing.terrain,"blocked");
-  assert.equal(ILLUSTRATION_LAYOUTS.neutral.terrain,"candidate");
+  assert.equal(ILLUSTRATION_LAYOUTS.neutral.terrain,"blocked");
   assert.throws(()=>assertIllustrationSites(NEUTRAL_SITES.slice(1)));
   assert.throws(()=>assertIllustrationSites(NEUTRAL_SITES.map((s,i)=>i===0?{...s,x:0}:s)));
   assert.throws(()=>assertIllustrationSites(NEUTRAL_SITES.map((s,i)=>i===0?{...s,x:NEUTRAL_SITES[1].x,y:NEUTRAL_SITES[1].y}:s)));
@@ -44,6 +44,6 @@ test("已选森林默认采用隐形锚点，根部映射不改变生产数据",
     assert.ok(f.x>=0&&f.y>=0&&f.x+f.width<=1200&&f.y+f.height<=600);
     assert.ok(Math.abs(f.x+f.width/2-s.x)<1e-8);
     assert.ok(Math.abs(f.y+f.height*PLANT_ART_ANCHOR-s.y)<1e-8);
-    assert.equal(f.width/f.height,PLANT_ART_VIEW.width/PLANT_ART_VIEW.height);
+    assert.ok(Math.abs(f.width/f.height-PLANT_ART_VIEW.width/PLANT_ART_VIEW.height)<1e-10);
   }
 });

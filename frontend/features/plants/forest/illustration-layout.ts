@@ -41,7 +41,7 @@ export const NEUTRAL_SITES=[
 ] as const satisfies readonly IllustrationSite[];
 export const ILLUSTRATION_LAYOUTS={
   canopy:{art:CANOPY_ART,sites:CANOPY_SITES,terrain:"embedded-review",label:"萤火流光 · 已选构图"},
-  neutral:{art:NEUTRAL_ART,sites:NEUTRAL_SITES,terrain:"candidate",label:"干燥林地基础原画"},
+  neutral:{art:NEUTRAL_ART,sites:NEUTRAL_SITES,terrain:"blocked",label:"干燥林地基础原画"},
   glowing:{art:ENCHANTED_ART,sites:PLANTING_SITES,terrain:"blocked",label:"幻光溪流原画"},
 } as const;
 export const ILLUSTRATION_TOTAL_BUDGET=950000;
