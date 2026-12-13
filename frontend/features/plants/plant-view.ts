@@ -6,7 +6,7 @@ export interface PlantSnapshot { today: string; plants: PlantView[] }
 export const careLabels = { water: "浇水", fertilize: "施肥", prune: "修剪", repot: "换盆" } as const;
 export const formLabels = { broadleaf: "宽叶", fern: "蕨类", flower: "花卉", succulent: "多肉", other: "其他" } as const;
 export function groveIds(plants: readonly PlantView[]) {
-  return [...new Set(["main", ...plants.map(p => p.location.groveId)])].sort((a,b) => a === "main" ? -1 : b === "main" ? 1 : a.localeCompare(b));
+  return [...new Set(["main", ...plants.map(p => p.location.groveId)])].sort((a,b) => a === b ? 0 : a === "main" ? -1 : b === "main" ? 1 : a.localeCompare(b));
 }
 export function plantsInGrove(plants: readonly PlantView[], groveId: string) {
   return PLANTING_SITES.flatMap(site => {

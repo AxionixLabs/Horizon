@@ -17,6 +17,7 @@ import { InMemorySecurityRepository, newAuthUser } from "../../src/security/repo
 import { hashPassword } from "../../src/security/password.js";
 import { createPlantModule } from "../../src/plants/module.js";
 import { InMemoryPlantRepository } from "../../src/plants/repository.js";
+import { newPlant } from "../../src/plants/model.js";
 import { listenForBrowser } from "../helpers/browser-server.js";
 
 const executablePath = [chromium.executablePath(), "C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "/usr/bin/chromium"].find(existsSync);
@@ -29,7 +30,8 @@ async function fixture(insecureOrigin = false) {
   await tasks.saveTargets([{ id: "home-ios", name: "Neewer Home", kind: "app", platform: "ios", enabled: true }, { id: "home-android", name: "Neewer Home", kind: "app", platform: "android", enabled: true }]);
   const project = (await tasks.board()).projects[0]!;
   const task = await tasks.createCandidate({ projectId: project.id, title: "权限验证任务", owner: "测试人员", linkedTargets: ["home-ios", "home-android"] });
-  const app = createRelayApplication([createSecurityModule(security), createManagementUiModule(), createReleaseTestingModule(repository), createPlantModule(new InMemoryPlantRepository())]).setAuthenticator(security);
+  const plants = new InMemoryPlantRepository();
+  const app = createRelayApplication([createSecurityModule(security), createManagementUiModule(), createReleaseTestingModule(repository), createPlantModule(plants)]).setAuthenticator(security);
   await app.initialize();
   const member = newAuthUser({ username: "member", displayName: "普通人员", passwordHash: hashPassword("test-password-123"), roles: ["member"], active: true });
   await accounts.saveUser(member);
@@ -40,7 +42,7 @@ async function fixture(insecureOrigin = false) {
   const browser = await chromium.launch({ headless: true, executablePath, args: insecureOrigin ? ["--host-resolver-rules=MAP platform.test 127.0.0.1", "--no-proxy-server"] : [] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
   const page = await context.newPage(); page.setDefaultTimeout(8000);
-  return { base, page, context, security, accounts, member, tasks, task, repository, async close() { await browser.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };
+  return { base, page, context, security, accounts, member, tasks, task, repository, plants, async close() { await browser.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); } };
 }
 async function login(page: Page, username: string, password = "test-password-123") {
   await page.getByLabel("账号", { exact: true }).fill(username);
@@ -1172,5 +1174,39 @@ it("lets only super admins correct testing stages, including waiting stages, wit
       await f.page.locator(".detail-close").click();
       await accountAction(f.page, "退出登录");
     }
+  } finally { await f.close(); }
+});
+
+it("shows only configured plants, keeps grove positions and restores the selecting control", { skip: !executablePath }, async () => {
+  const f = await fixture();
+  try {
+    const date = new Date("2026-12-14T00:00:00Z");
+    const a = newPlant("10000000-0000-4000-8000-000000000001", {name:"绿萝",species:null,form:"broadleaf",location:{groveId:"main",siteId:"near-left"},environment:"散射光",notes:""},date);
+    const b = newPlant("10000000-0000-4000-8000-000000000002", {name:"蕨",species:null,form:"fern",location:{groveId:"grove-b",siteId:"near-left"},environment:"",notes:""},date);
+    await f.plants.create(a); await f.plants.create(b);
+    const group = await f.security.createGroup("森林读者","",["plants:read"]);
+    await f.security.updateGroup(group.id,{memberIds:[f.member.id]});
+    await f.page.goto(f.base+"/management#plants");
+    await login(f.page,"member");
+    const node = f.page.locator(".forest-plant-node");
+    await node.waitFor();
+    assert.equal(await node.count(),1);
+    assert.equal(await node.getAttribute("data-plant-id"),a.id);
+    const bounds=await node.boundingBox(); assert.ok(bounds);
+    await node.click();
+    await f.page.getByRole("region",{name:"绿萝养护详情"}).waitFor();
+    await f.page.keyboard.press("Escape");
+    assert.equal(await f.page.getByRole("region",{name:"绿萝养护详情"}).count(),0);
+    assert.equal(await node.evaluate(el=>el===document.activeElement),true);
+    await f.page.getByLabel("林间空间").selectOption("grove-b");
+    await f.page.waitForFunction(id=>document.querySelector(".forest-plant-node")?.getAttribute("data-plant-id")===id,b.id);
+    assert.deepEqual(await node.boundingBox(),bounds);
+    await f.page.setViewportSize({width:390,height:844});
+    const list = f.page.getByRole("navigation",{name:"林间植物"});
+    await list.getByRole("button",{name:"蕨",exact:true}).click();
+    await f.page.getByRole("region",{name:"蕨养护详情"}).waitFor();
+    assert.ok(await f.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await f.page.getByRole("button",{name:"关闭养护详情"}).click();
+    assert.equal(await list.getByRole("button",{name:"蕨",exact:true}).evaluate(el=>el===document.activeElement),true);
   } finally { await f.close(); }
 });

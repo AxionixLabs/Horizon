@@ -45,8 +45,8 @@ export function PlantsPage() {
   const activeGrove = groves.includes(grove) ? grove : "main";
   const entries = plantsInGrove(plants,activeGrove);
   const plant = entries.find(item=>item.plant.id===selected)?.plant;
-  const select = (id: string) => {
-    trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const select = (id: string, source: HTMLElement) => {
+    trigger.current = source;
     setSelected(id);
   };
   const close = () => {setSelected(null); if(trigger.current?.isConnected)trigger.current.focus({preventScroll:true});};
@@ -64,7 +64,8 @@ export function PlantsPage() {
     </div>
     {!snapshot && (error ? <div className="plants-state" role="alert">{error}<button type="button" onClick={()=>setAttempt(n=>n+1)}>重新读取</button></div> : <p role="status" className="plants-state">正在读取植物…</p>)}
     {snapshot && readable && <div className="plants-understory">
-      {entries.length>0 && <nav aria-label="林间植物" className="plants-index">{entries.map(({plant:p})=><button type="button" key={p.id} aria-pressed={p.id===selected} onClick={()=>select(p.id)}>{p.name}{needsCare(p) && <span aria-label="待养护复查"> ·</span>}</button>)}</nav>}
+      {entries.length===0 && <p className="plants-accessible-empty">这片林间空间尚未种植植物</p>}
+      {entries.length>0 && <nav aria-label="林间植物" className="plants-index">{entries.map(({plant:p})=><button type="button" key={p.id} aria-pressed={p.id===selected} onClick={event=>select(p.id,event.currentTarget)}>{p.name}{needsCare(p) && <span aria-label="待养护复查"> ·</span>}</button>)}</nav>}
       {plant && <section ref={detail} tabIndex={-1} className="plants-detail" aria-label={plant.name+"养护详情"}>
         <header><div><h2>{plant.name}</h2><p>{plant.species ?? "品种未记录"} · {formLabels[plant.form]}</p></div><button type="button" onClick={close} aria-label="关闭养护详情">×</button></header>
         <dl className="plants-care-grid">{(Object.keys(careLabels) as (keyof typeof careLabels)[]).map(kind=><div key={kind}><dt>{careLabels[kind]}</dt><dd>{plant.due[kind]?.dueDate ?? "未安排复查"}</dd><small>{plant.latestCare[kind] ? "最近 "+plant.latestCare[kind] : "暂无实际记录"}{plant.due[kind] && plant.due[kind]!.daysRemaining<=0 ? " · 待复查":""}</small></div>)}</dl>

@@ -34,3 +34,6 @@
 @media(max-width:700px) { .plants-care-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .forest-plant-node { pointer-events:none; } .forest-plant-node .forest-plant-name { display:none; } .forest-plant-layer { visibility:hidden; } .plants-stage .forest-plant-art { visibility:visible; } .plants-weather { top:5px; right:5px; font-size:10px; } }
 @media(prefers-reduced-motion:reduce) { .forest-plant-node,.forest-plant-name { transition:none; } }
 @media(prefers-contrast:more),(forced-colors:active) { .plants-stage { display:none; } }
+
+.plants-accessible-empty { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+@media(prefers-contrast:more),(forced-colors:active) { .plants-accessible-empty { position:static; width:auto; height:auto; clip-path:none; white-space:normal; } }
