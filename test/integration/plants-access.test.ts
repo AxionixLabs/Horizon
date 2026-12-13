@@ -7,12 +7,14 @@ import { createSecurityModule } from "../../src/security/module.js";
 import { SecurityService } from "../../src/security/service.js";
 import { InMemorySecurityRepository, newAuthUser } from "../../src/security/repository.js";
 import { hashPassword } from "../../src/security/password.js";
+import { createPlantModule } from "../../src/plants/module.js";
+import { InMemoryPlantRepository } from "../../src/plants/repository.js";
 
 test("plant access is explicitly granted by groups and revoked on the same session without changing roles", async () => {
   const repository = new InMemorySecurityRepository();
   const security = new SecurityService({ sessionTtlMs: 3_600_000, cookieName: "test_session", secureCookie: false,
     bootstrapUsername: "root", bootstrapPassword: "test-password-123" }, repository);
-  const app = createRelayApplication([createSecurityModule(security)]).setAuthenticator(security);
+  const app = createRelayApplication([createSecurityModule(security), createPlantModule(new InMemoryPlantRepository())]).setAuthenticator(security);
   await app.initialize();
   const member = newAuthUser({ username: "member", displayName: "成员", roles: ["member"], active: true, passwordHash: hashPassword("test-password-123") });
   const admin = newAuthUser({ ...member, username: "admin", displayName: "管理员", roles: ["admin"] });
@@ -70,5 +72,38 @@ test("plant access is explicitly granted by groups and revoked on the same sessi
     assert.equal((await call(path, root, "DELETE")).status, 204);
     assert.equal(await access(cookies.member!), false);
     assert.equal(await access(root), true);
+
+    // 同一会话动态增减三类权限，并验证实际业务路由，而不仅是 /me。
+    const plantBase = base.replace(/\/auth$/, "/plants");
+    const plantCall = (suffix: string, cookie: string, method = "GET", body?: unknown, expectedActor?: string) => fetch(plantBase + suffix, {
+      method, headers: { cookie, "content-type": "application/json", ...(expectedActor ? { "x-platform-actor-id": expectedActor } : {}) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const plantId = "10000000-0000-4000-8000-000000000001";
+    const config = { name: "绿萝", species: null, form: "broadleaf", location: { groveId: "main", siteId: "fern-bank" }, environment: "", notes: "" };
+    const creation = { id: plantId, config };
+    const record = { revision: 1, record: { id: "20000000-0000-4000-8000-000000000001", kind: "observe", date: "2020-01-01", notes: "观察" } };
+    assert.equal((await plantCall("", "")).status, 401);
+    assert.equal((await plantCall("", cookies.member!)).status, 403);
+    const grant = await security.createGroup("植物业务授权", "", ["plants:read"]);
+    await security.updateGroup(grant.id, { memberIds: [member.id] });
+    assert.equal((await plantCall("", cookies.member!)).status, 200);
+    assert.equal((await plantCall("", cookies.member!, "POST", creation, member.id)).status, 403);
+    await security.updateGroup(grant.id, { permissions: ["plants:read", "plants:manage"] });
+    assert.equal((await plantCall("", cookies.member!, "POST", creation)).status, 409);
+    assert.equal((await plantCall("", cookies.member!, "POST", creation, admin.id)).status, 409);
+    assert.equal((await plantCall("", cookies.member!, "POST", creation, member.id)).status, 201);
+    assert.equal((await plantCall("/" + plantId + "/care-records", cookies.member!, "POST", record, member.id)).status, 403);
+    await security.updateGroup(grant.id, { permissions: ["plants:read", "plants:care"] });
+    assert.equal((await plantCall("/" + plantId, cookies.member!, "PATCH", { revision: 1, config }, member.id)).status, 403);
+    const saved = await plantCall("/" + plantId + "/care-records", cookies.member!, "POST", record, member.id);
+    assert.equal(saved.status, 200);
+    assert.equal(((await saved.json()) as { replay: boolean }).replay, false);
+    const replay = await plantCall("/" + plantId + "/care-records", cookies.member!, "POST", record, member.id);
+    assert.equal(replay.status, 200);
+    assert.equal(((await replay.json()) as { replay: boolean }).replay, true);
+    await security.updateGroup(grant.id, { permissions: ["plants:care"] });
+    assert.equal((await plantCall("/" + plantId + "/care-records", cookies.member!, "POST", record, member.id)).status, 403);
+    assert.equal((await plantCall("", cookies.member!)).status, 403);
   } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await app.dispose(); }
 });
