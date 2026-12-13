@@ -1,7 +1,9 @@
 /* 独立装饰层；宿主建立定位与裁剪边界。 */
-.plant-forest-scene { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.plant-forest-scene { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
 .plant-forest-light { animation: plant-forest-breathe 6s ease-in-out infinite alternate; }
-.plant-forest-scene[data-paused="true"] .plant-forest-light { animation-play-state: paused; }
+.plant-forest-rain { animation: plant-forest-fall 1.4s linear infinite; }
+.plant-forest-scene[data-paused="true"] :is(.plant-forest-light, .plant-forest-rain) { animation-play-state: paused; }
 @keyframes plant-forest-breathe { from { opacity: .18; } to { opacity: .85; } }
-@media (prefers-reduced-motion: reduce) { .plant-forest-light { animation: none; opacity: .5; } }
+@keyframes plant-forest-fall { from { transform: translate(35px, -140px); opacity: 0; } 20%, 80% { opacity: 1; } to { transform: translate(-35px, 140px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .plant-forest-light { animation: none; opacity: .5; } .plant-forest-rain { animation: none; opacity: .4; } }
 @media (prefers-contrast: more), (forced-colors: active) { .plant-forest-scene { display: none; } }
