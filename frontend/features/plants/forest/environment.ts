@@ -65,7 +65,12 @@ export function forestEnvironment({ instant, weather = "unknown", previewSeason,
   const warmGlow = twilight * (.22 + .78 * (1 - w.cloud));
   const leafShadow = blend(near, [12, 49, 67], .25);
   const leafLight = blend(blend([24, 77, 91], season, daylight * .74), opening, .15 + direct * .22);
-  const leafTip = blend(leafLight, opening, .12 + direct * .27);
+  const leafTip = blend(leafLight, opening, .22 + direct * .22);
+  const plantLight=blend(leafLight,[112,168,164],.24*(1-daylight)+.07);
+  const plantRim=blend(leafTip,[170,199,179],.22*(1-daylight)+.08);
+  const moss=blend(blend([27,85,85],[133,145,83],daylight*.65),opening,.14);
+  const copper=blend(blend([92,94,76],[181,155,92],daylight*.72),opening,.12);
+  const violet=blend(blend([60,72,112],[125,103,133],daylight*.55),opening,.14);
   const petal = blend([105, 111, 137], [231, 184, 190], daylight * .78 + .08);
   const petalLight = blend(petal, opening, .17 + direct * .22);
   const barkLight = blend(middle, opening, .09 + direct * .12);
@@ -73,7 +78,7 @@ export function forestEnvironment({ instant, weather = "unknown", previewSeason,
   // 仅为画面湿润目标值，不能用来推断真实土壤含水量。
   const wetness = w.rain > 0 ? Math.min(1, .3 + w.rain) : w.fog * .12;
   return { ...sun, daylight, direct, fog: w.fog, rain: w.rain, warmGlow, wetness, firefly: (1 - daylight) * (1 - w.rain * .72),
-    sky: rgb(sky), far: rgb(far), middle: rgb(middle), near: rgb(near), opening: rgb(opening), leafShadow: rgb(leafShadow), leafLight: rgb(leafLight), leafTip: rgb(leafTip), petal: rgb(petal), petalLight: rgb(petalLight), barkLight: rgb(barkLight), soilLight: rgb(soilLight), light: rgb(blend([148, 180, 178], [255, 230, 160], direct)),
+    sky: rgb(sky), far: rgb(far), middle: rgb(middle), near: rgb(near), opening: rgb(opening), leafShadow: rgb(leafShadow), leafLight: rgb(leafLight), leafTip: rgb(leafTip), plantLight: rgb(plantLight), plantRim: rgb(plantRim), moss: rgb(moss), copper: rgb(copper), violet: rgb(violet), petal: rgb(petal), petalLight: rgb(petalLight), barkLight: rgb(barkLight), soilLight: rgb(soilLight), light: rgb(blend([148, 180, 178], [255, 230, 160], direct)),
     lightX: clamp(.5 + Math.sin(sun.azimuth * RAD) * .43), weather };
 }
 export type ForestEnvironment = ReturnType<typeof forestEnvironment>;

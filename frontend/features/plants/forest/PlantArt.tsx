@@ -8,9 +8,9 @@ export function PlantArt({ form, environment: e }: { form: PlantConfig["form"]; 
   const id = useId(), fill = "url(#" + id + ")";
   const leaf = "M0 0 Q-27 -22 -20 -51 Q12 -48 22 -27 Q20 -9 0 0Z";
   return <svg viewBox={Object.values(PLANT_ART_VIEW).join(" ")} aria-hidden="true" focusable="false" className="forest-plant-art" data-wetting={e.rain>0}>
-    <defs><linearGradient id={id} x1="0" y1="1" x2=".9" y2="0"><stop stopColor={e.leafShadow}/><stop offset=".7" stopColor={e.leafLight}/><stop offset="1" stopColor={e.leafTip}/></linearGradient></defs>
+    <defs><linearGradient id={id} x1="0" y1="1" x2=".9" y2="0"><stop stopColor={e.leafShadow}/><stop offset=".7" stopColor={e.plantLight}/><stop offset="1" stopColor={e.plantRim}/></linearGradient></defs>
     <ellipse cx="0" cy="2" rx="43" ry="8" fill="#071a21" opacity=".44"/>
-    {form === "fern" ? <g fill={fill} stroke={e.leafLight} strokeWidth=".8">
+    {form === "fern" ? <g fill={fill} stroke={e.plantLight} strokeWidth=".8">
       {[-55,-28,0,28,55].map((angle,index) => <g key={angle} transform={"rotate(" + angle + ") scale(" + (index%2 ? .84 : 1) + ")"}>
         <path d="M0 0 Q-4 -46 0 -89" fill="none" strokeWidth="1.8"/>
         {Array.from({length:6},(_,i) => <g key={i} transform={"translate(0 " + (-13-i*11) + ") scale(" + (1-i*.12) + ")"}><path d="M0 0 Q-22 -3 -23 -16 Q-8 -15 0 0Z M0 0 Q22 -4 23 -16 Q8 -15 0 0Z"/></g>)}
@@ -21,7 +21,7 @@ export function PlantArt({ form, environment: e }: { form: PlantConfig["form"]; 
     </g> : <g fill={fill}>
       <path d="M0 0 Q-4 -54 0 -92 M0 -18 Q-26 -49 -45 -57 M0 -30 Q22 -57 45 -64" stroke={e.leafLight} strokeWidth="2.2" fill="none"/>
       {[-65,-36,18,55].map((angle,index) => <g key={angle} transform={"translate(" + (index<2?-3:3) + " " + (-12-index*10) + ") rotate(" + angle + ") scale(" + (form==="other"?.83:1) + ")"}>
-        <path d={leaf}/><path className="plant-art-wet" d="M-20 -51 Q12 -48 22 -27 Q20 -9 0 0" stroke={e.leafTip} strokeWidth="1.15" opacity={e.wetness*.5} fill="none"/><path d="M0 0 Q-4 -26 -20 -51" stroke={e.leafTip} strokeOpacity=".55" strokeWidth="1" fill="none"/>
+        <path d={leaf} stroke={e.plantRim} strokeOpacity=".24" strokeWidth=".8"/><path className="plant-art-wet" d="M-20 -51 Q12 -48 22 -27 Q20 -9 0 0" stroke={e.plantRim} strokeWidth="1.15" opacity={e.wetness*.5} fill="none"/><path d="M0 0 Q-4 -26 -20 -51" stroke={e.leafTip} strokeOpacity=".55" strokeWidth="1" fill="none"/>
       </g>)}
       <path d="M0 -62 Q-19 -82 0 -105 Q20 -82 0 -62Z"/>
       {form === "flower" && <g fill={e.petal} stroke={e.petalLight} strokeWidth=".6">{[-29,0,29].map((x,i) => <g key={x} transform={"translate(" + x + " " + (-77-i%2*25) + ")"}>{[0,72,144,216,288].map(a => <ellipse key={a} cy="-8" rx="5" ry="9" transform={"rotate(" + a + ")"}/>)}<circle r="4" fill={e.light}/></g>)}</g>}

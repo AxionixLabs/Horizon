@@ -23,3 +23,32 @@ export function soilPath(site:typeof PLANTING_SITES[number]){
     +" Q"+(x+rx*.62)+" "+(y+ry)+" "+(x+rx*.08)+" "+(y+ry*.73)
     +" T"+(x-rx*.7)+" "+(y+ry*.65)+" Q"+(x-rx)+" "+(y+ry*.48)+" "+(x-rx)+" "+y+"Z";
 }
+
+/** 固定林下笔触批次；全部静态合并路径，不产生逐叶 DOM。 */
+export const UNDERSTORY_BUDGET=96;
+export function buildUnderstory(){
+  const batches=Array.from({length:2},()=>Array.from({length:5},()=>[] as string[]));
+  const roots:{x:number;y:number;r:number}[]=[];
+  const n=(v:number)=>Math.round(v*10)/10;
+  for(let i=0;i<UNDERSTORY_BUDGET;i++){
+    const y=334+seeded(i+2100)*266,x=15+seeded(i+2200)*1170;
+    const size=(.45+(y-334)/266*.75)*(.7+seeded(i+2300)*.65),r=34*size;
+    if(x+r>550&&x-r<680&&y<570)continue;
+    if(PLANTING_SITES.some(site=>Math.abs(x-site.x)<site.rx+r+5&&Math.abs(y-site.y)<site.ry+22*size))continue;
+    roots.push({x,y,r});
+    const layer=y<450?0:1;
+    const count=5+Math.floor(seeded(i+2400)*4);
+    for(let j=0;j<count;j++){
+      const a=(-1.24+2.48*j/(count-1))+(seeded(i*9+j+2500)-.5)*.48;
+      const l=(24+seeded(i*9+j+3500)*44)*size,w=(4+seeded(i*9+j+4500)*10)*size;
+      const tx=x+Math.sin(a)*l,ty=y-Math.cos(a)*l;
+      const nx=Math.cos(a)*w,ny=Math.sin(a)*w;
+      const px=x+(tx-x)*.55,py=y+(ty-y)*.55;
+      const d='M'+n(x)+' '+n(y)+' Q'+n(px-nx)+' '+n(py-ny)+' '+n(tx)+' '+n(ty)+' Q'+n(px+nx)+' '+n(py+ny)+' '+n(x)+' '+n(y)+'Z';
+      const tone=Math.floor(seeded(i*9+j+5500)*5);
+      batches[layer]![tone]!.push(d);
+    }
+  }
+  return {roots,batches:batches.map(layer=>layer.map(paths=>paths.join(' ')))};
+}
+export const UNDERSTORY=buildUnderstory();
