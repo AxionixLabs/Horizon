@@ -1,0 +1,7 @@
+/* 独立装饰层；宿主建立定位与裁剪边界。 */
+.plant-forest-scene { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.plant-forest-light { animation: plant-forest-breathe 6s ease-in-out infinite alternate; }
+.plant-forest-scene[data-paused="true"] .plant-forest-light { animation-play-state: paused; }
+@keyframes plant-forest-breathe { from { opacity: .18; } to { opacity: .85; } }
+@media (prefers-reduced-motion: reduce) { .plant-forest-light { animation: none; opacity: .5; } }
+@media (prefers-contrast: more), (forced-colors: active) { .plant-forest-scene { display: none; } }
