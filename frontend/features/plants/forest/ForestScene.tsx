@@ -74,7 +74,7 @@ export function ForestScene({ environment: e }: { environment: ForestEnvironment
       <radialGradient id={key("shade")} cx=".5" cy=".45" r=".7"><stop offset=".45" stopColor={e.near} stopOpacity="0"/><stop offset="1" stopColor={e.near} stopOpacity=".7"/></radialGradient>
       <linearGradient id={key("ray")} x1="0" y1="0" x2=".65" y2="1"><stop stopColor={e.light} stopOpacity=".24"/><stop offset="1" stopColor={e.light} stopOpacity="0"/></linearGradient>
       <radialGradient id={key("trail")} cx=".5" cy=".5" r=".63"><stop stopColor={e.opening} stopOpacity=".20"/><stop offset=".66" stopColor={e.soilLight} stopOpacity=".28"/><stop offset="1" stopColor={e.soilLight} stopOpacity="0"/></radialGradient>
-      <radialGradient id={key("soil")}><stop stopColor={e.soilLight} stopOpacity=".48"/><stop offset=".66" stopColor={e.soilLight} stopOpacity=".22"/><stop offset="1" stopColor={e.soilLight} stopOpacity="0"/></radialGradient>
+      <radialGradient id={key("soil")}><stop stopColor={e.soilLight} stopOpacity={painted ? .22 : .48}/><stop offset=".66" stopColor={e.soilLight} stopOpacity={painted ? .07 : .22}/><stop offset="1" stopColor={e.soilLight} stopOpacity="0"/></radialGradient>
       <g id={key("leaf")}>
         <path d="M0 0 Q-20 -18 -37 -44 Q-43 -61 -32 -92 Q-3 -74 10 -46 Q16 -20 0 0Z" fill={url("leaf-front")}/>
         <path d="M0 0 Q-16 -37 -32 -92 M-12 -31 l-19 -8 M-19 -50 l-15 -8 M-12 -31 l15 -13 M-19 -50 l10 -12" fill="none" stroke={e.leafLight} strokeOpacity=".36" strokeWidth=".85"/>
@@ -139,7 +139,10 @@ export function ForestScene({ environment: e }: { environment: ForestEnvironment
     <g opacity=".84">{UNDERSTORY.batches[1]!.map((d,i)=><path key={i} d={d} fill={tones[i]}/>)}<path d={UNDERSTORY.veins[1]} fill="none" stroke={e.leafTip} strokeWidth=".75" opacity=".3"/></g></>}
     {/* 空地只是自然光下的土壤，不显示虚构植物、边框或交互控件。 */}
     {PLANTING_SITES.map(site => <path key={site.id} d={soilPath(site)} fill={url("soil")}/>)}
-    <g className="plant-forest-wet" opacity={e.wetness * .42} fill={url("wet-ground")}>
+    {painted && <g fill="none" stroke={e.soilLight} strokeLinecap="round" opacity=".34">
+      {PLANTING_SITES.map(site=><path key={site.id} strokeWidth=".8" d={Array.from({length:9},(_,i)=>{const x=site.x+(seed(i+site.x)-.5)*site.rx*1.32,y=site.y+(seed(i+site.y+200)-.5)*site.ry;return "M"+x+" "+y+" q3 -2 "+(3+seed(i+site.x+500)*6)+" -1";}).join(" ")}/>)}
+    </g>}
+    <g className="plant-forest-wet" opacity={e.wetness * (painted ? .16 : .42)} fill={url("wet-ground")}>
       {PLANTING_SITES.map(site => <ellipse key={site.id} cx={site.x} cy={site.y} rx={site.rx * .85} ry={site.ry * .7}/>)}
     </g>
     <rect width={FOREST_VIEW.width} height={FOREST_VIEW.height} fill={url("shade")} opacity={painted ? .62 : 1}/>

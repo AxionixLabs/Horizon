@@ -32,3 +32,6 @@
 .forest-plant-art .plant-art-wet { transition:opacity 8s ease-out,stroke .65s ease; }
 .forest-plant-art[data-wetting="true"] .plant-art-wet { transition-duration:1.6s,.65s; }
 @media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-contrast:more) { .forest-plant-art * { transition:none !important; } }
+
+/* 植物图集与背景使用相同的有限色彩过渡；不会改变点击框。 */
+.plant-botanical-image { transition:filter .65s ease; pointer-events:none; }

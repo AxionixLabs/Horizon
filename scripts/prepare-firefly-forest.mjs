@@ -1,5 +1,5 @@
 /** 原创离线森林绘画生成器。运行 node scripts/prepare-firefly-forest.mjs；不参与浏览器渲染。
- * 固定种子、2:1 画布、三张透明 PNG。修改种植位时须同步更新并执行素材回归。
+ * 固定种子、2:1 画布、三张森林透明 PNG 与五形态植物图集。修改种植位时须同步更新并执行素材回归。
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -122,7 +122,41 @@ function paintForest() {
     for(const [sx,sy,rx,ry] of sites){const d=Math.hypot((xx-sx)/(rx+4),(yy-sy)/(ry+5));a=Math.min(a,clamp((d-1)/.47,0,1));}
     buf[p+3]=Math.round(buf[p+3]*a);if(!buf[p+3])buf.fill(0,p,p+4);
   }
-  return {width:W,height:H,layers:{distant:far,woodland:middle,understory:front}};
+
+  // 与森林共享同一离线颜料笔触，五种形态只代表配置类别。
+  const forms=["broadleaf","fern","flower","succulent","other"];
+  const cw=288,ch=260,atlas=new Uint8Array(cw*forms.length*ch*4);
+  for(let index=0;index<forms.length;index++){
+    state=145843+index*731;
+    const buf=canvas(),x=172.8,y=278.4,scale=2.4;
+    const at=(dx,dy)=>[x+dx*scale,y+dy*scale];
+    const sprout=(dx,dy,angle,len,width,c)=>{const [px,py]=at(dx,dy);line(buf,x,y,px,py,2.3,lighter(c,13),.9);leaf(buf,px,py,angle,len*scale,width*scale,c,1,true);};
+    const greens=[[42,115,101],[53,127,117],[67,138,120],[35,92,101],[98,146,106]];
+    if(index===1){
+      fern(buf,x,y,82*scale,[55,131,112]);
+      fern(buf,x-9*scale,y+2*scale,56*scale,[42,102,108]);
+    }else if(index===3){
+      for(let j=0;j<9;j++){const angle=-2.95+j*.34;const c=greens[j%greens.length];sprout(0,0,angle,36+(j%3)*6,9+(j%2)*3,c);}
+      for(let j=0;j<5;j++)sprout(0,-4,-2.65+j*.54,34,8,greens[(j+2)%5]);
+    }else{
+      const narrow=index===4;
+      const positions=[[-8,-12,-2.83,45,13], [7,-20,-.37,45,14],[-14,-36,-2.35,54,13],[10,-46,-.83,52,14],[0,-54,-1.55,52,12],[-6,-22,-1.97,42,11],[7,-9,-.11,40,10]];
+      for(let j=0;j<positions.length;j++){const [dx,dy,a,l,w]=positions[j];sprout(dx,dy,a,l*(narrow?.85:1),w*(narrow?.45:1),greens[j%5]);}
+      if(index===2){
+        for(const [dx,dy,r] of [[-27,-81,10],[24,-74,11],[2,-99,9]]){
+          const [px,py]=at(dx,dy);line(buf,x,y,px,py,2.2,[76,118,103],.92);
+          for(let j=0;j<5;j++)leaf(buf,px,py,-Math.PI/2+j*Math.PI*2/5,r*scale,r*.48*scale,j%2?[201,151,169]:[178,126,151],.98,true);
+          polygon(buf,Array.from({length:9},(_,j)=>[px+Math.cos(j*Math.PI*2/9)*r*.26*scale,py+Math.sin(j*Math.PI*2/9)*r*.26*scale]),[230,197,119],1,6,4);
+        }
+      }
+    }
+    // 固定 cell 采用 PLANT_ART_VIEW 的 2x 映射；四周 2px 安全边缘，避免图集采样串色。
+    for(let row=2;row<ch-2;row++)for(let col=2;col<cw-2;col++){
+      const src=(row*W+col)*4,dst=(row*cw*forms.length+index*cw+col)*4;
+      atlas.set(buf.subarray(src,src+4),dst);
+    }
+  }
+  return {width:W,height:H,layers:{distant:far,woodland:middle,understory:front},botanical:{pixels:atlas,width:cw*forms.length,height:ch}};
 }
 
 function encodePng(rgba,w,h){
@@ -173,4 +207,7 @@ for(const [name,pixels] of Object.entries(scene.layers)){
   writeFileSync(new URL(name+".png",output),bytes);
   records.push({name:name+".png",bytes:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex")});
 }
+const botanical=encodePng(scene.botanical.pixels,scene.botanical.width,scene.botanical.height);
+writeFileSync(new URL("botanical.png",output),botanical);
+records.push({name:"botanical.png",bytes:botanical.length,sha256:createHash("sha256").update(botanical).digest("hex")});
 console.log(JSON.stringify({width:scene.width,height:scene.height,files:records},null,2));
