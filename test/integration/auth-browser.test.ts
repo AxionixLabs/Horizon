@@ -1243,3 +1243,43 @@ it("creates and cares for a real plant through protected forest controls", { ski
     await archived.getByText("浇水记录").waitFor();
   }finally{await f.close();}
 });
+
+it("keeps the forest selection target immediate and the editor in the same interaction slot", { skip: !executablePath }, async () => {
+  const f=await fixture();
+  try {
+    const date=new Date("2026-12-14T00:00:00Z");
+    const a=newPlant("10000000-0000-4000-8000-000000000011",{name:"绿萝",species:null,form:"broadleaf",location:{groveId:"main",siteId:"near-left"},environment:"",notes:""},date);
+    const b=newPlant("10000000-0000-4000-8000-000000000012",{name:"蕨",species:null,form:"fern",location:{groveId:"main",siteId:"near-right"},environment:"",notes:""},date);
+    await f.plants.create(a);await f.plants.create(b);
+    await f.page.setViewportSize({width:1440,height:900});
+    await f.page.goto(f.base+"/management#plants");await login(f.page,"root");
+    const first=f.page.locator('[data-plant-id="'+a.id+'"]'),second=f.page.locator('[data-plant-id="'+b.id+'"]');
+    await first.click();
+    const focus=f.page.locator(".forest-focus");
+    assert.equal(await focus.getAttribute("data-visible"),"true");
+    const before=await second.boundingBox();
+    await second.click();
+    assert.equal(await second.getAttribute("aria-pressed"),"true");
+    assert.equal(await first.getAttribute("aria-pressed"),"false");
+    assert.deepEqual(await second.boundingBox(),before);
+    assert.equal(await focus.evaluate(el=>el.style.left),"67.5%");
+    const detail=f.page.getByRole("region",{name:"蕨养护详情"});
+    const bounds=await detail.boundingBox();assert.ok(bounds);
+    await detail.getByRole("button",{name:"登记养护",exact:true}).click();
+    const editor=f.page.getByRole("region",{name:"登记养护"});
+    await editor.waitFor();
+    assert.equal(await f.page.locator(".plants-detail").isVisible(),false);
+    assert.equal(await editor.locator("..").getAttribute("class"),"plants-interaction-slot");
+    assert.equal(await first.isDisabled(),true);
+    await editor.getByLabel("养护备注").fill("未保存");
+    await f.page.keyboard.press("Escape");
+    await editor.waitFor({state:"detached"});
+    assert.equal(await detail.getByRole("button",{name:"登记养护",exact:true}).evaluate(el=>el===document.activeElement),true);
+    assert.equal((await f.plants.records(b.id)).length,0);
+    await f.page.emulateMedia({reducedMotion:"reduce"});
+    assert.equal(await focus.evaluate(el=>getComputedStyle(el).transitionDuration),"0s");
+    await f.page.keyboard.press("Escape");
+    assert.equal(await focus.getAttribute("data-visible"),"false");
+    assert.equal(await second.evaluate(el=>el===document.activeElement),true);
+  }finally{await f.close();}
+});
