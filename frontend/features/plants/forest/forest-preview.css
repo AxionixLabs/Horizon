@@ -38,3 +38,6 @@ body { margin: 0; }
 .forest-botanical-sample { pointer-events:none; }
 .forest-botanical-sample .forest-plant-art { display:block; width:100%; height:100%; }
 .forest-preview-sites { z-index:2; }
+
+/* 在共享光场内使用父 SVG 坐标，避免外部预览定位规则覆盖。 */
+.forest-botanical-review.forest-botanical-in-atmosphere { position:static; inset:auto; width:100%; height:100%; }

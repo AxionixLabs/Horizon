@@ -121,6 +121,7 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       assert.equal(await canopyMotion.locator('[data-atmosphere-layer="botanical"] .forest-botanical-sample').count(),6);
       assert.equal(await canopyMotion.locator(".plant-forest-light").count(),44);
       assert.equal(await canopyMotion.locator(".plant-forest-rain").count(),40);
+      assert.deepEqual(await canopyMotion.locator(".forest-botanical-review").boundingBox(),await canopyMotion.boundingBox());
       assert.ok(await canopyMotion.evaluate(svg=>{
         const far=svg.querySelector('[data-depth="far"]'),plants=svg.querySelector('[data-atmosphere-layer="botanical"]'),near=svg.querySelector('[data-depth="near"]');
         return !!(far&&plants&&near&&(far.compareDocumentPosition(plants)&Node.DOCUMENT_POSITION_FOLLOWING)&&(plants.compareDocumentPosition(near)&Node.DOCUMENT_POSITION_FOLLOWING));
