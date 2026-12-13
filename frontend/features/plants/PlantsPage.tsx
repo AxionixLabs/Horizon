@@ -7,6 +7,7 @@ import { forestEnvironment } from "./forest/environment.js";
 import { careLabels, formLabels, groveIds, needsCare, plantsInGrove, type PlantSnapshot } from "./plant-view.js";
 import { PlantEditor,type PlantEdit } from "./PlantEditor.js";
 import { PlantHistory } from "./PlantHistory.js";
+import { ArchivedPlants } from "./ArchivedPlants.js";
 import { writePlant,type PlantWrite } from "./plant-api.js";
 import { PLANTING_SITES,FOREST_VIEW } from "./forest/composition.js";
 import "./plants-page.css";
@@ -16,9 +17,9 @@ export function PlantsPage() {
   const [snapshot, setSnapshot] = useState<PlantSnapshot | null>(null);
   const [error,setError] = useState(""), [attempt,setAttempt] = useState(0);
   const [grove,setGrove] = useState("main"), [selected,setSelected] = useState<string | null>(null);
-  const [edit,setEdit]=useState<PlantEdit|null>(null),[busy,setBusy]=useState(false),[history,setHistory]=useState(false),[saved,setSaved]=useState<{id:string;nonce:number}|null>(null);
+  const [edit,setEdit]=useState<PlantEdit|null>(null),[busy,setBusy]=useState(false),[history,setHistory]=useState(false),[saved,setSaved]=useState<{id:string;nonce:number}|null>(null),[archived,setArchived]=useState(false);
   const [minute,setMinute] = useState(() => Math.floor(Date.now()/60000));
-  const detail = useRef<HTMLElement>(null), trigger = useRef<HTMLElement | null>(null);
+  const detail = useRef<HTMLElement>(null), trigger = useRef<HTMLElement | null>(null),editorTrigger=useRef<HTMLElement|null>(null),addButton=useRef<HTMLButtonElement>(null);
   const readable = auth.permissions.includes("plants:read"), actor = auth.user?.id;
   const manage=readable&&auth.permissions.includes("plants:manage"),care=readable&&auth.permissions.includes("plants:care");
   useEffect(() => {
@@ -60,26 +61,34 @@ export function PlantsPage() {
   useEffect(() => { if (plant) detail.current?.focus({preventScroll:true}); }, [plant?.id]);
   const site=entries.find(item=>item.plant.id===plant?.id)?.site;
   const free=PLANTING_SITES.find(site=>!entries.some(item=>item.site.id===site.id));
-  const add=()=>{if(manage&&snapshot&&!edit&&!busy)setEdit({kind:"create",grove:activeGrove,site:free?.id??PLANTING_SITES[0].id});};
-  const open=(kind:"configure"|"care"|"plan"|"archive")=>{if(plant&&!edit&&!busy)setEdit({kind,plant});};
+  const add=(source:HTMLElement)=>{if(manage&&snapshot&&!edit&&!busy){editorTrigger.current=source;setArchived(false);setEdit({kind:"create",grove:activeGrove,site:free?.id??PLANTING_SITES[0].id});}};
+  const open=(kind:"configure"|"care"|"plan"|"archive",source:HTMLElement)=>{if(plant&&!edit&&!busy){editorTrigger.current=source;setArchived(false);setEdit({kind,plant});}};
   const save=async(write:PlantWrite)=>{
     if(!actor||!readable||((write.kind==="care"||write.kind==="plan")?!care:!manage))throw new Error("当前操作权限已撤回");
     const updated=await writePlant(actor,write);
+    if(updated?.id!==write.id||!Number.isSafeInteger(updated.revision)||!updated.location||!updated.due||((write.kind==="archive")!==Boolean(updated.archivedAt)))throw new Error("保存回执无效，请重新读取确认");
     setSnapshot(current=>current?{...current,plants:[...current.plants.filter(p=>p.id!==updated.id),...(!updated.archivedAt?[updated]:[])]}:current);
     setSaved({id:updated.id,nonce:Date.now()});setEdit(null);
     if(updated.archivedAt){setSelected(null);setHistory(false);}else{setGrove(updated.location.groveId);setSelected(updated.id);}
   };
-  const closeEditor=()=>{if(!busy){setEdit(null);detail.current?.focus({preventScroll:true});}};
+  const closeEditor=()=>{if(!busy)setEdit(null);};
+  useEffect(()=>{
+    if(edit||busy||!editorTrigger.current)return;
+    const source=editorTrigger.current;editorTrigger.current=null;
+    // 林间快捷入口可能已重建；保存、归档后回到仍然可用的控制。
+    if(source.isConnected&&!source.matches(":disabled"))source.focus({preventScroll:true});
+    else (detail.current??addButton.current)?.focus({preventScroll:true});
+  },[edit,busy]);
   return <section data-plant-forest className="plants-workspace" aria-labelledby="plants-title" onKeyDown={event=>{if(event.key==="Escape"&&(plant||edit)){event.stopPropagation();if(edit)closeEditor();else close();}}}>
     <header className="plants-heading"><div><small>FIREFLY FOREST</small><h1 id="plants-title">萤火之森</h1></div><div className="plants-tools">
       {groves.length>1 && <label>林间空间 <select disabled={!!edit||busy} value={activeGrove} onChange={event=>{setGrove(event.target.value);setSelected(null);}}>{groves.map(id=><option key={id} value={id}>{id==="main"?"主森林":id}</option>)}</select></label>}
-      {manage&&snapshot&&<button type="button" disabled={!!edit||busy} onClick={add}>种植</button>}<button type="button" disabled={!!edit||busy} onClick={()=>{setHistory(false);setSaved(null);setAttempt(n=>n+1);}}>刷新</button>
+      {manage&&snapshot&&<button type="button" ref={addButton} disabled={!!edit||busy} onClick={event=>add(event.currentTarget)}>种植</button>}<button type="button" disabled={!!edit||busy} onClick={()=>{setHistory(false);setSaved(null);setAttempt(n=>n+1);}}>刷新</button>
     </div></header>
     <div className="plants-stage">
       <ForestScene environment={environment}/>
       {snapshot && readable && <ForestPlants plants={plants} grove={activeGrove} selected={selected} environment={environment} onSelect={select} disabled={!!edit||busy} saved={saved}/>}
-      {plant&&site&&!edit&&(care||manage)&&<div className="forest-local-actions" style={{left:site.x/FOREST_VIEW.width*100+"%",top:site.y/FOREST_VIEW.height*100+"%"}} aria-label="林间操作">
-        {care&&<button type="button" aria-label="在林间登记养护" onClick={()=>open("care")}>养护</button>}{manage&&<button type="button" aria-label="在林间调整植物" onClick={()=>open("configure")}>配置</button>}
+      {plant&&site&&!edit&&(care||manage)&&<div className="forest-local-actions" data-side={site.x<FOREST_VIEW.width/2?"right":"left"} style={{left:(site.x+(site.x<FOREST_VIEW.width/2?site.rx:-site.rx))/FOREST_VIEW.width*100+"%",top:site.y/FOREST_VIEW.height*100+"%"}} aria-label="林间操作">
+        {care&&<button type="button" aria-label="在林间登记养护" onClick={event=>open("care",event.currentTarget)}>养护</button>}{manage&&<button type="button" aria-label="在林间调整植物" onClick={event=>open("configure",event.currentTarget)}>配置</button>}
       </div>}
       <span className="plants-weather">深圳日照 · 天气未接入</span>
       {snapshot && entries.length===0 && <span className="plants-empty">这片林间空间尚未种植植物</span>}
@@ -93,8 +102,8 @@ export function PlantsPage() {
         <dl className="plants-care-grid">{(Object.keys(careLabels) as (keyof typeof careLabels)[]).map(kind=><div key={kind}><dt>{careLabels[kind]}</dt><dd>{plant.due[kind]?.dueDate ?? "未安排复查"}</dd><small>{plant.latestCare[kind] ? "最近 "+plant.latestCare[kind] : "暂无实际记录"}{plant.due[kind] && plant.due[kind]!.daysRemaining<=0 ? " · 待复查":""}</small></div>)}</dl>
         {plant.environment && <p>{plant.environment}</p>}{plant.notes && <p>{plant.notes}</p>}
         <div className="plants-detail-actions">
-          {care&&<><button type="button" disabled={!!edit||busy} onClick={()=>open("care")}>登记养护</button><button type="button" disabled={!!edit||busy} onClick={()=>open("plan")}>维护周期</button></>}
-          {manage&&<><button type="button" disabled={!!edit||busy} onClick={()=>open("configure")}>调整植物</button><button type="button" disabled={!!edit||busy} onClick={()=>open("archive")}>归档植物</button></>}
+          {care&&<><button type="button" disabled={!!edit||busy} onClick={event=>open("care",event.currentTarget)}>登记养护</button><button type="button" disabled={!!edit||busy} onClick={event=>open("plan",event.currentTarget)}>维护周期</button></>}
+          {manage&&<><button type="button" disabled={!!edit||busy} onClick={event=>open("configure",event.currentTarget)}>调整植物</button><button type="button" disabled={!!edit||busy} onClick={event=>open("archive",event.currentTarget)}>归档植物</button></>}
           <button type="button" aria-expanded={history} onClick={()=>setHistory(value=>!value)}>养护历史</button>
         </div>
         {history&&<PlantHistory key={plant.id+":"+plant.revision} id={plant.id}/>}
@@ -103,6 +112,7 @@ export function PlantsPage() {
     </div>}
     {edit&&snapshot&&readable&&<PlantEditor key={edit.kind+":"+(edit.kind==="create"?edit.grove:edit.plant.id)} edit={edit} plants={plants} today={snapshot.today} allowed={edit.kind==="care"||edit.kind==="plan"?care:manage} onWrite={save} onClose={closeEditor} busy={busy} onBusy={setBusy}/>}
     {saved&&!plant&&<p className="plants-saved" role="status">已保存</p>}
-    <footer className="plants-footer"><span>致敬 Iris · 萤火之森</span><a href="#tasks">返回任务管理</a></footer>
+    <footer className="plants-footer"><span>致敬 Iris · 萤火之森</span>{readable&&snapshot&&<button type="button" disabled={!!edit||busy} aria-expanded={archived} onClick={()=>setArchived(value=>!value)}>归档历史</button>}<a href="#tasks">返回任务管理</a></footer>
+    {archived&&readable&&snapshot&&<ArchivedPlants/>}
   </section>;
 }

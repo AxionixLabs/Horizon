@@ -1237,5 +1237,9 @@ it("creates and cares for a real plant through protected forest controls", { ski
     await archive.waitFor({state:"detached"});
     assert.equal((await f.plants.list()).length,0);
     assert.equal((await f.plants.records(plant.id)).length,1);
+    await f.page.getByRole("button",{name:"归档历史",exact:true}).click();
+    const archived=f.page.getByRole("region",{name:"归档植物历史"});
+    await archived.getByRole("button",{name:/测试绿萝/}).click();
+    await archived.getByText("浇水记录").waitFor();
   }finally{await f.close();}
 });

@@ -1,4 +1,4 @@
-import { useRef,useState,type FormEvent } from "react";
+import { useEffect,useRef,useState,type FormEvent } from "react";
 import type { CareKind,PlantConfig,ScheduledCareKind } from "../../../src/plants/types.js";
 import type { PlantingSiteId } from "../../../src/plants/location.js";
 import { createClientUuid } from "../../shared/client-id.js";
@@ -19,7 +19,8 @@ export function PlantEditor({edit,plants,today,allowed,onWrite,onClose,busy,onBu
   const [interval,setInterval]=useState(String(plant?.plans.water?.intervalDays??"")),[anchor,setAnchor]=useState(plant?.plans.water?.anchorDate??"");
   const [date,setDate]=useState(today),[notes,setNotes]=useState(""),[confirm,setConfirm]=useState(false);
   const [error,setError]=useState(""),[blocked,setBlocked]=useState(false);
-  const [id]=useState(createClientUuid),lock=useRef(false);
+  const [id]=useState(createClientUuid),lock=useRef(false),editor=useRef<HTMLElement>(null);
+  useEffect(()=>{editor.current?.focus();},[]);
   const occupied=(site:PlantingSiteId)=>plants.some(p=>!p.archivedAt&&p.id!==plant?.id&&p.location.groveId===config.location.groveId&&p.location.siteId===site);
   const update=<K extends keyof PlantConfig>(key:K,value:PlantConfig[K])=>setConfig(c=>({...c,[key]:value}));
   const submit=async(event:FormEvent<HTMLFormElement>)=>{
@@ -40,18 +41,18 @@ export function PlantEditor({edit,plants,today,allowed,onWrite,onClose,busy,onBu
     catch(cause){
       const uncertain=!(cause instanceof ApiError)||cause.status===undefined||cause.status===409||cause.status>=500||cause.status===401||cause.status===403;
       setBlocked(uncertain);
-      setError((cause instanceof Error?cause.message:"操作失败")+(uncertain?"。已保留填写内容；请关闭编辑后刷新确认，不要重复提交。":""));
+      setError((cause instanceof Error?cause.message:"操作失败")+(uncertain?"。请先复制需要保留的填写内容，关闭编辑后刷新确认；禁止直接重复提交。":""));
     }finally{lock.current=false;onBusy(false);}
   };
-  return <section className="plants-editor" aria-label={editTitles[edit.kind]}>
+  return <section ref={editor} tabIndex={-1} className="plants-editor" aria-label={editTitles[edit.kind]}>
     <header><h2>{editTitles[edit.kind]}{plant?" · "+plant.name:""}</h2><button type="button" disabled={busy} onClick={onClose} aria-label="关闭编辑">×</button></header>
     <form onSubmit={event=>void submit(event)} aria-busy={busy}>
-      <fieldset disabled={busy||blocked||!allowed}>
+      <fieldset disabled={busy||!allowed}>
         {(edit.kind==="create"||edit.kind==="configure")&&<>
           <label>植物名称<input required maxLength={80} value={config.name} onChange={e=>update("name",e.target.value)}/></label>
           <label>品种<input maxLength={120} value={config.species??""} onChange={e=>update("species",e.target.value||null)}/></label>
           <label>形态<select value={config.form} onChange={e=>update("form",e.target.value as PlantConfig["form"])}>{Object.entries(formLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
-          <label>林间空间<input required pattern="[a-z0-9][a-z0-9-]{0,39}" maxLength={40} value={config.location.groveId} onChange={e=>update("location",{...config.location,groveId:e.target.value})}/></label>
+          <label>林间空间<input required pattern={"[a-z0-9][a-z0-9\\-]{0,39}"} maxLength={40} value={config.location.groveId} onChange={e=>update("location",{...config.location,groveId:e.target.value})}/></label>
           <label>种植位置<select value={config.location.siteId} onChange={e=>update("location",{...config.location,siteId:e.target.value as PlantingSiteId})}>{PLANTING_SITES.map((site,i)=><option key={site.id} value={site.id} disabled={occupied(site.id)}>位置 {i+1}{occupied(site.id)?" · 已占用":""}</option>)}</select></label>
           <label>实际环境<textarea maxLength={1000} value={config.environment} onChange={e=>update("environment",e.target.value)}/></label>
           <label>备注<textarea maxLength={2000} value={config.notes} onChange={e=>update("notes",e.target.value)}/></label>
@@ -68,7 +69,7 @@ export function PlantEditor({edit,plants,today,allowed,onWrite,onClose,busy,onBu
           <p>只安排复查；是否养护应根据真实植物情况决定。</p>
         </>}
         {edit.kind==="archive"&&<label className="plants-confirm"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/>归档后释放位置，保留历史记录。</label>}
-        <button type="submit" disabled={edit.kind==="archive"&&!confirm}>{busy?"正在保存…":edit.kind==="archive"?"确认归档":"保存"}</button>
+        <button type="submit" disabled={blocked||(edit.kind==="archive"&&!confirm)}>{busy?"正在保存…":edit.kind==="archive"?"确认归档":"保存"}</button>
       </fieldset>
       {!allowed&&<p role="alert">当前操作权限已撤回。</p>}
       {error&&<p role="alert">{error}</p>}
