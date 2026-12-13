@@ -1,0 +1,16 @@
+import type { PlantView } from "../plant-view.js";
+import { needsCare, plantsInGrove } from "../plant-view.js";
+import { FOREST_VIEW } from "./composition.js";
+import type { ForestEnvironment } from "./environment.js";
+import { PlantArt } from "./PlantArt.js";
+
+export function ForestPlants({ plants, grove, selected, environment, onSelect }: { plants: readonly PlantView[]; grove: string; selected: string | null; environment: ForestEnvironment; onSelect: (id: string) => void }) {
+  const entries = plantsInGrove(plants, grove);
+  return <div className="forest-plant-layer">
+    {entries.map(({plant,site}) => <button type="button" key={plant.id} data-plant-id={plant.id} data-selected={selected===plant.id} data-due={needsCare(plant)}
+      className="forest-plant-node" style={{left:site.x/FOREST_VIEW.width*100+"%",top:site.y/FOREST_VIEW.height*100+"%",width:site.rx*2/FOREST_VIEW.width*100+"%"}}
+      aria-label={plant.name + (needsCare(plant) ? "，待养护复查" : "")} aria-pressed={selected===plant.id} onClick={() => onSelect(plant.id)}>
+      <PlantArt form={plant.form} environment={environment}/><span className="forest-plant-name">{plant.name}</span><i aria-hidden="true" className="forest-plant-beacon"/>
+    </button>)}
+  </div>;
+}

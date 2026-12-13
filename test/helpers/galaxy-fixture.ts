@@ -43,7 +43,7 @@ export const model: HeaderModel = {
   }))),
   businesses: sourceSystems.map(system => ({ id: system.id, label: system.name, projectIds: system.projects.map(project => project.id), taskCount: tasks.filter(task => task.system === system.id).length })),
 };
-export const moduleEntries: HeaderNavigation["entries"] = [{ id: "overtime", title: "加班清单", available: true }, { id: "plants", title: "植间来信", available: true }, { id: "assets", title: "资产管理", available: true }];
+export const moduleEntries: HeaderNavigation["entries"] = [{ id: "overtime", title: "加班清单", available: true }, { id: "plants", title: "萤火之森", available: true }, { id: "assets", title: "资产管理", available: true }];
 
 
 export type Scenario = "default" | "empty" | "single" | "many";

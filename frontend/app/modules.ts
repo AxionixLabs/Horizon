@@ -20,7 +20,7 @@ export const modules: readonly PlatformModule[] = [
   { id: "reports", title: "发布报告", description: "冻结报告、缺陷清单与下载", group: "工作台", icon: "report", href: "#reports", page: "reports", permission: "report:read" },
   { id: "overtime", title: "加班清单", description: "年度记录、月历与加班产物", group: "工作台", icon: "calendar", href: "#overtime", page: "overtime", permission: "overtime:read" },
   { id: "assets", title: "资产管理", description: "测试手机台账、借用与归还", group: "工作台", icon: "devices", href: "#assets", page: "assets", permission: "management:read" },
-  { id: "plants", title: "植间来信", description: "植物养护空间 · 待开发", group: "工作台", icon: "plant", href: "#plants", page: "plants", permission: "plants:read", hideWhenUnavailable: true },
+  { id: "plants", title: "萤火之森", description: "植物养护与生长记录", group: "工作台", icon: "plant", href: "#plants", page: "plants", permission: "plants:read", hideWhenUnavailable: true },
   { id: "settings", title: "数据设置", description: "项目平台与人员配置", group: "数据与配置", icon: "settings", href: "#settings", page: "settings", permission: "settings:read" },
 ];
 

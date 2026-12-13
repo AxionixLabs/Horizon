@@ -100,7 +100,7 @@ function PlatformApp() {
       {visited.has("qa") && auth.permissions.includes("report:read") && <div hidden={page !== "qa"}><Suspense fallback={<p role="status">正在载入日报…</p>}><QaPage active={page === "qa"} /></Suspense></div>}
       {visited.has("reports") && auth.permissions.includes("report:read") && <div hidden={page !== "reports"}><Suspense fallback={<p role="status">正在载入报告…</p>}><ReleaseReportPage /></Suspense></div>}
       {visited.has("overtime") && auth.permissions.includes("overtime:read") && <div hidden={page !== "overtime"}><Suspense fallback={<p role="status">正在载入加班清单…</p>}><OvertimeView active={page === "overtime"} /></Suspense></div>}
-      {page === "plants" && <Suspense fallback={<p role="status">正在载入植间来信…</p>}><PlantsView /></Suspense>}
+      {page === "plants" && <Suspense fallback={<p role="status">正在载入萤火之森…</p>}><PlantsView /></Suspense>}
       {page === "assets" && <Suspense fallback={<p role="status">正在载入资产管理…</p>}><AssetsView personnel={board?.personnel} /></Suspense>}</>}
     </main>
   </div>{passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}</ReportInboxProvider></ModuleNavigationProvider></PageBoundary>;

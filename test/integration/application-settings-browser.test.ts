@@ -54,7 +54,7 @@ it("edits application owners/links, shows live task previews and retains scene/n
     };
     await save();
     assert.equal(await row(a.id).locator(".application-owner").textContent(), "负责人");
-    for (const [id, name, project] of [["plants", "植间来信", a], ["assets", "资产管理", b]] as const) {
+    for (const [id, name, project] of [["plants", "萤火之森", a], ["assets", "资产管理", b]] as const) {
       await row(`module-${id}`).getByRole("button", { name: `编辑 ${name}`, exact: true }).click();
       const editor = section.getByRole("form", { name: `编辑 ${name}` });
       await editor.locator(`[id="application-owner-module-${id}-select"] .custom-select-trigger`).click();
@@ -107,7 +107,7 @@ it("edits application owners/links, shows live task previews and retains scene/n
     await f.update("application-latest", { title: "完成 Windows 回归与更新检查" });
     await page.waitForFunction(() => document.querySelector(".galaxy-annotation-detail")?.textContent === "完成 Windows 回归与更新检查", undefined, { timeout: 20000 });
     assert.equal(await originalPlanet!.evaluate(element => element.isConnected), true, "task refresh retains the existing planet");
-    for (const [id, name, title] of [["plants", "植间来信", "完成 Windows 回归与更新检查"], ["assets", "资产管理", "核对资产归属"]] as const) {
+    for (const [id, name, title] of [["plants", "萤火之森", "完成 Windows 回归与更新检查"], ["assets", "资产管理", "核对资产归属"]] as const) {
       const module = page.locator(`[data-node="module:${id}"]`);
       await module.focus();
       await page.waitForFunction(name => document.querySelector(".galaxy-annotation-title")?.textContent === `${name} · 负责人`, name);

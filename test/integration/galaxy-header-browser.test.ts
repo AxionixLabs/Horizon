@@ -913,19 +913,20 @@ describe("production galaxy header", { skip: !executablePath }, () => {
     } finally { await f.close(); }
   });
 
-  it("links both special planets to independent placeholder pages and preserves scope on return", async () => {
+  it("links both special planets to independent pages and preserves scope on return", async () => {
     const f = await fixture();
     try {
-      const { page, service } = f; await expand(page);
+      const { page, service } = f; await page.route("**/api/v1/plants", route => route.fulfill({ json: { today: "2026-12-14", plants: [] } })); await expand(page);
       const project = (await service.board()).projects[0]!;
       await page.locator(`[data-node="project:${project.id}"]`).click();
       await mkdir(".artifacts/galaxy-integration", { recursive: true });
-      for (const [id, title] of [["plants", "植间来信"], ["assets", "资产管理"]] as const) {
+      for (const [id, title] of [["plants", "萤火之森"], ["assets", "资产管理"]] as const) {
         await page.locator(`[data-node="module:${id}"]`).click();
         await page.getByRole("heading", { name: title, exact: true }).waitFor();
         assert.equal(new URL(page.url()).hash, `#${id}`);
         assert.equal(await page.locator(`.platform-sidebar a[href="#${id}"]`).getAttribute("aria-current"), "page");
-        assert.equal(await page.locator(`[data-module-placeholder="${id}"]`).getByText("功能待开发", { exact: true }).count(), 1);
+        if (id === "plants") await page.locator("[data-plant-forest]").waitFor();
+        else assert.equal(await page.locator(`[data-module-placeholder="${id}"]`).getByText("功能待开发", { exact: true }).count(), 1);
         await page.screenshot({ path: `.artifacts/galaxy-integration/${id}.png`, fullPage: true });
         const stopped = await page.evaluate(() => window.galaxyFrames); await settle(page);
         assert.equal(await page.evaluate(() => window.galaxyFrames), stopped);
@@ -937,10 +938,10 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       for (const id of ["plants", "assets"] as const) {
         await page.locator(`.platform-sidebar a[href="#${id}"]`).click();
         await page.reload({ waitUntil: "networkidle" });
-        await page.locator(`[data-module-placeholder="${id}"]`).waitFor();
+        await page.locator(id === "plants" ? "[data-plant-forest]" : `[data-module-placeholder="${id}"]`).waitFor();
         assert.equal(await page.locator(".galaxy-space").count(), 0, "deep links do not load the task scene");
       }
-      assert.equal(f.requests.some(url => /\/api\/.*\/(plants|assets)(?:\/|$)/.test(url)), false, "placeholders do not invent business APIs");
+      assert.equal(f.requests.some(url => /\/api\/v1\/plants(?:\?|$)/.test(url)), true, "plants reads its business API");
       assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
   });
