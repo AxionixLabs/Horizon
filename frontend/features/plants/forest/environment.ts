@@ -64,7 +64,9 @@ export function forestEnvironment({ instant, weather = "unknown", previewSeason 
   const leafLight = blend(blend([24, 77, 91], season, daylight * .74), opening, .15 + direct * .22);
   const barkLight = blend(middle, opening, .09 + direct * .12);
   const soilLight = blend(middle, opening, .10 + daylight * .12);
-  return { ...sun, daylight, direct, fog: w.fog, rain: w.rain, warmGlow, firefly: (1 - daylight) * (1 - w.rain * .72),
+  // 仅为画面湿润目标值，不能用来推断真实土壤含水量。
+  const wetness = w.rain > 0 ? Math.min(1, .3 + w.rain) : w.fog * .12;
+  return { ...sun, daylight, direct, fog: w.fog, rain: w.rain, warmGlow, wetness, firefly: (1 - daylight) * (1 - w.rain * .72),
     sky: rgb(sky), far: rgb(far), middle: rgb(middle), near: rgb(near), opening: rgb(opening), leafShadow: rgb(leafShadow), leafLight: rgb(leafLight), barkLight: rgb(barkLight), soilLight: rgb(soilLight), light: rgb(blend([148, 180, 178], [255, 230, 160], direct)),
     lightX: clamp(.5 + Math.sin(sun.azimuth * RAD) * .43), weather };
 }

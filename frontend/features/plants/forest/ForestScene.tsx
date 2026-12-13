@@ -1,7 +1,6 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { FOREST_VIEW, PLANTING_SITES } from "./composition.js";
 import type { ForestEnvironment } from "./environment.js";
-import { forestEnvironment } from "./environment.js";
 import { ForestFireflies } from "./ForestFireflies.js";
 import { seeded as seed } from "./optical-depth.js";
 import "./forest-scene.css";
@@ -29,20 +28,34 @@ const undergrowth = [
 ];
 
 /** 原图启发的独立光学构图原型；植株交互层以后共享同一场景坐标，不读写业务。 */
-export function ForestScene({ environment }: { environment?: ForestEnvironment }) {
+export function ForestScene({ environment: e }: { environment: ForestEnvironment }) {
   const id = useId();
-  const fallback = useMemo(() => forestEnvironment({ instant: new Date() }), []);
-  const e = environment ?? fallback;
-  const [visible, setVisible] = useState(() => document.visibilityState !== "hidden");
+  const host = useRef<SVGSVGElement>(null);
+  const [active, setActive] = useState(false);
   useEffect(() => {
-    const update = () => setVisible(document.visibilityState !== "hidden");
+    const element = host.current;
+    if (!element) return;
+    let intersecting = typeof IntersectionObserver === "undefined";
+    let disposed = false;
+    const update = () => {
+      if (!disposed) setActive(intersecting && !document.hidden);
+    };
+    const observer = typeof IntersectionObserver === "undefined" ? undefined : new IntersectionObserver(entries => {
+      intersecting = entries.some(entry => entry.target === element && entry.isIntersecting && entry.intersectionRatio > 0);
+      update();
+    });
     document.addEventListener("visibilitychange", update);
+    observer?.observe(element);
     update();
-    return () => document.removeEventListener("visibilitychange", update);
+    return () => {
+      disposed = true;
+      observer?.disconnect();
+      document.removeEventListener("visibilitychange", update);
+    };
   }, []);
   const key = (name: string) => id + "-" + name;
   const url = (name: string) => "url(#" + key(name) + ")";
-  return <svg className="plant-forest-scene" data-paused={!visible} data-firefly-active={e.firefly > .005} data-rain-active={e.rain > .005} aria-hidden="true" focusable="false" viewBox={"0 0 " + FOREST_VIEW.width + " " + FOREST_VIEW.height} preserveAspectRatio="xMidYMid meet">
+  return <svg ref={host} className="plant-forest-scene" data-paused={!active} data-wetting={e.rain > 0} data-firefly-active={e.firefly > .005} data-rain-active={e.rain > .005} aria-hidden="true" focusable="false" viewBox={"0 0 " + FOREST_VIEW.width + " " + FOREST_VIEW.height} preserveAspectRatio="xMidYMid meet">
     <defs>
       <linearGradient id={key("sky")} x1="0" y1="0" x2="0" y2="1"><stop stopColor={e.sky}/><stop offset="1" stopColor={e.far}/></linearGradient>
       <radialGradient id={key("opening")} cx=".5" cy=".42" r=".58"><stop stopColor={e.opening} stopOpacity={.74 + e.direct * .18}/><stop offset=".54" stopColor={e.opening} stopOpacity=".25"/><stop offset="1" stopColor={e.opening} stopOpacity="0"/></radialGradient>
@@ -52,11 +65,13 @@ export function ForestScene({ environment }: { environment?: ForestEnvironment }
       <linearGradient id={key("bark")} x1="0" y1="0" x2="1" y2="0"><stop stopColor={e.near}/><stop offset=".65" stopColor={e.near}/><stop offset="1" stopColor={e.barkLight}/></linearGradient>
       <radialGradient id={key("light")}><stop stopColor="#fff2a8" stopOpacity=".58"/><stop offset="1" stopColor="#f4ce62" stopOpacity="0"/></radialGradient>
       <linearGradient id={key("ground")} x1="0" y1="0" x2="0" y2="1"><stop stopColor={e.middle}/><stop offset="1" stopColor={e.near}/></linearGradient>
+      <radialGradient id={key("wet-ground")} cx=".5" cy=".45" r=".54"><stop stopColor={e.opening} stopOpacity=".33"/><stop offset=".48" stopColor={e.opening} stopOpacity=".12"/><stop offset="1" stopColor={e.opening} stopOpacity="0"/></radialGradient>
       <radialGradient id={key("soil")}><stop stopColor={e.soilLight} stopOpacity=".48"/><stop offset=".66" stopColor={e.soilLight} stopOpacity=".22"/><stop offset="1" stopColor={e.soilLight} stopOpacity="0"/></radialGradient>
       <g id={key("leaf")}>
         <path d="M0 0 Q-20 -18 -37 -44 Q-43 -61 -32 -92 Q-3 -74 10 -46 Q16 -20 0 0Z" fill={url("leaf-front")}/>
         <path d="M0 0 Q-16 -37 -32 -92 M-12 -31 l-19 -8 M-19 -50 l-15 -8 M-12 -31 l15 -13 M-19 -50 l10 -12" fill="none" stroke={e.leafLight} strokeOpacity=".36" strokeWidth=".85"/>
         <path d="M0 0 Q-20 -18 -37 -44 Q-43 -61 -32 -92 Q-29 -65 -15 -33Z" fill={e.leafShadow} opacity=".4"/>
+        <path className="plant-forest-wet" d="M-32 -92 Q-3 -74 10 -46 Q16 -20 0 0" fill="none" stroke={e.opening} strokeWidth="1.15" opacity={e.wetness * .38}/>
       </g>
       <g id={key("foliage")}>
         <path d="M0 0 Q-7 -77 2 -137 M0 0 Q-30 -39 -65 -58 M0 0 Q27 -42 66 -62" fill="none" stroke="currentColor" strokeWidth="2.2"/>
@@ -88,6 +103,7 @@ export function ForestScene({ environment }: { environment?: ForestEnvironment }
     <ellipse cx="630" cy="306" rx="475" ry="155" fill={url("mist")}/>
     <path d="M0 402 Q150 355 310 387 Q457 341 547 375 Q644 346 733 381 Q890 341 1200 378 V600 H0Z" fill={url("ground")}/>
     <path d="M603 350 Q555 415 610 451 Q656 479 552 600 H702 Q780 504 706 460 Q626 416 652 350Z" fill={e.opening} opacity={.10 + e.rain * .04}/>
+    <ellipse className="plant-forest-wet" cx="626" cy="481" rx="155" ry="56" fill={url("wet-ground")} opacity={e.wetness * .7}/>
     <ForestFireflies depth="far" intensity={e.firefly} glow={url("light")}/>
     <g fill={url("bark")}>
       {edgeTrees.map((t, i) => <g key={i} transform={"translate(" + t.x + " 0)"}>
@@ -102,6 +118,9 @@ export function ForestScene({ environment }: { environment?: ForestEnvironment }
     </g>
     {/* 空地只是自然光下的土壤，不显示虚构植物、边框或交互控件。 */}
     {PLANTING_SITES.map(site => <ellipse key={site.id} cx={site.x} cy={site.y} rx={site.rx} ry={site.ry} fill={url("soil")}/>)}
+    <g className="plant-forest-wet" opacity={e.wetness * .42} fill={url("wet-ground")}>
+      {PLANTING_SITES.map(site => <ellipse key={site.id} cx={site.x} cy={site.y} rx={site.rx * .85} ry={site.ry * .7}/>)}
+    </g>
     <ForestFireflies depth="near" intensity={e.firefly} glow={url("light")}/>
     <g className="plant-forest-rainfield" opacity={e.rain * .48} stroke="#d4e4df" strokeWidth=".8">
       {rain.map((r, i) => <path key={i} className="plant-forest-rain" style={{ animationDelay: r.delay + "s" }} d={"M" + r.x + " " + r.y + " l-7 32"}/>)}

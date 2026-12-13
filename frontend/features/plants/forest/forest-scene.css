@@ -2,20 +2,23 @@
 .plant-forest-scene { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
 .plant-forest-light { animation: plant-forest-breathe 6s ease-in-out infinite alternate; }
 .plant-forest-rain { animation: plant-forest-fall 1.4s linear infinite; }
-.plant-forest-scene[data-paused="true"] :is(.plant-forest-light, .plant-forest-rain) { animation-play-state: paused; }
 @keyframes plant-forest-breathe { from { opacity: .22; transform: translate(0, 0); } to { opacity: .88; transform: translate(var(--drift-x, 0px), var(--drift-y, 0px)); } }
 @keyframes plant-forest-fall { from { transform: translate(35px, -140px); opacity: 0; } 20%, 80% { opacity: 1; } to { transform: translate(-35px, 140px); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .plant-forest-light { animation: none; opacity: .5; transform: none; } .plant-forest-rain { animation: none; opacity: .4; } }
-@media (prefers-contrast: more), (forced-colors: active) { .plant-forest-scene { display: none; } }
 
-/* 保持同一棵树、同一粒萤火；切换环境只改变视觉参数，浏览器从当前值接续。 */
-.plant-forest-scene :is(rect, path, ellipse, g, use) { transition: fill .65s ease, stroke .65s ease; }
+/* 保留几何身份，只过渡环境材质；干燥慢于淋湿，不额外启动 JS 帧循环。 */
+.plant-forest-scene :is(rect, path, ellipse, g, use) { transition: fill .65s ease, stroke .65s ease, color .65s ease; }
 .plant-forest-scene stop { transition: stop-color .65s ease, stop-opacity .65s ease; }
 .plant-forest-scene > ellipse { transition: fill .65s ease, cx .65s ease, opacity .65s ease; }
 .plant-forest-scene :is(.plant-forest-fireflies, .plant-forest-rainfield) { transition: opacity .65s ease; }
+.plant-forest-scene .plant-forest-wet { transition: opacity 8s ease-out, stroke .65s ease; }
+.plant-forest-scene[data-wetting="true"] .plant-forest-wet { transition-duration: 1.6s, .65s; }
+.plant-forest-scene[data-paused="true"] :is(.plant-forest-light, .plant-forest-rain),
 .plant-forest-scene[data-firefly-active="false"] .plant-forest-light,
 .plant-forest-scene[data-rain-active="false"] .plant-forest-rain { animation-play-state: paused; }
 .plant-forest-scene[data-paused="true"] * { transition: none; }
 @media (prefers-reduced-motion: reduce), (prefers-contrast: more), (forced-colors: active) {
   .plant-forest-scene * { transition: none !important; animation: none !important; }
+  .plant-forest-light { opacity: .5; transform: none; }
+  .plant-forest-rain { opacity: .4; }
 }
+@media (prefers-contrast: more), (forced-colors: active) { .plant-forest-scene { display: none; } }
