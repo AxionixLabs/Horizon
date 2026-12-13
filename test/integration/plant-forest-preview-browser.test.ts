@@ -132,6 +132,26 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
         assert.equal(await vector.locator(".plant-forest-paint").count(),0);
         assert.equal(await vector.locator(".plant-forest-light").count(),44);
         assert.equal(await vector.locator(".plant-forest-rain").count(),40);
+        // 新图集断图只回退植株素材，不影响已选原画及隐形根部投影。
+        await fallback.route(/[/]botanical-canopy(?:-[^/]+)?[.]webp(?:[?]|$)/,route=>route.abort());
+        await fallback.getByRole("button",{name:"幻光插画校对"}).click();
+        await fallback.locator('[data-art-review="ready"][data-illustration="canopy"]').waitFor();
+        await fallback.getByRole("checkbox",{name:"植株融合校对（非业务样本）"}).check();
+        const legacy=fallback.locator('.forest-botanical-review[data-botanical-requested="canopy"][data-botanical-variant="legacy"][data-botanical-status="ready"]');
+        await legacy.waitFor();
+        assert.equal(await legacy.locator(".forest-botanical-sample").count(),6);
+        assert.equal(await legacy.locator(".forest-botanical-sample[mask]").count(),6);
+        assert.deepEqual(await legacy.boundingBox(),await fallback.locator(".forest-illustration-image").boundingBox());
+        await fallback.getByRole("checkbox",{name:"植株融合校对（非业务样本）"}).uncheck();
+        await fallback.route(/[/]botanical(?:-[^/]+)?[.]png(?:[?]|$)/,route=>route.abort());
+        await fallback.reload();
+        await fallback.getByRole("button",{name:"幻光插画校对"}).click();
+        await fallback.locator('[data-art-review="ready"][data-illustration="canopy"]').waitFor();
+        await fallback.getByRole("checkbox",{name:"植株融合校对（非业务样本）"}).check();
+        const vectorBotanical=fallback.locator('.forest-botanical-review[data-botanical-status="failed"][data-botanical-variant="vector"]');
+        await vectorBotanical.waitFor();
+        assert.equal(await vectorBotanical.locator(".forest-botanical-sample").count(),6);
+        assert.deepEqual(await vectorBotanical.boundingBox(),await fallback.locator(".forest-illustration-image").boundingBox());
       } finally { await fallback.close(); }
     } finally { await browser.close(); }
   } finally { await server.close(); }
