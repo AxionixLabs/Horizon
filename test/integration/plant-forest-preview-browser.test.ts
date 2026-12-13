@@ -114,6 +114,23 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       assert.equal(await botanical.locator(".forest-botanical-sample[mask]").count(),0);
       assert.deepEqual(await botanical.boundingBox(),embeddedBounds);
       await page.getByRole("checkbox",{name:"原画枝叶遮挡"}).check();
+      await page.getByRole("button",{name:"动态光学试验"}).click();
+      const canopyMotion=page.locator('.forest-illustration-motion[data-light-field="canopy"]');
+      await canopyMotion.waitFor();
+      await canopyMotion.locator('.forest-botanical-review[data-botanical-status="ready"]').waitFor();
+      assert.equal(await canopyMotion.locator('[data-atmosphere-layer="botanical"] .forest-botanical-sample').count(),6);
+      assert.equal(await canopyMotion.locator(".plant-forest-light").count(),44);
+      assert.equal(await canopyMotion.locator(".plant-forest-rain").count(),40);
+      assert.ok(await canopyMotion.evaluate(svg=>{
+        const far=svg.querySelector('[data-depth="far"]'),plants=svg.querySelector('[data-atmosphere-layer="botanical"]'),near=svg.querySelector('[data-depth="near"]');
+        return !!(far&&plants&&near&&(far.compareDocumentPosition(plants)&Node.DOCUMENT_POSITION_FOLLOWING)&&(plants.compareDocumentPosition(near)&Node.DOCUMENT_POSITION_FOLLOWING));
+      }));
+      await page.getByRole("button",{name:"晴昼",exact:true}).click();
+      const dayFilter=await canopyMotion.locator(".plant-botanical-image").first().evaluate(el=>getComputedStyle(el).filter);
+      await page.getByRole("button",{name:"晴夜",exact:true}).click();
+      await canopyMotion.locator(".plant-botanical-image").first().evaluate(el=>el.getAnimations().forEach(animation=>animation.finish()));
+      assert.notEqual(await canopyMotion.locator(".plant-botanical-image").first().evaluate(el=>getComputedStyle(el).filter),dayFilter);
+      await page.getByRole("button",{name:"动态光学试验"}).click();
       await page.getByRole("checkbox",{name:"植株融合校对（非业务样本）"}).uncheck();
       assert.equal(await botanical.count(),0);
       await page.locator(".forest-illustration-review input[type=file]").setInputFiles({name:"wrong.webp",mimeType:"image/webp",buffer:Buffer.from("wrong")});

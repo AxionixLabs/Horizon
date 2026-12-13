@@ -15,12 +15,12 @@ const resources={
   canopy:[{url:urls.canopy,width:CANOPY_BOTANICAL_ART.width,height:CANOPY_BOTANICAL_ART.height}],
 } as const;
 export function useBotanicalPaint(enabled:boolean,variant:BotanicalArtVariant="legacy"){return usePaintResources(resources[variant],enabled);}
-export function BotanicalPaint({form,environment,onError,variant="legacy"}:{form:PlantConfig["form"];environment:ForestEnvironment;onError:()=>void;variant?:BotanicalArtVariant}){
+export function BotanicalPaint({form,environment,onError,variant="legacy",filter}:{form:PlantConfig["form"];environment:ForestEnvironment;onError:()=>void;variant?:BotanicalArtVariant;filter?:string}){
   const id=useId(),material=botanicalMaterial(environment),frame=botanicalFrame(form);
   return <g data-botanical-paint="true" data-botanical-variant={variant}>
     <defs><clipPath id={id}><rect {...PLANT_ART_VIEW}/></clipPath></defs>
     <g clipPath={"url(#"+id+")"}>
-      <image href={urls[variant]} {...frame} preserveAspectRatio="none" className="plant-botanical-image" style={{filter:material.filter}} onError={onError}/>
+      <image href={urls[variant]} {...frame} preserveAspectRatio="none" className="plant-botanical-image" style={{filter:filter??material.filter}} onError={onError}/>
     </g>
   </g>;
 }

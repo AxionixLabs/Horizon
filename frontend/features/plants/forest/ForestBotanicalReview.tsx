@@ -1,3 +1,4 @@
+import { canopyPlantLight } from "./canopy-atmosphere.js";
 import { useId } from "react";
 import type { PlantConfig } from "../../../../src/plants/types.js";
 import type { ForestEnvironment } from "./environment.js";
@@ -12,13 +13,13 @@ import { PlantArt } from "./PlantArt.js";
 const forms:readonly PlantConfig["form"][]=["fern","broadleaf","flower","other","broadleaf","succulent"];
 const samples=CANOPY_SITES.map((site,i)=>({site,form:forms[i]!,...canopyOcclusion(site.id)})).sort((a,b)=>a.site.y-b.site.y);
 /** 非业务样本。遮挡只从植株图形扣除，直接露出同一背景，避免重复原画、色差及假土壤。 */
-export function ForestBotanicalReview({environment,occlusion=true,variant="canopy"}:{environment:ForestEnvironment;occlusion?:boolean;variant?:BotanicalArtVariant}){
+export function ForestBotanicalReview({environment,occlusion=true,variant="canopy",inAtmosphere=false}:{environment:ForestEnvironment;occlusion?:boolean;variant?:BotanicalArtVariant;inAtmosphere?:boolean}){
   const candidate=useBotanicalPaint(variant==="canopy","canopy");
   const legacy=useBotanicalPaint(variant==="legacy"||candidate.status==="failed","legacy");
   const paint=selectBotanicalArt(variant,candidate.status,legacy.status),uid=useId();
   const onPaintError=paint.variant==="canopy"?candidate.fail:legacy.fail;
   const key=(id:string,suffix:string)=>uid+"-"+id+"-"+suffix;
-  return <svg className="forest-botanical-review" data-botanical-status={paint.status} data-botanical-requested={variant} data-botanical-variant={paint.status==="ready"?paint.variant:"vector"} data-occlusion={occlusion?"leaf":"off"} aria-hidden="true" focusable="false"
+  return <svg className={inAtmosphere?"forest-botanical-review forest-botanical-in-atmosphere":"forest-botanical-review"} width={FOREST_VIEW.width} height={FOREST_VIEW.height} data-botanical-status={paint.status} data-botanical-requested={variant} data-botanical-variant={paint.status==="ready"?paint.variant:"vector"} data-occlusion={occlusion?"leaf":"off"} aria-hidden="true" focusable="false"
     viewBox={"0 0 "+FOREST_VIEW.width+" "+FOREST_VIEW.height} preserveAspectRatio="xMidYMid meet">
     <defs>
       {samples.map(({site,frame,polygons,fadeStart,fadeEnd})=><mask key={site.id} id={key(site.id,"mask")} maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse"
@@ -34,7 +35,7 @@ export function ForestBotanicalReview({environment,occlusion=true,variant="canop
       const f=embeddedPlantFrame(site);
       return <g key={site.id} data-site-id={site.id} className="forest-botanical-sample" mask={occlusion?"url(#"+key(site.id,"mask")+")":undefined}>
         <svg x={f.x} y={f.y} width={f.width} height={f.height} overflow="hidden">
-          <PlantArt form={form} environment={environment} painted={paint.status==="ready"} onPaintError={onPaintError} paintVariant={paint.variant} embedded/>
+          <PlantArt form={form} environment={environment} painted={paint.status==="ready"} onPaintError={onPaintError} paintVariant={paint.variant} embedded paintFilter={inAtmosphere?canopyPlantLight(environment,site.x,site.y).filter:undefined}/>
         </svg>
       </g>;
     })}

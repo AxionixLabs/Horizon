@@ -1,4 +1,5 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
+import { canopyAtmosphere } from "./canopy-atmosphere.js";
 import { FOREST_VIEW } from "./composition.js";
 import type { ForestEnvironment } from "./environment.js";
 import { ForestFireflies } from "./ForestFireflies.js";
@@ -8,11 +9,11 @@ import { illustrationLighting } from "./illustration-lighting.js";
 import "./forest-scene.css";
 
 /** 仅开发预览：空间照明与真实粒子层，不把固定插画光斑当成实时天气。 */
-export function ForestIllustrationMotion({url,environment:e,onError}:{url:string;environment:ForestEnvironment;onError:()=>void}){
+export function ForestIllustrationMotion({url,environment:e,onError,canopy=false,botanical}:{url:string;environment:ForestEnvironment;onError:()=>void;canopy?:boolean;botanical?:ReactNode}){
   const {host,active}=useForestActivity();
   const id=useId(),key=(name:string)=>id+"-"+name,fill=(name:string)=>"url(#"+key(name)+")";
-  const m=illustrationLighting(e),{width,height}=FOREST_VIEW;
-  return <svg ref={host} className="plant-forest-scene forest-illustration-motion" data-artwork="illustration-experiment"
+  const m=illustrationLighting(e),field=canopyAtmosphere(e),{width,height}=FOREST_VIEW;
+  return <svg ref={host} className="plant-forest-scene forest-illustration-motion" data-artwork="illustration-experiment" data-light-field={canopy?"canopy":"legacy"}
     data-paused={!active} data-firefly-active={m.firefly>.005} data-rain-active={m.rain>.005} data-wetting={m.rain>0}
     viewBox={"0 0 "+width+" "+height} preserveAspectRatio="xMidYMid meet" role="img" aria-label="幻光森林动态光学试验">
     <defs>
@@ -36,12 +37,13 @@ export function ForestIllustrationMotion({url,environment:e,onError}:{url:string
       <radialGradient id={key("light")}><stop stopColor="#fff3ae" stopOpacity=".5"/><stop offset="1" stopColor="#eedb8e" stopOpacity="0"/></radialGradient>
     </defs>
     <image href={url} width={width} height={height} preserveAspectRatio="none" onError={onError} className="forest-illustration-exposure"
-      style={{filter:"brightness("+m.exposure+") saturate("+m.saturation+")"}}/>
+      style={{filter:canopy?field.backgroundFilter:"brightness("+m.exposure+") saturate("+m.saturation+")"}}/>
+    {canopy&&<><ForestFireflies depth="far" intensity={m.firefly} glow={fill("light")}/>{botanical&&<g data-atmosphere-layer="botanical">{botanical}</g>}</>}
     <rect width={width} height={height} fill={fill("canopy")}/>
     <rect width={width} height={height} fill={fill("warm")}/>
     <rect width={width} height={height} fill={fill("air")}/>
     <rect width={width} height={height} fill={fill("ground")} style={{filter:"hue-rotate("+m.groundHue+"deg)"}}/>
-    <ForestFireflies depth="far" intensity={m.firefly} glow={fill("light")}/>
+    {!canopy&&<ForestFireflies depth="far" intensity={m.firefly} glow={fill("light")}/>}
     <rect className="plant-forest-wet" width={width} height={height} fill={fill("wet")} opacity={m.wetOpacity}/>
     <ForestFireflies depth="near" intensity={m.firefly} glow={fill("light")}/>
     <ForestRain intensity={m.rain}/>
