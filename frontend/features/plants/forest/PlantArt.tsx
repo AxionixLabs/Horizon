@@ -1,18 +1,19 @@
 import { useId } from "react";
 import type { PlantConfig } from "../../../../src/plants/types.js";
 import { PLANT_ART_VIEW } from "./art-composition.js";
+import type { BotanicalArtVariant } from "./canopy-botanical-contract.js";
 import { BotanicalPaint } from "./BotanicalPaint.js";
 import type { ForestEnvironment } from "./environment.js";
 
 /** 五类低成本矢量植株；只表示成员配置的形态，不声称精确识别品种。 */
-export function PlantArt({ form, environment: e, painted=false, onPaintError=()=>{}, embedded=false }: { form: PlantConfig["form"]; environment: ForestEnvironment; painted?:boolean;onPaintError?:()=>void;embedded?:boolean }) {
+export function PlantArt({ form, environment: e, painted=false, onPaintError=()=>{}, embedded=false, paintVariant="legacy" }: { form: PlantConfig["form"]; environment: ForestEnvironment; painted?:boolean;onPaintError?:()=>void;embedded?:boolean;paintVariant?:BotanicalArtVariant }) {
   const id = useId(), fill = "url(#" + id + ")";
   const leaf = "M0 0 Q-27 -22 -20 -51 Q12 -48 22 -27 Q20 -9 0 0Z";
   return <svg viewBox={Object.values(PLANT_ART_VIEW).join(" ")} aria-hidden="true" focusable="false" className="forest-plant-art" data-artwork={painted?"painted":"vector"} data-wetting={e.rain>0}>
     <defs><linearGradient id={id} x1="0" y1="1" x2=".9" y2="0"><stop stopColor={e.leafShadow}/><stop offset=".7" stopColor={e.plantLight}/><stop offset="1" stopColor={e.plantRim}/></linearGradient></defs>
     {!embedded&&<><path d="M-37 3 Q-26 -5 -9 -3 Q5 -8 28 -2 L41 4 Q23 10 4 7 Q-16 12 -37 3Z" fill="#071a21" opacity=".33"/>
     <path d="M-20 3 Q-8 -2 0 0 Q11 -3 24 3 Q8 6 -20 3Z" fill={e.soilLight} opacity=".28"/></>}
-    {painted ? <BotanicalPaint form={form} environment={e} onError={onPaintError}/> : form === "fern" ? <g fill={fill} stroke={e.plantLight} strokeWidth=".8">
+    {painted ? <BotanicalPaint form={form} environment={e} onError={onPaintError} variant={paintVariant}/> : form === "fern" ? <g fill={fill} stroke={e.plantLight} strokeWidth=".8">
       {[-55,-28,0,28,55].map((angle,index) => <g key={angle} transform={"rotate(" + angle + ") scale(" + (index%2 ? .84 : 1) + ")"}>
         <path d="M0 0 Q-4 -46 0 -89" fill="none" strokeWidth="1.8"/>
         {Array.from({length:6},(_,i) => <g key={i} transform={"translate(0 " + (-13-i*11) + ") scale(" + (1-i*.12) + ")"}><path d="M0 0 Q-22 -3 -23 -16 Q-8 -15 0 0Z M0 0 Q22 -4 23 -16 Q8 -15 0 0Z"/></g>)}

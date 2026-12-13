@@ -66,7 +66,13 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       assert.equal(await page.locator(".forest-botanical-sample").count(),0);
       await page.getByRole("checkbox",{name:"植株融合校对（非业务样本）"}).check();
       assert.equal(await page.locator(".forest-botanical-sample").count(),6);
-      await page.locator(".forest-botanical-review[data-botanical-status=ready]").waitFor();
+      await page.locator(".forest-botanical-review[data-botanical-status=ready][data-botanical-variant=canopy]").waitFor();
+      const botanicalFrameBounds=await page.locator(".forest-botanical-review").boundingBox();
+      await page.getByRole("checkbox",{name:"对照旧植株图集"}).check();
+      await page.locator(".forest-botanical-review[data-botanical-status=ready][data-botanical-variant=legacy]").waitFor();
+      assert.deepEqual(await page.locator(".forest-botanical-review").boundingBox(),botanicalFrameBounds);
+      await page.getByRole("checkbox",{name:"对照旧植株图集"}).uncheck();
+      await page.locator(".forest-botanical-review[data-botanical-status=ready][data-botanical-variant=canopy]").waitFor();
       await page.getByRole("checkbox",{name:"植株融合校对（非业务样本）"}).uncheck();
       assert.equal(await page.locator(".forest-botanical-sample").count(),0);
       await page.getByRole("button",{name:"幻光溪流原画"}).click();
