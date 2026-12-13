@@ -9,7 +9,7 @@ export class PlantAccessError extends Error {
 }
 function authorize(principal: ApiPrincipal | undefined, permission: "plants:read" | "plants:care" | "plants:manage" = "plants:read"): ApiPrincipal {
   if (principal?.kind !== "user") throw new PlantAccessError(401, "请使用平台账号登录");
-  if (!hasPermission(principal, "plants:read") || !hasPermission(principal, permission)) throw new PlantAccessError(403, "当前账号没有所需植物养护权限");
+  if (principal.passwordChangeRequired || !hasPermission(principal, "plants:read") || !hasPermission(principal, permission)) throw new PlantAccessError(403, "当前账号没有所需植物养护权限");
   return principal;
 }
 function input(value: unknown, allowed: readonly string[]): Record<string, unknown> {

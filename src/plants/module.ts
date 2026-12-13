@@ -22,7 +22,7 @@ export function createPlantModule(repository: PlantRepository): RelayModule {
         async handle(request, params): Promise<ApiResponse> {
           const headers = { "cache-control": "no-store" };
           try {
-            if (method !== "GET" && (request.principal?.kind !== "user" || request.headers[actorHeader] !== request.principal.id)) throw new PlantError(409, "登录账号已变化，请刷新页面后操作");
+            if ((method !== "GET" || request.headers[actorHeader] !== undefined) && (request.principal?.kind !== "user" || request.headers[actorHeader] !== request.principal.id)) throw new PlantError(409, "登录账号已变化，请刷新页面后操作");
             return { status: success, body: await handler(request, params), headers };
           } catch (error) {
             const known = error instanceof PlantError || error instanceof PlantAccessError;

@@ -60,3 +60,11 @@ test("并发登记幂等、冲突拒绝、历史保留及归档后释放位置",
   assert.ok(read); read.name = "外部修改";
   assert.equal((await repository.find(other))?.name, "绿萝");
 });
+
+test("仓储拒绝同版本篡改、跳版本以及缺失养护记录的变更",async()=>{
+  const repository=new InMemoryPlantRepository();await repository.create(newPlant(id,config,now));
+  await assert.rejects(repository.change(id,undefined,plant=>({plant:{...plant,name:"被覆盖"}})),/仓储变更契约/);
+  await assert.rejects(repository.change(id,undefined,plant=>({plant:{...plant,revision:3}})),/仓储变更契约/);
+  await assert.rejects(repository.change(id,recordId,plant=>({plant:{...plant,revision:2}})),/仓储变更契约/);
+  assert.equal((await repository.find(id))?.name,"绿萝");assert.equal((await repository.find(id))?.revision,1);
+});

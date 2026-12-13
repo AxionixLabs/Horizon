@@ -9,7 +9,8 @@ function validate(value:ClimateView):ClimateView{
   const sample=value?.sample;
   if((value?.status!=="fresh"&&value?.status!=="stale")||!sample||sample.source!=="OpenWeather"||!FOREST_WEATHERS.includes(sample.weather)||
     !Number.isSafeInteger(sample.dataAt)||!(sample.cloud===null||(Number.isFinite(sample.cloud)&&sample.cloud>=0&&sample.cloud<=1)))return unavailable;
-  return climateView(sample,Date.now());
+  const current=climateView(sample,Date.now());
+  return value.status==="stale"&&current.sample?{status:"stale",sample:current.sample}:current;
 }
 export function useForestClimate(actor:string|undefined,minute:number){
   const [state,setState]=useState<{actor:string;view:ClimateView}|null>(null);

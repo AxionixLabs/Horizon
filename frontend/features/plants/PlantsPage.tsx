@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useAuth } from "../../app/auth.js";
+import { useAuth,PermissionLocked } from "../../app/auth.js";
 import { requestJson } from "../../shared/api.js";
+import { shenzhenDayKey } from "./plant-view.js";
 import { ForestScene } from "./forest/ForestScene.js";
 import { ForestPlants } from "./forest/ForestPlants.js";
 import { ForestFocus } from "./forest/ForestFocus.js";
@@ -20,9 +21,15 @@ function canRestoreFocus(element:HTMLElement|null):element is HTMLElement {
 }
 
 export function PlantsPage() {
+  const auth=useAuth();
+  if(!auth.user||!auth.permissions.includes("plants:read"))return <PermissionLocked/>;
+  return <PlantsWorkspace key={auth.user.id}/>;
+}
+
+function PlantsWorkspace() {
   const auth = useAuth();
   const [snapshot, setSnapshot] = useState<PlantSnapshot | null>(null);
-  const [error,setError] = useState(""), [attempt,setAttempt] = useState(0);
+  const [error,setError] = useState(""), [attempt,setAttempt] = useState(0),[reading,setReading]=useState(true);
   const [grove,setGrove] = useState("main"), [selected,setSelected] = useState<string | null>(null);
   const [edit,setEdit]=useState<PlantEdit|null>(null),[busy,setBusy]=useState(false),[history,setHistory]=useState(false),[saved,setSaved]=useState<{id:string;nonce:number}|null>(null),[archived,setArchived]=useState(false);
   const [pulse,setPulse]=useState<{id:string;nonce:number}|null>(null);
@@ -30,18 +37,22 @@ export function PlantsPage() {
   const detail = useRef<HTMLElement>(null), trigger = useRef<HTMLElement | null>(null),editorTrigger=useRef<HTMLElement|null>(null),addButton=useRef<HTMLButtonElement>(null),index=useRef<HTMLElement>(null),refreshButton=useRef<HTMLButtonElement>(null);
   const readable = auth.permissions.includes("plants:read"), actor = auth.user?.id;
   const manage=readable&&auth.permissions.includes("plants:manage"),care=readable&&auth.permissions.includes("plants:care");
+  const dayKey=shenzhenDayKey(minute*60000);
+  // 编辑/提交期间不替换快照；结束后追赶已经跨越的深圳业务日。
+  const [readDay,setReadDay]=useState(dayKey);
+  useEffect(()=>{if(!busy&&!edit&&readDay!==dayKey)setReadDay(dayKey);},[busy,edit,readDay,dayKey]);
   useEffect(() => {
     if (!readable || !actor) { setSnapshot(null); return; }
     const controller = new AbortController();
-    setSnapshot(null); setError("");
-    void requestJson<PlantSnapshot>("/api/v1/plants", { signal:controller.signal, cache:"no-store" }).then(value => {
+    setError("");setReading(true);
+    void requestJson<PlantSnapshot>("/api/v1/plants", { signal:controller.signal, cache:"no-store",headers:{"x-platform-actor-id":actor} }).then(value => {
       if (!controller.signal.aborted) {
         if (!Array.isArray(value?.plants) || typeof value.today !== "string") throw new Error("植物数据格式无效");
         setSnapshot(value);
       }
-    }).catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "读取失败"); });
+    }).catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "读取失败"); }).finally(()=>{if(!controller.signal.aborted)setReading(false);});
     return () => controller.abort();
-  },[actor,readable,attempt]);
+  },[actor,readable,attempt,readDay]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const update = () => {
@@ -82,12 +93,12 @@ export function PlantsPage() {
   },[pulse]);
   const site=entries.find(item=>item.plant.id===plant?.id)?.site;
   const free=PLANTING_SITES.find(site=>!entries.some(item=>item.site.id===site.id));
-  const add=(source:HTMLElement)=>{if(manage&&snapshot&&!edit&&!busy){setPulse(null);setSaved(null);editorTrigger.current=source;setArchived(false);setEdit({kind:"create",grove:activeGrove,site:free?.id??PLANTING_SITES[0].id});}};
-  const open=(kind:"configure"|"care"|"plan"|"archive",source:HTMLElement)=>{if(plant&&!edit&&!busy){setPulse(null);setSaved(null);editorTrigger.current=source;setArchived(false);setEdit({kind,plant});}};
+  const add=(source:HTMLElement)=>{if(manage&&snapshot&&!edit&&!busy&&!reading&&!error&&readDay===dayKey){setPulse(null);setSaved(null);editorTrigger.current=source;setArchived(false);setEdit({kind:"create",grove:activeGrove,site:free?.id??PLANTING_SITES[0].id});}};
+  const open=(kind:"configure"|"care"|"plan"|"archive",source:HTMLElement)=>{if(plant&&!edit&&!busy&&!reading&&!error&&readDay===dayKey){setPulse(null);setSaved(null);editorTrigger.current=source;setArchived(false);setEdit({kind,plant});}};
   const save=async(write:PlantWrite)=>{
-    if(!actor||!readable||((write.kind==="care"||write.kind==="plan")?!care:!manage))throw new Error("当前操作权限已撤回");
+    if(!actor||!readable||reading||error||((write.kind==="care"||write.kind==="plan")?!care:!manage))throw new Error("当前操作权限已撤回");
     const updated=await writePlant(actor,write);
-    if(updated?.id!==write.id||!Number.isSafeInteger(updated.revision)||!updated.location||!updated.due||((write.kind==="archive")!==Boolean(updated.archivedAt)))throw new Error("保存回执无效，请重新读取确认");
+    if(updated?.id!==write.id||!Number.isSafeInteger(updated.revision)||updated.revision<(write.kind==="create"?1:write.revision+1)||!updated.location||!updated.due||((write.kind==="archive")!==Boolean(updated.archivedAt)))throw new Error("保存回执无效，请重新读取确认");
     setSnapshot(current=>current?{...current,plants:[...current.plants.filter(p=>p.id!==updated.id),...(!updated.archivedAt?[updated]:[])]}:current);
     const receipt={id:updated.id,nonce:Date.now()};
     setSaved(receipt);setPulse(updated.archivedAt||document.hidden?null:receipt);setEdit(null);
@@ -103,18 +114,19 @@ export function PlantsPage() {
   return <section data-plant-forest className="plants-workspace" aria-labelledby="plants-title" onKeyDown={event=>{if(event.key==="Escape"&&(plant||edit)){event.stopPropagation();if(edit)closeEditor();else close();}}}>
     <header className="plants-heading"><div><small>FIREFLY FOREST</small><h1 id="plants-title">萤火之森</h1></div><div className="plants-tools">
       {groves.length>1 && <label>林间空间 <select disabled={!!edit||busy} value={activeGrove} onChange={event=>{setGrove(event.target.value);setSelected(null);setHistory(false);setSaved(null);setPulse(null);}}>{groves.map(id=><option key={id} value={id}>{id==="main"?"主森林":id}</option>)}</select></label>}
-      {manage&&snapshot&&<button type="button" ref={addButton} disabled={!!edit||busy} onClick={event=>add(event.currentTarget)}>种植</button>}<button type="button" ref={refreshButton} disabled={!!edit||busy} onClick={()=>{setHistory(false);setSaved(null);setPulse(null);setAttempt(n=>n+1);}}>刷新</button>
+      {manage&&snapshot&&<button type="button" ref={addButton} disabled={!!edit||busy||reading||!!error||readDay!==dayKey} onClick={event=>add(event.currentTarget)}>种植</button>}<button type="button" ref={refreshButton} disabled={!!edit||busy} onClick={()=>{setHistory(false);setSaved(null);setPulse(null);setAttempt(n=>n+1);}}>刷新</button>
     </div></header>
     <div className="plants-stage">
       <ForestScene environment={environment}/>
       <ForestFocus site={site} visible={Boolean(snapshot&&readable&&plant)}/>
       {snapshot && readable && <ForestPlants plants={plants} grove={activeGrove} selected={selected} environment={environment} onSelect={select} disabled={!!edit||busy} saved={pulse}/>}
-      {plant&&site&&!edit&&(care||manage)&&<div className="forest-local-actions" data-side={site.x<FOREST_VIEW.width/2?"right":"left"} style={{left:(site.x+(site.x<FOREST_VIEW.width/2?site.rx:-site.rx))/FOREST_VIEW.width*100+"%",top:site.y/FOREST_VIEW.height*100+"%"}} aria-label="林间操作"><div className="forest-local-content">
+      {plant&&site&&!edit&&!reading&&!error&&readDay===dayKey&&(care||manage)&&<div className="forest-local-actions" data-side={site.x<FOREST_VIEW.width/2?"right":"left"} style={{left:(site.x+(site.x<FOREST_VIEW.width/2?site.rx:-site.rx))/FOREST_VIEW.width*100+"%",top:site.y/FOREST_VIEW.height*100+"%"}} aria-label="林间操作"><div className="forest-local-content">
         {care&&<button type="button" aria-label="在林间登记养护" onClick={event=>open("care",event.currentTarget)}>养护</button>}{manage&&<button type="button" aria-label="在林间调整植物" onClick={event=>open("configure",event.currentTarget)}>配置</button>}
       </div></div>}
       <span className="plants-weather" title={climate.sample?"城市天气数据时间："+new Date(climate.sample.dataAt).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"})+" · 来源 OpenWeather；非室内观测":"深圳日照独立计算，未使用实况天气"}>深圳 · {climateLabel}{climate.sample?" · "+weatherLabel+" · OpenWeather":""}</span>
       {snapshot && entries.length===0 && <span className="plants-empty">这片林间空间尚未种植植物</span>}
     </div>
+    {snapshot&&error&&<p className="plants-state" role="alert">刷新失败，当前为上次读取的数据：{error}</p>}
     {!snapshot && (error ? <div className="plants-state" role="alert">{error}<button type="button" onClick={()=>setAttempt(n=>n+1)}>重新读取</button></div> : <p role="status" className="plants-state">正在读取植物…</p>)}
     {snapshot && readable && <div className="plants-understory">
       {entries.length===0 && <p className="plants-accessible-empty">这片林间空间尚未种植植物</p>}
@@ -125,18 +137,18 @@ export function PlantsPage() {
         <dl className="plants-care-grid">{(Object.keys(careLabels) as (keyof typeof careLabels)[]).map(kind=><div key={kind}><dt>{careLabels[kind]}</dt><dd>{plant.due[kind]?.dueDate ?? "未安排复查"}</dd><small>{plant.latestCare[kind] ? "最近 "+plant.latestCare[kind] : "暂无实际记录"}{plant.due[kind] && plant.due[kind]!.daysRemaining<=0 ? " · 待复查":""}</small></div>)}</dl>
         {plant.environment && <p>{plant.environment}</p>}{plant.notes && <p>{plant.notes}</p>}
         <div className="plants-detail-actions">
-          {care&&<><button type="button" disabled={!!edit||busy} onClick={event=>open("care",event.currentTarget)}>登记养护</button><button type="button" disabled={!!edit||busy} onClick={event=>open("plan",event.currentTarget)}>维护周期</button></>}
+          {care&&<><button type="button" disabled={!!edit||busy||reading||!!error||readDay!==dayKey} onClick={event=>open("care",event.currentTarget)}>登记养护</button><button type="button" disabled={!!edit||busy} onClick={event=>open("plan",event.currentTarget)}>维护周期</button></>}
           {manage&&<><button type="button" disabled={!!edit||busy} onClick={event=>open("configure",event.currentTarget)}>调整植物</button><button type="button" disabled={!!edit||busy} onClick={event=>open("archive",event.currentTarget)}>归档植物</button></>}
           <button type="button" aria-expanded={history} onClick={()=>setHistory(value=>!value)}>养护历史</button>
         </div>
-        {care&&actor&&<ForestLetter key={plant.id+":"+plant.revision} plant={plant} actor={actor} disabled={!!edit||busy} onAdopt={(suggestion,source)=>{if(!edit&&!busy&&suggestion.plantId===plant.id&&suggestion.revision===plant.revision&&suggestion.intervalDays!==null){editorTrigger.current=source;setEdit({kind:"plan",plant,suggestion});}}}/>}
-        {history&&<PlantHistory key={plant.id+":"+plant.revision} id={plant.id}/>}
+        {care&&actor&&<ForestLetter key={plant.id+":"+plant.revision} plant={plant} actor={actor} disabled={!!edit||busy||reading||!!error||readDay!==dayKey} onAdopt={(suggestion,source)=>{if(!edit&&!busy&&!reading&&!error&&readDay===dayKey&&suggestion.plantId===plant.id&&suggestion.revision===plant.revision&&suggestion.intervalDays!==null){editorTrigger.current=source;setEdit({kind:"plan",plant,suggestion});}}}/>}
+        {history&&<PlantHistory key={plant.id+":"+plant.revision} id={plant.id} actor={actor!}/>}
       </section>}
       {edit&&<PlantEditor key={edit.kind+":"+(edit.kind==="create"?edit.grove:edit.plant.id)} edit={edit} plants={plants} today={snapshot.today} allowed={edit.kind==="care"||edit.kind==="plan"?care:manage} onWrite={save} onClose={closeEditor} busy={busy} onBusy={setBusy}/>}
       {saved&&<p className="plants-saved" role="status">已保存</p>}
       </div>
     </div>}
     <footer className="plants-footer"><span>致敬 Iris · 萤火之森</span>{readable&&snapshot&&<button type="button" disabled={!!edit||busy} aria-expanded={archived} onClick={()=>setArchived(value=>!value)}>归档历史</button>}<a href="#tasks">返回任务管理</a></footer>
-    {archived&&readable&&snapshot&&<ArchivedPlants/>}
+    {archived&&readable&&snapshot&&<ArchivedPlants actor={actor!}/>}
   </section>;
 }

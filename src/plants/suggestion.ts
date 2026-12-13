@@ -2,7 +2,7 @@ import type { AiTextRequest, AiTextResult } from "../ai/types.js";
 import type { ApiPrincipal } from "../core/http-routes.js";
 import { hasPermission } from "../security/types.js";
 import type { PlantRepository } from "./repository.js";
-import { parsePlantId, PlantError } from "./model.js";
+import { parsePlantId } from "./model.js";
 import { SCHEDULED_CARE_KINDS } from "./types.js";
 import type { PlantSuggestion } from "./suggestion-types.js";
 
@@ -37,11 +37,14 @@ export class PlantSuggestionService {
   constructor(private readonly repository:PlantRepository,private readonly options:PlantSuggestionOptions){}
   private async guard(principal:ApiPrincipal|undefined){
     if(!allowed(principal))throw new PlantSuggestionError(403,"当前账号没有植物养护权限");
-    if(!allowed(await this.options.resolvePrincipal(principal!.id)))throw new PlantSuggestionError(403,"植物养护权限已变化");
+    const current=await this.options.resolvePrincipal(principal!.id);
+    if(current?.id!==principal!.id||!allowed(current))throw new PlantSuggestionError(403,"植物养护权限已变化");
     if(!await this.options.enabled())throw new PlantSuggestionError(503,"植物 AI 建议尚未启用");
   }
   async status(principal:ApiPrincipal|undefined){
-    if(!allowed(principal)||!allowed(await this.options.resolvePrincipal(principal!.id)))throw new PlantSuggestionError(403,"当前账号没有植物养护权限");
+    if(!allowed(principal))throw new PlantSuggestionError(403,"当前账号没有植物养护权限");
+    const current=await this.options.resolvePrincipal(principal!.id);
+    if(current?.id!==principal!.id||!allowed(current))throw new PlantSuggestionError(403,"当前账号没有植物养护权限");
     return {enabled:await this.options.enabled()};
   }
   async suggest(principal:ApiPrincipal|undefined,id:string,value:unknown,signal?:AbortSignal):Promise<PlantSuggestion>{

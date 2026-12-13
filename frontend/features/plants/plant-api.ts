@@ -19,6 +19,6 @@ export async function writePlant(actor:string, write:PlantWrite):Promise<PlantVi
   if(write.kind==="plan") return requestJson<PlantView>(path+"/plans/"+write.careKind,options("PUT",{revision:write.revision,plan:write.plan}));
   return (await requestJson<{plant:PlantView;record:CareRecord;replay:boolean}>(path+"/care-records",options("POST",{revision:write.revision,record:write.record}))).plant;
 }
-export function readPlantRecords(id:string,offset:number,signal:AbortSignal) {
-  return requestJson<{records:CareRecord[];nextOffset:number|null}>(base+"/"+encodeURIComponent(id)+"/care-records?limit=20&offset="+offset,{signal,cache:"no-store"});
+export function readPlantRecords(id:string,offset:number,signal:AbortSignal,actor:string) {
+  return requestJson<{records:CareRecord[];nextOffset:number|null}>(base+"/"+encodeURIComponent(id)+"/care-records?limit=20&offset="+offset,{signal,cache:"no-store",headers:{"x-platform-actor-id":actor}});
 }

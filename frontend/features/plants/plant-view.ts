@@ -17,3 +17,6 @@ export function plantsInGrove(plants: readonly PlantView[], groveId: string) {
 export function needsCare(plant: PlantView) {
   return Object.values(plant.due).some(due => due && due.daysRemaining <= 0);
 }
+
+/** 只用于决定重新读取服务端日历的时机；业务日期仍取服务端 snapshot.today。 */
+export function shenzhenDayKey(ms:number):string { return new Date(ms+8*3600_000).toISOString().slice(0,10); }

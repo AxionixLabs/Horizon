@@ -12,7 +12,7 @@ export function ForestLetter({plant,actor,disabled,onAdopt}:{plant:PlantView;act
   useEffect(()=>{
     let status:AbortController|undefined;
     const refresh=()=>{
-      status?.abort();status=new AbortController();const controller=status;
+      status?.abort();setEnabled(false);pending.current?.abort();pending.current=null;setBusy(false);setResult(null);status=new AbortController();const controller=status;
       void requestJson<{enabled:boolean}>("/api/v1/plants/ai/status",{signal:controller.signal,cache:"no-store"}).then(value=>{
         if(controller.signal.aborted)return;
         setEnabled(value.enabled===true);
@@ -23,6 +23,7 @@ export function ForestLetter({plant,actor,disabled,onAdopt}:{plant:PlantView;act
     refresh();window.addEventListener("focus",refresh);window.addEventListener(AI_CAPABILITIES_CHANGED,refresh);window.addEventListener("storage",storage);
     return()=>{status?.abort();pending.current?.abort();pending.current=null;window.removeEventListener("focus",refresh);window.removeEventListener(AI_CAPABILITIES_CHANGED,refresh);window.removeEventListener("storage",storage);};
   },[actor]);
+  useEffect(()=>{if(disabled&&pending.current){pending.current.abort();pending.current=null;setBusy(false);}},[disabled]);
   const cancel=()=>{pending.current?.abort();pending.current=null;setBusy(false);setOpen(false);setResult(null);setError("");};
   const generate=async()=>{
     if(pending.current||disabled||!enabled)return;

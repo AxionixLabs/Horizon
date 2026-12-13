@@ -1,6 +1,6 @@
 import type { SqlExecutor } from "../storage/database.js";
 import { PlantError } from "./model.js";
-import type { PlantRepository, PlantChange } from "./repository.js";
+import { assertPlantChange,type PlantRepository,type PlantChange } from "./repository.js";
 import type { Plant, CareRecord } from "./types.js";
 
 type Database = SqlExecutor & { withConnection<T>(run: (client: SqlExecutor) => Promise<T>): Promise<T> };
@@ -39,7 +39,7 @@ export class PostgresPlantRepository implements PlantRepository {
         if (!before) throw new PlantError(404, "植物不存在");
         const previous = recordId === undefined ? undefined : (await client.query<{ data: CareRecord }>("SELECT data FROM plant_care_records WHERE plant_id = $1 AND id = $2", [id, recordId])).rows[0]?.data;
         const change = apply(structuredClone(before), structuredClone(previous));
-        if (change.plant.id !== id || (change.record && (change.record.plantId !== id || change.record.id !== recordId || previous))) throw new Error("植物仓储变更契约无效");
+        assertPlantChange(before,recordId,previous,change);
         if (change.plant.revision !== before.revision) {
           const p = change.plant;
           await client.query("UPDATE plants SET grove_id=$2, site_id=$3, archived_at=$4, data=$5::jsonb WHERE id=$1", [id, p.location.groveId, p.location.siteId, p.archivedAt, JSON.stringify(p)]);

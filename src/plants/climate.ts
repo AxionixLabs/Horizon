@@ -52,6 +52,7 @@ export function openWeatherSource(config:PlantClimateConfig,fetcher:typeof fetch
 export class PlantClimateCache{
   private last:ClimateSample|null=null;
   private nextAttempt=0;
+  private failed=false;
   private pending:Promise<void>|undefined;
   constructor(private readonly source?: (now:number)=>Promise<ClimateSample>,private readonly clock=()=>Date.now()){}
   async read():Promise<ClimateView>{
@@ -63,15 +64,16 @@ export class PlantClimateCache{
           const sample=await source(this.clock());
           const state=climateView(sample,this.clock());
           if(state.status==="unavailable"||sample.dataAt<(this.last?.dataAt??0))throw new Error("气象数据过期");
-          this.last=sample;
+          this.last=sample;this.failed=false;
           this.nextAttempt=this.clock()+(state.status==="fresh"?WEATHER_REFRESH_MS:120_000);
-        }catch{this.nextAttempt=this.clock()+120_000;}
+        }catch{this.failed=true;this.nextAttempt=this.clock()+120_000;}
       }).finally(()=>{this.pending=undefined;});
     }
     if(this.pending){
       // 已有未过期数据时立即返回；首次加载或完全过期才等待。
       if(climateView(this.last,this.clock()).sample===null)await this.pending;
     }
-    return climateView(this.last,this.clock());
+    const view=climateView(this.last,this.clock());
+    return this.failed&&view.sample?{status:"stale",sample:view.sample}:view;
   }
 }

@@ -88,6 +88,7 @@ test("plant access is explicitly granted by groups and revoked on the same sessi
     const grant = await security.createGroup("植物业务授权", "", ["plants:read"]);
     await security.updateGroup(grant.id, { memberIds: [member.id] });
     assert.equal((await plantCall("", cookies.member!)).status, 200);
+    assert.equal((await plantCall("", cookies.member!, "GET", undefined, admin.id)).status, 409);
     assert.equal((await plantCall("", cookies.member!, "POST", creation, member.id)).status, 403);
     await security.updateGroup(grant.id, { permissions: ["plants:read", "plants:manage"] });
     assert.equal((await plantCall("", cookies.member!, "POST", creation)).status, 409);

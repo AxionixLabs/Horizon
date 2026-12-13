@@ -32,3 +32,13 @@ test("固定 HTTPS 来源、无配置默认关闭、光照云量与雨雾独立"
   assert.ok(forestEnvironment({instant,weather:"cloudy",cloudCover:.2}).direct>forestEnvironment({instant,weather:"cloudy",cloudCover:.8}).direct);
   assert.ok(forestEnvironment({instant,weather:"rain",cloudCover:0}).rain>0);
 });
+
+test("刷新失败即标记缓存，即使原观测尚不足三十分钟",async()=>{
+  let now=start,fail=false;
+  const cache=new PlantClimateCache(async t=>{if(fail)throw new Error("offline");return parseOpenWeather(body(t),t);},()=>now);
+  assert.equal((await cache.read()).status,"fresh");
+  fail=true;now+=10*60000;await cache.read();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal((await cache.read()).status,"stale");
+  fail=false;now+=120000;await cache.read();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal((await cache.read()).status,"fresh");
+});

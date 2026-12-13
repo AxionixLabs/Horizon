@@ -1,7 +1,16 @@
+import { isDeepStrictEqual } from "node:util";
 import { PlantError } from "./model.js";
 import type { CareRecord, Plant } from "./types.js";
 
 export interface PlantChange { plant: Plant; record?: CareRecord }
+export function assertPlantChange(before:Plant,recordId:string|undefined,previous:CareRecord|undefined,change:PlantChange):void {
+  if(change.plant.id!==before.id||!Number.isSafeInteger(change.plant.revision)
+    || (change.plant.revision!==before.revision&&change.plant.revision!==before.revision+1)
+    || (change.plant.revision===before.revision&&!isDeepStrictEqual(change.plant,before))
+    || (change.record&&(change.plant.revision!==before.revision+1||change.record.plantId!==before.id||change.record.id!==recordId||previous))
+    || (recordId!==undefined&&change.plant.revision!==before.revision&&!change.record)
+    || (previous&&change.plant.revision!==before.revision))throw new Error("植物仓储变更契约无效");
+}
 export interface PlantRepository {
   list(includeArchived?: boolean): Promise<Plant[]>;
   find(id: string): Promise<Plant | undefined>;
@@ -38,7 +47,7 @@ export class InMemoryPlantRepository implements PlantRepository {
     const key = recordId === undefined ? undefined : this.recordKey(id, recordId);
     const previous = key === undefined ? undefined : this.care.get(key);
     const change = apply(structuredClone(before), structuredClone(previous));
-    if (change.plant.id !== id || (change.record && (change.record.plantId !== id || change.record.id !== recordId || previous))) throw new Error("植物仓储变更契约无效");
+    assertPlantChange(before,recordId,previous,change);
     this.checkLocation(change.plant);
     // 先复制所有输出，再提交；同步回调期间不存在 await 或其他写入插入点。
     const result = structuredClone(change);
