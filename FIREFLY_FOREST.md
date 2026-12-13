@@ -78,3 +78,7 @@ src/plants 独立 RelayModule 由 application 装配；内存和 PostgreSQL 仓�
 ### 02-A · Living Roots / Domain Foundation
 植物领域独立于视觉：共享稳定种植位 ID（几何仍由前端负责）、林间空间 ID、真实配置、四类独立计划与观察记录、修订号、归档、服务端业务日历、记录幂等语义及仓储契约。空位唯一性按林间空间与位置组合约束，归档释放位置但保留历史；补录以最大实际日期推进，观察不改变其他养护类型。无周期不生成提醒，不自动推断健康。首次内存实现采用同步变更回调与克隆隔离，测试并发重复登记、位置冲突、版本、跨日及归档。
 当前仅领域与内存仓储源码；无生产路由、数据库迁移、权限扩张或 AI 调用。后续 02-B 完成 PostgreSQL 事务与唯一索引、权限服务、HTTP 装配及部署迁移顺序；记录纠正审计、分页读取和生产验收仍待完成。
+
+### 02-B · Durable Roots
+新增 PostgreSQL 植物及养护记录表、活动位置部分唯一索引、植物行锁事务及记录复合主键；归档保留记录。部署脚本在候选 API/Worker 启动前执行新增迁移，不在应用启动建表。配置、计划及养护记录均检查修订版本，重复登记返回既有回执；重复创建返回冲突，客户端应刷新而不是自动重放。历史按实际日期分页，当前为 offset 分页，并发插入时应刷新。
+正式模块装配到 application。API：GET/POST /api/v1/plants，PATCH /api/v1/plants/:id，POST /api/v1/plants/:id/archive，PUT /api/v1/plants/:id/plans/:kind，GET/POST /api/v1/plants/:id/care-records。写入要求 x-platform-actor-id 与当前登录主体一致；plants:read 必需，care 与 manage 分别由权限分组授予（既有超级管理员全权限惯例保留）。普通读权限不增加写权限，禁止服务主体进入领域服务。创建与配置采用完整 config 对象，登记采用 revision + record；服务端计算到期日。尚未接入正式页面、AI 或深圳实况。新增服务单测与隔离 schema 的 PostgreSQL 集成用例；执行时需 TEST_POSTGRES_URL，未运行不得记通过。历史纠正审计、真实数据库重启和前端联调待后续验收。

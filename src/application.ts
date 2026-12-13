@@ -1,3 +1,6 @@
+import { createPlantModule } from "./plants/module.js";
+import { InMemoryPlantRepository } from "./plants/repository.js";
+import { PostgresPlantRepository } from "./plants/postgres-repository.js";
 import { createOvertimeModule } from "./overtime/module.js";
 import { InMemoryOvertimeRepository, PostgresOvertimeRepository } from "./overtime/repository.js";
 import { createWorkflowFrameworkModule } from "./workflows/module.js";
@@ -116,6 +119,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
     createManagementUiModule(),
     createPhoneLoanModule(phoneLoanService, phoneLoanTemplates, releaseTestingRepository, config.phoneLoanNotifications),
+    createPlantModule(database ? new PostgresPlantRepository(database) : new InMemoryPlantRepository()),
     createOvertimeModule(database ? new PostgresOvertimeRepository(database) : new InMemoryOvertimeRepository(), config.ai ? {
       ai: config.ai, settings: aiSettings, repository: database ? new PostgresWorkflowRepository(database) : new InMemoryWorkflowRepository(),
       facts: new PersonalTaskFacts(releaseTestingRepository), resolvePrincipal: id => securityService.resolvePrincipal(id),

@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { ApiPrincipal } from "../../src/core/http-routes.js";
+import { PlantService, PlantAccessError } from "../../src/plants/service.js";
+import { InMemoryPlantRepository } from "../../src/plants/repository.js";
+import { PlantError } from "../../src/plants/model.js";
+
+const actor = (permissions: string[], id = "actor"): ApiPrincipal => ({ kind: "user", id, roles: ["member"], groups: [], permissions });
+const reader = actor(["plants:read"]), manager = actor(["plants:read","plants:manage"]), carer = actor(["plants:read","plants:care"]);
+const id = "10000000-0000-4000-8000-000000000001";
+const record = { id: "20000000-0000-4000-8000-000000000001", kind: "water", date: "2026-12-12", notes: "" };
+const config = { name: "绿萝", species: null, form: "broadleaf", location: { groveId: "main", siteId: "fern-bank" }, environment: "", notes: "" };
+const make = () => new PlantService(new InMemoryPlantRepository(), () => new Date("2026-12-14T02:00:00+08:00"));
+const denied = (error: unknown) => error instanceof PlantAccessError && error.status === 403;
+test("读取、养护、配置独立授权，写权限不能替代读权限", async () => {
+  const service = make();
+  await assert.rejects(service.list(undefined), PlantAccessError);
+  await assert.rejects(service.create(reader,{id,config}), denied);
+  await assert.rejects(service.create(actor(["plants:manage"]),{id,config}), denied);
+  await service.create(manager,{id,config});
+  await assert.rejects(service.care(manager,id,{revision:1,record}),denied);
+  await assert.rejects(service.configure(carer,id,{revision:1,config}),denied);
+  assert.equal((await service.list(reader)).plants.length,1);
+  assert.equal((await service.list(reader)).today,"2026-12-14");
+});
+test("重复回执、独立周期、冲突拒绝与归档历史", async () => {
+  const service = make();
+  await service.create(manager,{id,config});
+  await service.plan(carer,id,"water",{revision:1,plan:{intervalDays:5,anchorDate:null}});
+  const saved = await service.care(carer,id,{revision:2,record});
+  assert.equal(saved.record.actorId,"actor");
+  assert.equal(saved.plant.due.water?.dueDate,"2026-12-17");
+  assert.equal(saved.replay,false);
+  const replay = await service.care(carer,id,{revision:2,record});
+  assert.equal(replay.replay,true);
+  assert.deepEqual(replay.record,saved.record);
+  assert.equal(replay.plant.revision,3);
+  await assert.rejects(service.care(actor(["plants:read","plants:care"],"another"),id,{revision:2,record}), (e: unknown) => e instanceof PlantError && e.status===409);
+  await assert.rejects(service.records(reader,id,101), PlantError);
+  await service.archive(manager,id,{revision:3});
+  assert.equal((await service.list(reader)).plants.length,0);
+  assert.equal((await service.list(reader,true)).plants.length,1);
+  assert.equal((await service.records(reader,id,1)).records.length,1);
+});

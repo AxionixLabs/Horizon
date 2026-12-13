@@ -8,7 +8,7 @@ export const PERMISSION_KEYS = [
   "task:content:write", "task:evidence:upload", "task:reorder", "project:manage",
   "settings:read", "settings:write", "report:read", "report:generate", "report:sign", "report:delete", "report:rules:write",
   "identity:manage", "group:manage", "audit:read",
-  "notification:manage", "plants:read", "overtime:read",
+  "notification:manage", "plants:read", "plants:care", "plants:manage", "overtime:read",
 ] as const;
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
 
@@ -44,7 +44,7 @@ export function hasPermission(principal: ApiPrincipal | undefined, permission: s
 }
 
 /** Independent additions only; role and task-ownership rules cannot be reconfigured by groups. */
-export const GROUP_PERMISSION_KEYS: readonly PermissionKey[] = ["plants:read", "overtime:read", "task:reorder", "audit:read"];
+export const GROUP_PERMISSION_KEYS: readonly PermissionKey[] = ["plants:read", "plants:care", "plants:manage", "overtime:read", "task:reorder", "audit:read"];
 
 export function isRole(value: unknown): value is RoleKey {
   return typeof value === "string" && (ROLE_KEYS as readonly string[]).includes(value);

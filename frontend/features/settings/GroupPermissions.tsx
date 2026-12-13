@@ -1,6 +1,8 @@
 /** Only independently enforced grants belong here; role/ownership rules remain unchanged. */
 export const extraGroupPermissions = [
   { value: "plants:read", label: "访问植间来信", description: "进入植间来信，不增加任务管理权限" },
+  { value: "plants:care", label: "植物养护", description: "登记养护记录与调整计划，须同时授予植物访问权限" },
+  { value: "plants:manage", label: "植物配置", description: "添加、配置与归档植物，须同时授予植物访问权限" },
   { value: "overtime:read", label: "访问加班清单", description: "查看、填写和修改本人记录；管理员可查看全部记录" },
   { value: "task:reorder", label: "调整任务排序", description: "拖动任务卡排序，不含项目排序或内容修改" },
   { value: "audit:read", label: "查询事件记录", description: "通过审计接口查询事件，不可修改或删除" },

@@ -8,10 +8,10 @@ export interface PlantRepository {
   create(plant: Plant): Promise<Plant>;
   /** 同一事务内读取植物及幂等记录、执行同步领域变更、检查位置冲突并提交。 */
   change(id: string, recordId: string | undefined, apply: (plant: Plant, previous?: CareRecord) => PlantChange): Promise<PlantChange>;
-  records(id: string): Promise<CareRecord[]>;
+  records(id: string, limit?: number, offset?: number): Promise<CareRecord[]>;
 }
 
-/** 第一阶段契约实现。生产 PostgreSQL 与服务鉴权在下一提交装配。 */
+/** 内存实现与生产仓储共享同步领域变更契约。 */
 export class InMemoryPlantRepository implements PlantRepository {
   private readonly plants = new Map<string, Plant>();
   private readonly care = new Map<string, CareRecord>();
@@ -47,7 +47,7 @@ export class InMemoryPlantRepository implements PlantRepository {
     if (storedRecord && key !== undefined) this.care.set(key, storedRecord);
     return result;
   }
-  async records(id: string): Promise<CareRecord[]> {
-    return structuredClone([...this.care.values()].filter(r => r.plantId === id).sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id)));
+  async records(id: string, limit?: number, offset = 0): Promise<CareRecord[]> {
+    return structuredClone([...this.care.values()].filter(r => r.plantId === id).sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id)).slice(offset, limit === undefined ? undefined : offset + limit));
   }
 }
