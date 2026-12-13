@@ -1,5 +1,7 @@
 /** 场景参数只描述视觉环境，不代表植物实际生理状态。 */
-export type ForestWeather = "clear" | "cloudy" | "overcast" | "rain" | "fog" | "unknown";
+import { SHENZHEN_REFERENCE,type ForestWeather } from "../../../../src/plants/climate-contract.js";
+export { SHENZHEN_REFERENCE } from "../../../../src/plants/climate-contract.js";
+export type { ForestWeather } from "../../../../src/plants/climate-contract.js";
 export type ForestSeason = "spring" | "summer" | "autumn" | "winter";
 type RGB = readonly [number, number, number];
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -15,7 +17,6 @@ const climate: Record<ForestWeather, { cloud: number; rain: number; fog: number 
 };
 const RAD = Math.PI / 180;
 // 固定深圳城市参考点，而非用户位置。太阳位置为低成本艺术照明近似，不用于天文服务。
-export const SHENZHEN_REFERENCE = { latitude: 22.5431, longitude: 114.0579, timezone: "Asia/Shanghai" } as const;
 export function shenzhenSun(instant: Date) {
   const ms = instant.getTime();
   if (!Number.isFinite(ms)) throw new RangeError("无效环境时间");
@@ -44,10 +45,12 @@ function seasonalColor(day: number, days: number): RGB {
   }
   return seasons.winter;
 }
-export interface ForestEnvironmentInput { instant: Date; weather?: ForestWeather; previewSeason?: ForestSeason; }
-export function forestEnvironment({ instant, weather = "unknown", previewSeason }: ForestEnvironmentInput) {
+export interface ForestEnvironmentInput { instant: Date; weather?: ForestWeather; previewSeason?: ForestSeason; cloudCover?: number | null; }
+export function forestEnvironment({ instant, weather = "unknown", previewSeason, cloudCover }: ForestEnvironmentInput) {
   const sun = shenzhenSun(instant);
-  const w = climate[weather];
+  const baseline = climate[weather];
+  const cloud=typeof cloudCover==="number"&&Number.isFinite(cloudCover)?clamp(cloudCover):baseline.cloud;
+  const w={...baseline,cloud:weather==="rain"||weather==="fog"?Math.max(cloud,baseline.cloud*.8):cloud};
   const season = previewSeason ? seasons[previewSeason] : seasonalColor(sun.day, sun.days);
   const daylight = smooth(-8, 16, sun.elevation);
   const twilight = smooth(-12, -1, sun.elevation) * (1 - smooth(3, 25, sun.elevation));

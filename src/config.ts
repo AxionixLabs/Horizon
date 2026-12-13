@@ -1,3 +1,4 @@
+import { loadPlantClimateConfig,type PlantClimateConfig } from "./plants/climate.js";
 import { loadQaReportConfig, type QaReportConfig } from "./reporting/config.js";
 import { loadWebTaskSyncConfig, type WebTaskSyncConfig } from "./task-sync/config.js";
 import { loadAiConfig, type AiConfig } from "./ai/config.js";
@@ -52,6 +53,7 @@ export interface Config {
   webTaskSync?: WebTaskSyncConfig;
   publicationReview?: PublicationReviewConfig;
   ai?: AiConfig;
+  plantClimate?: PlantClimateConfig;
   agent?: AgentConfig;
   pipelineEvidence?: PipelineEvidenceConfig;
   zentaoStatistics?: ZentaoStatisticsConfig;
@@ -214,6 +216,7 @@ export function loadConfig(): Config {
     ...(webTaskSync ? { webTaskSync } : {}),
     ...(publicationReview ? { publicationReview } : {}),
     ai,
+    plantClimate: loadPlantClimateConfig(),
     ...(agent.enabled ? { agent } : {}),
     ...(pipelineEvidence ? { pipelineEvidence } : {}),
     ...(zentaoStatistics ? { zentaoStatistics } : {}),

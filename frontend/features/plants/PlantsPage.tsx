@@ -6,6 +6,7 @@ import { ForestPlants } from "./forest/ForestPlants.js";
 import { forestEnvironment } from "./forest/environment.js";
 import { careLabels, formLabels, groveIds, needsCare, plantsInGrove, type PlantSnapshot } from "./plant-view.js";
 import { PlantEditor,type PlantEdit } from "./PlantEditor.js";
+import { useForestClimate } from "./use-forest-climate.js";
 import { ForestLetter } from "./ForestLetter.js";
 import { PlantHistory } from "./PlantHistory.js";
 import { ArchivedPlants } from "./ArchivedPlants.js";
@@ -47,7 +48,11 @@ export function PlantsPage() {
     document.addEventListener("visibilitychange",update); update();
     return () => {clearTimeout(timer);document.removeEventListener("visibilitychange",update);};
   },[]);
-  const environment = useMemo(() => forestEnvironment({instant:new Date(minute*60000),weather:"unknown"}),[minute]);
+  const climate=useForestClimate(readable?actor:undefined,minute);
+  const weather=climate.sample?.weather??"unknown",cloud=climate.sample?.cloud??null;
+  const environment = useMemo(() => forestEnvironment({instant:new Date(minute*60000),weather,cloudCover:cloud}),[minute,weather,cloud]);
+  const climateLabel=climate.status==="unconfigured"?"天气未配置":climate.status==="unavailable"?"天气暂不可用":climate.status==="stale"?"天气缓存": "当前天气";
+  const weatherLabel={clear:"晴",cloudy:"多云",overcast:"阴",rain:"雨",fog:"雾",unknown:"未映射"}[weather];
   const plants = snapshot?.plants ?? [];
   const groves = groveIds(plants);
   const activeGrove = groves.includes(grove) ? grove : "main";
@@ -91,7 +96,7 @@ export function PlantsPage() {
       {plant&&site&&!edit&&(care||manage)&&<div className="forest-local-actions" data-side={site.x<FOREST_VIEW.width/2?"right":"left"} style={{left:(site.x+(site.x<FOREST_VIEW.width/2?site.rx:-site.rx))/FOREST_VIEW.width*100+"%",top:site.y/FOREST_VIEW.height*100+"%"}} aria-label="林间操作">
         {care&&<button type="button" aria-label="在林间登记养护" onClick={event=>open("care",event.currentTarget)}>养护</button>}{manage&&<button type="button" aria-label="在林间调整植物" onClick={event=>open("configure",event.currentTarget)}>配置</button>}
       </div>}
-      <span className="plants-weather">深圳日照 · 天气未接入</span>
+      <span className="plants-weather" title={climate.sample?"城市天气数据时间："+new Date(climate.sample.dataAt).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"})+" · 来源 OpenWeather；非室内观测":"深圳日照独立计算，未使用实况天气"}>深圳 · {climateLabel}{climate.sample?" · "+weatherLabel+" · OpenWeather":""}</span>
       {snapshot && entries.length===0 && <span className="plants-empty">这片林间空间尚未种植植物</span>}
     </div>
     {!snapshot && (error ? <div className="plants-state" role="alert">{error}<button type="button" onClick={()=>setAttempt(n=>n+1)}>重新读取</button></div> : <p role="status" className="plants-state">正在读取植物…</p>)}

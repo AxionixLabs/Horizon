@@ -1,3 +1,4 @@
+import { createPlantClimateModule } from "./plants/climate-module.js";
 import { createPlantSuggestionModule, plantSuggestionCapability } from "./plants/suggestion-module.js";
 import { createPlantModule } from "./plants/module.js";
 import { InMemoryPlantRepository } from "./plants/repository.js";
@@ -122,6 +123,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createManagementUiModule(),
     createPhoneLoanModule(phoneLoanService, phoneLoanTemplates, releaseTestingRepository, config.phoneLoanNotifications),
     createPlantModule(plantRepository),
+    createPlantClimateModule(config.plantClimate),
     createPlantSuggestionModule(plantRepository, aiSettings, id => securityService.resolvePrincipal(id), config.ai),
     createOvertimeModule(database ? new PostgresOvertimeRepository(database) : new InMemoryOvertimeRepository(), config.ai ? {
       ai: config.ai, settings: aiSettings, repository: database ? new PostgresWorkflowRepository(database) : new InMemoryWorkflowRepository(),
