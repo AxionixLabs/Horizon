@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { ForestScene } from "./ForestScene.js";
-import { FOREST_VIEW, PLANTING_SITES } from "./composition.js";
+import { PLANTING_SITES } from "./composition.js";
+import { ForestSiteOverlay } from "./ForestSiteOverlay.js";
+import { ForestIllustrationReview } from "./ForestIllustrationReview.js";
 import type { ForestSeason, ForestWeather } from "./environment.js";
 import { PREVIEW_PRESETS, previewEnvironment } from "./preview-model.js";
 import "./forest-preview.css";
@@ -16,23 +18,25 @@ export function ForestPreview() {
   const [minute, setMinute] = useState(22 * 60);
   const [weather, setWeather] = useState<ForestWeather>("clear");
   const [sites, setSites] = useState(false);
+  const [artReview,setArtReview]=useState(false);
   const hour = times[minute]!;
   const environment = useMemo(() => previewEnvironment(season, hour, weather), [season, hour, weather]);
   return <main className="forest-preview">
     <header><div><small>HORIZON / FIREFLY FOREST</small><h1>萤火之森</h1></div><span>开发预览 · 非实时天气</span></header>
     <div className="forest-preview-controls">
+      <button type="button" aria-pressed={artReview} onClick={()=>setArtReview(value=>!value)}>幻光插画校对</button>
+      {!artReview&&<>
       <div role="group" aria-label="环境预设">{PREVIEW_PRESETS.map(p => <button type="button" key={p.id} aria-pressed={hour === p.hour && weather === p.weather} onClick={() => { setMinute(toMinute(p.hour)); setWeather(p.weather); }}>{p.label}</button>)}</div>
       <label>季节 <select value={season} onChange={event => { const option = seasons.find(([id]) => id === event.target.value); if (option) setSeason(option[0]); }}>{seasons.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
       <label>天气 <select value={weather} onChange={event => { const option = weathers.find(([id]) => id === event.target.value); if (option) setWeather(option[0]); }}>{weathers.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
       <label className="forest-preview-time">深圳时间 <output>{hour}</output><input type="range" min="0" max="1439" step="1" value={minute} aria-valuetext={hour} onChange={event => setMinute(Number(event.target.value))}/></label>
+      </>}
       <label><input type="checkbox" checked={sites} onChange={event => setSites(event.target.checked)}/> 种植位置</label>
     </div>
-    <div className="forest-preview-stage">
+    {artReview?<ForestIllustrationReview sites={sites}/>:<div className="forest-preview-stage">
       <ForestScene environment={environment}/>
-      {sites && <svg className="forest-preview-sites" viewBox={"0 0 " + FOREST_VIEW.width + " " + FOREST_VIEW.height} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-        {PLANTING_SITES.map((site, index) => <g key={site.id}><ellipse cx={site.x} cy={site.y} rx={site.rx} ry={site.ry} fill="#091c28" fillOpacity=".5" stroke="#f5ebae" strokeDasharray="4 5" strokeWidth="1.5"/><text x={site.x} y={site.y + 5} textAnchor="middle" fill="#fff3c5" fontSize="17">{index + 1}</text></g>)}
-      </svg>}
-    </div>
+      {sites&&<ForestSiteOverlay/>}
+    </div>}
     <footer><span>致敬 Iris · 萤火之森</span><span>{sites ? "编号仅用于布局校对，不代表真实植物。" : "同一构图 · 独立种植空间"}</span></footer>
     {sites && <p className="forest-preview-description">当前构图预留 {PLANTING_SITES.length} 处种植位置；不显示模拟植物，也不保存养护数据。</p>}
   </main>;
