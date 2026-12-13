@@ -1,3 +1,6 @@
+import type { PlantingSiteId } from "../../../../src/plants/location.js";
+export type { PlantingSiteId } from "../../../../src/plants/location.js";
+
 /** 统一场景坐标；植物层和环境层必须使用同一投影。 */
 export const FOREST_VIEW = { width: 1200, height: 600 } as const;
 
@@ -11,5 +14,4 @@ export const PLANTING_SITES = [
   { id: "moss-bank", x: 949, y: 465, rx: 66, ry: 17 },
   { id: "near-left", x: 423, y: 535, rx: 81, ry: 20 },
   { id: "near-right", x: 810, y: 542, rx: 83, ry: 20 },
-] as const;
-export type PlantingSiteId = typeof PLANTING_SITES[number]["id"];
+] as const satisfies readonly { id: PlantingSiteId; x: number; y: number; rx: number; ry: number }[];
