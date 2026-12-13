@@ -39,7 +39,7 @@ export function ForestPreview() {
       <ForestScene environment={environment}/>
       {sites&&<ForestSiteOverlay/>}
     </div>}
-    <footer><span>致敬 Iris · 萤火之森</span><span>{sites ? "编号仅用于布局校对，不代表真实植物。" : "同一构图 · 独立种植空间"}</span></footer>
-    {sites && <p className="forest-preview-description">当前构图预留 {PLANTING_SITES.length} 处种植位置；不显示模拟植物，也不保存养护数据。</p>}
+    <footer><span>致敬 Iris · 萤火之森</span><span>{sites ? "编号仅用于布局校对，不代表真实植物。" : "同一构图 · 林下共生"}</span></footer>
+    {sites && <p className="forest-preview-description">当前标定 {PLANTING_SITES.length} 处位置；仅用于开发校对，不保存养护数据。</p>}
   </main>;
 }

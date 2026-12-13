@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { ILLUSTRATION_LAYOUTS,NEUTRAL_ART,NEUTRAL_SITES,ILLUSTRATION_TOTAL_BUDGET,assertIllustrationAsset,assertIllustrationSites } from "../../frontend/features/plants/forest/illustration-layout.js";
+import { ILLUSTRATION_LAYOUTS,ILLUSTRATION_DEFAULT,CANOPY_ART,CANOPY_SITES,NEUTRAL_ART,NEUTRAL_SITES,ILLUSTRATION_TOTAL_BUDGET,assertIllustrationAsset,assertIllustrationSites } from "../../frontend/features/plants/forest/illustration-layout.js";
 import { PLANTING_SITES } from "../../frontend/features/plants/forest/composition.js";
-test("两幅真实候选独立身份、投影与总预算",()=>{
+test("三幅真实候选独立身份、投影与总预算",()=>{
   let total=0;
   for(const {art} of Object.values(ILLUSTRATION_LAYOUTS)){
     const bytes=readFileSync("frontend/features/plants/forest/paint/enchanted/"+art.name);
@@ -29,4 +29,21 @@ test("新地形六个独立候选位置保持业务 ID，不改变生产坐标",
   assert.throws(()=>assertIllustrationSites(NEUTRAL_SITES.slice(1)));
   assert.throws(()=>assertIllustrationSites(NEUTRAL_SITES.map((s,i)=>i===0?{...s,x:0}:s)));
   assert.throws(()=>assertIllustrationSites(NEUTRAL_SITES.map((s,i)=>i===0?{...s,x:NEUTRAL_SITES[1].x,y:NEUTRAL_SITES[1].y}:s)));
+});
+
+import { embeddedPlantFrame } from "../../frontend/features/plants/forest/illustration-botanical.js";
+import { PLANT_ART_ANCHOR,PLANT_ART_VIEW } from "../../frontend/features/plants/forest/art-composition.js";
+test("已选森林默认采用隐形锚点，根部映射不改变生产数据",()=>{
+  assert.equal(ILLUSTRATION_DEFAULT,"canopy");
+  assert.equal(CANOPY_ART.stage,"composition-approved");
+  assert.equal(ILLUSTRATION_LAYOUTS.canopy.terrain,"embedded-review");
+  assertIllustrationSites(CANOPY_SITES);
+  assert.deepEqual(CANOPY_SITES.map(s=>s.id),PLANTING_SITES.map(s=>s.id));
+  for(const s of CANOPY_SITES){
+    const f=embeddedPlantFrame(s);
+    assert.ok(f.x>=0&&f.y>=0&&f.x+f.width<=1200&&f.y+f.height<=600);
+    assert.ok(Math.abs(f.x+f.width/2-s.x)<1e-8);
+    assert.ok(Math.abs(f.y+f.height*PLANT_ART_ANCHOR-s.y)<1e-8);
+    assert.equal(f.width/f.height,PLANT_ART_VIEW.width/PLANT_ART_VIEW.height);
+  }
 });

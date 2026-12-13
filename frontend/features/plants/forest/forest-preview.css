@@ -31,3 +31,10 @@ body { margin: 0; }
 .forest-illustration-choices button {min-height:44px;padding:6px 12px;border:1px solid #587582;border-radius:9px;background:#183344;color:#f0f4ef;font:inherit}
 .forest-illustration-choices button[aria-pressed="true"] {background:#c9deba;color:#102a2c;border-color:#c9deba}
 .forest-illustration-choices button:focus-visible {outline:2px solid #f3e4a4;outline-offset:3px}
+
+/* 仅开发校对。样本不盖住现有 UI，底部渐隐直接露出原画植被。 */
+.forest-embedded-toggle { display:inline-flex; gap:8px; align-items:center; min-height:44px; font-size:.85rem; }
+.forest-botanical-review { position:absolute; inset:0; pointer-events:none; }
+.forest-botanical-sample { position:absolute; pointer-events:none; mask-image:linear-gradient(to bottom,#000 0%,#000 67%,rgba(0,0,0,.85) 78%,transparent 95%); }
+.forest-botanical-sample .forest-plant-art { display:block; width:100%; height:100%; }
+.forest-preview-sites { z-index:2; }

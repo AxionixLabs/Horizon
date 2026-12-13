@@ -62,7 +62,13 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       await page.getByRole("button",{name:"幻光插画校对"}).click();
       await page.locator('[data-art-review="ready"]').waitFor();
       assert.equal(await page.locator(".forest-illustration-image").count(),1);
-      assert.equal(await page.locator("[data-art-review=ready]").getAttribute("data-illustration"),"neutral");
+      assert.equal(await page.locator("[data-art-review=ready]").getAttribute("data-illustration"),"canopy");
+      assert.equal(await page.locator(".forest-botanical-sample").count(),0);
+      await page.getByRole("checkbox",{name:"植株融合校对（非业务样本）"}).check();
+      assert.equal(await page.locator(".forest-botanical-sample").count(),6);
+      await page.locator(".forest-botanical-review[data-botanical-status=ready]").waitFor();
+      await page.getByRole("checkbox",{name:"植株融合校对（非业务样本）"}).uncheck();
+      assert.equal(await page.locator(".forest-botanical-sample").count(),0);
       await page.getByRole("button",{name:"幻光溪流原画"}).click();
       await page.locator("[data-art-review=ready][data-illustration=glowing]").waitFor();
       assert.equal(await page.locator("[data-art-review=ready]").getAttribute("data-terrain"),"blocked");
