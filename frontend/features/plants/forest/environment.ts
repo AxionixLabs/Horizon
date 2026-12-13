@@ -58,8 +58,14 @@ export function forestEnvironment({ instant, weather = "unknown", previewSeason 
   const middle = blend(forest, [12, 38, 53], .30 + (1 - daylight) * .29);
   const near = blend(middle, [6, 20, 35], .49);
   const opening = blend(blend([66, 150, 164], [209, 230, 202], daylight), [242, 199, 194], twilight * (1 - w.cloud) * .85);
-  return { ...sun, daylight, direct, fog: w.fog, rain: w.rain, firefly: (1 - daylight) * (1 - w.rain * .72),
-    sky: rgb(sky), far: rgb(far), middle: rgb(middle), near: rgb(near), opening: rgb(opening), light: rgb(blend([148, 180, 178], [255, 230, 160], direct)),
+  // 冷青空气与局部暖霞分离；阴雨仍保留少量散射暖色，深夜不伪造日光。
+  const warmGlow = twilight * (.22 + .78 * (1 - w.cloud));
+  const leafShadow = blend(near, [12, 49, 67], .25);
+  const leafLight = blend(blend([24, 77, 91], season, daylight * .74), opening, .15 + direct * .22);
+  const barkLight = blend(middle, opening, .09 + direct * .12);
+  const soilLight = blend(middle, opening, .10 + daylight * .12);
+  return { ...sun, daylight, direct, fog: w.fog, rain: w.rain, warmGlow, firefly: (1 - daylight) * (1 - w.rain * .72),
+    sky: rgb(sky), far: rgb(far), middle: rgb(middle), near: rgb(near), opening: rgb(opening), leafShadow: rgb(leafShadow), leafLight: rgb(leafLight), barkLight: rgb(barkLight), soilLight: rgb(soilLight), light: rgb(blend([148, 180, 178], [255, 230, 160], direct)),
     lightX: clamp(.5 + Math.sin(sun.azimuth * RAD) * .43), weather };
 }
 export type ForestEnvironment = ReturnType<typeof forestEnvironment>;
