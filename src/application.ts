@@ -1,3 +1,4 @@
+import { createPlantSuggestionModule, plantSuggestionCapability } from "./plants/suggestion-module.js";
 import { createPlantModule } from "./plants/module.js";
 import { InMemoryPlantRepository } from "./plants/repository.js";
 import { PostgresPlantRepository } from "./plants/postgres-repository.js";
@@ -87,8 +88,9 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
   const testReportRepository = database ? new PostgresTestReportRepository(database) : new InMemoryTestReportRepository();
   const securityService = new SecurityService(config.auth ?? loadAuthConfig({}),
     database ? new PostgresSecurityRepository(database) : new InMemorySecurityRepository(), () => releaseTestingRepository.listPersonnel());
+  const plantRepository = database ? new PostgresPlantRepository(database) : new InMemoryPlantRepository();
   const aiSettings = new AiSettingsService(database ? new PostgresAiSettingsRepository(database) : new InMemoryAiSettingsRepository(),
-    [overtimeDraftCapability(() => Boolean(config.ai?.enabled))]);
+    [overtimeDraftCapability(() => Boolean(config.ai?.enabled)), plantSuggestionCapability(() => Boolean(config.ai?.enabled && config.ai.apiKey))]);
   const modules: RelayModule[] = [];
   if (database) modules.push(createStorageModule(database));
   modules.push(
@@ -119,7 +121,8 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
     createManagementUiModule(),
     createPhoneLoanModule(phoneLoanService, phoneLoanTemplates, releaseTestingRepository, config.phoneLoanNotifications),
-    createPlantModule(database ? new PostgresPlantRepository(database) : new InMemoryPlantRepository()),
+    createPlantModule(plantRepository),
+    createPlantSuggestionModule(plantRepository, aiSettings, id => securityService.resolvePrincipal(id), config.ai),
     createOvertimeModule(database ? new PostgresOvertimeRepository(database) : new InMemoryOvertimeRepository(), config.ai ? {
       ai: config.ai, settings: aiSettings, repository: database ? new PostgresWorkflowRepository(database) : new InMemoryWorkflowRepository(),
       facts: new PersonalTaskFacts(releaseTestingRepository), resolvePrincipal: id => securityService.resolvePrincipal(id),

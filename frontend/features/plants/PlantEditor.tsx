@@ -1,5 +1,6 @@
 import { useEffect,useRef,useState,type FormEvent } from "react";
 import type { CareKind,PlantConfig,ScheduledCareKind } from "../../../src/plants/types.js";
+import type { PlantSuggestion } from "../../../src/plants/suggestion-types.js";
 import type { PlantingSiteId } from "../../../src/plants/location.js";
 import { createClientUuid } from "../../shared/client-id.js";
 import { ApiError } from "../../shared/api.js";
@@ -9,14 +10,16 @@ import { type PlantWrite } from "./plant-api.js";
 
 export type PlantEdit =
   | {kind:"create";grove:string;site:PlantingSiteId}
-  | {kind:"configure"|"care"|"plan"|"archive";plant:PlantView};
+  | {kind:"configure"|"care"|"plan"|"archive";plant:PlantView;suggestion?:PlantSuggestion};
 const labels={...careLabels,observe:"观察"} as const;
 const editTitles={create:"种植植物",configure:"调整植物",care:"登记养护",plan:"维护周期",archive:"归档植物"} as const;
 export function PlantEditor({edit,plants,today,allowed,onWrite,onClose,busy,onBusy}:{edit:PlantEdit;plants:readonly PlantView[];today:string;allowed:boolean;onWrite:(write:PlantWrite)=>Promise<void>;onClose:()=>void;busy:boolean;onBusy:(busy:boolean)=>void}) {
   const plant=edit.kind==="create"?null:edit.plant;
   const initial:PlantConfig=plant?{name:plant.name,species:plant.species,form:plant.form,location:{...plant.location},environment:plant.environment,notes:plant.notes}:{name:"",species:null,form:"broadleaf",location:{groveId:edit.kind==="create"?edit.grove:"main",siteId:edit.kind==="create"?edit.site:"fern-bank"},environment:"",notes:""};
-  const [config,setConfig]=useState(initial),[kind,setKind]=useState<CareKind>("water"),[planKind,setPlanKind]=useState<ScheduledCareKind>("water");
-  const [interval,setInterval]=useState(String(plant?.plans.water?.intervalDays??"")),[anchor,setAnchor]=useState(plant?.plans.water?.anchorDate??"");
+  const suggestion=edit.kind==="plan"?edit.suggestion:undefined;
+  const initialKind=suggestion?.kind??"water";
+  const [config,setConfig]=useState(initial),[kind,setKind]=useState<CareKind>("water"),[planKind,setPlanKind]=useState<ScheduledCareKind>(initialKind);
+  const [interval,setInterval]=useState(String(suggestion?.intervalDays??plant?.plans[initialKind]?.intervalDays??"")),[anchor,setAnchor]=useState(plant?.plans[initialKind]?.anchorDate??"");
   const [date,setDate]=useState(today),[notes,setNotes]=useState(""),[confirm,setConfirm]=useState(false);
   const [error,setError]=useState(""),[blocked,setBlocked]=useState(false);
   const [id]=useState(createClientUuid),lock=useRef(false),editor=useRef<HTMLElement>(null);
@@ -66,7 +69,7 @@ export function PlantEditor({edit,plants,today,allowed,onWrite,onClose,busy,onBu
           <label>养护类型<select value={planKind} onChange={e=>{const value=e.target.value as ScheduledCareKind;setPlanKind(value);setInterval(String(plant?.plans[value]?.intervalDays??""));setAnchor(plant?.plans[value]?.anchorDate??"");}}>{Object.entries(careLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
           <label>复查周期（天）<input type="number" min={1} max={3660} step={1} placeholder="留空取消计划" value={interval} onChange={e=>setInterval(e.target.value)}/></label>
           <label>基准日期<input type="date" max={today} value={anchor} onChange={e=>setAnchor(e.target.value)}/></label>
-          <p>只安排复查；是否养护应根据真实植物情况决定。</p>
+          <p>{suggestion?"AI 建议已预填，请人工检查后保存；基准日期未自动修改。":"只安排复查；是否养护应根据真实植物情况决定。"}</p>
         </>}
         {edit.kind==="archive"&&<label className="plants-confirm"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/>归档后释放位置，保留历史记录。</label>}
         <button type="submit" disabled={blocked||(edit.kind==="archive"&&!confirm)}>{busy?"正在保存…":edit.kind==="archive"?"确认归档":"保存"}</button>

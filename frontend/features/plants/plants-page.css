@@ -68,3 +68,15 @@
 .plants-footer button,.plants-archive button { min-height:44px; padding:6px 12px; border:1px solid #79928a66; border-radius:10px; background:transparent; color:inherit; }
 .plants-archive { margin-top:10px; display:grid; gap:8px; overflow-wrap:anywhere; }
 .plants-archive > div { border-bottom:1px solid #79928a44; padding-bottom:8px; }
+
+.forest-letter { margin-top:12px; }
+.forest-letter-entry,.forest-letter-content button { min-height:44px; border:1px solid #79928a66; border-radius:12px; padding:6px 12px; background:transparent; color:inherit; cursor:pointer; }
+.forest-letter-entry { display:inline-flex; align-items:center; gap:9px; }
+.forest-letter-entry i { width:7px; height:7px; border-radius:50%; background:#a6bb70; box-shadow:0 0 10px #c2d78a; }
+.forest-letter-content { margin-top:8px; padding:12px; border-left:1px solid #79928a88; overflow-wrap:anywhere; }
+.forest-letter-content label { display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.forest-letter-content select { padding:8px; min-height:44px; background:transparent; color:inherit; }
+.forest-letter-content option { background:Canvas; color:CanvasText; }
+.forest-letter-content button { margin:4px; }
+.forest-letter-content h3 { font-size:15px; font-weight:600; }
+@media(forced-colors:active) { .forest-letter-entry i { background:CanvasText; } }

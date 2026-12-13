@@ -6,6 +6,7 @@ import { ForestPlants } from "./forest/ForestPlants.js";
 import { forestEnvironment } from "./forest/environment.js";
 import { careLabels, formLabels, groveIds, needsCare, plantsInGrove, type PlantSnapshot } from "./plant-view.js";
 import { PlantEditor,type PlantEdit } from "./PlantEditor.js";
+import { ForestLetter } from "./ForestLetter.js";
 import { PlantHistory } from "./PlantHistory.js";
 import { ArchivedPlants } from "./ArchivedPlants.js";
 import { writePlant,type PlantWrite } from "./plant-api.js";
@@ -106,6 +107,7 @@ export function PlantsPage() {
           {manage&&<><button type="button" disabled={!!edit||busy} onClick={event=>open("configure",event.currentTarget)}>调整植物</button><button type="button" disabled={!!edit||busy} onClick={event=>open("archive",event.currentTarget)}>归档植物</button></>}
           <button type="button" aria-expanded={history} onClick={()=>setHistory(value=>!value)}>养护历史</button>
         </div>
+        {care&&actor&&<ForestLetter key={plant.id+":"+plant.revision} plant={plant} actor={actor} disabled={!!edit||busy} onAdopt={(suggestion,source)=>{if(!edit&&!busy&&suggestion.plantId===plant.id&&suggestion.revision===plant.revision&&suggestion.intervalDays!==null){editorTrigger.current=source;setEdit({kind:"plan",plant,suggestion});}}}/>}
         {history&&<PlantHistory key={plant.id+":"+plant.revision} id={plant.id}/>}
         {saved?.id===plant.id&&<p className="plants-saved" role="status">已保存</p>}
       </section>}
