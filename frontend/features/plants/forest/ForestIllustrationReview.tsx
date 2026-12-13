@@ -10,6 +10,7 @@ function IllustrationAsset({id,sites,environment,living}:{id:IllustrationId;site
   const layout=ILLUSTRATION_LAYOUTS[id],art=layout.art;
   const bundledUrl=bundled["./paint/enchanted/"+art.name];
   const [file,setFile]=useState<File|null>(null);
+  const [attempt,setAttempt]=useState(0);
   const [state,setState]=useState<ReviewState>({kind:"idle"});
   useEffect(()=>{
     if(!file&&!bundledUrl){setState({kind:"idle"});return;}
@@ -43,11 +44,12 @@ function IllustrationAsset({id,sites,environment,living}:{id:IllustrationId;site
       setState({kind:"ready",url:objectUrl});
     })().catch(error=>fail(error instanceof Error?error.message:"候选素材无法读取"));
     return()=>{disposed=true;clearTimeout(timer);controller.abort();cleanup();};
-  },[art,bundledUrl,file]);
+  },[art,bundledUrl,file,attempt]);
   const error=()=>setState({kind:"error",message:"插画显示失败，请重新选择素材"});
   return <>
     <div className="forest-illustration-controls">
-      <label>选择离线素材 <input type="file" accept="image/webp,.webp" onChange={event=>{setState({kind:"loading"});setFile(event.target.files?.[0]??null);}}/></label>
+      <label>选择离线素材 <input type="file" accept="image/webp,.webp" onChange={event=>{const selected=event.target.files?.[0];if(!selected)return;setState({kind:"loading"});setFile(selected);setAttempt(value=>value+1);event.currentTarget.value="";}}/></label>
+      <button type="button" onClick={()=>{setState({kind:"loading"});setFile(null);setAttempt(value=>value+1);}}>恢复内置原画</button>
       <span>仅开发试验 · 不上传 · 不使用真实植物或实况天气</span>
     </div>
     <div className="forest-preview-stage" data-art-review={state.kind} data-illustration={id} data-terrain={layout.terrain}>
