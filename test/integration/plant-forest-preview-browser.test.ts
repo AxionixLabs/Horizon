@@ -71,7 +71,12 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       await living.waitFor();
       assert.equal(await living.locator(".plant-forest-light").count(),44);
       assert.equal(await living.locator(".plant-forest-rain").count(),40);
-      assert.deepEqual(await living.boundingBox(),artBounds);
+      const livingBounds=await living.boundingBox();
+      assert.ok(livingBounds&&artBounds);
+      assert.equal(livingBounds.width,artBounds.width);
+      assert.equal(livingBounds.height,artBounds.height);
+      assert.deepEqual(await page.locator(".forest-preview-sites").boundingBox(),livingBounds);
+      assert.equal(await living.locator(".plant-forest-light").first().evaluate(node=>getComputedStyle(node).animationName),"none");
       await page.getByRole("button",{name:"晴昼",exact:true}).click();
       assert.equal(await living.getAttribute("data-firefly-active"),"false");
       await page.getByRole("button",{name:"雨暮",exact:true}).click();

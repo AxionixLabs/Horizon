@@ -11,7 +11,7 @@ export function illustrationLighting(e:ForestEnvironment){
     canopyShade:round(.12+.42*night+.12*cloudLoss),
     openingShade:round(.06+.25*night+.18*cloudLoss),
     warmLight:round(.17*e.direct+.28*e.warmGlow),
-    warmX:round(.34+.42*e.lightX),
+    warmX:round(.55+.42*(e.lightX-.5)*Math.max(0,Math.cos(e.elevation*Math.PI/180))),
     airOpacity:round(.08+.34*e.fog+.07*cloudLoss),
     groundOpacity:round(.04+.07*e.daylight+.04*e.fog),
     groundHue:round(e.paintHue),
