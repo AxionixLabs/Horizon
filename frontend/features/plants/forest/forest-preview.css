@@ -26,3 +26,8 @@ body { margin: 0; }
 .forest-illustration-review p { font-size:.85rem; opacity:.85; }
 
 @media(prefers-contrast:more),(forced-colors:active){.forest-illustration-motion{display:block}.forest-illustration-motion .plant-forest-fireflies,.forest-illustration-motion .plant-forest-rainfield{display:none}}
+
+.forest-illustration-choices {display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.forest-illustration-choices button {min-height:44px;padding:6px 12px;border:1px solid #587582;border-radius:9px;background:#183344;color:#f0f4ef;font:inherit}
+.forest-illustration-choices button[aria-pressed="true"] {background:#c9deba;color:#102a2c;border-color:#c9deba}
+.forest-illustration-choices button:focus-visible {outline:2px solid #f3e4a4;outline-offset:3px}

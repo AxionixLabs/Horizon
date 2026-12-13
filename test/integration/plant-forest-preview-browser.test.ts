@@ -62,6 +62,12 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       await page.getByRole("button",{name:"幻光插画校对"}).click();
       await page.locator('[data-art-review="ready"]').waitFor();
       assert.equal(await page.locator(".forest-illustration-image").count(),1);
+      assert.equal(await page.locator("[data-art-review=ready]").getAttribute("data-illustration"),"neutral");
+      await page.getByRole("button",{name:"幻光溪流原画"}).click();
+      await page.locator("[data-art-review=ready][data-illustration=glowing]").waitFor();
+      assert.equal(await page.locator("[data-art-review=ready]").getAttribute("data-terrain"),"blocked");
+      await page.getByRole("button",{name:"干燥林地基础原画"}).click();
+      await page.locator("[data-art-review=ready][data-illustration=neutral]").waitFor();
       assert.equal(await page.locator(".plant-forest-scene").count(),0);
       assert.equal(await page.locator(".forest-preview-sites ellipse").count(),6);
       const artBounds=await page.locator(".forest-illustration-image").boundingBox();
