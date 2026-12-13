@@ -15,6 +15,10 @@ import { writePlant,type PlantWrite } from "./plant-api.js";
 import { PLANTING_SITES,FOREST_VIEW } from "./forest/composition.js";
 import "./plants-page.css";
 
+function canRestoreFocus(element:HTMLElement|null):element is HTMLElement {
+  return Boolean(element?.isConnected&&element.getClientRects().length&&!element.matches(":disabled")&&getComputedStyle(element).visibility==="visible");
+}
+
 export function PlantsPage() {
   const auth = useAuth();
   const [snapshot, setSnapshot] = useState<PlantSnapshot | null>(null);
@@ -23,7 +27,7 @@ export function PlantsPage() {
   const [edit,setEdit]=useState<PlantEdit|null>(null),[busy,setBusy]=useState(false),[history,setHistory]=useState(false),[saved,setSaved]=useState<{id:string;nonce:number}|null>(null),[archived,setArchived]=useState(false);
   const [pulse,setPulse]=useState<{id:string;nonce:number}|null>(null);
   const [minute,setMinute] = useState(() => Math.floor(Date.now()/60000));
-  const detail = useRef<HTMLElement>(null), trigger = useRef<HTMLElement | null>(null),editorTrigger=useRef<HTMLElement|null>(null),addButton=useRef<HTMLButtonElement>(null);
+  const detail = useRef<HTMLElement>(null), trigger = useRef<HTMLElement | null>(null),editorTrigger=useRef<HTMLElement|null>(null),addButton=useRef<HTMLButtonElement>(null),index=useRef<HTMLElement>(null),refreshButton=useRef<HTMLButtonElement>(null);
   const readable = auth.permissions.includes("plants:read"), actor = auth.user?.id;
   const manage=readable&&auth.permissions.includes("plants:manage"),care=readable&&auth.permissions.includes("plants:care");
   useEffect(() => {
@@ -65,7 +69,8 @@ export function PlantsPage() {
     setHistory(false);setSaved(null);setPulse(null);trigger.current = source;
     setSelected(id);
   };
-  const close = () => {if(edit||busy)return;setHistory(false);setSaved(null);setPulse(null);setSelected(null); if(trigger.current?.isConnected&&trigger.current.getClientRects().length)trigger.current.focus({preventScroll:true});else addButton.current?.focus({preventScroll:true});};
+  const close = () => {if(edit||busy)return;setHistory(false);setSaved(null);setPulse(null);setSelected(null); const fallback=index.current?.querySelector<HTMLElement>('[aria-pressed="true"]')??null;
+    const target=[trigger.current,fallback,addButton.current,refreshButton.current].find(canRestoreFocus);target?.focus({preventScroll:true});};
   useEffect(() => { if (plant && !edit) detail.current?.focus({preventScroll:true}); }, [plant?.id]);
   useEffect(()=>{
     if(!pulse)return;
@@ -93,13 +98,12 @@ export function PlantsPage() {
     if(edit||busy||!editorTrigger.current)return;
     const source=editorTrigger.current;editorTrigger.current=null;
     // 林间快捷入口可能已重建；保存、归档后回到仍然可用的控制。
-    if(source.isConnected&&!source.matches(":disabled")&&source.getClientRects().length)source.focus({preventScroll:true});
-    else (detail.current??addButton.current)?.focus({preventScroll:true});
+    [source,detail.current,addButton.current,refreshButton.current].find(canRestoreFocus)?.focus({preventScroll:true});
   },[edit,busy]);
   return <section data-plant-forest className="plants-workspace" aria-labelledby="plants-title" onKeyDown={event=>{if(event.key==="Escape"&&(plant||edit)){event.stopPropagation();if(edit)closeEditor();else close();}}}>
     <header className="plants-heading"><div><small>FIREFLY FOREST</small><h1 id="plants-title">萤火之森</h1></div><div className="plants-tools">
       {groves.length>1 && <label>林间空间 <select disabled={!!edit||busy} value={activeGrove} onChange={event=>{setGrove(event.target.value);setSelected(null);setHistory(false);setSaved(null);setPulse(null);}}>{groves.map(id=><option key={id} value={id}>{id==="main"?"主森林":id}</option>)}</select></label>}
-      {manage&&snapshot&&<button type="button" ref={addButton} disabled={!!edit||busy} onClick={event=>add(event.currentTarget)}>种植</button>}<button type="button" disabled={!!edit||busy} onClick={()=>{setHistory(false);setSaved(null);setPulse(null);setAttempt(n=>n+1);}}>刷新</button>
+      {manage&&snapshot&&<button type="button" ref={addButton} disabled={!!edit||busy} onClick={event=>add(event.currentTarget)}>种植</button>}<button type="button" ref={refreshButton} disabled={!!edit||busy} onClick={()=>{setHistory(false);setSaved(null);setPulse(null);setAttempt(n=>n+1);}}>刷新</button>
     </div></header>
     <div className="plants-stage">
       <ForestScene environment={environment}/>
@@ -114,7 +118,7 @@ export function PlantsPage() {
     {!snapshot && (error ? <div className="plants-state" role="alert">{error}<button type="button" onClick={()=>setAttempt(n=>n+1)}>重新读取</button></div> : <p role="status" className="plants-state">正在读取植物…</p>)}
     {snapshot && readable && <div className="plants-understory">
       {entries.length===0 && <p className="plants-accessible-empty">这片林间空间尚未种植植物</p>}
-      {entries.length>0 && <nav aria-label="林间植物" className="plants-index">{entries.map(({plant:p})=><button type="button" key={p.id} aria-pressed={p.id===selected} disabled={!!edit||busy} onClick={event=>select(p.id,event.currentTarget)}>{p.name}{needsCare(p) && <span aria-label="待养护复查"> ·</span>}</button>)}</nav>}
+      {entries.length>0 && <nav ref={index} aria-label="林间植物" className="plants-index">{entries.map(({plant:p})=><button type="button" key={p.id} aria-pressed={p.id===selected} disabled={!!edit||busy} onClick={event=>select(p.id,event.currentTarget)}>{p.name}{needsCare(p) && <span aria-label="待养护复查"> ·</span>}</button>)}</nav>}
       <div className="plants-interaction-slot">
       {plant && <section hidden={!!edit} ref={detail} tabIndex={-1} className="plants-detail" aria-label={plant.name+"养护详情"}>
         <header><div><h2>{plant.name}</h2><p>{plant.species ?? "品种未记录"} · {formLabels[plant.form]}</p></div><button type="button" disabled={!!edit||busy} onClick={close} aria-label="关闭养护详情">×</button></header>

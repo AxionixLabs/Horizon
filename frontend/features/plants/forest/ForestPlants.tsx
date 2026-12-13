@@ -11,7 +11,7 @@ export function ForestPlants({ plants, grove, selected, environment, onSelect,di
     {entries.map(({plant,site}) => <button type="button" key={plant.id} disabled={disabled} data-plant-id={plant.id} data-selected={selected===plant.id} data-due={needsCare(plant)}
       className="forest-plant-node" style={{left:site.x/FOREST_VIEW.width*100+"%",top:site.y/FOREST_VIEW.height*100+"%",width:site.rx*2/FOREST_VIEW.width*100+"%",aspectRatio:PLANT_ART_VIEW.width+"/"+PLANT_ART_VIEW.height,transform:"translate(-50%,-"+PLANT_ART_ANCHOR*100+"%)"}}
       aria-label={plant.name + (needsCare(plant) ? "，待养护复查" : "")} aria-pressed={selected===plant.id} onClick={event => onSelect(plant.id, event.currentTarget)}>
-      <span className="forest-plant-body"><PlantArt form={plant.form} environment={environment}/></span><span className="forest-plant-name">{plant.name}</span><i aria-hidden="true" className="forest-plant-beacon"/>{saved?.id===plant.id&&<i key={saved.nonce} aria-hidden="true" className="forest-plant-saved"/>}
+      <span className="forest-plant-body" style={{transformOrigin:"50% "+PLANT_ART_ANCHOR*100+"%"}}><PlantArt form={plant.form} environment={environment}/></span><span className="forest-plant-name">{plant.name}</span><i aria-hidden="true" className="forest-plant-beacon"/>{saved?.id===plant.id&&<i key={saved.nonce} aria-hidden="true" className="forest-plant-saved"/>}
     </button>)}
   </div>;
 }
