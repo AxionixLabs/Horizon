@@ -60,6 +60,8 @@ export function forestEnvironment({ instant, weather = "unknown", previewSeason,
   const far = blend(forest, sky, .24 + w.fog * .36);
   const middle = blend(forest, [12, 38, 53], .30 + (1 - daylight) * .29);
   const near = blend(middle, [6, 20, 35], .49);
+  const distant = blend(far, sky, .22 + w.fog * .36);
+  const air = blend(far, [103, 155, 167], .23 + w.fog * .30);
   const opening = blend(blend([66, 150, 164], [209, 230, 202], daylight), [242, 199, 194], twilight * (1 - w.cloud) * .85);
   // 冷青空气与局部暖霞分离；阴雨仍保留少量散射暖色，深夜不伪造日光。
   const warmGlow = twilight * (.22 + .78 * (1 - w.cloud));
@@ -78,7 +80,7 @@ export function forestEnvironment({ instant, weather = "unknown", previewSeason,
   // 仅为画面湿润目标值，不能用来推断真实土壤含水量。
   const wetness = w.rain > 0 ? Math.min(1, .3 + w.rain) : w.fog * .12;
   return { ...sun, daylight, direct, fog: w.fog, rain: w.rain, warmGlow, wetness, firefly: (1 - daylight) * (1 - w.rain * .72),
-    sky: rgb(sky), far: rgb(far), middle: rgb(middle), near: rgb(near), opening: rgb(opening), leafShadow: rgb(leafShadow), leafLight: rgb(leafLight), leafTip: rgb(leafTip), plantLight: rgb(plantLight), plantRim: rgb(plantRim), moss: rgb(moss), copper: rgb(copper), violet: rgb(violet), petal: rgb(petal), petalLight: rgb(petalLight), barkLight: rgb(barkLight), soilLight: rgb(soilLight), light: rgb(blend([148, 180, 178], [255, 230, 160], direct)),
+    sky: rgb(sky), distant: rgb(distant), air: rgb(air), far: rgb(far), middle: rgb(middle), near: rgb(near), opening: rgb(opening), leafShadow: rgb(leafShadow), leafLight: rgb(leafLight), leafTip: rgb(leafTip), plantLight: rgb(plantLight), plantRim: rgb(plantRim), moss: rgb(moss), copper: rgb(copper), violet: rgb(violet), petal: rgb(petal), petalLight: rgb(petalLight), barkLight: rgb(barkLight), soilLight: rgb(soilLight), light: rgb(blend([148, 180, 178], [255, 230, 160], direct)),
     lightX: clamp(.5 + Math.sin(sun.azimuth * RAD) * .43), weather };
 }
 export type ForestEnvironment = ReturnType<typeof forestEnvironment>;

@@ -29,6 +29,8 @@ export const UNDERSTORY_BUDGET=96;
 export function buildUnderstory(){
   const batches=Array.from({length:2},()=>Array.from({length:5},()=>[] as string[]));
   const roots:{x:number;y:number;r:number}[]=[];
+  const veins=[[] as string[],[] as string[]];
+  const leafBounds:{left:number;right:number;top:number;bottom:number}[]=[];
   const n=(v:number)=>Math.round(v*10)/10;
   for(let i=0;i<UNDERSTORY_BUDGET;i++){
     const y=334+seeded(i+2100)*266,x=15+seeded(i+2200)*1170;
@@ -38,17 +40,25 @@ export function buildUnderstory(){
     roots.push({x,y,r});
     const layer=y<450?0:1;
     const count=5+Math.floor(seeded(i+2400)*4);
+    const form=i%3,toneBase=Math.floor(seeded(i+5900)*5);
     for(let j=0;j<count;j++){
       const a=(-1.24+2.48*j/(count-1))+(seeded(i*9+j+2500)-.5)*.48;
       const l=(24+seeded(i*9+j+3500)*44)*size,w=(4+seeded(i*9+j+4500)*10)*size;
       const tx=x+Math.sin(a)*l,ty=y-Math.cos(a)*l;
       const nx=Math.cos(a)*w,ny=Math.sin(a)*w;
-      const px=x+(tx-x)*.55,py=y+(ty-y)*.55;
-      const d='M'+n(x)+' '+n(y)+' Q'+n(px-nx)+' '+n(py-ny)+' '+n(tx)+' '+n(ty)+' Q'+n(px+nx)+' '+n(py+ny)+' '+n(x)+' '+n(y)+'Z';
-      const tone=Math.floor(seeded(i*9+j+5500)*5);
+      const waist=form===0?.43:form===1?.63:.52;
+      const px=x+(tx-x)*waist,py=y+(ty-y)*waist;
+      const breadth=form===0?1.55:form===1?.56:1.05;
+      const ax=px-nx*breadth,ay=py-ny*breadth,bx=px+nx*breadth*.76,by=py+ny*breadth*.76;
+      const bounds={left:Math.min(x,tx,ax,bx),right:Math.max(x,tx,ax,bx),top:Math.min(y,ty,ay,by),bottom:Math.max(y,ty,ay,by)};
+      if(PLANTING_SITES.some(site=>bounds.left<site.x+site.rx+2&&bounds.right>site.x-site.rx-2&&bounds.top<site.y+site.ry+2&&bounds.bottom>site.y-site.ry-2))continue;
+      leafBounds.push(bounds);
+      const d='M'+n(x)+' '+n(y)+' Q'+n(ax)+' '+n(ay)+' '+n(tx)+' '+n(ty)+' Q'+n(bx)+' '+n(by)+' '+n(x)+' '+n(y)+'Z';
+      const tone=j%4===0?(toneBase+1)%5:toneBase;
       batches[layer]![tone]!.push(d);
+      if(j%2===0)veins[layer]!.push("M"+n(x)+" "+n(y)+" Q"+n(px)+" "+n(py)+" "+n(tx)+" "+n(ty));
     }
   }
-  return {roots,batches:batches.map(layer=>layer.map(paths=>paths.join(' ')))};
+  return {roots,leafBounds,veins:veins.map(paths=>paths.join(' ')),batches:batches.map(layer=>layer.map(paths=>paths.join(' ')))};
 }
 export const UNDERSTORY=buildUnderstory();
