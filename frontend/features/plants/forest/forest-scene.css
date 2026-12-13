@@ -9,7 +9,7 @@
 .plant-forest-scene :is(rect, path, ellipse, g, use) { transition: fill .65s ease, stroke .65s ease, color .65s ease; }
 .plant-forest-scene stop { transition: stop-color .65s ease, stop-opacity .65s ease; }
 .plant-forest-scene > ellipse { transition: fill .65s ease, cx .65s ease, opacity .65s ease; }
-.plant-forest-scene :is(.plant-forest-fireflies, .plant-forest-rainfield) { transition: opacity .65s ease; }
+.plant-forest-scene :is(.plant-forest-fireflies, .plant-forest-rainfield, .plant-forest-rays) { transition: opacity .65s ease; }
 .plant-forest-scene .plant-forest-wet { transition: opacity 8s ease-out, stroke .65s ease; }
 .plant-forest-scene[data-wetting="true"] .plant-forest-wet { transition-duration: 1.6s, .65s; }
 .plant-forest-scene[data-paused="true"] :is(.plant-forest-light, .plant-forest-rain),
@@ -22,3 +22,10 @@
   .plant-forest-rain { opacity: .4; }
 }
 @media (prefers-contrast: more), (forced-colors: active) { .plant-forest-scene { display: none; } }
+
+/* 业务植株与背景使用同一光学过渡，不在昼夜切换时跳色。 */
+.forest-plant-art :is(path,g,ellipse,circle) { transition:fill .65s ease,stroke .65s ease; }
+.forest-plant-art stop { transition:stop-color .65s ease; }
+.forest-plant-art .plant-art-wet { transition:opacity 8s ease-out,stroke .65s ease; }
+.forest-plant-art[data-wetting="true"] .plant-art-wet { transition-duration:1.6s,.65s; }
+@media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-contrast:more) { .forest-plant-art * { transition:none !important; } }
