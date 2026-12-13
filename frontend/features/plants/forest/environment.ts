@@ -52,13 +52,14 @@ export function forestEnvironment({ instant, weather = "unknown", previewSeason 
   const daylight = smooth(-8, 16, sun.elevation);
   const twilight = smooth(-12, -1, sun.elevation) * (1 - smooth(3, 25, sun.elevation));
   const direct = daylight * (1 - w.cloud);
-  const sky = blend(blend([8, 20, 29], [179, 206, 190], daylight), [224, 171, 107], twilight * (1 - w.cloud) * .48);
-  const forest = blend(blend([13, 39, 33], season, daylight * .8), [109, 133, 129], w.fog * .23);
+  const sky = blend(blend([10, 30, 48], [166, 207, 199], daylight), [225, 184, 190], twilight * (1 - w.cloud) * .55);
+  const forest = blend(blend([13, 44, 61], season, daylight * .73), [108, 161, 174], w.fog * .24);
   const far = blend(forest, sky, .24 + w.fog * .36);
-  const middle = blend(forest, [12, 37, 30], .36 + (1 - daylight) * .28);
-  const near = blend(middle, [6, 21, 17], .46);
+  const middle = blend(forest, [12, 38, 53], .30 + (1 - daylight) * .29);
+  const near = blend(middle, [6, 20, 35], .49);
+  const opening = blend(blend([66, 150, 164], [209, 230, 202], daylight), [242, 199, 194], twilight * (1 - w.cloud) * .85);
   return { ...sun, daylight, direct, fog: w.fog, rain: w.rain, firefly: (1 - daylight) * (1 - w.rain * .72),
-    sky: rgb(sky), far: rgb(far), middle: rgb(middle), near: rgb(near), light: rgb(blend([148, 180, 178], [255, 230, 160], direct)),
+    sky: rgb(sky), far: rgb(far), middle: rgb(middle), near: rgb(near), opening: rgb(opening), light: rgb(blend([148, 180, 178], [255, 230, 160], direct)),
     lightX: clamp(.5 + Math.sin(sun.azimuth * RAD) * .43), weather };
 }
 export type ForestEnvironment = ReturnType<typeof forestEnvironment>;
