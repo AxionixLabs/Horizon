@@ -21,6 +21,8 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       const scene = page.locator(".plant-forest-scene");
       await scene.waitFor();
       await page.waitForFunction(() => document.querySelector(".plant-forest-scene")?.getAttribute("data-paused") === "false");
+      await page.waitForFunction(() => document.querySelector(".plant-forest-scene")?.getAttribute("data-paint-status") === "ready");
+      assert.equal(await scene.locator(".plant-forest-paint").count(),3);
       const bounds = await scene.boundingBox();
       const firefly = scene.locator(".plant-forest-light").first();
       assert.equal(await scene.locator(".plant-forest-light").count(), 44);
@@ -58,6 +60,17 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.screenshot({ path: ".artifacts/plant-forest/mobile.png" });
       assert.deepEqual(errors, []);
+      const fallback = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+      try {
+        await fallback.route("**/paint/woodland.png*", route => route.abort());
+        await fallback.goto("http://127.0.0.1:" + address.port + "/management/forest-preview.html");
+        await fallback.waitForFunction(() => document.querySelector(".plant-forest-scene")?.getAttribute("data-paint-status") === "failed");
+        const vector=fallback.locator(".plant-forest-scene");
+        assert.equal(await vector.getAttribute("data-artwork"),"vector");
+        assert.equal(await vector.locator(".plant-forest-paint").count(),0);
+        assert.equal(await vector.locator(".plant-forest-light").count(),44);
+        assert.equal(await vector.locator(".plant-forest-rain").count(),40);
+      } finally { await fallback.close(); }
     } finally { await browser.close(); }
   } finally { await server.close(); }
 });

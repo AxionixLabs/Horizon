@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { FOREST_VIEW, PLANTING_SITES } from "./composition.js";
 import type { ForestEnvironment } from "./environment.js";
 import { ForestFireflies } from "./ForestFireflies.js";
+import { ForestPaintLayer, useForestPaint } from "./ForestPaint.js";
 import { GROUND_STROKES,soilPath,UNDERSTORY } from "./art-composition.js";
 import { seeded as seed } from "./optical-depth.js";
 import "./forest-scene.css";
@@ -33,6 +34,7 @@ export function ForestScene({ environment: e }: { environment: ForestEnvironment
   const id = useId();
   const host = useRef<SVGSVGElement>(null);
   const [active, setActive] = useState(false);
+  const paint=useForestPaint(), painted=paint.status==="ready";
   useEffect(() => {
     const element = host.current;
     if (!element) return;
@@ -57,7 +59,7 @@ export function ForestScene({ environment: e }: { environment: ForestEnvironment
   const key = (name: string) => id + "-" + name;
   const url = (name: string) => "url(#" + key(name) + ")";
   const tones=[e.leafShadow,e.leafLight,e.moss,e.copper,e.violet];
-  return <svg ref={host} className="plant-forest-scene" data-paused={!active} data-wetting={e.rain > 0} data-firefly-active={e.firefly > .005} data-rain-active={e.rain > .005} aria-hidden="true" focusable="false" viewBox={"0 0 " + FOREST_VIEW.width + " " + FOREST_VIEW.height} preserveAspectRatio="xMidYMid meet">
+  return <svg ref={host} className="plant-forest-scene" data-paint-status={paint.status} data-artwork={painted?"painted":"vector"} data-paused={!active} data-wetting={e.rain > 0} data-firefly-active={e.firefly > .005} data-rain-active={e.rain > .005} aria-hidden="true" focusable="false" viewBox={"0 0 " + FOREST_VIEW.width + " " + FOREST_VIEW.height} preserveAspectRatio="xMidYMid meet">
     <defs>
       <linearGradient id={key("sky")} x1="0" y1="0" x2="0" y2="1"><stop stopColor={e.sky}/><stop offset="1" stopColor={e.far}/></linearGradient>
       <radialGradient id={key("opening")} cx=".5" cy=".42" r=".58"><stop stopColor={e.opening} stopOpacity={.74 + e.direct * .18}/><stop offset=".54" stopColor={e.opening} stopOpacity=".25"/><stop offset="1" stopColor={e.opening} stopOpacity="0"/></radialGradient>
@@ -102,9 +104,9 @@ export function ForestScene({ environment: e }: { environment: ForestEnvironment
     <rect width={FOREST_VIEW.width} height={FOREST_VIEW.height} fill={url("sky")}/>
     <ellipse cx={660 + (e.lightX - .5) * 160} cy="218" rx="510" ry="320" fill={url("opening")}/>
     <ellipse className="plant-forest-warm-light" cx={710 + (e.lightX - .5) * 140} cy="227" rx="290" ry="242" fill={url("warm")} opacity={e.warmGlow}/>
-    <g opacity=".68">
+    {painted ? <ForestPaintLayer layer="distant" environment={e} onError={paint.fail}/> : <g opacity=".68">
       {trunks.map((t, i) => <path key={i} fill={i%3===0?e.distant:e.far} opacity={i%3===0?.56:.88} d={"M" + (t.x - t.width) + " " + t.base + " Q" + (t.x + t.lean * .32) + " 140 " + (t.x + t.lean) + " -25 L" + (t.x + t.lean + t.width * .45) + " -25 Q" + (t.x + t.lean * .45) + " 140 " + (t.x + t.width) + " " + t.base + "Z"}/>)}
-    </g>
+    </g>}
     <rect y="60" width={FOREST_VIEW.width} height="380" fill={url("air-depth")}/>
     <g className="plant-forest-rays" opacity={e.direct*.72}>
       <path d="M510 -10 L565 -10 L837 356 L718 356Z" fill={url("ray")}/>
@@ -114,14 +116,14 @@ export function ForestScene({ environment: e }: { environment: ForestEnvironment
     <path d="M0 385 Q105 342 209 382 T420 367 Q485 349 556 379 T738 373 Q831 344 928 386 T1200 366 V600 H0Z" fill={e.middle} opacity=".47"/>
     <ellipse cx="630" cy="306" rx="475" ry="155" fill={url("mist")}/>
     <path d="M0 402 Q150 355 310 387 Q457 341 547 375 Q644 346 733 381 Q890 341 1200 378 V600 H0Z" fill={url("ground")}/>
-    <g fill="none" stroke={e.barkLight} strokeLinecap="round">
+    {!painted && <g fill="none" stroke={e.barkLight} strokeLinecap="round">
       {GROUND_STROKES.map(mark=><path key={mark.id} opacity={mark.opacity} strokeWidth=".8" d={"M"+mark.x+" "+mark.y+" q"+mark.length*.4+" -3 "+mark.length+" -1"}/>)}
-    </g>
-    <path d="M619 358 Q589 390 600 423 Q612 445 594 467 L604 481 Q631 505 596 545 L551 600 H702 L687 575 Q716 540 687 505 Q667 477 672 455 Q625 416 650 358Z" fill={url("trail")}/>
-    <g opacity=".53">{UNDERSTORY.batches[0]!.map((d,i)=><path key={i} d={d} fill={tones[i]}/>)}<path d={UNDERSTORY.veins[0]} fill="none" stroke={e.leafTip} strokeWidth=".55" opacity=".24"/></g>
+    </g>}
+    <path d="M619 358 Q589 390 600 423 Q612 445 594 467 L604 481 Q631 505 596 545 L551 600 H702 L687 575 Q716 540 687 505 Q667 477 672 455 Q625 416 650 358Z" fill={url("trail")} opacity={painted ? .58 : 1}/>
+    {!painted && <g opacity=".53">{UNDERSTORY.batches[0]!.map((d,i)=><path key={i} d={d} fill={tones[i]}/>)}<path d={UNDERSTORY.veins[0]} fill="none" stroke={e.leafTip} strokeWidth=".55" opacity=".24"/></g>}
     <ellipse className="plant-forest-wet" cx="626" cy="481" rx="155" ry="56" fill={url("wet-ground")} opacity={e.wetness * .7}/>
     <ForestFireflies depth="far" intensity={e.firefly} glow={url("light")}/>
-    <g fill={url("bark")}>
+    {painted ? <><ForestPaintLayer layer="woodland" environment={e} onError={paint.fail}/><ForestPaintLayer layer="understory" environment={e} onError={paint.fail}/></> : <><g fill={url("bark")}>
       {edgeTrees.map((t, i) => <g key={i} transform={"translate(" + t.x + " 0)"}>
         <path d={"M" + (-t.w) + " " + t.base + " Q" + t.bend * .5 + " 225 " + t.bend + " -42 L" + (t.bend + t.w * .66) + " -42 Q" + (t.bend * .6 + t.w * .7) + " 236 " + t.w + " " + t.base + " Q0 " + (t.base - 12) + " " + (-t.w) + " " + t.base + "Z"}/>
         <path d={"M" + t.bend * .65 + " 142 Q" + (t.bend - 55) + " 49 " + (t.bend - 105) + " 10 Q" + (t.bend - 34) + " 43 " + (t.bend + 8) + " 132Z"}/>
@@ -134,20 +136,20 @@ export function ForestScene({ environment: e }: { environment: ForestEnvironment
     <g fill={e.middle} opacity=".85">
       {undergrowth.map((p, i) => <use key={i} href={"#" + key(i % 3 === 1 ? "fern" : "foliage")} color={e.far} transform={"translate(" + p.x + " " + p.y + ") rotate(" + p.a + ") scale(" + p.s + ")"}/>)}
     </g>
-    <g opacity=".84">{UNDERSTORY.batches[1]!.map((d,i)=><path key={i} d={d} fill={tones[i]}/>)}<path d={UNDERSTORY.veins[1]} fill="none" stroke={e.leafTip} strokeWidth=".75" opacity=".3"/></g>
+    <g opacity=".84">{UNDERSTORY.batches[1]!.map((d,i)=><path key={i} d={d} fill={tones[i]}/>)}<path d={UNDERSTORY.veins[1]} fill="none" stroke={e.leafTip} strokeWidth=".75" opacity=".3"/></g></>}
     {/* 空地只是自然光下的土壤，不显示虚构植物、边框或交互控件。 */}
     {PLANTING_SITES.map(site => <path key={site.id} d={soilPath(site)} fill={url("soil")}/>)}
     <g className="plant-forest-wet" opacity={e.wetness * .42} fill={url("wet-ground")}>
       {PLANTING_SITES.map(site => <ellipse key={site.id} cx={site.x} cy={site.y} rx={site.rx * .85} ry={site.ry * .7}/>)}
     </g>
-    <rect width={FOREST_VIEW.width} height={FOREST_VIEW.height} fill={url("shade")}/>
+    <rect width={FOREST_VIEW.width} height={FOREST_VIEW.height} fill={url("shade")} opacity={painted ? .62 : 1}/>
     <ForestFireflies depth="near" intensity={e.firefly} glow={url("light")}/>
     <g className="plant-forest-rainfield" opacity={e.rain * .48} stroke="#d4e4df" strokeWidth=".8">
       {rain.map((r, i) => <path key={i} className="plant-forest-rain" style={{ animationDelay: r.delay + "s" }} d={"M" + r.x + " " + r.y + " l-7 32"}/>)}
     </g>
-    <g fill={e.near} color={e.middle}>
+    {!painted && <g fill={e.near} color={e.middle}>
       <use href={"#" + key("foliage")} transform="translate(8 642) rotate(-22) scale(1.58)"/>
       <use href={"#" + key("foliage")} transform="translate(1192 638) rotate(28) scale(1.64)"/>
-    </g>
+    </g>}
   </svg>;
 }

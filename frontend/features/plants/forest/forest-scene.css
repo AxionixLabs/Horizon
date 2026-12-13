@@ -5,6 +5,9 @@
 @keyframes plant-forest-breathe { from { opacity: .22; transform: translate(0, 0); } to { opacity: .88; transform: translate(var(--drift-x, 0px), var(--drift-y, 0px)); } }
 @keyframes plant-forest-fall { from { transform: translate(35px, -140px); opacity: 0; } 20%, 80% { opacity: 1; } to { transform: translate(-35px, 140px); opacity: 0; } }
 
+/* 位图只接受有界调色，不参与萤火/雨滴逐帧循环；隐藏及减少动态沿用统一门禁。 */
+.plant-forest-paint { transition: filter .65s ease, opacity .65s ease; pointer-events:none; }
+
 /* 保留几何身份，只过渡环境材质；干燥慢于淋湿，不额外启动 JS 帧循环。 */
 .plant-forest-scene :is(rect, path, ellipse, g, use) { transition: fill .65s ease, stroke .65s ease, color .65s ease; }
 .plant-forest-scene stop { transition: stop-color .65s ease, stop-opacity .65s ease; }

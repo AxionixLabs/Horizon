@@ -52,6 +52,7 @@ export function forestEnvironment({ instant, weather = "unknown", previewSeason,
   const cloud=typeof cloudCover==="number"&&Number.isFinite(cloudCover)?clamp(cloudCover):baseline.cloud;
   const w={...baseline,cloud:weather==="rain"||weather==="fog"?Math.max(cloud,baseline.cloud*.8):cloud};
   const season = previewSeason ? seasons[previewSeason] : seasonalColor(sun.day, sun.days);
+  const paintHue = -12 * clamp((season[0] - 40) / 125);
   const daylight = smooth(-8, 16, sun.elevation);
   const twilight = smooth(-12, -1, sun.elevation) * (1 - smooth(3, 25, sun.elevation));
   const direct = daylight * (1 - w.cloud);
@@ -79,7 +80,7 @@ export function forestEnvironment({ instant, weather = "unknown", previewSeason,
   const soilLight = blend(middle, opening, .10 + daylight * .12);
   // 仅为画面湿润目标值，不能用来推断真实土壤含水量。
   const wetness = w.rain > 0 ? Math.min(1, .3 + w.rain) : w.fog * .12;
-  return { ...sun, daylight, direct, fog: w.fog, rain: w.rain, warmGlow, wetness, firefly: (1 - daylight) * (1 - w.rain * .72),
+  return { ...sun, paintHue, daylight, direct, fog: w.fog, rain: w.rain, warmGlow, wetness, firefly: (1 - daylight) * (1 - w.rain * .72),
     sky: rgb(sky), distant: rgb(distant), air: rgb(air), far: rgb(far), middle: rgb(middle), near: rgb(near), opening: rgb(opening), leafShadow: rgb(leafShadow), leafLight: rgb(leafLight), leafTip: rgb(leafTip), plantLight: rgb(plantLight), plantRim: rgb(plantRim), moss: rgb(moss), copper: rgb(copper), violet: rgb(violet), petal: rgb(petal), petalLight: rgb(petalLight), barkLight: rgb(barkLight), soilLight: rgb(soilLight), light: rgb(blend([148, 180, 178], [255, 230, 160], direct)),
     lightX: clamp(.5 + Math.sin(sun.azimuth * RAD) * .43), weather };
 }
