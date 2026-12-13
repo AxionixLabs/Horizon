@@ -59,6 +59,18 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       await page.setViewportSize({ width: 390, height: 844 });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.screenshot({ path: ".artifacts/plant-forest/mobile.png" });
+      await page.getByRole("button",{name:"幻光插画校对"}).click();
+      await page.locator('[data-art-review="ready"]').waitFor();
+      assert.equal(await page.locator(".forest-illustration-image").count(),1);
+      assert.equal(await page.locator(".plant-forest-scene").count(),0);
+      assert.equal(await page.locator(".forest-preview-sites ellipse").count(),6);
+      const artBounds=await page.locator(".forest-illustration-image").boundingBox();
+      assert.deepEqual(await page.locator(".forest-preview-sites").boundingBox(),artBounds);
+      await page.locator(".forest-illustration-review input[type=file]").setInputFiles({name:"wrong.webp",mimeType:"image/webp",buffer:Buffer.from("wrong")});
+      await page.locator('[data-art-review="error"]').waitFor();
+      assert.equal(await page.locator(".forest-illustration-image").count(),0);
+      await page.getByRole("button",{name:"幻光插画校对"}).click();
+      await scene.waitFor();
       assert.deepEqual(errors, []);
       const fallback = await browser.newPage({ viewport: { width: 1200, height: 800 } });
       try {
