@@ -36,7 +36,7 @@ export function ForestScene({ environment }: { environment?: ForestEnvironment }
   const id = useId();
   const fallback = useMemo(() => forestEnvironment({ instant: new Date() }), []);
   const e = environment ?? fallback;
-  const [visible, setVisible] = useState(true);
+  const [visible, setVisible] = useState(() => document.visibilityState !== "hidden");
   useEffect(() => {
     const update = () => setVisible(document.visibilityState !== "hidden");
     document.addEventListener("visibilitychange", update);
@@ -45,7 +45,7 @@ export function ForestScene({ environment }: { environment?: ForestEnvironment }
   }, []);
   const key = (name: string) => id + "-" + name;
   const url = (name: string) => "url(#" + key(name) + ")";
-  return <svg className="plant-forest-scene" data-paused={!visible} aria-hidden="true" focusable="false" viewBox={"0 0 " + FOREST_VIEW.width + " " + FOREST_VIEW.height} preserveAspectRatio="xMidYMid meet">
+  return <svg className="plant-forest-scene" data-paused={!visible} data-firefly-active={e.firefly > .005} data-rain-active={e.rain > .005} aria-hidden="true" focusable="false" viewBox={"0 0 " + FOREST_VIEW.width + " " + FOREST_VIEW.height} preserveAspectRatio="xMidYMid meet">
     <defs>
       <linearGradient id={key("sky")} x1="0" y1="0" x2="0" y2="1"><stop stopColor={e.sky}/><stop offset="1" stopColor={e.far}/></linearGradient>
       <radialGradient id={key("opening")} cx=".5" cy=".42" r=".58"><stop stopColor={e.opening} stopOpacity={.74 + e.direct * .18}/><stop offset=".54" stopColor={e.opening} stopOpacity=".25"/><stop offset="1" stopColor={e.opening} stopOpacity="0"/></radialGradient>
@@ -88,15 +88,15 @@ export function ForestScene({ environment }: { environment?: ForestEnvironment }
     </g>
     {/* 空地只是自然光下的土壤，不显示虚构植物、边框或交互控件。 */}
     {PLANTING_SITES.map(site => <ellipse key={site.id} cx={site.x} cy={site.y} rx={site.rx} ry={site.ry} fill={url("soil")}/>)}
-    <g opacity={e.firefly}>
+    <g className="plant-forest-fireflies" opacity={e.firefly}>
       {lights.map((l, i) => <g key={i} className="plant-forest-light" style={{ animationDelay: l.delay + "s", animationDuration: l.duration + "s" }}>
         <circle cx={l.x} cy={l.y} r={l.radius * 8} fill={url("light")}/>
         <circle cx={l.x} cy={l.y} r={l.radius} fill="#fff2a8"/>
       </g>)}
     </g>
-    {e.rain > 0 && <g opacity={e.rain * .48} stroke="#d4e4df" strokeWidth=".8">
+    <g className="plant-forest-rainfield" opacity={e.rain * .48} stroke="#d4e4df" strokeWidth=".8">
       {rain.map((r, i) => <path key={i} className="plant-forest-rain" style={{ animationDelay: r.delay + "s" }} d={"M" + r.x + " " + r.y + " l-7 32"}/>)}
-    </g>}
+    </g>
     <g fill={e.near} color={e.middle}>
       <use href={"#" + key("foliage")} transform="translate(22 620) rotate(-13) scale(1.8)"/>
       <use href={"#" + key("foliage")} transform="translate(1175 626) rotate(18) scale(1.8)"/>
