@@ -24,3 +24,5 @@ body { margin: 0; }
 .forest-illustration-image { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; }
 .forest-illustration-placeholder { position:absolute; inset:0; display:grid; place-content:center; padding:24px; text-align:center; }
 .forest-illustration-review p { font-size:.85rem; opacity:.85; }
+
+@media(prefers-contrast:more),(forced-colors:active){.forest-illustration-motion{display:block}.forest-illustration-motion .plant-forest-fireflies,.forest-illustration-motion .plant-forest-rainfield{display:none}}

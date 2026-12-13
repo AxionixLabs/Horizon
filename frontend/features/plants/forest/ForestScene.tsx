@@ -1,4 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId } from "react";
+import { useForestActivity } from "./use-forest-activity.js";
+import { ForestRain } from "./ForestRain.js";
 import { FOREST_VIEW, PLANTING_SITES } from "./composition.js";
 import type { ForestEnvironment } from "./environment.js";
 import { ForestFireflies } from "./ForestFireflies.js";
@@ -17,7 +19,6 @@ const edgeTrees = [
   { x: 1087, base: 528, w: 24, bend: -50 }, { x: 1174, base: 574, w: 34, bend: 12 },
   { x: 991, base: 400, w: 13, bend: 29 }, { x: 899, base: 352, w: 8, bend: -31 },
 ];
-const rain = Array.from({ length: 40 }, (_, i) => ({ x: seed(i + 700) * 1200, y: seed(i + 800) * 600, delay: -seed(i + 900) * 2 }));
 // 林缘和前景叶片，不占种植位。通过复用剪影避免高密度纹理与逐叶动画。
 const undergrowth = [
   { x: 12, y: 573, s: 1.35, a: -18 }, { x: 94, y: 584, s: 1.1, a: 17 },
@@ -32,30 +33,8 @@ const undergrowth = [
 /** 静态插画几何与环境材质分离，业务植物共享投影，不在背景中烘焙。 */
 export function ForestScene({ environment: e }: { environment: ForestEnvironment }) {
   const id = useId();
-  const host = useRef<SVGSVGElement>(null);
-  const [active, setActive] = useState(false);
+  const {host,active}=useForestActivity();
   const paint=useForestPaint(), painted=paint.status==="ready";
-  useEffect(() => {
-    const element = host.current;
-    if (!element) return;
-    let intersecting = typeof IntersectionObserver === "undefined";
-    let disposed = false;
-    const update = () => {
-      if (!disposed) setActive(intersecting && !document.hidden);
-    };
-    const observer = typeof IntersectionObserver === "undefined" ? undefined : new IntersectionObserver(entries => {
-      intersecting = entries.some(entry => entry.target === element && entry.isIntersecting && entry.intersectionRatio > 0);
-      update();
-    });
-    document.addEventListener("visibilitychange", update);
-    observer?.observe(element);
-    update();
-    return () => {
-      disposed = true;
-      observer?.disconnect();
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, []);
   const key = (name: string) => id + "-" + name;
   const url = (name: string) => "url(#" + key(name) + ")";
   const tones=[e.leafShadow,e.leafLight,e.moss,e.copper,e.violet];
@@ -147,9 +126,7 @@ export function ForestScene({ environment: e }: { environment: ForestEnvironment
     </g>
     <rect width={FOREST_VIEW.width} height={FOREST_VIEW.height} fill={url("shade")} opacity={painted ? .62 : 1}/>
     <ForestFireflies depth="near" intensity={e.firefly} glow={url("light")}/>
-    <g className="plant-forest-rainfield" opacity={e.rain * .48} stroke="#d4e4df" strokeWidth=".8">
-      {rain.map((r, i) => <path key={i} className="plant-forest-rain" style={{ animationDelay: r.delay + "s" }} d={"M" + r.x + " " + r.y + " l-7 32"}/>)}
-    </g>
+    <ForestRain intensity={e.rain}/>
     {!painted && <g fill={e.near} color={e.middle}>
       <use href={"#" + key("foliage")} transform="translate(8 642) rotate(-22) scale(1.58)"/>
       <use href={"#" + key("foliage")} transform="translate(1192 638) rotate(28) scale(1.64)"/>

@@ -1,0 +1,49 @@
+import { useId } from "react";
+import { FOREST_VIEW } from "./composition.js";
+import type { ForestEnvironment } from "./environment.js";
+import { ForestFireflies } from "./ForestFireflies.js";
+import { ForestRain } from "./ForestRain.js";
+import { useForestActivity } from "./use-forest-activity.js";
+import { illustrationLighting } from "./illustration-lighting.js";
+import "./forest-scene.css";
+
+/** 仅开发预览：空间照明与真实粒子层，不把固定插画光斑当成实时天气。 */
+export function ForestIllustrationMotion({url,environment:e,onError}:{url:string;environment:ForestEnvironment;onError:()=>void}){
+  const {host,active}=useForestActivity();
+  const id=useId(),key=(name:string)=>id+"-"+name,fill=(name:string)=>"url(#"+key(name)+")";
+  const m=illustrationLighting(e),{width,height}=FOREST_VIEW;
+  return <svg ref={host} className="plant-forest-scene forest-illustration-motion" data-artwork="illustration-experiment"
+    data-paused={!active} data-firefly-active={m.firefly>.005} data-rain-active={m.rain>.005} data-wetting={m.rain>0}
+    viewBox={"0 0 "+width+" "+height} preserveAspectRatio="xMidYMid meet" role="img" aria-label="幻光森林动态光学试验">
+    <defs>
+      <radialGradient id={key("canopy")} cx=".56" cy=".45" r=".76">
+        <stop stopColor="#0b203b" stopOpacity={m.openingShade}/>
+        <stop offset=".64" stopColor="#081c35" stopOpacity={m.canopyShade*.62}/>
+        <stop offset="1" stopColor="#071523" stopOpacity={m.canopyShade}/>
+      </radialGradient>
+      <radialGradient id={key("warm")} cx={m.warmX} cy=".25" r=".54">
+        <stop stopColor="#ffe2b1" stopOpacity={m.warmLight}/><stop offset=".43" stopColor="#e0adc1" stopOpacity={m.warmLight*.46}/><stop offset="1" stopColor="#d5bac7" stopOpacity="0"/>
+      </radialGradient>
+      <radialGradient id={key("air")} cx=".57" cy=".56" r=".53">
+        <stop stopColor={e.air} stopOpacity={m.airOpacity}/><stop offset=".6" stopColor={e.opening} stopOpacity={m.airOpacity*.45}/><stop offset="1" stopColor={e.air} stopOpacity="0"/>
+      </radialGradient>
+      <linearGradient id={key("ground")} x1="0" y1="0" x2="0" y2="1">
+        <stop offset=".49" stopColor={e.leafLight} stopOpacity="0"/><stop offset="1" stopColor={e.leafLight} stopOpacity={m.groundOpacity}/>
+      </linearGradient>
+      <radialGradient id={key("wet")} cx=".57" cy=".86" r=".38">
+        <stop stopColor="#c4e7e9"/><stop offset="1" stopColor="#b2ced5" stopOpacity="0"/>
+      </radialGradient>
+      <radialGradient id={key("light")}><stop stopColor="#fff3ae" stopOpacity=".5"/><stop offset="1" stopColor="#eedb8e" stopOpacity="0"/></radialGradient>
+    </defs>
+    <image href={url} width={width} height={height} preserveAspectRatio="none" onError={onError} className="forest-illustration-exposure"
+      style={{filter:"brightness("+m.exposure+") saturate("+m.saturation+")"}}/>
+    <rect width={width} height={height} fill={fill("canopy")}/>
+    <rect width={width} height={height} fill={fill("warm")}/>
+    <rect width={width} height={height} fill={fill("air")}/>
+    <rect width={width} height={height} fill={fill("ground")} style={{filter:"hue-rotate("+m.groundHue+"deg)"}}/>
+    <ForestFireflies depth="far" intensity={m.firefly} glow={fill("light")}/>
+    <rect className="plant-forest-wet" width={width} height={height} fill={fill("wet")} opacity={m.wetOpacity}/>
+    <ForestFireflies depth="near" intensity={m.firefly} glow={fill("light")}/>
+    <ForestRain intensity={m.rain}/>
+  </svg>;
+}

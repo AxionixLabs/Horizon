@@ -66,6 +66,18 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       assert.equal(await page.locator(".forest-preview-sites ellipse").count(),6);
       const artBounds=await page.locator(".forest-illustration-image").boundingBox();
       assert.deepEqual(await page.locator(".forest-preview-sites").boundingBox(),artBounds);
+      await page.getByRole("button",{name:"动态光学试验"}).click();
+      const living=page.locator(".forest-illustration-motion");
+      await living.waitFor();
+      assert.equal(await living.locator(".plant-forest-light").count(),44);
+      assert.equal(await living.locator(".plant-forest-rain").count(),40);
+      assert.deepEqual(await living.boundingBox(),artBounds);
+      await page.getByRole("button",{name:"晴昼",exact:true}).click();
+      assert.equal(await living.getAttribute("data-firefly-active"),"false");
+      await page.getByRole("button",{name:"雨暮",exact:true}).click();
+      assert.equal(await living.getAttribute("data-rain-active"),"true");
+      await page.getByRole("button",{name:"动态光学试验"}).click();
+      await page.locator(".forest-illustration-image").waitFor();
       await page.locator(".forest-illustration-review input[type=file]").setInputFiles({name:"wrong.webp",mimeType:"image/webp",buffer:Buffer.from("wrong")});
       await page.locator('[data-art-review="error"]').waitFor();
       assert.equal(await page.locator(".forest-illustration-image").count(),0);

@@ -35,3 +35,9 @@
 
 /* 植物图集与背景使用相同的有限色彩过渡；不会改变点击框。 */
 .plant-botanical-image { transition:filter .65s ease; pointer-events:none; }
+
+/* 候选动态原画仅调整局部光场；遵循同一个暂停及减少动态门禁。 */
+.forest-illustration-exposure { transition: filter .65s ease; }
+.forest-illustration-motion rect { transition: fill .65s ease, filter .65s ease, opacity .65s ease; }
+.forest-illustration-motion .plant-forest-wet { transition: opacity 8s ease-out; }
+.forest-illustration-motion[data-wetting="true"] .plant-forest-wet { transition-duration: 1.6s; }
