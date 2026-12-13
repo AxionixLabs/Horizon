@@ -9,7 +9,7 @@ import { PlantArt } from "./PlantArt.js";
 export function ForestPlants({ plants, grove, selected, environment, onSelect,disabled,saved }: { plants: readonly PlantView[]; grove: string; selected: string | null; environment: ForestEnvironment; onSelect: (id: string, source: HTMLElement) => void;disabled?:boolean;saved?:{id:string;nonce:number}|null }) {
   const entries = plantsInGrove(plants, grove);
   const paint=useBotanicalPaint(entries.length>0);
-  return <div className="forest-plant-layer">
+  return <div className="forest-plant-layer" data-botanical-status={paint.status}>
     {entries.map(({plant,site}) => <button type="button" key={plant.id} disabled={disabled} data-plant-id={plant.id} data-selected={selected===plant.id} data-due={needsCare(plant)}
       className="forest-plant-node" style={{left:site.x/FOREST_VIEW.width*100+"%",top:site.y/FOREST_VIEW.height*100+"%",width:site.rx*2/FOREST_VIEW.width*100+"%",aspectRatio:PLANT_ART_VIEW.width+"/"+PLANT_ART_VIEW.height,transform:"translate(-50%,-"+PLANT_ART_ANCHOR*100+"%)"}}
       aria-label={plant.name + (needsCare(plant) ? "，待养护复查" : "")} aria-pressed={selected===plant.id} onClick={event => onSelect(plant.id, event.currentTarget)}>

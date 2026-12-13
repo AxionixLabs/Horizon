@@ -1193,6 +1193,9 @@ it("shows only configured plants, keeps grove positions and restores the selecti
     assert.equal(await node.count(),1);
     assert.equal(await node.getAttribute("data-plant-id"),a.id);
     const bounds=await node.boundingBox(); assert.ok(bounds);
+    await f.page.locator('.forest-plant-layer[data-botanical-status="ready"]').waitFor();
+    assert.equal(await node.locator('[data-botanical-paint="true"]').count(),1);
+    assert.deepEqual(await node.boundingBox(),bounds);
     await node.click();
     await f.page.getByRole("region",{name:"绿萝养护详情"}).waitFor();
     await f.page.keyboard.press("Escape");
@@ -1208,6 +1211,17 @@ it("shows only configured plants, keeps grove positions and restores the selecti
     assert.ok(await f.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await f.page.getByRole("button",{name:"关闭养护详情"}).click();
     assert.equal(await list.getByRole("button",{name:"蕨",exact:true}).evaluate(el=>el===document.activeElement),true);
+    // 单份图集断图，不影响植物业务、选择和根部投影。
+    await f.page.setViewportSize({width:1440,height:900});
+    await f.page.route(/\/botanical(?:-[^/]+)?\\.png(?:\?|$)/,route=>route.abort());
+    await f.page.reload();
+    await f.page.locator('.forest-plant-layer[data-botanical-status="failed"]').waitFor();
+    assert.equal(await node.locator('[data-botanical-paint="true"]').count(),0);
+    assert.equal(await node.locator(".forest-plant-art").getAttribute("data-artwork"),"vector");
+    const fallbackName=await node.getAttribute("aria-label");assert.ok(fallbackName);
+    await node.click();
+    await f.page.locator(".plants-detail").waitFor();
+    assert.equal((await f.plants.list()).length,2);
   } finally { await f.close(); }
 });
 
