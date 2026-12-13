@@ -1213,7 +1213,7 @@ it("shows only configured plants, keeps grove positions and restores the selecti
     assert.equal(await list.getByRole("button",{name:"蕨",exact:true}).evaluate(el=>el===document.activeElement),true);
     // 单份图集断图，不影响植物业务、选择和根部投影。
     await f.page.setViewportSize({width:1440,height:900});
-    await f.page.route(/\/botanical(?:-[^/]+)?\\.png(?:\?|$)/,route=>route.abort());
+    await f.page.route(/[/]botanical(?:-[^/]+)?[.]png(?:[?]|$)/,route=>route.abort());
     await f.page.reload();
     await f.page.locator('.forest-plant-layer[data-botanical-status="failed"]').waitFor();
     assert.equal(await node.locator('[data-botanical-paint="true"]').count(),0);
