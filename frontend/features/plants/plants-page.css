@@ -37,3 +37,29 @@
 
 .plants-accessible-empty { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 @media(prefers-contrast:more),(forced-colors:active) { .plants-accessible-empty { position:static; width:auto; height:auto; clip-path:none; white-space:normal; } }
+
+.forest-local-actions { position:absolute; z-index:3; transform:translate(-50%,10px); display:flex; gap:4px; padding:4px; border:1px solid #a4c5b75c; border-radius:20px; background:#102c37ee; color:#f5f7e9; animation:forest-unfold .22s ease-out; }
+.forest-local-actions button { min-height:34px; border:0; border-radius:16px; background:transparent; color:inherit; padding:3px 10px; font-size:12px; cursor:pointer; }
+.forest-local-actions button:hover { background:#80af9c35; }
+.forest-plant-saved { position:absolute; width:80%; height:80%; top:8%; left:10%; border-radius:50%; background:radial-gradient(ellipse,#d7f0ab55,transparent 67%); pointer-events:none; animation:forest-receipt 1.1s ease-out both; }
+@keyframes forest-unfold { from{opacity:0;transform:translate(-50%,3px) scale(.9)} to{opacity:1;transform:translate(-50%,10px) scale(1)} }
+@keyframes forest-receipt { 0%{opacity:0;transform:scale(.75)} 25%{opacity:1} 100%{opacity:0;transform:scale(1.2)} }
+.plants-detail-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.plants-detail-actions button,.plants-editor button,.plants-history button { min-height:44px; padding:6px 12px; border:1px solid #77948988; background:transparent; color:inherit; border-radius:10px; cursor:pointer; }
+.plants-workspace button:disabled { cursor:default; opacity:.65; }
+.plants-editor { border:1px solid #72958a55; border-radius:16px; padding:clamp(12px,2vw,20px); margin-top:12px; background:#728f8010; }
+.plants-editor header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.plants-editor h2 { margin:0; font-size:19px; font-weight:500; overflow-wrap:anywhere; }
+.plants-editor fieldset { border:0; min-width:0; margin:12px 0 0; padding:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.plants-editor label { display:grid; gap:5px; min-width:0; }
+.plants-editor :is(input:not([type=checkbox]),textarea,select) { width:100%; min-width:0; box-sizing:border-box; padding:8px; min-height:40px; border:1px solid #79928a88; border-radius:8px; background:transparent; color:inherit; font:inherit; }
+.plants-editor textarea { resize:vertical; min-height:64px; }
+.plants-editor option { color:CanvasText; background:Canvas; }
+.plants-editor .plants-confirm { display:flex; align-items:center; gap:8px; grid-column:1/-1; }
+.plants-editor [role=alert],.plants-history [role=alert] { color:inherit; font-weight:600; overflow-wrap:anywhere; }
+.plants-history { margin-top:14px; }
+.plants-history article { border-top:1px solid #72958a44; padding:8px 0; display:flex; gap:10px; flex-wrap:wrap; overflow-wrap:anywhere; }
+.plants-history article p { flex-basis:100%; margin:0; }
+.plants-saved { font-size:13px; }
+@media(max-width:700px) { .forest-local-actions { display:none; } .plants-editor fieldset { grid-template-columns:minmax(0,1fr); } }
+@media(prefers-reduced-motion:reduce) { .forest-local-actions,.forest-plant-saved { animation:none; } .forest-plant-saved { display:none; } }

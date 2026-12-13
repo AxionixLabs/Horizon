@@ -1210,3 +1210,32 @@ it("shows only configured plants, keeps grove positions and restores the selecti
     assert.equal(await list.getByRole("button",{name:"蕨",exact:true}).evaluate(el=>el===document.activeElement),true);
   } finally { await f.close(); }
 });
+
+it("creates and cares for a real plant through protected forest controls", { skip: !executablePath }, async () => {
+  const f=await fixture();
+  try {
+    await f.page.goto(f.base+"/management#plants");await login(f.page,"root");
+    await f.page.getByRole("button",{name:"种植",exact:true}).click();
+    const editor=f.page.getByRole("region",{name:"种植植物"});
+    await editor.getByLabel("植物名称").fill("测试绿萝");
+    await editor.getByRole("button",{name:"保存",exact:true}).click();
+    await f.page.getByRole("region",{name:"测试绿萝养护详情"}).waitFor();
+    const plant=(await f.plants.list())[0]!;assert.equal(plant.name,"测试绿萝");
+    const detail=f.page.getByRole("region",{name:"测试绿萝养护详情"});
+    await detail.getByRole("button",{name:"登记养护",exact:true}).click();
+    const care=f.page.getByRole("region",{name:"登记养护"});
+    await care.getByLabel("养护备注").fill("浇水记录");
+    await care.getByRole("button",{name:"保存",exact:true}).click();
+    await care.waitFor({state:"detached"});
+    assert.equal((await f.plants.records(plant.id)).length,1);
+    await detail.getByRole("button",{name:"养护历史",exact:true}).click();
+    await f.page.getByRole("region",{name:"养护历史"}).getByText("浇水记录").waitFor();
+    await detail.getByRole("button",{name:"归档植物",exact:true}).click();
+    const archive=f.page.getByRole("region",{name:"归档植物"});
+    await archive.getByRole("checkbox").check();
+    await archive.getByRole("button",{name:"确认归档"}).click();
+    await archive.waitFor({state:"detached"});
+    assert.equal((await f.plants.list()).length,0);
+    assert.equal((await f.plants.records(plant.id)).length,1);
+  }finally{await f.close();}
+});
