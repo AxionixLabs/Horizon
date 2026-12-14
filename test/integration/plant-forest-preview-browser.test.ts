@@ -132,6 +132,19 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       await page.getByRole("button",{name:"晴昼",exact:true}).click();
       assert.equal(await canopyMotion.getAttribute("data-firefly-active"),"false");
       assert.equal(await canopyMotion.locator("[data-canopy-light-repair]").count(),1);
+      assert.equal(await canopyMotion.locator(".forest-air-mote").count(),16);
+      assert.equal(await canopyMotion.locator(".forest-rooted-sway").count(),6);
+      const air=canopyMotion.locator(".forest-air-drift").first();
+      assert.equal(await air.evaluate(node=>getComputedStyle(node).animationName),"none");
+      await page.emulateMedia({reducedMotion:"no-preference"});
+      await page.waitForFunction(()=>document.querySelector(".forest-illustration-motion")?.getAttribute("data-paused")==="false");
+      for(const layer of [air,canopyMotion.locator(".forest-air-mote").first(),canopyMotion.locator(".forest-rooted-sway").first()]){
+        assert.equal(await layer.evaluate(node=>getComputedStyle(node).animationPlayState),"running");
+        const moves=await layer.evaluate(node=>{const a=node.getAnimations().find(a=>a instanceof CSSAnimation);if(!a)return false;const duration=Number(a.effect?.getTiming().duration),delay=a.effect?.getTiming().delay??0; if(!Number.isFinite(duration)||duration<=0)return false; a.pause();a.currentTime=delay+duration*.12;const first=getComputedStyle(node).transform;a.currentTime=delay+duration*.48;const second=getComputedStyle(node).transform;a.play();return first!==second;});
+        assert.equal(moves,true);
+      }
+      await page.emulateMedia({reducedMotion:"reduce"});
+      assert.equal(await air.evaluate(node=>getComputedStyle(node).animationName),"none");
       const dayFilter=await canopyMotion.locator(".plant-botanical-image").first().evaluate(el=>getComputedStyle(el).filter);
       await page.getByRole("button",{name:"晴夜",exact:true}).click();
       assert.equal(await canopyMotion.getAttribute("data-firefly-active"),"true");

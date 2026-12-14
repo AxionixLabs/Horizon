@@ -53,3 +53,33 @@
 @media(prefers-reduced-motion:reduce),(prefers-contrast:more),(forced-colors:active) {
   .canopy-plant-feedback { scale:1 !important; }
 }
+
+/* Living Canopy：光影、空气与植物拥有独立时间尺度；天气只调节强度，不关闭空气。 */
+.forest-air-drift { animation: forest-air-drift 18s ease-in-out infinite alternate; }
+.forest-air-drift-near { animation-duration: 23s; animation-delay: -9s; animation-direction: alternate-reverse; }
+.forest-air-shafts { animation: forest-air-shafts 13s ease-in-out infinite alternate; transform-origin: 42% 0%; transform-box: view-box; }
+.forest-air-mote { animation: forest-air-mote 12s linear infinite; }
+.forest-rooted-sway { animation: forest-rooted-sway 10s ease-in-out infinite; }
+@keyframes forest-air-drift {
+  from { transform: translate(-42px, -9px); opacity: .48; }
+  to { transform: translate(54px, 12px); opacity: 1; }
+}
+@keyframes forest-air-shafts {
+  from { transform: rotate(-1.7deg); opacity: .48; }
+  to { transform: rotate(1.7deg); opacity: 1; }
+}
+@keyframes forest-air-mote {
+  0% { opacity: 0; transform: translate(0, 0); }
+  20%, 68% { opacity: .86; }
+  100% { opacity: 0; transform: translate(var(--air-dx), var(--air-dy)); }
+}
+@keyframes forest-rooted-sway {
+  0%, 100% { transform: skewX(calc(-1 * var(--sway-angle))); }
+  48% { transform: skewX(var(--sway-angle)); }
+  72% { transform: skewX(calc(-.26 * var(--sway-angle))); }
+}
+.plant-forest-scene[data-paused="true"] :is(.forest-air-drift,.forest-air-shafts,.forest-air-mote,.forest-rooted-sway) { animation-play-state: paused; }
+@media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-contrast:more) {
+  .plant-forest-scene :is(.forest-air-drift,.forest-air-shafts,.forest-air-mote,.forest-rooted-sway) { animation:none !important; transform:none !important; }
+  .plant-forest-scene .forest-air-mote { opacity:0; }
+}

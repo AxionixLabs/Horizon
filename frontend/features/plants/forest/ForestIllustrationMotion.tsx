@@ -5,6 +5,7 @@ import { canopyAtmosphere } from "./canopy-atmosphere.js";
 import { FOREST_VIEW } from "./composition.js";
 import type { ForestEnvironment } from "./environment.js";
 import { ForestFireflies } from "./ForestFireflies.js";
+import { ForestAirMotion } from "./ForestAirMotion.js";
 import { ForestRain } from "./ForestRain.js";
 import { useForestActivity } from "./use-forest-activity.js";
 import { illustrationLighting } from "./illustration-lighting.js";
@@ -23,7 +24,7 @@ export function ForestIllustrationMotion({url,environment:e,onError,canopy=false
   const m=illustrationLighting(e),field=canopyAtmosphere(e),{width,height}=FOREST_VIEW;
   return <svg ref={host} className="plant-forest-scene forest-illustration-motion" data-artwork="illustration-experiment" data-light-field={canopy?"canopy":"legacy"} data-light-repair={repairEnabled?repair.status:"not-applicable"}
     data-paused={!active} data-firefly-active={m.firefly>.005} data-rain-active={m.rain>.005} data-wetting={m.rain>0}
-    viewBox={"0 0 "+width+" "+height} preserveAspectRatio="xMidYMid meet" role="img" aria-label={"幻光森林动态光学试验"+(repairReady?" · 局部光斑已修复":repairEnabled?" · 使用原画光点":"")}>
+    viewBox={"0 0 "+width+" "+height} preserveAspectRatio="xMidYMid meet" role="img" aria-label={"植间来信 · 动态森林"+(repairReady?" · 局部光斑已修复":repairEnabled?" · 使用原画光点":"")}>
     <defs>
       <radialGradient id={key("canopy")} cx=".56" cy=".45" r=".76">
         <stop stopColor="#0b203b" stopOpacity={m.openingShade}/>
@@ -49,6 +50,7 @@ export function ForestIllustrationMotion({url,environment:e,onError,canopy=false
       <image href={url} width={width} height={height} preserveAspectRatio="none" onError={onError}/>
       {repairReady&&<image data-canopy-light-repair="true" href={repairUrl} width={width} height={height} preserveAspectRatio="none" onError={repair.fail}/>}
     </g>
+    <ForestAirMotion environment={e} depth="back"/>
     {canopy&&<><ForestFireflies depth="far" intensity={m.firefly} glow={fill("light")}/>{botanical&&<g data-atmosphere-layer="botanical">{botanical}</g>}</>}
     <rect width={width} height={height} fill={fill("canopy")}/>
     <rect width={width} height={height} fill={fill("warm")}/>
@@ -56,6 +58,7 @@ export function ForestIllustrationMotion({url,environment:e,onError,canopy=false
     <rect width={width} height={height} fill={fill("ground")} style={{filter:"hue-rotate("+m.groundHue+"deg)"}}/>
     {!canopy&&<ForestFireflies depth="far" intensity={m.firefly} glow={fill("light")}/>}
     <rect className="plant-forest-wet" width={width} height={height} fill={fill("wet")} opacity={m.wetOpacity}/>
+    <ForestAirMotion environment={e} depth="front"/>
     <ForestFireflies depth="near" intensity={m.firefly} glow={fill("light")}/>
     <ForestRain intensity={m.rain}/>
   </svg>;
