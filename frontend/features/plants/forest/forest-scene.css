@@ -138,3 +138,13 @@
   100% { opacity:0; transform:translateY(var(--drop-distance)) scale(.7,1.25); }
 }
 @media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-contrast:more) { .forest-air-gust-coupling { translate:none; } }
+
+/* 指针存在感：独立变换层与基础摇曳、阵风、点击反馈正交。离开平滑归零。 */
+.forest-presence-particle { translate:var(--presence-x,0px) var(--presence-y,0px); transition:translate .65s cubic-bezier(.15,.65,.2,1); }
+.forest-presence-plant { rotate:var(--presence-angle,0deg); transition:rotate .8s cubic-bezier(.15,.65,.2,1); }
+.plant-forest-scene[data-presence-active="true"] .forest-presence-particle { transition-duration:.28s; }
+.plant-forest-scene[data-presence-active="true"] .forest-presence-plant { transition-duration:.48s; }
+.plant-forest-scene[data-paused="true"] :is(.forest-presence-particle,.forest-presence-plant) { translate:none; rotate:none; transition:none; }
+@media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-contrast:more) {
+  .forest-presence-particle,.forest-presence-plant { translate:none; rotate:none; transition:none!important; }
+}

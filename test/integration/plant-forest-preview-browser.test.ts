@@ -152,6 +152,17 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       }else{
         assert.equal(await canopyMotion.locator(".forest-chance-event").count(),1);
       }
+      const target=canopyMotion.locator('[data-presence-kind="mote"]').first();
+      await canopyMotion.evaluate(svg=>{
+        const node=svg.querySelector<SVGElement>('[data-presence-kind="mote"]')!;
+        const point=new DOMPoint(Number(node.dataset.presenceX)-25,Number(node.dataset.presenceY)).matrixTransform((svg as SVGSVGElement).getScreenCTM()!);
+        svg.parentElement!.dispatchEvent(new PointerEvent("pointermove",{clientX:point.x,clientY:point.y,pointerType:"mouse",isPrimary:true,bubbles:true}));
+      });
+      await page.waitForFunction(()=>!!document.querySelector<SVGElement>('[data-presence-kind="mote"]')?.style.getPropertyValue("--presence-x"));
+      assert.equal(await canopyMotion.getAttribute("data-presence-active"),"true");
+      await canopyMotion.evaluate(svg=>svg.parentElement!.dispatchEvent(new PointerEvent("pointerleave")));
+      await page.waitForFunction(()=>!document.querySelector<SVGElement>('[data-presence-kind="mote"]')?.style.getPropertyValue("--presence-x"));
+      assert.equal(await target.evaluate(el=>(el as SVGElement).style.getPropertyValue("--presence-x")),"");
       await page.emulateMedia({reducedMotion:"reduce"});
       await page.waitForFunction(()=>document.querySelector(".forest-illustration-motion")?.getAttribute("data-living-event")==="rest");
       assert.equal(await canopyMotion.locator(".forest-chance-event,.forest-gust-art").count(),0);

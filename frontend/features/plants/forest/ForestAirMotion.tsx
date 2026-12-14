@@ -29,8 +29,10 @@ export function ForestAirMotion({environment:e,depth}:{environment:ForestEnviron
     </>:<>
       <g opacity={airOpacity*.72} className="forest-air-gust-coupling"><ellipse className="forest-air-drift forest-air-drift-near" cx="740" cy="415" rx="395" ry="108" fill={"url(#"+air+")"}/></g>
       <g opacity={moteOpacity} data-air-kind="motes">{motes.map((m,i)=><g key={i} transform={"translate("+m.x+" "+m.y+")"}>
+        <g className="forest-presence-particle" data-presence-kind="mote" data-presence-x={m.x} data-presence-y={m.y}>
         <g className="forest-air-mote" style={{animationDuration:m.duration+"s",animationDelay:m.delay+"s","--air-dx":m.dx+"px","--air-dy":m.dy+"px"} as CSSProperties}>
           <circle r={m.radius*2.4} fill={e.opening} opacity=".13"/><circle r={m.radius} fill={e.light}/>
+        </g>
         </g>
       </g>)}</g>
     </>}
