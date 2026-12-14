@@ -15,17 +15,13 @@ export function supportsCanopyWind(blob:string|undefined){return blob===CANOPY_A
 const gl=(n:number)=>n.toFixed(3);
 export const WIND_VERTEX=`
 attribute vec2 position;
-varying vec2 uv;
+varying highp vec2 uv;
 void main(){uv=vec2((position.x+1.0)*0.5,(1.0-position.y)*0.5);gl_Position=vec4(position,0.0,1.0);}
 `;
 /** 单次反向纹理采样：不以多张透明位图叠加模拟位移。 */
 export const WIND_FRAGMENT=`
-#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
-#else
-precision mediump float;
-#endif
-varying vec2 uv;
+varying highp vec2 uv;
 uniform sampler2D artwork;
 uniform vec4 climate;
 uniform vec4 gust;
@@ -50,13 +46,13 @@ void main(){
   float protection=1.0;
   ${CANOPY_SITES.map(s=>"protection*=smoothstep(1.0,1.7,length((p-vec2("+gl(s.x)+","+gl(s.y)+"))/vec2("+gl(s.rx+20)+","+gl(s.ry+28)+")));").join("\n")}
   float edge=smoothstep(0.0,16.0,min(min(p.x,size.x-p.x),min(p.y,size.y-p.y)));
-  displacement=clamp(displacement,vec2(-${gl(WIND_MAX_SHIFT)}),vec2(${gl(WIND_MAX_SHIFT)}))*protection*edge;
+  displacement=clamp(displacement,vec2(-${gl(WIND_MAX_SHIFT)}),vec2(${gl(WIND_MAX_SHIFT)}))*protection*edge*climate.w;
   vec3 color=texture2D(artwork,clamp((p-displacement)/size,0.0,1.0)).rgb;
   // 只改变日光照射区的局部亮度，不制造夜间光束或移动中央地形。
   float t=climate.x;
   float dapple=pocket(p,vec2(493.0+sin(t*0.48+phaseSeed)*22.0,345.0),vec2(82.0,68.0))*(0.5+0.5*sin(t*0.84+phaseSeed));
   dapple+=pocket(p,vec2(775.0+sin(t*0.39+1.7)*18.0,395.0),vec2(77.0,58.0))*(0.5+0.5*sin(t*0.62+2.5));
-  color*=1.0+min(0.075,dapple*climate.z*0.075);
+  color*=1.0+min(0.075,dapple*climate.z*0.075)*climate.w;
   gl_FragColor=vec4(color,1.0);
 }
 `;

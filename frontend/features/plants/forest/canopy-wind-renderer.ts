@@ -1,17 +1,21 @@
 import { WIND_VERTEX,WIND_FRAGMENT } from "./canopy-wind-field.js";
-export interface WindFrame {time:number;rain:number;direct:number;seed:number;gust:readonly [number,number,number,number]}
+export interface WindFrame {time:number;rain:number;direct:number;seed:number;blend?:number;gust:readonly [number,number,number,number]}
 
 /** 低功耗 WebGL 单次绘制；任何初始化失败交还原画，不破坏业务层。 */
 export function createCanopyWindRenderer(canvas:HTMLCanvasElement,artwork:HTMLCanvasElement){
-  const gl=canvas.getContext("webgl",{alpha:false,antialias:false,depth:false,stencil:false,powerPreference:"low-power"});
-  if(!gl)return null;
+  let gl:WebGLRenderingContext|null;
+  try{gl=canvas.getContext("webgl",{alpha:false,antialias:false,depth:false,stencil:false,powerPreference:"low-power",failIfMajorPerformanceCaveat:true});}catch{return null;}
+  if(!gl||!(gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT)?.precision))return null;
+  const context=gl;
   const shaders:WebGLShader[]=[];
   let program:WebGLProgram|null=null,buffer:WebGLBuffer|null=null,texture:WebGLTexture|null=null;
+  let disposed=false;
   const dispose=()=>{
-    if(texture)gl.deleteTexture(texture);
-    if(buffer)gl.deleteBuffer(buffer);
-    if(program)gl.deleteProgram(program);
-    shaders.forEach(shader=>gl.deleteShader(shader));
+    if(disposed)return;disposed=true;
+    if(texture)context.deleteTexture(texture);
+    if(buffer)context.deleteBuffer(buffer);
+    if(program)context.deleteProgram(program);
+    shaders.forEach(shader=>context.deleteShader(shader));
   };
   try{
     const compile=(type:number,source:string)=>{
@@ -38,11 +42,11 @@ export function createCanopyWindRenderer(canvas:HTMLCanvasElement,artwork:HTMLCa
     gl.viewport(0,0,canvas.width,canvas.height);
     if(gl.getError()!==gl.NO_ERROR)throw Error("wind texture unavailable");
     return {dispose,draw(frame:WindFrame){
-      if(gl.isContextLost())return false;
-      gl.uniform4f(climate,frame.time,frame.rain,frame.direct,0);
-      gl.uniform4f(gust,...frame.gust);gl.uniform1f(seed,frame.seed);
-      gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
-      return true;
+      if(disposed||context.isContextLost())return false;
+      context.uniform4f(climate,frame.time,frame.rain,frame.direct,frame.blend??1);
+      context.uniform4f(gust,...frame.gust);context.uniform1f(seed,frame.seed);
+      context.drawArrays(context.TRIANGLE_STRIP,0,4);
+      return !context.isContextLost();
     }};
   }catch{dispose();return null;}
 }

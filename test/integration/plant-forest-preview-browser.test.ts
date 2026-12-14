@@ -5,9 +5,11 @@ import test from "node:test";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
-const executablePath = [chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "/usr/bin/chromium"].find(existsSync);
+const requireGPU=process.env.HORIZON_REQUIRE_WIND_GPU==="1";
+const executablePath = [process.env.HORIZON_CHROMIUM_EXECUTABLE??"",chromium.executablePath(), "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "/usr/bin/chromium"].find(existsSync);
 
-test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级", { skip: !executablePath, timeout: 60000 }, async () => {
+test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级", { skip: !executablePath&&!requireGPU, timeout: 90000 }, async () => {
+  assert.ok(executablePath,"Chromium is required for strict forest acceptance");
   const server = await createServer({ server: { host: "127.0.0.1", port: 0, strictPort: true }, clearScreen: false });
   try {
     await server.listen();
@@ -146,6 +148,7 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       await page.waitForFunction(()=>{const scene=document.querySelector(".forest-illustration-motion");return !!scene&&scene.getAttribute("data-living-event")!=="rest";},{},{timeout:6000});
       const wind=canopyMotion.locator(".forest-wind-canvas");
       await page.waitForFunction(()=>["ready","fallback"].includes(document.querySelector<HTMLElement>(".forest-wind-canvas")?.dataset.windRenderer??""));
+      if(requireGPU)assert.equal(await wind.getAttribute("data-wind-renderer"),"ready",`GPU gate failed: ${await wind.getAttribute("data-wind-failure")}`);
       if(await wind.getAttribute("data-wind-renderer")==="ready"){
         const frame=Number(await wind.getAttribute("data-wind-frame"));
         await page.waitForFunction(previous=>Number(document.querySelector<HTMLElement>(".forest-wind-canvas")?.dataset.windFrame)>previous,frame);
@@ -185,6 +188,9 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       await page.waitForFunction(()=>document.querySelector(".forest-illustration-motion")?.getAttribute("data-living-event")==="rest");
       assert.equal(await canopyMotion.locator(".forest-chance-event").count(),0);
       assert.equal(await canopyMotion.locator(".forest-wind-canvas").evaluate(node=>getComputedStyle(node).visibility),"hidden");
+      const pausedFrame=await wind.getAttribute("data-wind-frame");
+      await page.waitForTimeout(180);
+      assert.equal(await wind.getAttribute("data-wind-frame"),pausedFrame);
       assert.equal(await air.evaluate(node=>getComputedStyle(node).animationName),"none");
       const dayFilter=await canopyMotion.locator(".plant-botanical-image").first().evaluate(el=>getComputedStyle(el).filter);
       await page.getByRole("button",{name:"晴夜",exact:true}).click();
