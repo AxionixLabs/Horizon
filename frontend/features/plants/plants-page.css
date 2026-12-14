@@ -116,3 +116,11 @@
 /* 细树干原画本身已完整；空森林不覆盖提示，保留下方无障碍文本。 */
 .plants-stage[data-forest-projection="canopy"] .plants-empty { display:none; }
 .plants-stage[data-forest-projection="canopy"] + .plants-understory .plants-accessible-empty { position:static; width:auto; height:auto; clip-path:none; white-space:normal; }
+
+/* 新森林命中层始终透明，避免浏览器默认按钮样式产生额外底色。 */
+.plants-stage[data-forest-projection="canopy"] .forest-plant-node { display:block; box-sizing:border-box; min-width:0; min-height:0; height:auto; appearance:none; background:transparent; }
+.plants-stage[data-forest-projection="canopy"] .forest-local-actions { z-index:4; }
+.plants-stage[data-forest-projection="canopy"] .forest-focus { background:radial-gradient(ellipse,#bad8a51f 0%,#91c3a411 38%,transparent 70%); }
+.plants-stage[data-forest-projection="canopy"] .forest-plant-beacon { width:5px; height:5px; box-shadow:0 0 8px #ffd891; }
+.plants-tools button[aria-pressed="true"] { border-color:#799d88; background:#77948922; }
+@media(max-width:700px) { .plants-stage[data-forest-projection="canopy"] .forest-plant-layer { visibility:hidden; } }
