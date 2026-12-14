@@ -27,8 +27,8 @@ export function ForestIllustrationMotion({url,environment:e,onError,canopy=false
   useForestPresence(host,active);
   const event=useForestEvents(active,e);
   const gust=event?.kind==="gust"?event:null;
-  const depth=event&&canopy&&supportsEventDepth(sourceBlob)?eventDepth(event):"near";
-  const visitor=event&&<ForestChanceEvent key={event.id} event={event} environment={e} depth={depth}/>;
+  const depth=event&&!gust&&canopy&&supportsEventDepth(sourceBlob)?eventDepth(event):"near";
+  const visitor=event&&!gust&&<ForestChanceEvent key={event.id} event={event} environment={e} depth={depth}/>;
   const repairEnabled=canopy&&supportsCanopyLightRepair(sourceBlob);
   const repair=usePaintResources(repairResources,repairEnabled);
   const repairReady=repairEnabled&&repair.status==="ready";
