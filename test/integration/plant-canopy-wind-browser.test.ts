@@ -3,6 +3,8 @@ import { existsSync } from "node:fs";
 import test from "node:test";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { chromaticDepth } from "../../frontend/features/plants/forest/chromatic-depth.js";
+import { perspectiveGradientTransform } from "../../frontend/features/plants/forest/atmospheric-perspective.js";
 
 const strict=process.env.HORIZON_REQUIRE_WIND_GPU==="1";
 const executablePath=[process.env.HORIZON_CHROMIUM_EXECUTABLE??"",chromium.executablePath(),"C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe","/usr/bin/chromium"].find(existsSync);
@@ -70,4 +72,31 @@ for(const backend of ["gpu","cpu"] as const)test("风场真实像素："+backend
       assert.equal(result.afterDispose,false);
     }finally{await browser.close();}
   }finally{await server.close();}
+});
+
+test("空气透视 SVG 像素：中景降低对比，底部原纹理保持不变",{skip:!executablePath&&!strict,timeout:30000},async()=>{
+  assert.ok(executablePath);
+  const {air}=chromaticDepth({daylight:1,direct:.1,fog:1,warmGlow:0,lightX:.5,near:"#173333",middle:"#315654",air:"#75a4a9",opening:"#d1e6ca",light:"#ffe6a0"});
+  const gradient='<radialGradient id="air" cx="'+air.cx+'" cy="'+air.cy+'" r="'+air.r+'" gradientTransform="'+perspectiveGradientTransform(air)+'">'+air.stops.map(s=>'<stop offset="'+s.offset+'" stop-color="'+s.color+'" stop-opacity="'+s.opacity+'"/>').join("")+'</radialGradient>';
+  const base='<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600"><defs><pattern id="stripes" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#284c46"/><rect width="8" height="16" fill="#789d87"/></pattern>'+gradient+'</defs><rect width="1200" height="600" fill="url(#stripes)"/>';
+  const browser=await chromium.launch({executablePath,headless:true});
+  try{
+    const page=await browser.newPage();
+    const result=await page.evaluate(async base=>{
+      const canvas=document.createElement("canvas");canvas.width=1200;canvas.height=600;
+      const ctx=canvas.getContext("2d")!;
+      const render=async(veil:boolean)=>{
+        const url=URL.createObjectURL(new Blob([base+(veil?'<rect width="1200" height="600" fill="url(#air)"/>':"")+"</svg>"],{type:"image/svg+xml"}));
+        try{const image=new Image();image.src=url;await image.decode();ctx.clearRect(0,0,1200,600);ctx.drawImage(image,0,0);return ctx.getImageData(0,0,1200,600).data;}finally{URL.revokeObjectURL(url);}
+      };
+      const a=await render(false),b=await render(true);
+      let bottom=0,center=0;
+      for(let y=0;y<600;y++)for(let x=0;x<1200;x++){const i=(y*1200+x)*4;if(a[i]!==b[i]||a[i+1]!==b[i+1]||a[i+2]!==b[i+2]){if(y>=480)bottom++;if(x>=600&&x<720&&y>=180&&y<300)center++;}}
+      const contrast=(p:Uint8ClampedArray,y:number)=>Math.abs(p[(y*1200+657)*4+1]!-p[(y*1200+665)*4+1]!);
+      return {bottom,center,baseContrast:contrast(a,246),fogContrast:contrast(b,246),bottomBase:contrast(a,540),bottomFog:contrast(b,540)};
+    },base);
+    assert.equal(result.bottom,0);assert.ok(result.center>10000);
+    assert.ok(result.fogContrast<result.baseContrast);
+    assert.equal(result.bottomBase,result.bottomFog);
+  }finally{await browser.close();}
 });

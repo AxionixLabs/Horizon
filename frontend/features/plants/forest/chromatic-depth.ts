@@ -21,6 +21,8 @@ export function chromaticDepth(e:Climate){
 }
 function opacityAt(stops:readonly DepthStop[],t:number){
   const x=clamp(t);
+  if(x===0)return stops[0]!.opacity;
+  if(x===1)return stops.at(-1)!.opacity;
   for(let i=1;i<stops.length;i++){
     const a=stops[i-1]!,b=stops[i]!;
     if(x<=b.offset)return a.opacity+(b.opacity-a.opacity)*(x-a.offset)/(b.offset-a.offset);
