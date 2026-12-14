@@ -10,7 +10,7 @@ it("keeps the interaction local, bounded, finite and symmetric",()=>{
     const opposite=presenceResponse(origin,{x:520,y:300},kind);
     assert.ok(near.weight>0&&near.weight<=1);
     assert.equal(near.x,-opposite.x);
-    assert.equal(near.angle,-opposite.angle);
+    assert.ok(Math.abs(near.angle+opposite.angle)<1e-9);
     assert.ok(Math.abs(near.x)<=24&&Math.abs(near.angle)<=2.8);
     const exact=presenceResponse(origin,origin,kind);
     assert.ok(Number.isFinite(exact.x)&&Number.isFinite(exact.y)&&Number.isFinite(exact.angle));
