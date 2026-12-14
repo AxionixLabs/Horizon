@@ -148,3 +148,10 @@
 .forest-wind-canvas[data-wind-renderer="ready"] { visibility:visible; }
 .plant-forest-scene[data-paused="true"] .forest-wind-canvas { visibility:hidden; }
 @media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-contrast:more) { .forest-wind-canvas { visibility:hidden!important; } }
+
+/* 无 GPU 时仅替换动态绘画层，静态原画与其他动效仍共享同一曝光。 */
+.forest-wind-artwork :is(.forest-wind-canvas,.forest-wind-cpu-canvas) { position:absolute;inset:0;display:block;width:100%;height:100%; }
+.forest-wind-cpu-canvas { visibility:hidden; }
+.forest-wind-canvas[data-wind-renderer="cpu"] + .forest-wind-cpu-canvas { visibility:visible; }
+.plant-forest-scene[data-paused="true"] .forest-wind-cpu-canvas { visibility:hidden; }
+@media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-contrast:more) { .forest-wind-cpu-canvas { visibility:hidden!important; } }
