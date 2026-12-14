@@ -1,4 +1,5 @@
 import type { ForestEnvironment } from "./environment.js";
+import { atmosphericPerspective } from "./atmospheric-perspective.js";
 
 type Climate=Pick<ForestEnvironment,"daylight"|"direct"|"fog"|"warmGlow"|"lightX"|"near"|"middle"|"air"|"opening"|"light">;
 export interface DepthStop {offset:number;color:string;opacity:number}
@@ -10,11 +11,11 @@ export function chromaticDepth(e:Climate){
   const night=1-day,cloud=day-sun;
   const shade=.09+.32*night+.08*cloud;
   const warmth=(.105*sun+.20*warm)*(1-.55*fog);
-  const haze=.045+.19*fog+.035*cloud;
+  const perspective=atmosphericPerspective(e),haze=perspective.veil;
   return {
     shade:{cx:.54,cy:.43,r:.76,stops:[stop(0,e.middle,shade*.17),stop(.48,e.middle,shade*.32),stop(.76,e.near,shade*.73),stop(1,e.near,shade)]},
     warm:{cx:.55+.20*(clamp(e.lightX)-.5),cy:.28,r:.42,stops:[stop(0,e.light,warmth),stop(.38,"#f0c1a5",warmth*.57),stop(.72,"#cdaeb1",warmth*.15),stop(1,"#cdaeb1",0)]},
-    air:{cx:.55,cy:.43,r:.48,stops:[stop(0,e.opening,haze*.8),stop(.36,e.air,haze),stop(.72,e.air,haze*.24),stop(1,e.air,0)]},
+    air:{cx:perspective.cx,cy:perspective.cy,r:perspective.r,scaleY:perspective.scaleY,stops:[stop(0,e.opening,haze*.8),stop(.30,e.air,haze),stop(.67,e.air,haze*.25),stop(1,e.air,0)]},
     ground:{stops:[stop(0,e.near,0),stop(.55,e.near,0),stop(.78,e.middle,.025+.02*night),stop(1,e.near,.09+.045*night+.025*fog)]},
   };
 }
@@ -28,7 +29,7 @@ function opacityAt(stops:readonly DepthStop[],t:number){
 }
 /** 与 SVG objectBoundingBox 径向渐变的归一化投影一致；仅用于验收合成预算。 */
 export function sampleChromaticDepth(model:ReturnType<typeof chromaticDepth>,x:number,y:number){
-  const radial=(layer:typeof model.shade)=>opacityAt(layer.stops,Math.hypot(x-layer.cx,y-layer.cy)/layer.r);
+  const radial=(layer:typeof model.shade&{scaleY?:number})=>opacityAt(layer.stops,Math.hypot(x-layer.cx,(y-layer.cy)/(layer.scaleY??1))/layer.r);
   const shade=radial(model.shade),warm=radial(model.warm),air=radial(model.air),ground=opacityAt(model.ground.stops,y);
   return {shade,warm,air,ground,coverage:1-(1-shade)*(1-warm)*(1-air)*(1-ground)};
 }

@@ -120,6 +120,8 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       const canopyMotion=page.locator('.forest-illustration-motion[data-light-field="canopy"]');
       assert.equal(await canopyMotion.getAttribute("data-chromatic-depth"),"spatial");
       assert.equal(await canopyMotion.locator("[data-chromatic-gradient]").count(),4);
+      assert.match(await canopyMotion.locator('[data-chromatic-gradient="air"]').getAttribute("gradientTransform")??"",/scale\(1 0\./);
+      assert.equal(await canopyMotion.locator("[data-perspective-air]").count(),2);
       await canopyMotion.waitFor();
       await page.locator('.forest-illustration-motion[data-light-field="canopy"][data-light-repair="ready"]').waitFor();
       assert.equal(await canopyMotion.locator(".forest-illustration-exposure [data-canopy-light-repair]").count(),1);

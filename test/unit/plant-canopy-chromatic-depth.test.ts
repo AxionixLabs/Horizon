@@ -24,3 +24,11 @@ it("retains a bounded composite budget across all conditions and positions",()=>
     }
   }
 });
+
+it("concentrates fog in the opening and preserves lower foreground contrast",()=>{
+  const fog=chromaticDepth({...clear,direct:.2,fog:1});
+  const middle=sampleChromaticDepth(fog,.55,.41),lower=sampleChromaticDepth(fog,.55,.82),side=sampleChromaticDepth(fog,.10,.78);
+  assert.ok(middle.air>.17);
+  assert.equal(lower.air,0);assert.equal(side.air,0);
+  assert.ok(fog.air.scaleY<1);
+});

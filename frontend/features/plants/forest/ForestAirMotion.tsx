@@ -1,6 +1,7 @@
 import { useId, type CSSProperties } from "react";
 import type { ForestEnvironment } from "./environment.js";
 import { seeded } from "./optical-depth.js";
+import { atmosphericPerspective } from "./atmospheric-perspective.js";
 import { canopyAirOptics } from "./canopy-air-optics.js";
 
 /** 空气层按深度共享 16 个微粒，使用软边渐变而非逐帧模糊滤镜。 */
@@ -16,10 +17,10 @@ const motes=Array.from({length:AIR_MOTE_BUDGET},(_,i)=>{
 });
 export function ForestAirMotion({environment:e,depth}:{environment:ForestEnvironment;depth:"back"|"front"}){
   const uid=useId(),air=uid+"-air",ray=uid+"-ray",patch=uid+"-patch";
-  const m=canopyAirOptics(e),far=depth==="back";
+  const m=canopyAirOptics(e),perspective=atmosphericPerspective(e),far=depth==="back";
   return <g data-air-layer={depth} aria-hidden="true" pointerEvents="none">
     <defs>
-      <radialGradient id={air}><stop stopColor={e.opening} stopOpacity=".27"/><stop offset=".48" stopColor={e.air} stopOpacity=".13"/><stop offset="1" stopColor={e.air} stopOpacity="0"/></radialGradient>
+      <radialGradient id={air}><stop stopColor={far?e.opening:e.middle} stopOpacity={far?perspective.farCore:perspective.nearCore}/><stop offset=".48" stopColor={e.air} stopOpacity={far?.13:.055}/><stop offset="1" stopColor={e.air} stopOpacity="0"/></radialGradient>
       <radialGradient id={ray} cx=".5" cy=".31" r=".65"><stop stopColor={e.light} stopOpacity=".42"/><stop offset=".28" stopColor={e.light} stopOpacity=".24"/><stop offset=".70" stopColor={e.light} stopOpacity=".055"/><stop offset="1" stopColor={e.light} stopOpacity="0"/></radialGradient>
       <radialGradient id={patch}><stop stopColor={e.light} stopOpacity=".36"/><stop offset=".45" stopColor={e.opening} stopOpacity=".15"/><stop offset="1" stopColor={e.opening} stopOpacity="0"/></radialGradient>
     </defs>
@@ -34,8 +35,8 @@ export function ForestAirMotion({environment:e,depth}:{environment:ForestEnviron
       </g>
       <g className="forest-air-light-intensity" opacity={m.dapple} data-air-kind="dapple"><g className="forest-dapple-wind"><ellipse className="forest-dapple forest-dapple-left" cx="493" cy="345" rx="82" ry="68" fill={"url(#"+patch+")"}/><ellipse className="forest-dapple forest-dapple-right" cx="775" cy="395" rx="77" ry="58" fill={"url(#"+patch+")"}/></g></g>
     </>}
-    <g opacity={far?m.farAir:m.nearAir} className="forest-air-intensity"><g className="forest-air-gust-coupling">
-      {far?<ellipse className="forest-air-drift" cx="490" cy="255" rx="365" ry="112" fill={"url(#"+air+")"}/>:<ellipse className="forest-air-drift forest-air-drift-near" cx="740" cy="415" rx="395" ry="108" fill={"url(#"+air+")"}/>}
+    <g opacity={far?m.farAir:m.nearAir} className="forest-air-intensity" data-perspective-air={far?"far":"near"}><g className="forest-air-gust-coupling">
+      {far?<ellipse className="forest-air-drift" cx="630" cy="248" rx="365" ry="100" fill={"url(#"+air+")"}/>:<ellipse className="forest-air-drift forest-air-drift-near" cx="740" cy="410" rx="290" ry="64" fill={"url(#"+air+")"}/>}
     </g></g>
     <g className="forest-air-mote-intensity" opacity={far?m.farMotes:m.nearMotes} data-air-kind="motes" data-mote-depth={far?"far":"near"}>
       {motes.filter(m=>m.far===far).map(m=><g key={m.id} transform={"translate("+m.x+" "+m.y+")"}>

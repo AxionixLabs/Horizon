@@ -1,6 +1,7 @@
 import { useId, type ReactNode, type CSSProperties } from "react";
 import { CANOPY_LIGHT_REPAIR,supportsCanopyLightRepair } from "./canopy-light-repair.js";
 import { usePaintResources } from "./use-paint-resources.js";
+import { perspectiveGradientTransform } from "./atmospheric-perspective.js";
 import { chromaticDepth,type DepthStop } from "./chromatic-depth.js";
 import { canopyAtmosphere } from "./canopy-atmosphere.js";
 import { FOREST_VIEW } from "./composition.js";
@@ -45,7 +46,7 @@ export function ForestIllustrationMotion({url,environment:e,onError,canopy=false
     viewBox={"0 0 "+width+" "+height} preserveAspectRatio="xMidYMid meet" role="img" aria-label={"植间来信 · 动态森林"+(repairReady?" · 局部光斑已修复":repairEnabled?" · 使用原画光点":"")}>
     <defs>
       {canopy?<>
-        {(["shade","warm","air"] as const).map(name=>{const layer=chroma[name];return <radialGradient key={name} id={key(name==="shade"?"canopy":name)} data-chromatic-gradient={name} cx={layer.cx} cy={layer.cy} r={layer.r}><DepthStops stops={layer.stops}/></radialGradient>;})}
+        {(["shade","warm","air"] as const).map(name=>{const layer=chroma[name];return <radialGradient key={name} id={key(name==="shade"?"canopy":name)} data-chromatic-gradient={name} cx={layer.cx} cy={layer.cy} r={layer.r} gradientTransform={name==="air"?perspectiveGradientTransform(chroma.air):undefined}><DepthStops stops={layer.stops}/></radialGradient>;})}
         <linearGradient id={key("ground")} data-chromatic-gradient="ground" x1="0" y1="0" x2="0" y2="1"><DepthStops stops={chroma.ground.stops}/></linearGradient>
       </>:<>
         <radialGradient id={key("canopy")} cx=".56" cy=".45" r=".76">
