@@ -144,11 +144,17 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
         assert.equal(moves,true);
       }
       await page.waitForFunction(()=>{const scene=document.querySelector(".forest-illustration-motion");return !!scene&&scene.getAttribute("data-living-event")!=="rest";},{},{timeout:6000});
+      const wind=canopyMotion.locator(".forest-wind-canvas");
+      await page.waitForFunction(()=>["ready","fallback"].includes(document.querySelector<HTMLElement>(".forest-wind-canvas")?.dataset.windRenderer??""));
+      if(await wind.getAttribute("data-wind-renderer")==="ready"){
+        const frame=Number(await wind.getAttribute("data-wind-frame"));
+        await page.waitForFunction(previous=>Number(document.querySelector<HTMLElement>(".forest-wind-canvas")?.dataset.windFrame)>previous,frame);
+        assert.equal(await wind.evaluate(node=>getComputedStyle(node).visibility),"visible");
+      }
       const eventKind=await canopyMotion.getAttribute("data-living-event");
       assert.ok(["gust","leaf","sunbreak","butterfly","drip"].includes(eventKind??""));
       if(eventKind==="gust"){
-        assert.equal(await canopyMotion.locator(".forest-gust-patch").count(),5);
-        assert.equal(await canopyMotion.locator(".forest-gust-patch use").count(),5);
+        assert.equal(await canopyMotion.locator(".forest-wind-canvas").count(),1);
       }else{
         assert.equal(await canopyMotion.locator(".forest-chance-event").count(),1);
       }
@@ -177,7 +183,8 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       await page.waitForFunction(()=>!document.querySelector<SVGElement>('[data-presence-kind="plant"]')?.style.getPropertyValue("--presence-angle"));
       await page.emulateMedia({reducedMotion:"reduce"});
       await page.waitForFunction(()=>document.querySelector(".forest-illustration-motion")?.getAttribute("data-living-event")==="rest");
-      assert.equal(await canopyMotion.locator(".forest-chance-event,.forest-gust-art").count(),0);
+      assert.equal(await canopyMotion.locator(".forest-chance-event").count(),0);
+      assert.equal(await canopyMotion.locator(".forest-wind-canvas").evaluate(node=>getComputedStyle(node).visibility),"hidden");
       assert.equal(await air.evaluate(node=>getComputedStyle(node).animationName),"none");
       const dayFilter=await canopyMotion.locator(".plant-botanical-image").first().evaluate(el=>getComputedStyle(el).filter);
       await page.getByRole("button",{name:"晴夜",exact:true}).click();

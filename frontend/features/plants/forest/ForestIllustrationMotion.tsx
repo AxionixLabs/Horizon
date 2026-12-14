@@ -7,7 +7,8 @@ import type { ForestEnvironment } from "./environment.js";
 import { ForestFireflies } from "./ForestFireflies.js";
 import { useForestEvents } from "./use-forest-events.js";
 import { ForestChanceEvent } from "./ForestChanceEvent.js";
-import { ForestGustArtwork,supportsGustArtwork } from "./ForestGustArtwork.js";
+import { ForestWindArtwork } from "./ForestWindArtwork.js";
+import { supportsCanopyWind } from "./canopy-wind-field.js";
 import { ForestAirMotion } from "./ForestAirMotion.js";
 import { ForestRain } from "./ForestRain.js";
 import { useForestPresence } from "./use-forest-presence.js";
@@ -54,11 +55,11 @@ export function ForestIllustrationMotion({url,environment:e,onError,canopy=false
     </defs>
     {/* 原画与透明修复先合成，再统一曝光；不分别滤镜，防止局部色差。 */}
     <g className="forest-illustration-exposure" style={{filter:canopy?field.backgroundFilter:"brightness("+m.exposure+") saturate("+m.saturation+")"}}>
-      <g id={key("art-source")}>
+      <g>
         <image href={url} width={width} height={height} preserveAspectRatio="none" onError={onError}/>
         {repairReady&&<image data-canopy-light-repair="true" href={repairUrl} width={width} height={height} preserveAspectRatio="none" onError={repair.fail}/>}
       </g>
-      {canopy&&gust&&supportsGustArtwork(sourceBlob)&&<ForestGustArtwork key={gust.id} event={gust} sourceId={key("art-source")}/>}
+      {canopy&&supportsCanopyWind(sourceBlob)&&<ForestWindArtwork url={url} repairUrl={repairReady?repairUrl:undefined} active={active} environment={e} gust={gust}/> }
     </g>
     <ForestAirMotion environment={e} depth="back"/>
     {canopy&&<><ForestFireflies depth="far" intensity={m.firefly} glow={fill("light")}/>{botanical&&<g data-atmosphere-layer="botanical">{botanical}</g>}</>}
