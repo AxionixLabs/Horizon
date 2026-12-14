@@ -1,3 +1,4 @@
+import { LEAF_SURFACE_LIMITS } from "./leaf-surface.js";
 import { CANOPY_ART,CANOPY_SITES } from "./illustration-layout.js";
 
 /** 以已选原画为标定对象：左右叶片、林冠、前景蕨叶。中间细树干不参加形变。 */
@@ -24,7 +25,7 @@ precision highp float;
 varying highp vec2 uv;
 uniform sampler2D artwork;
 uniform vec2 shifts[5];
-uniform vec2 surfaces[5];
+uniform vec3 surfaces[5];
 const vec2 size=vec2(1200.0,600.0);
 float pocket(vec2 p,vec2 center,vec2 radius){
   return 1.0-smoothstep(0.18,1.0,length((p-center)/radius));
@@ -33,7 +34,8 @@ float fieldWeight(vec2 p,vec2 center,vec2 radius,float root){
   return pocket(p,center,radius)*smoothstep(0.0,0.9,abs(p.y-root)/radius.y);
 }
 void main(){
-  vec2 p=uv*size,displacement=vec2(0.0),surface=vec2(0.0);
+  vec2 p=uv*size,displacement=vec2(0.0);
+  vec3 surface=vec3(0.0);
   ${WIND_REGIONS.map((r,i)=>"float w"+i+"=fieldWeight(p,vec2("+gl(r.x)+","+gl(r.y)+"),vec2("+gl(r.rx)+","+gl(r.ry)+"),"+gl(r.rootY)+"); displacement+=shifts["+i+"]*w"+i+"; surface+=surfaces["+i+"]*w"+i+";").join("\n")}
   float protection=1.0;
   ${CANOPY_SITES.map(s=>"protection*=smoothstep(1.0,1.7,length((p-vec2("+gl(s.x)+","+gl(s.y)+"))/vec2("+gl(s.rx+20)+","+gl(s.ry+28)+")));").join("\n")}
@@ -45,6 +47,10 @@ void main(){
   float value=max(color.r,max(color.g,color.b));
   float highlight=smoothstep(0.28,0.70,value)*(1.0-smoothstep(0.86,1.0,value));
   float gain=1.0+pigment*(highlight*surface.y-(1.0-highlight*0.55)*surface.x);
-  gl_FragColor=vec4(clamp(color*gain,0.0,1.0),1.0);
+  float green=smoothstep(0.025,0.16,color.g-color.r)*smoothstep(-0.015,0.10,color.g-color.b);
+  float mid=smoothstep(0.23,0.55,color.g)*(1.0-smoothstep(0.78,0.96,color.g));
+  float transmission=green*mid*surface.z;
+  vec3 channelGain=clamp(vec3(gain)+transmission*vec3(1.0,0.65,-0.20),vec3(${gl(1-LEAF_SURFACE_LIMITS.darken)}),vec3(${gl(1+LEAF_SURFACE_LIMITS.sheen)}));
+  gl_FragColor=vec4(clamp(color*channelGain,0.0,1.0),1.0);
 }
 `;

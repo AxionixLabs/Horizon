@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { approachLeafClimate,leafSurfaceCoefficients,leafSurfaceGain,LEAF_SURFACE_LIMITS } from "../../frontend/features/plants/forest/leaf-surface.js";
+import { approachLeafClimate,leafSurfaceCoefficients,leafSurfaceGain,leafTransmission,leafChannelGain,LEAF_SURFACE_LIMITS } from "../../frontend/features/plants/forest/leaf-surface.js";
 const dry={wetness:0,daylight:1,direct:.8,lightX:.5},wet={...dry,wetness:1};
 const leaf={x:135,id:"left-leaf"};
 it("keeps neutral pixels unchanged and bounds the material response",()=>{
-  assert.deepEqual(leafSurfaceCoefficients(undefined,leaf,0),[0,0]);
+  assert.deepEqual(leafSurfaceCoefficients(undefined,leaf,0),[0,0,0]);
   const [dark,sheen]=leafSurfaceCoefficients(wet,leaf,2);
   assert.ok(dark>0&&sheen>0);
   assert.equal(leafSurfaceGain(.8,.8,.8,dark,sheen),1);
@@ -22,4 +22,22 @@ it("wetting is faster than drying and weather changes are continuous",()=>{
   assert.ok(afterRain.wetness>1-afterDry.wetness);
   assert.ok(afterDry.wetness>.85);
   assert.deepEqual(approachLeafClimate(dry,wet,0),dry);
+});
+
+it("warm transmission is directional, daylight-gated and pigment selective",()=>{
+  const lit=leafSurfaceCoefficients(dry,leaf,-5)[2];
+  assert.ok(lit>0&&lit<=LEAF_SURFACE_LIMITS.transmission);
+  assert.ok(lit>leafSurfaceCoefficients(dry,leaf,5)[2]);
+  assert.equal(leafSurfaceCoefficients({...dry,daylight:0},leaf,-5)[2],0);
+  assert.equal(leafSurfaceCoefficients({...dry,direct:0},leaf,-5)[2],0);
+  assert.equal(leafTransmission(.6,.6,.6,lit),0);
+  assert.equal(leafTransmission(.8,.3,.2,lit),0);
+  assert.equal(leafTransmission(.1,.3,.8,lit),0);
+  const tint=leafTransmission(.22,.57,.31,lit);assert.ok(tint>0);
+  assert.ok(leafChannelGain(1,tint,0)>leafChannelGain(1,tint,1));
+  assert.ok(leafChannelGain(1,tint,1)>leafChannelGain(1,tint,2));
+  for(let r=0;r<=10;r++)for(let g=0;g<=10;g++)for(let b=0;b<=10;b++){
+    const gain=leafSurfaceGain(r/10,g/10,b/10,.072,.14),t=leafTransmission(r/10,g/10,b/10,.065);
+    for(let c=0;c<3;c++){const value=leafChannelGain(gain,t,c);assert.ok(value>=.928&&value<=1.14);}
+  }
 });

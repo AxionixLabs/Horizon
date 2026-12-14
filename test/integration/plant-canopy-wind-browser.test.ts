@@ -42,6 +42,7 @@ for(const backend of ["gpu","cpu"] as const)test("风场真实像素："+backend
         draw(1.3,1,1,1);const b=read();
         draw(1.3,1,-1,1);const c=read();
         renderer.draw({time:1.3,blend:1,rain:0,seed:.8,gust:[2.1,7,1,1],surface:{wetness:1,daylight:.8,direct:.15,lightX:.4}});const wet=read();
+        renderer.draw({time:1.3,blend:1,rain:0,seed:.8,gust:[2.1,7,1,1],surface:{wetness:0,daylight:1,direct:1,lightX:.2}});const sun=read();
         const diff=(first:Uint8Array|Uint8ClampedArray,second:Uint8Array|Uint8ClampedArray,x:number,y:number,w:number,h:number)=>{
           let count=0;
           for(let py=y;py<y+h;py++)for(let px=x;px<x+w;px++){
@@ -50,7 +51,7 @@ for(const backend of ["gpu","cpu"] as const)test("风场真实像素："+backend
           }return count;
         };
         const baselineTop=a[(row(100)*1200+600)*4+1]!,baselineBottom=a[(row(500)*1200+600)*4+1]!;
-        const output={available:true as const,ok,baselineTop,baselineBottom,leafDiff:diff(a,b,80,180,110,90),directionDiff:diff(b,c,80,180,110,90),centerDiff:diff(a,b,550,100,100,400),rootDiff:diff(a,b,205,445,20,20),edgeDiff:diff(a,b,0,150,1,100),materialDiff:diff(b,wet,80,180,110,90),materialCenter:diff(b,wet,550,100,100,400),materialRoot:diff(b,wet,205,445,20,20)};
+        const output={available:true as const,ok,baselineTop,baselineBottom,leafDiff:diff(a,b,80,180,110,90),directionDiff:diff(b,c,80,180,110,90),centerDiff:diff(a,b,550,100,100,400),rootDiff:diff(a,b,205,445,20,20),edgeDiff:diff(a,b,0,150,1,100),materialDiff:diff(b,wet,80,180,110,90),materialCenter:diff(b,wet,550,100,100,400),materialRoot:diff(b,wet,205,445,20,20),sunCenter:diff(b,sun,550,100,100,400),sunRoot:diff(b,sun,205,445,20,20)};
         renderer.dispose();renderer.dispose();
         return {...output,afterDispose:draw(0,1,1,1)};
       },backend);
@@ -62,6 +63,7 @@ for(const backend of ["gpu","cpu"] as const)test("风场真实像素："+backend
       assert.equal(result.centerDiff,0);assert.equal(result.rootDiff,0);assert.equal(result.edgeDiff,0);
       assert.ok(result.materialDiff>100,"wet material must affect leaf-colored pixels");
       assert.equal(result.materialCenter,0);assert.equal(result.materialRoot,0);
+      assert.equal(result.sunCenter,0);assert.equal(result.sunRoot,0);
       assert.equal(result.afterDispose,false);
     }finally{await browser.close();}
   }finally{await server.close();}
