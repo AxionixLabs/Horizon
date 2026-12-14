@@ -177,3 +177,5 @@ Living Interaction 独立数值验证（50e826750a0560f50098b563af55c7216dd90412
 
 ### Final Qualification · 数据与交互门禁
 读取快照及写入回执在进入投影前验证身份、修订、形态、位置、日历和必需结构；拒绝重复位置、重复 ID、归档项混入活动快照。读取 401/403/409 清空旧快照及交互状态；普通网络故障保留明确标注的旧快照。刷新发起时立即锁写，失去所选植株后清理旧选择，保存期间隐藏原位操作。新增契约测试，执行结果另记。不改变素材、业务协议、默认场景或生产环境。
+
+最终数据门禁实际验证（ea855fc504bb1c4b0443b7d83d403ee42d4f073c）：本地 Node 22.16.0、TypeScript 5.8.3 transpileModule 转译四份与 Git blob 完全一致的源码（location.ts、types.ts、plant-snapshot-contract.ts、plant-snapshot-contract.test.ts），实际 node --test 2/2 通过。转译并非完整类型检查。新增真实浏览器回归覆盖畸形快照保留并锁写、主体冲突清空旧数据和恢复读取（尚未运行）。当前环境 Node 版本低于仓库 Node 24+、没有完整依赖且 GitHub 网络解析失败；未运行完整 React/Vite/浏览器、真实 PostgreSQL 或生产构建。主线默认旧森林，维持显式试用；原画、修复层及植株图集未改动。下一验收必须在完整依赖环境执行 typecheck:frontend、typecheck:test、build:frontend、植物相关单元与集成测试，并人工核对真实设备帧率、视觉与深圳天气/AI 配置。未启动 Actions 或部署。

@@ -1369,3 +1369,33 @@ it("uses real plants, local care and whole-scene fallback in the opt-in canopy",
     assert.equal((await f.plants.records(a.id)).length,1);
   }finally{await f.close();}
 });
+
+it("rejects malformed forest snapshots and clears old data on actor mismatch", { skip: !executablePath }, async () => {
+  const f=await fixture();
+  try {
+    const plant=newPlant("10000000-0000-4000-8000-000000000031",{name:"快照测试绿萝",species:null,form:"broadleaf",location:{groveId:"main",siteId:"near-left"},environment:"",notes:""},new Date("2026-12-14T00:00:00Z"));
+    await f.plants.create(plant);
+    await f.page.goto(f.base+"/management#plants");await login(f.page,"root");
+    const node=f.page.locator(".forest-plant-node");
+    await node.waitFor();await node.click();
+    await f.page.getByRole("region",{name:"快照测试绿萝养护详情"}).waitFor();
+    const route=/[/]api[/]v1[/]plants$/;
+    await f.page.route(route,r=>r.fulfill({status:200,contentType:"application/json",body:JSON.stringify({today:"2026-12-14",plants:[{...plant,due:{}}]})}));
+    await f.page.getByRole("button",{name:"刷新",exact:true}).click();
+    await f.page.getByText("刷新失败，当前为上次读取的数据：植物数据格式无效",{exact:true}).waitFor();
+    assert.equal(await node.count(),1);
+    assert.equal(await f.page.getByRole("button",{name:"登记养护",exact:true}).isDisabled(),true);
+    await f.page.unroute(route);
+    await f.page.route(route,r=>r.fulfill({status:409,contentType:"application/json",body:JSON.stringify({error:"登录账号已变化，请刷新页面后操作"})}));
+    await f.page.getByRole("button",{name:"刷新",exact:true}).click();
+    await f.page.getByRole("alert").filter({hasText:"登录账号已变化"}).waitFor();
+    assert.equal(await node.count(),0);
+    assert.equal(await f.page.locator(".plants-detail").count(),0);
+    assert.equal(await f.page.locator(".forest-local-actions").count(),0);
+    await f.page.unroute(route);
+    await f.page.getByRole("button",{name:"重新读取",exact:true}).click();
+    await node.waitFor();
+    assert.equal(await node.getAttribute("aria-pressed"),"false");
+    assert.equal((await f.plants.list()).length,1);
+  }finally{await f.close();}
+});
