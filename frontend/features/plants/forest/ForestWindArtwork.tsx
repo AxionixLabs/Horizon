@@ -1,4 +1,5 @@
 import { useEffect,useRef } from "react";
+import { approachLeafClimate,type LeafClimate } from "./leaf-surface.js";
 import { advanceWindClock,approachWindClimate } from "./wind-temporal.js";
 import { WIND_FRAME_MS,WIND_RENDER_SIZE } from "./canopy-wind-field.js";
 import { createCpuCanopyWindRenderer,CPU_WIND_FRAME_MS } from "./canopy-wind-cpu.js";
@@ -33,6 +34,7 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust}:{url:s
     let loading=false,attempted=false,lostContext=false,failureReason:string|null=null,backend:"gpu"|"cpu"="gpu";
     let cpuReason:string|undefined;
     let rain=current.current.environment.rain;
+    let surface:LeafClimate=current.current.environment;
     const status=(value:State,reason?:string)=>{
       if(canvas.dataset.windRenderer!==value)canvas.dataset.windRenderer=value;
       if(reason){if(canvas.dataset.windFailure!==reason)canvas.dataset.windFailure=reason;}else if(canvas.dataset.windFailure!==undefined)delete canvas.dataset.windFailure;
@@ -49,10 +51,10 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust}:{url:s
         const delta=step.delta;last=now;deadline=step.deadline;
         elapsed+=delta;blend=Math.min(1,blend+delta/.65);
         const {environment:e,gust}=current.current;
-        rain=approachWindClimate(rain,e.rain,delta);
+        rain=approachWindClimate(rain,e.rain,delta);surface=approachLeafClimate(surface,e,delta);
         if(gust?.id!==gustId){gustId=gust?.id;gustStart=elapsed;}
         try{
-          if(!renderer.draw({time:elapsed,rain,seed,blend,gust:gust?[elapsed-gustStart,gust.duration/1000,gust.direction,gust.strength]:[0,1,0,0]})){recoverDraw();return;}
+          if(!renderer.draw({time:elapsed,rain,seed,blend,surface,gust:gust?[elapsed-gustStart,gust.duration/1000,gust.direction,gust.strength]:[0,1,0,0]})){recoverDraw();return;}
         }catch{recoverDraw();return;}
         canvas.dataset.windFrame=String(++frames);status(backend==="gpu"?"ready":"cpu",cpuReason);
       }

@@ -1,6 +1,7 @@
+import { leafSurfaceCoefficients,type LeafClimate } from "./leaf-surface.js";
 import { windShift } from "./wind-temporal.js";
 import { WIND_REGIONS,WIND_VERTEX,WIND_FRAGMENT } from "./canopy-wind-field.js";
-export interface WindFrame {time:number;rain:number;seed:number;blend?:number;gust:readonly [number,number,number,number]}
+export interface WindFrame {time:number;rain:number;seed:number;blend?:number;surface?:LeafClimate;gust:readonly [number,number,number,number]}
 
 /** 低功耗 WebGL 单次绘制；任何初始化失败交还原画，不破坏业务层。 */
 export function createCanopyWindRenderer(canvas:HTMLCanvasElement,artwork:HTMLCanvasElement){
@@ -41,14 +42,14 @@ export function createCanopyWindRenderer(canvas:HTMLCanvasElement,artwork:HTMLCa
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,artwork);
     gl.uniform1i(gl.getUniformLocation(program,"artwork"),0);
-    const shifts=gl.getUniformLocation(program,"shifts[0]");
+    const shifts=gl.getUniformLocation(program,"shifts[0]"),surfaces=gl.getUniformLocation(program,"surfaces[0]");
     gl.viewport(0,0,canvas.width,canvas.height);
     if(gl.getError()!==gl.NO_ERROR)throw Error("wind texture unavailable");
-    const vectors=new Float32Array(WIND_REGIONS.length*2);
+    const vectors=new Float32Array(WIND_REGIONS.length*2),materials=new Float32Array(WIND_REGIONS.length*2);
     return {dispose,draw(frame:WindFrame){
       if(disposed||gl.isContextLost())return false;
-      WIND_REGIONS.forEach((region,i)=>{const [x,y]=windShift(region,frame);vectors[i*2]=x;vectors[i*2+1]=y;});
-      gl.uniform2fv(shifts,vectors);
+      WIND_REGIONS.forEach((region,i)=>{const [x,y]=windShift(region,frame),[darken,sheen]=leafSurfaceCoefficients(frame.surface,region,x,frame.blend);vectors[i*2]=x;vectors[i*2+1]=y;materials[i*2]=darken;materials[i*2+1]=sheen;});
+      gl.uniform2fv(shifts,vectors);gl.uniform2fv(surfaces,materials);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
       return !gl.isContextLost();
     }};

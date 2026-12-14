@@ -24,22 +24,27 @@ precision highp float;
 varying highp vec2 uv;
 uniform sampler2D artwork;
 uniform vec2 shifts[5];
+uniform vec2 surfaces[5];
 const vec2 size=vec2(1200.0,600.0);
 float pocket(vec2 p,vec2 center,vec2 radius){
   return 1.0-smoothstep(0.18,1.0,length((p-center)/radius));
 }
-vec2 field(vec2 p,vec2 center,vec2 radius,float root,vec2 shift){
-  float weight=pocket(p,center,radius)*smoothstep(0.0,0.9,abs(p.y-root)/radius.y);
-  return shift*weight;
+float fieldWeight(vec2 p,vec2 center,vec2 radius,float root){
+  return pocket(p,center,radius)*smoothstep(0.0,0.9,abs(p.y-root)/radius.y);
 }
 void main(){
-  vec2 p=uv*size,displacement=vec2(0.0);
-  ${WIND_REGIONS.map((r,i)=>"displacement+=field(p,vec2("+gl(r.x)+","+gl(r.y)+"),vec2("+gl(r.rx)+","+gl(r.ry)+"),"+gl(r.rootY)+",shifts["+i+"]);").join("\n")}
+  vec2 p=uv*size,displacement=vec2(0.0),surface=vec2(0.0);
+  ${WIND_REGIONS.map((r,i)=>"float w"+i+"=fieldWeight(p,vec2("+gl(r.x)+","+gl(r.y)+"),vec2("+gl(r.rx)+","+gl(r.ry)+"),"+gl(r.rootY)+"); displacement+=shifts["+i+"]*w"+i+"; surface+=surfaces["+i+"]*w"+i+";").join("\n")}
   float protection=1.0;
   ${CANOPY_SITES.map(s=>"protection*=smoothstep(1.0,1.7,length((p-vec2("+gl(s.x)+","+gl(s.y)+"))/vec2("+gl(s.rx+20)+","+gl(s.ry+28)+")));").join("\n")}
   float edge=smoothstep(0.0,16.0,min(min(p.x,size.x-p.x),min(p.y,size.y-p.y)));
   displacement=clamp(displacement,vec2(-${gl(WIND_MAX_SHIFT)}),vec2(${gl(WIND_MAX_SHIFT)}))*protection*edge;
   vec3 color=texture2D(artwork,clamp((p-displacement)/size,0.0,1.0)).rgb;
-  gl_FragColor=vec4(color,1.0);
+  surface*=protection*edge;
+  float pigment=smoothstep(0.015,0.12,max(color.g,color.b)-color.r);
+  float value=max(color.r,max(color.g,color.b));
+  float highlight=smoothstep(0.28,0.70,value)*(1.0-smoothstep(0.86,1.0,value));
+  float gain=1.0+pigment*(highlight*surface.y-(1.0-highlight*0.55)*surface.x);
+  gl_FragColor=vec4(clamp(color*gain,0.0,1.0),1.0);
 }
 `;
