@@ -22,7 +22,7 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust}:{url:s
     const queries=["(prefers-reduced-motion: reduce)","(prefers-contrast: more)","(forced-colors: active)"].map(q=>window.matchMedia(q));
     const seed=Math.random()*Math.PI*2;
     let disposed=false,renderer:Renderer|null=null,source:HTMLCanvasElement|null=null,raf=0,last:number|null=null,elapsed=0,blend=0,gustStart=0,gustId:number|undefined,frames=0;
-    let loading=false,attempted=false,lostContext=false,failed=false;
+    let loading=false,attempted=false,lostContext=false,failureReason:string|null=null;
     const status=(value:State,reason?:string)=>{
       if(canvas.dataset.windRenderer!==value)canvas.dataset.windRenderer=value;
       if(reason)canvas.dataset.windFailure=reason;else delete canvas.dataset.windFailure;
@@ -30,7 +30,7 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust}:{url:s
     const stop=()=>{if(raf)cancelAnimationFrame(raf);raf=0;last=null;blend=0;gustId=undefined;};
     const allowed=()=>current.current.active&&!document.hidden&&!queries.some(q=>q.matches);
     const release=()=>{renderer?.dispose();renderer=null;};
-    const fallback=(reason:string)=>{stop();release();failed=true;status("fallback",reason);};
+    const fallback=(reason:string)=>{stop();release();failureReason=reason;status("fallback",reason);};
     const tick=(now:number)=>{
       raf=0;
       if(disposed||!renderer||!allowed()){sync();return;}
@@ -53,7 +53,7 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust}:{url:s
       if(!renderer)fallback("gpu-unavailable");
     };
     const prepare=()=>{
-      if(loading||source||failed)return;
+      if(loading||source||failureReason)return;
       loading=true;status("loading");
       void (async()=>{
         const [image,repair]=await Promise.all([loadImage(url),repairUrl?loadImage(repairUrl):Promise.resolve(null)]);
@@ -68,14 +68,14 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust}:{url:s
       if(disposed)return;
       if(!allowed()){stop();status("paused");return;}
       if(lostContext){status("fallback","context-lost");return;}
-      if(failed){status("fallback",canvas.dataset.windFailure??"unavailable");return;}
+      if(failureReason){status("fallback",failureReason);return;}
       if(!source){prepare();return;}
       initialize();
       if(renderer&&!raf)raf=requestAnimationFrame(tick);
     };
     syncRef.current=sync;
     const lost=(event:Event)=>{event.preventDefault();lostContext=true;stop();release();status("fallback","context-lost");};
-    const restored=()=>{lostContext=false;failed=false;attempted=false;sync();};
+    const restored=()=>{lostContext=false;failureReason=null;attempted=false;sync();};
     canvas.addEventListener("webglcontextlost",lost);canvas.addEventListener("webglcontextrestored",restored);
     queries.forEach(q=>q.addEventListener("change",sync));document.addEventListener("visibilitychange",sync);
     delete canvas.dataset.windFrame;status("paused");sync();

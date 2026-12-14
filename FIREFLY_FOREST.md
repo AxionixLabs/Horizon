@@ -206,3 +206,5 @@ Living Interaction 独立数值验证（50e826750a0560f50098b563af55c7216dd90412
 ## Living Canopy VI · 集中品质门禁
 
 风场 GPU 延迟至可见且允许动态后才初始化；不接受主要性能降级的 WebGL 上下文，高精度不足时保留原画，避免在低精度 1200 像素坐标上产生明显抖动。启动及恢复使用 0.65 秒风场渐入；绘制失败释放资源，禁止每次环境更新反复初始化；上下文丢失/恢复显式处理。新增实际 WebGL 像素契约（方向、根部、中央、边缘保护、纹理上下方向及释放），普通环境无 GPU 明确跳过，严格模式必须通过。执行 `npm run test:forest:browser`；Windows PowerShell 严格验收：`$env:HORIZON_REQUIRE_WIND_GPU='1'; npm run test:forest:browser`，可用 `HORIZON_CHROMIUM_EXECUTABLE` 指定浏览器。未运行的测试不得计为通过。
+
+集中验收补记：本轮在隔离容器中以 Mesa llvmpipe / OpenGL ES 3.2 对根据当前源码展开的 GLSL 进行独立编译、链接与合成测试纹理读回，叶片区域 9,338 像素变化，反向阵风比较 9,761 像素变化，中央、根部与边缘测试区域均零变化。该探针不是完整项目或浏览器运行结果；容器 Chromium WebGL 上下文不可用，且无法连接 GitHub 下载完整工作树，严格浏览器验收仍待真实环境执行。

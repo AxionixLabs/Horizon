@@ -16,9 +16,9 @@ test("风场真实像素：单次采样、方向、根部保护、停止和纹�
     const browser=await chromium.launch({executablePath,headless:true});
     try{
       const page=await browser.newPage();
-      await page.goto("http://127.0.0.1:"+address.port+"/");
+      await page.goto("http://127.0.0.1:"+address.port+"/management/forest-preview.html");
       const result=await page.evaluate(async()=>{
-        const modulePath="/frontend/features/plants/forest/canopy-wind-renderer.ts";
+        const modulePath="/management/features/plants/forest/canopy-wind-renderer.ts";
         const {createCanopyWindRenderer}=await import(modulePath);
         const artwork=document.createElement("canvas"),canvas=document.createElement("canvas");
         artwork.width=canvas.width=1200;artwork.height=canvas.height=600;
@@ -47,7 +47,7 @@ test("风场真实像素：单次采样、方向、根部保护、停止和纹�
             if(Math.abs(first[i]!-second[i]!)>3||Math.abs(first[i+1]!-second[i+1]!)>3||Math.abs(first[i+2]!-second[i+2]!)>3)count++;
           }return count;
         };
-        const baselineTop=a[((599-100)*1200+600)*4+1],baselineBottom=a[((599-500)*1200+600)*4+1];
+        const baselineTop=a[((599-100)*1200+600)*4+1]!,baselineBottom=a[((599-500)*1200+600)*4+1]!;
         const output={available:true as const,ok,baselineTop,baselineBottom,leafDiff:diff(a,b,80,180,110,90),directionDiff:diff(b,c,80,180,110,90),centerDiff:diff(a,b,550,100,100,400),rootDiff:diff(a,b,205,445,20,20),edgeDiff:diff(a,b,0,150,1,100)};
         renderer.dispose();renderer.dispose();
         return {...output,afterDispose:draw(0,1,1,1)};
