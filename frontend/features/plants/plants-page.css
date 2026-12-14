@@ -106,3 +106,13 @@
   .forest-plant-node:not(:disabled):active .forest-plant-body { scale:1; }
   .plants-editor,.forest-local-content { animation:none; }
 }
+
+/* 新森林视觉由场景 SVG 统一绘制；HTML 命中层仍使用原生按钮。 */
+.plants-scene-status { font-size:12px; margin:0 0 8px; opacity:.8; }
+.forest-canopy-botanicals { pointer-events:none; }
+.plants-stage[data-forest-projection="canopy"] .forest-focus { z-index:1; }
+.plants-stage[data-forest-projection="canopy"] .forest-plant-layer { z-index:2; }
+.plants-stage[data-forest-projection="canopy"] .plants-weather { z-index:3; }
+/* 细树干原画本身已完整；空森林不覆盖提示，保留下方无障碍文本。 */
+.plants-stage[data-forest-projection="canopy"] .plants-empty { display:none; }
+.plants-stage[data-forest-projection="canopy"] + .plants-understory .plants-accessible-empty { position:static; width:auto; height:auto; clip-path:none; white-space:normal; }

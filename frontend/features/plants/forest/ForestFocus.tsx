@@ -1,7 +1,8 @@
 import { useEffect,useState } from "react";
-import { FOREST_VIEW,PLANTING_SITES } from "./composition.js";
+import type { IllustrationSite } from "./illustration-layout.js";
+import { FOREST_VIEW } from "./composition.js";
 
-type Site=typeof PLANTING_SITES[number];
+type Site=IllustrationSite;
 /** 装饰焦点独立于命中区域：移动的只有光，按钮立即绑定最新选择。 */
 export function ForestFocus({site,visible}:{site:Site|undefined;visible:boolean}){
   const [anchor,setAnchor]=useState<Site|undefined>(site);
