@@ -161,6 +161,9 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
         assert.equal(await canopyMotion.locator(".forest-wind-canvas").count(),1);
       }else{
         assert.equal(await canopyMotion.locator(".forest-chance-event").count(),1);
+        const depth=await canopyMotion.locator(".forest-chance-event").getAttribute("data-event-depth");
+        assert.ok(depth==="middle"||depth==="near");
+        if(depth==="middle"&&eventKind!=="sunbreak")assert.equal(await canopyMotion.locator("[data-event-occlusion] [data-event-trunk]").count(),8);
       }
       const target=canopyMotion.locator('[data-presence-kind="mote"]').first();
       await canopyMotion.evaluate(svg=>{

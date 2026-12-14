@@ -23,9 +23,7 @@ export const WIND_FRAGMENT=`
 precision highp float;
 varying highp vec2 uv;
 uniform sampler2D artwork;
-uniform vec4 climate;
 uniform vec2 shifts[5];
-uniform float phaseSeed;
 const vec2 size=vec2(1200.0,600.0);
 float pocket(vec2 p,vec2 center,vec2 radius){
   return 1.0-smoothstep(0.18,1.0,length((p-center)/radius));
@@ -42,11 +40,6 @@ void main(){
   float edge=smoothstep(0.0,16.0,min(min(p.x,size.x-p.x),min(p.y,size.y-p.y)));
   displacement=clamp(displacement,vec2(-${gl(WIND_MAX_SHIFT)}),vec2(${gl(WIND_MAX_SHIFT)}))*protection*edge;
   vec3 color=texture2D(artwork,clamp((p-displacement)/size,0.0,1.0)).rgb;
-  // 只改变日光照射区的局部亮度，不制造夜间光束或移动中央地形。
-  float t=climate.x;
-  float dapple=pocket(p,vec2(493.0+sin(t*0.48+phaseSeed)*22.0,345.0),vec2(82.0,68.0))*(0.5+0.5*sin(t*0.84+phaseSeed));
-  dapple+=pocket(p,vec2(775.0+sin(t*0.39+1.7)*18.0,395.0),vec2(77.0,58.0))*(0.5+0.5*sin(t*0.62+2.5));
-  color*=1.0+min(0.075,dapple*climate.z*0.075)*climate.w;
   gl_FragColor=vec4(color,1.0);
 }
 `;

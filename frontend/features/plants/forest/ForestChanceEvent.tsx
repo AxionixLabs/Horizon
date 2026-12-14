@@ -1,13 +1,14 @@
 import { useId,type CSSProperties } from "react";
 import type { ForestEnvironment } from "./environment.js";
 import { seeded } from "./optical-depth.js";
+import { eventDepthOpacity,type EventDepth } from "./canopy-event-depth.js";
 import { FOREST_EVENT_MAX_PARTICLES,type ForestEvent } from "./forest-events.js";
 
 /** 偶发事件仅为装饰，不生成业务植物或天气记录。 */
-export function ForestChanceEvent({event,environment:e}:{event:ForestEvent;environment:ForestEnvironment}){
+export function ForestChanceEvent({event,environment:e,depth="near"}:{event:ForestEvent;environment:ForestEnvironment;depth?:EventDepth}){
   const uid=useId(),glow=uid+"-glow";
   if(event.kind==="gust")return null;
-  return <g data-forest-event={event.kind} data-event-id={event.id} className="forest-chance-event" style={{"--event-duration":event.duration+"ms"} as CSSProperties} aria-hidden="true" pointerEvents="none">
+  return <g data-forest-event={event.kind} data-event-id={event.id} data-event-depth={depth} opacity={eventDepthOpacity(event,depth)} className="forest-chance-event" style={{"--event-duration":event.duration+"ms"} as CSSProperties} aria-hidden="true" pointerEvents="none">
     <defs><radialGradient id={glow}><stop stopColor={event.kind==="sunbreak"?e.light:"#f7e4a1"} stopOpacity=".75"/><stop offset=".38" stopColor={e.opening} stopOpacity=".24"/><stop offset="1" stopColor={e.opening} stopOpacity="0"/></radialGradient></defs>
     {event.kind==="sunbreak"?<g transform={"translate("+event.x+" "+(event.y-60)+")"} opacity={event.strength*.6}><ellipse className="forest-event-sunbreak" rx="112" ry="184" fill={"url(#"+glow+")"} transform="rotate(-24)"/></g>:
       event.kind==="butterfly"?<g transform={"translate("+(event.direction===1?120:1080)+" "+(170+seeded(event.seed)*170)+")"}>

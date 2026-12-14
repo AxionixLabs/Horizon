@@ -25,6 +25,7 @@ export function ForestAirMotion({environment:e,depth}:{environment:ForestEnviron
         <path d="M470 -25 L525 -25 L810 390 L680 400Z" fill={"url(#"+ray+")"}/>
         <path d="M655 -25 L683 -25 L1000 350 L913 360Z" fill={"url(#"+ray+")"} opacity=".55"/>
       </g></g>
+      <g className="forest-air-light-intensity" opacity={e.direct*.16} data-air-kind="dapple"><g className="forest-dapple-wind"><ellipse className="forest-dapple forest-dapple-left" cx="493" cy="345" rx="82" ry="68" fill={"url(#"+air+")"}/><ellipse className="forest-dapple forest-dapple-right" cx="775" cy="395" rx="77" ry="58" fill={"url(#"+air+")"}/></g></g>
       <g opacity={airOpacity} className="forest-air-gust-coupling"><ellipse className="forest-air-drift" cx="490" cy="255" rx="365" ry="112" fill={"url(#"+air+")"}/></g>
     </>:<>
       <g opacity={airOpacity*.72} className="forest-air-gust-coupling"><ellipse className="forest-air-drift forest-air-drift-near" cx="740" cy="415" rx="395" ry="108" fill={"url(#"+air+")"}/></g>

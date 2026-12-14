@@ -161,3 +161,11 @@
 /* 天气切换只渐变光场强度，粒子身份及相位不重建。 */
 .plant-forest-scene :is(.forest-air-light-intensity,.forest-air-mote-intensity) { transition:opacity 1.8s ease-in-out; }
 .plant-forest-scene[data-paused="true"] :is(.forest-air-light-intensity,.forest-air-mote-intensity) { transition:none; }
+
+/* 光斑迁至共享空气层，GPU/CPU 保持同一视觉表现，阵风改变其空间偏移。 */
+.forest-dapple-wind { translate:calc(var(--event-air-shift,0px)*.65) 0; transition:translate 2.4s ease-in-out; }
+.forest-dapple { animation:forest-dapple-drift 14s ease-in-out infinite alternate; }
+.forest-dapple-right { animation-duration:19s;animation-delay:-7s;animation-direction:alternate-reverse; }
+@keyframes forest-dapple-drift { from { transform:translate(-16px,-4px);opacity:.3; } to { transform:translate(17px,7px);opacity:1; } }
+.plant-forest-scene[data-paused="true"] .forest-dapple { animation-play-state:paused; }
+@media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-contrast:more){ .forest-dapple-wind { translate:none; } }

@@ -6,6 +6,8 @@ import { FOREST_VIEW } from "./composition.js";
 import type { ForestEnvironment } from "./environment.js";
 import { ForestFireflies } from "./ForestFireflies.js";
 import { useForestEvents } from "./use-forest-events.js";
+import { ForestEventOcclusion } from "./ForestEventOcclusion.js";
+import { eventDepth,supportsEventDepth } from "./canopy-event-depth.js";
 import { ForestChanceEvent } from "./ForestChanceEvent.js";
 import { ForestWindArtwork } from "./ForestWindArtwork.js";
 import { supportsCanopyWind } from "./canopy-wind-field.js";
@@ -25,6 +27,8 @@ export function ForestIllustrationMotion({url,environment:e,onError,canopy=false
   useForestPresence(host,active);
   const event=useForestEvents(active,e);
   const gust=event?.kind==="gust"?event:null;
+  const depth=event&&canopy&&supportsEventDepth(sourceBlob)?eventDepth(event):"near";
+  const visitor=event&&<ForestChanceEvent key={event.id} event={event} environment={e} depth={depth}/>;
   const repairEnabled=canopy&&supportsCanopyLightRepair(sourceBlob);
   const repair=usePaintResources(repairResources,repairEnabled);
   const repairReady=repairEnabled&&repair.status==="ready";
@@ -62,6 +66,7 @@ export function ForestIllustrationMotion({url,environment:e,onError,canopy=false
       {canopy&&supportsCanopyWind(sourceBlob)&&<ForestWindArtwork url={url} repairUrl={repairReady?repairUrl:undefined} active={active} environment={e} gust={gust}/> }
     </g>
     <ForestAirMotion environment={e} depth="back"/>
+    {depth==="middle"&&event&&(event.kind==="sunbreak"?visitor:<ForestEventOcclusion>{visitor}</ForestEventOcclusion>)}
     {canopy&&<><ForestFireflies depth="far" intensity={m.firefly} glow={fill("light")}/>{botanical&&<g data-atmosphere-layer="botanical">{botanical}</g>}</>}
     <rect width={width} height={height} fill={fill("canopy")}/>
     <rect width={width} height={height} fill={fill("warm")}/>
@@ -72,6 +77,6 @@ export function ForestIllustrationMotion({url,environment:e,onError,canopy=false
     <ForestAirMotion environment={e} depth="front"/>
     <ForestFireflies depth="near" intensity={m.firefly} glow={fill("light")}/>
     <ForestRain intensity={m.rain}/>
-    {event&&<ForestChanceEvent key={event.id} event={event} environment={e}/>}
+    {depth==="near"&&visitor}
   </svg>;
 }
