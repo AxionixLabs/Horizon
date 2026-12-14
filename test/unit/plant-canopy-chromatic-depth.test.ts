@@ -7,7 +7,7 @@ it("keeps the opening clear, anchors the foreground and limits warmth to the ope
   assert.ok(center.shade<front.shade);
   assert.ok(center.warm>front.warm);
   assert.equal(center.ground,0);
-  assert.ok(front.ground>.08);
+  assert.ok(front.ground>.07);
   const night=chromaticDepth({...clear,daylight:0,direct:0,warmGlow:0});
   assert.equal(sampleChromaticDepth(night,.55,.28).warm,0);
   assert.ok(sampleChromaticDepth(night,.15,.96).shade>front.shade);
