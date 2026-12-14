@@ -83,3 +83,36 @@
   .plant-forest-scene :is(.forest-air-drift,.forest-air-shafts,.forest-air-mote,.forest-rooted-sway) { animation:none !important; transform:none !important; }
   .plant-forest-scene .forest-air-mote { opacity:0; }
 }
+
+/* 偶发层只有一个活跃事件；局部风动从零开始、回到零，不移整幅画。 */
+.forest-gust-patch { animation: forest-gust-patch var(--event-duration) var(--gust-delay) ease-in-out both; }
+@keyframes forest-gust-patch {
+  0%,100% { transform:skewX(0deg); }
+  34% { transform:skewX(var(--gust-angle)); }
+  66% { transform:skewX(calc(var(--gust-angle) * -.36)); }
+  83% { transform:skewX(calc(var(--gust-angle) * .16)); }
+}
+.plant-forest-scene .canopy-plant-feedback { rotate:var(--event-wind, 0deg); transition:rotate 1.5s ease-in-out,filter .18s ease,scale .16s cubic-bezier(.2,.8,.2,1); }
+.forest-event-leaf,.forest-event-firefly,.forest-event-sunbreak { opacity:0; }
+.forest-event-leaf { animation:forest-event-leaf calc(var(--event-duration) - 850ms) ease-in-out var(--event-delay) both; }
+.forest-event-firefly { animation:forest-event-firefly calc(var(--event-duration) - 1000ms) ease-in-out var(--event-delay) both; }
+.forest-event-sunbreak { animation:forest-event-sunbreak var(--event-duration) ease-in-out both; }
+@keyframes forest-event-leaf {
+  0% { opacity:0; transform:translate(0,0) rotate(0deg); }
+  13% { opacity:.72; }
+  42% { transform:translate(calc(var(--event-dx)*.38),calc(var(--event-dy)*.33)) rotate(calc(var(--event-spin)*.62)); }
+  74% { opacity:.65; transform:translate(calc(var(--event-dx)*.76),calc(var(--event-dy)*.72)) rotate(calc(var(--event-spin)*.88)); }
+  100% { opacity:0; transform:translate(var(--event-dx),var(--event-dy)) rotate(var(--event-spin)); }
+}
+@keyframes forest-event-firefly {
+  0%,100% { opacity:0; transform:translate(0,0); }
+  25% { opacity:.88; }
+  48% { opacity:.32; transform:translate(calc(var(--event-dx)*.45),calc(var(--event-dy)*.45)); }
+  76% { opacity:.92; transform:translate(var(--event-dx),var(--event-dy)); }
+}
+@keyframes forest-event-sunbreak { 0%,100% { opacity:0; } 42% { opacity:.62; } 68% { opacity:.38; } }
+.plant-forest-scene[data-paused="true"] :is(.forest-gust-art,.forest-chance-event) { display:none; }
+@media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-contrast:more) {
+  .forest-gust-art,.forest-chance-event { display:none; }
+  .plant-forest-scene .canopy-plant-feedback { rotate:0deg; }
+}

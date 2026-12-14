@@ -1,10 +1,13 @@
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type CSSProperties } from "react";
 import { CANOPY_LIGHT_REPAIR,supportsCanopyLightRepair } from "./canopy-light-repair.js";
 import { usePaintResources } from "./use-paint-resources.js";
 import { canopyAtmosphere } from "./canopy-atmosphere.js";
 import { FOREST_VIEW } from "./composition.js";
 import type { ForestEnvironment } from "./environment.js";
 import { ForestFireflies } from "./ForestFireflies.js";
+import { useForestEvents } from "./use-forest-events.js";
+import { ForestChanceEvent } from "./ForestChanceEvent.js";
+import { ForestGustArtwork,supportsGustArtwork } from "./ForestGustArtwork.js";
 import { ForestAirMotion } from "./ForestAirMotion.js";
 import { ForestRain } from "./ForestRain.js";
 import { useForestActivity } from "./use-forest-activity.js";
@@ -17,13 +20,15 @@ const repairResources=[{url:repairUrl,width:CANOPY_LIGHT_REPAIR.width,height:CAN
 /** 共享业务与开发预览：空间照明与真实粒子层，不把固定插画光斑当成实时天气。 */
 export function ForestIllustrationMotion({url,environment:e,onError,canopy=false,botanical,sourceBlob}:{url:string;environment:ForestEnvironment;onError:()=>void;canopy?:boolean;botanical?:ReactNode;sourceBlob?:string}){
   const {host,active}=useForestActivity();
+  const event=useForestEvents(active,e);
+  const gust=event?.kind==="gust"?event:null;
   const repairEnabled=canopy&&supportsCanopyLightRepair(sourceBlob);
   const repair=usePaintResources(repairResources,repairEnabled);
   const repairReady=repairEnabled&&repair.status==="ready";
   const id=useId(),key=(name:string)=>id+"-"+name,fill=(name:string)=>"url(#"+key(name)+")";
   const m=illustrationLighting(e),field=canopyAtmosphere(e),{width,height}=FOREST_VIEW;
   return <svg ref={host} className="plant-forest-scene forest-illustration-motion" data-artwork="illustration-experiment" data-light-field={canopy?"canopy":"legacy"} data-light-repair={repairEnabled?repair.status:"not-applicable"}
-    data-paused={!active} data-firefly-active={m.firefly>.005} data-rain-active={m.rain>.005} data-wetting={m.rain>0}
+    data-paused={!active} data-living-event={event?.kind??"rest"} style={{"--event-wind":gust?gust.direction*gust.strength*2+"deg":"0deg"} as CSSProperties} data-firefly-active={m.firefly>.005} data-rain-active={m.rain>.005} data-wetting={m.rain>0}
     viewBox={"0 0 "+width+" "+height} preserveAspectRatio="xMidYMid meet" role="img" aria-label={"植间来信 · 动态森林"+(repairReady?" · 局部光斑已修复":repairEnabled?" · 使用原画光点":"")}>
     <defs>
       <radialGradient id={key("canopy")} cx=".56" cy=".45" r=".76">
@@ -47,8 +52,11 @@ export function ForestIllustrationMotion({url,environment:e,onError,canopy=false
     </defs>
     {/* 原画与透明修复先合成，再统一曝光；不分别滤镜，防止局部色差。 */}
     <g className="forest-illustration-exposure" style={{filter:canopy?field.backgroundFilter:"brightness("+m.exposure+") saturate("+m.saturation+")"}}>
-      <image href={url} width={width} height={height} preserveAspectRatio="none" onError={onError}/>
-      {repairReady&&<image data-canopy-light-repair="true" href={repairUrl} width={width} height={height} preserveAspectRatio="none" onError={repair.fail}/>}
+      <g id={key("art-source")}>
+        <image href={url} width={width} height={height} preserveAspectRatio="none" onError={onError}/>
+        {repairReady&&<image data-canopy-light-repair="true" href={repairUrl} width={width} height={height} preserveAspectRatio="none" onError={repair.fail}/>}
+      </g>
+      {canopy&&gust&&supportsGustArtwork(sourceBlob)&&<ForestGustArtwork key={gust.id} event={gust} sourceId={key("art-source")}/>}
     </g>
     <ForestAirMotion environment={e} depth="back"/>
     {canopy&&<><ForestFireflies depth="far" intensity={m.firefly} glow={fill("light")}/>{botanical&&<g data-atmosphere-layer="botanical">{botanical}</g>}</>}
@@ -61,5 +69,6 @@ export function ForestIllustrationMotion({url,environment:e,onError,canopy=false
     <ForestAirMotion environment={e} depth="front"/>
     <ForestFireflies depth="near" intensity={m.firefly} glow={fill("light")}/>
     <ForestRain intensity={m.rain}/>
+    {event&&<ForestChanceEvent key={event.id} event={event} environment={e}/>}
   </svg>;
 }
