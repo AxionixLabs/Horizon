@@ -13,6 +13,7 @@ export function forestPlantHit(id:PlantingSiteId,projection:ForestProjection){
   const site=forestPlantSite(id,projection);
   return {site,frame:embeddedPlantFrame(site)};
 }
-export function activeForestProjection(requested:boolean,status:"loading"|"ready"|"failed"):ForestProjection{
-  return requested&&status==="ready"?"canopy":"legacy";
+/** 正式默认使用已确认原画；仅在未就绪或异常时使用兼容投影。 */
+export function activeForestProjection(status:"loading"|"ready"|"failed"):ForestProjection{
+  return status==="ready"?"canopy":"legacy";
 }

@@ -19,9 +19,8 @@ test("新旧森林共享位置 ID，命中投影与遮挡投影一致",()=>{
     }
   }
 });
-test("默认旧森林；未就绪、失败、关闭试用均回退旧投影",()=>{
-  for(const state of ["loading","ready","failed"] as const)assert.equal(activeForestProjection(false,state),"legacy");
-  assert.equal(activeForestProjection(true,"loading"),"legacy");
-  assert.equal(activeForestProjection(true,"failed"),"legacy");
-  assert.equal(activeForestProjection(true,"ready"),"canopy");
+test("正式默认新版森林；未就绪或失败使用兼容投影",()=>{
+  assert.equal(activeForestProjection("loading"),"legacy");
+  assert.equal(activeForestProjection("failed"),"legacy");
+  assert.equal(activeForestProjection("ready"),"canopy");
 });

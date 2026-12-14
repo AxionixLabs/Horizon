@@ -108,7 +108,8 @@
 }
 
 /* 新森林视觉由场景 SVG 统一绘制；HTML 命中层仍使用原生按钮。 */
-.plants-scene-status { font-size:12px; margin:0 0 8px; opacity:.8; }
+.plants-scene-status { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px; margin:0 0 8px; }
+.plants-scene-status button { min-height:44px; padding:6px 12px; border:1px solid currentColor; background:transparent; border-radius:10px; cursor:pointer; }
 .forest-canopy-botanicals { pointer-events:none; }
 .plants-stage[data-forest-projection="canopy"] .forest-focus { z-index:1; }
 .plants-stage[data-forest-projection="canopy"] .forest-plant-layer { z-index:2; }
@@ -122,5 +123,4 @@
 .plants-stage[data-forest-projection="canopy"] .forest-local-actions { z-index:4; }
 .plants-stage[data-forest-projection="canopy"] .forest-focus { background:radial-gradient(ellipse,#bad8a51f 0%,#91c3a411 38%,transparent 70%); }
 .plants-stage[data-forest-projection="canopy"] .forest-plant-beacon { width:5px; height:5px; box-shadow:0 0 8px #ffd891; }
-.plants-tools button[aria-pressed="true"] { border-color:#799d88; background:#77948922; }
 @media(max-width:700px) { .plants-stage[data-forest-projection="canopy"] .forest-plant-layer { visibility:hidden; } }

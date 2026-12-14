@@ -13,7 +13,7 @@ import "./forest-scene.css";
 const repairUrl=new URL("./paint/enchanted/canopy-light-repair.webp",import.meta.url).href;
 const repairResources=[{url:repairUrl,width:CANOPY_LIGHT_REPAIR.width,height:CANOPY_LIGHT_REPAIR.height}] as const;
 
-/** 仅开发预览：空间照明与真实粒子层，不把固定插画光斑当成实时天气。 */
+/** 共享业务与开发预览：空间照明与真实粒子层，不把固定插画光斑当成实时天气。 */
 export function ForestIllustrationMotion({url,environment:e,onError,canopy=false,botanical,sourceBlob}:{url:string;environment:ForestEnvironment;onError:()=>void;canopy?:boolean;botanical?:ReactNode;sourceBlob?:string}){
   const {host,active}=useForestActivity();
   const repairEnabled=canopy&&supportsCanopyLightRepair(sourceBlob);

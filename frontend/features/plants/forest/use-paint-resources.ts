@@ -3,8 +3,8 @@ import { paintStatus,settlePaintLoad,type PaintLoadState,type PaintStatus } from
 
 export interface PaintResource {url:string;width:number;height:number}
 /** 资源组、启用状态和请求身份绑定；渲染阶段即屏蔽上次就绪状态。 */
-export function usePaintResources(resources:readonly PaintResource[],enabled=true){
-  const token=useMemo(()=>({}),[resources,enabled]);
+export function usePaintResources(resources:readonly PaintResource[],enabled=true,attempt=0){
+  const token=useMemo(()=>({}),[resources,enabled,attempt]);
   const [state,setState]=useState<PaintLoadState>(()=>({token,status:"loading"}));
   useEffect(()=>{
     setState({token,status:"loading"});

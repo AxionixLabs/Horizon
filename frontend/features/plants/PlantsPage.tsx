@@ -37,9 +37,9 @@ function PlantsWorkspace() {
   const [grove,setGrove] = useState("main"), [selected,setSelected] = useState<string | null>(null);
   const [edit,setEdit]=useState<PlantEdit|null>(null),[busy,setBusy]=useState(false),[history,setHistory]=useState(false),[saved,setSaved]=useState<{id:string;nonce:number}|null>(null),[archived,setArchived]=useState(false);
   const [attentionState,setAttentionState]=useState<ForestAttentionState>({scope:"",targets:{}});
-  const [canopyRequested,setCanopyRequested]=useState(false);
-  const canopy=useCanopyBusinessScene(canopyRequested);
-  const projection=activeForestProjection(canopyRequested,canopy.status);
+  const [canopyAttempt,setCanopyAttempt]=useState(0);
+  const canopy=useCanopyBusinessScene(canopyAttempt);
+  const projection=activeForestProjection(canopy.status);
   const [pulse,setPulse]=useState<{id:string;nonce:number}|null>(null);
   const [minute,setMinute] = useState(() => Math.floor(Date.now()/60000));
   const detail = useRef<HTMLElement>(null), trigger = useRef<HTMLElement | null>(null),editorTrigger=useRef<HTMLElement|null>(null),addButton=useRef<HTMLButtonElement>(null),index=useRef<HTMLElement>(null),refreshButton=useRef<HTMLButtonElement>(null);
@@ -129,11 +129,10 @@ function PlantsWorkspace() {
   },[edit,busy]);
   return <section data-plant-forest data-forest-projection={projection} className="plants-workspace" aria-labelledby="plants-title" onKeyDown={event=>{if(event.key==="Escape"&&(plant||edit)){event.stopPropagation();if(edit)closeEditor();else close();}}}>
     <header className="plants-heading"><div><small>FIREFLY FOREST</small><h1 id="plants-title">萤火之森</h1></div><div className="plants-tools">
-      <button type="button" aria-pressed={canopyRequested} disabled={!!edit||busy} onClick={()=>{setPulse(null);setCanopyRequested(value=>!value);}}>新森林试用</button>
       {groves.length>1 && <label>林间空间 <select disabled={!!edit||busy} value={activeGrove} onChange={event=>{setGrove(event.target.value);setSelected(null);setHistory(false);setSaved(null);setPulse(null);}}>{groves.map(id=><option key={id} value={id}>{id==="main"?"主森林":id}</option>)}</select></label>}
       {manage&&snapshot&&<button type="button" ref={addButton} disabled={!!edit||busy||reading||!!error||readDay!==dayKey} onClick={event=>add(event.currentTarget)}>种植</button>}<button type="button" ref={refreshButton} disabled={!!edit||busy} onClick={()=>{setHistory(false);setSaved(null);setPulse(null);setReading(true);setAttempt(n=>n+1);}}>刷新</button>
     </div></header>
-    {canopyRequested&&canopy.status!=="ready"&&<p className="plants-scene-status" role="status">{canopy.status==="failed"?"新森林素材不可用，已保留原森林。关闭试用后可重新开启。":"正在准备新森林，当前保留原森林。"}</p>}
+    {canopy.status!=="ready"&&<div className="plants-scene-status"><span role="status">{canopy.status==="failed"?"森林画面加载失败，已启用兼容场景。":"正在准备森林画面…"}</span>{canopy.status==="failed"&&<button type="button" disabled={!!edit||busy} onClick={()=>{setPulse(null);setCanopyAttempt(n=>n+1);}}>重新加载画面</button>}</div>}
     <div className="plants-stage" data-forest-projection={projection}>
       {projection==="canopy"?<CanopyBusinessScene plants={plants} grove={activeGrove} environment={environment} onError={canopy.fail} selected={plant?.id??null} attention={attention}/>:<ForestScene environment={environment}/>}
       <ForestFocus key={projection} site={site} visible={Boolean(snapshot&&readable&&plant)}/>
