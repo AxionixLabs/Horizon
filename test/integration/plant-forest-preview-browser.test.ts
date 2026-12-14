@@ -168,6 +168,7 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
         return {kind,depth:visitor?.getAttribute("data-event-depth"),visitors:scene.querySelectorAll(".forest-chance-event").length,trunks:scene.querySelectorAll("[data-event-occlusion] [data-event-trunk]").length};
       },{},{timeout:10000});
       const eventSnapshot=await eventHandle.jsonValue();await eventHandle.dispose();
+      assert.ok(eventSnapshot,"An active event snapshot is required");
       assert.ok(["gust","leaf","sunbreak","butterfly","drip"].includes(eventSnapshot.kind));
       if(eventSnapshot.kind==="gust")assert.equal(eventSnapshot.visitors,0);
       else{
