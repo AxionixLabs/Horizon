@@ -65,7 +65,8 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust,drip}:{
         if(e.rain>=.1){consumed.clear();lastDrip=undefined;}
         if(drip&&drip.id!==lastDrip){lastDrip=drip.id;for(const anchor of dripAnchors(drip))consumed.add(anchor.id);}
         const layer=dewHost.current;
-        if(layer){
+        if(layer)layer.toggleAttribute("data-dew-visible",moisture>.06);
+        if(layer&&(moisture>.06||drip)){
           for(const anchor of DEW_ANCHORS){
             const attached=layer.querySelector<SVGGElement>(`[data-dew-anchor="${anchor.id}"]`);
             const release=layer.querySelector<SVGGElement>(`[data-dew-release="${anchor.id}"]`);

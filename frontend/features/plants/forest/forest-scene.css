@@ -182,3 +182,15 @@
 .forest-wind-artwork:has(.forest-wind-canvas[data-wind-renderer="paused"]) + .forest-dew-layer [data-dew-anchor] { opacity:0; }
 .plant-forest-scene[data-paused="true"] .forest-dew-layer { display:none; }
 @media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-contrast:more){ .forest-dew-layer { display:none; } }
+
+.forest-dew-layer:not([data-dew-visible]) [data-dew-anchor] { visibility:hidden; }
+.forest-wind-artwork:has(.forest-wind-canvas[data-wind-renderer="loading"]) + .forest-dew-layer [data-dew-anchor] { visibility:hidden; }
+/* 水珠先挂在原位，拉长后脱离；脱离后的起点由风场快照锁定。 */
+.forest-dew-fall { animation-name:forest-dew-release; animation-timing-function:linear; }
+@keyframes forest-dew-release {
+  0%,18% { opacity:.72;transform:translateY(0) scale(1); }
+  30% { opacity:.78;transform:translateY(0) scale(.9,1.22); }
+  55% { opacity:.66;transform:translateY(calc(var(--drop-distance)*.18)) scale(.84,1.14); }
+  82% { opacity:.44;transform:translateY(calc(var(--drop-distance)*.61)) scale(.78,1.15); }
+  100% { opacity:0;transform:translateY(var(--drop-distance)) scale(.65,1.22); }
+}
