@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import test from "node:test";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { toneEndpoints,toneFilter,sampleTone } from "../../frontend/features/plants/forest/light-adaptation.js";
 import { chromaticDepth } from "../../frontend/features/plants/forest/chromatic-depth.js";
 import { perspectiveGradientTransform } from "../../frontend/features/plants/forest/atmospheric-perspective.js";
 
@@ -98,5 +99,24 @@ test("空气透视 SVG 像素：中景降低对比，底部原纹理保持不变
     assert.equal(result.bottom,0);assert.ok(result.center>10000);
     assert.ok(result.fogContrast<result.baseContrast);
     assert.equal(result.bottomBase,result.bottomFog);
+  }finally{await browser.close();}
+});
+
+test("光照适应 CSS 像素：日光保留白位余量，夜间保留暗部",{skip:!executablePath&&!strict,timeout:30000},async()=>{
+  assert.ok(executablePath);
+  const tones=[{daylight:1,direct:1,fog:0,warmGlow:0},{daylight:0,direct:0,fog:0,warmGlow:0}].map(e=>{const p=toneEndpoints(e);return toneFilter(p.black,p.white,1,0);});
+  const browser=await chromium.launch({executablePath,headless:true});
+  try{
+    const page=await browser.newPage({viewport:{width:256,height:40},deviceScaleFactor:1});
+    for(const tone of tones){
+      await page.setContent('<body style="margin:0;background:black"><svg xmlns="http://www.w3.org/2000/svg" width="256" height="40" style="display:block;filter:'+tone.filter+'">'+Array.from({length:256},(_,i)=>'<rect x="'+i+'" width="1" height="40" fill="rgb('+i+','+i+','+i+')"/>').join("")+'</svg></body>');
+      const png=await page.screenshot();
+      const values=await page.evaluate(async bytes=>{
+        const url=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:"image/png"}));
+        try{const image=new Image();image.src=url;await image.decode();const canvas=document.createElement("canvas");canvas.width=256;canvas.height=40;const ctx=canvas.getContext("2d")!;ctx.drawImage(image,0,0);const data=ctx.getImageData(0,20,256,1).data;return Array.from({length:256},(_,i)=>data[i*4]!);}finally{URL.revokeObjectURL(url);}
+      },Array.from(png));
+      assert.ok(values[0]!>0&&values[255]!<255);
+      for(let i=0;i<256;i++){assert.ok(Math.abs(values[i]!-sampleTone(tone,i/255)*255)<=3);if(i)assert.ok(values[i]!>=values[i-1]!);}
+    }
   }finally{await browser.close();}
 });

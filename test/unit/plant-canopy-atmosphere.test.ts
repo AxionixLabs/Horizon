@@ -23,7 +23,8 @@ test("四季六天气逐分钟：光场和六处植株受光有界且连续",()=
     for(let i=0;i<1440;i++){
       const hour=String(Math.floor(i/60)).padStart(2,"0")+":"+String(i%60).padStart(2,"0");
       const e=previewEnvironment(season,hour,weather),m=canopyAtmosphere(e);
-      assert.ok(m.backgroundExposure>=.70&&m.backgroundExposure<=1.06);
+      assert.ok(m.backgroundExposure>=.70&&m.backgroundExposure<=1.02);
+      assert.ok(m.tone.white<=.98&&m.tone.black>0);
       assert.ok(m.saturation>=.75&&m.saturation<=1.01);
       assert.ok(m.hue>=-6.6&&m.hue<=0);
       for(const {id,x,y} of CANOPY_SITES){

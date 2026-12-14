@@ -42,7 +42,7 @@ export function ForestIllustrationMotion({url,environment:e,onError,canopy=false
   const id=useId(),key=(name:string)=>id+"-"+name,fill=(name:string)=>"url(#"+key(name)+")";
   const m=illustrationLighting(e),field=canopyAtmosphere(e),chroma=chromaticDepth(e),{width,height}=FOREST_VIEW;
   return <svg ref={host} className="plant-forest-scene forest-illustration-motion" data-artwork="illustration-experiment" data-light-field={canopy?"canopy":"legacy"} data-light-repair={repairEnabled?repair.status:"not-applicable"}
-    data-chromatic-depth={canopy?"spatial":"legacy"} data-paused={!active} data-living-event={event?.kind??"rest"} style={{"--event-wind":gust?gust.direction*gust.strength*2+"deg":"0deg","--event-air-shift":gust?gust.direction*gust.strength*22+"px":"0px","--wind-from-left":gust?.direction===-1?0:1,"--wind-from-right":gust?.direction===-1?1:0} as CSSProperties} data-firefly-active={m.firefly>.005} data-rain-active={m.rain>.005} data-wetting={m.rain>0}
+    data-light-adaptation={canopy?"bounded":"legacy"} data-chromatic-depth={canopy?"spatial":"legacy"} data-paused={!active} data-living-event={event?.kind??"rest"} style={{"--event-wind":gust?gust.direction*gust.strength*2+"deg":"0deg","--event-air-shift":gust?gust.direction*gust.strength*22+"px":"0px","--wind-from-left":gust?.direction===-1?0:1,"--wind-from-right":gust?.direction===-1?1:0} as CSSProperties} data-firefly-active={m.firefly>.005} data-rain-active={m.rain>.005} data-wetting={m.rain>0}
     viewBox={"0 0 "+width+" "+height} preserveAspectRatio="xMidYMid meet" role="img" aria-label={"植间来信 · 动态森林"+(repairReady?" · 局部光斑已修复":repairEnabled?" · 使用原画光点":"")}>
     <defs>
       {canopy?<>

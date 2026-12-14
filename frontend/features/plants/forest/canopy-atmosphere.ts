@@ -1,5 +1,6 @@
 import type { ForestEnvironment } from "./environment.js";
 import { illustrationLighting } from "./illustration-lighting.js";
+import { toneEndpoints,toneFilter } from "./light-adaptation.js";
 import { FOREST_VIEW } from "./composition.js";
 
 const clamp=(n:number,min:number,max:number)=>Math.min(max,Math.max(min,n));
@@ -10,11 +11,10 @@ const round=(n:number)=>Math.round(n*10000)/10000;
  */
 export function canopyAtmosphere(e:ForestEnvironment){
   const light=illustrationLighting(e);
-  const backgroundExposure=round(.70+.30*e.daylight+.06*e.direct);
+  const endpoints=toneEndpoints(e);
   const saturation=round(.91+.10*e.daylight-.16*e.fog);
-  const hue=round(e.paintHue*.55);
-  return {...light,backgroundExposure,saturation,hue,
-    backgroundFilter:"brightness("+backgroundExposure+") saturate("+saturation+") hue-rotate("+hue+"deg)"};
+  const hue=round(e.paintHue*.55),tone=toneFilter(endpoints.black,endpoints.white,saturation,hue);
+  return {...light,backgroundExposure:tone.brightness,saturation,hue,tone,backgroundFilter:tone.filter};
 }
 
 /** 按原画投影计算局部植物受光。光源变化不改变植株坐标或形态。 */
@@ -28,8 +28,9 @@ export function canopyPlantLight(e:ForestEnvironment,x:number,y:number,form?:str
   // 已有蕨类图集保留细叶纹理，阴天略提中间调，湿润时略降曝光；无额外叠层。
   const velvet=form==="fern";
   const ambient=velvet?e.daylight*(1-e.direct)*.018-e.wetness*.025:0;
-  const brightness=round(clamp(m.backgroundExposure*(.89+.10*depth)+direct*.15+ambient,.60,1.12));
+  const white=round(clamp(m.tone.white*(.89+.10*depth)+direct*.09+ambient,.60,.98));
   const saturation=round(clamp(m.saturation*(.91+.07*depth)*(velvet?.96:1),.64,1.04));
   const hue=round(m.hue-2*(1-e.daylight));
-  return {brightness,saturation,hue,filter:"brightness("+brightness+") saturate("+saturation+") hue-rotate("+hue+"deg)"};
+  const tone=toneFilter(m.tone.black*(.86+.14*depth),white,saturation,hue);
+  return {brightness:tone.brightness,saturation,hue,filter:tone.filter};
 }
