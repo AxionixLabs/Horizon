@@ -14,6 +14,18 @@ export const WIND_FRAME_MS=1000/24;
 export const WIND_RENDER_SIZE={width:1200,height:600} as const;
 export function supportsCanopyWind(blob:string|undefined){return blob===CANOPY_ART.gitBlob;}
 const gl=(n:number)=>n.toFixed(3);
+const smooth=(a:number,b:number,v:number)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
+/** 与片元着色器相同的区域权重，供 CPU 及附着材质使用。 */
+export function windSpatialWeight(region:typeof WIND_REGIONS[number],x:number,y:number){
+  const radial=1-smooth(.18,1,Math.hypot((x-region.x)/region.rx,(y-region.y)/region.ry));
+  if(!radial)return 0;
+  let protection=1;
+  for(const s of CANOPY_SITES){
+    protection*=smooth(1,1.7,Math.hypot((x-s.x)/(s.rx+20),(y-s.y)/(s.ry+28)));
+    if(!protection)return 0;
+  }
+  return radial*smooth(0,.9,Math.abs(y-region.rootY)/region.ry)*protection*smooth(0,16,Math.min(x,WIND_RENDER_SIZE.width-x,y,WIND_RENDER_SIZE.height-y));
+}
 export const WIND_VERTEX=`
 attribute vec2 position;
 varying highp vec2 uv;

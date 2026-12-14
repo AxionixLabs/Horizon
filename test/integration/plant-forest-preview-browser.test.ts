@@ -135,6 +135,7 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       assert.equal(await canopyMotion.getAttribute("data-firefly-active"),"false");
       assert.equal(await canopyMotion.locator("[data-canopy-light-repair]").count(),1);
       assert.equal(await canopyMotion.locator(".forest-air-mote").count(),16);
+      assert.equal(await canopyMotion.locator("[data-dew-anchor]").count(),4);
       assert.equal(await canopyMotion.locator('[data-mote-depth="far"] .forest-air-mote').count(),6);
       assert.equal(await canopyMotion.locator('[data-mote-depth="near"] .forest-air-mote').count(),10);
       assert.equal(await canopyMotion.locator('[data-air-kind="light"] ellipse').count(),2);
@@ -205,6 +206,7 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       assert.equal(await canopyMotion.locator(".forest-chance-event").count(),0);
       assert.equal(await canopyMotion.locator(".forest-wind-canvas").evaluate(node=>getComputedStyle(node).visibility),"hidden");
       assert.equal(await canopyMotion.locator(".forest-wind-cpu-canvas").evaluate(node=>getComputedStyle(node).visibility),"hidden");
+      assert.equal(await canopyMotion.locator(".forest-dew-layer").evaluate(node=>getComputedStyle(node).display),"none");
       const pausedFrame=await wind.getAttribute("data-wind-frame");
       await page.waitForTimeout(180);
       assert.equal(await wind.getAttribute("data-wind-frame"),pausedFrame);

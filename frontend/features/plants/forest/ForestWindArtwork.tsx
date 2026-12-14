@@ -1,3 +1,5 @@
+import { ForestDewLayer } from "./ForestDewLayer.js";
+import { DEW_ANCHORS,approachDew,dewOpacity,dewPosition,dripAnchors } from "./dew-optics.js";
 import { useEffect,useRef } from "react";
 import { approachLeafClimate,type LeafClimate } from "./leaf-surface.js";
 import { advanceWindClock,approachWindClimate } from "./wind-temporal.js";
@@ -23,9 +25,9 @@ function loadImage(url:string,signal:AbortSignal){
   });
 }
 /** 仅在可见且允许动态时分配 GPU；纹理替换不影响业务层，所有失败保留原画。 */
-export function ForestWindArtwork({url,repairUrl,active,environment,gust}:{url:string;repairUrl?:string;active:boolean;environment:ForestEnvironment;gust:ForestEvent|null}){
-  const host=useRef<HTMLCanvasElement>(null),cpuHost=useRef<HTMLCanvasElement>(null),current=useRef({active,environment,gust}),syncRef=useRef<(()=>void)|null>(null);
-  useEffect(()=>{current.current={active,environment,gust};syncRef.current?.();},[active,environment,gust]);
+export function ForestWindArtwork({url,repairUrl,active,environment,gust,drip}:{url:string;repairUrl?:string;active:boolean;environment:ForestEnvironment;gust:ForestEvent|null;drip?:ForestEvent|null}){
+  const host=useRef<HTMLCanvasElement>(null),cpuHost=useRef<HTMLCanvasElement>(null),dewHost=useRef<SVGGElement>(null),current=useRef({active,environment,gust,drip}),syncRef=useRef<(()=>void)|null>(null);
+  useEffect(()=>{current.current={active,environment,gust,drip};syncRef.current?.();},[active,environment,gust,drip]);
   useEffect(()=>{
     const canvas=host.current,cpuCanvas=cpuHost.current;if(!canvas||!cpuCanvas)return;
     const queries=["(prefers-reduced-motion: reduce)","(prefers-contrast: more)","(forced-colors: active)"].map(q=>window.matchMedia(q));
@@ -35,6 +37,8 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust}:{url:s
     let cpuReason:string|undefined;
     let rain=current.current.environment.rain;
     let surface:LeafClimate=current.current.environment;
+    let moisture=rain>=.1?1:0,lastDrip:number|undefined;
+    const consumed=new Set<string>();
     const status=(value:State,reason?:string)=>{
       if(canvas.dataset.windRenderer!==value)canvas.dataset.windRenderer=value;
       if(reason){if(canvas.dataset.windFailure!==reason)canvas.dataset.windFailure=reason;}else if(canvas.dataset.windFailure!==undefined)delete canvas.dataset.windFailure;
@@ -50,12 +54,27 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust}:{url:s
       if(step){
         const delta=step.delta;last=now;deadline=step.deadline;
         elapsed+=delta;blend=Math.min(1,blend+delta/.65);
-        const {environment:e,gust}=current.current;
+        const {environment:e,gust,drip}=current.current;
         rain=approachWindClimate(rain,e.rain,delta);surface=approachLeafClimate(surface,e,delta);
         if(gust?.id!==gustId){gustId=gust?.id;gustStart=elapsed;}
+        const frame={time:elapsed,rain,seed,blend,surface,gust:(gust?[elapsed-gustStart,gust.duration/1000,gust.direction,gust.strength]:[0,1,0,0]) as readonly [number,number,number,number]};
         try{
-          if(!renderer.draw({time:elapsed,rain,seed,blend,surface,gust:gust?[elapsed-gustStart,gust.duration/1000,gust.direction,gust.strength]:[0,1,0,0]})){recoverDraw();return;}
+          if(!renderer.draw(frame)){recoverDraw();return;}
         }catch{recoverDraw();return;}
+        moisture=approachDew(moisture,e.rain,delta);
+        if(e.rain>=.1){consumed.clear();lastDrip=undefined;}
+        if(drip&&drip.id!==lastDrip){lastDrip=drip.id;for(const anchor of dripAnchors(drip))consumed.add(anchor.id);}
+        const layer=dewHost.current;
+        if(layer){
+          for(const anchor of DEW_ANCHORS){
+            const attached=layer.querySelector<SVGGElement>(`[data-dew-anchor="${anchor.id}"]`);
+            const release=layer.querySelector<SVGGElement>(`[data-dew-release="${anchor.id}"]`);
+            const point=dewPosition(anchor,frame),transform="translate("+point.x.toFixed(3)+" "+point.y.toFixed(3)+")";
+            attached?.setAttribute("transform",transform);
+            attached?.setAttribute("opacity",consumed.has(anchor.id)?"0":(dewOpacity(moisture,surface.daylight)*blend).toFixed(3));
+            if(release&&!release.hasAttribute("data-dew-positioned")){release.setAttribute("transform",transform);release.setAttribute("data-dew-positioned","true");}
+          }
+        }
         canvas.dataset.windFrame=String(++frames);status(backend==="gpu"?"ready":"cpu",cpuReason);
       }
       raf=requestAnimationFrame(tick);
@@ -108,8 +127,8 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust}:{url:s
       queries.forEach(q=>q.removeEventListener("change",sync));document.removeEventListener("visibilitychange",sync);
     };
   },[url,repairUrl]);
-  return <foreignObject x="0" y="0" width={WIND_RENDER_SIZE.width} height={WIND_RENDER_SIZE.height} className="forest-wind-artwork" aria-hidden="true" pointerEvents="none">
+  return <><foreignObject x="0" y="0" width={WIND_RENDER_SIZE.width} height={WIND_RENDER_SIZE.height} className="forest-wind-artwork" aria-hidden="true" pointerEvents="none">
     <canvas ref={host} width={WIND_RENDER_SIZE.width} height={WIND_RENDER_SIZE.height} className="forest-wind-canvas"/>
     <canvas ref={cpuHost} width={WIND_RENDER_SIZE.width} height={WIND_RENDER_SIZE.height} className="forest-wind-cpu-canvas"/>
-  </foreignObject>;
+  </foreignObject><ForestDewLayer layerRef={dewHost} environment={environment} drip={drip}/></>;
 }

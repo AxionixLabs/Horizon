@@ -176,3 +176,9 @@
 .forest-beam-orientation { transform-box:view-box;transform-origin:650px 0px;transition:rotate 1.8s ease-in-out; }
 .plant-forest-scene .forest-air-intensity { transition:opacity 1.8s ease-in-out; }
 .plant-forest-scene[data-paused="true"] :is(.forest-air-intensity,.forest-beam-orientation) { transition:none; }
+
+/* 附着露珠由既有风场绘制时钟更新；静态降级不显示冻结在错误位置的附着点。 */
+.forest-wind-artwork:has(.forest-wind-canvas[data-wind-renderer="fallback"]) + .forest-dew-layer [data-dew-anchor],
+.forest-wind-artwork:has(.forest-wind-canvas[data-wind-renderer="paused"]) + .forest-dew-layer [data-dew-anchor] { opacity:0; }
+.plant-forest-scene[data-paused="true"] .forest-dew-layer { display:none; }
+@media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-contrast:more){ .forest-dew-layer { display:none; } }

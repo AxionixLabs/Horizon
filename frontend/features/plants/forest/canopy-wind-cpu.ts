@@ -1,5 +1,4 @@
-import { WIND_REGIONS,WIND_RENDER_SIZE } from "./canopy-wind-field.js";
-import { CANOPY_SITES } from "./illustration-layout.js";
+import { WIND_REGIONS,WIND_RENDER_SIZE,windSpatialWeight } from "./canopy-wind-field.js";
 import { leafSurfaceCoefficients,leafSurfaceGain,leafTransmission,leafChannelGain } from "./leaf-surface.js";
 import { windShift } from "./wind-temporal.js";
 import type { WindFrame } from "./canopy-wind-renderer.js";
@@ -7,19 +6,7 @@ import type { WindFrame } from "./canopy-wind-renderer.js";
 export const CPU_WIND_FRAME_MS=1000/12;
 const {width,height}=WIND_RENDER_SIZE;
 const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
-const smooth=(a:number,b:number,v:number)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);};
-type Region=typeof WIND_REGIONS[number];
-/** 同一标定及保护域；使用像素中心，避免中央与根部的静态纹理被采样改写。 */
-export function cpuWindWeight(region:Region,x:number,y:number){
-  const radial=1-smooth(.18,1,Math.hypot((x-region.x)/region.rx,(y-region.y)/region.ry));
-  if(!radial)return 0;
-  let protection=1;
-  for(const s of CANOPY_SITES){
-    protection*=smooth(1,1.7,Math.hypot((x-s.x)/(s.rx+20),(y-s.y)/(s.ry+28)));
-    if(!protection)return 0;
-  }
-  return radial*smooth(0,.9,Math.abs(y-region.rootY)/region.ry)*protection*smooth(0,16,Math.min(x,width-x,y,height-y));
-}
+export const cpuWindWeight=windSpatialWeight;
 export const cpuWindShift=windShift;
 /** 正式无 GPU 路径：一次读回源像素，预计算五个互不重叠区域，只更新局部脏矩形。 */
 export function createCpuCanopyWindRenderer(canvas:HTMLCanvasElement,artwork:HTMLCanvasElement){
