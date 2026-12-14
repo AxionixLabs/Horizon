@@ -1,6 +1,6 @@
 import { refineOrganicTexture } from "./organic-texture.js";
 import { ForestDewLayer } from "./ForestDewLayer.js";
-import { DEW_ANCHORS,approachDew,dewOpacity,dewPosition,dripAnchors } from "./dew-optics.js";
+import { DEW_ANCHORS,approachDew,dewOpacity,createDewProjection,dripAnchors } from "./dew-optics.js";
 import { useEffect,useRef } from "react";
 import { approachLeafClimate,type LeafClimate } from "./leaf-surface.js";
 import { advanceWindClock,approachWindClimate } from "./wind-temporal.js";
@@ -68,13 +68,19 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust,drip}:{
         const layer=dewHost.current;
         if(layer)layer.toggleAttribute("data-dew-visible",moisture>.06);
         if(layer&&(moisture>.06||drip)){
+          let project:ReturnType<typeof createDewProjection>|undefined;
+          const opacity=(dewOpacity(moisture,surface.daylight)*blend).toFixed(3);
           for(const anchor of DEW_ANCHORS){
             const attached=layer.querySelector<SVGGElement>(`[data-dew-anchor="${anchor.id}"]`);
-            const release=layer.querySelector<SVGGElement>(`[data-dew-release="${anchor.id}"]`);
-            const point=dewPosition(anchor,frame),transform="translate("+point.x.toFixed(3)+" "+point.y.toFixed(3)+")";
-            attached?.setAttribute("transform",transform);
-            attached?.setAttribute("opacity",consumed.has(anchor.id)?"0":(dewOpacity(moisture,surface.daylight)*blend).toFixed(3));
-            if(release&&!release.hasAttribute("data-dew-positioned")){release.setAttribute("transform",transform);release.setAttribute("data-dew-positioned","true");}
+            const release=drip?layer.querySelector<SVGGElement>(`[data-dew-release="${anchor.id}"]:not([data-dew-positioned])`):null;
+            const visible=moisture>.06&&!consumed.has(anchor.id);
+            const targetOpacity=visible?opacity:"0";
+            if(attached&&attached.getAttribute("opacity")!==targetOpacity)attached.setAttribute("opacity",targetOpacity);
+            if(!visible&&!release)continue;
+            project??=createDewProjection(frame);
+            const point=project(anchor),transform="translate("+point.x.toFixed(3)+" "+point.y.toFixed(3)+")";
+            if(visible&&attached&&attached.getAttribute("transform")!==transform)attached.setAttribute("transform",transform);
+            if(release){release.setAttribute("transform",transform);release.setAttribute("data-dew-positioned","true");}
           }
         }
         canvas.dataset.windFrame=String(++frames);status(backend==="gpu"?"ready":"cpu",cpuReason);

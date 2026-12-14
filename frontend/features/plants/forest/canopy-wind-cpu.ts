@@ -12,13 +12,15 @@ export const cpuWindShift=windShift;
 export function createCpuCanopyWindRenderer(canvas:HTMLCanvasElement,artwork:HTMLCanvasElement){
   try{
     const source=artwork.getContext("2d"),ctx=canvas.getContext("2d",{alpha:false});
-    if(!source||!ctx||canvas.width!==width||canvas.height!==height)return null;
+    if(!source||!ctx||canvas.width!==width||canvas.height!==height||artwork.width!==width||artwork.height!==height)return null;
     const pixels=source.getImageData(0,0,width,height).data;
     ctx.drawImage(artwork,0,0);
     const patches=WIND_REGIONS.map(region=>{
       const x=Math.max(0,Math.floor(region.x-region.rx)),y=Math.max(0,Math.floor(region.y-region.ry));
       const w=Math.min(width,Math.ceil(region.x+region.rx))-x,h=Math.min(height,Math.ceil(region.y+region.ry))-y;
-      const image=source.getImageData(x,y,w,h),weights=new Float32Array(w*h),indices:number[]=[];
+      const image=ctx.createImageData(w,h),weights=new Float32Array(w*h),indices:number[]=[];
+      // 从唯一一次源读回复制局部初始像素，避免五次额外 Canvas 读回。
+      for(let j=0;j<h;j++)image.data.set(pixels.subarray(((y+j)*width+x)*4,((y+j)*width+x+w)*4),j*w*4);
       for(let j=0;j<h;j++)for(let i=0;i<w;i++){
         const k=j*w+i,weight=cpuWindWeight(region,x+i+.5,y+j+.5);
         if(weight>0){weights[k]=weight;indices.push(k);}

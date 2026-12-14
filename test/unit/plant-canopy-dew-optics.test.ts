@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { DEW_ANCHORS,dewPosition,approachDew,dewOpacity,dripAnchors } from "../../frontend/features/plants/forest/dew-optics.js";
+import { DEW_ANCHORS,dewPosition,createDewProjection,approachDew,dewOpacity,dripAnchors } from "../../frontend/features/plants/forest/dew-optics.js";
 import { WIND_REGIONS,windSpatialWeight } from "../../frontend/features/plants/forest/canopy-wind-field.js";
 import { windShift } from "../../frontend/features/plants/forest/wind-temporal.js";
 it("anchors remain bounded and inverse sampling stays attached",()=>{
@@ -24,5 +24,13 @@ it("keeps a bounded long drying tail and reuses unique drip anchors",()=>{
     const picks=dripAnchors({id:1,kind:"drip",duration:5000,x:600,y:250,direction:1,strength:1,seed});
     assert.ok(picks.length>=1&&picks.length<=2);
     assert.equal(new Set(picks.map(p=>p.id)).size,picks.length);
+  }
+});
+
+it("shares one frame projection across all anchors without changing positions",()=>{
+  for(let i=0;i<120;i++){
+    const frame={time:i/24,rain:.6,seed:.8,blend:1,gust:[i/24,7,1,1] as const};
+    const project=createDewProjection(frame);
+    for(const anchor of DEW_ANCHORS)assert.deepEqual(project(anchor),dewPosition(anchor,frame));
   }
 });
