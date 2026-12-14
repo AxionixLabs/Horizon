@@ -1,4 +1,5 @@
 import { useEffect,useRef } from "react";
+import { approachWindClimate } from "./wind-temporal.js";
 import { WIND_FRAME_MS,WIND_RENDER_SIZE } from "./canopy-wind-field.js";
 import { createCpuCanopyWindRenderer,CPU_WIND_FRAME_MS } from "./canopy-wind-cpu.js";
 import { createCanopyWindRenderer } from "./canopy-wind-renderer.js";
@@ -25,6 +26,7 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust}:{url:s
     let disposed=false,renderer:Renderer|null=null,source:HTMLCanvasElement|null=null,raf=0,last:number|null=null,elapsed=0,blend=0,gustStart=0,gustId:number|undefined,frames=0;
     let loading=false,attempted=false,lostContext=false,failureReason:string|null=null,backend:"gpu"|"cpu"="gpu";
     let cpuReason:string|undefined;
+    let rain=current.current.environment.rain,direct=current.current.environment.direct;
     const status=(value:State,reason?:string)=>{
       if(canvas.dataset.windRenderer!==value)canvas.dataset.windRenderer=value;
       if(reason)canvas.dataset.windFailure=reason;else delete canvas.dataset.windFailure;
@@ -40,9 +42,10 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust}:{url:s
         const delta=last===null?0:Math.min((now-last)/1000,.12);
         elapsed+=delta;blend=Math.min(1,blend+delta/.65);last=now;
         const {environment:e,gust}=current.current;
+        rain=approachWindClimate(rain,e.rain,delta);direct=approachWindClimate(direct,e.direct,delta);
         if(gust?.id!==gustId){gustId=gust?.id;gustStart=elapsed;}
         try{
-          if(!renderer.draw({time:elapsed,rain:e.rain,direct:e.direct,seed,blend,gust:gust?[elapsed-gustStart,gust.duration/1000,gust.direction,gust.strength]:[0,1,0,0]})){recoverDraw();return;}
+          if(!renderer.draw({time:elapsed,rain,direct,seed,blend,gust:gust?[elapsed-gustStart,gust.duration/1000,gust.direction,gust.strength]:[0,1,0,0]})){recoverDraw();return;}
         }catch{recoverDraw();return;}
         canvas.dataset.windFrame=String(++frames);status(backend==="gpu"?"ready":"cpu",cpuReason);
       }

@@ -1,5 +1,6 @@
-import { WIND_REGIONS,WIND_MAX_SHIFT,WIND_RENDER_SIZE } from "./canopy-wind-field.js";
+import { WIND_REGIONS,WIND_RENDER_SIZE } from "./canopy-wind-field.js";
 import { CANOPY_SITES } from "./illustration-layout.js";
+import { windShift } from "./wind-temporal.js";
 import type { WindFrame } from "./canopy-wind-renderer.js";
 
 export const CPU_WIND_FRAME_MS=1000/12;
@@ -18,15 +19,7 @@ export function cpuWindWeight(region:Region,x:number,y:number){
   }
   return radial*smooth(0,.9,Math.abs(y-region.rootY)/region.ry)*protection*smooth(0,16,Math.min(x,width-x,y,height-y));
 }
-export function cpuWindShift(region:Region,frame:WindFrame){
-  const {time:t,rain,seed,gust}=frame,phase=region.phase;
-  const wave=Math.sin(t*.71+phase+seed)*.62+Math.sin(t*1.13-phase*1.7+seed*.41)*.38;
-  const delay=(gust[2]>=0?region.x:width-region.x)*.0008;
-  const q=clamp((gust[0]-delay)/Math.max(.1,gust[1]*.78),0,1);
-  const pulse=Math.sin(q*Math.PI)*Math.sin(q*1.5*Math.PI)*gust[2]*gust[3];
-  const shift=region.amplitude*(wave*(.32+rain*.20)+pulse*.83);
-  return [clamp(shift,-WIND_MAX_SHIFT,WIND_MAX_SHIFT)*(frame.blend??1),clamp(shift*.15*Math.sin(phase+t*.4),-WIND_MAX_SHIFT,WIND_MAX_SHIFT)*(frame.blend??1)] as const;
-}
+export const cpuWindShift=windShift;
 /** 正式无 GPU 路径：一次读回源像素，预计算五个互不重叠区域，只更新局部脏矩形。 */
 export function createCpuCanopyWindRenderer(canvas:HTMLCanvasElement,artwork:HTMLCanvasElement){
   try{

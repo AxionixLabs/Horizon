@@ -21,14 +21,14 @@ export function ForestAirMotion({environment:e,depth}:{environment:ForestEnviron
       <linearGradient id={ray} x1="0" y1="0" x2=".55" y2="1"><stop stopColor={e.light} stopOpacity=".40"/><stop offset=".55" stopColor={e.light} stopOpacity=".13"/><stop offset="1" stopColor={e.light} stopOpacity="0"/></linearGradient>
     </defs>
     {depth==="back"?<>
-      <g opacity={beamOpacity} data-air-kind="light"><g className="forest-air-shafts">
+      <g className="forest-air-light-intensity" opacity={beamOpacity} data-air-kind="light"><g className="forest-air-shafts">
         <path d="M470 -25 L525 -25 L810 390 L680 400Z" fill={"url(#"+ray+")"}/>
         <path d="M655 -25 L683 -25 L1000 350 L913 360Z" fill={"url(#"+ray+")"} opacity=".55"/>
       </g></g>
       <g opacity={airOpacity} className="forest-air-gust-coupling"><ellipse className="forest-air-drift" cx="490" cy="255" rx="365" ry="112" fill={"url(#"+air+")"}/></g>
     </>:<>
       <g opacity={airOpacity*.72} className="forest-air-gust-coupling"><ellipse className="forest-air-drift forest-air-drift-near" cx="740" cy="415" rx="395" ry="108" fill={"url(#"+air+")"}/></g>
-      <g opacity={moteOpacity} data-air-kind="motes">{motes.map((m,i)=><g key={i} transform={"translate("+m.x+" "+m.y+")"}>
+      <g className="forest-air-mote-intensity" opacity={moteOpacity} data-air-kind="motes">{motes.map((m,i)=><g key={i} transform={"translate("+m.x+" "+m.y+")"}>
         <g className="forest-presence-particle" data-presence-kind="mote" data-presence-x={m.x} data-presence-y={m.y}>
         <g className="forest-air-mote" style={{animationDuration:m.duration+"s",animationDelay:m.delay+"s","--air-dx":m.dx+"px","--air-dy":m.dy+"px"} as CSSProperties}>
           <circle r={m.radius*2.4} fill={e.opening} opacity=".13"/><circle r={m.radius} fill={e.light}/>

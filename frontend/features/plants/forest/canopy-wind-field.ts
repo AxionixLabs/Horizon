@@ -24,29 +24,23 @@ precision highp float;
 varying highp vec2 uv;
 uniform sampler2D artwork;
 uniform vec4 climate;
-uniform vec4 gust;
+uniform vec2 shifts[5];
 uniform float phaseSeed;
 const vec2 size=vec2(1200.0,600.0);
 float pocket(vec2 p,vec2 center,vec2 radius){
   return 1.0-smoothstep(0.18,1.0,length((p-center)/radius));
 }
-vec2 field(vec2 p,vec2 center,vec2 radius,float root,float amplitude,float phase){
+vec2 field(vec2 p,vec2 center,vec2 radius,float root,vec2 shift){
   float weight=pocket(p,center,radius)*smoothstep(0.0,0.9,abs(p.y-root)/radius.y);
-  float t=climate.x;
-  float wave=sin(t*0.71+phase+phaseSeed)*0.62+sin(t*1.13-phase*1.7+phaseSeed*0.41)*0.38;
-  float delay=mix(1200.0-center.x,center.x,step(0.0,gust.z))*0.0008;
-  float q=clamp((gust.x-delay)/max(0.1,gust.y*0.78),0.0,1.0);
-  float pulse=sin(q*3.14159265)*sin(q*4.71238898)*gust.z*gust.w;
-  float shift=amplitude*(wave*(0.32+climate.y*0.20)+pulse*0.83)*weight;
-  return vec2(shift,shift*0.15*sin(phase+t*0.4));
+  return shift*weight;
 }
 void main(){
   vec2 p=uv*size,displacement=vec2(0.0);
-  ${WIND_REGIONS.map(r=>"displacement+=field(p,vec2("+gl(r.x)+","+gl(r.y)+"),vec2("+gl(r.rx)+","+gl(r.ry)+"),"+gl(r.rootY)+","+gl(r.amplitude)+","+gl(r.phase)+");").join("\n")}
+  ${WIND_REGIONS.map((r,i)=>"displacement+=field(p,vec2("+gl(r.x)+","+gl(r.y)+"),vec2("+gl(r.rx)+","+gl(r.ry)+"),"+gl(r.rootY)+",shifts["+i+"]);").join("\n")}
   float protection=1.0;
   ${CANOPY_SITES.map(s=>"protection*=smoothstep(1.0,1.7,length((p-vec2("+gl(s.x)+","+gl(s.y)+"))/vec2("+gl(s.rx+20)+","+gl(s.ry+28)+")));").join("\n")}
   float edge=smoothstep(0.0,16.0,min(min(p.x,size.x-p.x),min(p.y,size.y-p.y)));
-  displacement=clamp(displacement,vec2(-${gl(WIND_MAX_SHIFT)}),vec2(${gl(WIND_MAX_SHIFT)}))*protection*edge*climate.w;
+  displacement=clamp(displacement,vec2(-${gl(WIND_MAX_SHIFT)}),vec2(${gl(WIND_MAX_SHIFT)}))*protection*edge;
   vec3 color=texture2D(artwork,clamp((p-displacement)/size,0.0,1.0)).rgb;
   // 只改变日光照射区的局部亮度，不制造夜间光束或移动中央地形。
   float t=climate.x;

@@ -92,8 +92,9 @@
 @keyframes forest-event-leaf {
   0% { opacity:0; transform:translate(0,0) rotate(0deg); }
   13% { opacity:.72; }
-  42% { transform:translate(calc(var(--event-dx)*.38),calc(var(--event-dy)*.33)) rotate(calc(var(--event-spin)*.62)); }
-  74% { opacity:.65; transform:translate(calc(var(--event-dx)*.76),calc(var(--event-dy)*.72)) rotate(calc(var(--event-spin)*.88)); }
+  24% { transform:translate(calc(var(--event-dx)*.20 + var(--leaf-wander)),calc(var(--event-dy)*.13)) rotate(calc(var(--event-spin)*.24)) scale(var(--leaf-scale),.78); }
+  49% { transform:translate(calc(var(--event-dx)*.47 - var(--leaf-wander)*.55),calc(var(--event-dy)*.38)) rotate(calc(var(--event-spin)*.68)) scale(var(--leaf-scale),.46); }
+  74% { opacity:.65; transform:translate(calc(var(--event-dx)*.76 + var(--leaf-wander)*.4),calc(var(--event-dy)*.72)) rotate(calc(var(--event-spin)*.88)) scale(var(--leaf-scale),.9); }
   100% { opacity:0; transform:translate(var(--event-dx),var(--event-dy)) rotate(var(--event-spin)); }
 }
 @keyframes forest-event-firefly {
@@ -112,14 +113,15 @@
 /* 低频自然访客；单只蝴蝶、最多两滴残雨，不追加常驻循环对象。 */
 .forest-air-gust-coupling { translate:var(--event-air-shift,0px) 0; transition:translate 2.4s ease-in-out; }
 .forest-event-butterfly { animation:forest-butterfly-flight var(--event-duration) ease-in-out both; }
-.forest-butterfly-wing { transform-origin:0 0; transform-box:view-box; animation:forest-butterfly-wing .23s ease-in-out infinite alternate; }
+.forest-butterfly-wing { transform-origin:0 0; transform-box:view-box; animation:forest-butterfly-wing var(--wing-period,.18s) ease-in-out infinite alternate; }
 .forest-butterfly-wing-right { animation-delay:-.04s; }
 .forest-event-drip { animation:forest-event-drip calc(var(--event-duration) - 800ms) var(--event-delay) ease-in both; }
 @keyframes forest-butterfly-flight {
   0% { opacity:0; transform:translate(0,0) scale(.62) rotate(-8deg); }
   12% { opacity:.85; }
-  30% { transform:translate(calc(var(--flight-x)*.28),var(--flight-rise)) scale(.8) rotate(9deg); }
-  56% { transform:translate(calc(var(--flight-x)*.53),var(--flight-dip)) scale(1) rotate(-11deg); }
+  25% { transform:translate(calc(var(--flight-x)*.22),var(--flight-rise)) scale(.76) rotate(var(--flight-bank)); }
+  38% { transform:translate(calc(var(--flight-x)*.39),calc(var(--flight-rise)*.65)) scale(.84) rotate(0deg); }
+  56% { transform:translate(calc(var(--flight-x)*.53),var(--flight-dip)) scale(1) rotate(calc(-1 * var(--flight-bank))); }
   78% { opacity:.86; transform:translate(calc(var(--flight-x)*.78),calc(var(--flight-rise)*.65)) scale(.82) rotate(6deg); }
   100% { opacity:0; transform:translate(var(--flight-x),calc(var(--flight-rise)*.2)) scale(.55); }
 }
@@ -155,3 +157,7 @@
 .forest-wind-canvas[data-wind-renderer="cpu"] + .forest-wind-cpu-canvas { visibility:visible; }
 .plant-forest-scene[data-paused="true"] .forest-wind-cpu-canvas { visibility:hidden; }
 @media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-contrast:more) { .forest-wind-cpu-canvas { visibility:hidden!important; } }
+
+/* 天气切换只渐变光场强度，粒子身份及相位不重建。 */
+.plant-forest-scene :is(.forest-air-light-intensity,.forest-air-mote-intensity) { transition:opacity 1.8s ease-in-out; }
+.plant-forest-scene[data-paused="true"] :is(.forest-air-light-intensity,.forest-air-mote-intensity) { transition:none; }
