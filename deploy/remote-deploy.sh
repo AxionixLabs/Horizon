@@ -61,11 +61,14 @@ basic_health() {
 rollback() {
   result=$?
   trap - EXIT
+  if [ "$result" -ne 0 ]; then
+    printf '\n  [ERROR] RELEASE FAILED  |  gate %s/07 %s  |  exit %s\n' "${phase_number:-00}" "${phase_name:-preflight}" "$result" >&2
+  fi
   if [ "$result" -ne 0 ] && [ "$nginx_switched" = true ]; then
     sh "$STAGE_DIR/deploy/sync-nginx-upload.sh" restore "$BACKUP_DIR/nginx" || echo '[ERROR] Nginx rollback needs attention.' >&2
   fi
   if [ "$result" -ne 0 ] && [ "$switched" = true ]; then
-    echo '[INFO] Restoring the previous image and configuration.' >&2
+    echo '  [RECOVERY] Restoring the previous image and configuration.' >&2
     if [ -f "$BACKUP_DIR/previous-runtime.tar.gz" ]; then tar -xzf "$BACKUP_DIR/previous-runtime.tar.gz" -C "$DEPLOY_DIR"; fi
     if [ -f "$DEPLOY_DIR/.env" ]; then chmod 600 "$DEPLOY_DIR/.env"; fi
     if [ -n "$previous_image" ]; then
@@ -99,8 +102,30 @@ rollback() {
 }
 trap rollback EXIT
 
+# 展示层只消费真实阶段事件，不拦截 Docker / PostgreSQL 原始输出。
+phase_number=0
+phase_name=preflight
+release_started="$(date +%s)"
+phase_started="$release_started"
+phase_done() {
+  elapsed=$(( $(date +%s) - phase_started ))
+  printf '  [OK] %s  (%ss)\n' "$phase_name" "$elapsed"
+}
+phase_begin() {
+  phase_number="$1"
+  phase_name="$2"
+  phase_started="$(date +%s)"
+  printf '\n  [%s/07] %s\n  ----------------------------------------------------------\n' "$phase_number" "$phase_name"
+}
+retry_wait() {
+  printf '  [WAIT] %s · attempt %s/%s\n' "$1" "$2" "$3"
+}
+printf '\n  H O R I Z O N  /  REMOTE RELEASE\n  Release  %s\n  Gates    07 · verified in sequence\n' "$RELEASE_ID"
+phase_begin 01 BUILD
 echo "[INFO] Building release $RELEASE_ID..."
 docker build --build-arg "RELEASE_ID=$RELEASE_ID" -t "platform-api:$RELEASE_ID" "$STAGE_DIR"
+phase_done
+phase_begin 02 PREFLIGHT
 echo '[INFO] Validating staged configuration...'
 # Compose resolves quoting, interpolation and service overrides exactly as it will at activation.
 # Pass the resolved environment over stdin so credentials never enter arguments or log output.
@@ -117,6 +142,8 @@ docker compose --project-directory "$STAGE_DIR" -f "$STAGE_DIR/docker-compose.ym
     } catch { console.error('Staged Compose configuration is invalid'); process.exitCode = 1; }
   "
 
+phase_done
+phase_begin 03 ACTIVATE
 switched=true
 # Runtime data and prior deployment backups are never included in the uploaded archive.
 tar -C "$STAGE_DIR" -cf - . | tar -C "$DEPLOY_DIR" -xf -
@@ -129,11 +156,14 @@ chmod 750 redis/data
 for service in postgres redis; do
   if [ -z "$(docker compose ps --status running --quiet "$service")" ]; then docker compose up -d "$service"; fi
 done
+phase_done
+phase_begin 04 MIGRATE
 echo '[INFO] Applying phone loan database migration...'
 attempt=0
 until docker compose exec -T postgres pg_isready -U platform -d platform >/dev/null 2>&1; do
   attempt=$((attempt + 1))
   if [ "$attempt" -ge 20 ]; then echo '[ERROR] PostgreSQL was not ready for the phone loan migration.' >&2; exit 1; fi
+  retry_wait PostgreSQL "$attempt" 20
   sleep 2
 done
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/phone-loans.sql"
@@ -143,6 +173,8 @@ docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platfo
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/ai-capability-presets.sql"
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/personal-work-facts.sql"
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/plants.sql"
+phase_done
+phase_begin 05 READINESS
 docker compose up -d --no-deps --remove-orphans api worker
 
 echo '[INFO] Checking API, storage, worker, recovery and configured producers...'
@@ -163,11 +195,14 @@ while :; do
     docker compose ps --all >&2 || true
     exit 1
   fi
+  retry_wait readiness "$attempt" "${DEPLOY_HEALTH_ATTEMPTS:-30}"
   sleep 2
 done
 docker compose exec -T api node -e "fetch('http://127.0.0.1:8000/api/v1/runtime').then(r=>r.json()).then(v=>{if(!Array.isArray(v.modules)||!v.modules.includes('zentao-bugs-events'))process.exit(1)}).catch(()=>process.exit(1))" \
   >/dev/null 2>&1 || { echo '[ERROR] ZenTao BUG intake is not registered on the main API.' >&2; exit 1; }
 
+phase_done
+phase_begin 06 PROXY
 config_sha="$(sha256sum .env | cut -d ' ' -f 1)"
 echo '[INFO] Synchronizing the active Nginx upload limit...'
 nginx_switched=true
@@ -177,9 +212,14 @@ attempt=0
 until sh "$STAGE_DIR/deploy/check-upload-proxy.sh"; do
   attempt=$((attempt + 1))
   if [ "$attempt" -ge 5 ]; then echo '[ERROR] Public BUG upload endpoint failed its proxy check.' >&2; exit 1; fi
+  retry_wait proxy "$attempt" 5
   sleep 1
 done
+phase_done
+phase_begin 07 SEAL
 printf '{"releaseId":"%s","image":"platform-api:%s","configurationSha256":"%s","deployedAt":"%s"}\n'   "$RELEASE_ID" "$RELEASE_ID" "$config_sha" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$BACKUP_DIR/release.json"
 cp "$BACKUP_DIR/release.json" "$DEPLOY_DIR/.deployments/current.json"
 docker compose ps
+phase_done
+printf '\n  +----------------------------------------------------------+\n  [OK] RELEASE ONLINE  ·  %s\n  Gates  07/07  |  Elapsed %ss\n  +----------------------------------------------------------+\n' "$RELEASE_ID" "$(( $(date +%s) - release_started ))"
 echo "[OK] Release $RELEASE_ID is healthy."
