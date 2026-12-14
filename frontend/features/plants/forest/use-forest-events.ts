@@ -7,7 +7,7 @@ export function useForestEvents(active:boolean,e:ForestEnvironment){
   const [event,setEvent]=useState<ForestEvent|null>(null);
   const [motion,setMotion]=useState(false);
   const environment=useRef(e),sequence=useRef(0),previous=useRef<ForestEventKind|undefined>(undefined);
-  const rainEndedAt=useRef<number|null>(null),ordinary=useRef(RARE_EVENT_GAP);
+  const rainEndedAt=useRef<number|null>(null),ordinary=useRef(RARE_EVENT_GAP),previousRun=useRef(0);
   useEffect(()=>{
     if(environment.current.rain>=.1&&e.rain<.1)rainEndedAt.current=Date.now();
     if(e.rain>=.1)rainEndedAt.current=null;
@@ -27,8 +27,9 @@ export function useForestEvents(active:boolean,e:ForestEnvironment){
     const start=()=>{
       if(disposed)return;
       const climate={...environment.current,recentRain:hasRecentRain(rainEndedAt.current,Date.now())};
-      const next=nextForestEvent(climate,++sequence.current,previous.current,Math.random,ordinary.current);
+      const next=nextForestEvent(climate,++sequence.current,previous.current,Math.random,ordinary.current,previousRun.current);
       ordinary.current=rareForestEvent(next.kind)?0:Math.min(RARE_EVENT_GAP,ordinary.current+1);
+      previousRun.current=previous.current===next.kind?previousRun.current+1:1;
       previous.current=next.kind;setEvent(next);
       timer=setTimeout(()=>{if(!disposed){setEvent(null);rest(false);}},next.duration);
     };
