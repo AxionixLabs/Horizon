@@ -14,6 +14,7 @@
     "test": "tsx --test test/**/*.test.ts",
     "test:unit": "tsx --test test/unit/**/*.test.ts",
     "test:integration": "tsx --test test/integration/**/*.test.ts",
+    "test:forest:unit": "tsx --test test/unit/plant-canopy-*.test.ts test/unit/plant-forest-*.test.ts test/unit/plant-wind-*.test.ts test/unit/plant-illustration-*.test.ts",
     "test:forest:browser": "tsx --test test/integration/plant-forest-preview-browser.test.ts test/integration/plant-canopy-wind-browser.test.ts",
     "test:services": "tsx --test test/integration/notification-services.test.ts",
     "test:architecture": "tsx --test test/architecture/**/*.test.ts",

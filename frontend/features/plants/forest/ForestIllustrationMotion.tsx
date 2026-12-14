@@ -32,6 +32,8 @@ export function ForestIllustrationMotion({url,environment:e,onError,canopy=false
   const repairEnabled=canopy&&supportsCanopyLightRepair(sourceBlob);
   const repair=usePaintResources(repairResources,repairEnabled);
   const repairReady=repairEnabled&&repair.status==="ready";
+  // 等待可选修复素材结算，避免先启动裸原画风场、随后立即重建纹理与时间轴。
+  const windReady=!repairEnabled||repair.status!=="loading";
   const id=useId(),key=(name:string)=>id+"-"+name,fill=(name:string)=>"url(#"+key(name)+")";
   const m=illustrationLighting(e),field=canopyAtmosphere(e),{width,height}=FOREST_VIEW;
   return <svg ref={host} className="plant-forest-scene forest-illustration-motion" data-artwork="illustration-experiment" data-light-field={canopy?"canopy":"legacy"} data-light-repair={repairEnabled?repair.status:"not-applicable"}
@@ -63,7 +65,7 @@ export function ForestIllustrationMotion({url,environment:e,onError,canopy=false
         <image href={url} width={width} height={height} preserveAspectRatio="none" onError={onError}/>
         {repairReady&&<image data-canopy-light-repair="true" href={repairUrl} width={width} height={height} preserveAspectRatio="none" onError={repair.fail}/>}
       </g>
-      {canopy&&supportsCanopyWind(sourceBlob)&&<ForestWindArtwork url={url} repairUrl={repairReady?repairUrl:undefined} active={active} environment={e} gust={gust}/> }
+      {canopy&&windReady&&supportsCanopyWind(sourceBlob)&&<ForestWindArtwork url={url} repairUrl={repairReady?repairUrl:undefined} active={active} environment={e} gust={gust}/> }
     </g>
     <ForestAirMotion environment={e} depth="back"/>
     {depth==="middle"&&event&&(event.kind==="sunbreak"?visitor:<ForestEventOcclusion>{visitor}</ForestEventOcclusion>)}

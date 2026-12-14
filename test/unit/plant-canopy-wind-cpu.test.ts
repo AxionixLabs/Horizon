@@ -11,7 +11,7 @@ it("preserves protected areas and bounds CPU animation",()=>{
     assert.equal(cpuWindWeight(region,600,300),0);
     assert.equal(cpuWindWeight(region,0,region.y),0);
     for(let t=0;t<10;t+=.13)for(const direction of [-1,1]){
-      const [x,y]=cpuWindShift(region,{time:t,rain:.7,direct:0,seed:2,gust:[t,8,direction,1]});
+      const [x,y]=cpuWindShift(region,{time:t,rain:.7,seed:2,gust:[t,8,direction,1]});
       assert.ok(Math.abs(x)<=WIND_MAX_SHIFT&&Math.abs(y)<=WIND_MAX_SHIFT);
     }
   }

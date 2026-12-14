@@ -1,6 +1,6 @@
 import { windShift } from "./wind-temporal.js";
 import { WIND_REGIONS,WIND_VERTEX,WIND_FRAGMENT } from "./canopy-wind-field.js";
-export interface WindFrame {time:number;rain:number;direct:number;seed:number;blend?:number;gust:readonly [number,number,number,number]}
+export interface WindFrame {time:number;rain:number;seed:number;blend?:number;gust:readonly [number,number,number,number]}
 
 /** 低功耗 WebGL 单次绘制；任何初始化失败交还原画，不破坏业务层。 */
 export function createCanopyWindRenderer(canvas:HTMLCanvasElement,artwork:HTMLCanvasElement){

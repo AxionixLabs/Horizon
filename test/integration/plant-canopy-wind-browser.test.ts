@@ -37,7 +37,7 @@ for(const backend of ["gpu","cpu"] as const)test("风场真实像素："+backend
           gl.readPixels(0,0,1200,600,gl.RGBA,gl.UNSIGNED_BYTE,pixels);return pixels;
         };
         const row=(y:number)=>backend==="cpu"?y:599-y;
-        const draw=(time:number,blend:number,direction:number,strength:number)=>renderer.draw({time,blend,rain:0,direct:0,seed:.8,gust:[2.1,7,direction,strength]});
+        const draw=(time:number,blend:number,direction:number,strength:number)=>renderer.draw({time,blend,rain:0,seed:.8,gust:[2.1,7,direction,strength]});
         const ok=draw(0,0,1,0),a=read();
         draw(1.3,1,1,1);const b=read();
         draw(1.3,1,-1,1);const c=read();

@@ -146,29 +146,36 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       await page.waitForFunction(()=>document.querySelector(".forest-illustration-motion")?.getAttribute("data-paused")==="false");
       for(const layer of [air,canopyMotion.locator(".forest-air-mote").first(),canopyMotion.locator(".forest-rooted-sway").first()]){
         assert.equal(await layer.evaluate(node=>getComputedStyle(node).animationPlayState),"running");
-        const moves=await layer.evaluate(node=>{const a=node.getAnimations().find(a=>a instanceof CSSAnimation);if(!a)return false;const duration=Number(a.effect?.getTiming().duration),delay=a.effect?.getTiming().delay??0; if(!Number.isFinite(duration)||duration<=0)return false; a.pause();a.currentTime=delay+duration*.12;const first=getComputedStyle(node).transform;a.currentTime=delay+duration*.48;const second=getComputedStyle(node).transform;a.play();return first!==second;});
+        const moves=await layer.evaluate(node=>{const a=node.getAnimations().find(a=>a instanceof CSSAnimation);if(!a)return false;const duration=Number(a.effect?.getTiming().duration),delay=a.effect?.getTiming().delay??0; if(!Number.isFinite(duration)||duration<=0)return false; a.pause();const phase=delay+Math.ceil(Math.max(0,-delay)/duration)*duration;a.currentTime=phase+duration*.12;const first=getComputedStyle(node).transform;a.currentTime=phase+duration*.48;const second=getComputedStyle(node).transform;a.play();return first!==second;});
         assert.equal(moves,true);
       }
-      await page.waitForFunction(()=>{const scene=document.querySelector(".forest-illustration-motion");return !!scene&&scene.getAttribute("data-living-event")!=="rest";},{},{timeout:6000});
       const wind=canopyMotion.locator(".forest-wind-canvas");
       await page.waitForFunction(()=>["ready","cpu","fallback"].includes(document.querySelector<HTMLElement>(".forest-wind-canvas")?.dataset.windRenderer??""));
-      if(requireGPU)assert.equal(await wind.getAttribute("data-wind-renderer"),"ready",`GPU gate failed: ${await wind.getAttribute("data-wind-failure")}`);
+      const backend=await wind.getAttribute("data-wind-renderer");
+      assert.ok(["ready","cpu"].includes(backend??""),`Dynamic artwork unavailable: ${await wind.getAttribute("data-wind-failure")}`);
+      if(requireGPU)assert.equal(backend,"ready",`GPU gate failed: ${await wind.getAttribute("data-wind-failure")}`);
       if(["ready","cpu"].includes(await wind.getAttribute("data-wind-renderer")??"")){
         const frame=Number(await wind.getAttribute("data-wind-frame"));
         await page.waitForFunction(previous=>Number(document.querySelector<HTMLElement>(".forest-wind-canvas")?.dataset.windFrame)>previous,frame);
         const visibleCanvas=await wind.getAttribute("data-wind-renderer")==="cpu"?canopyMotion.locator(".forest-wind-cpu-canvas"):wind;
         assert.equal(await visibleCanvas.evaluate(node=>getComputedStyle(node).visibility),"visible");
       }
-      const eventKind=await canopyMotion.getAttribute("data-living-event");
-      assert.ok(["gust","leaf","sunbreak","butterfly","drip"].includes(eventKind??""));
-      if(eventKind==="gust"){
-        assert.equal(await canopyMotion.locator(".forest-wind-canvas").count(),1);
-      }else{
-        assert.equal(await canopyMotion.locator(".forest-chance-event").count(),1);
-        const depth=await canopyMotion.locator(".forest-chance-event").getAttribute("data-event-depth");
-        assert.ok(depth==="middle"||depth==="near");
-        if(depth==="middle"&&eventKind!=="sunbreak")assert.equal(await canopyMotion.locator("[data-event-occlusion] [data-event-trunk]").count(),8);
+      // 同一浏览器任务读取事件与 DOM，避免计时器恰好结束时断言错代对象。
+      const eventHandle=await page.waitForFunction(()=>{
+        const scene=document.querySelector(".forest-illustration-motion");
+        const kind=scene?.getAttribute("data-living-event");if(!scene||!kind||kind==="rest")return false;
+        const visitor=scene.querySelector(".forest-chance-event");
+        return {kind,depth:visitor?.getAttribute("data-event-depth"),visitors:scene.querySelectorAll(".forest-chance-event").length,trunks:scene.querySelectorAll("[data-event-occlusion] [data-event-trunk]").length};
+      },{},{timeout:10000});
+      const eventSnapshot=await eventHandle.jsonValue();await eventHandle.dispose();
+      assert.ok(["gust","leaf","sunbreak","butterfly","drip"].includes(eventSnapshot.kind));
+      if(eventSnapshot.kind==="gust")assert.equal(eventSnapshot.visitors,0);
+      else{
+        assert.equal(eventSnapshot.visitors,1);
+        assert.ok(eventSnapshot.depth==="middle"||eventSnapshot.depth==="near");
+        if(eventSnapshot.depth==="middle"&&eventSnapshot.kind!=="sunbreak")assert.equal(eventSnapshot.trunks,8);
       }
+      await canopyMotion.screenshot({path:".artifacts/plant-forest/canopy-dynamic-day.png"});
       const target=canopyMotion.locator('[data-presence-kind="mote"]').first();
       await canopyMotion.evaluate(svg=>{
         const node=svg.querySelector<SVGElement>('[data-presence-kind="mote"]')!;
@@ -205,6 +212,10 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       await page.getByRole("button",{name:"晴夜",exact:true}).click();
       assert.equal(await canopyMotion.getAttribute("data-firefly-active"),"true");
       assert.equal(await canopyMotion.locator("[data-canopy-light-repair]").count(),1);
+      await page.emulateMedia({reducedMotion:"no-preference"});
+      await page.waitForFunction(()=>["ready","cpu"].includes(document.querySelector<HTMLElement>(".forest-wind-canvas")?.dataset.windRenderer??""));
+      await canopyMotion.screenshot({path:".artifacts/plant-forest/canopy-dynamic-night.png"});
+      await page.emulateMedia({reducedMotion:"reduce"});
       await canopyMotion.locator(".plant-botanical-image").first().evaluate(el=>el.getAnimations().forEach(animation=>animation.finish()));
       assert.notEqual(await canopyMotion.locator(".plant-botanical-image").first().evaluate(el=>getComputedStyle(el).filter),dayFilter);
       await page.getByRole("button",{name:"动态光学试验"}).click();

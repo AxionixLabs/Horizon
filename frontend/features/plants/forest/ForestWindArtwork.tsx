@@ -8,11 +8,17 @@ import type { ForestEvent } from "./forest-events.js";
 
 type Renderer=NonNullable<ReturnType<typeof createCanopyWindRenderer>>;
 type State="loading"|"paused"|"ready"|"cpu"|"fallback";
-function loadImage(url:string){
-  const image=new Image();image.src=url;
-  return image.decode().then(()=>{
-    if(image.naturalWidth!==WIND_RENDER_SIZE.width||image.naturalHeight!==WIND_RENDER_SIZE.height)throw Error("wind artwork size mismatch");
-    return image;
+function loadImage(url:string,signal:AbortSignal){
+  return new Promise<HTMLImageElement>((resolve,reject)=>{
+    const image=new Image();let settled=false;
+    const finish=(error?:Error)=>{if(settled)return;settled=true;clearTimeout(timer);signal.removeEventListener("abort",abort);if(error){image.removeAttribute("src");reject(error);}else resolve(image);};
+    const abort=()=>finish(new Error("wind artwork cancelled"));
+    const timer=setTimeout(()=>finish(new Error("wind artwork timeout")),8000);
+    if(signal.aborted){abort();return;}
+    signal.addEventListener("abort",abort,{once:true});image.src=url;
+    void image.decode().then(()=>{
+      if(image.naturalWidth!==WIND_RENDER_SIZE.width||image.naturalHeight!==WIND_RENDER_SIZE.height)finish(new Error("wind artwork size mismatch"));else finish();
+    },()=>finish(new Error("wind artwork decode failed")));
   });
 }
 /** 仅在可见且允许动态时分配 GPU；纹理替换不影响业务层，所有失败保留原画。 */
@@ -22,14 +28,14 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust}:{url:s
   useEffect(()=>{
     const canvas=host.current,cpuCanvas=cpuHost.current;if(!canvas||!cpuCanvas)return;
     const queries=["(prefers-reduced-motion: reduce)","(prefers-contrast: more)","(forced-colors: active)"].map(q=>window.matchMedia(q));
-    const seed=Math.random()*Math.PI*2;
+    const seed=Math.random()*Math.PI*2,loads=new AbortController();
     let disposed=false,renderer:Renderer|null=null,source:HTMLCanvasElement|null=null,raf=0,last:number|null=null,deadline:number|null=null,elapsed=0,blend=0,gustStart=0,gustId:number|undefined,frames=0;
     let loading=false,attempted=false,lostContext=false,failureReason:string|null=null,backend:"gpu"|"cpu"="gpu";
     let cpuReason:string|undefined;
-    let rain=current.current.environment.rain,direct=current.current.environment.direct;
+    let rain=current.current.environment.rain;
     const status=(value:State,reason?:string)=>{
       if(canvas.dataset.windRenderer!==value)canvas.dataset.windRenderer=value;
-      if(reason)canvas.dataset.windFailure=reason;else delete canvas.dataset.windFailure;
+      if(reason){if(canvas.dataset.windFailure!==reason)canvas.dataset.windFailure=reason;}else if(canvas.dataset.windFailure!==undefined)delete canvas.dataset.windFailure;
     };
     const stop=()=>{if(raf)cancelAnimationFrame(raf);raf=0;last=null;deadline=null;blend=0;gustId=undefined;};
     const allowed=()=>current.current.active&&!document.hidden&&!queries.some(q=>q.matches);
@@ -43,10 +49,10 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust}:{url:s
         const delta=step.delta;last=now;deadline=step.deadline;
         elapsed+=delta;blend=Math.min(1,blend+delta/.65);
         const {environment:e,gust}=current.current;
-        rain=approachWindClimate(rain,e.rain,delta);direct=approachWindClimate(direct,e.direct,delta);
+        rain=approachWindClimate(rain,e.rain,delta);
         if(gust?.id!==gustId){gustId=gust?.id;gustStart=elapsed;}
         try{
-          if(!renderer.draw({time:elapsed,rain,direct,seed,blend,gust:gust?[elapsed-gustStart,gust.duration/1000,gust.direction,gust.strength]:[0,1,0,0]})){recoverDraw();return;}
+          if(!renderer.draw({time:elapsed,rain,seed,blend,gust:gust?[elapsed-gustStart,gust.duration/1000,gust.direction,gust.strength]:[0,1,0,0]})){recoverDraw();return;}
         }catch{recoverDraw();return;}
         canvas.dataset.windFrame=String(++frames);status(backend==="gpu"?"ready":"cpu",cpuReason);
       }
@@ -72,13 +78,13 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust}:{url:s
       if(loading||source||failureReason)return;
       loading=true;status("loading");
       void (async()=>{
-        const [image,repair]=await Promise.all([loadImage(url),repairUrl?loadImage(repairUrl):Promise.resolve(null)]);
+        const [image,repair]=await Promise.all([loadImage(url,loads.signal),repairUrl?loadImage(repairUrl,loads.signal):Promise.resolve(null)]);
         if(disposed)return;
         const layer=document.createElement("canvas");layer.width=WIND_RENDER_SIZE.width;layer.height=WIND_RENDER_SIZE.height;
         const ctx=layer.getContext("2d");if(!ctx)throw Error("wind source unavailable");
         ctx.drawImage(image,0,0,layer.width,layer.height);if(repair)ctx.drawImage(repair,0,0,layer.width,layer.height);
         source=layer;loading=false;sync();
-      })().catch(()=>{if(!disposed){loading=false;fallback("artwork");}});
+      })().catch(()=>{loads.abort();if(!disposed){loading=false;fallback("artwork");}});
     };
     const sync=()=>{
       if(disposed)return;
@@ -95,7 +101,7 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust}:{url:s
     queries.forEach(q=>q.addEventListener("change",sync));document.addEventListener("visibilitychange",sync);
     delete canvas.dataset.windFrame;status("paused");sync();
     return()=>{
-      disposed=true;stop();release();syncRef.current=null;source=null;
+      disposed=true;loads.abort();stop();release();syncRef.current=null;source=null;
       canvas.removeEventListener("webglcontextlost",lost);canvas.removeEventListener("webglcontextrestored",restored);
       queries.forEach(q=>q.removeEventListener("change",sync));document.removeEventListener("visibilitychange",sync);
     };

@@ -9,7 +9,7 @@ it("smooth deterministic noise joins continuously, remains bounded and varies wi
   }
   assert.notEqual(windNoise(1.4,2),windNoise(1.4,3));
   for(const region of WIND_REGIONS)for(let t=0;t<60;t+=.037){
-    const frame={time:t,rain:.7,direct:0,seed:1,gust:[t%8,8,1,1] as const};
+    const frame={time:t,rain:.7,seed:1,gust:[t%8,8,1,1] as const};
     const [x,y]=windShift(region,frame);
     assert.ok(Math.abs(x)<=WIND_MAX_SHIFT&&Math.abs(y)<=WIND_MAX_SHIFT);
     assert.deepEqual(windShift(region,{...frame,blend:0}),[x*0,y*0]);
