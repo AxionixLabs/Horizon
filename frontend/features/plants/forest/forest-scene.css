@@ -194,3 +194,7 @@
   82% { opacity:.44;transform:translateY(calc(var(--drop-distance)*.61)) scale(.78,1.15); }
   100% { opacity:0;transform:translateY(var(--drop-distance)) scale(.65,1.22); }
 }
+
+/* 空间色场复用原有四层；色彩与透明度跟随天气平滑变化。 */
+.plant-forest-scene [data-chromatic-gradient] stop { transition:stop-color 1.8s ease-in-out,stop-opacity 1.8s ease-in-out; }
+.plant-forest-scene[data-paused="true"] [data-chromatic-gradient] stop { transition:none; }
