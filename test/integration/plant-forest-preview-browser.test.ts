@@ -143,7 +143,18 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
         const moves=await layer.evaluate(node=>{const a=node.getAnimations().find(a=>a instanceof CSSAnimation);if(!a)return false;const duration=Number(a.effect?.getTiming().duration),delay=a.effect?.getTiming().delay??0; if(!Number.isFinite(duration)||duration<=0)return false; a.pause();a.currentTime=delay+duration*.12;const first=getComputedStyle(node).transform;a.currentTime=delay+duration*.48;const second=getComputedStyle(node).transform;a.play();return first!==second;});
         assert.equal(moves,true);
       }
+      await page.waitForFunction(()=>{const scene=document.querySelector(".forest-illustration-motion");return !!scene&&scene.getAttribute("data-living-event")!=="rest";},{},{timeout:6000});
+      const eventKind=await canopyMotion.getAttribute("data-living-event");
+      assert.ok(["gust","leaf","sunbreak"].includes(eventKind??""));
+      if(eventKind==="gust"){
+        assert.equal(await canopyMotion.locator(".forest-gust-patch").count(),5);
+        assert.equal(await canopyMotion.locator(".forest-gust-patch use").count(),5);
+      }else{
+        assert.equal(await canopyMotion.locator(".forest-chance-event").count(),1);
+      }
       await page.emulateMedia({reducedMotion:"reduce"});
+      await page.waitForFunction(()=>document.querySelector(".forest-illustration-motion")?.getAttribute("data-living-event")==="rest");
+      assert.equal(await canopyMotion.locator(".forest-chance-event,.forest-gust-art").count(),0);
       assert.equal(await air.evaluate(node=>getComputedStyle(node).animationName),"none");
       const dayFilter=await canopyMotion.locator(".plant-botanical-image").first().evaluate(el=>getComputedStyle(el).filter);
       await page.getByRole("button",{name:"晴夜",exact:true}).click();
