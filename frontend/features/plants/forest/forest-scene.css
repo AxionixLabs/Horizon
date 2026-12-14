@@ -46,7 +46,6 @@
 .forest-botanical-in-atmosphere { position:static; pointer-events:none; }
 
 /* 反馈仅作用于绘画层内部，叶缘遮挡、根部及 HTML 命中区不参与变形。 */
-.plant-forest-scene .canopy-plant-feedback { transition:filter .18s ease,scale .16s cubic-bezier(.2,.8,.2,1); }
 .canopy-plant-feedback[data-feedback="selected"] { filter:brightness(1.06); }
 .canopy-plant-feedback[data-feedback="attentive"] { filter:brightness(1.12); }
 .canopy-plant-feedback[data-feedback="pressed"] { filter:brightness(1.08); scale:.98; }
