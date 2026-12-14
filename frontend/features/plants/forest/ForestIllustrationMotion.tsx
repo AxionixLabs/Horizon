@@ -1,6 +1,7 @@
 import { useId, type ReactNode, type CSSProperties } from "react";
 import { CANOPY_LIGHT_REPAIR,supportsCanopyLightRepair } from "./canopy-light-repair.js";
 import { usePaintResources } from "./use-paint-resources.js";
+import { groundWetOpacity } from "./material-harmony.js";
 import { perspectiveGradientTransform } from "./atmospheric-perspective.js";
 import { chromaticDepth,type DepthStop } from "./chromatic-depth.js";
 import { canopyAtmosphere } from "./canopy-atmosphere.js";
@@ -42,7 +43,7 @@ export function ForestIllustrationMotion({url,environment:e,onError,canopy=false
   const id=useId(),key=(name:string)=>id+"-"+name,fill=(name:string)=>"url(#"+key(name)+")";
   const m=illustrationLighting(e),field=canopyAtmosphere(e),chroma=chromaticDepth(e),{width,height}=FOREST_VIEW;
   return <svg ref={host} className="plant-forest-scene forest-illustration-motion" data-artwork="illustration-experiment" data-light-field={canopy?"canopy":"legacy"} data-light-repair={repairEnabled?repair.status:"not-applicable"}
-    data-light-adaptation={canopy?"bounded":"legacy"} data-chromatic-depth={canopy?"spatial":"legacy"} data-paused={!active} data-living-event={event?.kind??"rest"} style={{"--event-wind":gust?gust.direction*gust.strength*2+"deg":"0deg","--event-air-shift":gust?gust.direction*gust.strength*22+"px":"0px","--wind-from-left":gust?.direction===-1?0:1,"--wind-from-right":gust?.direction===-1?1:0} as CSSProperties} data-firefly-active={m.firefly>.005} data-rain-active={m.rain>.005} data-wetting={m.rain>0}
+    data-material-harmony={canopy?"balanced":"legacy"} data-light-adaptation={canopy?"bounded":"legacy"} data-chromatic-depth={canopy?"spatial":"legacy"} data-paused={!active} data-living-event={event?.kind??"rest"} style={{"--event-wind":gust?gust.direction*gust.strength*2+"deg":"0deg","--event-air-shift":gust?gust.direction*gust.strength*22+"px":"0px","--wind-from-left":gust?.direction===-1?0:1,"--wind-from-right":gust?.direction===-1?1:0} as CSSProperties} data-firefly-active={m.firefly>.005} data-rain-active={m.rain>.005} data-wetting={m.rain>0}
     viewBox={"0 0 "+width+" "+height} preserveAspectRatio="xMidYMid meet" role="img" aria-label={"植间来信 · 动态森林"+(repairReady?" · 局部光斑已修复":repairEnabled?" · 使用原画光点":"")}>
     <defs>
       {canopy?<>
@@ -65,7 +66,7 @@ export function ForestIllustrationMotion({url,environment:e,onError,canopy=false
         </linearGradient>
       </>}
       <radialGradient id={key("wet")} cx=".57" cy=".86" r=".38">
-        <stop stopColor="#c4e7e9"/><stop offset="1" stopColor="#b2ced5" stopOpacity="0"/>
+        <stop stopColor={canopy?e.soilLight:"#c4e7e9"}/><stop offset="1" stopColor={canopy?e.air:"#b2ced5"} stopOpacity="0"/>
       </radialGradient>
       <radialGradient id={key("light")}><stop stopColor="#fff3ae" stopOpacity=".5"/><stop offset="1" stopColor="#eedb8e" stopOpacity="0"/></radialGradient>
     </defs>
@@ -85,7 +86,7 @@ export function ForestIllustrationMotion({url,environment:e,onError,canopy=false
     <rect width={width} height={height} fill={fill("air")}/>
     <rect width={width} height={height} fill={fill("ground")} style={canopy?undefined:{filter:"hue-rotate("+m.groundHue+"deg)"}}/>
     {!canopy&&<ForestFireflies depth="far" intensity={m.firefly} glow={fill("light")}/>}
-    <rect className="plant-forest-wet" width={width} height={height} fill={fill("wet")} opacity={m.wetOpacity}/>
+    <rect className="plant-forest-wet" width={width} height={height} fill={fill("wet")} opacity={canopy?groundWetOpacity(e):m.wetOpacity}/>
     <ForestAirMotion environment={e} depth="front"/>
     <ForestFireflies depth="near" intensity={m.firefly} glow={fill("light")}/>
     <ForestRain intensity={m.rain}/>

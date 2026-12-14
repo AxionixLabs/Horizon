@@ -1,4 +1,5 @@
 import type { ForestEnvironment } from "./environment.js";
+import { materialHarmony } from "./material-harmony.js";
 import { atmosphericPerspective } from "./atmospheric-perspective.js";
 type AirClimate=Pick<ForestEnvironment,"daylight"|"direct"|"fog"|"rain"|"warmGlow"|"lightX">;
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
@@ -7,9 +8,9 @@ export function canopyAirOptics(e:AirClimate){
   const day=clamp(e.daylight),direct=Math.min(day,clamp(e.direct)),fog=clamp(e.fog),rain=clamp(e.rain);
   const warm=Math.min(day,clamp(e.warmGlow));
   const beam=(direct*.48+warm*.10)*(1-rain*.65)*(1-fog*.35);
-  const perspective=atmosphericPerspective(e);
+  const perspective=atmosphericPerspective(e),harmony=materialHarmony(e);
   return {
-    beam,dapple:direct*.20*(1-rain*.8)*(1-fog*.5),
+    beam:beam*harmony.beamScale,dapple:direct*.20*(1-rain*.8)*(1-fog*.5)*harmony.dappleScale,
     farAir:perspective.farAir+rain*.04,
     nearAir:perspective.nearAir+rain*.025,
     farMotes:(.16+.46*direct+.09*day)*(1-rain*.72)*(1-fog*.30),

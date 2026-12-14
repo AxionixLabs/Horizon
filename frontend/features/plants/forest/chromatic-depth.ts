@@ -1,4 +1,5 @@
 import type { ForestEnvironment } from "./environment.js";
+import { materialHarmony } from "./material-harmony.js";
 import { atmosphericPerspective } from "./atmospheric-perspective.js";
 
 type Climate=Pick<ForestEnvironment,"daylight"|"direct"|"fog"|"warmGlow"|"lightX"|"near"|"middle"|"air"|"opening"|"light">;
@@ -10,8 +11,8 @@ export function chromaticDepth(e:Climate){
   const day=clamp(e.daylight),sun=Math.min(day,clamp(e.direct)),fog=clamp(e.fog),warm=clamp(e.warmGlow);
   const night=1-day,cloud=day-sun;
   const shade=.09+.32*night+.08*cloud;
-  const warmth=(.105*sun+.20*warm)*(1-.55*fog);
-  const perspective=atmosphericPerspective(e),haze=perspective.veil;
+  const harmony=materialHarmony(e),warmth=(.105*sun+.20*warm)*(1-.55*fog)*harmony.warmthScale;
+  const perspective=atmosphericPerspective(e),haze=perspective.veil*harmony.veilScale;
   return {
     shade:{cx:.54,cy:.43,r:.76,stops:[stop(0,e.middle,shade*.17),stop(.48,e.middle,shade*.32),stop(.76,e.near,shade*.73),stop(1,e.near,shade)]},
     warm:{cx:.55+.20*(clamp(e.lightX)-.5),cy:.28,r:.42,stops:[stop(0,e.light,warmth),stop(.38,"#f0c1a5",warmth*.57),stop(.72,"#cdaeb1",warmth*.15),stop(1,"#cdaeb1",0)]},

@@ -119,6 +119,7 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       await page.getByRole("button",{name:"动态光学试验"}).click();
       const canopyMotion=page.locator('.forest-illustration-motion[data-light-field="canopy"]');
       assert.equal(await canopyMotion.getAttribute("data-chromatic-depth"),"spatial");
+      assert.equal(await canopyMotion.getAttribute("data-material-harmony"),"balanced");
       assert.equal(await canopyMotion.locator("[data-chromatic-gradient]").count(),4);
       assert.match(await canopyMotion.locator('[data-chromatic-gradient="air"]').getAttribute("gradientTransform")??"",/scale\(1 0\./);
       assert.equal(await canopyMotion.locator("[data-perspective-air]").count(),2);
@@ -146,6 +147,11 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       assert.equal(await canopyMotion.locator('[data-air-kind="light"] path').count(),0);
       assert.equal(await canopyMotion.locator(".forest-rooted-sway").count(),6);
       const air=canopyMotion.locator(".forest-air-drift").first();
+      // 通用 SVG fill/stroke 过渡不得覆盖局部运动。
+      for(const [selector,property] of [[".forest-air-gust-coupling","translate"],[".forest-dapple-wind","translate"],[".forest-presence-particle","translate"],[".forest-beam-orientation","rotate"]]){
+        const local=canopyMotion.locator(selector!).first();
+        assert.equal(await local.evaluate(node=>getComputedStyle(node).transitionProperty),property);
+      }
       assert.equal(await air.evaluate(node=>getComputedStyle(node).animationName),"none");
       await page.emulateMedia({reducedMotion:"no-preference"});
       await page.waitForFunction(()=>document.querySelector(".forest-illustration-motion")?.getAttribute("data-paused")==="false");

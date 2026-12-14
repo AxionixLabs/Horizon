@@ -113,7 +113,7 @@
 }
 
 /* 低频自然访客；单只蝴蝶、最多两滴残雨，不追加常驻循环对象。 */
-.forest-air-gust-coupling { translate:var(--event-air-shift,0px) 0; transition:translate 2.4s ease-in-out; }
+.plant-forest-scene .forest-air-gust-coupling { translate:var(--event-air-shift,0px) 0; transition:translate 2.4s ease-in-out; }
 .forest-event-butterfly { animation:forest-butterfly-flight var(--event-duration) ease-in-out both; }
 .forest-butterfly-wing { transform-origin:0 0; transform-box:view-box; animation:forest-butterfly-wing var(--wing-period,.18s) ease-in-out infinite alternate; }
 .forest-butterfly-wing-right { animation-delay:-.04s; }
@@ -134,16 +134,16 @@
   63% { opacity:.65; transform:translateY(calc(var(--drop-distance)*.32)) scale(.85,1.18); }
   100% { opacity:0; transform:translateY(var(--drop-distance)) scale(.7,1.25); }
 }
-@media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-contrast:more) { .forest-air-gust-coupling { translate:none; } }
+@media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-contrast:more) { .plant-forest-scene .forest-air-gust-coupling { translate:none; } }
 
 /* 指针存在感：独立变换层与基础摇曳、阵风、点击反馈正交。离开平滑归零。 */
-.forest-presence-particle { translate:var(--presence-x,0px) var(--presence-y,0px); transition:translate .65s cubic-bezier(.15,.65,.2,1); }
-.forest-presence-plant { rotate:var(--presence-angle,0deg); transition:rotate .8s cubic-bezier(.15,.65,.2,1); }
+.plant-forest-scene .forest-presence-particle { translate:var(--presence-x,0px) var(--presence-y,0px); transition:translate .65s cubic-bezier(.15,.65,.2,1); }
+.plant-forest-scene .forest-presence-plant { rotate:var(--presence-angle,0deg); transition:rotate .8s cubic-bezier(.15,.65,.2,1); }
 .plant-forest-scene[data-presence-active="true"] .forest-presence-particle { transition-duration:.28s; }
 .plant-forest-scene[data-presence-active="true"] .forest-presence-plant { transition-duration:.48s; }
 .plant-forest-scene[data-paused="true"] :is(.forest-presence-particle,.forest-presence-plant) { translate:none; rotate:none; transition:none; }
 @media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-contrast:more) {
-  .forest-presence-particle,.forest-presence-plant { translate:none; rotate:none; transition:none!important; }
+  .plant-forest-scene :is(.forest-presence-particle,.forest-presence-plant) { translate:none; rotate:none; transition:none!important; }
 }
 
 /* 单一纹理替换层，初始化失败时始终保留原画。 */
@@ -165,15 +165,15 @@
 .plant-forest-scene[data-paused="true"] :is(.forest-air-light-intensity,.forest-air-mote-intensity) { transition:none; }
 
 /* 光斑迁至共享空气层，GPU/CPU 保持同一视觉表现，阵风改变其空间偏移。 */
-.forest-dapple-wind { translate:calc(var(--event-air-shift,0px)*.65) 0; transition:translate 2.4s ease-in-out; }
+.plant-forest-scene .forest-dapple-wind { translate:calc(var(--event-air-shift,0px)*.65) 0; transition:translate 2.4s ease-in-out; }
 .forest-dapple { animation:forest-dapple-drift 14s ease-in-out infinite alternate; }
 .forest-dapple-right { animation-duration:19s;animation-delay:-7s;animation-direction:alternate-reverse; }
 @keyframes forest-dapple-drift { from { transform:translate(-16px,-4px);opacity:.3; } to { transform:translate(17px,7px);opacity:1; } }
 .plant-forest-scene[data-paused="true"] .forest-dapple { animation-play-state:paused; }
-@media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-contrast:more){ .forest-dapple-wind { translate:none; } }
+@media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-contrast:more){ .plant-forest-scene .forest-dapple-wind { translate:none; } }
 
 /* 软边体积光：光源方向随太阳参数改变；远近空气各自渐入。 */
-.forest-beam-orientation { transform-box:view-box;transform-origin:650px 0px;transition:rotate 1.8s ease-in-out; }
+.plant-forest-scene .forest-beam-orientation { transform-box:view-box;transform-origin:650px 0px;transition:rotate 1.8s ease-in-out; }
 .plant-forest-scene .forest-air-intensity { transition:opacity 1.8s ease-in-out; }
 .plant-forest-scene[data-paused="true"] :is(.forest-air-intensity,.forest-beam-orientation) { transition:none; }
 
@@ -198,3 +198,6 @@
 /* 空间色场复用原有四层；色彩与透明度跟随天气平滑变化。 */
 .plant-forest-scene [data-chromatic-gradient] stop { transition:stop-color 1.8s ease-in-out,stop-opacity 1.8s ease-in-out; }
 .plant-forest-scene[data-paused="true"] [data-chromatic-gradient] stop { transition:none; }
+
+/* 不可见时取消局部变换的过渡，与全局活动门禁一致。 */
+.plant-forest-scene[data-paused="true"] :is(.forest-air-gust-coupling,.forest-dapple-wind,.forest-beam-orientation) { transition:none; }
