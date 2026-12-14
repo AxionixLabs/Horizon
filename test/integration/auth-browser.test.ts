@@ -1297,3 +1297,65 @@ it("keeps the forest selection target immediate and the editor in the same inter
     assert.equal(await second.evaluate(el=>el===document.activeElement),true);
   }finally{await f.close();}
 });
+
+it("uses real plants, local care and whole-scene fallback in the opt-in canopy", { skip: !executablePath }, async () => {
+  const f=await fixture();
+  try {
+    const date=new Date("2026-12-14T00:00:00Z");
+    const a=newPlant("10000000-0000-4000-8000-000000000021",{name:"林间绿萝",species:null,form:"broadleaf",location:{groveId:"main",siteId:"near-left"},environment:"",notes:""},date);
+    const b=newPlant("10000000-0000-4000-8000-000000000022",{name:"林间蕨类",species:null,form:"fern",location:{groveId:"grove-b",siteId:"near-left"},environment:"",notes:""},date);
+    await f.plants.create(a);await f.plants.create(b);
+    await f.page.goto(f.base+"/management#plants");await login(f.page,"root");
+    const toggle=f.page.getByRole("button",{name:"新森林试用",exact:true});
+    const stage=f.page.locator(".plants-stage"),node=f.page.locator(".forest-plant-node");
+    await node.waitFor();
+    assert.equal(await stage.getAttribute("data-forest-projection"),"legacy");
+    const before=await f.plants.list();
+    await toggle.click();
+    await f.page.locator('.plants-stage[data-forest-projection="canopy"]').waitFor();
+    await stage.locator('.forest-canopy-botanicals[data-botanical-status="ready"]').waitFor();
+    assert.equal(await stage.locator(".forest-canopy-plant").count(),1);
+    assert.equal(await stage.locator(".forest-botanical-sample").count(),0);
+    assert.equal(await stage.locator(".forest-canopy-plant").getAttribute("data-canopy-plant-id"),a.id);
+    assert.equal(await node.getAttribute("data-plant-id"),a.id);
+    assert.equal(await node.locator(".forest-plant-art").count(),0);
+    const sceneBox=await stage.boundingBox(),hitBox=await node.boundingBox();assert.ok(sceneBox&&hitBox);
+    assert.ok(Math.abs((hitBox.x+hitBox.width/2-sceneBox.x)/sceneBox.width-365/1200)<.002);
+    assert.ok(Math.abs((hitBox.y+hitBox.height*116/130-sceneBox.y)/sceneBox.height-551/600)<.002);
+    assert.deepEqual(await f.plants.list(),before);
+    await node.click();
+    const detail=f.page.getByRole("region",{name:"林间绿萝养护详情"});
+    await detail.waitFor();
+    assert.equal(await f.page.locator(".forest-focus").evaluate(el=>el.style.left),365/1200*100+"%");
+    await f.page.getByRole("button",{name:"在林间登记养护"}).click();
+    const editor=f.page.getByRole("region",{name:"登记养护"});
+    await editor.getByLabel("养护备注").fill("新森林真实养护");
+    assert.equal(await toggle.isDisabled(),true);
+    await editor.getByRole("button",{name:"保存",exact:true}).click();
+    await editor.waitFor({state:"detached"});
+    assert.equal((await f.plants.records(a.id)).length,1);
+    assert.equal((await f.plants.records(b.id)).length,0);
+    await toggle.click();
+    assert.equal(await stage.getAttribute("data-forest-projection"),"legacy");
+    assert.equal(await node.getAttribute("aria-pressed"),"true");
+    await toggle.click();
+    await f.page.locator('.plants-stage[data-forest-projection="canopy"]').waitFor();
+    await f.page.getByLabel("林间空间").selectOption("grove-b");
+    await f.page.waitForFunction(id=>document.querySelector(".forest-canopy-plant")?.getAttribute("data-canopy-plant-id")===id,b.id);
+    assert.equal(await node.getAttribute("data-plant-id"),b.id);
+    await f.page.setViewportSize({width:390,height:844});
+    await f.page.getByRole("navigation",{name:"林间植物"}).getByRole("button",{name:"林间蕨类",exact:true}).click();
+    await f.page.getByRole("region",{name:"林间蕨类养护详情"}).waitFor();
+    assert.ok(await f.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await f.page.route(/[/]enchanted-canopy(?:-[^/]+)?[.]webp(?:[?]|$)/,route=>route.abort());
+    await f.page.reload();
+    await toggle.waitFor();
+    assert.equal(await toggle.getAttribute("aria-pressed"),"false");
+    await toggle.click();
+    await f.page.getByText("新森林素材不可用，已保留原森林。关闭试用后可重新开启。",{exact:true}).waitFor();
+    assert.equal(await stage.getAttribute("data-forest-projection"),"legacy");
+    assert.equal(await stage.locator(".forest-canopy-plant").count(),0);
+    assert.equal(await node.count(),1);
+    assert.equal((await f.plants.records(a.id)).length,1);
+  }finally{await f.close();}
+});
