@@ -53,6 +53,11 @@ export interface TestPersonnel {
   position?: string;
   jobNumber?: string;
   enabled: boolean;
+  /** Only confirmed absence within the synchronized root marks directory departure. */
+  directoryRoot?: string;
+  departedAt?: string;
+  /** Archived identities remain resolvable by historical business records. */
+  archivedAt?: string;
   sortOrder?: number;
   createdAt: string;
   updatedAt: string;
@@ -311,6 +316,7 @@ export interface WorkflowBoard {
 
 export interface ReleaseTestingRepository {
   personalActivity(query: { actorId: string; personnelId: string; personnelUserId: string; from: string; until: string; limit: number }): Promise<Array<{ evidence: EvidenceRecord; taskId: string; taskTitle: string; projectId: string; projectName: string; assignees?: TaskAssignees }>>;
+  withPersonnelLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T>;
   withProjectCatalogLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T>;
   queryTasks(scope: TaskQueryScope): Promise<TaskPage>;
   listTaskSignals(): Promise<TaskSignal[]>;

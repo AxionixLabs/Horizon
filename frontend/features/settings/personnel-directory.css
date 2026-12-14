@@ -95,3 +95,6 @@
   .personnel-sync-root { grid-column: 1 / -1; width: 100%; }
   .personnel-actions .btn { min-width: 0; padding-left: 8px; padding-right: 8px; font-size: 12px; }
 }
+
+.personnel-state-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.personnel-state-filters .btn[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }

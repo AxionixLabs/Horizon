@@ -204,7 +204,8 @@ export class DingTalkContactMcp extends DingTalkMcp {
       seenDepartments.add(node.id);
       if (seenDepartments.size > 500) throw new McpQueryError("DingTalk department tree is too large");
       const result = await this.toolData("get_sub_depts_by_dept_id", { deptId: Number(node.id) });
-      const children = Array.isArray(result.result) ? result.result : [];
+      if (!Array.isArray(result.result)) throw new McpQueryError("Incomplete DingTalk department response");
+      const children = result.result;
       for (const value of children) {
         if (!value || typeof value !== "object" || Array.isArray(value)) continue;
         const item = value as Record<string, unknown>;
@@ -217,7 +218,8 @@ export class DingTalkContactMcp extends DingTalkMcp {
     const byUser = new Map<string, { name: string; path: string[]; departmentId: string }>();
     for (const node of nodes) {
       const result = await this.toolData("get_dept_members_by_deptId", { deptIds: [Number(node.id)] });
-      const values = Array.isArray(result.deptUserList) ? result.deptUserList : [];
+      if (!Array.isArray(result.deptUserList)) throw new McpQueryError("Incomplete DingTalk member response");
+      const values = result.deptUserList;
       for (const value of values) {
         if (!value || typeof value !== "object" || Array.isArray(value)) continue;
         const item = value as Record<string, unknown>;

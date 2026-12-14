@@ -36,6 +36,19 @@ export class InMemoryReleaseTestingRepository implements ReleaseTestingRepositor
     return structuredClone(rows.map(evidence => { const task = this.candidates.get(evidence.candidateId)!;
       return { evidence, taskId: task.id, taskTitle: task.title, projectId: task.projectId, projectName: this.projects.get(task.projectId)?.name ?? "", assignees: task.assignees }; }));
   }
+  withPersonnelLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+    const key = "personnel";
+    const result = (this.pending.get(key) ?? Promise.resolve()).then(async () => {
+      const personnel = structuredClone(this.personnel);
+      try { return await run(this); }
+      catch (error) {
+        this.personnel = personnel; throw error;
+      }
+    });
+    const settled = result.catch(() => undefined);
+    this.pending.set(key, settled);
+    return result.finally(() => { if (this.pending.get(key) === settled) this.pending.delete(key); });
+  }
   withProjectCatalogLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
     const key = "project-catalog";
     const result = (this.pending.get(key) ?? Promise.resolve()).then(async () => {
@@ -197,6 +210,18 @@ export class PostgresReleaseTestingRepository implements ReleaseTestingRepositor
     return result.rows;
   }
   constructor(private readonly database: SqlExecutor & { withConnection?<T>(run: (client: SqlExecutor) => Promise<T>): Promise<T> }, private readonly inTransaction = false) {}
+
+  async withPersonnelLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+    if (!this.database.withConnection) throw new Error("Personnel changes require a transaction connection");
+    return this.database.withConnection(async client => {
+      await client.query("BEGIN");
+      try {
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["release-testing:personnel"]);
+        const result = await run(new PostgresReleaseTestingRepository(client, true));
+        await client.query("COMMIT"); return result;
+      } catch (error) { await client.query("ROLLBACK"); throw error; }
+    });
+  }
 
   async withProjectCatalogLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
     if (!this.database.withConnection) throw new Error("Project changes require a transaction connection");

@@ -125,7 +125,12 @@ describe("test management platform", () => {
     assert.equal((await service.board()).personnel?.[0]?.name, "张三");
     await assert.rejects(() => service.createPersonnel({ name: "张三", role: "tester" }), /已存在/);
     await service.deletePersonnel(person.id);
-    assert.deepEqual(await repository.listPersonnel(), []);
+    const [archived] = await repository.listPersonnel();
+    assert.equal(archived?.id, person.id);
+    assert.equal(archived?.enabled, false);
+    assert.ok(archived?.archivedAt);
+    await service.deletePersonnel(person.id);
+    assert.deepEqual(await repository.listPersonnel(), [archived]);
   });
 
   it("returns labeled DingTalk candidates for an ambiguous name and accepts the selected identity", async () => {
@@ -553,4 +558,28 @@ describe("test management platform", () => {
     await advanceTask(service, first.id, {});
     assert.deepEqual((await service.board()).candidates.map(candidate => candidate.id), [first.id, second.id]);
   });
+});
+
+ it("scopes directory departures, preserves archived identity, and restores on return", async () => {
+  const repository = new InMemoryReleaseTestingRepository();
+  let members = [{ userId: "a", name: "甲", departmentPath: ["甲部"] }, { userId: "b", name: "乙", departmentPath: ["甲部"] }];
+  let fail = false;
+  const service = new ReleaseTestingService(repository, { syncDingTalkDirectory: async rootDepartment => { if (fail) throw Error("network"); return { rootDepartment, members }; } });
+  await service.syncPersonnel("甲部");
+  const before = await repository.listPersonnel();
+  const b = before.find(person => person.userId === "b")!;
+  await repository.savePersonnel([...before, { ...b, id: "other", userId: "other", departmentPath: ["乙部"], directoryRoot: "乙部" }]);
+  members = members.slice(0,1);
+  fail = true; await assert.rejects(service.syncPersonnel("甲部"));
+  assert.equal((await repository.listPersonnel()).find(person => person.id === b.id)?.enabled, true);
+  fail = false; assert.equal((await service.syncPersonnel("甲部")).disabled, 1);
+  const departed = (await repository.listPersonnel()).find(person => person.id === b.id)!;
+  assert.ok(departed.departedAt); assert.equal(departed.enabled, false);
+  assert.equal((await repository.listPersonnel()).find(person => person.id === "other")?.enabled, true);
+  await service.deletePersonnel(b.id); await service.syncPersonnel("甲部");
+  assert.ok((await repository.listPersonnel()).find(person => person.id === b.id)?.archivedAt);
+  members.push({ userId: "b", name: "乙", departmentPath: ["甲部"] });
+  await service.syncPersonnel("甲部");
+  const restored = (await repository.listPersonnel()).find(person => person.id === b.id)!;
+  assert.equal(restored.enabled, true); assert.equal(restored.archivedAt, undefined); assert.equal(restored.departedAt, undefined);
 });

@@ -16,6 +16,12 @@ export class ObservableReleaseTestingRepository implements ReleaseTestingReposit
     return result;
   }
   listProjects() { return this.source.listProjects(); }
+  async withPersonnelLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
+    let dirty = false;
+    const result = await this.source.withPersonnelLock(repository => run(new ObservableReleaseTestingRepository(repository, this.changes, () => { dirty = true; })));
+    if (dirty) this.changed();
+    return result;
+  }
   async withProjectCatalogLock<T>(run: (repository: ReleaseTestingRepository) => Promise<T>): Promise<T> {
     let dirty = false;
     const result = await this.source.withProjectCatalogLock(repository => run(new ObservableReleaseTestingRepository(repository, this.changes, () => { dirty = true; })));

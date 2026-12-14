@@ -11,18 +11,21 @@ export function PersonnelDirectory({ entries, showAccounts, accountsReady, onMan
   entries: PersonnelEntry[]; showAccounts: boolean; accountsReady: boolean; onManage: (entry: PersonnelEntry) => void;
 }) {
   const [search, setSearch] = useState(""), [department, setDepartment] = useState(""), [role, setRole] = useState(""), [accountState, setAccountState] = useState("");
+  const [personnelState, setPersonnelState] = useState("current");
   const [page, setPage] = useState(1);
+  const stateOf = (entry: PersonnelEntry) => entry.person?.archivedAt ? "archived" : entry.person?.departedAt ? "departed" : entry.person && !entry.person.enabled ? "disabled" : entry.person ? "active" : "account";
   const departments = useMemo(() => [...new Set(entries.map(entry => entry.department))].sort((a, b) => a.localeCompare(b, "zh-CN")), [entries]);
-  const filtered = useMemo(() => entries.filter(entry => (!department || entry.department === department)
+  const filtered = useMemo(() => entries.filter(entry => (personnelState === "all" || (personnelState === "current" ? stateOf(entry) !== "archived" : stateOf(entry) === personnelState)) && (!department || entry.department === department)
     && (!showAccounts || !role || (entry.account && accountRole(entry.account).value === role))
     && (!showAccounts || !accountState || Boolean(entry.account) === (accountState === "created"))
-    && matchesPersonQuery(search, entry.name, entry.department, entry.person?.position, entry.person?.userId, entry.person?.jobNumber, entry.account?.username)), [entries, search, department, role, accountState, showAccounts]);
+    && matchesPersonQuery(search, entry.name, entry.department, entry.person?.position, entry.person?.userId, entry.person?.jobNumber, entry.account?.username)), [entries, search, department, role, accountState, showAccounts, personnelState]);
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)), currentPage = Math.min(page, pages);
   useEffect(() => setPage(current => Math.min(current, pages)), [pages]);
   const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const filter = (set: (value: string) => void) => (value: string) => { set(value); setPage(1); };
   const slots = Math.min(PAGE_SIZE, Math.max(4, entries.length));
   return <div className="personnel-directory" id="personnel-list">
+    <div className="personnel-state-filters" role="group" aria-label="人员状态筛选">{[{value:"current",label:"当前名册"},{value:"active",label:"在册"},{value:"departed",label:"已离册"},{value:"disabled",label:"已停用"},{value:"archived",label:"已归档"},{value:"all",label:"全部"}].map(({value,label}) => <button type="button" className="btn" key={value} aria-pressed={personnelState === value} onClick={() => filter(setPersonnelState)(value)}>{label}{["departed","archived"].includes(value) ? ` · ${entries.filter(entry => stateOf(entry) === value).length}` : ""}</button>)}</div>
     <div className="personnel-filters" data-accounts={showAccounts}>
       <label className="personnel-search-label" htmlFor="personnel-search">查找人员<input type="search" id="personnel-search" aria-label="搜索已配置人员" placeholder="姓名、拼音、部门或账号" value={search} onChange={event => filter(setSearch)(event.target.value)} /></label>
       <Select id="personnel-department-filter" label="部门" placeholder="全部部门" value={department} searchable options={[{ value: "", label: "全部部门" }, ...departments.map(value => ({ value, label: value }))]} onChange={filter(setDepartment)} />
@@ -36,7 +39,7 @@ export function PersonnelDirectory({ entries, showAccounts, accountsReady, onMan
         <tbody>{visible.map(entry => {
           const role = entry.account ? accountRole(entry.account) : undefined;
           return <tr key={entry.key} data-personnel-entry={entry.key} data-account-created={Boolean(entry.account)}>
-            <td><div className="personnel-table-name"><span className="personnel-directory-avatar" data-role={role?.value} aria-hidden="true">{role ? <Icon name={role.iconName} /> : [...entry.name.trim()][0]}</span><div><strong title={entry.name}>{entry.name}</strong><small>{entry.person ? entry.person.enabled ? "" : "人员已停用" : entry.department}</small><span className="personnel-mobile-department" title={entry.department}>{entry.person?.department || entry.department}</span></div></div></td>
+            <td><div className="personnel-table-name"><span className="personnel-directory-avatar" data-role={role?.value} aria-hidden="true">{role ? <Icon name={role.iconName} /> : [...entry.name.trim()][0]}</span><div><strong title={entry.name}>{entry.name}</strong><small>{entry.person ? entry.person.archivedAt ? "已归档" : entry.person.departedAt ? "已离册" : entry.person.enabled ? "" : "人员已停用" : entry.department}</small><span className="personnel-mobile-department" title={entry.department}>{entry.person?.department || entry.department}</span></div></div></td>
             <td className="personnel-department-cell"><span title={entry.department}>{entry.department}</span><small title={entry.person?.position}>{entry.person?.position || "—"}</small></td>
             {showAccounts && <><td className="personnel-account-cell"><span title={entry.account?.username}>{!accountsReady ? "读取中" : entry.account?.username || "未创建"}</span>{entry.account && !entry.account.active && <small>账号已停用</small>}</td><td className="personnel-role-cell"><span>{role?.label || "—"}</span></td></>}
             <td className="personnel-operation"><button type="button" className="btn personnel-manage" aria-label={`管理 ${entry.name}`} onClick={() => onManage(entry)}>管理</button></td>

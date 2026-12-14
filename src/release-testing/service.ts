@@ -374,17 +374,64 @@ export class ReleaseTestingService {
     try { snapshot = await this.options.syncDingTalkDirectory(rootDepartmentName, onProgress); }
     catch { throw new ReleaseTestingValidationError("钉钉组织架构同步失败，请稍后重试"); }
     if (!snapshot.members.length) throw new ReleaseTestingValidationError("钉钉组织架构没有可同步的成员");
-    const current = await this.repository.listPersonnel();
-    const byUserId = new Map(current.map(person => [person.userId, person]));
-    const timestamp = now();
-    const syncedIds = new Set(snapshot.members.map(member => member.userId));
-    let added = 0, updated = 0;
-    const synced = snapshot.members.map((member, index) => {
-      const previous = byUserId.get(member.userId);
-      if (previous) updated += 1;
-      else added += 1;
-      return {
-        ...(previous ?? { id: randomUUID(), enabled: true, sortOrder: current.length + index, createdAt: timestamp }),
+    return this.repository.withPersonnelLock(async repository => {
+      const current = await repository.listPersonnel();
+      const byUserId = new Map(current.map(person => [person.userId, person]));
+      const timestamp = now();
+      const syncedIds = new Set(snapshot.members.map(member => member.userId));
+      let added = 0, updated = 0;
+      const synced = snapshot.members.map((member, index) => {
+        const previous = byUserId.get(member.userId);
+        if (previous) updated += 1;
+        else added += 1;
+        return {
+          ...(previous ?? { id: randomUUID(), enabled: true, sortOrder: current.length + index, createdAt: timestamp }),
+          name: member.name.trim(),
+          userId: member.userId,
+          ...(member.department ? { department: member.department } : {}),
+          ...(member.departmentPath?.length ? { departmentPath: [...member.departmentPath] } : {}),
+          ...(member.departmentId ? { departmentId: member.departmentId } : {}),
+          ...(member.position ? { position: member.position } : {}),
+          ...(member.jobNumber ? { jobNumber: member.jobNumber } : {}),
+          enabled: true,
+          directoryRoot: snapshot.rootDepartment,
+          departedAt: undefined,
+          archivedAt: undefined,
+          updatedAt: timestamp,
+        };
+      });
+      let disabled = 0;
+      const stale = current.filter(person => !syncedIds.has(person.userId)).map(person => {
+        if ((person.directoryRoot ?? person.departmentPath?.[0]) !== snapshot.rootDepartment || person.archivedAt || person.departedAt) return person;
+        if (person.enabled) disabled += 1;
+        return { ...person, directoryRoot: snapshot.rootDepartment, enabled: false, departedAt: timestamp, updatedAt: timestamp };
+      });
+      const personnel = [...synced, ...stale];
+      await repository.savePersonnel(personnel);
+      return { personnel, rootDepartment: snapshot.rootDepartment, total: snapshot.members.length, added, updated, disabled };
+    });
+  }
+
+  async refreshPersonnel(id: string, rootDepartmentName = "智能信息化部"): Promise<TestPersonnel> {
+    if (!this.options.syncDingTalkDirectory) throw new ReleaseTestingValidationError("未配置钉钉组织架构同步服务");
+    let snapshot: DingTalkDirectorySnapshot;
+    try { snapshot = await this.options.syncDingTalkDirectory(rootDepartmentName); }
+    catch { throw new ReleaseTestingValidationError("钉钉联系人刷新失败，请稍后重试"); }
+    return this.repository.withPersonnelLock(async repository => {
+      const current = await repository.listPersonnel();
+      const person = current.find(item => item.id === id);
+      if (!person) throw new ReleaseTestingNotFoundError(id);
+      const member = snapshot.members.find(item => item.userId === person.userId);
+      if (!member) {
+        if (!snapshot.members.length || (person.directoryRoot ?? person.departmentPath?.[0]) !== snapshot.rootDepartment) throw new ReleaseTestingValidationError("该人员不在本次同步范围，未修改状态");
+        if (person.archivedAt || person.departedAt) return person;
+        const timestamp = now();
+        const departed = { ...person, enabled: false, directoryRoot: snapshot.rootDepartment, departedAt: timestamp, updatedAt: timestamp };
+        await repository.savePersonnel(current.map(item => item.id === id ? departed : item));
+        return departed;
+      }
+      const updated: TestPersonnel = {
+        ...person,
         name: member.name.trim(),
         userId: member.userId,
         ...(member.department ? { department: member.department } : {}),
@@ -393,43 +440,14 @@ export class ReleaseTestingService {
         ...(member.position ? { position: member.position } : {}),
         ...(member.jobNumber ? { jobNumber: member.jobNumber } : {}),
         enabled: true,
-        updatedAt: timestamp,
+        directoryRoot: snapshot.rootDepartment,
+        departedAt: undefined,
+        archivedAt: undefined,
+        updatedAt: now(),
       };
+      await repository.savePersonnel(current.map(item => item.id === id ? updated : item));
+      return updated;
     });
-    let disabled = 0;
-    const stale = current.filter(person => !syncedIds.has(person.userId)).map(person => {
-      if (person.enabled) disabled += 1;
-      return { ...person, enabled: false, updatedAt: timestamp };
-    });
-    const personnel = [...synced, ...stale];
-    await this.repository.savePersonnel(personnel);
-    return { personnel, rootDepartment: snapshot.rootDepartment, total: snapshot.members.length, added, updated, disabled };
-  }
-
-  async refreshPersonnel(id: string, rootDepartmentName = "智能信息化部"): Promise<TestPersonnel> {
-    if (!this.options.syncDingTalkDirectory) throw new ReleaseTestingValidationError("未配置钉钉组织架构同步服务");
-    const current = await this.repository.listPersonnel();
-    const person = current.find(item => item.id === id);
-    if (!person) throw new ReleaseTestingNotFoundError(id);
-    let snapshot: DingTalkDirectorySnapshot;
-    try { snapshot = await this.options.syncDingTalkDirectory(rootDepartmentName); }
-    catch { throw new ReleaseTestingValidationError("钉钉联系人刷新失败，请稍后重试"); }
-    const member = snapshot.members.find(item => item.userId === person.userId);
-    if (!member) throw new ReleaseTestingValidationError("该人员已不在当前钉钉部门范围内");
-    const updated: TestPersonnel = {
-      ...person,
-      name: member.name.trim(),
-      userId: member.userId,
-      ...(member.department ? { department: member.department } : {}),
-      ...(member.departmentPath?.length ? { departmentPath: [...member.departmentPath] } : {}),
-      ...(member.departmentId ? { departmentId: member.departmentId } : {}),
-      ...(member.position ? { position: member.position } : {}),
-      ...(member.jobNumber ? { jobNumber: member.jobNumber } : {}),
-      enabled: true,
-      updatedAt: now(),
-    };
-    await this.repository.savePersonnel(current.map(item => item.id === id ? updated : item));
-    return updated;
   }
 
   async listCompatibilityMatrix(): Promise<CompatibilitySystem[]> { return this.repository.listCompatibilityMatrix(); }
@@ -479,20 +497,28 @@ export class ReleaseTestingService {
     if (uniqueCandidates.length > 1) throw new ReleaseTestingAmbiguousPersonnelError(uniqueCandidates);
     const contact = uniqueCandidates[0]!;
     const uniqueIds = [contact.userId];
-    const personnel = await this.repository.listPersonnel();
-    if (personnel.some(value => value.userId === uniqueIds[0])) {
-      throw new ReleaseTestingValidationError("该人员已存在");
-    }
-    const timestamp = now();
-    const person: TestPersonnel = { id: randomUUID(), name, ...(input.role ? { role: input.role } : {}), userId: uniqueIds[0]!, ...(contact.department ? { department: contact.department } : {}), ...(contact.position ? { position: contact.position } : {}), ...(contact.jobNumber ? { jobNumber: contact.jobNumber } : {}), enabled: true, sortOrder: personnel.length, createdAt: timestamp, updatedAt: timestamp };
-    await this.repository.savePersonnel([...personnel, person]);
-    return person;
+    return this.repository.withPersonnelLock(async repository => {
+      const personnel = await repository.listPersonnel();
+      if (personnel.some(value => value.userId === uniqueIds[0])) {
+        throw new ReleaseTestingValidationError("该人员已存在");
+      }
+      const timestamp = now();
+      const person: TestPersonnel = { id: randomUUID(), name, ...(input.role ? { role: input.role } : {}), userId: uniqueIds[0]!, ...(contact.department ? { department: contact.department } : {}), ...(contact.position ? { position: contact.position } : {}), ...(contact.jobNumber ? { jobNumber: contact.jobNumber } : {}), enabled: true, sortOrder: personnel.length, createdAt: timestamp, updatedAt: timestamp };
+      await repository.savePersonnel([...personnel, person]);
+      return person;
+    });
   }
 
+  /** Legacy DELETE is deliberately non-destructive: cross-module identity references must survive. */
   async deletePersonnel(id: string): Promise<void> {
-    const personnel = await this.repository.listPersonnel();
-    if (!personnel.some(value => value.id === id)) throw new ReleaseTestingValidationError("人员不存在");
-    await this.repository.savePersonnel(personnel.filter(value => value.id !== id));
+    await this.repository.withPersonnelLock(async repository => {
+      const personnel = await repository.listPersonnel();
+      const person = personnel.find(value => value.id === id);
+      if (!person) throw new ReleaseTestingValidationError("人员不存在");
+      if (person.archivedAt) return;
+      const timestamp = now();
+      await repository.savePersonnel(personnel.map(value => value.id === id ? { ...value, enabled: false, archivedAt: timestamp, updatedAt: timestamp } : value));
+    });
   }
 
   async saveTargets(targets: SoftwareTarget[], newProjectBusiness: ProjectBusiness = "app"): Promise<SoftwareTarget[]> {

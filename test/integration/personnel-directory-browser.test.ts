@@ -168,7 +168,7 @@ it("keeps filters aligned and the drawer contained across sizes and all themes",
   } finally { await f.close(); }
 });
 
-it("clamps the last page after deletion and keeps that page when a new person is added", { skip: !executablePath }, async () => {
+it("clamps the last page after archiving and keeps that page when a new person is added", { skip: !executablePath }, async () => {
   const f = await fixture();
   try {
     const now = new Date().toISOString();
@@ -182,11 +182,12 @@ it("clamps the last page after deletion and keeps that page when a new person is
     await f.page.getByRole("button", { name: "人员下一页" }).click();
     const last = f.page.locator("[data-personnel-entry]"); assert.equal(await last.count(), 1);
     await last.getByRole("button").click();
-    await f.page.getByRole("button", { name: /^删除人员 / }).click();
+    await f.page.getByRole("button", { name: /^归档人员 / }).click();
     await f.page.locator("#confirm-accept").click();
     await f.page.locator("#personnel-manage-dialog").waitFor({ state: "detached" });
     await f.page.waitForFunction(() => document.querySelector(".personnel-pagination nav > span")?.textContent === "2 / 2");
     assert.equal(await f.page.locator("[data-personnel-entry]").count(), 10);
+    assert.equal((await f.repository.listPersonnel()).filter(person => person.archivedAt).length, 1);
     await f.repository.savePersonnel([...(await f.repository.listPersonnel()), { id: "new-person", userId: "new-user", name: "新加入人员", enabled: true, createdAt: now, updatedAt: now }]);
     await f.page.locator("#refresh").click();
     await f.page.waitForFunction(() => document.querySelector(".personnel-pagination nav > span")?.textContent === "2 / 3");
