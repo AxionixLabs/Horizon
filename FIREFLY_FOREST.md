@@ -218,3 +218,5 @@ Living Interaction 独立数值验证（50e826750a0560f50098b563af55c7216dd90412
 ### Living Canopy · 动态降级收口
 
 主 WebGL 仍为首选；不具备严格 GPU 上下文或绘制失败时，启用正式 Canvas 2D 备用绘画层。复用五个风场标定、根部和边缘保护，源图只读回一次，预计算有效权重，每帧仅更新局部脏矩形，12fps 上限，不重复叠加透明叶缘。日光动态仍由原有 SVG 空气/光隙层承担；CPU 不执行 GPU 专属叶间增亮。降级与静态失败分别暴露 cpu/fallback，严格 GPU 验收仍必须 ready。无新增依赖，未改变业务数据、原画和命中区域。
+
+动态降级隔离探针：抽取新 CPU 渲染实现与同一原画坐标常量，使用本地 TypeScript 5.8.3 strict/noUncheckedIndexedAccess 转译检查、Chromium Canvas 2D 合成测试纹理和 SVG foreignObject 实际执行。120 帧连续绘制：初始化 63.1ms，单帧 P50 6.8ms、P95 8.4ms；叶片变化 9,338 像素，反向阵风差异 9,761 像素，中央、根部、边缘均零变化，释放后绘制拒绝；600×300 SVG 显示边界正确。此为隔离探针，不是完整 React 页面、原画或真实设备的帧率。仓库新增 CPU/GPU 双像素契约及强制无 WebGL 页面回归，尚未执行完整仓库测试。

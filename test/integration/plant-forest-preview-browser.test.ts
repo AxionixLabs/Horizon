@@ -211,6 +211,13 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       assert.deepEqual(errors, []);
       const fallback = await browser.newPage({ viewport: { width: 1200, height: 800 } });
       try {
+        await fallback.addInitScript(()=>{
+          const original=HTMLCanvasElement.prototype.getContext;
+          Object.defineProperty(HTMLCanvasElement.prototype,"getContext",{configurable:true,value:function(this:HTMLCanvasElement,...args:unknown[]){
+            if(args[0]==="webgl"||args[0]==="webgl2"||args[0]==="experimental-webgl")return null;
+            return Reflect.apply(original,this,args);
+          }});
+        });
         await fallback.route("**/paint/woodland.png*", route => route.abort());
         await fallback.goto("http://127.0.0.1:" + address.port + "/management/forest-preview.html");
         await fallback.waitForFunction(() => document.querySelector(".plant-forest-scene")?.getAttribute("data-paint-status") === "failed");
@@ -241,6 +248,10 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
         await repairFallback.waitFor();
         assert.equal(await repairFallback.locator("[data-canopy-light-repair]").count(),0);
         assert.equal(await repairFallback.locator(".forest-illustration-exposure image").count(),1);
+        await fallback.waitForFunction(()=>document.querySelector<HTMLElement>(".forest-wind-canvas")?.dataset.windRenderer==="cpu",{},{timeout:10000});
+        assert.equal(await repairFallback.locator(".forest-wind-cpu-canvas").evaluate(node=>getComputedStyle(node).visibility),"visible");
+        const cpuFrame=Number(await repairFallback.locator(".forest-wind-canvas").getAttribute("data-wind-frame"));
+        await fallback.waitForFunction(previous=>Number(document.querySelector<HTMLElement>(".forest-wind-canvas")?.dataset.windFrame)>previous,cpuFrame);
         assert.equal(await repairFallback.locator(".plant-forest-light").count(),44);
         await fallback.getByRole("button",{name:"动态光学试验"}).click();
         const vectorBotanical=fallback.locator('.forest-botanical-review[data-botanical-status="failed"][data-botanical-variant="vector"]');
