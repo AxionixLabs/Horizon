@@ -1,4 +1,6 @@
 import { useId, type ReactNode } from "react";
+import { CANOPY_LIGHT_REPAIR,supportsCanopyLightRepair } from "./canopy-light-repair.js";
+import { usePaintResources } from "./use-paint-resources.js";
 import { canopyAtmosphere } from "./canopy-atmosphere.js";
 import { FOREST_VIEW } from "./composition.js";
 import type { ForestEnvironment } from "./environment.js";
@@ -8,14 +10,20 @@ import { useForestActivity } from "./use-forest-activity.js";
 import { illustrationLighting } from "./illustration-lighting.js";
 import "./forest-scene.css";
 
+const repairUrl=new URL("./paint/enchanted/canopy-light-repair.webp",import.meta.url).href;
+const repairResources=[{url:repairUrl,width:CANOPY_LIGHT_REPAIR.width,height:CANOPY_LIGHT_REPAIR.height}] as const;
+
 /** 仅开发预览：空间照明与真实粒子层，不把固定插画光斑当成实时天气。 */
-export function ForestIllustrationMotion({url,environment:e,onError,canopy=false,botanical}:{url:string;environment:ForestEnvironment;onError:()=>void;canopy?:boolean;botanical?:ReactNode}){
+export function ForestIllustrationMotion({url,environment:e,onError,canopy=false,botanical,sourceBlob}:{url:string;environment:ForestEnvironment;onError:()=>void;canopy?:boolean;botanical?:ReactNode;sourceBlob?:string}){
   const {host,active}=useForestActivity();
+  const repairEnabled=canopy&&supportsCanopyLightRepair(sourceBlob);
+  const repair=usePaintResources(repairResources,repairEnabled);
+  const repairReady=repairEnabled&&repair.status==="ready";
   const id=useId(),key=(name:string)=>id+"-"+name,fill=(name:string)=>"url(#"+key(name)+")";
   const m=illustrationLighting(e),field=canopyAtmosphere(e),{width,height}=FOREST_VIEW;
-  return <svg ref={host} className="plant-forest-scene forest-illustration-motion" data-artwork="illustration-experiment" data-light-field={canopy?"canopy":"legacy"}
+  return <svg ref={host} className="plant-forest-scene forest-illustration-motion" data-artwork="illustration-experiment" data-light-field={canopy?"canopy":"legacy"} data-light-repair={repairEnabled?repair.status:"not-applicable"}
     data-paused={!active} data-firefly-active={m.firefly>.005} data-rain-active={m.rain>.005} data-wetting={m.rain>0}
-    viewBox={"0 0 "+width+" "+height} preserveAspectRatio="xMidYMid meet" role="img" aria-label="幻光森林动态光学试验">
+    viewBox={"0 0 "+width+" "+height} preserveAspectRatio="xMidYMid meet" role="img" aria-label={"幻光森林动态光学试验"+(repairReady?" · 局部光斑已修复":repairEnabled?" · 使用原画光点":"")}>
     <defs>
       <radialGradient id={key("canopy")} cx=".56" cy=".45" r=".76">
         <stop stopColor="#0b203b" stopOpacity={m.openingShade}/>
@@ -36,8 +44,11 @@ export function ForestIllustrationMotion({url,environment:e,onError,canopy=false
       </radialGradient>
       <radialGradient id={key("light")}><stop stopColor="#fff3ae" stopOpacity=".5"/><stop offset="1" stopColor="#eedb8e" stopOpacity="0"/></radialGradient>
     </defs>
-    <image href={url} width={width} height={height} preserveAspectRatio="none" onError={onError} className="forest-illustration-exposure"
-      style={{filter:canopy?field.backgroundFilter:"brightness("+m.exposure+") saturate("+m.saturation+")"}}/>
+    {/* 原画与透明修复先合成，再统一曝光；不分别滤镜，防止局部色差。 */}
+    <g className="forest-illustration-exposure" style={{filter:canopy?field.backgroundFilter:"brightness("+m.exposure+") saturate("+m.saturation+")"}}>
+      <image href={url} width={width} height={height} preserveAspectRatio="none" onError={onError}/>
+      {repairReady&&<image data-canopy-light-repair="true" href={repairUrl} width={width} height={height} preserveAspectRatio="none" onError={repair.fail}/>}
+    </g>
     {canopy&&<><ForestFireflies depth="far" intensity={m.firefly} glow={fill("light")}/>{botanical&&<g data-atmosphere-layer="botanical">{botanical}</g>}</>}
     <rect width={width} height={height} fill={fill("canopy")}/>
     <rect width={width} height={height} fill={fill("warm")}/>

@@ -117,6 +117,9 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       await page.getByRole("button",{name:"动态光学试验"}).click();
       const canopyMotion=page.locator('.forest-illustration-motion[data-light-field="canopy"]');
       await canopyMotion.waitFor();
+      await page.locator('.forest-illustration-motion[data-light-field="canopy"][data-light-repair="ready"]').waitFor();
+      assert.equal(await canopyMotion.locator(".forest-illustration-exposure [data-canopy-light-repair]").count(),1);
+      assert.equal(await canopyMotion.locator(".forest-illustration-exposure image").count(),2);
       await canopyMotion.locator('.forest-botanical-review[data-botanical-status="ready"]').waitFor();
       assert.equal(await canopyMotion.locator('[data-atmosphere-layer="botanical"] .forest-botanical-sample').count(),6);
       assert.equal(await canopyMotion.locator(".plant-forest-light").count(),44);
@@ -127,8 +130,12 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
         return !!(far&&plants&&near&&(far.compareDocumentPosition(plants)&Node.DOCUMENT_POSITION_FOLLOWING)&&(plants.compareDocumentPosition(near)&Node.DOCUMENT_POSITION_FOLLOWING));
       }));
       await page.getByRole("button",{name:"晴昼",exact:true}).click();
+      assert.equal(await canopyMotion.getAttribute("data-firefly-active"),"false");
+      assert.equal(await canopyMotion.locator("[data-canopy-light-repair]").count(),1);
       const dayFilter=await canopyMotion.locator(".plant-botanical-image").first().evaluate(el=>getComputedStyle(el).filter);
       await page.getByRole("button",{name:"晴夜",exact:true}).click();
+      assert.equal(await canopyMotion.getAttribute("data-firefly-active"),"true");
+      assert.equal(await canopyMotion.locator("[data-canopy-light-repair]").count(),1);
       await canopyMotion.locator(".plant-botanical-image").first().evaluate(el=>el.getAnimations().forEach(animation=>animation.finish()));
       assert.notEqual(await canopyMotion.locator(".plant-botanical-image").first().evaluate(el=>getComputedStyle(el).filter),dayFilter);
       await page.getByRole("button",{name:"动态光学试验"}).click();
@@ -166,6 +173,14 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
         await fallback.getByRole("button",{name:"幻光插画校对"}).click();
         await fallback.locator('[data-art-review="ready"][data-illustration="canopy"]').waitFor();
         await fallback.getByRole("checkbox",{name:"植株融合校对（非业务样本）"}).check();
+        await fallback.route(/[/]canopy-light-repair(?:-[^/]+)?[.]webp(?:[?]|$)/,route=>route.abort());
+        await fallback.getByRole("button",{name:"动态光学试验"}).click();
+        const repairFallback=fallback.locator('.forest-illustration-motion[data-light-repair="failed"]');
+        await repairFallback.waitFor();
+        assert.equal(await repairFallback.locator("[data-canopy-light-repair]").count(),0);
+        assert.equal(await repairFallback.locator(".forest-illustration-exposure image").count(),1);
+        assert.equal(await repairFallback.locator(".plant-forest-light").count(),44);
+        await fallback.getByRole("button",{name:"动态光学试验"}).click();
         const vectorBotanical=fallback.locator('.forest-botanical-review[data-botanical-status="failed"][data-botanical-variant="vector"]');
         await vectorBotanical.waitFor();
         assert.equal(await vectorBotanical.locator(".forest-botanical-sample").count(),6);

@@ -55,11 +55,11 @@ function IllustrationAsset({id,sites,environment,living,samples,occlusion,varian
       <span>仅开发试验 · 不上传 · 不使用真实植物或实况天气</span>
     </div>
     <div className="forest-preview-stage" data-art-review={state.kind} data-illustration={id} data-terrain={layout.terrain}>
-      {state.kind==="ready"?<>{living?<ForestIllustrationMotion url={state.url} environment={environment} onError={error} canopy={id==="canopy"} botanical={id==="canopy"&&samples?<ForestBotanicalReview key={variant} environment={environment} occlusion={occlusion} variant={variant} inAtmosphere/>:undefined}/>:<img className="forest-illustration-image" src={state.url} alt={layout.label} width={art.width} height={art.height} onError={error}/>}
+      {state.kind==="ready"?<>{living?<ForestIllustrationMotion url={state.url} environment={environment} onError={error} canopy={id==="canopy"} sourceBlob={art.gitBlob} botanical={id==="canopy"&&samples?<ForestBotanicalReview key={variant} environment={environment} occlusion={occlusion} variant={variant} inAtmosphere/>:undefined}/>:<img className="forest-illustration-image" src={state.url} alt={layout.label} width={art.width} height={art.height} onError={error}/>}
         {!living&&id==="canopy"&&samples&&<ForestBotanicalReview key={variant} environment={environment} occlusion={occlusion} variant={variant}/>}
         {sites&&<ForestSiteOverlay sites={layout.sites}/>}</>:<div className="forest-illustration-placeholder" role={state.kind==="error"?"alert":"status"}>{state.kind==="error"?state.message:state.kind==="loading"?"正在校验本地插画…":"请选取 "+art.name}</div>}
     </div>
-    <p>{id==="canopy"?"已选构图 · 林下植被保持完整，六处仅为隐形根部锚点。样本不代表真实植物；固定光斑仍需独立昼夜素材解决。":id==="neutral"?"历史裸土方案 · 不作为正式构图。":"历史溪流方案 · 不作为正式构图。"} {living?"当前为同一原画的动态光学试验；背景与样本共享光场，固定原画光点仍存在，并非独立昼夜及天气重绘。":"无处理原画。"}</p>
+    <p>{id==="canopy"?"已选构图 · 林下植被保持完整，六处仅为隐形根部锚点。样本不代表真实植物；动态模式尝试抑制 41 个明显固定光点；原画和微小亮点仍保留。":id==="neutral"?"历史裸土方案 · 不作为正式构图。":"历史溪流方案 · 不作为正式构图。"} {living?"当前为同一原画的动态光学试验；背景与样本共享光场；已选原画的修复层解码成功后才生效，加载失败保留原画。并非独立昼夜及天气重绘。":"无处理原画。"}</p>
   </>;
 }
 export function ForestIllustrationReview({sites,environment,living}:{sites:boolean;environment:ForestEnvironment;living:boolean}){
