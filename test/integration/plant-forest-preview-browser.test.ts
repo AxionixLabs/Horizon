@@ -145,7 +145,7 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       }
       await page.waitForFunction(()=>{const scene=document.querySelector(".forest-illustration-motion");return !!scene&&scene.getAttribute("data-living-event")!=="rest";},{},{timeout:6000});
       const eventKind=await canopyMotion.getAttribute("data-living-event");
-      assert.ok(["gust","leaf","sunbreak"].includes(eventKind??""));
+      assert.ok(["gust","leaf","sunbreak","butterfly"].includes(eventKind??""));
       if(eventKind==="gust"){
         assert.equal(await canopyMotion.locator(".forest-gust-patch").count(),5);
         assert.equal(await canopyMotion.locator(".forest-gust-patch use").count(),5);

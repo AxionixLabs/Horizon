@@ -92,7 +92,7 @@
   66% { transform:skewX(calc(var(--gust-angle) * -.36)); }
   83% { transform:skewX(calc(var(--gust-angle) * .16)); }
 }
-.plant-forest-scene .canopy-plant-feedback { rotate:var(--event-wind, 0deg); transition:rotate 1.5s ease-in-out,filter .18s ease,scale .16s cubic-bezier(.2,.8,.2,1); }
+.plant-forest-scene .canopy-plant-feedback { rotate:var(--event-wind, 0deg); transition:rotate 1.5s ease-in-out,filter .18s ease,scale .16s cubic-bezier(.2,.8,.2,1); transition-delay:calc(var(--wind-from-left,1)*var(--wind-lag-left,0ms) + var(--wind-from-right,0)*var(--wind-lag-right,0ms)),0ms,0ms; }
 .forest-event-leaf,.forest-event-firefly,.forest-event-sunbreak { opacity:0; }
 .forest-event-leaf { animation:forest-event-leaf calc(var(--event-duration) - 850ms) ease-in-out var(--event-delay) both; }
 .forest-event-firefly { animation:forest-event-firefly calc(var(--event-duration) - 1000ms) ease-in-out var(--event-delay) both; }
@@ -116,3 +116,26 @@
   .forest-gust-art,.forest-chance-event { display:none; }
   .plant-forest-scene .canopy-plant-feedback { rotate:0deg; }
 }
+
+/* 低频自然访客；单只蝴蝶、最多两滴残雨，不追加常驻循环对象。 */
+.forest-air-gust-coupling { translate:var(--event-air-shift,0px) 0; transition:translate 2.4s ease-in-out; }
+.forest-event-butterfly { animation:forest-butterfly-flight var(--event-duration) ease-in-out both; }
+.forest-butterfly-wing { transform-origin:0 0; transform-box:view-box; animation:forest-butterfly-wing .23s ease-in-out infinite alternate; }
+.forest-butterfly-wing-right { animation-delay:-.04s; }
+.forest-event-drip { animation:forest-event-drip calc(var(--event-duration) - 800ms) var(--event-delay) ease-in both; }
+@keyframes forest-butterfly-flight {
+  0% { opacity:0; transform:translate(0,0) scale(.62) rotate(-8deg); }
+  12% { opacity:.85; }
+  30% { transform:translate(calc(var(--flight-x)*.28),var(--flight-rise)) scale(.8) rotate(9deg); }
+  56% { transform:translate(calc(var(--flight-x)*.53),var(--flight-dip)) scale(1) rotate(-11deg); }
+  78% { opacity:.86; transform:translate(calc(var(--flight-x)*.78),calc(var(--flight-rise)*.65)) scale(.82) rotate(6deg); }
+  100% { opacity:0; transform:translate(var(--flight-x),calc(var(--flight-rise)*.2)) scale(.55); }
+}
+@keyframes forest-butterfly-wing { from { transform:scaleX(.25) rotate(-5deg); } to { transform:scaleX(1) rotate(2deg); } }
+@keyframes forest-event-drip {
+  0% { opacity:0; transform:translateY(0) scale(.6); }
+  18%,32% { opacity:.8; transform:translateY(0) scale(1); }
+  63% { opacity:.65; transform:translateY(calc(var(--drop-distance)*.32)) scale(.85,1.18); }
+  100% { opacity:0; transform:translateY(var(--drop-distance)) scale(.7,1.25); }
+}
+@media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-contrast:more) { .forest-air-gust-coupling { translate:none; } }
