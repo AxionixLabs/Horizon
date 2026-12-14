@@ -1,5 +1,5 @@
 import { useEffect,useRef } from "react";
-import { approachWindClimate } from "./wind-temporal.js";
+import { advanceWindClock,approachWindClimate } from "./wind-temporal.js";
 import { WIND_FRAME_MS,WIND_RENDER_SIZE } from "./canopy-wind-field.js";
 import { createCpuCanopyWindRenderer,CPU_WIND_FRAME_MS } from "./canopy-wind-cpu.js";
 import { createCanopyWindRenderer } from "./canopy-wind-renderer.js";
@@ -23,7 +23,7 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust}:{url:s
     const canvas=host.current,cpuCanvas=cpuHost.current;if(!canvas||!cpuCanvas)return;
     const queries=["(prefers-reduced-motion: reduce)","(prefers-contrast: more)","(forced-colors: active)"].map(q=>window.matchMedia(q));
     const seed=Math.random()*Math.PI*2;
-    let disposed=false,renderer:Renderer|null=null,source:HTMLCanvasElement|null=null,raf=0,last:number|null=null,elapsed=0,blend=0,gustStart=0,gustId:number|undefined,frames=0;
+    let disposed=false,renderer:Renderer|null=null,source:HTMLCanvasElement|null=null,raf=0,last:number|null=null,deadline:number|null=null,elapsed=0,blend=0,gustStart=0,gustId:number|undefined,frames=0;
     let loading=false,attempted=false,lostContext=false,failureReason:string|null=null,backend:"gpu"|"cpu"="gpu";
     let cpuReason:string|undefined;
     let rain=current.current.environment.rain,direct=current.current.environment.direct;
@@ -31,16 +31,17 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust}:{url:s
       if(canvas.dataset.windRenderer!==value)canvas.dataset.windRenderer=value;
       if(reason)canvas.dataset.windFailure=reason;else delete canvas.dataset.windFailure;
     };
-    const stop=()=>{if(raf)cancelAnimationFrame(raf);raf=0;last=null;blend=0;gustId=undefined;};
+    const stop=()=>{if(raf)cancelAnimationFrame(raf);raf=0;last=null;deadline=null;blend=0;gustId=undefined;};
     const allowed=()=>current.current.active&&!document.hidden&&!queries.some(q=>q.matches);
     const release=()=>{renderer?.dispose();renderer=null;};
     const fallback=(reason:string)=>{stop();release();failureReason=reason;status("fallback",reason);};
     const tick=(now:number)=>{
       raf=0;
       if(disposed||!renderer||!allowed()){sync();return;}
-      if(last===null||now-last>=(backend==="gpu"?WIND_FRAME_MS:CPU_WIND_FRAME_MS)){
-        const delta=last===null?0:Math.min((now-last)/1000,.12);
-        elapsed+=delta;blend=Math.min(1,blend+delta/.65);last=now;
+      const step=advanceWindClock(now,last,deadline,backend==="gpu"?WIND_FRAME_MS:CPU_WIND_FRAME_MS);
+      if(step){
+        const delta=step.delta;last=now;deadline=step.deadline;
+        elapsed+=delta;blend=Math.min(1,blend+delta/.65);
         const {environment:e,gust}=current.current;
         rain=approachWindClimate(rain,e.rain,delta);direct=approachWindClimate(direct,e.direct,delta);
         if(gust?.id!==gustId){gustId=gust?.id;gustStart=elapsed;}
