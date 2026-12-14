@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth,PermissionLocked } from "../../app/auth.js";
-import { requestJson } from "../../shared/api.js";
+import { parsePlantSnapshot,parsePlantReceipt,mustClearPlantSnapshot } from "./plant-snapshot-contract.js";
+import { ApiError,requestJson } from "../../shared/api.js";
 import { shenzhenDayKey } from "./plant-view.js";
 import { CanopyBusinessScene,useCanopyBusinessScene } from "./forest/CanopyBusinessScene.js";
 import { activeForestProjection,forestPlantSite } from "./forest/forest-projection.js";
@@ -52,12 +53,14 @@ function PlantsWorkspace() {
     if (!readable || !actor) { setSnapshot(null); return; }
     const controller = new AbortController();
     setError("");setReading(true);
-    void requestJson<PlantSnapshot>("/api/v1/plants", { signal:controller.signal, cache:"no-store",headers:{"x-platform-actor-id":actor} }).then(value => {
+    void requestJson<unknown>("/api/v1/plants", { signal:controller.signal, cache:"no-store",headers:{"x-platform-actor-id":actor} }).then(value => {
       if (!controller.signal.aborted) {
-        if (!Array.isArray(value?.plants) || typeof value.today !== "string") throw new Error("植物数据格式无效");
-        setSnapshot(value);
+        setSnapshot(parsePlantSnapshot(value));
       }
-    }).catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "读取失败"); }).finally(()=>{if(!controller.signal.aborted)setReading(false);});
+    }).catch(cause => { if (!controller.signal.aborted) {
+      if(cause instanceof ApiError&&mustClearPlantSnapshot(cause.status)){setSnapshot(null);setSelected(null);setEdit(null);setHistory(false);setSaved(null);setPulse(null);setArchived(false);}
+      setError(cause instanceof Error ? cause.message : "读取失败");
+    } }).finally(()=>{if(!controller.signal.aborted)setReading(false);});
     return () => controller.abort();
   },[actor,readable,attempt,readDay]);
   useEffect(() => {
@@ -87,6 +90,7 @@ function PlantsWorkspace() {
   useEffect(()=>{setAttentionState({scope:attentionScope,targets:{}});},[attentionScope,edit,busy]);
   useEffect(()=>{const clear=()=>setAttentionState({scope:attentionScope,targets:{}});const hidden=()=>{if(document.hidden)clear();};window.addEventListener("blur",clear);document.addEventListener("visibilitychange",hidden);return()=>{window.removeEventListener("blur",clear);document.removeEventListener("visibilitychange",hidden);};},[attentionScope]);
   const plant = entries.find(item=>item.plant.id===selected)?.plant;
+  useEffect(()=>{if(snapshot&&selected&&!plant){setSelected(null);setHistory(false);setSaved(null);setPulse(null);}},[snapshot,selected,plant]);
   const select = (id: string, source: HTMLElement) => {
     if(edit||busy||selected===id)return;
     setHistory(false);setSaved(null);setPulse(null);trigger.current = source;
@@ -110,8 +114,7 @@ function PlantsWorkspace() {
   const open=(kind:"configure"|"care"|"plan"|"archive",source:HTMLElement)=>{if(plant&&!edit&&!busy&&!reading&&!error&&readDay===dayKey){setPulse(null);setSaved(null);editorTrigger.current=source;setArchived(false);setEdit({kind,plant});}};
   const save=async(write:PlantWrite)=>{
     if(!actor||!readable||reading||error||((write.kind==="care"||write.kind==="plan")?!care:!manage))throw new Error("当前操作权限已撤回");
-    const updated=await writePlant(actor,write);
-    if(updated?.id!==write.id||!Number.isSafeInteger(updated.revision)||updated.revision<(write.kind==="create"?1:write.revision+1)||!updated.location||!updated.due||((write.kind==="archive")!==Boolean(updated.archivedAt)))throw new Error("保存回执无效，请重新读取确认");
+    const updated=parsePlantReceipt(await writePlant(actor,write),write);
     setSnapshot(current=>current?{...current,plants:[...current.plants.filter(p=>p.id!==updated.id),...(!updated.archivedAt?[updated]:[])]}:current);
     const receipt={id:updated.id,nonce:Date.now()};
     setSaved(receipt);setPulse(updated.archivedAt||document.hidden?null:receipt);setEdit(null);
@@ -128,14 +131,14 @@ function PlantsWorkspace() {
     <header className="plants-heading"><div><small>FIREFLY FOREST</small><h1 id="plants-title">萤火之森</h1></div><div className="plants-tools">
       <button type="button" aria-pressed={canopyRequested} disabled={!!edit||busy} onClick={()=>{setPulse(null);setCanopyRequested(value=>!value);}}>新森林试用</button>
       {groves.length>1 && <label>林间空间 <select disabled={!!edit||busy} value={activeGrove} onChange={event=>{setGrove(event.target.value);setSelected(null);setHistory(false);setSaved(null);setPulse(null);}}>{groves.map(id=><option key={id} value={id}>{id==="main"?"主森林":id}</option>)}</select></label>}
-      {manage&&snapshot&&<button type="button" ref={addButton} disabled={!!edit||busy||reading||!!error||readDay!==dayKey} onClick={event=>add(event.currentTarget)}>种植</button>}<button type="button" ref={refreshButton} disabled={!!edit||busy} onClick={()=>{setHistory(false);setSaved(null);setPulse(null);setAttempt(n=>n+1);}}>刷新</button>
+      {manage&&snapshot&&<button type="button" ref={addButton} disabled={!!edit||busy||reading||!!error||readDay!==dayKey} onClick={event=>add(event.currentTarget)}>种植</button>}<button type="button" ref={refreshButton} disabled={!!edit||busy} onClick={()=>{setHistory(false);setSaved(null);setPulse(null);setReading(true);setAttempt(n=>n+1);}}>刷新</button>
     </div></header>
     {canopyRequested&&canopy.status!=="ready"&&<p className="plants-scene-status" role="status">{canopy.status==="failed"?"新森林素材不可用，已保留原森林。关闭试用后可重新开启。":"正在准备新森林，当前保留原森林。"}</p>}
     <div className="plants-stage" data-forest-projection={projection}>
       {projection==="canopy"?<CanopyBusinessScene plants={plants} grove={activeGrove} environment={environment} onError={canopy.fail} selected={plant?.id??null} attention={attention}/>:<ForestScene environment={environment}/>}
       <ForestFocus key={projection} site={site} visible={Boolean(snapshot&&readable&&plant)}/>
       {snapshot && readable && <ForestPlants plants={plants} grove={activeGrove} selected={selected} environment={environment} onSelect={select} disabled={!!edit||busy} saved={pulse} projection={projection} onAttention={onAttention}/>}
-      {plant&&site&&!edit&&!reading&&!error&&readDay===dayKey&&(care||manage)&&<div className="forest-local-actions" data-side={site.x<FOREST_VIEW.width/2?"right":"left"} style={{left:(site.x+(site.x<FOREST_VIEW.width/2?site.rx:-site.rx))/FOREST_VIEW.width*100+"%",top:site.y/FOREST_VIEW.height*100+"%"}} aria-label="林间操作"><div className="forest-local-content">
+      {plant&&site&&!edit&&!busy&&!reading&&!error&&readDay===dayKey&&(care||manage)&&<div className="forest-local-actions" data-side={site.x<FOREST_VIEW.width/2?"right":"left"} style={{left:(site.x+(site.x<FOREST_VIEW.width/2?site.rx:-site.rx))/FOREST_VIEW.width*100+"%",top:site.y/FOREST_VIEW.height*100+"%"}} aria-label="林间操作"><div className="forest-local-content">
         {care&&<button type="button" aria-label="在林间登记养护" onClick={event=>open("care",event.currentTarget)}>养护</button>}{manage&&<button type="button" aria-label="在林间调整植物" onClick={event=>open("configure",event.currentTarget)}>配置</button>}
       </div></div>}
       <span className="plants-weather" title={climate.sample?"城市天气数据时间："+new Date(climate.sample.dataAt).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"})+" · 来源 OpenWeather；非室内观测":"深圳日照独立计算，未使用实况天气"}>深圳 · {climateLabel}{climate.sample?" · "+weatherLabel+" · OpenWeather":""}</span>
