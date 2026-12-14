@@ -175,7 +175,7 @@
 /* 软边体积光：光源方向随太阳参数改变；远近空气各自渐入。 */
 .plant-forest-scene .forest-beam-orientation { transform-box:view-box;transform-origin:650px 0px;transition:rotate 1.8s ease-in-out; }
 .plant-forest-scene .forest-air-intensity { transition:opacity 1.8s ease-in-out; }
-.plant-forest-scene[data-paused="true"] :is(.forest-air-intensity,.forest-beam-orientation) { transition:none; }
+.plant-forest-scene[data-paused="true"] .forest-air-intensity { transition:none; }
 
 /* 附着露珠由既有风场绘制时钟更新；静态降级不显示冻结在错误位置的附着点。 */
 .forest-wind-artwork:has(.forest-wind-canvas[data-wind-renderer="fallback"]) + .forest-dew-layer [data-dew-anchor],

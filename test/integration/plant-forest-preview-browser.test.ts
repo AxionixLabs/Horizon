@@ -147,14 +147,19 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       assert.equal(await canopyMotion.locator('[data-air-kind="light"] path').count(),0);
       assert.equal(await canopyMotion.locator(".forest-rooted-sway").count(),6);
       const air=canopyMotion.locator(".forest-air-drift").first();
-      // 通用 SVG fill/stroke 过渡不得覆盖局部运动。
-      for(const [selector,property] of [[".forest-air-gust-coupling","translate"],[".forest-dapple-wind","translate"],[".forest-presence-particle","translate"],[".forest-beam-orientation","rotate"]]){
-        const local=canopyMotion.locator(selector!).first();
-        assert.equal(await local.evaluate(node=>getComputedStyle(node).transitionProperty),property);
+      const localTransitions=[[".forest-air-gust-coupling","translate"],[".forest-dapple-wind","translate"],[".forest-presence-particle","translate"],[".forest-presence-plant","rotate"],[".forest-beam-orientation","rotate"]] as const;
+      for(const [selector] of localTransitions){
+        const local=canopyMotion.locator(selector).first();
+        assert.equal(await local.evaluate(node=>getComputedStyle(node).transitionProperty),"none");
       }
       assert.equal(await air.evaluate(node=>getComputedStyle(node).animationName),"none");
       await page.emulateMedia({reducedMotion:"no-preference"});
       await page.waitForFunction(()=>document.querySelector(".forest-illustration-motion")?.getAttribute("data-paused")==="false");
+      // 通用 SVG fill/stroke 过渡不得覆盖局部运动。
+      for(const [selector,property] of localTransitions){
+        const local=canopyMotion.locator(selector).first();
+        assert.equal(await local.evaluate(node=>getComputedStyle(node).transitionProperty),property);
+      }
       for(const layer of [air,canopyMotion.locator(".forest-air-mote").first(),canopyMotion.locator(".forest-rooted-sway").first()]){
         assert.equal(await layer.evaluate(node=>getComputedStyle(node).animationPlayState),"running");
         const moves=await layer.evaluate(node=>{const a=node.getAnimations().find(a=>a instanceof CSSAnimation);if(!a)return false;const duration=Number(a.effect?.getTiming().duration),delay=a.effect?.getTiming().delay??0; if(!Number.isFinite(duration)||duration<=0)return false; a.pause();const phase=delay+Math.ceil(Math.max(0,-delay)/duration)*duration;a.currentTime=phase+duration*.12;const first=getComputedStyle(node).transform;a.currentTime=phase+duration*.48;const second=getComputedStyle(node).transform;a.play();return first!==second;});
