@@ -1,4 +1,5 @@
 import { plantFeedback,type ForestAttention } from "./forest-interaction.js";
+import { PLANT_ART_ANCHOR } from "./art-composition.js";
 import { canopyPlantLight } from "./canopy-atmosphere.js";
 import { useId } from "react";
 import type { PlantConfig } from "../../../../src/plants/types.js";
@@ -35,7 +36,7 @@ export function ForestCanopyBotanicals({items,environment,occlusion=true,variant
     {samples.map(({site,form,frame:f,id})=>{
       return <g key={id} data-site-id={site.id} data-canopy-plant-id={review?undefined:id} className={review?"forest-botanical-sample":"forest-canopy-plant"} mask={occlusion?"url(#"+key(site.id,"mask")+")":undefined}>
         <svg x={f.x} y={f.y} width={f.width} height={f.height} overflow="hidden">
-          <g className="canopy-plant-feedback" data-feedback={plantFeedback(id,selected,attention)} style={{transformOrigin:"50% 89.230769%",transformBox:"view-box"}}>
+          <g className="canopy-plant-feedback" data-feedback={plantFeedback(id,selected,attention)} style={{transformOrigin:"50% "+PLANT_ART_ANCHOR*100+"%",transformBox:"view-box"}}>
           <PlantArt form={form} environment={environment} painted={paint.status==="ready"} onPaintError={onPaintError} paintVariant={paint.variant} embedded paintFilter={inAtmosphere?canopyPlantLight(environment,site.x,site.y).filter:undefined}/>
           </g>
         </svg>

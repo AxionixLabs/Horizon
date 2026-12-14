@@ -124,7 +124,7 @@ function PlantsWorkspace() {
     // 林间快捷入口可能已重建；保存、归档后回到仍然可用的控制。
     [source,detail.current,addButton.current,refreshButton.current].find(canRestoreFocus)?.focus({preventScroll:true});
   },[edit,busy]);
-  return <section data-plant-forest className="plants-workspace" aria-labelledby="plants-title" onKeyDown={event=>{if(event.key==="Escape"&&(plant||edit)){event.stopPropagation();if(edit)closeEditor();else close();}}}>
+  return <section data-plant-forest data-forest-projection={projection} className="plants-workspace" aria-labelledby="plants-title" onKeyDown={event=>{if(event.key==="Escape"&&(plant||edit)){event.stopPropagation();if(edit)closeEditor();else close();}}}>
     <header className="plants-heading"><div><small>FIREFLY FOREST</small><h1 id="plants-title">萤火之森</h1></div><div className="plants-tools">
       <button type="button" aria-pressed={canopyRequested} disabled={!!edit||busy} onClick={()=>{setPulse(null);setCanopyRequested(value=>!value);}}>新森林试用</button>
       {groves.length>1 && <label>林间空间 <select disabled={!!edit||busy} value={activeGrove} onChange={event=>{setGrove(event.target.value);setSelected(null);setHistory(false);setSaved(null);setPulse(null);}}>{groves.map(id=><option key={id} value={id}>{id==="main"?"主森林":id}</option>)}</select></label>}
@@ -133,7 +133,7 @@ function PlantsWorkspace() {
     {canopyRequested&&canopy.status!=="ready"&&<p className="plants-scene-status" role="status">{canopy.status==="failed"?"新森林素材不可用，已保留原森林。关闭试用后可重新开启。":"正在准备新森林，当前保留原森林。"}</p>}
     <div className="plants-stage" data-forest-projection={projection}>
       {projection==="canopy"?<CanopyBusinessScene plants={plants} grove={activeGrove} environment={environment} onError={canopy.fail} selected={plant?.id??null} attention={attention}/>:<ForestScene environment={environment}/>}
-      <ForestFocus site={site} visible={Boolean(snapshot&&readable&&plant)}/>
+      <ForestFocus key={projection} site={site} visible={Boolean(snapshot&&readable&&plant)}/>
       {snapshot && readable && <ForestPlants plants={plants} grove={activeGrove} selected={selected} environment={environment} onSelect={select} disabled={!!edit||busy} saved={pulse} projection={projection} onAttention={onAttention}/>}
       {plant&&site&&!edit&&!reading&&!error&&readDay===dayKey&&(care||manage)&&<div className="forest-local-actions" data-side={site.x<FOREST_VIEW.width/2?"right":"left"} style={{left:(site.x+(site.x<FOREST_VIEW.width/2?site.rx:-site.rx))/FOREST_VIEW.width*100+"%",top:site.y/FOREST_VIEW.height*100+"%"}} aria-label="林间操作"><div className="forest-local-content">
         {care&&<button type="button" aria-label="在林间登记养护" onClick={event=>open("care",event.currentTarget)}>养护</button>}{manage&&<button type="button" aria-label="在林间调整植物" onClick={event=>open("configure",event.currentTarget)}>配置</button>}
