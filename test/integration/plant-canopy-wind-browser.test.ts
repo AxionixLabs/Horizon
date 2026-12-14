@@ -34,6 +34,9 @@ for(const backend of ["gpu","cpu"] as const)test("风场真实像素："+backend
           if(x<195&&y>=470&&y<560){texture.data[i]=35;texture.data[i+1]=112;texture.data[i+2]=69;}
         }
         ctx.putImageData(texture,0,0);
+        let sourceReads=0;
+        const readSource=ctx.getImageData.bind(ctx);
+        ctx.getImageData=(...args:Parameters<CanvasRenderingContext2D["getImageData"]>)=>{sourceReads++;return readSource(...args);};
         const renderer=(backend==="gpu"?module.createCanopyWindRenderer:module.createCpuCanopyWindRenderer)(canvas,artwork);
         if(!renderer)return {available:false as const};
         const read=()=>{
@@ -56,12 +59,13 @@ for(const backend of ["gpu","cpu"] as const)test("风场真实像素："+backend
           }return count;
         };
         const baselineTop=a[(row(100)*1200+600)*4+1]!,baselineBottom=a[(row(500)*1200+600)*4+1]!;
-        const output={available:true as const,ok,baselineTop,baselineBottom,leafDiff:diff(a,b,80,180,110,90),directionDiff:diff(b,c,80,180,110,90),centerDiff:diff(a,b,550,100,100,400),rootDiff:diff(a,b,205,445,20,20),edgeDiff:diff(a,b,0,150,1,100),materialDiff:diff(b,wet,80,180,110,90),materialCenter:diff(b,wet,550,100,100,400),materialRoot:diff(b,wet,205,445,20,20),sunCenter:diff(b,sun,550,100,100,400),sunRoot:diff(b,sun,205,445,20,20),velvetDiff:diff(b,wet,85,480,105,70,1)};
+        const output={available:true as const,ok,sourceReads,baselineTop,baselineBottom,leafDiff:diff(a,b,80,180,110,90),directionDiff:diff(b,c,80,180,110,90),centerDiff:diff(a,b,550,100,100,400),rootDiff:diff(a,b,205,445,20,20),edgeDiff:diff(a,b,0,150,1,100),materialDiff:diff(b,wet,80,180,110,90),materialCenter:diff(b,wet,550,100,100,400),materialRoot:diff(b,wet,205,445,20,20),sunCenter:diff(b,sun,550,100,100,400),sunRoot:diff(b,sun,205,445,20,20),velvetDiff:diff(b,wet,85,480,105,70,1)};
         renderer.dispose();renderer.dispose();
         return {...output,afterDispose:draw(0,1,1,1)};
       },backend);
       if(!result.available){if(strict||backend==="cpu")assert.fail(backend+" wind renderer unavailable");t.skip("WebGL unavailable; strict GPU gate not requested");return;}
       assert.equal(result.ok,true);
+      if(backend==="cpu")assert.equal(result.sourceReads,1,"CPU must reuse a single source readback");
       assert.ok(result.baselineTop<80&&result.baselineBottom>150,"texture must not be vertically flipped");
       assert.ok(result.leafDiff>100,"visible leaf pixels must move");
       assert.ok(result.directionDiff>100,"opposite gusts must differ");
