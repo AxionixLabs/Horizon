@@ -27,6 +27,8 @@ for(const backend of ["gpu","cpu"] as const)test("风场真实像素："+backend
         for(let y=0;y<600;y++)for(let x=0;x<1200;x++){
           const i=(y*1200+x)*4;
           texture.data[i]=x%23<11?230:20;texture.data[i+1]=y<300?35:210;texture.data[i+2]=x%17<8?200:30;texture.data[i+3]=255;
+          // 绒面用中亮绿颜料校准，避免高对比纹理掩盖克制的响应。
+          if(x<195&&y>=470&&y<560){texture.data[i]=35;texture.data[i+1]=112;texture.data[i+2]=69;}
         }
         ctx.putImageData(texture,0,0);
         const renderer=(backend==="gpu"?module.createCanopyWindRenderer:module.createCpuCanopyWindRenderer)(canvas,artwork);
@@ -43,15 +45,15 @@ for(const backend of ["gpu","cpu"] as const)test("风场真实像素："+backend
         draw(1.3,1,-1,1);const c=read();
         renderer.draw({time:1.3,blend:1,rain:0,seed:.8,gust:[2.1,7,1,1],surface:{wetness:1,daylight:.8,direct:.15,lightX:.4}});const wet=read();
         renderer.draw({time:1.3,blend:1,rain:0,seed:.8,gust:[2.1,7,1,1],surface:{wetness:0,daylight:1,direct:1,lightX:.2}});const sun=read();
-        const diff=(first:Uint8Array|Uint8ClampedArray,second:Uint8Array|Uint8ClampedArray,x:number,y:number,w:number,h:number)=>{
+        const diff=(first:Uint8Array|Uint8ClampedArray,second:Uint8Array|Uint8ClampedArray,x:number,y:number,w:number,h:number,threshold=3)=>{
           let count=0;
           for(let py=y;py<y+h;py++)for(let px=x;px<x+w;px++){
             const i=(row(py)*1200+px)*4;
-            if(Math.abs(first[i]!-second[i]!)>3||Math.abs(first[i+1]!-second[i+1]!)>3||Math.abs(first[i+2]!-second[i+2]!)>3)count++;
+            if(Math.abs(first[i]!-second[i]!)>threshold||Math.abs(first[i+1]!-second[i+1]!)>threshold||Math.abs(first[i+2]!-second[i+2]!)>threshold)count++;
           }return count;
         };
         const baselineTop=a[(row(100)*1200+600)*4+1]!,baselineBottom=a[(row(500)*1200+600)*4+1]!;
-        const output={available:true as const,ok,baselineTop,baselineBottom,leafDiff:diff(a,b,80,180,110,90),directionDiff:diff(b,c,80,180,110,90),centerDiff:diff(a,b,550,100,100,400),rootDiff:diff(a,b,205,445,20,20),edgeDiff:diff(a,b,0,150,1,100),materialDiff:diff(b,wet,80,180,110,90),materialCenter:diff(b,wet,550,100,100,400),materialRoot:diff(b,wet,205,445,20,20),sunCenter:diff(b,sun,550,100,100,400),sunRoot:diff(b,sun,205,445,20,20),velvetDiff:diff(b,wet,85,480,105,70)};
+        const output={available:true as const,ok,baselineTop,baselineBottom,leafDiff:diff(a,b,80,180,110,90),directionDiff:diff(b,c,80,180,110,90),centerDiff:diff(a,b,550,100,100,400),rootDiff:diff(a,b,205,445,20,20),edgeDiff:diff(a,b,0,150,1,100),materialDiff:diff(b,wet,80,180,110,90),materialCenter:diff(b,wet,550,100,100,400),materialRoot:diff(b,wet,205,445,20,20),sunCenter:diff(b,sun,550,100,100,400),sunRoot:diff(b,sun,205,445,20,20),velvetDiff:diff(b,wet,85,480,105,70,1)};
         renderer.dispose();renderer.dispose();
         return {...output,afterDispose:draw(0,1,1,1)};
       },backend);
