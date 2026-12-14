@@ -135,6 +135,10 @@ test("独立森林预览保留布局、雨后滞留、暂停与无障碍降级",
       assert.equal(await canopyMotion.getAttribute("data-firefly-active"),"false");
       assert.equal(await canopyMotion.locator("[data-canopy-light-repair]").count(),1);
       assert.equal(await canopyMotion.locator(".forest-air-mote").count(),16);
+      assert.equal(await canopyMotion.locator('[data-mote-depth="far"] .forest-air-mote').count(),6);
+      assert.equal(await canopyMotion.locator('[data-mote-depth="near"] .forest-air-mote').count(),10);
+      assert.equal(await canopyMotion.locator('[data-air-kind="light"] ellipse').count(),2);
+      assert.equal(await canopyMotion.locator('[data-air-kind="light"] path').count(),0);
       assert.equal(await canopyMotion.locator(".forest-rooted-sway").count(),6);
       const air=canopyMotion.locator(".forest-air-drift").first();
       assert.equal(await air.evaluate(node=>getComputedStyle(node).animationName),"none");

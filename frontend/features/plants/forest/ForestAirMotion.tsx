@@ -1,41 +1,50 @@
 import { useId, type CSSProperties } from "react";
 import type { ForestEnvironment } from "./environment.js";
 import { seeded } from "./optical-depth.js";
+import { canopyAirOptics } from "./canopy-air-optics.js";
 
-/** 独立的装饰空气层：无业务数据、无 JS 帧循环，不移动原画、根部或命中区。 */
+/** 空气层按深度共享 16 个微粒，使用软边渐变而非逐帧模糊滤镜。 */
 export const AIR_MOTE_BUDGET=16;
-const motes=Array.from({length:AIR_MOTE_BUDGET},(_,i)=>({
-  x:180+seeded(i+3100)*840,y:85+seeded(i+3200)*390,
-  radius:1.1+seeded(i+3300)*1.6,
-  dx:28+seeded(i+3400)*44,dy:-12-seeded(i+3500)*26,
-  duration:9+seeded(i+3600)*12,delay:-seeded(i+3700)*20,
-}));
+const motes=Array.from({length:AIR_MOTE_BUDGET},(_,i)=>{
+  const far=i<6;
+  return {id:i,far,x:180+seeded(i+3100)*840,y:(far?85:230)+seeded(i+3200)*(far?290:250),
+    radius:(far?.65:1.05)+seeded(i+3300)*(far?.9:1.4),
+    dx:(seeded(i+3400)<.5?-1:1)*(20+seeded(i+3410)*(far?24:46)),
+    dy:-10-seeded(i+3500)*(far?20:36),
+    duration:(far?15:9)+seeded(i+3600)*12,delay:-seeded(i+3700)*24,
+    curve:8+seeded(i+3800)*17};
+});
 export function ForestAirMotion({environment:e,depth}:{environment:ForestEnvironment;depth:"back"|"front"}){
-  const uid=useId(),air=uid+"-air",ray=uid+"-ray";
-  const airOpacity=.25+e.fog*.30;
-  const moteOpacity=(.24+.42*e.daylight)*(1-e.rain*.65);
-  const beamOpacity=e.direct*.48+e.warmGlow*.16;
+  const uid=useId(),air=uid+"-air",ray=uid+"-ray",patch=uid+"-patch";
+  const m=canopyAirOptics(e),far=depth==="back";
   return <g data-air-layer={depth} aria-hidden="true" pointerEvents="none">
     <defs>
-      <radialGradient id={air}><stop stopColor={e.opening} stopOpacity=".30"/><stop offset=".48" stopColor={e.air} stopOpacity=".12"/><stop offset="1" stopColor={e.air} stopOpacity="0"/></radialGradient>
-      <linearGradient id={ray} x1="0" y1="0" x2=".55" y2="1"><stop stopColor={e.light} stopOpacity=".40"/><stop offset=".55" stopColor={e.light} stopOpacity=".13"/><stop offset="1" stopColor={e.light} stopOpacity="0"/></linearGradient>
+      <radialGradient id={air}><stop stopColor={e.opening} stopOpacity=".27"/><stop offset=".48" stopColor={e.air} stopOpacity=".13"/><stop offset="1" stopColor={e.air} stopOpacity="0"/></radialGradient>
+      <radialGradient id={ray} cx=".5" cy=".31" r=".65"><stop stopColor={e.light} stopOpacity=".42"/><stop offset=".28" stopColor={e.light} stopOpacity=".24"/><stop offset=".70" stopColor={e.light} stopOpacity=".055"/><stop offset="1" stopColor={e.light} stopOpacity="0"/></radialGradient>
+      <radialGradient id={patch}><stop stopColor={e.light} stopOpacity=".36"/><stop offset=".45" stopColor={e.opening} stopOpacity=".15"/><stop offset="1" stopColor={e.opening} stopOpacity="0"/></radialGradient>
     </defs>
-    {depth==="back"?<>
-      <g className="forest-air-light-intensity" opacity={beamOpacity} data-air-kind="light"><g className="forest-air-shafts">
-        <path d="M470 -25 L525 -25 L810 390 L680 400Z" fill={"url(#"+ray+")"}/>
-        <path d="M655 -25 L683 -25 L1000 350 L913 360Z" fill={"url(#"+ray+")"} opacity=".55"/>
-      </g></g>
-      <g className="forest-air-light-intensity" opacity={e.direct*.16} data-air-kind="dapple"><g className="forest-dapple-wind"><ellipse className="forest-dapple forest-dapple-left" cx="493" cy="345" rx="82" ry="68" fill={"url(#"+air+")"}/><ellipse className="forest-dapple forest-dapple-right" cx="775" cy="395" rx="77" ry="58" fill={"url(#"+air+")"}/></g></g>
-      <g opacity={airOpacity} className="forest-air-gust-coupling"><ellipse className="forest-air-drift" cx="490" cy="255" rx="365" ry="112" fill={"url(#"+air+")"}/></g>
-    </>:<>
-      <g opacity={airOpacity*.72} className="forest-air-gust-coupling"><ellipse className="forest-air-drift forest-air-drift-near" cx="740" cy="415" rx="395" ry="108" fill={"url(#"+air+")"}/></g>
-      <g className="forest-air-mote-intensity" opacity={moteOpacity} data-air-kind="motes">{motes.map((m,i)=><g key={i} transform={"translate("+m.x+" "+m.y+")"}>
-        <g className="forest-presence-particle" data-presence-kind="mote" data-presence-x={m.x} data-presence-y={m.y}>
-        <g className="forest-air-mote" style={{animationDuration:m.duration+"s",animationDelay:m.delay+"s","--air-dx":m.dx+"px","--air-dy":m.dy+"px"} as CSSProperties}>
-          <circle r={m.radius*2.4} fill={e.opening} opacity=".13"/><circle r={m.radius} fill={e.light}/>
+    {far&&<>
+      <g className="forest-air-light-intensity" opacity={m.beam} data-air-kind="light">
+        <g className="forest-beam-orientation" style={{rotate:m.beamAngle+"deg"}}>
+          <g className="forest-air-shafts">
+            <ellipse cx="652" cy="172" rx="51" ry="235" fill={"url(#"+ray+")"}/>
+            <ellipse cx="751" cy="172" rx="35" ry="213" fill={"url(#"+ray+")"} opacity=".63"/>
+          </g>
         </g>
-        </g>
-      </g>)}</g>
+      </g>
+      <g className="forest-air-light-intensity" opacity={m.dapple} data-air-kind="dapple"><g className="forest-dapple-wind"><ellipse className="forest-dapple forest-dapple-left" cx="493" cy="345" rx="82" ry="68" fill={"url(#"+patch+")"}/><ellipse className="forest-dapple forest-dapple-right" cx="775" cy="395" rx="77" ry="58" fill={"url(#"+patch+")"}/></g></g>
     </>}
+    <g opacity={far?m.farAir:m.nearAir} className="forest-air-intensity"><g className="forest-air-gust-coupling">
+      {far?<ellipse className="forest-air-drift" cx="490" cy="255" rx="365" ry="112" fill={"url(#"+air+")"}/>:<ellipse className="forest-air-drift forest-air-drift-near" cx="740" cy="415" rx="395" ry="108" fill={"url(#"+air+")"}/>}
+    </g></g>
+    <g className="forest-air-mote-intensity" opacity={far?m.farMotes:m.nearMotes} data-air-kind="motes" data-mote-depth={far?"far":"near"}>
+      {motes.filter(m=>m.far===far).map(m=><g key={m.id} transform={"translate("+m.x+" "+m.y+")"}>
+        <g className="forest-presence-particle" data-presence-kind="mote" data-presence-x={m.x} data-presence-y={m.y}>
+          <g className="forest-air-mote" style={{animationDuration:m.duration+"s",animationDelay:m.delay+"s","--air-dx":m.dx+"px","--air-dy":m.dy+"px","--air-curve":m.curve+"px"} as CSSProperties}>
+            <circle r={m.radius*2.4} fill={e.opening} opacity={far?".08":".13"}/><circle r={m.radius} fill={e.light}/>
+          </g>
+        </g>
+      </g>)}
+    </g>
   </g>;
 }
