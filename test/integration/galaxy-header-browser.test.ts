@@ -920,7 +920,7 @@ describe("production galaxy header", { skip: !executablePath }, () => {
       const project = (await service.board()).projects[0]!;
       await page.locator(`[data-node="project:${project.id}"]`).click();
       await mkdir(".artifacts/galaxy-integration", { recursive: true });
-      for (const [id, title] of [["plants", "萤火之森"], ["assets", "资产管理"]] as const) {
+      for (const [id, title] of [["plants", "植间来信"], ["assets", "资产管理"]] as const) {
         await page.locator(`[data-node="module:${id}"]`).click();
         await page.getByRole("heading", { name: title, exact: true }).waitFor();
         assert.equal(new URL(page.url()).hash, `#${id}`);

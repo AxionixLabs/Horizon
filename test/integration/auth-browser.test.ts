@@ -576,7 +576,7 @@ it("hides restricted plant menus and shows an accessible access notice from the 
     f.page.on("request", request => { if (/\/PlantsPage-[^/]+\.js/.test(request.url())) loaded.push(request.url()); });
     await f.page.goto(f.base + "/management#plants");
     await login(f.page, "member");
-    await f.page.getByRole("heading", { name: "萤火之森暂不可用" }).waitFor();
+    await f.page.getByRole("heading", { name: "植间来信暂不可用" }).waitFor();
     const link = f.page.locator('.platform-sidebar a[href="#plants"]');
     assert.equal(await link.count(), 0);
     assert.equal(await f.page.locator('[data-plant-forest]').count(), 0);
@@ -595,7 +595,7 @@ it("hides restricted plant menus and shows an accessible access notice from the 
     await planet.scrollIntoViewIfNeeded();
     const bounds = await f.page.locator(".task-header-content").boundingBox(), scroll = await f.page.evaluate(() => scrollY);
     await planet.click();
-    const notice = f.page.getByRole("dialog", { name: "萤火之森 未授权", exact: true }); await notice.waitFor();
+    const notice = f.page.getByRole("dialog", { name: "植间来信 未授权", exact: true }); await notice.waitFor();
     assert.deepEqual(await f.page.locator(".task-header-content").boundingBox(), bounds);
     assert.equal(await f.page.evaluate(() => scrollY), scroll);
     assert.equal(await notice.evaluate(node => getComputedStyle(node).animationName), "none");
@@ -615,9 +615,9 @@ it("hides restricted plant menus and shows an accessible access notice from the 
     await accountAction(f.page, "退出登录"); await login(f.page, "admin");
     assert.equal(await link.count(), 0, "administrator role alone cannot open plants");
     await f.page.evaluate(() => { location.hash = "plants"; });
-    await f.page.getByRole("heading", { name: "萤火之森暂不可用" }).waitFor();
+    await f.page.getByRole("heading", { name: "植间来信暂不可用" }).waitFor();
     await accountAction(f.page, "退出登录"); await login(f.page, "member");
-    const group = await f.security.createGroup("萤火之森成员", "", ["plants:read"]);
+    const group = await f.security.createGroup("植间来信成员", "", ["plants:read"]);
     await f.security.updateGroup(group.id, { memberIds: [f.member.id] });
     await f.page.reload();
     await f.page.locator('[data-plant-forest]').waitFor();
@@ -631,7 +631,7 @@ it("hides restricted plant menus and shows an accessible access notice from the 
 
     await f.security.updateGroup(group.id, { memberIds: [] });
     await f.page.reload();
-    await f.page.getByRole("heading", { name: "萤火之森暂不可用" }).waitFor();
+    await f.page.getByRole("heading", { name: "植间来信暂不可用" }).waitFor();
     assert.equal(await f.page.locator('[data-plant-forest]').count(), 0);
     await f.page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -640,7 +640,7 @@ it("hides restricted plant menus and shows an accessible access notice from the 
     await touch.goto(f.base + "/management#tasks");
     await touch.getByRole("button", { name: "展开门头", exact: true }).tap();
     await touch.locator('[data-node="module:plants"]').tap();
-    const mobileNotice = touch.getByRole("dialog", { name: "萤火之森 未授权", exact: true }); await mobileNotice.waitFor();
+    const mobileNotice = touch.getByRole("dialog", { name: "植间来信 未授权", exact: true }); await mobileNotice.waitFor();
     const mobileBounds = await mobileNotice.boundingBox(); assert.ok(mobileBounds && mobileBounds.x >= 12 && mobileBounds.x + mobileBounds.width <= 378 && mobileBounds.y >= 0 && mobileBounds.y + mobileBounds.height <= 844);
     await touch.screenshot({ path: ".artifacts/plants-access/denied-mobile.png" });
     await mobileNotice.getByRole("button", { name: "返回星图" }).tap(); assert.equal(await mobileNotice.count(), 0);
@@ -664,7 +664,7 @@ it("preloads authorized planet pages during the pass animation, cancels late res
     const requestedPage = new Promise<void>(resolve => { requested = resolve; });
     await f.page.route("**/PlantsPage-*.js", async route => { requested(); await pending; await route.continue(); });
     await planet.click(); await requestedPage;
-    const pass = f.page.getByRole("dialog", { name: "萤火之森 已授权", exact: true }); await pass.waitFor();
+    const pass = f.page.getByRole("dialog", { name: "植间来信 已授权", exact: true }); await pass.waitFor();
     await f.page.evaluate(() => document.querySelector<HTMLButtonElement>('[data-node="module:plants"]')!.click());
     assert.equal(await pass.count(), 1);
     await f.page.waitForTimeout(900);
@@ -678,7 +678,7 @@ it("preloads authorized planet pages during the pass animation, cancels late res
     await f.page.evaluate(() => {
       const state = { navigations: 0, fallback: false }; (window as unknown as { accessTest: typeof state }).accessTest = state;
       window.addEventListener("hashchange", () => { if (location.hash === "#plants") state.navigations++; });
-      new MutationObserver(() => { if (document.querySelector("#platform-content")?.textContent?.includes("正在载入萤火之森")) state.fallback = true; }).observe(document.body, { childList: true, subtree: true });
+      new MutationObserver(() => { if (document.querySelector("#platform-content")?.textContent?.includes("正在载入植间来信")) state.fallback = true; }).observe(document.body, { childList: true, subtree: true });
     });
     await planet.focus(); const started = Date.now(); await planet.press("Enter");
     await pass.waitFor();
@@ -696,7 +696,7 @@ it("keeps a failed module preload in the access panel without navigation or a st
     await f.page.getByRole("button", { name: "展开门头", exact: true }).click();
     await f.page.route("**/PlantsPage-*.js", route => route.abort("failed"));
     const planet = f.page.locator('[data-node="module:plants"]'); await planet.click();
-    const notice = f.page.getByRole("dialog", { name: "萤火之森 暂时无法进入", exact: true }); await notice.waitFor();
+    const notice = f.page.getByRole("dialog", { name: "植间来信 暂时无法进入", exact: true }); await notice.waitFor();
     assert.equal(new URL(f.page.url()).hash, "#tasks");
     assert.equal(await notice.getByRole("button", { name: "重试", exact: true }).isEnabled(), true);
     await notice.getByRole("button", { name: "返回星图" }).click();
@@ -716,7 +716,7 @@ it("adds only explicit extra group permissions with distinct removable names and
     await login(f.page, "root");
     await f.page.locator("#settings-personnel > summary").click();
     await f.page.getByRole("tab", { name: "权限分组", exact: true }).click();
-    await f.page.getByLabel("分组名称", { exact: true }).fill("萤火之森");
+    await f.page.getByLabel("分组名称", { exact: true }).fill("植间来信");
     await f.page.getByRole("button", { name: "新增分组", exact: true }).click();
     await f.page.locator(".group-card").waitFor();
     const group = (await f.security.listGroups())[0]!;
@@ -736,7 +736,7 @@ it("adds only explicit extra group permissions with distinct removable names and
     assert.deepEqual(await picker.locator(".select-selected-tag > span").allTextContents(), names);
     assert.equal((await control.boundingBox())!.height, before!.height, "selecting more members does not grow the field");
     assert.equal(await f.page.getByRole("checkbox").count(), 2, "page access grants are expanded; other grants remain folded");
-    await f.page.getByRole("checkbox", { name: "访问萤火之森", exact: true }).check();
+    await f.page.getByRole("checkbox", { name: "访问植间来信", exact: true }).check();
     const save = async () => {
       await Promise.all([f.page.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/groups/${group.id}`)), f.page.getByRole("button", { name: "保存分组", exact: true }).click()]);
       await f.page.waitForFunction(() => document.querySelector('.group-card')?.getAttribute('aria-busy') === 'false');
@@ -756,7 +756,7 @@ it("adds only explicit extra group permissions with distinct removable names and
     }
     await f.page.locator(".group-other-permissions > summary").click();
     await f.page.getByRole("checkbox", { name: "查询事件记录", exact: true }).check();
-    await f.page.getByRole("checkbox", { name: "访问萤火之森", exact: true }).uncheck();
+    await f.page.getByRole("checkbox", { name: "访问植间来信", exact: true }).uncheck();
     await picker.getByRole("button", { name: "移除陈仕奇", exact: true }).click();
     await save();
     const updated = (await f.security.listGroups())[0]!;

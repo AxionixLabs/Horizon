@@ -128,7 +128,7 @@ function PlantsWorkspace() {
     [source,detail.current,addButton.current,refreshButton.current].find(canRestoreFocus)?.focus({preventScroll:true});
   },[edit,busy]);
   return <section data-plant-forest data-forest-projection={projection} className="plants-workspace" aria-labelledby="plants-title" onKeyDown={event=>{if(event.key==="Escape"&&(plant||edit)){event.stopPropagation();if(edit)closeEditor();else close();}}}>
-    <header className="plants-heading"><div><small>FIREFLY FOREST</small><h1 id="plants-title">萤火之森</h1></div><div className="plants-tools">
+    <header className="plants-heading"><div><small>FIREFLY FOREST</small><h1 id="plants-title">植间来信</h1></div><div className="plants-tools">
       {groves.length>1 && <label>林间空间 <select disabled={!!edit||busy} value={activeGrove} onChange={event=>{setGrove(event.target.value);setSelected(null);setHistory(false);setSaved(null);setPulse(null);}}>{groves.map(id=><option key={id} value={id}>{id==="main"?"主森林":id}</option>)}</select></label>}
       {manage&&snapshot&&<button type="button" ref={addButton} disabled={!!edit||busy||reading||!!error||readDay!==dayKey} onClick={event=>add(event.currentTarget)}>种植</button>}<button type="button" ref={refreshButton} disabled={!!edit||busy} onClick={()=>{setHistory(false);setSaved(null);setPulse(null);setReading(true);setAttempt(n=>n+1);}}>刷新</button>
     </div></header>
