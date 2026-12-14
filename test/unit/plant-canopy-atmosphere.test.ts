@@ -37,3 +37,14 @@ test("四季六天气逐分钟：光场和六处植株受光有界且连续",()=
     }
   }
 });
+
+test("蕨类图集的绒面调色仅改变材质，不改变通用受光规则",()=>{
+  for(const weather of ["clear","overcast","rain","fog"] as const){
+    const e=previewEnvironment("summer","12:30",weather);
+    const common=canopyPlantLight(e,215,455),fern=canopyPlantLight(e,215,455,"fern");
+    assert.ok(fern.saturation<=common.saturation);
+    assert.ok(fern.brightness>=.60&&fern.brightness<=1.12);
+    assert.equal(fern.hue,common.hue);
+    assert.deepEqual(canopyPlantLight(e,215,455,"broadleaf"),common);
+  }
+});

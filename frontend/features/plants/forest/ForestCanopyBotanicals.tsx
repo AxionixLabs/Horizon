@@ -34,12 +34,12 @@ export function ForestCanopyBotanicals({items,environment,occlusion=true,variant
       </mask>)}
     </defs>
     {samples.map(({site,form,frame:f,id})=>{
-      return <g key={id} data-site-id={site.id} data-canopy-plant-id={review?undefined:id} className={review?"forest-botanical-sample":"forest-canopy-plant"} mask={occlusion?"url(#"+key(site.id,"mask")+")":undefined}>
+      return <g key={id} data-site-id={site.id} data-plant-material={form==="fern"?"velvet":"botanical"} data-canopy-plant-id={review?undefined:id} className={review?"forest-botanical-sample":"forest-canopy-plant"} mask={occlusion?"url(#"+key(site.id,"mask")+")":undefined}>
         <svg x={f.x} y={f.y} width={f.width} height={f.height} overflow="hidden">
           <g className="canopy-plant-feedback" data-feedback={plantFeedback(id,selected,attention)} style={{transformOrigin:"50% "+PLANT_ART_ANCHOR*100+"%",transformBox:"view-box","--wind-lag-left":Math.round(site.x*.8)+"ms","--wind-lag-right":Math.round((1200-site.x)*.8)+"ms"} as CSSProperties}>
           <g className="forest-presence-plant" data-presence-kind={inAtmosphere?"plant":undefined} data-presence-x={site.x} data-presence-y={site.y-42} style={{transformOrigin:"50% "+PLANT_ART_ANCHOR*100+"%",transformBox:"view-box"}}>
           <g className={inAtmosphere?"forest-rooted-sway":undefined} style={{transformOrigin:"50% "+PLANT_ART_ANCHOR*100+"%",transformBox:"view-box",animationDelay:-(site.x%17)/2+"s",animationDuration:8+(site.x%7)+"s","--sway-angle":(form==="succulent"?1:2.4+environment.rain*1.5)+"deg"} as CSSProperties}>
-          <PlantArt form={form} environment={environment} painted={paint.status==="ready"} onPaintError={onPaintError} paintVariant={paint.variant} embedded paintFilter={inAtmosphere?canopyPlantLight(environment,site.x,site.y).filter:undefined}/>
+          <PlantArt form={form} environment={environment} painted={paint.status==="ready"} onPaintError={onPaintError} paintVariant={paint.variant} embedded paintFilter={inAtmosphere?canopyPlantLight(environment,site.x,site.y,form).filter:undefined}/>
           </g>
           </g>
           </g>

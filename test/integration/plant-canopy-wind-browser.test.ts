@@ -51,7 +51,7 @@ for(const backend of ["gpu","cpu"] as const)test("风场真实像素："+backend
           }return count;
         };
         const baselineTop=a[(row(100)*1200+600)*4+1]!,baselineBottom=a[(row(500)*1200+600)*4+1]!;
-        const output={available:true as const,ok,baselineTop,baselineBottom,leafDiff:diff(a,b,80,180,110,90),directionDiff:diff(b,c,80,180,110,90),centerDiff:diff(a,b,550,100,100,400),rootDiff:diff(a,b,205,445,20,20),edgeDiff:diff(a,b,0,150,1,100),materialDiff:diff(b,wet,80,180,110,90),materialCenter:diff(b,wet,550,100,100,400),materialRoot:diff(b,wet,205,445,20,20),sunCenter:diff(b,sun,550,100,100,400),sunRoot:diff(b,sun,205,445,20,20)};
+        const output={available:true as const,ok,baselineTop,baselineBottom,leafDiff:diff(a,b,80,180,110,90),directionDiff:diff(b,c,80,180,110,90),centerDiff:diff(a,b,550,100,100,400),rootDiff:diff(a,b,205,445,20,20),edgeDiff:diff(a,b,0,150,1,100),materialDiff:diff(b,wet,80,180,110,90),materialCenter:diff(b,wet,550,100,100,400),materialRoot:diff(b,wet,205,445,20,20),sunCenter:diff(b,sun,550,100,100,400),sunRoot:diff(b,sun,205,445,20,20),velvetDiff:diff(b,wet,85,480,105,70)};
         renderer.dispose();renderer.dispose();
         return {...output,afterDispose:draw(0,1,1,1)};
       },backend);
@@ -64,6 +64,7 @@ for(const backend of ["gpu","cpu"] as const)test("风场真实像素："+backend
       assert.ok(result.materialDiff>100,"wet material must affect leaf-colored pixels");
       assert.equal(result.materialCenter,0);assert.equal(result.materialRoot,0);
       assert.equal(result.sunCenter,0);assert.equal(result.sunRoot,0);
+      assert.ok(result.velvetDiff>100,"understory material must respond to rain");
       assert.equal(result.afterDispose,false);
     }finally{await browser.close();}
   }finally{await server.close();}

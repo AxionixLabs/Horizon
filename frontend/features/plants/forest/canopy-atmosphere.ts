@@ -18,15 +18,18 @@ export function canopyAtmosphere(e:ForestEnvironment){
 }
 
 /** 按原画投影计算局部植物受光。光源变化不改变植株坐标或形态。 */
-export function canopyPlantLight(e:ForestEnvironment,x:number,y:number){
+export function canopyPlantLight(e:ForestEnvironment,x:number,y:number,form?:string){
   if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>FOREST_VIEW.width||y<0||y>FOREST_VIEW.height)throw new RangeError("植株光场位置无效");
   const m=canopyAtmosphere(e);
   const u=x/FOREST_VIEW.width,v=y/FOREST_VIEW.height;
   const distance=Math.hypot((u-m.warmX)/.64,(v-.32)/.9);
   const direct=clamp(1-distance,0,1)*m.warmLight;
   const depth=clamp((v-.55)/.45,0,1);
-  const brightness=round(clamp(m.backgroundExposure*(.89+.10*depth)+direct*.15,.60,1.12));
-  const saturation=round(clamp(m.saturation*(.91+.07*depth),.64,1.04));
+  // 已有蕨类图集保留细叶纹理，阴天略提中间调，湿润时略降曝光；无额外叠层。
+  const velvet=form==="fern";
+  const ambient=velvet?e.daylight*(1-e.direct)*.018-e.wetness*.025:0;
+  const brightness=round(clamp(m.backgroundExposure*(.89+.10*depth)+direct*.15+ambient,.60,1.12));
+  const saturation=round(clamp(m.saturation*(.91+.07*depth)*(velvet?.96:1),.64,1.04));
   const hue=round(m.hue-2*(1-e.daylight));
   return {brightness,saturation,hue,filter:"brightness("+brightness+") saturate("+saturation+") hue-rotate("+hue+"deg)"};
 }

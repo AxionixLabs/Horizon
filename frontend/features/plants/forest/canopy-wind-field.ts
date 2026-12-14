@@ -37,7 +37,7 @@ precision highp float;
 varying highp vec2 uv;
 uniform sampler2D artwork;
 uniform vec2 shifts[5];
-uniform vec3 surfaces[5];
+uniform vec4 surfaces[5];
 const vec2 size=vec2(1200.0,600.0);
 float pocket(vec2 p,vec2 center,vec2 radius){
   return 1.0-smoothstep(0.18,1.0,length((p-center)/radius));
@@ -47,7 +47,7 @@ float fieldWeight(vec2 p,vec2 center,vec2 radius,float root){
 }
 void main(){
   vec2 p=uv*size,displacement=vec2(0.0);
-  vec3 surface=vec3(0.0);
+  vec4 surface=vec4(0.0);
   ${WIND_REGIONS.map((r,i)=>"float w"+i+"=fieldWeight(p,vec2("+gl(r.x)+","+gl(r.y)+"),vec2("+gl(r.rx)+","+gl(r.ry)+"),"+gl(r.rootY)+"); displacement+=shifts["+i+"]*w"+i+"; surface+=surfaces["+i+"]*w"+i+";").join("\n")}
   float protection=1.0;
   ${CANOPY_SITES.map(s=>"protection*=smoothstep(1.0,1.7,length((p-vec2("+gl(s.x)+","+gl(s.y)+"))/vec2("+gl(s.rx+20)+","+gl(s.ry+28)+")));").join("\n")}
@@ -58,7 +58,8 @@ void main(){
   float pigment=smoothstep(0.015,0.12,max(color.g,color.b)-color.r);
   float value=max(color.r,max(color.g,color.b));
   float highlight=smoothstep(0.28,0.70,value)*(1.0-smoothstep(0.86,1.0,value));
-  float gain=1.0+pigment*(highlight*surface.y-(1.0-highlight*0.55)*surface.x);
+  float velvet=smoothstep(0.025,0.13,max(color.g,color.b)-color.r)*smoothstep(0.08,0.32,value)*(1.0-smoothstep(0.50,0.80,value))*surface.w;
+  float gain=1.0+pigment*(highlight*surface.y-(1.0-highlight*0.55)*surface.x)+velvet;
   float green=smoothstep(0.025,0.16,color.g-color.r)*smoothstep(-0.015,0.10,color.g-color.b);
   float mid=smoothstep(0.23,0.55,color.g)*(1.0-smoothstep(0.78,0.96,color.g));
   float transmission=green*mid*surface.z;

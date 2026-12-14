@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { approachLeafClimate,leafSurfaceCoefficients,leafSurfaceGain,leafTransmission,leafChannelGain,LEAF_SURFACE_LIMITS } from "../../frontend/features/plants/forest/leaf-surface.js";
+import { approachLeafClimate,leafSurfaceCoefficients,leafSurfaceGain,leafTransmission,leafChannelGain,velvetDiffuseGain,LEAF_SURFACE_LIMITS } from "../../frontend/features/plants/forest/leaf-surface.js";
 const dry={wetness:0,daylight:1,direct:.8,lightX:.5},wet={...dry,wetness:1};
 const leaf={x:135,id:"left-leaf"};
 it("keeps neutral pixels unchanged and bounds the material response",()=>{
-  assert.deepEqual(leafSurfaceCoefficients(undefined,leaf,0),[0,0,0]);
+  assert.deepEqual(leafSurfaceCoefficients(undefined,leaf,0),[0,0,0,0]);
   const [dark,sheen]=leafSurfaceCoefficients(wet,leaf,2);
   assert.ok(dark>0&&sheen>0);
   assert.equal(leafSurfaceGain(.8,.8,.8,dark,sheen),1);
@@ -40,4 +40,18 @@ it("warm transmission is directional, daylight-gated and pigment selective",()=>
     const gain=leafSurfaceGain(r/10,g/10,b/10,.072,.14),t=leafTransmission(r/10,g/10,b/10,.065);
     for(let c=0;c<3;c++){const value=leafChannelGain(gain,t,c);assert.ok(value>=.928&&value<=1.14);}
   }
+});
+
+it("velvet understory has restrained gloss and broad midtone scattering",()=>{
+  const fern={x:leaf.x,id:"front-fern"};
+  const wax=leafSurfaceCoefficients(wet,leaf,3),matte=leafSurfaceCoefficients(wet,fern,3);
+  assert.ok(matte[1]<=wax[1]*.23+1e-12);
+  assert.ok(matte[2]<=wax[2]*.40+1e-12);
+  assert.ok(matte[3]>0&&matte[3]<=LEAF_SURFACE_LIMITS.velvet);
+  assert.equal(wax[3],0);
+  assert.equal(leafSurfaceCoefficients({...wet,daylight:0},fern,3)[3],0);
+  assert.equal(velvetDiffuseGain(.5,.5,.5,.048),0);
+  assert.equal(velvetDiffuseGain(0,0,0,.048),0);
+  assert.equal(velvetDiffuseGain(.92,1,.94,.048),0);
+  assert.ok(velvetDiffuseGain(.12,.35,.28,.048)>0);
 });

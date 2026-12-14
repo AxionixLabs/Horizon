@@ -45,11 +45,11 @@ export function createCanopyWindRenderer(canvas:HTMLCanvasElement,artwork:HTMLCa
     const shifts=gl.getUniformLocation(program,"shifts[0]"),surfaces=gl.getUniformLocation(program,"surfaces[0]");
     gl.viewport(0,0,canvas.width,canvas.height);
     if(gl.getError()!==gl.NO_ERROR)throw Error("wind texture unavailable");
-    const vectors=new Float32Array(WIND_REGIONS.length*2),materials=new Float32Array(WIND_REGIONS.length*3);
+    const vectors=new Float32Array(WIND_REGIONS.length*2),materials=new Float32Array(WIND_REGIONS.length*4);
     return {dispose,draw(frame:WindFrame){
       if(disposed||gl.isContextLost())return false;
-      WIND_REGIONS.forEach((region,i)=>{const [x,y]=windShift(region,frame),[darken,sheen,transmission]=leafSurfaceCoefficients(frame.surface,region,x,frame.blend);vectors[i*2]=x;vectors[i*2+1]=y;materials[i*3]=darken;materials[i*3+1]=sheen;materials[i*3+2]=transmission;});
-      gl.uniform2fv(shifts,vectors);gl.uniform3fv(surfaces,materials);
+      WIND_REGIONS.forEach((region,i)=>{const [x,y]=windShift(region,frame),[darken,sheen,transmission,diffuse]=leafSurfaceCoefficients(frame.surface,region,x,frame.blend);vectors[i*2]=x;vectors[i*2+1]=y;materials[i*4]=darken;materials[i*4+1]=sheen;materials[i*4+2]=transmission;materials[i*4+3]=diffuse;});
+      gl.uniform2fv(shifts,vectors);gl.uniform4fv(surfaces,materials);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
       return !gl.isContextLost();
     }};

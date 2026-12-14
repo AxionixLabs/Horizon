@@ -1,5 +1,5 @@
 import { WIND_REGIONS,WIND_RENDER_SIZE,windSpatialWeight } from "./canopy-wind-field.js";
-import { leafSurfaceCoefficients,leafSurfaceGain,leafTransmission,leafChannelGain } from "./leaf-surface.js";
+import { leafSurfaceCoefficients,leafSurfaceGain,leafTransmission,leafChannelGain,velvetDiffuseGain } from "./leaf-surface.js";
 import { windShift } from "./wind-temporal.js";
 import type { WindFrame } from "./canopy-wind-renderer.js";
 
@@ -30,7 +30,7 @@ export function createCpuCanopyWindRenderer(canvas:HTMLCanvasElement,artwork:HTM
       if(disposed)return false;
       for(const patch of patches){
         const {region,x,y,w,image,weights,indices}=patch,[dx,dy]=cpuWindShift(region,frame);
-        const output=image.data,[darken,sheen,transmission]=leafSurfaceCoefficients(frame.surface,region,dx,frame.blend);
+        const output=image.data,[darken,sheen,transmission,diffuse]=leafSurfaceCoefficients(frame.surface,region,dx,frame.blend);
         for(const k of indices){
           const weight=weights[k]!,sx=clamp(x+k%w-dx*weight,0,width-1),sy=clamp(y+Math.floor(k/w)-dy*weight,0,height-1);
           const ix=Math.floor(sx),iy=Math.floor(sy),fx=sx-ix,fy=sy-iy;
@@ -38,9 +38,9 @@ export function createCpuCanopyWindRenderer(canvas:HTMLCanvasElement,artwork:HTM
           for(let channel=0;channel<3;channel++){
             output[k*4+channel]=(pixels[a+channel]!*(1-fx)+pixels[b+channel]!*fx)*(1-fy)+(pixels[c+channel]!*(1-fx)+pixels[d+channel]!*fx)*fy;
           }
-          if(darken||sheen||transmission){
+          if(darken||sheen||transmission||diffuse){
             const offset=k*4,r=output[offset]!/255,g=output[offset+1]!/255,b=output[offset+2]!/255;
-            const gain=leafSurfaceGain(r,g,b,darken*weight,sheen*weight),tint=leafTransmission(r,g,b,transmission*weight);
+            const gain=leafSurfaceGain(r,g,b,darken*weight,sheen*weight)+(diffuse?velvetDiffuseGain(r,g,b,diffuse*weight):0),tint=leafTransmission(r,g,b,transmission*weight);
             output[offset]=output[offset]!*leafChannelGain(gain,tint,0);output[offset+1]=output[offset+1]!*leafChannelGain(gain,tint,1);output[offset+2]=output[offset+2]!*leafChannelGain(gain,tint,2);
           }
         }
