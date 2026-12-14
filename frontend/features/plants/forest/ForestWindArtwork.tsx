@@ -1,3 +1,4 @@
+import { refineOrganicTexture } from "./organic-texture.js";
 import { ForestDewLayer } from "./ForestDewLayer.js";
 import { DEW_ANCHORS,approachDew,dewOpacity,dewPosition,dripAnchors } from "./dew-optics.js";
 import { useEffect,useRef } from "react";
@@ -105,6 +106,8 @@ export function ForestWindArtwork({url,repairUrl,active,environment,gust,drip}:{
         const layer=document.createElement("canvas");layer.width=WIND_RENDER_SIZE.width;layer.height=WIND_RENDER_SIZE.height;
         const ctx=layer.getContext("2d");if(!ctx)throw Error("wind source unavailable");
         ctx.drawImage(image,0,0,layer.width,layer.height);if(repair)ctx.drawImage(repair,0,0,layer.width,layer.height);
+        // 同一份源纹理供 CPU/GPU 使用；增强失败不影响原画风动。
+        try{const texture=ctx.getImageData(0,0,layer.width,layer.height);refineOrganicTexture(texture.data);ctx.putImageData(texture,0,0);}catch{/* 保留未增强原画 */}
         source=layer;loading=false;sync();
       })().catch(()=>{loads.abort();if(!disposed){loading=false;fallback("artwork");}});
     };
