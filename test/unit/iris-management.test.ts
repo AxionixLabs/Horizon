@@ -16,13 +16,12 @@ it("imports only managed fields and keeps a valid template selection", () => {
   assert.throws(() => importSettings(initial, { startup_enabled: "false" }));
 });
 
-it("restricts Iris routes and sidebar to settings editors", () => {
+it("makes the Iris route and sidebar available without additional permissions", () => {
   assert.equal(resolvePage({ hash: "#iris", search: "" }), "iris");
-  for (const permissions of [[], rolePermissions(["member"]), rolePermissions(["admin"])]) {
-    assert.equal(moduleDestination("iris", permissions), undefined);
-    assert.equal(visibleModules(permissions).some(m => m.id === "iris"), false);
+  for (const permissions of [[], rolePermissions(["member"]), rolePermissions(["admin"]), rolePermissions(["super_admin"])]) {
+    assert.equal(moduleDestination("iris", permissions), "#iris");
+    assert.equal(visibleModules(permissions).some(m => m.id === "iris"), true);
   }
-  assert.equal(moduleDestination("iris", rolePermissions(["super_admin"])), "#iris");
 });
 
 it("keeps project prompt templates separate and excludes API keys from saved and exported settings", () => {
