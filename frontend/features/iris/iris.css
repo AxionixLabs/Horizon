@@ -1,0 +1,32 @@
+.iris-config { max-width: 1100px; color: var(--ink); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.iris-config h1, .iris-config h2 { margin: 0; font-weight: 600; }
+.iris-config h1 { font-size: 28px; }
+.iris-config h2 { font-size: 17px; margin-right: auto; }
+.iris-config p, .iris-config span { color: var(--muted); font-size: 13px; }
+.iris-config p { margin: 6px 0 18px; }
+.iris-config b { color: var(--blue); background: var(--mist); border-radius: 6px; padding: 3px 9px; font-size: 12px; }
+.iris-config nav { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 22px 0 16px; border-bottom: 1px solid var(--line); }
+.iris-config nav button { font: inherit; padding: 10px 3px; color: var(--muted); border: 0; background: transparent; border-bottom: 2px solid transparent; }
+.iris-config nav button[aria-pressed=true] { color: var(--blue); border-color: currentColor; font-weight: 600; }
+.iris-config button, .iris-config summary { cursor: pointer; max-width: 100%; }
+.iris-config button:disabled { cursor: default; opacity: .48; }
+.iris-config fieldset { border: none; padding: 0; margin: 0; min-width: 0; }
+.ir-card, .iris-config footer { padding: clamp(16px, 2vw, 28px); background: var(--panel); border: 1px solid var(--line); border-radius: 16px; }
+.ir-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.ir-row span { margin-right: auto; }
+.ir-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 24px; margin: 18px 0; }
+.iris-config label { display: grid; gap: 7px; min-width: 0; font-size: 13px; font-weight: 500; }
+.iris-config :is(input:not([type=checkbox],[type=file]), select, textarea) { width: 100%; min-width: 0; box-sizing: border-box; padding: 10px 12px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; font: inherit; font-weight: 400; }
+.iris-config :is(input, select, textarea, button):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.iris-config textarea { resize: vertical; line-height: 1.7; margin-bottom: 12px; }
+.iris-config label.ir-check { display: flex; align-items: center; align-self: end; min-height: 42px; cursor: pointer; }
+.ir-check input { accent-color: var(--blue); width: 17px; height: 17px; margin: 0; }
+.iris-config article { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.iris-config footer { position: sticky; bottom: 10px; padding: 14px 18px; margin-top: 14px; box-shadow: 0 4px 20px #00000009; }
+.ir-empty { padding: 52px 0; text-align: center; background: var(--mist); color: var(--muted); border-radius: 10px; }
+@media (max-width: 760px) {
+  .ir-grid { grid-template-columns: 1fr; }
+  .iris-config footer span { flex-basis: 100%; }
+  .iris-config nav { gap: 4px 12px; }
+  .iris-config .platform-button, .iris-config .platform-primary { padding: 8px 10px; }
+}

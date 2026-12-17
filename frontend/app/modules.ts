@@ -1,4 +1,4 @@
-export type PageId = "home" | "tasks" | "settings" | "qa" | "reports" | "plants" | "assets" | "overtime";
+export type PageId = "home" | "tasks" | "settings" | "qa" | "reports" | "plants" | "assets" | "overtime" | "iris";
 export type IconName = "home" | "tasks" | "settings" | "report" | "calendar" | "chevron" | "arrow" | "theme" | "close" | "circle-close" | "lock" | "logout" | "crown" | "shield" | "user" | "key" | "plant" | "devices" | "black-hole" | "supernova" | "eye" | "eye-closed";
 
 export interface PlatformModule {
@@ -21,13 +21,14 @@ export const modules: readonly PlatformModule[] = [
   { id: "overtime", title: "加班清单", description: "年度记录、月历与加班产物", group: "工作台", icon: "calendar", href: "#overtime", page: "overtime", permission: "overtime:read" },
   { id: "assets", title: "资产管理", description: "测试手机台账、借用与归还", group: "工作台", icon: "devices", href: "#assets", page: "assets", permission: "management:read" },
   { id: "plants", title: "植间来信", description: "植物养护与生长记录", group: "工作台", icon: "plant", href: "#plants", page: "plants", permission: "plants:read", hideWhenUnavailable: true },
+  { id: "iris", title: "Iris配置", description: "AI 一键提单、主题、更新包与程序配置", group: "数据与配置", icon: "theme", href: "#iris", page: "iris", permission: "settings:write", hideWhenUnavailable: true },
   { id: "settings", title: "数据设置", description: "项目平台与人员配置", group: "数据与配置", icon: "settings", href: "#settings", page: "settings", permission: "settings:read" },
 ];
 
 export function resolvePage(location: Pick<Location, "hash" | "search">): PageId {
   const page = location.hash.split("?")[0] ?? "";
   if (page === "#assets" || page.startsWith("#assets/")) return "assets";
-  if (page === "#qa" || page === "#reports" || page === "#plants" || page === "#overtime") return page.slice(1) as PageId;
+  if (page === "#iris" || page === "#qa" || page === "#reports" || page === "#plants" || page === "#overtime") return page.slice(1) as PageId;
   if (location.hash === "#settings" || (!location.hash && new URLSearchParams(location.search).get("view") === "settings")) return "settings";
   if (["#tasks", "#overview", "#execution", "#evidence", "#projects"].includes(location.hash)) return "tasks";
   return "home";
