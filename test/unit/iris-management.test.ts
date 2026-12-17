@@ -1,11 +1,9 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { parseEnv } from "node:util";
 import { rolePermissions } from "../../src/security/types.js";
 import { moduleDestination, visibleModules } from "../../frontend/app/module-navigation.js";
 import { resolvePage } from "../../frontend/app/modules.js";
-import { aiEnvironment } from "../../frontend/features/iris/ai-settings.js";
 import { exportSettings, importSettings, initial, pointer, readScene, restoreSettings, validate, verifyRelease } from "../../frontend/features/iris/model.js";
 
 it("imports only managed fields and keeps a valid template selection", () => {
@@ -42,8 +40,6 @@ it("keeps project prompt templates separate and excludes API keys from saved and
   assert.equal(next.ai_project_prompt_templates.web?.[0]?.prompt, "记录浏览器");
   assert.throws(() => importSettings(next, { ai_project_prompt_templates: { mobile: [prompt, prompt] } }));
   assert.throws(() => importSettings(next, { ai_service: { AI_BASE_URL: "https://example.org/?key=test" } }));
-  assert.equal(Object.hasOwn(parseEnv(aiEnvironment(next.ai_service, "")), "AI_API_KEY"), false);
-  assert.equal(parseEnv(aiEnvironment(next.ai_service, "test-key#value")).AI_API_KEY, "test-key#value");
 });
 
 it("checks client settings and only extracts theme metadata", () => {

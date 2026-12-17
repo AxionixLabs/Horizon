@@ -1,92 +1,118 @@
 import { useEffect, useRef, useState } from "react";
-import { download, pointer, verifyRelease, type Release } from "./model.js";
+import { createPortal } from "react-dom";
+import type { ReleaseRow } from "../../../src/deskflow-update/catalog.js";
+import { requestJson } from "../../shared/api.js";
+import { Dialog } from "../../shared/Dialog.js";
 
-interface Catalog { items: Release[]; active: string; revision: number }
+const endpoint = "/api/v1/iris/releases";
+interface Catalog { items: ReleaseRow[]; writable: boolean; preview?: boolean }
 
-// Keep file handles as structured-cloned blobs. A single transaction also commits the recommendation.
-function catalog(account: string, next?: Catalog): Promise<Catalog> {
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open("horizon-iris-v1", 1);
-    open.onupgradeneeded = () => open.result.createObjectStore("catalog");
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const db = open.result;
-      const tx = db.transaction("catalog", next ? "readwrite" : "readonly");
-      const store = tx.objectStore("catalog");
-      const request = store.get(account);
-      let result: Catalog;
-      tx.onabort = () => reject(tx.error ?? Error("更新包列表已变化，请刷新页面。"));
-      tx.oncomplete = () => resolve(result);
-      request.onsuccess = () => {
-        result = request.result ?? { items: [], active: "", revision: 0 };
-        if (!next) return;
-        if (next.revision !== result.revision) return tx.abort();
-        result = { ...next, revision: next.revision + 1 };
-        store.put(result, account);
-      };
-      db.close();
-    };
-  });
+export function Releases() {
+  const [data, setData] = useState<Catalog>();
+  const [selected, select] = useState<ReleaseRow>();
+  const [message, report] = useState("");
+  const [refresh, reload] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setData(undefined);
+    report("");
+    requestJson<Catalog>(endpoint, { signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted) setData(result);
+    }, error => {
+      if (!controller.signal.aborted) report(error.message);
+    });
+    return () => controller.abort();
+  }, [refresh]);
+  return <>
+    <div className="ir-row">
+      <h2>更新包管理</h2>
+      <button className="platform-button" onClick={() => reload(refresh + 1)}>刷新</button>
+    </div>
+    {data?.preview && <p>本地调试使用 83 共享目录的副本，修改仅写入副本。</p>}
+    <p role="status">{message || (!data ? "正在读取版本…" : "")}</p>
+    {data && !data.items.length && <div className="ir-empty">暂无版本，请确认已挂载 83 更新目录。</div>}
+    {data?.items.map(item => <button key={item.version} className="ir-version" onClick={() => select(item)}>
+      <strong>v{item.version}</strong>
+      {item.recommended && <b>当前推荐</b>}
+      <span>{item.mandatory ? "强制更新" : "可选更新"}</span>
+      <span>{item.files.length} 个文件</span>
+      <span>{item.releaseNotes[0]}</span>
+      <strong>{data.writable ? "编辑" : "查看"} ›</strong>
+    </button>)}
+    {selected && data && <Editor item={selected} writable={data.writable} close={() => select(undefined)} saved={next => {
+      setData({ ...data, items: data.items.map(item => item.version === next.version ? next : item) });
+      report("已保存 v" + next.version + " 的更新信息。");
+      select(undefined);
+    }} />}
+  </>;
 }
 
-export function Releases({ account }: { account: string }) {
-  const [data, setData] = useState<Catalog>();
+function Editor({ item, writable, close, saved }: {
+  item: ReleaseRow; writable: boolean; close: () => void; saved: (row: ReleaseRow) => void;
+}) {
+  const [notes, setNotes] = useState(item.releaseNotes.join("\n"));
+  const [mandatory, setMandatory] = useState(item.mandatory);
+  const [removed, setRemoved] = useState<string[]>([]);
+  const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    catalog(account).then(setData, () => setMessage("无法读取更新包，请确认浏览器允许本地存储。"));
-  }, [account]);
-  async function save(next: Catalog) {
-    setBusy(true);
-    try {
-      setData(await catalog(account, next));
-      setMessage("更新包列表已保存到本机。");
-    } catch (e) {
-      setMessage(e instanceof DOMException ? "写入失败，请检查浏览器存储空间和文件访问权限。" : String(e));
-    } finally { setBusy(false); }
+  const dirty = Boolean(removed.length || files.length || mandatory !== item.mandatory || notes !== item.releaseNotes.join("\n"));
+  function cancel() {
+    if (!busy && (!dirty || confirm("放弃本次更新包修改？"))) close();
   }
-  async function add(files: File[]) {
-    if (!data) return;
-    const manifest = files.find(f => f.name.toLowerCase() === "version.json");
-    const zip = files.find(f => /\.zip$/i.test(f.name));
-    if (!manifest || !zip || files.length !== 2) return setMessage("请同时选择 Version.json 和对应的 ZIP 文件。");
+  async function save() {
+    if (removed.length && !confirm("保存后将删除 " + removed.join("、") + "，确认继续？")) return;
+    const form = new FormData();
+    form.set("version", item.version);
+    form.set("revision", item.revision);
+    form.set("notes", notes);
+    form.set("mandatory", String(mandatory));
+    for (const name of removed) form.append("remove", name);
+    for (const file of files) form.append("file", file);
     setBusy(true);
-    setMessage("正在核对文件名、大小和 SHA-256…");
+    setError("");
     try {
-      const item = await verifyRelease(manifest, zip);
-      if (data.items.some(r => r.latestVersion === item.latestVersion)) throw Error("该版本已存在，不能覆盖。");
-      await save({ ...data, items: [item, ...data.items] });
-    } catch (e) {
-      setMessage(e instanceof Error && e.message.includes("。") ? e.message : "校验失败，请检查清单格式和更新包。");
-    } finally { setBusy(false); }
+      saved(await requestJson<ReleaseRow>(endpoint, { method: "POST", body: form }, 300000));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "保存失败，请刷新后重试。");
+      setBusy(false);
+    }
   }
-  return <fieldset disabled={busy || !data}>
-    <div className="ir-row"><h2>更新包管理</h2>
-      <button className="platform-button" onClick={() => download("latest.json", pointer(data?.items.find(r => r.latestVersion === data.active)))}>导出 latest.json</button>
-      <input type="file" ref={input} hidden multiple accept=".json,.zip" onChange={e => {
-        void add(Array.from(e.target.files ?? [])); e.target.value = "";
-      }} />
-      <button className="platform-primary" onClick={() => input.current?.click()}>导入更新包</button>
+  return createPortal(<Dialog id="iris-release" titleId="iris-release-title" className="iris-config ir-card ir-editor"
+    backdropClassName="ir-backdrop" onClose={cancel}>
+    <h2 id="iris-release-title">更新包 v{item.version}</h2>
+    <fieldset disabled={busy || !writable}>
+      <label>更新说明（每行一条）<textarea rows={5} value={notes} onChange={event => setNotes(event.target.value)} /></label>
+      <label className="ir-check"><input type="checkbox" checked={mandatory} onChange={event => setMandatory(event.target.checked)} />强制更新</label>
+      <article>
+        <div className="ir-row"><h2>附件</h2>
+          <input type="file" hidden multiple ref={input} accept=".zip,.7z,.exe,.msi,.txt,.png,.jpg,.jpeg,.webp" onChange={event => {
+            const next = [...files, ...Array.from(event.target.files ?? [])];
+            event.target.value = "";
+            if (next.reduce((sum, file) => sum + file.size, 0) > 200 * 1024 * 1024) return setError("每次上传合计最多 200 MiB。");
+            setError("");
+            setFiles(next);
+          }} />
+          {writable && <button className="platform-button" onClick={() => input.current?.click()}>上传附件</button>}
+        </div>
+        {item.files.map(file => <div key={file.name} className="ir-row ir-file">
+          <span>{file.name} · {(file.size / 1048576).toFixed(2)} MiB</span>
+          {item.packageName === file.name ? <b>主更新包</b> : writable && <button className="platform-button"
+            onClick={() => setRemoved(removed.includes(file.name) ? removed.filter(name => name !== file.name) : [...removed, file.name])}>
+            {removed.includes(file.name) ? "撤销删除" : "删除"}</button>}
+        </div>)}
+        {files.map((file, index) => <div key={index} className="ir-row ir-file">
+          <span>{file.name} · 待上传</span>
+          <button className="platform-button" onClick={() => setFiles(files.filter((_, i) => i !== index))}>移除</button>
+        </div>)}
+      </article>
+    </fieldset>
+    {error && <p role="alert">{error}</p>}
+    <div className="ir-row ir-actions">
+      <button className="platform-button" disabled={busy} onClick={cancel}>{writable ? "取消" : "关闭"}</button>
+      {writable && <button className="platform-primary" disabled={busy || !dirty || !notes.trim()} onClick={() => void save()}>
+        {busy ? "正在保存…" : "保存修改"}</button>}
     </div>
-    <p>同时选择 Version.json 和全量 ZIP（最大 512 MiB）。校验通过后立即保存到本地。未推荐版本时，导出的清单将暂停更新。</p>
-    <p role="status">{message}</p>
-    {data && !data.items.length && <div className="ir-empty">暂无更新包</div>}
-    {data?.items.map(r => {
-      const selected = data.active === r.latestVersion;
-      return <article key={r.latestVersion}>
-        <div className="ir-row"><strong>v{r.latestVersion}</strong>{selected && <b>当前推荐</b>}
-          <span>{r.mandatory ? "强制更新" : "可选更新"} · {(r.zip.size / 1048576).toFixed(2)} MB</span>
-          <button className="platform-button" onClick={() => void save({ ...data, active: selected ? "" : r.latestVersion })}>{selected ? "暂停推荐" : "设为推荐"}</button>
-          <button className="platform-button" disabled={selected} onClick={() => {
-            if (confirm("从本机删除版本 " + r.latestVersion + " 及其文件？")) void save({ ...data, items: data.items.filter(i => i !== r) });
-          }}>删除</button></div>
-        <p>{r.releaseNotes?.join(" · ")}</p>
-        <details><summary>文件与校验信息</summary><p>SHA-256　{r.sha256}</p>
-          <button className="platform-button" onClick={() => download("Version.json", r.manifest)}>Version.json</button>{" "}
-          <button className="platform-button" onClick={() => download(r.assetName, r.zip)}>{r.assetName}</button>
-        </details>
-      </article>;
-    })}
-  </fieldset>;
+  </Dialog>, document.body);
 }

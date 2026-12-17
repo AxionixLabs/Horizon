@@ -62,18 +62,3 @@ export function readProjectTemplates(value: unknown): ProjectTemplates {
     })];
   }));
 }
-
-function envValue(value: string | boolean) {
-  const text = String(value);
-  if (/^[A-Za-z0-9_.:/-]*$/.test(text)) return text;
-  const quote = ["'", '"', "`"].find(candidate => !text.includes(candidate));
-  if (!quote || /[\r\n\0]/.test(text)) throw Error("配置值无法复制为 .env 格式，请在 .env 中直接填写。");
-  return quote + text + quote;
-}
-
-export function aiEnvironment(service: AiService, key: string) {
-  const settings = Object.entries(readAiService(service));
-  const apiKey = key.trim();
-  if (apiKey) settings.splice(5, 0, ["AI_API_KEY", apiKey]);
-  return settings.map(([name, value]) => name + "=" + envValue(value)).join("\n");
-}

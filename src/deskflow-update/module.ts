@@ -2,6 +2,7 @@ import { exactPath } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
 import type { DeskflowUpdateConfig } from "./config.js";
 import { IrisReleaseSource } from "./iris-release.js";
+import { registerCatalog } from "./catalog-routes.js";
 import { checkDeskflowUpdate, InvalidDeskflowVersion, parseDeskflowCurrentVersion } from "./manifest.js";
 
 const NO_STORE = { "cache-control": "no-store" } as const;
@@ -11,6 +12,7 @@ export function createDeskflowUpdateModule(config: DeskflowUpdateConfig, cacheDi
     name: "deskflow-update",
     register({ http }) {
       const iris = new IrisReleaseSource(config, fetch, cacheDirectory);
+      const removeCatalog = registerCatalog(http, process.platform === "win32" ? "Z:/iris/releases" : "/mnt/iris/releases", config);
       const removeVersion = http.register({
         id: "deskflow.version",
         method: "GET",
@@ -32,6 +34,7 @@ export function createDeskflowUpdateModule(config: DeskflowUpdateConfig, cacheDi
         },
       });
       return () => {
+        removeCatalog();
         removeVersion();
         iris.dispose();
       };

@@ -1,7 +1,8 @@
+import type { Scene } from "../../../src/deskflow-update/theme-package.js";
+export { readScene, readThemePackage, type Scene } from "../../../src/deskflow-update/theme-package.js";
 import { parseDeskflowReleaseMetadata } from "../../../src/deskflow-update/manifest.js";
 import { initialAiService, readAiService, readProjectTemplates, type ProjectTemplates } from "./ai-settings.js";
 
-export interface Scene { id: string; name: string; version: string; enabled: boolean }
 export const initial = {
   analysis_endpoint_mode: "auto", submission_recording_radius_seconds: 15, submission_echo: true,
   ai_submission_hotkey: "ctrl+shift+b", ai_last_prompt_template_id: "default-mobile-bug",
@@ -91,15 +92,6 @@ export function restoreSettings(value: unknown): Config {
   return importSettings(base, raw);
 }
 
-export function readScene(value: unknown): Scene {
-  const data = value as Partial<Scene> & { format?: unknown; schemaVersion?: unknown };
-  if (data?.format !== "iris-theme" || data.schemaVersion !== 5 || typeof data.id !== "string"
-    || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(data.id) || data.id === "none" || typeof data.name !== "string"
-    || !data.name.trim() || data.name.length > 80 || typeof data.version !== "string" || !/^\d+\.\d+\.\d+$/.test(data.version))
-    throw Error("请选择 Iris v5 主题目录中的 theme.json。");
-  return { id: data.id, name: data.name.trim(), version: data.version, enabled: true };
-}
-
 async function sha256(blob: Blob) {
   const bytes = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
   return Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, "0")).join("");
@@ -121,12 +113,4 @@ export type Release = Awaited<ReturnType<typeof verifyRelease>>;
 export function pointer(release?: Release) {
   return release ? { enabled: true, version: release.latestVersion, manifest: release.latestVersion + "/Version.json",
     metadataSha256: release.metadataSha256 } : { enabled: false };
-}
-
-export function download(name: string, value: unknown) {
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(value instanceof Blob ? value : new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }));
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }

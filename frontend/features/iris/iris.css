@@ -30,3 +30,12 @@
   .iris-config nav { gap: 4px 12px; }
   .iris-config .platform-button, .iris-config .platform-primary { padding: 8px 10px; }
 }
+.ir-version { width: 100%; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; background: var(--panel); color: var(--ink); text-align: left; border: 0; border-top: 1px solid var(--line); padding: 18px 8px; font: inherit; }
+.ir-version:hover { background: var(--mist); }
+.ir-version span:last-of-type { flex: 1 1 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ir-version strong:last-child { color: var(--blue); }
+.ir-backdrop { position: fixed; inset: 0; background: rgb(10 22 40 / 38%); z-index: 1200; display: grid; place-items: center; padding: 16px; }
+.iris-config.ir-editor { width: min(620px, 100%); max-height: 90dvh; overflow: auto; box-shadow: 0 20px 65px #0002; }
+.ir-editor fieldset { margin-top: 20px; }
+.ir-editor .ir-file { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.ir-editor .ir-actions { justify-content: flex-end; margin-top: 20px; }

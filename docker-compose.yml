@@ -54,6 +54,8 @@ services:
       - dingtalk_mcp_data:/app/data/dingtalk-mcp
       - release_artifacts_data:/app/data/releases
       - iris_update_data:/app/data/iris-update
+      - /mnt/iris/releases:/mnt/iris/releases
+      - /mnt/iris/themes:/mnt/iris/themes
     depends_on:
       postgres:
         condition: service_healthy
