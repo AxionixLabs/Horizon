@@ -66,14 +66,14 @@ describe("Relay runtime", () => {
   it("registers the default domain modules and their capabilities", async () => {
     const application = createDefaultRelayApplication(config);
 
-    assert.deepEqual(application.listModules(), ["security", "event-history", "notifications", "ai", "ai-settings", "workflows", "pipeline-evidence", "management-ui", "phone-loans", "overtime", "overtime-reminders", "test-management", "test-platform", "task-assignment-notifications", "task-notifications", "test-reports", "release-artifacts", "publication-review", "qa-reports", "web-task-sync", "zentao-statistics", "zentao-webhook"]);
+    assert.deepEqual(application.listModules(), ["security", "event-history", "notifications", "ai", "ai-settings", "workflows", "pipeline-evidence", "management-ui", "phone-loans", "plants", "plants-climate", "plants-ai", "overtime", "overtime-reminders", "test-management", "test-platform", "task-assignment-notifications", "task-notifications", "test-reports", "release-artifacts", "publication-review", "qa-reports", "web-task-sync", "zentao-statistics", "zentao-webhook"]);
     const capabilities = application.capabilities.list().map((capability) => capability.name);
     assert(capabilities.includes("notifications.preview-push"));
     assert(capabilities.includes("notifications.queue.status"));
     assert(capabilities.includes("audit.events.query"));
     assert(capabilities.includes("tests.runs.ingest"));
     const preview = await application.capabilities.invoke("notifications.preview-push", {
-      payload: { ref: "refs/heads/main", repository: { name: "platform" }, commits: [] },
+      payload: { ref: "refs/heads/main", repository: { name: "horizon" }, commits: [] },
     }) as { markdown: string };
     assert.match(preview.markdown, /horizon/);
     const queue = await application.capabilities.invoke("notifications.queue.status", {}) as { ready: boolean };
@@ -85,17 +85,16 @@ describe("Relay runtime", () => {
     assert.equal(application.http.resolve("GET", "/api/v1/releases"), undefined);
   });
 
-  it("registers DeskFlow routes only when the GitLab release source is configured", async () => {
+  it("registers only the version route when intranet updates are configured", async () => {
     const disabled = createDefaultRelayApplication(config);
     assert.equal(disabled.http.resolve("GET", "/deskflow/Version"), undefined);
     await disabled.dispose();
 
     const enabled = createDefaultRelayApplication({ ...config,
-      deskflowUpdate: { gitlabBaseUrl: "http://gitlab.test", projectPath: "toolbox/deskflow", token: "private-token",
-        publicBaseUrl: "http://relay.test", timeoutMs: 5_000 } });
+      deskflowUpdate: { baseUrl: "http://files.test/releases/", target: "latest" } });
     assert(enabled.listModules().includes("deskflow-update"));
     assert(enabled.http.resolve("GET", "/deskflow/Version"));
-    assert(enabled.http.resolve("GET", "/deskflow/downloads/v0.2.1/DeskFlow.zip"));
+    assert(!enabled.http.resolve("GET", "/deskflow/downloads/v0.2.1/DeskFlow.zip"));
     await enabled.dispose();
   });
 

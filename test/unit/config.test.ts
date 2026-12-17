@@ -6,7 +6,7 @@ const ENVIRONMENT_KEYS = [
   "DINGTALK_MCP_SESSION_ENABLED", "DINGTALK_MCP_INSTANCE_ID", "DINGTALK_MCP_SESSION_KEY", "DINGTALK_MCP_SESSION_DIR", "DINGTALK_MCP_BROWSER_PATH",
   "AGENT_ENABLED", "AGENT_CLIENTS_JSON", "AGENT_MAX_ROUNDS", "AGENT_MAX_DURATION_MS", "AGENT_MAX_CONCURRENT_RUNS", "AGENT_MAX_PENDING_RUNS", "AGENT_MAX_OUTPUT_TOKENS",
   "DESKFLOW_GITLAB_BASE_URL", "DESKFLOW_GITLAB_PROJECT", "DESKFLOW_GITLAB_TOKEN", "DESKFLOW_GITLAB_TIMEOUT_MS", "DESKFLOW_PUBLIC_BASE_URL",
-  "IRIS_GITHUB_REPOSITORY", "IRIS_UPDATE_TARGET", "IRIS_UPDATE_METADATA_SHA256",
+  "IRIS_RELEASE_BASE_URL", "IRIS_UPDATE_TARGET", "IRIS_UPDATE_METADATA_SHA256",
   "RELEASE_ID", "AUTH_SESSION_TTL_MS", "AUTH_COOKIE_NAME", "AUTH_SECURE_COOKIE", "AUTH_BOOTSTRAP_USERNAME", "AUTH_BOOTSTRAP_PASSWORD", "WEBHOOK_GITLAB_TOKEN", "WEBHOOK_GITHUB_SECRET", "WEBHOOK_RELEASE_TOKEN", "RELEASE_UPLOAD_TOKEN", "RELEASE_READ_TOKEN", "RELEASE_ARTIFACTS_DIR", "WEBHOOK_TRUSTED_IPS",
   "NOTIFICATION_RECOVERY_INTERVAL_MS", "ZENTAO_STATS_ENABLED", "ZENTAO_STATS_WEBHOOK_URL",
   "ZENTAO_WEBHOOK_ENABLED", "ZENTAO_WEBHOOK_TOKEN", "ZENTAO_WEBHOOK_TRUSTED_IPS", "ZENTAO_WEBHOOK_TEST_ACCESS_TOKEN", "ZENTAO_WEBHOOK_TEST_SECRET",
@@ -71,15 +71,10 @@ describe("configuration", () => {
     withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", GALAXY_PROJECT_LINKS_JSON: '{"New Tool":"https://tools.example.test/"}' },
       () => assert.deepEqual(loadConfig().releaseTesting?.initialGalaxyProjectUrls, { "new tool": "https://tools.example.test/" }));
   });
-  it("defaults to Iris discovery and accepts an additional GitLab release configuration", () => {
-    const iris = { repository: "AxionixLabs/Iris", mode: "latest" };
-    withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret" },
-      () => assert.deepEqual(loadConfig().deskflowUpdate, { iris }));
+  it("uses the intranet release root even when old source settings remain", () => {
     withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret",
-      DESKFLOW_GITLAB_BASE_URL: "http://gitlab.test", DESKFLOW_GITLAB_PROJECT: "toolbox/deskflow",
-      DESKFLOW_GITLAB_TOKEN: "private-token", DESKFLOW_PUBLIC_BASE_URL: "http://relay.test" },
-    () => assert.deepEqual(loadConfig().deskflowUpdate, { gitlabBaseUrl: "http://gitlab.test", projectPath: "toolbox/deskflow",
-      token: "private-token", publicBaseUrl: "http://relay.test", timeoutMs: 30_000, iris }));
+      DESKFLOW_GITLAB_BASE_URL: "http://old.test", IRIS_RELEASE_BASE_URL: "https://files.test/releases" },
+      () => assert.deepEqual(loadConfig().deskflowUpdate, { baseUrl: "https://files.test/releases/", target: "latest" }));
   });
   it("requires persistent storage, a configured model and bounded output before enabling external agents", () => {
     const base = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", AGENT_ENABLED: "true",
@@ -311,7 +306,7 @@ describe("configuration", () => {
         dingTalkAccessToken: "token",
         dingTalkSecret: "secret",
         plantClimate: undefined,
-        deskflowUpdate: { iris: { repository: "AxionixLabs/Iris", mode: "latest" } },
+        deskflowUpdate: { baseUrl: "http://192.168.2.83/iris/releases/", target: "latest" },
         timeoutMs: 10000,
         ai: { enabled: false, provider: "openai-compatible", apiStyle: "responses",
           baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", apiKey: "", model: "qwen3.8-max",
