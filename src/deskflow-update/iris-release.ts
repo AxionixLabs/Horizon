@@ -129,7 +129,10 @@ export class IrisReleaseSource {
       await this.verifyCachedPackage(manifest);
       this.verifiedPackage = manifest;
     }
-    return manifest;
+    // Keep verification and receipts bound to the origin. Only expose the gateway to clients.
+    const path = manifest.downloadUrl.slice(this.config.baseUrl.length);
+    const downloadUrl = new URL(path, this.config.publicBaseUrl).href;
+    return { ...manifest, downloadUrl };
   }
 
   private async verifyCachedPackage(manifest: IrisPackage): Promise<void> {

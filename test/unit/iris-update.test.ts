@@ -19,6 +19,7 @@ const metadata = {
   sha256: digest(zip), size: Buffer.byteLength(zip), mandatory: true, releaseNotes: ["Fix update"],
 };
 const base = config.baseUrl + "0.2.6/";
+const publicBase = config.publicBaseUrl + "0.2.6/";
 const latestApi = config.baseUrl + "latest.json";
 
 function pointer(body: string | Buffer, version = metadata.latestVersion) {
@@ -80,7 +81,7 @@ it("checks a fixed release without querying latest or trusting replaced files", 
     await assert.rejects(source.latest(), InvalidDeskflowManifest);
   }
   const fixed = sourceFor(body, async url => new Response(String(url) === base + "Version.json" ? body : zip));
-  assert.equal((await fixed.latest())?.downloadUrl, base + metadata.downloadUrl);
+  assert.equal((await fixed.latest())?.downloadUrl, publicBase + metadata.downloadUrl);
 });
 
 function rangedSource(bytes: Buffer, serve: (range: string | null) => Response) {
@@ -196,7 +197,7 @@ it("answers immediately while concurrent clients share and reuse the verified pa
     assert.deepEqual((await check()).body, noUpdate);
     completeDownload(new Response(zip));
     await flush();
-    assert.deepEqual((await check()).body, { ...metadata, downloadUrl: base + metadata.downloadUrl });
+    assert.deepEqual((await check()).body, { ...metadata, downloadUrl: publicBase + metadata.downloadUrl });
     assert.equal(downloads, 1);
   } finally {
     await app.dispose();

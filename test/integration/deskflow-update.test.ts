@@ -20,7 +20,8 @@ afterEach(async () => Promise.all(servers.splice(0).map(server => new Promise<vo
 
 it("serves an anonymous Iris update only after verifying intranet ZIP bytes and keeps the verified version on a bad refresh", async t => {
   const request = globalThis.fetch;
-  const baseUrl = "http://files.test/iris/releases/";
+  const baseUrl = "http://files.test/origin/";
+  const publicBaseUrl = "https://gateway.test/iris/releases/";
   const hash = (value: string) => createHash("sha256").update(value).digest("hex");
   const zip = "release bytes";
   let version = "0.2.6";
@@ -40,7 +41,7 @@ it("serves an anonymous Iris update only after verifying intranet ZIP bytes and 
     downloads++;
     return new Response(corrupt ? "x".repeat(zip.length) : zip);
   });
-  const application = createRelayApplication([createDeskflowUpdateModule({ baseUrl, target: "latest" })]);
+  const application = createRelayApplication([createDeskflowUpdateModule({ baseUrl, publicBaseUrl, target: "latest" })]);
   await application.initialize();
   const server = createRelayServer(config, application).listen(0, "127.0.0.1");
   servers.push(server);
@@ -55,13 +56,14 @@ it("serves an anonymous Iris update only after verifying intranet ZIP bytes and 
     }
     assert.equal((await request(origin + "/deskflow/downloads/v0.2.6/Iris.zip")).status, 404);
     assert.equal((await request(origin + "/deskflow/version?currentVersion=0.2.5")).status, 404);
-    const check = (current: string) => request(`${origin}/deskflow/Version?currentVersion=${current}`);
+    const check = (current: string) => request(`${origin}/deskflow/Version?currentVersion=${current}`,
+      { headers: { "x-forwarded-host": "untrusted.test" } });
     assert.deepEqual(await (await check("0.2.5")).json(), { updateAvailable: false, latestVersion: "0.2.5" });
     const response = await check("0.2.5");
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.deepEqual(await response.json(), { updateAvailable: true, latestVersion: "0.2.6",
-      downloadUrl: baseUrl + "0.2.6/Iris-0.2.6.zip",
+      downloadUrl: publicBaseUrl + "0.2.6/Iris-0.2.6.zip",
       size: zip.length, sha256: hash(zip), mandatory: false, releaseNotes: ["更新测试"] });
     assert.deepEqual(await (await check("0.2.6")).json(), { updateAvailable: false, latestVersion: "0.2.6" });
     assert.equal(downloads, 1);

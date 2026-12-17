@@ -91,7 +91,7 @@ describe("Relay runtime", () => {
     await disabled.dispose();
 
     const enabled = createDefaultRelayApplication({ ...config,
-      deskflowUpdate: { baseUrl: "http://files.test/releases/", target: "latest" } });
+      deskflowUpdate: { baseUrl: "http://files.test/releases/", publicBaseUrl: "http://gateway.test/iris/releases/", target: "latest" } });
     assert(enabled.listModules().includes("deskflow-update"));
     assert(enabled.http.resolve("GET", "/deskflow/Version"));
     assert(!enabled.http.resolve("GET", "/deskflow/downloads/v0.2.1/DeskFlow.zip"));

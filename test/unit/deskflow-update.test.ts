@@ -15,10 +15,12 @@ const manifest = {
 describe("DeskFlow update manifest", () => {
   it("allows an intranet directory, a pause or a stable pin with a trusted digest", () => {
     const baseUrl = "http://192.168.2.83/iris/releases/";
-    assert.deepEqual(loadDeskflowUpdateConfig({}), { baseUrl, target: "latest" });
-    assert.deepEqual(loadDeskflowUpdateConfig({ IRIS_UPDATE_TARGET: "paused" }), { baseUrl, target: "paused" });
+    const publicBaseUrl = "http://192.168.2.82/iris/releases/";
+    assert.deepEqual(loadDeskflowUpdateConfig({}), { baseUrl, publicBaseUrl, target: "latest" });
+    assert.deepEqual(loadDeskflowUpdateConfig({ IRIS_UPDATE_TARGET: "paused" }), { baseUrl, publicBaseUrl, target: "paused" });
     for (const value of ["file:///tmp", "http://test:secret@host", "http://host/?url=1", "http://host/#fragment"]) {
       assert.throws(() => loadDeskflowUpdateConfig({ IRIS_RELEASE_BASE_URL: value }));
+      assert.throws(() => loadDeskflowUpdateConfig({ IRIS_PUBLIC_RELEASE_BASE_URL: value }));
     }
     assert.throws(() => loadDeskflowUpdateConfig({ IRIS_UPDATE_TARGET: "v0.2.6" }));
     assert.throws(() => loadDeskflowUpdateConfig({ IRIS_UPDATE_TARGET: "v0.2.6-debug" }));
