@@ -67,7 +67,10 @@ it("keeps the client index in sync with theme edits, replacement, visibility and
   form.set("items", JSON.stringify([theme]));
   for (const version of ["1.0.0", "1.1.0"]) {
     const meta = JSON.stringify({ ...theme, format: "iris-theme", schemaVersion: 5, version });
-    const data = zipSync({ "compiled/theme.json": new TextEncoder().encode(meta) });
+    const dark = new TextEncoder().encode("<svg></svg>");
+    const data = zipSync({ "compiled/theme.json": new TextEncoder().encode(meta),
+      "runtime/assets/preview-dark-demo.svg": dark,
+      ...(version === "1.1.0" ? { "runtime/assets/preview-light-demo.svg": dark } : {}) });
     form.set("file-sun", new File([new Uint8Array(data)], "sun.iristheme"));
     const saved = await catalog.save(form);
     await assert.rejects(catalog.save(form), /已变化/);
@@ -75,13 +78,16 @@ it("keeps the client index in sync with theme edits, replacement, visibility and
     const [entry] = await readIndex();
     assert.equal(entry.version, version);
     assert.equal(entry.sha256, digest(Buffer.from(data)));
-    assert.equal(entry.downloadUrl, "/iris/themes/sun.iristheme");
+    assert.equal(entry.downloadUrl, "/iris/themes/sun/sun.iristheme");
+    assert.match(entry.previewUrls.dark, /^\/iris\/themes\/sun\/preview-dark-/);
+    assert.equal(entry.previewUrl, version === "1.0.0" ? entry.previewUrls.dark : entry.previewUrls.light);
+    assert.equal(await readFile(join(root, entry.previewUrls.dark.slice("/iris/themes/".length)), "utf8"), "<svg></svg>");
   }
   form.delete("file-sun");
   form.set("items", JSON.stringify([{ ...theme, enabled: false }]));
   form.set("revision", (await catalog.save(form)).revision);
   assert.deepEqual(await readIndex(), []);
-  await assert.rejects(readFile(join(root, "sun.iristheme")), { code: "ENOENT" });
+  await assert.rejects(readFile(join(root, "sun", "sun.iristheme")), { code: "ENOENT" });
   form.set("items", JSON.stringify([{ ...theme, name: "晨光" }]));
   form.set("revision", (await catalog.save(form)).revision);
   assert.equal((await readIndex())[0].name, "晨光");
