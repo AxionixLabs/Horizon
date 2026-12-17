@@ -23,13 +23,92 @@ function sourceFor(body: string, request: typeof fetch, metadataSha256 = digest(
   return new IrisGithubReleaseSource({ repository, tag, mode: "published", metadataSha256 }, request);
 }
 
-it("requires a fixed stable Iris release and pinned metadata, or an explicit pause", () => {
+it("defaults to the latest Iris release and supports an explicit pin or pause", () => {
+  assert.deepEqual(loadDeskflowUpdateConfig({}), { iris: { repository, mode: "latest" } });
+  assert.deepEqual(loadDeskflowUpdateConfig({ IRIS_UPDATE_TARGET: "latest" }), { iris: { repository, mode: "latest" } });
   const env = { IRIS_GITHUB_REPOSITORY: repository, IRIS_UPDATE_TARGET: tag, IRIS_UPDATE_METADATA_SHA256: "A".repeat(64) };
   assert.deepEqual(loadDeskflowUpdateConfig(env), { iris: { repository, tag, mode: "published", metadataSha256: "a".repeat(64) } });
   assert.throws(() => loadDeskflowUpdateConfig({ ...env, IRIS_UPDATE_TARGET: "latest" }), /IRIS_UPDATE_TARGET/);
   assert.throws(() => loadDeskflowUpdateConfig({ ...env, IRIS_UPDATE_METADATA_SHA256: "" }), /IRIS_UPDATE_METADATA_SHA256/);
   assert.deepEqual(loadDeskflowUpdateConfig({ IRIS_GITHUB_REPOSITORY: repository, IRIS_UPDATE_TARGET: "paused" }),
     { iris: { repository, mode: "paused" } });
+});
+
+it("refreshes the latest stable release after the cache expires and shares concurrent lookups", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  let version = "0.2.6";
+  let discoveryCalls = 0;
+  const source = new IrisGithubReleaseSource({ repository, mode: "latest" }, async input => {
+    const body = JSON.stringify({ ...metadata, latestVersion: version });
+    if (String(input) === `https://api.github.com/repos/${repository}/releases/latest`) {
+      discoveryCalls++;
+      return Response.json({ tag_name: "v" + version, draft: false, prerelease: false, assets: [
+        { name: "Version.json", state: "uploaded", digest: "sha256:" + digest(body) },
+        { name: metadata.downloadUrl, state: "uploaded", size: metadata.size, digest: "sha256:" + metadata.sha256 },
+      ] });
+    }
+    assert.equal(String(input), `https://github.com/${repository}/releases/download/v${version}/Version.json`);
+    return new Response(body);
+  });
+  assert.deepEqual((await Promise.all([source.latest(), source.latest()])).map(result => result?.latestVersion),
+    ["0.2.6", "0.2.6"]);
+  assert.equal(discoveryCalls, 1);
+  version = "0.2.7";
+  assert.equal((await source.latest())?.latestVersion, "0.2.6");
+  t.mock.timers.tick(5 * 60_000);
+  assert.equal((await source.latest())?.latestVersion, "0.2.7");
+  assert.equal(discoveryCalls, 2);
+});
+
+it("treats no stable release separately from an invalid release or an upstream error", async () => {
+  const config = { repository, mode: "latest" } as const;
+  assert.equal(await new IrisGithubReleaseSource(config, async () => new Response(null, { status: 404 })).latest(), undefined);
+  await assert.rejects(new IrisGithubReleaseSource(config, async () => new Response(null, { status: 429 })).latest(),
+    /source is unavailable/);
+  const body = JSON.stringify(metadata);
+  for (const prerelease of [true, false]) {
+    const source = new IrisGithubReleaseSource(config, async input => {
+      if (String(input) === base + "Version.json") return new Response(body);
+      return Response.json({ tag_name: tag, draft: false, prerelease, assets: [
+        { name: "Version.json", state: "uploaded", digest: "sha256:" + digest(body) },
+        { name: metadata.downloadUrl, state: "uploaded", size: metadata.size, digest: "sha256:" + digest("wrong ZIP") },
+      ] });
+    });
+    await assert.rejects(source.latest(), InvalidDeskflowManifest);
+  }
+});
+
+it("falls back to DeskFlow only when GitHub has no latest release", async (t) => {
+  let githubStatus = 404;
+  t.mock.timers.enable({ apis: ["Date"] });
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: githubStatus }));
+  let legacyCalls = 0;
+  const legacySource: DeskflowReleaseSource = {
+    latest: async () => {
+      legacyCalls++;
+      return { latestVersion: "0.2.5", downloadUrl: "https://deskflow.test/DeskFlow.zip", sha256: digest(zip) };
+    },
+    download: async () => assert.fail("The version route does not download the ZIP"),
+  };
+  const app = new RelayRuntime();
+  app.register(createDeskflowUpdateModule(loadDeskflowUpdateConfig({}), legacySource));
+  await app.initialize();
+  try {
+    const url = new URL("http://localhost/deskflow/Version?currentVersion=0.2.4");
+    const route = app.http.resolve("GET", url.pathname)!;
+    const request = { method: "GET" as const, url, headers: {}, body: undefined };
+    const result = await route.handle(request);
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.body, { updateAvailable: true, latestVersion: "0.2.5",
+      downloadUrl: "https://deskflow.test/DeskFlow.zip", sha256: digest(zip) });
+
+    githubStatus = 503;
+    t.mock.timers.tick(5 * 60_000);
+    assert.equal((await route.handle(request)).status, 503);
+    assert.equal(legacyCalls, 1);
+  } finally {
+    await app.dispose();
+  }
 });
 
 it("verifies the final HTTPS download before activating a pinned release", async () => {

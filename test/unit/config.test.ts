@@ -71,14 +71,15 @@ describe("configuration", () => {
     withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", GALAXY_PROJECT_LINKS_JSON: '{"New Tool":"https://tools.example.test/"}' },
       () => assert.deepEqual(loadConfig().releaseTesting?.initialGalaxyProjectUrls, { "new tool": "https://tools.example.test/" }));
   });
-  it("enables DeskFlow updates only with a complete GitLab release configuration", () => {
+  it("defaults to Iris discovery and accepts an additional GitLab release configuration", () => {
+    const iris = { repository: "AxionixLabs/Iris", mode: "latest" };
     withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret" },
-      () => assert.equal(loadConfig().deskflowUpdate, undefined));
+      () => assert.deepEqual(loadConfig().deskflowUpdate, { iris }));
     withEnvironment({ ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret",
       DESKFLOW_GITLAB_BASE_URL: "http://gitlab.test", DESKFLOW_GITLAB_PROJECT: "toolbox/deskflow",
       DESKFLOW_GITLAB_TOKEN: "private-token", DESKFLOW_PUBLIC_BASE_URL: "http://relay.test" },
     () => assert.deepEqual(loadConfig().deskflowUpdate, { gitlabBaseUrl: "http://gitlab.test", projectPath: "toolbox/deskflow",
-      token: "private-token", publicBaseUrl: "http://relay.test", timeoutMs: 30_000 }));
+      token: "private-token", publicBaseUrl: "http://relay.test", timeoutMs: 30_000, iris }));
   });
   it("requires persistent storage, a configured model and bounded output before enabling external agents", () => {
     const base = { ASTRA_QA_ACCESS_TOKEN: "token", ASTRA_QA_SECRET: "secret", AGENT_ENABLED: "true",
@@ -309,6 +310,8 @@ describe("configuration", () => {
         port: 8000,
         dingTalkAccessToken: "token",
         dingTalkSecret: "secret",
+        plantClimate: undefined,
+        deskflowUpdate: { iris: { repository: "AxionixLabs/Iris", mode: "latest" } },
         timeoutMs: 10000,
         ai: { enabled: false, provider: "openai-compatible", apiStyle: "responses",
           baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", apiKey: "", model: "qwen3.8-max",

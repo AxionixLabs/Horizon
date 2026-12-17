@@ -15,11 +15,11 @@ const manifest = {
 
 describe("DeskFlow update manifest", () => {
   it("requires a complete private GitLab configuration", () => {
-    assert.equal(loadDeskflowUpdateConfig({}), undefined);
     const env = { DESKFLOW_GITLAB_BASE_URL: "http://gitlab.test", DESKFLOW_GITLAB_PROJECT: "toolbox/deskflow",
       DESKFLOW_GITLAB_TOKEN: "private-token", DESKFLOW_PUBLIC_BASE_URL: "http://relay.test" };
     assert.deepEqual(loadDeskflowUpdateConfig(env), { gitlabBaseUrl: "http://gitlab.test", projectPath: "toolbox/deskflow",
-      token: "private-token", publicBaseUrl: "http://relay.test", timeoutMs: 30_000 });
+      token: "private-token", publicBaseUrl: "http://relay.test", timeoutMs: 30_000,
+      iris: { repository: "AxionixLabs/Iris", mode: "latest" } });
     assert.throws(() => loadDeskflowUpdateConfig({ ...env, DESKFLOW_GITLAB_TOKEN: "" }), /require/);
     assert.throws(() => loadDeskflowUpdateConfig({ ...env, DESKFLOW_GITLAB_PROJECT: "deskflow" }), /namespaced/);
     assert.throws(() => loadDeskflowUpdateConfig({ ...env, DESKFLOW_PUBLIC_BASE_URL: "file:///tmp" }), /HTTP origin/);

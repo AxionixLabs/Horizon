@@ -22,7 +22,7 @@ function unavailable(error: unknown) {
 export function createDeskflowUpdateModule(config: DeskflowUpdateConfig,
   legacySource?: DeskflowReleaseSource): RelayModule {
   const gitlab = legacySource ?? (config.gitlabBaseUrl === undefined ? undefined : new GitlabDeskflowReleaseSource(config));
-  const iris = config.iris?.mode === "published" ? new IrisGithubReleaseSource(config.iris) : undefined;
+  const iris = config.iris && config.iris.mode !== "paused" ? new IrisGithubReleaseSource(config.iris) : undefined;
   return {
     name: "deskflow-update",
     register({ http }) {
@@ -37,7 +37,9 @@ export function createDeskflowUpdateModule(config: DeskflowUpdateConfig,
           }
           try {
             const current = parseDeskflowCurrentVersion(versions[0]!);
-            const manifest = config.iris ? await iris?.latest() : await gitlab?.latest(request.signal);
+            const manifest = config.iris?.mode === "paused"
+              ? undefined
+              : (await iris?.latest()) ?? await gitlab?.latest(request.signal);
             return { status: 200, body: checkDeskflowUpdate(current, manifest), headers: NO_STORE };
           } catch (error) {
             if (error instanceof InvalidDeskflowVersion) {
