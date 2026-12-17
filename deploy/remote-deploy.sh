@@ -143,10 +143,11 @@ docker compose --project-directory "$STAGE_DIR" -f "$STAGE_DIR/docker-compose.ym
       iris = loadConfig().deskflowUpdate?.iris;
       console.log('Configuration valid');
     } catch { console.error('Staged Compose configuration is invalid'); process.exit(1); }
-    if (iris?.mode === 'published') {
+    if (iris && iris.mode !== 'paused') {
       try {
-        await new IrisGithubReleaseSource(iris).verifyRelease();
-        console.log('Iris update ZIP size and SHA-256 verified');
+        const version = await new IrisGithubReleaseSource(iris).verifyRelease();
+        if (version) console.log('Iris update ZIP size and SHA-256 verified for', version);
+        else console.log('No stable Iris release. The version endpoint will use the configured legacy source if present.');
       } catch { console.error('Iris release verification failed; check Version.json and the downloadable ZIP'); process.exitCode = 1; }
     }
   "

@@ -1,3 +1,5 @@
+import { checkDeskflowUpdate, InvalidDeskflowManifest, parseDeskflowManifest } from "../deskflow-update/manifest.js";
+
 /** Only these locally defined messages are safe to print in deployment logs. */
 export class DeploymentHealthError extends Error {}
 export class DeploymentAuthenticationError extends DeploymentHealthError {}
@@ -39,13 +41,26 @@ export async function checkDeployment(baseUrl: string, expectedRelease?: string,
   }
 }
 
+function validateUpdateProbe(update: Record<string, unknown>): void {
+  const { updateAvailable, ...manifest } = update;
+  if (updateAvailable === false && manifest.latestVersion === "0.0.0" && Object.keys(manifest).length === 1) return;
+  if (updateAvailable === true) {
+    try {
+      if (checkDeskflowUpdate("0.0.0", parseDeskflowManifest(manifest)).updateAvailable) return;
+    } catch (error) {
+      if (!(error instanceof InvalidDeskflowManifest)) throw error;
+    }
+  }
+  throw new DeploymentHealthError("DeskFlow update endpoint is not ready");
+}
+
 /** Validate configured producers as well as the API, durable store and notification worker. */
 async function checkReadiness(baseUrl: string, expectedRelease?: string, cookie?: string): Promise<void> {
-  const read = async (path: string) => {
+  const read = async (path: string, { anonymous = false, timeoutMs = 3000 } = {}) => {
     const response = await fetch(new URL(path, baseUrl), {
-      ...(cookie ? { headers: { cookie } } : {}), redirect: "error", signal: AbortSignal.timeout(3000),
+      ...(cookie && !anonymous ? { headers: { cookie } } : {}), redirect: "error", signal: AbortSignal.timeout(timeoutMs),
     });
-    if ([401, 403].includes(response.status)) throw new DeploymentAuthenticationError(`Deployment status access denied: ${path}`);
+    if (!anonymous && [401, 403].includes(response.status)) throw new DeploymentAuthenticationError(`Deployment status access denied: ${path}`);
     if (!response.ok) throw new DeploymentHealthError(`Deployment health failed: ${path} (HTTP ${response.status})`);
     return object(await response.json());
   };
@@ -74,9 +89,8 @@ async function checkReadiness(baseUrl: string, expectedRelease?: string, cookie?
     }
   }
   if (Array.isArray(runtime.modules) && runtime.modules.includes("deskflow-update")) {
-    const update = await read("/deskflow/Version?currentVersion=0.0.0");
-    if (typeof update.updateAvailable !== "boolean" || typeof update.latestVersion !== "string") {
-      throw new DeploymentHealthError("DeskFlow update endpoint is not ready");
-    }
+    // Desktop clients have no Horizon login. A cold lookup may require both discovery and metadata requests.
+    const update = await read("/deskflow/Version?currentVersion=0.0.0", { anonymous: true, timeoutMs: 30_000 });
+    validateUpdateProbe(update);
   }
 }

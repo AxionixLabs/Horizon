@@ -2,6 +2,8 @@ import { gt, valid } from "semver";
 
 const MAX_RELEASE_NOTES = 20;
 const MAX_RELEASE_NOTE_CHARACTERS = 200;
+// The Windows client rejects larger update packages.
+const MAX_PACKAGE_BYTES = 512 * 1024 * 1024;
 
 export interface DeskflowUpdateManifest {
   latestVersion: string;
@@ -63,7 +65,8 @@ export function parseDeskflowManifest(value: unknown): DeskflowUpdateManifest {
   if (typeof input.sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(input.sha256)) {
     throw new InvalidDeskflowManifest();
   }
-  if (input.size !== undefined && (!Number.isSafeInteger(input.size) || Number(input.size) < 1)) {
+  if (input.size !== undefined && (!Number.isSafeInteger(input.size) || Number(input.size) < 1
+    || Number(input.size) > MAX_PACKAGE_BYTES)) {
     throw new InvalidDeskflowManifest();
   }
   if (input.mandatory !== undefined && typeof input.mandatory !== "boolean") throw new InvalidDeskflowManifest();
