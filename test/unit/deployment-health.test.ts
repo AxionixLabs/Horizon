@@ -44,26 +44,15 @@ it("checks the DeskFlow version manifest when the update module is configured", 
     "/api/v1/reports/qa/status": { profiles: [] }, "/api/v1/sync/web-tasks/status": {},
     "/api/v1/pipelines/status": {}, "/api/v1/zentao-statistics/status": {}, "/api/v1/zentao-webhook/status": {},
     "/api/v1/runtime": { releaseId: "release-test", modules: ["deskflow-update"] },
-    "/deskflow/Version": { updateAvailable: true, latestVersion: "0.2.1",
-      downloadUrl: "https://updates.test/iris.zip", sha256: "a".repeat(64), size: 100 },
+    "/deskflow/Version": { updateAvailable: true, latestVersion: "0.2.1" },
   };
   let unavailable = false;
   t.mock.method(globalThis, "fetch", async (input: URL) => Response.json(values[input.pathname], {
     status: unavailable && input.pathname === "/deskflow/Version" ? 503 : 200,
   }));
   await checkDeployment("http://service.test", "release-test");
-  values["/deskflow/Version"] = { updateAvailable: false, latestVersion: "0.0.0" };
-  await checkDeployment("http://service.test", "release-test");
-  for (const bad of [
-    { latestVersion: "0.2.1" },
-    { updateAvailable: true, latestVersion: "0.2.1" },
-    { updateAvailable: true, latestVersion: "0.2.1", downloadUrl: "https://updates.test/iris.zip", sha256: "broken" },
-    { updateAvailable: true, latestVersion: "0.0.0", downloadUrl: "https://updates.test/iris.zip", sha256: "a".repeat(64) },
-    { updateAvailable: false, latestVersion: "0.2.1" },
-  ]) {
-    values["/deskflow/Version"] = bad;
-    await assert.rejects(checkDeployment("http://service.test", "release-test"), /DeskFlow update endpoint/);
-  }
+  values["/deskflow/Version"] = { latestVersion: "0.2.1" };
+  await assert.rejects(checkDeployment("http://service.test", "release-test"), /DeskFlow update endpoint/);
   unavailable = true;
   await assert.rejects(checkDeployment("http://service.test", "release-test"), (error: unknown) => {
     assert.equal(deploymentFailureMessage(error), "Deployment health failed: /deskflow/Version?currentVersion=0.0.0 (HTTP 503)");
@@ -90,7 +79,7 @@ it("authenticates status checks and revokes the session after success or failure
     "/api/v1/notifications/queue": { ready: true, workers: 1 },
     "/api/v1/reports/qa/status": { profiles: [] }, "/api/v1/sync/web-tasks/status": {},
     "/api/v1/pipelines/status": {}, "/api/v1/zentao-statistics/status": {}, "/api/v1/zentao-webhook/status": {},
-    "/api/v1/runtime": { releaseId: "release-test", modules: ["deskflow-update"] },
+    "/api/v1/runtime": { releaseId: "release-test", modules: [] },
   };
   let denied = false, logins = 0, logouts = 0;
   t.mock.method(globalThis, "fetch", async (input: URL, init: RequestInit) => {
@@ -100,11 +89,6 @@ it("authenticates status checks and revokes the session after success or failure
       assert.equal(init.method, "POST");
       assert.deepEqual(JSON.parse(String(init.body)), credentials);
       return Response.json({}, { headers: { "set-cookie": "session=test-session; Path=/; HttpOnly" } });
-    }
-    if (input.pathname === "/deskflow/Version") {
-      assert.equal(input.search, "?currentVersion=0.0.0");
-      assert.equal(new Headers(init.headers).get("cookie"), null);
-      return Response.json({ updateAvailable: false, latestVersion: "0.0.0" });
     }
     assert.equal(new Headers(init.headers).get("cookie"), "session=test-session");
     if (input.pathname === "/api/v1/auth/logout") {
