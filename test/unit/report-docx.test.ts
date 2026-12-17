@@ -58,7 +58,7 @@ test("DOCX gives all report sections native styles, explicit Chinese type, lists
   assert.deepEqual(report, frozen);
 });
 
-test("DOCX uses a compact two-row four-column report header", async () => {
+test("DOCX uses a vertical two-column report header", async () => {
   const report = structuredClone(releaseReport);
   report.model.requirements = [
     { candidateId: "requirement-a", title: "需求甲", owner: "测试主责", testType: "版本回归", summary: "", platforms: [] },
@@ -68,7 +68,8 @@ test("DOCX uses a compact two-row four-column report header", async () => {
   const tables = [...xml.matchAll(/<w:tbl>[\s\S]*?<\/w:tbl>/g)].map(match => match[0]);
   const metadata = tables[0]!;
   assert.ok(metadata);
-  assert.equal((metadata.match(/<w:tr>/g) ?? []).length, 2);
+  // One row per metadata field: label cell on the left, value cell on the right.
+  assert.equal((metadata.match(/<w:tr>/g) ?? []).length, 4);
   assert.equal((metadata.match(/<w:tc>/g) ?? []).length, 8);
   for (const label of ["任务类型", "关联需求", "任务主责", "生成时间"]) assert.match(metadata, new RegExp(label));
   assert.match(metadata, /2 个/);

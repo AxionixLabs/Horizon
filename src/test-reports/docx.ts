@@ -82,22 +82,27 @@ function renderContentTable(content: ReportContentTable): Table {
 
 /** Keep the downloaded report cover readable without duplicating the full metadata list. */
 function renderCompactMetadata(fields: ReportContentField[]): Table {
-  const widths = [1500, 3300, 1500, pageWidth - 6300];
+  // Keep the cover metadata compact: the label column matches its text width,
+  // the value column is just wide enough for a date/owner, and the table ends
+  // there instead of stretching across the page.
+  const labelWidth = 2200;
+  const valueWidth = 3500;
+  const widths = [labelWidth, valueWidth];
   return new Table({
-    width: { size: pageWidth, type: WidthType.DXA }, columnWidths: widths, layout: TableLayoutType.FIXED,
+    width: { size: labelWidth + valueWidth, type: WidthType.DXA }, columnWidths: widths, layout: TableLayoutType.FIXED,
     borders: { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border },
-    rows: [fields.slice(0, 2), fields.slice(2)].map(row => new TableRow({
+    rows: fields.map(field => new TableRow({
       cantSplit: true,
-      children: row.flatMap((field, index) => [
-        new TableCell({ width: { size: widths[index * 2]!, type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER,
+      children: [
+        new TableCell({ width: { size: widths[0]!, type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER,
           margins: { top: 120, bottom: 120, left: 140, right: 140 }, shading: { fill: "F3F5F2" }, children: [
             new Paragraph({ style: "ReportTable", spacing: { after: 0, line: 280 }, children: runs(field.label, { ...textStyles.ReportTable, bold: true, color: "385A47" }) }),
           ] }),
-        new TableCell({ width: { size: widths[index * 2 + 1]!, type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER,
+        new TableCell({ width: { size: widths[1]!, type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER,
           margins: { top: 120, bottom: 120, left: 140, right: 140 }, children: [
             new Paragraph({ style: "ReportTable", spacing: { after: 0, line: 280 }, children: runs(field.value, textStyles.ReportTable) }),
           ] }),
-      ]),
+      ],
     })),
   });
 }
