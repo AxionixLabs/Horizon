@@ -130,16 +130,25 @@ echo '[INFO] Validating staged configuration...'
 # Compose resolves quoting, interpolation and service overrides exactly as it will at activation.
 # Pass the resolved environment over stdin so credentials never enter arguments or log output.
 docker compose --project-directory "$STAGE_DIR" -f "$STAGE_DIR/docker-compose.yml" config --format json |
-  docker run --rm -i --network none "platform-api:$RELEASE_ID" node --input-type=module -e "
+  docker run --rm -i --network bridge "platform-api:$RELEASE_ID" node --input-type=module -e "
     import {loadConfig} from './dist/config.js';
+    import {IrisGithubReleaseSource} from './dist/deskflow-update/iris-release.js';
+    let iris;
     try {
       let input = ''; for await (const chunk of process.stdin) input += chunk;
       const environment = JSON.parse(input).services.api.environment;
       for (const [key, value] of Object.entries(environment)) {
         if (value === null) delete process.env[key]; else process.env[key] = String(value);
       }
-      loadConfig(); console.log('Configuration valid');
-    } catch { console.error('Staged Compose configuration is invalid'); process.exitCode = 1; }
+      iris = loadConfig().deskflowUpdate?.iris;
+      console.log('Configuration valid');
+    } catch { console.error('Staged Compose configuration is invalid'); process.exit(1); }
+    if (iris?.mode === 'published') {
+      try {
+        await new IrisGithubReleaseSource(iris).verifyRelease();
+        console.log('Iris update ZIP size and SHA-256 verified');
+      } catch { console.error('Iris release verification failed; check Version.json and the downloadable ZIP'); process.exitCode = 1; }
+    }
   "
 
 phase_done

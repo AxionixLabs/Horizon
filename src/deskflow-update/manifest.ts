@@ -8,6 +8,7 @@ export interface DeskflowUpdateManifest {
   downloadUrl: string;
   sha256: string;
   size?: number;
+  mandatory?: boolean;
   releaseNotes?: string[];
 }
 
@@ -55,7 +56,7 @@ function releaseNotes(value: unknown): string[] | undefined {
 export function parseDeskflowManifest(value: unknown): DeskflowUpdateManifest {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new InvalidDeskflowManifest();
   const input = value as Record<string, unknown>;
-  const allowed = new Set(["latestVersion", "downloadUrl", "sha256", "size", "releaseNotes"]);
+  const allowed = new Set(["latestVersion", "downloadUrl", "sha256", "size", "mandatory", "releaseNotes"]);
   if (Object.keys(input).some(key => !allowed.has(key))) throw new InvalidDeskflowManifest();
   const latestVersion = semanticVersion(input.latestVersion, new InvalidDeskflowManifest());
   const downloadUrl = absoluteDownloadUrl(input.downloadUrl);
@@ -65,15 +66,18 @@ export function parseDeskflowManifest(value: unknown): DeskflowUpdateManifest {
   if (input.size !== undefined && (!Number.isSafeInteger(input.size) || Number(input.size) < 1)) {
     throw new InvalidDeskflowManifest();
   }
+  if (input.mandatory !== undefined && typeof input.mandatory !== "boolean") throw new InvalidDeskflowManifest();
   const notes = releaseNotes(input.releaseNotes);
   return { latestVersion, downloadUrl, sha256: input.sha256.toLowerCase(),
-    ...(input.size === undefined ? {} : { size: Number(input.size) }), ...(notes ? { releaseNotes: notes } : {}) };
+    ...(input.size === undefined ? {} : { size: Number(input.size) }),
+    ...(input.mandatory === undefined ? {} : { mandatory: input.mandatory }), ...(notes ? { releaseNotes: notes } : {}) };
 }
 
-export function parseDeskflowReleaseMetadata(value: unknown): DeskflowReleaseMetadata {
+export function parseDeskflowReleaseMetadata(value: unknown, allowLegacyInstaller = true): DeskflowReleaseMetadata {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new InvalidDeskflowManifest();
   const input = value as Record<string, unknown>;
-  const allowed = new Set(["updateAvailable", "latestVersion", "installerFileName", "downloadUrl", "sha256", "size", "mandatory", "releaseNotes"]);
+  const allowed = new Set(["updateAvailable", "latestVersion", "downloadUrl", "sha256", "size", "mandatory", "releaseNotes"]);
+  if (allowLegacyInstaller) allowed.add("installerFileName");
   if (Object.keys(input).some(key => !allowed.has(key))
     || (input.updateAvailable !== undefined && typeof input.updateAvailable !== "boolean")
     || (input.mandatory !== undefined && typeof input.mandatory !== "boolean")) throw new InvalidDeskflowManifest();
@@ -87,15 +91,22 @@ export function parseDeskflowReleaseMetadata(value: unknown): DeskflowReleaseMet
   const parsed = parseDeskflowManifest({ latestVersion: input.latestVersion,
     downloadUrl: `https://release.invalid/${input.downloadUrl}`, sha256: input.sha256,
     ...(input.size === undefined ? {} : { size: input.size }),
+    ...(input.mandatory === undefined ? {} : { mandatory: input.mandatory }),
     ...(input.releaseNotes === undefined ? {} : { releaseNotes: input.releaseNotes }) });
   return { latestVersion: parsed.latestVersion, assetName: input.downloadUrl, sha256: parsed.sha256,
     ...(parsed.size === undefined ? {} : { size: parsed.size }),
+    ...(parsed.mandatory === undefined ? {} : { mandatory: parsed.mandatory }),
     ...(parsed.releaseNotes === undefined ? {} : { releaseNotes: parsed.releaseNotes }) };
 }
 
-export function checkDeskflowUpdate(currentVersion: string, manifest: DeskflowUpdateManifest): DeskflowUpdateResult {
-  const current = semanticVersion(currentVersion, new InvalidDeskflowVersion());
+export function checkDeskflowUpdate(currentVersion: string, manifest?: DeskflowUpdateManifest): DeskflowUpdateResult {
+  const current = parseDeskflowCurrentVersion(currentVersion);
+  if (!manifest) return { updateAvailable: false, latestVersion: current };
   return gt(manifest.latestVersion, current)
     ? { updateAvailable: true, ...manifest }
     : { updateAvailable: false, latestVersion: manifest.latestVersion };
+}
+
+export function parseDeskflowCurrentVersion(value: string): string {
+  return semanticVersion(value, new InvalidDeskflowVersion());
 }

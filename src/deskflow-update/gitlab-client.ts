@@ -1,5 +1,5 @@
 import { rcompare, valid } from "semver";
-import type { DeskflowUpdateConfig } from "./config.js";
+import type { GitlabDeskflowUpdateConfig } from "./config.js";
 import { InvalidDeskflowManifest, parseDeskflowReleaseMetadata,
   type DeskflowReleaseMetadata, type DeskflowUpdateManifest } from "./manifest.js";
 
@@ -81,7 +81,7 @@ async function boundedJson(response: Response, maximum: number): Promise<unknown
 export class GitlabDeskflowReleaseSource implements DeskflowReleaseSource {
   private readonly projectApi: string;
 
-  constructor(private readonly config: DeskflowUpdateConfig, private readonly request: typeof fetch = fetch) {
+  constructor(private readonly config: GitlabDeskflowUpdateConfig, private readonly request: typeof fetch = fetch) {
     this.projectApi = `${config.gitlabBaseUrl}/api/v4/projects/${encodeURIComponent(config.projectPath)}`;
   }
 
@@ -144,6 +144,7 @@ export class GitlabDeskflowReleaseSource implements DeskflowReleaseSource {
     const path = `/deskflow/downloads/${encodeURIComponent(release.tag)}/${encodeURIComponent(metadata.assetName)}`;
     return { latestVersion: metadata.latestVersion, downloadUrl: new URL(path, this.config.publicBaseUrl).href,
       sha256: metadata.sha256, ...(metadata.size === undefined ? {} : { size: metadata.size }),
+      ...(metadata.mandatory === undefined ? {} : { mandatory: metadata.mandatory }),
       ...(metadata.releaseNotes === undefined ? {} : { releaseNotes: metadata.releaseNotes }) };
   }
 

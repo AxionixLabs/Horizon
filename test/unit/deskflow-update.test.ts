@@ -48,7 +48,7 @@ describe("DeskFlow update manifest", () => {
     assert.deepEqual(parseDeskflowReleaseMetadata({ updateAvailable: true, latestVersion: "0.2.1",
       downloadUrl: "DeskFlow-0.2.1-win-x64.zip", sha256: "a".repeat(64), size: 527_830,
       mandatory: false, releaseNotes: [] }), { latestVersion: "0.2.1", assetName: "DeskFlow-0.2.1-win-x64.zip",
-      sha256: "a".repeat(64), size: 527_830, releaseNotes: [] });
+      sha256: "a".repeat(64), size: 527_830, mandatory: false, releaseNotes: [] });
     assert.throws(() => parseDeskflowReleaseMetadata({ ...manifest, downloadUrl: "../private.zip" }), InvalidDeskflowManifest);
   });
 
@@ -57,7 +57,7 @@ describe("DeskFlow update manifest", () => {
       installerFileName: "DeskFlow-588ca3-0.2.4.exe", downloadUrl: "DeskFlow-961713-0.2.4.zip",
       sha256: "a".repeat(64), size: 603_703, mandatory: false, releaseNotes: ["修复已知问题"] }),
     { latestVersion: "0.2.4", assetName: "DeskFlow-961713-0.2.4.zip", sha256: "a".repeat(64),
-      size: 603_703, releaseNotes: ["修复已知问题"] });
+      size: 603_703, mandatory: false, releaseNotes: ["修复已知问题"] });
   });
 
   it("rejects invalid installer filenames and unknown release metadata fields", () => {
@@ -95,7 +95,7 @@ describe("DeskFlow update manifest", () => {
     const source = new GitlabDeskflowReleaseSource(config, request);
     assert.deepEqual(await source.latest(), { latestVersion: "0.2.4",
       downloadUrl: "http://relay.test/deskflow/downloads/v0.2.4/DeskFlow-961713-0.2.4.zip",
-      sha256: "b".repeat(64), size: 3, releaseNotes: ["修复问题"] });
+      sha256: "b".repeat(64), size: 3, mandatory: false, releaseNotes: ["修复问题"] });
     const download = await source.download("v0.2.4", "DeskFlow-961713-0.2.4.zip");
     const chunks: Uint8Array[] = [];
     for await (const chunk of download.stream) chunks.push(chunk);

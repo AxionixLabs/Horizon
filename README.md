@@ -34,6 +34,7 @@ npm run dev
 - [测试交付与发布验证需求基线](REQUIREMENTS.md)
 - [开发与 Agent 协作约定](AGENTS.md)
 - [环境变量示例](.env.example)
+- [Iris 客户端更新](docs/IRIS_UPDATE.md)
 - [发布制品 API（APK/IPA）](docs/RELEASE_ARTIFACTS_API.md)
 - [任务进度通知与预览](docs/TASK_NOTIFICATIONS.md)
 - [资产管理产品需求与 UI 出图说明](docs/ASSET_MANAGEMENT_UI_REQUIREMENTS.md)
