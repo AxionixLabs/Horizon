@@ -1,25 +1,11 @@
 import { exactPath } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
 import type { DeskflowUpdateConfig } from "./config.js";
-import { DeskflowReleaseUnavailable, GitlabDeskflowReleaseSource, type DeskflowReleaseSource } from "./gitlab-client.js";
+import { GitlabDeskflowReleaseSource, type DeskflowReleaseSource } from "./gitlab-client.js";
 import { IrisGithubReleaseSource } from "./iris-release.js";
 import { checkDeskflowUpdate, InvalidDeskflowManifest, InvalidDeskflowVersion, parseDeskflowCurrentVersion } from "./manifest.js";
 
 const NO_STORE = { "cache-control": "no-store" } as const;
-
-// Keep a slow ZIP check alive for subsequent clients without holding the current request past its timeout.
-async function lookupIrisRelease(source: IrisGithubReleaseSource | undefined) {
-  if (!source) return undefined;
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new DeskflowReleaseUnavailable()), 25_000);
-  });
-  try {
-    return await Promise.race([source.latest(), timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 function downloadPath(pathname: string): Record<string, string> | undefined {
   const match = /^\/deskflow\/downloads\/([^/]+)\/([^/]+)$/.exec(pathname);
@@ -34,12 +20,12 @@ function unavailable(error: unknown) {
 }
 
 export function createDeskflowUpdateModule(config: DeskflowUpdateConfig,
-  legacySource?: DeskflowReleaseSource): RelayModule {
+  legacySource?: DeskflowReleaseSource, cacheDirectory?: string): RelayModule {
   const gitlab = legacySource ?? (config.gitlabBaseUrl === undefined ? undefined : new GitlabDeskflowReleaseSource(config));
   return {
     name: "deskflow-update",
     register({ http }) {
-      const iris = config.iris && config.iris.mode !== "paused" ? new IrisGithubReleaseSource(config.iris) : undefined;
+      const iris = config.iris && config.iris.mode !== "paused" ? new IrisGithubReleaseSource(config.iris, fetch, cacheDirectory) : undefined;
       const removeVersion = http.register({
         id: "deskflow.version",
         method: "GET",
@@ -51,9 +37,9 @@ export function createDeskflowUpdateModule(config: DeskflowUpdateConfig,
           }
           try {
             const current = parseDeskflowCurrentVersion(versions[0]!);
-            const manifest = config.iris?.mode === "paused"
-              ? undefined
-              : (await lookupIrisRelease(iris)) ?? await gitlab?.latest(request.signal);
+            const snapshot = iris?.current();
+            const useLegacy = config.iris === undefined || snapshot?.allowLegacy;
+            const manifest = useLegacy ? await gitlab?.latest(request.signal) : snapshot?.manifest;
             return { status: 200, body: checkDeskflowUpdate(current, manifest), headers: NO_STORE };
           } catch (error) {
             if (error instanceof InvalidDeskflowVersion) {

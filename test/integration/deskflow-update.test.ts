@@ -61,7 +61,7 @@ it("serves the DeskFlow update contract with semantic comparison and no caching"
   await application.dispose();
 });
 
-it("serves an anonymous Iris update only after verifying GitHub bytes and fails closed on a bad refresh", async t => {
+it("serves an anonymous Iris update only after verifying GitHub bytes and keeps the verified version on a bad refresh", async t => {
   const request = globalThis.fetch;
   const repository = "AxionixLabs/Iris";
   const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -97,6 +97,7 @@ it("serves an anonymous Iris update only after verifying GitHub bytes and fails 
   await once(server, "listening");
   try {
     const check = (current: string) => request(`http://127.0.0.1:${(server.address() as AddressInfo).port}/deskflow/Version?currentVersion=${current}`);
+    assert.deepEqual(await (await check("0.2.5")).json(), { updateAvailable: false, latestVersion: "0.2.5" });
     const response = await check("0.2.5");
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "no-store");
@@ -108,12 +109,17 @@ it("serves an anonymous Iris update only after verifying GitHub bytes and fails 
     version = "0.2.7";
     corrupt = true;
     t.mock.timers.tick(300_000);
-    const rejected = await check("0.2.5");
-    assert.equal(rejected.status, 503);
-    assert.equal(rejected.headers.get("cache-control"), "no-store");
-    assert.doesNotMatch(await rejected.text(), /downloadUrl|github.com/);
+    for (const delay of [0, 59_999]) {
+      t.mock.timers.tick(delay);
+      const previous = await check("0.2.5");
+      assert.equal(previous.status, 200);
+      assert.equal(previous.headers.get("cache-control"), "no-store");
+      assert.match(await previous.text(), /"latestVersion":"0\.2\.6"/);
+    }
+    assert.equal(downloads, 2);
     corrupt = false;
-    t.mock.timers.tick(30_000);
+    t.mock.timers.tick(1);
+    assert.deepEqual(await (await check("0.2.6")).json(), { updateAvailable: false, latestVersion: "0.2.6" });
     const recovered = await check("0.2.6");
     assert.equal(recovered.status, 200);
     assert.match(await recovered.text(), /"latestVersion":"0\.2\.7"/);

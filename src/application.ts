@@ -109,7 +109,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
       database ? new PostgresLogSubmissionRepository(database) : new InMemoryLogSubmissionRepository(),
       config.ai));
   }
-  if (config.deskflowUpdate) modules.push(createDeskflowUpdateModule(config.deskflowUpdate));
+  if (config.deskflowUpdate) modules.push(createDeskflowUpdateModule(config.deskflowUpdate, undefined, "data/iris-update"));
   if (config.dingTalkMcpSession) modules.push(createDingTalkMcpSessionModule(config.dingTalkMcpSession));
   const phoneLoanTemplates = new PhoneLoanTemplateService(database
     ? new PostgresNotificationTemplateRepository(database) : new InMemoryNotificationTemplateRepository());

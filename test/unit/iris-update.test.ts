@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setImmediate as flush } from "node:timers/promises";
 import { it } from "node:test";
 import { RelayRuntime } from "../../src/core/runtime.js";
 import { loadDeskflowUpdateConfig } from "../../src/deskflow-update/config.js";
@@ -137,6 +141,8 @@ it("falls back to DeskFlow only when GitHub has no latest release", async (t) =>
     const url = new URL("http://localhost/deskflow/Version?currentVersion=0.2.4");
     const route = app.http.resolve("GET", url.pathname)!;
     const request = { method: "GET" as const, url, headers: {}, body: undefined };
+    assert.deepEqual((await route.handle(request)).body, { updateAvailable: false, latestVersion: "0.2.4" });
+    await flush();
     const result = await route.handle(request);
     assert.equal(result.status, 200);
     assert.deepEqual(result.body, { updateAvailable: true, latestVersion: "0.2.5",
@@ -144,14 +150,72 @@ it("falls back to DeskFlow only when GitHub has no latest release", async (t) =>
 
     repositoryVisible = false;
     t.mock.timers.tick(5 * 60_000);
-    assert.equal((await route.handle(request)).status, 503);
+    const noUpdate = { updateAvailable: false, latestVersion: "0.2.4" };
+    assert.deepEqual((await route.handle(request)).body, noUpdate);
+    await flush();
     githubStatus = 503;
     t.mock.timers.tick(5 * 60_000);
-    assert.equal((await route.handle(request)).status, 503);
+    assert.deepEqual((await route.handle(request)).body, noUpdate);
+    await flush();
+    assert.deepEqual((await route.handle(request)).body, noUpdate);
     assert.equal(legacyCalls, 1);
   } finally {
     await app.dispose();
   }
+});
+
+function rangedSource(bytes: Buffer, serve: (range: string | null) => Response) {
+  const info = { ...metadata, size: bytes.length, sha256: digest(bytes) };
+  const body = JSON.stringify(info);
+  const release = githubRelease(body);
+  Object.assign(release.assets[1]!, { size: info.size, digest: "sha256:" + info.sha256 });
+  return new IrisGithubReleaseSource({ repository, mode: "latest" }, async (input, init) => {
+    if (String(input) === latestApi) return Response.json(release);
+    if (String(input) === base + "Version.json") return new Response(body);
+    if (String(input) === base + info.downloadUrl) return Response.redirect(asset);
+    assert.equal(String(input), asset);
+    return serve(new Headers(init?.headers).get("range"));
+  });
+}
+
+it("hashes uneven ranges in order and retries only the truncated part", async () => {
+  const bytes = Buffer.alloc(1024 * 1024 + 1);
+  bytes[0] = 42;
+  bytes[bytes.length - 1] = 7;
+  const calls = new Map<number, number>();
+  const source = rangedSource(bytes, range => {
+    const [start, end] = range!.slice(6).split("-").map(Number) as [number, number];
+    calls.set(start, (calls.get(start) ?? 0) + 1);
+    const truncated = start === 0 && calls.get(start) === 1;
+    return new Response(bytes.subarray(start, end + (truncated ? 0 : 1)), {
+      status: 206, headers: { "content-range": "bytes " + start + "-" + end + "/" + bytes.length },
+    });
+  });
+  assert.equal(await source.verifyRelease(), "0.2.6");
+  assert.deepEqual([...calls.values()], [2, 1, 1, 1]);
+});
+
+it("rejects incorrect Content-Range and same-length corrupt segments", async () => {
+  const bytes = Buffer.alloc(1024 * 1024);
+  for (const wrongHeader of [true, false]) {
+    const source = rangedSource(bytes, range => new Response(Buffer.alloc(bytes.length / 4, 1), {
+      status: 206, headers: { "content-range": wrongHeader ? "bytes 1-2/3" : "bytes " + range!.slice(6) + "/" + bytes.length },
+    }));
+    await assert.rejects(source.latest(), InvalidDeskflowManifest);
+    assert.equal(source.current().manifest, undefined);
+  }
+});
+
+it("falls back to one verified stream when the server ignores ranges", async () => {
+  const bytes = Buffer.alloc(1024 * 1024);
+  let full = 0;
+  const source = rangedSource(bytes, range => {
+    if (range) return new Response("range ignored");
+    full++;
+    return new Response(bytes);
+  });
+  assert.equal(await source.verifyRelease(), "0.2.6");
+  assert.equal(full, 1);
 });
 
 it("checks the actual ZIP in latest-mode preflight and rejects tampered bytes", async () => {
@@ -180,7 +244,7 @@ it("recovers from a transient discovery failure without a request stampede", asy
     return Response.json(githubRelease(body));
   });
   await assert.rejects(source.latest());
-  t.mock.timers.tick(29_999);
+  t.mock.timers.tick(59_999);
   await assert.rejects(source.latest());
   assert.equal(discoveryCalls, 1);
   t.mock.timers.tick(1);
@@ -207,7 +271,7 @@ it("enforces the Windows package limit and rejects malformed UTF-8 even with a m
   await assert.rejects(sourceFor(bytes, async () => new Response(bytes)).latest(), InvalidDeskflowManifest);
 });
 
-it("bounds HTTP wait time while concurrent clients share and reuse the verified package", async t => {
+it("answers immediately while concurrent clients share and reuse the verified package", async t => {
   const body = JSON.stringify(metadata);
   let markStarted!: () => void;
   let completeDownload!: (response: Response) => void;
@@ -226,18 +290,20 @@ it("bounds HTTP wait time while concurrent clients share and reuse the verified 
   app.register(createDeskflowUpdateModule(loadDeskflowUpdateConfig({})));
   await app.initialize();
   try {
-    t.mock.timers.enable({ apis: ["setTimeout"] });
     const url = new URL("http://localhost/deskflow/Version?currentVersion=0.2.5");
     const route = app.http.resolve("GET", url.pathname)!;
     const check = () => route.handle({ method: "GET", url, headers: {}, body: undefined });
-    const first = check();
+    const noUpdate = { updateAvailable: false, latestVersion: "0.2.5" };
+    const pending = await Promise.all(Array.from({ length: 100 }, check));
+    for (const response of pending) {
+      assert.equal(response.status, 200);
+      assert.deepEqual(response.body, noUpdate);
+    }
     await started;
-    t.mock.timers.tick(25_000);
-    assert.equal((await first).status, 503);
-    const second = check();
+    assert.deepEqual((await check()).body, noUpdate);
     completeDownload(new Response(zip));
-    assert.deepEqual((await second).body, { ...metadata, downloadUrl: base + metadata.downloadUrl });
-    assert.equal((await check()).status, 200);
+    await flush();
+    assert.deepEqual((await check()).body, { ...metadata, downloadUrl: base + metadata.downloadUrl });
     assert.equal(downloads, 1);
   } finally {
     await app.dispose();
@@ -260,8 +326,28 @@ it("cancels a shared release check when the module is disposed", async t => {
   assert.equal(signal?.aborted, false);
   await app.dispose();
   assert.equal(signal?.aborted, true);
-  assert.equal((await result).status, 503);
+  assert.equal((await result).status, 200);
   assert.equal(app.http.resolve("GET", url.pathname), undefined);
+});
+
+it("reuses a verified ZIP across restarts only after validating current asset metadata", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "iris-receipt-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  let downloads = 0;
+  let version = "0.2.6";
+  const restart = () => new IrisGithubReleaseSource({ repository, mode: "latest" }, async input => {
+    const body = JSON.stringify({ ...metadata, latestVersion: version });
+    if (String(input) === latestApi) return Response.json(githubRelease(body, version));
+    if (String(input).endsWith("Version.json")) return new Response(body);
+    downloads++;
+    return new Response(zip);
+  }, directory);
+  await restart().latest();
+  assert.equal((await restart().latest())?.latestVersion, version);
+  assert.equal(downloads, 1);
+  version = "0.2.7";
+  assert.equal((await restart().latest())?.latestVersion, version);
+  assert.equal(downloads, 2);
 });
 
 it("verifies the final HTTPS download before activating a pinned release", async () => {

@@ -53,6 +53,7 @@ services:
       - zentao_bugs_data:/app/data/zentao-bugs-events
       - dingtalk_mcp_data:/app/data/dingtalk-mcp
       - release_artifacts_data:/app/data/releases
+      - iris_update_data:/app/data/iris-update
     depends_on:
       postgres:
         condition: service_healthy
@@ -84,5 +85,6 @@ volumes:
     name: platform_zentao_bugs_data
   dingtalk_mcp_data:
     name: platform_dingtalk_mcp_data
+  iris_update_data:
   release_artifacts_data:
     name: platform_release_artifacts_data
