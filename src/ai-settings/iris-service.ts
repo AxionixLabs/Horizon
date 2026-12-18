@@ -1,6 +1,7 @@
 import { loadAiConfig, type AiConfig } from "../ai/config.js";
 import type { AiProfile } from "../ai/types.js";
-import { readAiService, readProjectTemplates, type IrisConfig, type IrisSnapshot } from "./iris-config.js";
+import { readAiService, readProjectTemplates, readSystemPrompts, type IrisConfig, type IrisSnapshot } from "./iris-config.js";
+import { defaultIrisPrompts } from "./iris-prompts.js";
 import type { IrisRepository } from "./iris-repository.js";
 import { AiSettingsError } from "./service.js";
 
@@ -22,16 +23,19 @@ export class IrisSettingsService {
     const defaults = this.defaults();
     try {
       const service = readAiService(raw.ai_service, defaults);
+      const prompts = stored && raw.ai_system_prompts === undefined ? { ...defaultIrisPrompts }
+        : readSystemPrompts(raw.ai_system_prompts);
+      const templates = readProjectTemplates(raw.ai_project_prompt_templates);
       const address = new URL(service.AI_BASE_URL);
       if (address.origin !== new URL(defaults.AI_BASE_URL).origin) {
         if (!stored) throw new Error("服务地址必须与部署密钥所属的服务同源。");
         // A deployment changed providers. Keep project templates but use the new provider's defaults.
-        return { ai_service: defaults, ai_project_prompt_templates: readProjectTemplates(raw.ai_project_prompt_templates) };
+        return { ai_service: defaults, ai_system_prompts: prompts, ai_project_prompt_templates: templates };
       }
       service.AI_BASE_URL = address.href.replace(/\/+$/, "");
       service.AI_ENABLED = defaults.AI_ENABLED;
       service.AI_PROVIDER = defaults.AI_PROVIDER;
-      return { ai_service: service, ai_project_prompt_templates: readProjectTemplates(raw.ai_project_prompt_templates) };
+      return { ai_service: service, ai_system_prompts: prompts, ai_project_prompt_templates: templates };
     } catch (error) {
       throw new AiSettingsError(error instanceof Error ? error.message : "配置格式错误。");
     }
@@ -40,7 +44,7 @@ export class IrisSettingsService {
   async read(): Promise<IrisSnapshot> {
     const row = await this.repository.read();
     return row ? { revision: row.revision, ...this.parse(row.settings, true) }
-      : { revision: 0, ai_service: this.defaults(), ai_project_prompt_templates: {} };
+      : { revision: 0, ai_service: this.defaults(), ai_system_prompts: { ...defaultIrisPrompts }, ai_project_prompt_templates: {} };
   }
 
   async update(value: unknown): Promise<IrisSnapshot> {
@@ -70,6 +74,6 @@ export class IrisSettingsService {
         && [...keys(project.name)].some(name => names.has(name)));
       if (matches.length === 1) prompt = snapshot.ai_project_prompt_templates[matches[0]!.id]?.[0]?.prompt;
     }
-    return { profile, prompt };
+    return { profile, prompt, instructions: snapshot.ai_system_prompts };
   }
 }

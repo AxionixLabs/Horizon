@@ -32,7 +32,8 @@ export default function IrisPage({ account, projects }: { account: string; proje
         const raw = localStorage.getItem(key);
         if (!raw) return;
         const local = restoreSettings(JSON.parse(raw));
-        setDraft({ ai_service: local.ai_service, ai_project_prompt_templates: local.ai_project_prompt_templates });
+        setDraft({ ai_service: local.ai_service, ai_system_prompts: view.ai_system_prompts,
+          ai_project_prompt_templates: local.ai_project_prompt_templates });
         report("已载入此浏览器的旧草稿，请核对后保存到共享配置。");
       } catch { report("旧草稿无法读取，已加载服务器配置。"); }
     }, cause => { if (!controller.signal.aborted) setError(cause.message); });
@@ -53,12 +54,12 @@ export default function IrisPage({ account, projects }: { account: string; proje
     if (!saved?.writable || !draft || busy) return;
     setBusy(true);
     try {
-      const { ai_service, ai_project_prompt_templates } = draft;
+      const { ai_service, ai_system_prompts, ai_project_prompt_templates } = draft;
       const result = await requestJson<IrisSnapshot>(endpoint, { method: "PUT",
-        body: JSON.stringify({ revision: saved.revision, ai_service, ai_project_prompt_templates }) });
+        body: JSON.stringify({ revision: saved.revision, ai_service, ai_system_prompts, ai_project_prompt_templates }) });
       setSaved({ ...result, writable: true });
       setDraft(undefined);
-      report("配置已保存，下次 AI 一键提单分析时生效。");
+      report("配置已保存，下次提单分析时生效。");
     } catch (cause) { report(cause instanceof Error ? cause.message : "保存失败，请重试。"); }
     finally { setBusy(false); }
   }

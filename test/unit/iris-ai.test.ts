@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { IrisSettingsService } from "../../src/ai-settings/iris-service.js";
 import { MemoryIrisRepository } from "../../src/ai-settings/iris-repository.js";
+import { defaultIrisPrompts } from "../../src/ai-settings/iris-prompts.js";
+import { promptAssignee } from "../../src/zentao-bugs-events/prompt-assignee.js";
 import { productKeys } from "../../src/zentao-bugs-events/client.js";
 import { AiLogAnalyzer } from "../../src/zentao-bugs-events/ai-log-analysis.js";
 import { ChatCompletionsAdapter } from "../../src/ai/adapters/chat-completions.js";
@@ -9,7 +11,31 @@ import { ResponsesAdapter } from "../../src/ai/adapters/responses.js";
 import { createAiModule } from "../../src/ai/module.js";
 import { aiConfig, aiResponse } from "../helpers/ai-fixture.js";
 
-it("resolves one active product and applies only its selected template and model to one-click requests", async () => {
+it("reads built-in prompts from old settings and rejects empty replacements", async () => {
+  const repository = new MemoryIrisRepository();
+  const iris = new IrisSettingsService(repository, aiConfig, async () => []);
+  const initial = await iris.read();
+  const legacy = JSON.parse(JSON.stringify(initial));
+  delete legacy.ai_system_prompts;
+  await repository.save(0, legacy);
+  const view = await iris.read();
+  assert.deepEqual(view.ai_system_prompts, defaultIrisPrompts);
+  await assert.rejects(iris.update({ ...view, ai_system_prompts: { ...defaultIrisPrompts, manual_review: " " } }), /不能为空/);
+  assert.equal((await iris.read()).revision, 1);
+});
+
+it("uses unambiguous client developer settings even when screenshots report Desktop", () => {
+  const screenshot = "平台：Desktop\r\n项目上下文使用规则\r\n2、安卓开发：张三\r\n补充说明：设备掉线\n负责人：李四";
+  assert.equal(promptAssignee(screenshot), "张三");
+  assert.equal(promptAssignee(screenshot, "李四"), "张三");
+  assert.equal(promptAssignee("平台：Android\n安卓开发为张三；iOS开发：李四"), "张三");
+  assert.equal(promptAssignee("平台：Desktop\n安卓开发：张三；iOS开发：李四", "张三"), undefined);
+  assert.equal(promptAssignee("平台：iOS\n安卓开发：张三"), undefined);
+  assert.equal(promptAssignee("安卓开发：xxx；iOS开发：xxx", "张三"), undefined);
+  assert.equal(promptAssignee("3. Android 开发负责人为张三。\n4. iOS 开发负责人为张三。"), "张三");
+});
+
+it("resolves one active product and uses the correct system prompt for each analysis mode", async () => {
   const projects = [{ id: "studio", name: "Neewer Studio", status: "active" }];
   const repository = new MemoryIrisRepository();
   const iris = new IrisSettingsService(repository, aiConfig, async () => projects);
@@ -17,6 +43,7 @@ it("resolves one active product and applies only its selected template and model
   assert.equal(await iris.resolve("Studio", productKeys), undefined);
   const update = {
     ...defaults,
+    ai_system_prompts: { ai_one_click: "自动规则测试", manual_review: "人工规则测试" },
     ai_service: { ...defaults.ai_service, AI_MODEL: "iris-model", AI_API_STYLE: "chat-completions",
       AI_REASONING_EFFORT: "medium", AI_API_KEY: "never-store" },
     ai_project_prompt_templates: { studio: [
@@ -45,7 +72,8 @@ it("resolves one active product and applies only its selected template and model
   const { service } = createAiModule({ ai: aiConfig }, [new ChatCompletionsAdapter(aiConfig, request), new ResponsesAdapter(aiConfig, request)]);
   const analyzer = new AiLogAnalyzer((input, signal) => service.generate(input, signal), 30000, 2048, undefined, async product => {
     const settings = await iris.resolve(product, productKeys);
-    return settings && { prompt: settings.prompt, generate: (input, signal) => service.generate(input, signal, settings.profile) };
+    return settings && { instructions: settings.instructions, prompt: settings.prompt,
+      generate: (input, signal) => service.generate(input, signal, settings.profile) };
   });
   for (const source of ["ai_one_click", "manual_review"] as const) {
     // Stop after capturing the outbound model request. The mock returns plain text.
@@ -53,6 +81,8 @@ it("resolves one active product and applies only its selected template and model
       prompt: { content: "客户端原文", targetApplication: "Studio", openedBuild: ["trunk"], sha256: "test" } }));
   }
   assert.equal(calls.length, 2);
+  assert.match(calls[0]!.body, /自动规则测试/);
+  assert.match(calls[1]!.body, /人工规则测试/);
   assert.equal(calls[0]!.url, "https://ai.example/v1/chat/completions");
   assert.match(calls[0]!.body, /记录项目现场/);
   assert.match(calls[0]!.body, /目标应用：Studio/);

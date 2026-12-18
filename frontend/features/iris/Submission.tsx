@@ -3,6 +3,7 @@ import { AI_API_STYLES } from "../../../src/ai/types.js";
 import type { DeliveryProject } from "../../../src/release-testing/types.js";
 import { aiServiceLabels, type PromptTemplate } from "../../../src/ai-settings/iris-config.js";
 import type { IrisConfig as Config } from "../../../src/ai-settings/iris-config.js";
+import { defaultIrisPrompts, maxPromptLength, type IrisPrompts } from "../../../src/ai-settings/iris-prompts.js";
 
 const reasoningEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
@@ -15,6 +16,11 @@ interface Props {
 
 export function Submission({ config, projects, patch, writable }: Props) {
   const service = config.ai_service;
+  const [mode, setMode] = useState<keyof IrisPrompts>("ai_one_click");
+  const instructions = config.ai_system_prompts[mode];
+  function changePrompt(text: string) {
+    patch({ ai_system_prompts: { ...config.ai_system_prompts, [mode]: text } });
+  }
   const [selection, selectProject] = useState("");
   const project = projects?.find(item => item.id === selection) ?? projects?.[0];
   function updateService<K extends keyof typeof service>(field: K, value: (typeof service)[K]) {
@@ -39,12 +45,29 @@ export function Submission({ config, projects, patch, writable }: Props) {
     </div></fieldset>
     <p>服务地址需与部署密钥使用同一域名、协议和端口。</p>
     <article>
+      <h2>服务端默认提示词</h2>
+      <p>对所有项目生效。请保留 JSON 输出格式和证据要求，项目模板会单独补充业务知识。</p>
+      <div className="ir-row">
+        <label>分析方式<select value={mode} onChange={event => setMode(event.target.value as keyof IrisPrompts)}>
+          <option value="ai_one_click">AI 一键提单</option>
+          <option value="manual_review">人工分析（截图、手机日志、PC 日志）</option>
+        </select></label>
+        <span>{instructions.length} / {maxPromptLength}</span>
+        {writable && <button type="button" className="platform-button" disabled={instructions === defaultIrisPrompts[mode]}
+          onClick={() => {
+            if (confirm("将当前分析方式恢复为内置提示词？保存配置后生效。")) changePrompt(defaultIrisPrompts[mode]);
+          }}>恢复内置提示词</button>}
+      </div>
+      <label>系统提示词<textarea rows={12} maxLength={maxPromptLength} readOnly={!writable}
+        value={instructions} onChange={event => changePrompt(event.target.value)} /></label>
+    </article>
+    <article>
       <h2>项目提示词模板</h2>
       {!projects ? <p>正在读取 Horizon 项目列表…</p> : !project ? <p>请先在 Horizon 新建项目，再配置提示词模板。</p> : <>
         <div className="ir-grid"><label>项目<select value={project.id} onChange={event => selectProject(event.target.value)}>
           {projects.map(item => <option key={item.id} value={item.id}>{item.name}{item.status === "archived" ? "（已归档）" : ""}</option>)}
         </select></label></div>
-        <p>按禅道产品名唯一匹配项目，匹配后使用标为「生效」的模板。没有模板时使用内置分析规则。</p>
+        <p>按禅道产品名唯一匹配项目，匹配后使用标为「生效」的模板。没有模板时仅使用服务端默认提示词。</p>
         <ProjectTemplateEditor writable={writable} key={project.id}
           templates={Object.hasOwn(config.ai_project_prompt_templates, project.id) ? config.ai_project_prompt_templates[project.id]! : []}
           update={templates => patch({ ai_project_prompt_templates: { ...config.ai_project_prompt_templates, [project.id]: templates } })} />

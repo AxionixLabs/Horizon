@@ -116,7 +116,8 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
       config.ai, async product => {
         const settings = await iris.resolve(product, productKeys);
         if (!settings) return undefined;
-        return { prompt: settings.prompt, generate: (input, signal) => aiModule.service.generate(input, signal, settings.profile) };
+        return { prompt: settings.prompt, instructions: settings.instructions,
+          generate: (input, signal) => aiModule.service.generate(input, signal, settings.profile) };
       }, () => releaseTestingRepository.listProjects()));
   }
   if (config.deskflowUpdate) modules.push(createDeskflowUpdateModule(config.deskflowUpdate, "data/iris-update"));

@@ -1,4 +1,5 @@
 import { loadAiConfig } from "../ai/config.js";
+import { defaultIrisPrompts, maxPromptLength, type IrisPrompts } from "./iris-prompts.js";
 
 export const initialAiService = {
   AI_ENABLED: true,
@@ -63,7 +64,21 @@ export function readProjectTemplates(value: unknown): ProjectTemplates {
   }));
 }
 
+export function readSystemPrompts(value: unknown): IrisPrompts {
+  const input = record(value);
+  const result = { ...defaultIrisPrompts };
+  for (const key of Object.keys(result) as (keyof IrisPrompts)[]) {
+    const prompt = input[key];
+    if (typeof prompt !== "string" || !prompt.trim() || prompt.includes("\0") || prompt.length > maxPromptLength) {
+      throw Error(`${key === "ai_one_click" ? "一键提单" : "人工分析"}提示词不能为空，最多 ${maxPromptLength} 字符。`);
+    }
+    result[key] = prompt;
+  }
+  return result;
+}
+
 export interface IrisConfig {
+  ai_system_prompts: IrisPrompts;
   ai_service: AiService;
   ai_project_prompt_templates: ProjectTemplates;
 }

@@ -1083,6 +1083,9 @@ describe("ZenTao request credentials", () => {
     assert.equal(resolvedName, "陈仕奇");
     assert.equal(resolvedToken, "request-token");
     assert.equal(request.assignedTo, "chenshiq");
+    const explicit = await submissionBugRequest({ ...record, source: { ...record.source, assignedTo: "张三" } },
+      "request-token", { async resolveAssignee(name) { return name === "张三" ? { account: "zhangsan", name } : undefined; } });
+    assert.equal(explicit.assignedTo, "zhangsan");
     assert.equal(request.productID, 26);
     const steps = String(request.steps);
     assert.match(steps, /\[操作步骤\]/);

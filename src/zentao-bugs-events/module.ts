@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { AiTextResult } from "../ai/types.js";
 import { ApiRequestBodyError, exactPath } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
-import { AiLogAnalyzer, InvalidAiLogAnalysis, type OneClickSettings } from "./ai-log-analysis.js";
+import { AiLogAnalyzer, InvalidAiLogAnalysis, type AnalysisSettings } from "./ai-log-analysis.js";
 import { HttpZentaoBugsClient, ZentaoProductResolutionError } from "./client.js";
 import { matchProjects, type SubmissionProject } from "./projects.js";
 import { DingTalkLogSubmissionNotifier, DingTalkLogSubmissionUserDirectory } from "./dingtalk-webhook.js";
@@ -46,7 +46,7 @@ function submissionRetryPath(pathname: string): Record<string, string> | undefin
 export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
   client: ZentaoBugsClient = new HttpZentaoBugsClient(config),
   submissionRepository: LogSubmissionRepository = new InMemoryLogSubmissionRepository(),
-  aiLimits?: { maxInputChars: number; maxOutputTokens: number }, oneClickSettings?: OneClickSettings,
+  aiLimits?: { maxInputChars: number; maxOutputTokens: number }, analysisSettings?: AnalysisSettings,
   listProjects?: () => Promise<readonly SubmissionProject[]>): RelayModule {
   const directory = async (token: string, signal?: AbortSignal) => {
     if (!listProjects || !client.listProducts) throw new ZentaoProductResolutionError("unavailable");
@@ -70,7 +70,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
     register({ capabilities, http }) {
       const analyzer = new AiLogAnalyzer((input, signal) => capabilities.invoke("ai.text.generate", input, { signal }) as Promise<AiTextResult>,
         aiLimits?.maxInputChars, aiLimits ? Math.min(aiLimits.maxOutputTokens, 2_048) : undefined,
-        diagnostic => console.error(JSON.stringify(diagnostic)), oneClickSettings);
+        diagnostic => console.error(JSON.stringify(diagnostic)), analysisSettings);
       if (config.notificationWebhookUrl && !config.contactMcpUrl) {
         throw new Error("ZENTAO_BUGS_NOTIFY_WEBHOOK_URL requires DINGTALK_CONTACT_MCP_URL");
       }

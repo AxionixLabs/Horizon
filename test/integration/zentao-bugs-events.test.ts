@@ -7,6 +7,7 @@ import type { Config } from "../../src/config.js";
 import type { RelayModule } from "../../src/core/module.js";
 import { createRelayServer } from "../helpers/authenticated-server.js";
 import { createZentaoBugsEventsModule } from "../../src/zentao-bugs-events/module.js";
+import { submissionBugRequest } from "../../src/zentao-bugs-events/submission-bug.js";
 import { InMemoryLogSubmissionRepository } from "../../src/zentao-bugs-events/submission-repository.js";
 import type { ZentaoBugsClient } from "../../src/zentao-bugs-events/types.js";
 import { AiError } from "../../src/ai/errors.js";
@@ -160,6 +161,7 @@ describe("ZenTao BUG intake on the main API", () => {
       assert.equal((await repository.read("selected"))?.prompt?.targetApplication, "Home");
       assert.equal((await send("Neewer Studio")).status, 409);
       form.set("submissionId", "manual-selected");
+      form.set("prompt", "平台：Desktop\r\n产品名称：Neewer Home\r\n2、安卓开发：张三\r\n补充说明：连接失败");
       form.set("submissionSource", "manual_review");
       form.set("echo", "true");
       form.append("files[]", new Blob(["original"], { type: "image/png" }), "defect.png");
@@ -178,6 +180,11 @@ describe("ZenTao BUG intake on the main API", () => {
       assert.equal(record?.decisionStatus, "awaiting_confirmation");
       assert.equal(record?.analysis?.projectTemplateApplied, true);
       assert.equal(record?.source.productID, 18);
+      assert.equal(record?.analysis?.assignedTo, "张三");
+      const request = await submissionBugRequest(record!, "caller", {
+        async resolveAssignee(name) { return name === "张三" ? { account: "zhangsan", name } : undefined; },
+      });
+      assert.equal(request.assignedTo, "zhangsan");
       assert.match(aiRequests.at(-1)!.input, /Home 业务知识/);
       assert.match(aiRequests.at(-1)!.input, /本次人工补充提示词/);
       const polled = await (await fetch(base + "/submissions/manual-selected")).json();

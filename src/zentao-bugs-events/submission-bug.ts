@@ -11,9 +11,10 @@ export async function submissionBugRequest(record: LogSubmissionRecord, token: s
   if (record.status !== "analyzed" || !record.analysis) throw new Error("analysis unavailable");
   if (!record.source.productID) throw new Error("product unavailable");
   const analysis = record.analysis;
-  const resolvedAssignee = record.source.assignedTo ? undefined
-    : analysis.assignedTo ? await resolver.resolveAssignee(analysis.assignedTo, token) : undefined;
-  const assignedTo = record.source.assignedTo ?? resolvedAssignee?.account;
+  const explicit = record.source.assignedTo?.trim();
+  const candidate = explicit ?? analysis.assignedTo;
+  const assignedTo = explicit && !/\p{Script=Han}/u.test(explicit) ? explicit
+    : candidate ? (await resolver.resolveAssignee(candidate, token))?.account : undefined;
   if (!assignedTo) throw new InvalidLogSubmission("assignedTo");
   const operationSteps = record.editedSteps !== undefined
     ? record.editedSteps.length ? record.editedSteps : ["日志未记录可复现动作"]
