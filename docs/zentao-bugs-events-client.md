@@ -2,6 +2,34 @@
 
 `POST /submissions` 接收分析资料，`GET /submissions/{submissionId}` 查询同一任务。`queued`、`analyzing`、`creating_bug` 表示尚未结束，HTTP 202 只代表服务端已接收；`analyzed` 沿用现有成功状态，`failed` 沿用现有失败状态。`echo=true` 的分析成功后仍需通过 `POST /submissions/{id}/confirm` 确认建单。
 
+## Iris 一键提单选择项目
+
+客户端请求 `GET /api/v1/iris/projects`，通过 `X-Zentao-Token` 请求头传入当前用户的禅道令牌。不要把令牌放入 URL、日志或客户端共享缓存。切换账号时清空选择并重新查询。
+
+```json
+{"items":["Neewer Home","Neewer Studio"]}
+```
+
+列表按 Horizon 的项目顺序返回。仅包含当前账号可见且与启用项目双向唯一匹配的禅道产品。匹配忽略大小写、标点、空格和可选的 Neewer 前缀。未配置提示词模板的项目也可以选择。空列表返回 HTTP 200 和空数组，缺少或无效令牌返回 401，查询失败返回 502。
+
+下拉框直接展示 `items` 中的名称，将选中的完整名称原样作为字符串字段 `projectName` 随 `POST /submissions` 发送。JSON 和 multipart 表单均支持。
+
+```json
+{
+  "submissionSource": "ai_one_click",
+  "projectName": "Neewer Home",
+  "token": "<当前用户的禅道令牌>",
+  "prompt": "切换灯光颜色后设备已响应，控制页面仍显示旧颜色。",
+  "echo": true
+}
+```
+
+服务端按完整项目名称精确查询，重新校验项目与产品的对应关系。项目失效、不可见或有歧义时返回 400，客户端应刷新列表并让用户重新选择。切换项目须使用新的 submissionId。一键提单不接受 productID，省略 projectName 时沿用从 prompt 匹配产品的逻辑。
+
+截图、日志及 PC 端的 `manual_review` 可同时传入 `projectName` 和 `prompt`，复用选中项目的生效模板，保留人工分析模型、输出规则和确认流程。指定的产品必须与 productID 或关联原单的产品一致。未传项目名称的人工分析沿用原流程。
+
+新完成的 AI 分析通过 `analysis.projectTemplateApplied` 标明本次请求是否包含项目模板。未命中或输入长度不足时为 false，历史结果可能没有该字段。待确认记录应同时校验 `analysisExpiresAt`，过期后请重新分析。
+
 ## 状态和截止时间
 
 响应新增 `serverNow`、`queueDeadlineAt`、开始执行后的 `executionDeadlineAt`，以及 `attemptId` 和 `attempts`。顶层时间描述当前尝试，`receivedAt` 和 `submissionId` 保持原任务的值；历史尝试保留各自的排队、开始、完成、截止时间和失败原因。客户端可以根据服务端时间展示剩余时间，应继续查询最终状态。

@@ -1,7 +1,7 @@
 import type { Scene } from "../../../src/deskflow-update/theme-package.js";
 export { readScene, readThemePackage, type Scene } from "../../../src/deskflow-update/theme-package.js";
 import { parseDeskflowReleaseMetadata } from "../../../src/deskflow-update/manifest.js";
-import { initialAiService, readAiService, readProjectTemplates, type ProjectTemplates } from "./ai-settings.js";
+import { initialAiService, readAiService, readProjectTemplates, type ProjectTemplates } from "../../../src/ai-settings/iris-config.js";
 
 export const initial = {
   analysis_endpoint_mode: "auto", submission_recording_radius_seconds: 15, submission_echo: true,

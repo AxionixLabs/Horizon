@@ -9,6 +9,9 @@ import { createWorkflowFrameworkModule } from "./workflows/module.js";
 import { InMemoryWorkflowRepository, PostgresWorkflowRepository } from "./workflows/repository.js";
 import { PersonalTaskFacts } from "./work-facts/task-activity.js";
 import { createAiSettingsModule } from "./ai-settings/module.js";
+import { IrisSettingsService } from "./ai-settings/iris-service.js";
+import { MemoryIrisRepository, PostgresIrisRepository } from "./ai-settings/iris-repository.js";
+import { loadAiConfig } from "./ai/config.js";
 import { AiSettingsService } from "./ai-settings/service.js";
 import { InMemoryAiSettingsRepository, PostgresAiSettingsRepository } from "./ai-settings/repository.js";
 import { overtimeDraftCapability } from "./overtime/draft-module.js";
@@ -40,7 +43,7 @@ import { InMemoryStatisticsRepository, PostgresStatisticsRepository } from "./ze
 import { createZentaoWebhookModule } from "./zentao-webhook/module.js";
 import { InMemoryZentaoWebhookRepository, PostgresZentaoWebhookRepository } from "./zentao-webhook/repository.js";
 import { createZentaoBugsEventsModule } from "./zentao-bugs-events/module.js";
-import { HttpZentaoBugsClient } from "./zentao-bugs-events/client.js";
+import { HttpZentaoBugsClient, productKeys } from "./zentao-bugs-events/client.js";
 import { InMemoryLogSubmissionRepository, PostgresLogSubmissionRepository } from "./zentao-bugs-events/submission-repository.js";
 import { createDeskflowUpdateModule } from "./deskflow-update/module.js";
 import { createDingTalkMcpSessionModule } from "./dingtalk-mcp/module.js";
@@ -93,13 +96,16 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
   const aiSettings = new AiSettingsService(database ? new PostgresAiSettingsRepository(database) : new InMemoryAiSettingsRepository(),
     [overtimeDraftCapability(() => Boolean(config.ai?.enabled)), plantSuggestionCapability(() => Boolean(config.ai?.enabled && config.ai.apiKey))]);
   const modules: RelayModule[] = [];
+  const aiModule = createAiModule(config);
+  const iris = new IrisSettingsService(database ? new PostgresIrisRepository(database) : new MemoryIrisRepository(),
+    config.ai ?? loadAiConfig({}), () => releaseTestingRepository.listProjects());
   if (database) modules.push(createStorageModule(database));
   modules.push(
     createSecurityModule(securityService),
     createEventHistoryModule(eventRepository),
     createApplicationNotificationModule(config, notificationRepository, releaseTestingRepository),
-    createAiModule(config),
-    createAiSettingsModule(aiSettings),
+    aiModule,
+    createAiSettingsModule(aiSettings, iris),
     createWorkflowFrameworkModule(Boolean(config.ai)),
   );
   if (config.zentaoBugsEvents) {
@@ -107,7 +113,11 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     modules.push(createZentaoBugsEventsModule(config.zentaoBugsEvents,
       new HttpZentaoBugsClient(config.zentaoBugsEvents),
       database ? new PostgresLogSubmissionRepository(database) : new InMemoryLogSubmissionRepository(),
-      config.ai));
+      config.ai, async product => {
+        const settings = await iris.resolve(product, productKeys);
+        if (!settings) return undefined;
+        return { prompt: settings.prompt, generate: (input, signal) => aiModule.service.generate(input, signal, settings.profile) };
+      }, () => releaseTestingRepository.listProjects()));
   }
   if (config.deskflowUpdate) modules.push(createDeskflowUpdateModule(config.deskflowUpdate, "data/iris-update"));
   if (config.dingTalkMcpSession) modules.push(createDingTalkMcpSessionModule(config.dingTalkMcpSession));

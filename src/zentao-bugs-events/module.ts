@@ -3,8 +3,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { AiTextResult } from "../ai/types.js";
 import { ApiRequestBodyError, exactPath } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
-import { AiLogAnalyzer, InvalidAiLogAnalysis } from "./ai-log-analysis.js";
+import { AiLogAnalyzer, InvalidAiLogAnalysis, type OneClickSettings } from "./ai-log-analysis.js";
 import { HttpZentaoBugsClient, ZentaoProductResolutionError } from "./client.js";
+import { matchProjects, type SubmissionProject } from "./projects.js";
 import { DingTalkLogSubmissionNotifier, DingTalkLogSubmissionUserDirectory } from "./dingtalk-webhook.js";
 import { InvalidZentaoBugInput } from "./payload.js";
 import { ZentaoBugsEventsService } from "./service.js";
@@ -45,7 +46,13 @@ function submissionRetryPath(pathname: string): Record<string, string> | undefin
 export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
   client: ZentaoBugsClient = new HttpZentaoBugsClient(config),
   submissionRepository: LogSubmissionRepository = new InMemoryLogSubmissionRepository(),
-  aiLimits?: { maxInputChars: number; maxOutputTokens: number }): RelayModule {
+  aiLimits?: { maxInputChars: number; maxOutputTokens: number }, oneClickSettings?: OneClickSettings,
+  listProjects?: () => Promise<readonly SubmissionProject[]>): RelayModule {
+  const directory = async (token: string, signal?: AbortSignal) => {
+    if (!listProjects || !client.listProducts) throw new ZentaoProductResolutionError("unavailable");
+    const products = await client.listProducts(token, signal);
+    return matchProjects(await listProjects(), products);
+  };
   const service = new ZentaoBugsEventsService(client);
   const abort = new AbortController();
   const active = new Set<Promise<unknown>>();
@@ -63,7 +70,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
     register({ capabilities, http }) {
       const analyzer = new AiLogAnalyzer((input, signal) => capabilities.invoke("ai.text.generate", input, { signal }) as Promise<AiTextResult>,
         aiLimits?.maxInputChars, aiLimits ? Math.min(aiLimits.maxOutputTokens, 2_048) : undefined,
-        diagnostic => console.error(JSON.stringify(diagnostic)));
+        diagnostic => console.error(JSON.stringify(diagnostic)), oneClickSettings);
       if (config.notificationWebhookUrl && !config.contactMcpUrl) {
         throw new Error("ZENTAO_BUGS_NOTIFY_WEBHOOK_URL requires DINGTALK_CONTACT_MCP_URL");
       }
@@ -72,7 +79,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
       const userDirectory = config.contactMcpUrl ? new DingTalkLogSubmissionUserDirectory(config.contactMcpUrl) : undefined;
       const submissions = new ZentaoBugSubmissionService(submissionRepository, analyzer, client, notifier, userDirectory,
         { key: config.submissionKey, queueTimeoutMs: config.submissionQueueTimeoutMs,
-          executionTimeoutMs: config.submissionExecutionTimeoutMs, autoStart: false });
+          executionTimeoutMs: config.submissionExecutionTimeoutMs, autoStart: false }, directory);
       submissions.tasks.start();
       // Import historical snapshots without replaying uncertain work or requiring users to resubmit evidence.
       const migration = (async () => {
@@ -178,6 +185,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
               submissionId: { type: "string", pattern: "^[A-Za-z0-9._:-]+$", maxLength: 128 },
               previousSubmissionId: { type: "string", pattern: "^[A-Za-z0-9._:-]+$", maxLength: 128 },
               submissionSource: { type: "string", enum: ["manual_review", "ai_one_click"] },
+              projectName: { type: "string", minLength: 1, maxLength: 128 },
               echo: { type: "boolean", default: true, description: "true: return analysis for client confirmation; false: use the normal automatic outcome flow" },
               prompt: { type: "string", minLength: 1, maxLength: 16000 },
               productID: { type: "integer", minimum: 1 },
@@ -229,6 +237,22 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
               return { status: error instanceof InvalidZentaoBugInput ? 400 : 502,
                 body: { error: error instanceof InvalidZentaoBugInput
                   ? `Invalid ZenTao BUG request field: ${error.field}` : "ZenTao BUG creation unavailable" } };
+            }
+          } }),
+        http.register({ id: "iris.submission.projects", method: "GET", match: exactPath("/api/v1/iris/projects"),
+          async handle(request) {
+            const headers = { "cache-control": "no-store" };
+            const token = request.headers["x-zentao-token"];
+            if (typeof token !== "string" || !token.trim() || token.length > 8192) {
+              return { status: 401, headers, body: { error: "ZenTao token required" } };
+            }
+            try {
+              const projects = await track(directory(token, abort.signal));
+              return { status: 200, headers, body: { items: projects.map(({ name }) => name) } };
+            } catch (error) {
+              const denied = error instanceof ZentaoProductResolutionError && error.code === "unauthorized";
+              return { status: denied ? 401 : 502, headers,
+                body: { error: denied ? "ZenTao request token rejected" : "Project lookup unavailable" } };
             }
           } }),
         http.register({ id: "zentao-bugs-events.submissions.accept", method: "POST",

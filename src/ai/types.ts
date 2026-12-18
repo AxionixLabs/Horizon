@@ -19,7 +19,15 @@ export interface AiTextRequest {
   images?: readonly AiImageInput[];
 }
 
+export interface AiProfile {
+  baseUrl: string;
+  model: string;
+  apiStyle: AiApiStyle;
+  reasoningEffort?: AiReasoningEffort;
+}
+
 export interface AiGenerationRequest {
+  profile?: AiProfile;
   input: string;
   instructions?: string;
   maxOutputTokens: number;

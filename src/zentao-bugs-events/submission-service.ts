@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import type { ProjectDirectory } from "./projects.js";
 import { AI_IMAGE_MEDIA_TYPES, MAX_AI_IMAGE_BYTES, MAX_AI_IMAGES, type AiImageMediaType } from "../ai/types.js";
 import { DeterministicLogAnalyzer, sanitizeLogContent, type LogAnalyzer } from "./log-analysis.js";
 import { parseZentaoBugCreateInput } from "./payload.js";
@@ -44,6 +46,7 @@ function sourceFrom(parsed: ReturnType<typeof parseLogSubmission>, product?: { i
     ...(product ? { productID: product.id, productName: product.name }
       : parsed.productID === undefined ? {} : { productID: parsed.productID }),
     submissionSource: parsed.submissionSource,
+    ...(parsed.projectName ? { projectName: parsed.projectName } : {}),
     ...(parsed.assignedTo ? { assignedTo: parsed.assignedTo } : {}),
     severity: parsed.severity,
     pri: parsed.pri,
@@ -174,6 +177,7 @@ function analysisContext(record: LogSubmissionRecord, userRemark?: string, previ
       contentBase64: attachment.contentBase64 });
   }
   return { submissionId: record.submissionId, submissionSource,
+    ...(record.source.projectName ? { projectName: record.source.projectName } : {}),
     ...(record.source.assignedTo ? { assignedTo: record.source.assignedTo } : {}),
     ...(record.prompt ? { prompt: record.prompt } : {}),
     ...(userRemark ? { userRemark } : {}),
@@ -208,7 +212,7 @@ function sameInput(record: LogSubmissionRecord, sha256: string, source: ZentaoBu
     const { productID: _productID, productName: _productName, ...inputSource } = supportedSource;
     return inputSource;
   };
-  return record.sha256 === sha256 && JSON.stringify(submittedSource(record.source)) === JSON.stringify(submittedSource(source));
+  return record.sha256 === sha256 && isDeepStrictEqual(submittedSource(record.source), submittedSource(source));
 }
 
 export class ZentaoBugSubmissionService {
@@ -221,7 +225,7 @@ export class ZentaoBugSubmissionService {
       | "resolveAssignee" | "createBugWithFiles" | "findCreatedBug">,
     private readonly notifier?: LogSubmissionNotifier,
     private readonly userDirectory?: LogSubmissionUserDirectory,
-    options: SubmissionTaskOptions = {}) {
+    options: SubmissionTaskOptions = {}, private readonly directory?: ProjectDirectory) {
     this.tasks = new SubmissionTasks(repository, context => this.execute(context), options);
   }
 
@@ -243,6 +247,11 @@ export class ZentaoBugSubmissionService {
       }
       return result(normalized, true);
     }
+    const lookupSignal = signal ? AbortSignal.any([signal, this.shutdown.signal]) : this.shutdown.signal;
+    const selected = parsed.projectName
+      ? (await this.directory?.(parsed.token, lookupSignal))?.find(item => item.name === parsed.projectName)?.product
+      : undefined;
+    if (parsed.projectName && !selected) throw new InvalidLogSubmission("projectName");
     if (parsed.previousSubmissionId) {
       const storedPrevious = await this.repository.read(parsed.previousSubmissionId!);
       if (!storedPrevious) throw new LogSubmissionPrerequisiteError("not_found");
@@ -255,13 +264,13 @@ export class ZentaoBugSubmissionService {
       if (parsed.productID !== undefined && parsed.productID !== previous.source.productID) {
         throw new InvalidLogSubmission("productID");
       }
+      if (selected && selected.id !== previous.source.productID) throw new InvalidLogSubmission("projectName");
       source = sourceFrom(parsed, { id: previous.source.productID, name: previous.source.productName });
       resolvedPrompt = { ...parsed.prompt, targetApplication: previous.source.productName };
       previousAnalysis = analysisSnapshot(previous.analysis);
     } else if (parsed.prompt) {
       if (!this.workflowClient) throw new Error("ZenTao product resolver unavailable");
-      const product = await this.workflowClient.resolveProduct(parsed.prompt.content, parsed.token,
-        signal ? AbortSignal.any([signal, this.shutdown.signal]) : this.shutdown.signal);
+      const product = selected ?? await this.workflowClient.resolveProduct(parsed.prompt.content, parsed.token, lookupSignal);
       if (parsed.productID !== undefined && parsed.productID !== product.id) throw new InvalidLogSubmission("productID");
       source = sourceFrom(parsed, product);
       resolvedPrompt = { ...parsed.prompt, targetApplication: product.name };

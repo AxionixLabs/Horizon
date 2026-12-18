@@ -157,7 +157,7 @@ function credential(value: string): string {
   return token;
 }
 
-function productKeys(value: string): Set<string> {
+export function productKeys(value: string): Set<string> {
   const normalized = value.normalize("NFKC").toLocaleLowerCase("en-US").replace(/[\p{P}\p{S}\s]+/gu, "");
   const keys = new Set<string>();
   if (normalized) keys.add(normalized);
@@ -383,12 +383,7 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
     }
   }
 
-  async resolveProduct(promptValue: string, token: string,
-    signal?: AbortSignal): Promise<{ id: number; name: string }> {
-    const prompt = promptValue.trim();
-    if (!prompt || Array.from(prompt).length > 16_000 || prompt.includes("\u0000")) {
-      throw new ZentaoProductResolutionError("unmatched");
-    }
+  async listProducts(token: string, signal?: AbortSignal) {
     const requestToken = credential(token);
     const requestSignal = signal
       ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs);
@@ -427,8 +422,18 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
       if (error instanceof ZentaoProductResolutionError) throw error;
       throw new ZentaoProductResolutionError("unavailable");
     }
+    return [...products.values()];
+  }
+
+  async resolveProduct(promptValue: string, token: string,
+    signal?: AbortSignal): Promise<{ id: number; name: string }> {
+    const prompt = promptValue.trim();
+    if (!prompt || Array.from(prompt).length > 16_000 || prompt.includes("\u0000")) {
+      throw new ZentaoProductResolutionError("unmatched");
+    }
+    const products = await this.listProducts(token, signal);
     const searchable = searchableProductText(prompt);
-    const matches = [...products.values()].map(product => ({ product,
+    const matches = products.map(product => ({ product,
       score: Math.max(0, ...[...productKeys(product.name)].filter(key => searchable.includes(key)).map(key => key.length)) }))
       .filter(match => match.score > 0);
     const bestScore = Math.max(0, ...matches.map(match => match.score));

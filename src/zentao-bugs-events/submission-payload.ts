@@ -190,7 +190,7 @@ function attachments(value: Record<string, unknown>): ZentaoBugAttachment[] {
 
 export function parseLogSubmission(input: unknown): LogSubmissionInput {
   const value = object(input);
-  const allowed = new Set(["submissionId", "previousSubmissionId", "submissionSource", "echo", "productID", "assignedTo",
+  const allowed = new Set(["submissionId", "previousSubmissionId", "submissionSource", "projectName", "echo", "productID", "assignedTo",
     "severity", "pri", "token", "prompt", "attachments", "fileName", "content", "log"]);
   const unknownField = Object.keys(value).find(key => !allowed.has(key));
   if (unknownField) throw new InvalidLogSubmission(`body.${unknownField}`);
@@ -204,25 +204,22 @@ export function parseLogSubmission(input: unknown): LogSubmissionInput {
   const token = singleLineText(value.token, "token", 8_192, true)!;
   const echo = booleanValue(value.echo, "echo", true);
   const sourceContext = source(value);
+  if (value.projectName !== undefined) {
+    sourceContext.projectName = singleLineText(value.projectName, "projectName", 128, true);
+  }
   const parsedAttachments = attachments(value);
   if (sourceContext.submissionSource === "manual_review") {
-    if (previousSubmissionId) {
-      const prompt = aiOneClickPrompt(value.prompt);
-      return { ...sourceContext, previousSubmissionId, prompt, token, echo, attachments: parsedAttachments,
-        ...(submissionId ? { submissionId } : {}) };
+    if (!previousSubmissionId && !sourceContext.projectName && value.prompt === undefined) {
+      if (sourceContext.productID === undefined) throw new InvalidLogSubmission("productID");
+      return { ...sourceContext, token, echo, attachments: parsedAttachments, ...(submissionId ? { submissionId } : {}) };
     }
-    if (value.prompt !== undefined) {
-      const prompt = aiOneClickPrompt(value.prompt);
-      return { ...sourceContext, prompt, token, echo, attachments: parsedAttachments,
-        ...(submissionId ? { submissionId } : {}) };
-    }
-    if (sourceContext.productID === undefined) throw new InvalidLogSubmission("productID");
-    return { ...sourceContext, token, echo, attachments: parsedAttachments, ...(submissionId ? { submissionId } : {}) };
+  } else {
+    if (previousSubmissionId) throw new InvalidLogSubmission("previousSubmissionId");
+    if (sourceContext.productID !== undefined) throw new InvalidLogSubmission("productID");
   }
-  if (previousSubmissionId) throw new InvalidLogSubmission("previousSubmissionId");
-  if (sourceContext.productID !== undefined) throw new InvalidLogSubmission("productID");
   const prompt = aiOneClickPrompt(value.prompt);
-  return { ...sourceContext, prompt, token, echo, attachments: parsedAttachments, ...(submissionId ? { submissionId } : {}) };
+  return { ...sourceContext, ...(previousSubmissionId ? { previousSubmissionId } : {}), prompt, token, echo, attachments: parsedAttachments,
+    ...(submissionId ? { submissionId } : {}) };
 }
 
 export function parseLogSubmissionDecision(input: unknown): LogSubmissionDecision {

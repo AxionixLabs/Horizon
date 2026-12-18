@@ -105,6 +105,7 @@ export interface ZentaoBugCreateRequest {
 }
 
 export interface ZentaoBugSourceContext {
+  projectName?: string;
   productID?: number;
   productName?: string;
   submissionSource?: ZentaoSubmissionSource;
@@ -144,6 +145,7 @@ export interface AnalysisRoutingDecision {
 }
 
 export interface LogAnalysisDraft {
+  projectTemplateApplied?: boolean;
   analysisType: "deterministic" | "ai";
   title: string;
   pri: number;
@@ -345,6 +347,7 @@ export interface ZentaoBugsClient {
     signal?: AbortSignal): Promise<ZentaoBugCreateWithAttachmentResult | undefined>;
   bugViewUrl(bugId: number): string;
   resolveCurrentUser(token: string, signal?: AbortSignal): Promise<{ account: string; name: string }>;
+  listProducts?(token: string, signal?: AbortSignal): Promise<{ id: number; name: string }[]>;
   resolveProduct(prompt: string, token: string, signal?: AbortSignal): Promise<{ id: number; name: string }>;
   resolveAssignee(name: string, token: string,
     signal?: AbortSignal): Promise<{ account: string; name: string } | undefined>;

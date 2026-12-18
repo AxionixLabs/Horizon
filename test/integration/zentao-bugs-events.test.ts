@@ -119,6 +119,87 @@ describe("ZenTao BUG intake on the main API", () => {
     }
   });
 
+  it("binds one-click and manual screenshot submissions to a unique visible project", async () => {
+    const repository = new InMemoryLogSubmissionRepository();
+    const app = createRelayApplication([aiModule, createZentaoBugsEventsModule(
+      { url: "https://zentao.example/api.php/v2/bugs" }, {
+        ...client,
+        async listProducts(token) {
+          assert.equal(token, "caller");
+          return ["Home", "Studio", "Neewer Studio", "Flash", "Mic"].map((name, id) => ({ name, id: id + 18 }));
+        },
+        async resolveProduct() { throw Error("selected project must bypass text matching"); },
+      }, repository, undefined, async name => name === "Home"
+        ? { prompt: "Home 业务知识", generate: async input => resultFor(input) } : undefined,
+      async () => ["Home", "Studio", "Flash", "Mic", "Mic", "Unknown"]
+        .map((name, id) => ({ id: String(id), name: "Neewer " + name, status: name === "Flash" ? "archived" : "active" })))]);
+    await app.initialize();
+    const server = createRelayServer(config, app);
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const path = base + "/api/v1/iris/projects";
+      assert.equal((await fetch(path)).status, 401);
+      const response = await fetch(path, { headers: { "X-Zentao-Token": "caller" } });
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.deepEqual(await response.json(), { items: ["Neewer Home"] });
+      const body = { submissionId: "selected", submissionSource: "ai_one_click", token: "caller", prompt: "与 Studio 对比，连接失败" };
+      const send = (projectName: string) => fetch(base + "/submissions", { method: "POST",
+        headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, projectName }) });
+      for (const name of ["missing", "Home", "Neewer Mic", "Neewer Flash", "Neewer Unknown", " "]) {
+        assert.equal((await send(name)).status, 400);
+      }
+      assert.equal((await fetch(base + "/submissions", { method: "POST",
+        headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, projectId: "0" }) })).status, 400);
+      const form = new FormData();
+      for (const [key, value] of Object.entries({ ...body, projectName: "Neewer Home" })) form.append(key, value);
+      assert.equal((await fetch(base + "/submissions", { method: "POST", body: form })).status, 202);
+      assert.equal((await repository.read("selected"))?.source.productID, 18);
+      assert.equal((await repository.read("selected"))?.source.projectName, "Neewer Home");
+      assert.ok((await send("Neewer Home")).ok);
+      assert.equal((await repository.read("selected"))?.prompt?.targetApplication, "Home");
+      assert.equal((await send("Neewer Studio")).status, 409);
+      form.set("submissionId", "manual-selected");
+      form.set("submissionSource", "manual_review");
+      form.set("echo", "true");
+      form.append("files[]", new Blob(["original"], { type: "image/png" }), "defect.png");
+      form.append("categories[]", "screenshot");
+      form.append("attachmentRoles[]", "defect_screenshot");
+      form.append("files[]", new Blob(["image"], { type: "image/png" }), "capture.png");
+      form.append("categories[]", "screenshot");
+      form.append("attachmentRoles[]", "reference_image");
+      const manual = await fetch(base + "/submissions", { method: "POST", body: form });
+      assert.equal(manual.status, 202, await manual.text());
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if ((await repository.read("manual-selected"))?.decisionStatus) break;
+        await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      const record = await repository.read("manual-selected");
+      assert.equal(record?.decisionStatus, "awaiting_confirmation");
+      assert.equal(record?.analysis?.projectTemplateApplied, true);
+      assert.equal(record?.source.productID, 18);
+      assert.match(aiRequests.at(-1)!.input, /Home 业务知识/);
+      assert.match(aiRequests.at(-1)!.input, /本次人工补充提示词/);
+      const polled = await (await fetch(base + "/submissions/manual-selected")).json();
+      assert.equal(polled.analysis.projectTemplateApplied, true);
+      const pc = { ...body, submissionId: "pc-selected", submissionSource: "manual_review",
+        projectName: "Neewer Home", fileName: "desktop.log", content: "connection failed" };
+      assert.equal((await fetch(base + "/submissions", { method: "POST",
+        headers: { "content-type": "application/json" }, body: JSON.stringify(pc) })).status, 202);
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if ((await repository.read("pc-selected"))?.decisionStatus) break;
+        await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      assert.equal((await repository.read("pc-selected"))?.analysis?.projectTemplateApplied, true);
+      form.set("submissionId", "manual-conflict");
+      form.set("productID", "19");
+      assert.equal((await fetch(base + "/submissions", { method: "POST", body: form })).status, 400);
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+      await app.dispose();
+    }
+  });
+
   it("accepts categorized multipart attachments on port 8000 and exposes the result for polling", async () => {
     aiRequests.length = 0;
     const app = createRelayApplication([aiModule, createZentaoBugsEventsModule(

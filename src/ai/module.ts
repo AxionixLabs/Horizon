@@ -7,10 +7,11 @@ import { loadAiConfig } from "./config.js";
 import { AiService } from "./service.js";
 import { AI_API_STYLES, AI_IMAGE_MEDIA_TYPES, MAX_AI_IMAGE_BYTES, MAX_AI_IMAGES, type AiTextAdapter } from "./types.js";
 
-export function createAiModule(config: Pick<Config, "ai">, adapters?: readonly AiTextAdapter[]): RelayModule {
+export function createAiModule(config: Pick<Config, "ai">, adapters?: readonly AiTextAdapter[]): RelayModule & { service: AiService } {
   const settings = config.ai ?? loadAiConfig({});
   const service = new AiService(settings, adapters ?? [new ResponsesAdapter(settings), new ChatCompletionsAdapter(settings)]);
   return {
+    service,
     name: "ai",
     register({ capabilities, http }) {
       const cleanup = [

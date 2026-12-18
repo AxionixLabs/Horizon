@@ -1,4 +1,5 @@
 import type { AiConfig } from "./config.js";
+import type { AiProfile } from "./types.js";
 import { AiError } from "./errors.js";
 import { AI_API_STYLES, AI_IMAGE_MEDIA_TYPES, MAX_AI_IMAGE_BYTES, MAX_AI_IMAGES, type AiApiStyle,
   type AiGenerationRequest, type AiImageInput, type AiImageMediaType, type AiTextAdapter, type AiTextResult } from "./types.js";
@@ -57,7 +58,7 @@ export class AiService {
     };
   }
 
-  async generate(value: unknown, callerSignal?: AbortSignal): Promise<AiTextResult> {
+  async generate(value: unknown, callerSignal?: AbortSignal, profile?: AiProfile): Promise<AiTextResult> {
     if (this.shutdown.signal.aborted) throw new AiError("stopped");
     if (!this.config.enabled || !this.config.apiKey) throw new AiError("disabled");
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new AiError("invalid_input");
@@ -67,7 +68,7 @@ export class AiService {
       || (input.instructions !== undefined && typeof input.instructions !== "string")) throw new AiError("invalid_input");
     const instructions = input.instructions as string | undefined;
     if (input.input.length + (instructions?.length ?? 0) > this.config.maxInputChars) throw new AiError("invalid_input");
-    const apiStyle = input.apiStyle === undefined ? this.config.apiStyle : input.apiStyle;
+    const apiStyle = profile?.apiStyle ?? (input.apiStyle === undefined ? this.config.apiStyle : input.apiStyle);
     if (!AI_API_STYLES.includes(apiStyle as AiApiStyle)) throw new AiError("invalid_input");
     const adapter = this.adapters.get(apiStyle as AiApiStyle);
     if (!adapter) throw new AiError("invalid_input");
@@ -81,6 +82,7 @@ export class AiService {
     const timer = setTimeout(() => deadline.abort(), this.config.timeoutMs);
     const signal = AbortSignal.any([this.shutdown.signal, deadline.signal, ...(callerSignal ? [callerSignal] : [])]);
     const request: AiGenerationRequest = { input: input.input, instructions, maxOutputTokens,
+      ...(profile ? { profile } : {}),
       ...(imageInputs ? { images: imageInputs } : {}) };
     // Capture even a synchronously throwing adapter; reserve its slot before invoking it.
     const pending = Promise.resolve().then(() => adapter.generate(request, signal));

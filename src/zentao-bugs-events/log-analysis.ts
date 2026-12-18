@@ -66,6 +66,7 @@ export interface LogAnalyzer {
 }
 
 export interface LogAnalysisContext {
+  projectName?: string;
   submissionId?: string;
   submissionSource: ZentaoSubmissionSource;
   assignedTo?: string;

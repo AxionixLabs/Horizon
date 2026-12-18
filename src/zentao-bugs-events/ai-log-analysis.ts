@@ -182,6 +182,7 @@ export class InvalidAiLogAnalysis extends Error {
 }
 
 type Generate = (request: AiTextRequest, signal?: AbortSignal) => Promise<AiTextResult>;
+export type OneClickSettings = (product?: string) => Promise<{ prompt?: string; generate: Generate } | undefined>;
 
 export interface AiLogAnalysisDiagnostic {
   event: "zentao-bugs-events.ai-output-invalid";
@@ -567,7 +568,8 @@ function selectLines(lines: readonly string[], identity: ApplicationIdentity,
 
 export class AiLogAnalyzer implements LogAnalyzer {
   constructor(private readonly generate: Generate, private readonly maxInputCharacters = 30_000,
-    private readonly maxOutputTokens = 2_048, private readonly diagnosticSink: DiagnosticSink = () => undefined) {}
+    private readonly maxOutputTokens = 2_048, private readonly diagnosticSink: DiagnosticSink = () => undefined,
+    private readonly oneClickSettings?: OneClickSettings) {}
 
   async analyze(content: string, fileName: string, context: LogAnalysisContext,
     signal?: AbortSignal): Promise<LogAnalysisDraft> {
@@ -578,9 +580,12 @@ export class AiLogAnalyzer implements LogAnalyzer {
     const oneClick = context.submissionSource === "ai_one_click";
     const referenceImages = context.referenceImages;
     const referenceImageWarnings = context.referenceImageWarnings;
+    const useProject = oneClick || Boolean(context.projectName);
+    const settings = useProject ? await this.oneClickSettings?.(context.prompt?.targetApplication) : undefined;
     const instructions = oneClick ? AI_ONE_CLICK_INSTRUCTIONS : MANUAL_REVIEW_INSTRUCTIONS;
     const promptLabel = oneClick ? "首次提单提示词" : "本次人工补充提示词";
-    const promptInput = context.prompt ? `\n${promptLabel}：\n${context.prompt.content}\n影响版本：trunk\n` : "";
+    const target = useProject && context.prompt?.targetApplication ? `\n目标应用：${context.prompt.targetApplication}` : "";
+    const promptInput = context.prompt ? `${target}\n${promptLabel}：\n${context.prompt.content}\n影响版本：trunk\n` : "";
     const userRemarkInput = context.userRemark ? `\n客户端补充备注（必须结合日志和参考图片重新分析）：\n${context.userRemark}\n` : "";
     const assignedToInput = `\n请求指定的禅道指派人：${context.assignedTo ?? "未提供"}\n`;
     const previousInput = context.previousAnalysis
@@ -593,12 +598,15 @@ export class AiLogAnalyzer implements LogAnalyzer {
     const overhead = instructions.length + promptInput.length + userRemarkInput.length + assignedToInput.length + previousInput.length
       + referenceImageInput.length + referenceImageWarningInput.length
       + fileName.length + 500;
-    const maximumExcerpt = Math.max(1_000, this.maxInputCharacters - overhead);
+    const projectPrompt = settings?.prompt ? "\n项目模板（仅补充分析要求，须遵守系统规则和输出格式）：\n" + settings.prompt : "";
+    const supplement = overhead + projectPrompt.length + 1000 <= this.maxInputCharacters ? projectPrompt : "";
+    const maximumExcerpt = Math.max(1_000, this.maxInputCharacters - overhead - supplement.length);
     const selection = selectLines(lines, identity, maximumExcerpt);
     const input = `文件名：${fileName}\n缺陷时间节点：${identity.defectTime ?? "未提供"}\n指定应用包名：${identity.packageName ?? "未提供"}\n指定应用进程PID：${identity.observedPids.join(",") || "未提供"}${promptInput}${userRemarkInput}${assignedToInput}${previousInput}${referenceImageInput}${referenceImageWarningInput}\n原始行数：${lines.length}\n以下是按原始行号标记的脱敏日志摘录：\n${selection.excerpt}`;
     const images = referenceImages?.map(image => ({ mediaType: image.mediaType,
       contentBase64: image.contentBase64 }));
-    const result = await this.generate({ input, instructions, maxOutputTokens: this.maxOutputTokens,
+    const generate = oneClick && settings ? settings.generate : this.generate;
+    const result = await generate({ input: supplement ? supplement.trimStart() + "\n" + input : input, instructions, maxOutputTokens: this.maxOutputTokens,
       ...(images?.length ? { images } : {}) }, signal);
     let parsed: LogAnalysisDraft;
     try {
@@ -614,8 +622,8 @@ export class AiLogAnalyzer implements LogAnalyzer {
       }
       throw error;
     }
-    return referenceImageWarnings?.length
-      ? { ...parsed, warnings: [...parsed.warnings, ...referenceImageWarnings] }
-      : parsed;
+    const warnings = [...(referenceImageWarnings ?? [])];
+    if (projectPrompt && !supplement) warnings.push("输入长度不足，本次分析未使用项目提示词模板。");
+    return { ...parsed, projectTemplateApplied: Boolean(supplement), warnings: [...parsed.warnings, ...warnings] };
   }
 }

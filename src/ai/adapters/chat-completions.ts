@@ -14,14 +14,15 @@ export class ChatCompletionsAdapter implements AiTextAdapter {
       ...input.images.map(image => ({ type: "image_url",
         image_url: { url: `data:${image.mediaType};base64,${image.contentBase64}` } })),
     ] : input.input;
-    const data = await postJson(this.config, "/chat/completions", {
-      model: this.config.model,
+    const config = input.profile ? { ...this.config, ...input.profile, reasoningEffort: input.profile.reasoningEffort } : this.config;
+    const data = await postJson(config, "/chat/completions", {
+      model: config.model,
       messages: [
         ...(input.instructions ? [{ role: "system", content: input.instructions }] : []),
         { role: "user", content: userContent },
       ],
       stream: false, store: false, max_completion_tokens: input.maxOutputTokens,
-      ...(this.config.reasoningEffort ? { reasoning_effort: this.config.reasoningEffort } : {}),
+      ...(config.reasoningEffort ? { reasoning_effort: config.reasoningEffort } : {}),
     }, signal, this.request);
     if (!Array.isArray(data.choices) || data.choices.length !== 1) throw new AiError("invalid_response");
     const choice = object(data.choices[0]);

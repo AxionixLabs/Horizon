@@ -14,11 +14,12 @@ export class ResponsesAdapter implements AiTextAdapter {
       ...input.images.map(image => ({ type: "input_image",
         image_url: `data:${image.mediaType};base64,${image.contentBase64}` })),
     ] }] : input.input;
-    const data = await postJson(this.config, "/responses", {
-      model: this.config.model, input: userInput,
+    const config = input.profile ? { ...this.config, ...input.profile, reasoningEffort: input.profile.reasoningEffort } : this.config;
+    const data = await postJson(config, "/responses", {
+      model: config.model, input: userInput,
       ...(input.instructions ? { instructions: input.instructions } : {}),
       stream: false, store: false, max_output_tokens: input.maxOutputTokens,
-      ...(this.config.reasoningEffort ? { reasoning: { effort: this.config.reasoningEffort } } : {}),
+      ...(config.reasoningEffort ? { reasoning: { effort: config.reasoningEffort } } : {}),
     }, signal, this.request);
     if (data.status !== "completed") throw new AiError("incomplete_response");
     if (!Array.isArray(data.output)) throw new AiError("invalid_response");

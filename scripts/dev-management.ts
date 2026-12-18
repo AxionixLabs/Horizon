@@ -1,4 +1,10 @@
 import { createOvertimeModule } from "../src/overtime/module.js";
+import { createAiSettingsModule } from "../src/ai-settings/module.js";
+import { AiSettingsService } from "../src/ai-settings/service.js";
+import { InMemoryAiSettingsRepository } from "../src/ai-settings/repository.js";
+import { IrisSettingsService } from "../src/ai-settings/iris-service.js";
+import { MemoryIrisRepository } from "../src/ai-settings/iris-repository.js";
+import { loadAiConfig } from "../src/ai/config.js";
 import { registerCatalog } from "../src/deskflow-update/catalog-routes.js";
 import { loadDeskflowUpdateConfig } from "../src/deskflow-update/config.js";
 import { createTaskNotificationModule } from "../src/release-testing/notification-module.js";
@@ -28,6 +34,8 @@ if (snapshotPath) {
 }
 const security = new SecurityService(loadAuthConfig(), undefined, () => repository.listPersonnel());
 const app = createRelayApplication([
+  createAiSettingsModule(new AiSettingsService(new InMemoryAiSettingsRepository(), []),
+    new IrisSettingsService(new MemoryIrisRepository(), loadAiConfig({}), () => repository.listProjects())),
   createSecurityModule(security), createOvertimeModule(), createReleaseTestingModule(repository),
   createTaskNotificationModule(repository, new InMemoryNotificationTaskRepository(), { enabled: false }, new InMemoryTestReportRepository()),
   { name: "iris-preview", register: ({ http }) => registerCatalog(http, ".artifacts/iris-preview/releases", loadDeskflowUpdateConfig({}), true) },
