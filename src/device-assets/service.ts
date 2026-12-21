@@ -1,5 +1,6 @@
 import type { AssetView, CreateAssetInput } from "../phone-loans/types.js";
 import type { PhoneLoanService } from "../phone-loans/service.js";
+import { PhoneLoanError } from "../phone-loans/errors.js";
 import type { DeviceSerialRepository } from "./repository.js";
 
 /** 直接映射成 HTTP 状态码；reason 只写服务端日志，不返回给客户端。 */
@@ -96,17 +97,20 @@ export class DeviceAssetService {
     return { count: matches.length, matches: matches.slice(0, limit) };
   }
 
-  /** 归还：404 不存在 → 409 未借出 → 412 版本不一致 → 200。 */
+  /** 归还：已由底层处理同一次归还的重复提交（归还前/后的版本均幂等返回 200）。 */
   async returnAsset(id: string, input: unknown, actor: string): Promise<AssetView> {
     const version = versionOf(record(input).version);
-    const current = await this.loans.find(id);
-    if (!current) throw new DeviceAssetRequestError(404, "asset not found");
-    if (!current.userId) throw new DeviceAssetRequestError(409, "asset is not borrowed");
-    if (current.version !== version) throw new DeviceAssetRequestError(412, "version mismatch");
     try {
       return await this.loans.return(id, version, actor);
-    } catch {
-      throw new DeviceAssetRequestError(412, "return rejected by storage");
+    } catch (error) {
+      if (!(error instanceof PhoneLoanError)) throw error;
+      if (error.code === "not_found") throw new DeviceAssetRequestError(404, "asset not found");
+      if (error.code === "invalid") throw new DeviceAssetRequestError(400, error.message);
+      // 底层 conflict 同时覆盖“未借出”和“版本不一致”，按当前台账状态归类。
+      const current = await this.loans.find(id);
+      if (!current) throw new DeviceAssetRequestError(404, "asset not found");
+      if (!current.userId) throw new DeviceAssetRequestError(409, "asset is not borrowed");
+      throw new DeviceAssetRequestError(412, "version mismatch");
     }
   }
 

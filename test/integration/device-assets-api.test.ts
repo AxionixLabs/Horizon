@@ -91,6 +91,17 @@ test("return 按 404 / 409 / 412 / 200 返回", async () => {
     const done = await call("POST", `/device-assets/${created.id}/return`, { version: 2 });
     assert.equal(done.status, 200);
     assert.equal((done.body as { userId?: string }).userId, undefined);
+    assert.equal((done.body as { version: number }).version, 3);
+
+    const repeatedAfter = await call("POST", `/device-assets/${created.id}/return`, { version: 3 });
+    assert.equal(repeatedAfter.status, 200);
+    assert.equal((repeatedAfter.body as { userId?: string }).userId, undefined);
+    assert.equal((repeatedAfter.body as { version: number }).version, 3);
+
+    const repeatedBefore = await call("POST", `/device-assets/${created.id}/return`, { version: 2 });
+    assert.equal(repeatedBefore.status, 200);
+    assert.equal((repeatedBefore.body as { userId?: string }).userId, undefined);
+    assert.equal((repeatedBefore.body as { version: number }).version, 3);
   } finally {
     await runtime.dispose();
   }
