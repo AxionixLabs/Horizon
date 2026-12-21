@@ -185,7 +185,7 @@ function assetPayload(draft: AssetDraft): Record<string, unknown> {
     payload.brand = draft.brand;
     payload.model = draft.model;
   }
-  if (draft.category === "phone" || draft.category === "tablet") payload.imei = draft.imei;
+  if (draft.category !== "accessory") payload.imei = draft.imei;
   if (draft.category !== "accessory") payload.osVersion = draft.osVersion;
   if (draft.category === "phone") payload.internalUse = draft.internalUse;
   return payload;

@@ -42,6 +42,7 @@ const CATEGORY_FIELDS: Record<AssetCategory, readonly FieldDef[]> = {
   laptop: [
     { key: "brand", label: "品牌", placeholder: PLACEHOLDERS.brand },
     { key: "model", label: "型号", placeholder: PLACEHOLDERS.model },
+    { key: "imei", label: "IMEI", placeholder: PLACEHOLDERS.imei },
     { key: "osVersion", label: "系统版本", placeholder: PLACEHOLDERS.osVersion },
   ],
   accessory: [

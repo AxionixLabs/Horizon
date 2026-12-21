@@ -105,7 +105,7 @@ function assetDetails(input: CreateAssetInput | UpdateAssetInput, assetCategory:
   const brand = text(input.brand, "品牌");
   const model = assetCategory === "accessory" ? undefined : text(input.model, "型号");
   const name = assetCategory === "accessory" ? text(input.name, "配件名称") : undefined;
-  const imei = assetCategory === "phone" || assetCategory === "tablet" ? text(input.imei, "IMEI") : undefined;
+  const imei = assetCategory === "accessory" ? undefined : text(input.imei, "IMEI");
   const osVersion = assetCategory === "accessory" ? undefined : text(input.osVersion, "系统版本");
   const internalUse = assetCategory === "phone" ? text(input.internalUse, "内测用途") : undefined;
   return {

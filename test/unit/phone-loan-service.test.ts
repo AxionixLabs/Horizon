@@ -72,11 +72,12 @@ test("creates all asset categories with incremental system IDs and ignores field
   assert.equal(tablet.internalUse, undefined);
   assert.equal(tablet.systemAssetId, "AST-000003");
 
-  const laptop = await service.create({ category: "laptop", brand: "Apple", model: "MacBook" }, admin);
+  const laptop = await service.create({ category: "laptop", brand: "Apple", model: "MacBook",
+    imei: "C17FG160Q6L4" }, admin);
   assert.equal(laptop.category, "laptop");
   assert.equal(laptop.brand, "Apple");
   assert.equal(laptop.model, "MacBook");
-  assert.equal(laptop.imei, undefined);
+  assert.equal(laptop.imei, "C17FG160Q6L4");
   assert.equal(laptop.systemAssetId, "AST-000004");
 
   const accessory = await service.create({ category: "accessory", brand: "绿联", name: "数据线" }, admin);

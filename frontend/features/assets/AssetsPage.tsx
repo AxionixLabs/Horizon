@@ -12,7 +12,7 @@ import { DeleteConfirmDialog } from "./DeleteConfirmDialog.js";
 import { BorrowDialog } from "./BorrowDialog.js";
 import { NotificationTemplatesPage } from "./NotificationTemplatesPage.js";
 import { ReturnDialog } from "./ReturnDialog.js";
-import { CATEGORY_LABELS, MODE_LABELS, displayName, dueOf, identifierOf, statusOf } from "./assets-model.js";
+import { CATEGORY_LABELS, MODE_LABELS, displayName, dueOf, statusOf } from "./assets-model.js";
 import {
   ASSET_CATEGORY_OPTIONS, inventoryQuery, loadInventory,
   deleteAssets, downloadInventoryXlsx, loadAllInventory,
@@ -300,10 +300,9 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
                           <button type="button" className="assets-cell-name" title={displayName(device)} onClick={() => setDetail(device)}><span className="assets-cell-title">{displayName(device)}</span></button>
                           {device.brand && <div className="assets-cell-sub">{device.brand}</div>}
                         </td>
-                        <td>
-                          <span className="assets-mono">{identifierOf(device)}</span>
-                          {!device.imei && <div className="assets-cell-sub">系统标识</div>}
-                        </td>
+                        <td>{device.imei
+                          ? <span className="assets-mono">{device.imei}</span>
+                          : <span className="assets-empty-text">—</span>}</td>
                         <td>{device.osVersion || <span className="assets-empty-text">—</span>}</td>
                         <td><span className="asset-chip" data-tone={status.key}>{status.label}</span></td>
                         <td>{device.borrowType ? MODE_LABELS[device.borrowType] : <span className="assets-empty-text">—</span>}</td>

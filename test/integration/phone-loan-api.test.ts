@@ -40,12 +40,14 @@ test("POST supports all asset categories and keeps category-specific fields", as
 
     for (const body of [
       { category: "tablet", model: "iPad", osVersion: "iPadOS", imei: "serial" },
-      { category: "laptop", model: "MacBook", osVersion: "macOS" },
+      { category: "laptop", model: "MacBook", osVersion: "macOS", imei: "C17FG160Q6L4" },
       { category: "accessory", name: "数据线", brand: "绿联" },
     ]) {
       const response = await call("POST", "/api/v1/management/phone-loans", body);
       assert.equal(response.status, 201, JSON.stringify(body));
-      assert.equal((response.body as { category: string }).category, body.category);
+      const created = response.body as { category: string; imei?: string };
+      assert.equal(created.category, body.category);
+      if (body.category === "laptop") assert.equal(created.imei, "C17FG160Q6L4");
     }
     assert.equal((await call("POST", "/api/v1/management/phone-loans", { brand: "X" }, member)).status, 201);
   } finally {
