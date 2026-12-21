@@ -27,7 +27,7 @@ Content-Type: application/json   （仅 POST）
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/device-assets/report` | 上报设备，成功 201 返回资产 |
-| GET | `/device-assets/lookup` | 查询，参数 `imei` 或 `model` |
+| GET | `/device-assets/lookup` | 按唯一 `imei` 查询，直接返回资产对象 |
 | POST | `/device-assets/{id}/return` | 归还，body 只有 `version` |
 
 ### 上报
@@ -44,13 +44,13 @@ Content-Type: application/json   （仅 POST）
 
 ### 查询
 
-`GET /device-assets/lookup?imei=356938035643809` 或 `?model=25019PNF3C`（可加 `brand`、`limit`）
+`GET /device-assets/lookup?imei=356938035643809`
 
 ```json
-{ "count": 1, "matches": [ { "id": "a-1", "version": 1, "brand": "Xiaomi", "userId": null } ] }
+{ "id": "a-1", "systemAssetId": "AST-000001", "version": 1, "category": "phone", "brand": "Xiaomi", "model": "25019PNF3C", "imei": "356938035643809", "createdAt": "2026-12-12T06:28:59.554Z" }
 ```
 
-查不到：`{ "count": 0, "matches": [] }`，是 200，不是错误。
+IMEI 是唯一标识，成功 200 直接返回单个资产对象，不再包 `{ count, matches }`。查不到返回 `404 {"error":"未找到该 IMEI 对应的资产"}`；未传 imei 或不是 14–16 位数字返回 `400 {"error":"请提供有效的 IMEI（14–16 位数字）"}`。
 
 ### 归还
 

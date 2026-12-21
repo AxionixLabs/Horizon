@@ -31,7 +31,7 @@ X-Client-Account: zhangsan
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/device-assets/report` | 上报设备，成功 201 返回资产对象 |
-| GET | `/device-assets/lookup` | 按 `imei` 或 `model` 查询，返回 `{ count, matches }` |
+| GET | `/device-assets/lookup` | 按唯一 `imei` 精确查询，直接返回单个资产对象；查不到 404 |
 | POST | `/device-assets/{id}/return` | 归还，body 只有 `{ "version": N }` |
 
 上报参数（全部可选，但至少要能识别设备）：
@@ -132,13 +132,13 @@ npm run typecheck
 | 请求 | 结果 |
 |---|---|
 | `lookup?imei=...` + 账号头 | 200 |
-| `lookup` 不带参数 | 400 `{"error":"请提供 IMEI 或型号作为查询条件"}` |
+| `lookup` 不带参数 | 400 `{"error":"请提供有效的 IMEI（14–16 位数字）"}` |
 | 不带账号头 | 400 `{"error":"缺少客户端账号标识"}` |
 | `report` + JSON | 201 |
 | `report` + `FormData` | 400 `{"error":"invalid JSON"}` |
 | `report` + 非法 JSON | 400 `{"error":"invalid JSON"}` |
 
-前端 400 的三个原因：没带账号头、查询没带 `imei`/`model`、body 不是 JSON（用了 `FormData` 或没 `JSON.stringify`）。
+前端 400 的三个原因：没带账号头、查询没带有效 `imei`、body 不是 JSON（用了 `FormData` 或没 `JSON.stringify`）。
 
 正确写法：
 

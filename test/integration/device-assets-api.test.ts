@@ -53,10 +53,14 @@ test("report 创建资产，IMEI 与序列号命中时返回 409", async () => {
 
     const found = await call("GET", "/device-assets/lookup?imei=356938035643809");
     assert.equal(found.status, 200);
-    assert.equal((found.body as { count: number }).count, 1);
+    assert.equal((found.body as { id: string }).id, asset.id);
+    assert.equal((found.body as { imei: string }).imei, "356938035643809");
+    assert.equal("count" in (found.body as object), false);
+    assert.equal("matches" in (found.body as object), false);
 
-    const empty = await call("GET", "/device-assets/lookup?model=NotExist");
-    assert.equal((empty.body as { count: number }).count, 0);
+    const missing = await call("GET", "/device-assets/lookup?imei=999999999999999");
+    assert.equal(missing.status, 404);
+    assert.deepEqual(missing.body, { error: "未找到该 IMEI 对应的资产" });
   } finally {
     await runtime.dispose();
   }
@@ -70,8 +74,8 @@ test("report 参数与账号校验", async () => {
     assert.equal((await call("POST", "/device-assets/report", { serial: "a" })).status, 400);
     assert.equal((await call("POST", "/device-assets/report", { category: "tablet" })).status, 400);
     assert.equal((await call("GET", "/device-assets/lookup")).status, 400);
-    assert.equal((await call("GET", "/device-assets/lookup?limit=0&model=x")).status, 400);
-    assert.equal((await call("GET", "/device-assets/lookup?limit=51&model=x")).status, 400);
+    assert.equal((await call("GET", "/device-assets/lookup?model=x")).status, 400);
+    assert.equal((await call("GET", "/device-assets/lookup?imei=123")).status, 400);
   } finally {
     await runtime.dispose();
   }
@@ -114,7 +118,7 @@ test("CORS 与预检", async () => {
     assert.equal(preflight.status, 204);
     assert.equal(preflight.headers?.["access-control-allow-origin"], "*");
 
-    const ok = await call("GET", "/device-assets/lookup?model=x");
+    const ok = await call("GET", "/device-assets/lookup?imei=356938035643809");
     assert.equal(ok.headers?.["access-control-allow-origin"], "*");
 
     const denied = await call("GET", "/device-assets/lookup?imei=1", undefined, { "x-client-account": "nobody" });
@@ -134,8 +138,7 @@ test("multi-IMEI phones match either number for lookup and duplicate checks", as
     for (const imei of ["865129040420714", "865129040438971"]) {
       const found = await call("GET", `/device-assets/lookup?imei=${imei}`);
       assert.equal(found.status, 200);
-      assert.equal((found.body as { count: number }).count, 1);
-      assert.equal((found.body as { matches: { id: string }[] }).matches[0]?.id, existing.id);
+      assert.equal((found.body as { id: string }).id, existing.id);
 
       const duplicated = await call("POST", "/device-assets/report", { imei });
       assert.equal(duplicated.status, 409);
@@ -174,7 +177,7 @@ test("business errors return their message directly in the response body", async
 
     const missingQuery = await call("GET", "/device-assets/lookup");
     assert.equal(missingQuery.status, 400);
-    assert.deepEqual(missingQuery.body, { error: "请提供 IMEI 或型号作为查询条件" });
+    assert.deepEqual(missingQuery.body, { error: "请提供有效的 IMEI（14–16 位数字）" });
 
     const created = await call("POST", "/device-assets/report", { model: "25019PNF3C", imei: "356938035643809" });
     const duplicate = await call("POST", "/device-assets/report", { imei: "356938035643809" });

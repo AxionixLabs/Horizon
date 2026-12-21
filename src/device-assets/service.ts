@@ -77,24 +77,13 @@ export class DeviceAssetService {
     return asset;
   }
 
-  async lookup(query: URLSearchParams): Promise<{ count: number; matches: AssetView[] }> {
+  /** 按唯一 IMEI 精确查询，直接返回资产对象；查不到返回 404。 */
+  async lookup(query: URLSearchParams): Promise<AssetView> {
     const imei = imeiDigits(query.get("imei"));
-    const model = query.get("model")?.trim().toLowerCase();
-    const brand = query.get("brand")?.trim().toLowerCase();
-    const rawLimit = query.get("limit");
-    const limit = rawLimit === null || rawLimit === "" ? 10 : Number(rawLimit);
-    if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
-      throw new DeviceAssetRequestError(400, "limit is not an integer between 1 and 50");
-    }
-    if (!imei && !model) throw new DeviceAssetRequestError(400, "imei and model are both missing");
-
-    const keyword = imei ?? model!;
-    const page = await this.loans.list({ keyword, pageSize: PAGE_SIZE });
-    let matches = page.items;
-    if (imei) matches = matches.filter(item => storedImeiTokens(item.imei).includes(imei));
-    else matches = matches.filter(item => item.model?.toLowerCase().includes(model!) === true);
-    if (brand) matches = matches.filter(item => item.brand?.toLowerCase().includes(brand) === true);
-    return { count: matches.length, matches: matches.slice(0, limit) };
+    if (!imei) throw new DeviceAssetRequestError(400, "imei is missing or invalid");
+    const asset = await this.byImei(imei);
+    if (!asset) throw new DeviceAssetRequestError(404, "asset not found for imei");
+    return asset;
   }
 
   /** 归还：已由底层处理同一次归还的重复提交（归还前/后的版本均幂等返回 200）。 */

@@ -46,13 +46,6 @@
           "internalUse": { "type": "string", "maxLength": 100 }
         }
       },
-      "LookupResponse": {
-        "type": "object",
-        "properties": {
-          "count": { "type": "integer" },
-          "matches": { "type": "array", "items": { "$ref": "#/components/schemas/Asset" } }
-        }
-      },
       "ReturnRequest": {
         "type": "object",
         "required": ["version"],
@@ -82,15 +75,13 @@
         "summary": "查询资产",
         "operationId": "lookupAsset",
         "parameters": [
-          { "name": "imei", "in": "query", "schema": { "type": "string", "maxLength": 32 } },
-          { "name": "model", "in": "query", "schema": { "type": "string", "maxLength": 200 } },
-          { "name": "brand", "in": "query", "schema": { "type": "string", "maxLength": 200 } },
-          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 } }
+          { "name": "imei", "in": "query", "required": true, "description": "14–16 位数字；按台账中任一 IMEI 精确匹配", "schema": { "type": "string", "maxLength": 32 } }
         ],
         "responses": {
-          "200": { "description": "查询成功，查不到返回 count=0", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LookupResponse" } } } },
-          "400": { "description": "缺少查询条件或 limit 非法" },
+          "200": { "description": "查询成功，直接返回单个资产对象", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Asset" } } } },
+          "400": { "description": "imei 缺失或不是 14–16 位数字" },
           "403": { "description": "账号未授权" },
+          "404": { "description": "未找到该 IMEI 对应的资产" },
           "500": { "description": "服务端异常" }
         }
       }
