@@ -44,11 +44,14 @@ export function AssetsPage({ personnel }: { personnel?: TestPersonnel[] }) {
 
 type LedgerAction = { type: "create" } | { type: "edit" | "borrow" | "return"; device: AssetView };
 
+/** 首次进入资产台账：默认只看手机，每页 100 条。 */
+const initialAssetQuery = (): InventoryQuery => inventoryQuery({ categories: ["phone"], pageSize: 100 });
+
 function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
   const { notify } = useFeedback();
   const [inventory, setInventory] = useState<InventoryView>();
-  const [query, setQuery] = useState<InventoryQuery>(() => inventoryQuery());
-  const [drafts, setDrafts] = useState<InventoryQuery>(() => inventoryQuery());
+  const [query, setQuery] = useState<InventoryQuery>(initialAssetQuery);
+  const [drafts, setDrafts] = useState<InventoryQuery>(initialAssetQuery);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
