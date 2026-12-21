@@ -137,6 +137,7 @@ until docker compose exec -T postgres pg_isready -U platform -d platform >/dev/n
   sleep 2
 done
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/phone-loans.sql"
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/phone-loans-unified-fields.sql"
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/device-assets.sql"
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/ai-workflows.sql"
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/ai-capability-settings.sql"

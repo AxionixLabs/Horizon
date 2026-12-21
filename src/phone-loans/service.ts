@@ -100,18 +100,15 @@ function queryValues(value: string | readonly string[] | undefined): string[] {
   return raw.flatMap(item => item.split(",")).map(item => item.trim()).filter(Boolean);
 }
 
-/** 按类别使用固定字段，其他字段统一忽略，空值保留为空。 */
+/** 四类资产使用同一组资料字段；全部选填，空值保留为空。 */
 function assetDetails(input: CreateAssetInput | UpdateAssetInput, assetCategory: AssetCategory): AssetDetails {
-  const brand = text(input.brand, "品牌");
-  const model = assetCategory === "accessory" ? undefined : text(input.model, "型号");
-  const name = assetCategory === "accessory" ? text(input.name, "配件名称") : undefined;
-  const imei = assetCategory === "accessory" ? undefined : text(input.imei, "IMEI");
-  const osVersion = assetCategory === "accessory" ? undefined : text(input.osVersion, "系统版本");
-  const internalUse = assetCategory === "phone" ? text(input.internalUse, "内测用途") : undefined;
   return {
     category: assetCategory,
-    brand,
-    model, name, imei, osVersion, internalUse,
+    brand: text(input.brand, "品牌"),
+    model: text(input.model, "型号"),
+    imei: text(input.imei, "IMEI"),
+    osVersion: text(input.osVersion, "系统版本"),
+    internalUse: text(input.internalUse, "内测用途"),
   };
 }
 
@@ -154,7 +151,7 @@ function normalize(record: StoredAssetRecord): AssetRecord {
     version: value.version,
     createdAt: value.createdAt ?? new Date(0).toISOString(),
     category: value.category ?? "phone",
-    brand: value.brand, model: value.model, name: value.name, imei: value.imei,
+    brand: value.brand, model: value.model?.trim() ? value.model : value.name, imei: value.imei,
     osVersion: value.osVersion, internalUse: value.internalUse ?? value.purpose,
     currentLoan,
   };
@@ -186,7 +183,7 @@ function present(record: AssetRecord, date: string): AssetView {
   const days = overdueDays(loan, date);
   return {
     id: record.id, systemAssetId: record.systemAssetId, version: record.version,
-    category: record.category, brand: record.brand, model: record.model, name: record.name,
+    category: record.category, brand: record.brand, model: record.model,
     imei: record.imei, osVersion: record.osVersion, internalUse: record.internalUse,
     createdAt: record.createdAt,
     ...(loan ? { userId: loan.userId, borrowType: loan.borrowType, dueDate: loan.dueDate, note: loan.note,
@@ -199,7 +196,7 @@ function deviceSnapshot(record: AssetRecord, days?: number): PhoneLoanDeviceSnap
   const loan = record.currentLoan;
   return {
     id: record.id, systemAssetId: record.systemAssetId, category: record.category,
-    brand: record.brand, model: record.model, name: record.name, imei: record.imei,
+    brand: record.brand, model: record.model, imei: record.imei,
     userId: loan?.userId, dueDate: loan?.dueDate, overdueDays: days,
   };
 }
@@ -302,7 +299,7 @@ export class PhoneLoanService {
       if (filterBorrowTypes.size && (!asset.borrowType || !filterBorrowTypes.has(asset.borrowType))) return false;
       if (filterUserIds.size && (!asset.userId || !filterUserIds.has(asset.userId))) return false;
       if (keyword) {
-        const haystack = [asset.brand, asset.name, asset.model, asset.imei, asset.systemAssetId, asset.userName]
+        const haystack = [asset.brand, asset.model, asset.imei, asset.systemAssetId, asset.userName]
           .filter(Boolean).join(" ").toLowerCase();
         if (!haystack.includes(keyword)) return false;
       }

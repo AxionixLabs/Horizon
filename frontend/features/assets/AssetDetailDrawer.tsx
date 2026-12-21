@@ -36,10 +36,10 @@ export function AssetDetailDrawer({ device, canManage, onClose, onEdit, onBorrow
         <dl className="asset-kv">
           <dt>资产类别</dt><dd>{CATEGORY_LABELS[device.category]}</dd>
           <dt>品牌</dt><dd>{device.brand || <span className="assets-empty-text">未填写</span>}</dd>
-          <dt>名称／型号</dt><dd>{(device.category === "accessory" ? device.name : device.model) || <span className="assets-empty-text">未填写</span>}</dd>
+          <dt>型号</dt><dd>{device.model || <span className="assets-empty-text">未填写</span>}</dd>
           <dt>IMEI</dt><dd>{device.imei ? <span className="assets-mono">{device.imei}</span> : <span className="assets-empty-text">未填写</span>}</dd>
           <dt>系统版本</dt><dd>{device.osVersion || <span className="assets-empty-text">未填写</span>}</dd>
-          {device.category === "phone" && <><dt>内测用途</dt><dd>{device.internalUse || <span className="assets-empty-text">未填写</span>}</dd></>}
+          <dt>内测用途</dt><dd>{device.internalUse || <span className="assets-empty-text">未填写</span>}</dd>
           <dt>系统资产 ID</dt><dd><span className="assets-mono">{device.systemAssetId}</span></dd>
         </dl>
       </section>

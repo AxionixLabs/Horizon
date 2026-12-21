@@ -43,56 +43,61 @@ async function seed(repository: InMemoryPhoneLoanRepository,
   const record: AssetRecord = {
     id: randomUUID(), systemAssetId: `AST-9${String(seedSequence).padStart(5, "0")}`,
     version: 1, createdAt: "2026-11-01T00:00:00.000Z", category: input.category,
-    brand: input.brand, model: input.model, name: input.name, currentLoan: input.currentLoan ?? null,
+    brand: input.brand, model: input.model, ...(input.name === undefined ? {} : { name: input.name }),
+    currentLoan: input.currentLoan ?? null,
   };
   await repository.create(record, { kind: "create", actorId: admin, date: "2026-11-01" });
   return record;
 }
 
-test("creates all asset categories with incremental system IDs and ignores fields outside the category", async () => {
+test("all asset categories share the same optional fields and incremental system IDs", async () => {
   const { service } = setup();
-  const phone = await service.create({}, admin);
-  assert.equal(phone.category, "phone");
-  assert.equal(phone.systemAssetId, "AST-000001");
-  assert.ok(phone.createdAt);
-  assert.equal(phone.userId, undefined);
-  assert.equal(phone.overdueDays, undefined);
+  const empty = await service.create({}, admin);
+  assert.equal(empty.category, "phone");
+  assert.equal(empty.systemAssetId, "AST-000001");
+  assert.ok(empty.createdAt);
+  assert.equal(empty.userId, undefined);
+  assert.equal(empty.overdueDays, undefined);
+  for (const field of ["brand", "model", "imei", "osVersion", "internalUse"] as const) assert.equal(empty[field], undefined, `empty.${field}`);
 
-  const detailed = await service.create({ brand: "Apple", model: "iPhone", imei: "123", osVersion: "18.0",
-    internalUse: "兼容性测试" }, admin);
-  assert.equal(detailed.internalUse, "兼容性测试");
-  assert.equal(detailed.systemAssetId, "AST-000002");
-
-  const tablet = await service.create({ category: "tablet", brand: "Apple", model: "iPad",
-    imei: "serial", osVersion: "iPadOS" }, admin);
-  assert.equal(tablet.category, "tablet");
-  assert.equal(tablet.model, "iPad");
-  assert.equal(tablet.imei, "serial");
-  assert.equal(tablet.osVersion, "iPadOS");
-  assert.equal(tablet.internalUse, undefined);
-  assert.equal(tablet.systemAssetId, "AST-000003");
-
-  const laptop = await service.create({ category: "laptop", brand: "Apple", model: "MacBook",
-    imei: "C17FG160Q6L4" }, admin);
-  assert.equal(laptop.category, "laptop");
-  assert.equal(laptop.brand, "Apple");
-  assert.equal(laptop.model, "MacBook");
-  assert.equal(laptop.imei, "C17FG160Q6L4");
-  assert.equal(laptop.systemAssetId, "AST-000004");
-
-  const accessory = await service.create({ category: "accessory", brand: "绿联", name: "数据线" }, admin);
-  assert.equal(accessory.category, "accessory");
-  assert.equal(accessory.brand, "绿联");
-  assert.equal(accessory.name, "数据线");
-  assert.equal(accessory.model, undefined);
-  assert.equal(accessory.systemAssetId, "AST-000005");
-
-  const ignored = await service.create({ category: "phone", name: "错误字段" }, admin);
-  assert.equal(ignored.category, "phone");
-  assert.equal(ignored.name, undefined);
-  assert.equal(ignored.systemAssetId, "AST-000006");
+  const details = { brand: "Apple", model: "iPhone", imei: "123", osVersion: "18.0", internalUse: "兼容性测试" };
+  let expectedId = 2;
+  for (const category of ["phone", "tablet", "laptop", "accessory"] as const) {
+    const asset = await service.create({ category, ...details }, admin);
+    assert.equal(asset.category, category);
+    for (const field of Object.keys(details) as (keyof typeof details)[]) assert.equal(asset[field], details[field], `${category}.${field}`);
+    assert.equal(asset.systemAssetId, `AST-${String(expectedId).padStart(6, "0")}`);
+    assert.equal("name" in asset, false);
+    expectedId += 1;
+  }
 
   await assert.rejects(service.create({ category: "unknown" as never }, admin), { code: "invalid" });
+});
+
+test("asset fields are optional for every category and can be cleared on edit", async () => {
+  const { service } = setup();
+  for (const category of ["phone", "tablet", "laptop", "accessory"] as const) {
+    const asset = await service.create({ category }, admin);
+    for (const field of ["brand", "model", "imei", "osVersion", "internalUse"] as const) {
+      assert.equal(asset[field], undefined, `${category}.${field}`);
+    }
+  }
+
+  const filled = await service.create({ category: "accessory", brand: "绿联", model: "数据线", imei: "123",
+    osVersion: "18.0", internalUse: "兼容性测试" }, admin);
+  const cleared = await service.update(filled.id, { version: filled.version, brand: "", model: " ",
+    imei: "", osVersion: "", internalUse: "" }, admin);
+  assert.equal(cleared.version, filled.version + 1);
+  for (const field of ["brand", "model", "imei", "osVersion", "internalUse"] as const) assert.equal(cleared[field], undefined, `cleared.${field}`);
+});
+
+test("legacy accessory name records are read as model", async () => {
+  const { service, repository } = setup();
+  await seed(repository, { category: "accessory", brand: "绿联", name: "数据线" });
+  const listed = await service.list();
+  assert.equal(listed.total, 1);
+  assert.equal(listed.items[0]?.model, "数据线");
+  assert.equal("name" in listed.items[0]!, false);
 });
 
 test("borrows with a single user and borrow type; external requires the due date and internal forbids it", async () => {
@@ -203,7 +208,7 @@ test("filters accept repeated or comma values, AND across fields, and fuzzy user
   assert.ok(internalLoan && externalLoan);
   await seed(repository, { category: "tablet", brand: "Huawei", model: "MatePad" });
   await seed(repository, { category: "laptop", brand: "Lenovo", model: "ThinkPad" });
-  await seed(repository, { category: "accessory", brand: "Anker", name: "数据线" });
+  await seed(repository, { category: "accessory", brand: "Anker", model: "数据线" });
 
   assert.equal((await service.list({ category: ["phone", "tablet"] })).total, 3);
   assert.equal((await service.list({ category: "phone,tablet" })).total, 3);

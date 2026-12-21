@@ -217,7 +217,7 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
         </div>
         <div className="assets-filter assets-filter-keyword">
           <label htmlFor="asset-filter-keyword">关键词</label>
-          <input id="asset-filter-keyword" type="search" placeholder="品牌、名称或型号、IMEI" maxLength={120}
+          <input id="asset-filter-keyword" type="search" placeholder="品牌、型号、IMEI" maxLength={120}
             value={drafts.keyword} onChange={event => setDrafts(current => ({ ...current, keyword: event.target.value }))}
             onBlur={event => applyDrafts({ ...drafts, keyword: event.target.value })}
             onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); applyDrafts({ ...drafts, keyword: event.currentTarget.value }); } }} />
@@ -280,7 +280,7 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
                         checked={devices.length > 0 && devices.every(device => selectedIds.has(device.id))}
                         onChange={event => togglePageSelected(event.target.checked)} /></th>}
                       <th scope="col">资产类别</th>
-                      <th scope="col">品牌与名称／型号</th>
+                      <th scope="col">品牌与型号</th>
                       <th scope="col">IMEI</th>
                       <th scope="col">系统版本</th>
                       <th scope="col">设备状态</th>

@@ -34,12 +34,11 @@ export interface AssetView {
   /** 系统资产 ID：后端生成的只读可读标识，前端不拼格式。 */
   systemAssetId: string;
   brand?: string;
+  /** 型号：四类资产共用。 */
   model?: string;
-  /** 配件名称，仅 accessory 使用。 */
-  name?: string;
   imei?: string;
   osVersion?: string;
-  /** 内测用途，仅手机使用。 */
+  /** 内测用途：四类资产共用。 */
   internalUse?: string;
   borrowType?: BorrowMode;
   userId?: string;
@@ -80,7 +79,6 @@ export interface AssetDraft {
   category: AssetCategory;
   brand?: string;
   model?: string;
-  name?: string;
   imei?: string;
   osVersion?: string;
   internalUse?: string;
@@ -125,8 +123,8 @@ export function readAsset(raw: unknown): AssetView | undefined {
     category: readCategory(record.category),
     systemAssetId: readText(record.systemAssetId) ?? id,
     brand: readText(record.brand),
-    model: readText(record.model),
-    name: readText(record.name),
+    // 兼容旧接口/旧记录的其他配件 name；新数据统一使用 model。
+    model: readText(record.model) ?? readText(record.name),
     imei: readText(record.imei),
     osVersion: readText(record.osVersion),
     internalUse: readText(record.internalUse),
@@ -175,20 +173,16 @@ export async function loadAllInventory(query: InventoryQuery, signal?: AbortSign
   return all;
 }
 
-/** 只提交当前类别有效的字段，空值不发送。 */
+/** 四类资产共用同一组资料字段，空值不发送。 */
 function assetPayload(draft: AssetDraft): Record<string, unknown> {
-  const payload: Record<string, unknown> = { category: draft.category };
-  if (draft.category === "accessory") {
-    payload.name = draft.name;
-    payload.brand = draft.brand;
-  } else {
-    payload.brand = draft.brand;
-    payload.model = draft.model;
-  }
-  if (draft.category !== "accessory") payload.imei = draft.imei;
-  if (draft.category !== "accessory") payload.osVersion = draft.osVersion;
-  if (draft.category === "phone") payload.internalUse = draft.internalUse;
-  return payload;
+  return {
+    category: draft.category,
+    brand: draft.brand,
+    model: draft.model,
+    imei: draft.imei,
+    osVersion: draft.osVersion,
+    internalUse: draft.internalUse,
+  };
 }
 
 export async function createAsset(draft: AssetDraft): Promise<void> {
@@ -235,7 +229,7 @@ export const ASSET_EXPORT_FIELDS: readonly AssetExportField[] = [
   { key: "systemAssetId", label: "系统资产 ID", value: asset => asset.systemAssetId },
   { key: "category", label: "资产类别", value: asset => ({ phone: "手机", tablet: "平板", laptop: "笔记本电脑", accessory: "其他配件" }[asset.category]) },
   { key: "brand", label: "品牌", value: asset => asset.brand ?? "" },
-  { key: "model", label: "名称/型号", value: asset => asset.model ?? asset.name ?? "" },
+  { key: "model", label: "型号", value: asset => asset.model ?? "" },
   { key: "imei", label: "IMEI", value: asset => asset.imei ?? "" },
   { key: "osVersion", label: "系统版本", value: asset => asset.osVersion ?? "" },
   { key: "internalUse", label: "内测用途", value: asset => asset.internalUse ?? "" },

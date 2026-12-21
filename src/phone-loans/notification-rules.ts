@@ -11,7 +11,8 @@ function phoneEvent(event: DomainEvent): PhoneLoanEvent {
 }
 
 function displayName(device: PhoneLoanDeviceSnapshot): string {
-  const primary = device.category === "accessory" ? device.name : device.model;
+  // 兼容旧版队列中其他配件的 name 快照；新快照统一使用 model。
+  const primary = device.model ?? (device as PhoneLoanDeviceSnapshot & { name?: string }).name;
   return primary?.trim() || device.systemAssetId;
 }
 

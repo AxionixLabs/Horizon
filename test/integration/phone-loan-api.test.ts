@@ -29,7 +29,7 @@ function setup(personnel: TestPersonnel[] = []) {
   return { templates, runtime, call };
 }
 
-test("POST supports all asset categories and keeps category-specific fields", async () => {
+test("POST supports all asset categories with the same optional fields", async () => {
   const { call, runtime } = setup();
   try {
     const created = await call("POST", "/api/v1/management/phone-loans", { brand: "Apple", model: "iPhone" });
@@ -38,16 +38,16 @@ test("POST supports all asset categories and keeps category-specific fields", as
     assert.equal(asset.category, "phone");
     assert.match(asset.systemAssetId, /^AST-\d{6}$/);
 
-    for (const body of [
-      { category: "tablet", model: "iPad", osVersion: "iPadOS", imei: "serial" },
-      { category: "laptop", model: "MacBook", osVersion: "macOS", imei: "C17FG160Q6L4" },
-      { category: "accessory", name: "数据线", brand: "绿联" },
-    ]) {
+    const details = { brand: "Apple", model: "iPhone", imei: "356938035643809",
+      osVersion: "18.0", internalUse: "兼容性测试" };
+    for (const category of ["phone", "tablet", "laptop", "accessory"] as const) {
+      const body = { category, ...details };
       const response = await call("POST", "/api/v1/management/phone-loans", body);
       assert.equal(response.status, 201, JSON.stringify(body));
-      const created = response.body as { category: string; imei?: string };
-      assert.equal(created.category, body.category);
-      if (body.category === "laptop") assert.equal(created.imei, "C17FG160Q6L4");
+      const created = response.body as Record<string, unknown>;
+      assert.equal(created.category, category);
+      for (const [field, value] of Object.entries(details)) assert.equal(created[field], value, `${category}.${field}`);
+      assert.equal("name" in created, false);
     }
     assert.equal((await call("POST", "/api/v1/management/phone-loans", { brand: "X" }, member)).status, 201);
   } finally {
@@ -55,19 +55,26 @@ test("POST supports all asset categories and keeps category-specific fields", as
   }
 });
 
-test("PATCH keeps category read-only and ignores fields outside the category", async () => {
+test("PATCH keeps category read-only and updates the shared optional fields", async () => {
   const { call, runtime } = setup();
   try {
     const created = (await call("POST", "/api/v1/management/phone-loans",
       { brand: "Apple", model: "iPhone" })).body as { id: string };
     const path = `/api/v1/management/phone-loans/${created.id}`;
     assert.equal((await call("PATCH", path, { version: 1, category: "tablet" })).status, 400);
-    const ignored = await call("PATCH", path, { version: 1, brand: "Apple", model: "iPhone", name: "不属于手机的字段" });
-    assert.equal(ignored.status, 200);
-    assert.equal((ignored.body as { name?: string }).name, undefined);
-    const updated = await call("PATCH", path, { version: 1, brand: "Apple Inc." });
+    const details = { brand: "Apple Inc.", model: "iPhone 16", imei: "356938035643810",
+      osVersion: "iOS 19", internalUse: "回归测试" };
+    const updated = await call("PATCH", path, { version: 1, ...details });
     assert.equal(updated.status, 200);
-    assert.equal((updated.body as { brand: string }).brand, "Apple Inc.");
+    const updatedBody = updated.body as Record<string, unknown>;
+    for (const [field, value] of Object.entries(details)) assert.equal(updatedBody[field], value, `updated.${field}`);
+    assert.equal(updatedBody.version, 2);
+
+    const cleared = await call("PATCH", path, { version: 2 });
+    assert.equal(cleared.status, 200);
+    const clearedBody = cleared.body as Record<string, unknown>;
+    for (const field of ["brand", "model", "imei", "osVersion", "internalUse"]) assert.equal(clearedBody[field], undefined, `cleared.${field}`);
+    assert.equal(clearedBody.version, 3);
   } finally {
     await runtime.dispose();
   }

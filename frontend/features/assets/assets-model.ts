@@ -10,9 +10,9 @@ export const MODE_LABELS: Record<BorrowMode, string> = {
   internal: "组内协调", external: "组外借用",
 };
 
-/** 显示名称：手机/平板/笔记本取型号，配件取名称，都为空回退系统资产 ID。 */
+/** 显示名称：四类资产统一取型号，为空回退系统资产 ID。 */
 export function displayName(device: AssetView): string {
-  return (device.category === "accessory" ? device.name : device.model) || device.systemAssetId;
+  return device.model || device.systemAssetId;
 }
 
 /** 台账识别列：填写 IMEI 时显示 IMEI，否则显示系统资产 ID。 */

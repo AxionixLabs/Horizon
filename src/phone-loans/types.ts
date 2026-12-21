@@ -5,13 +5,11 @@ export type BorrowType = "internal" | "external";
 export interface AssetDetails {
   category: AssetCategory;
   brand?: string;
-  /** 型号：手机、平板、笔记本电脑。 */
+  /** 型号：四类资产共用。 */
   model?: string;
-  /** 配件名称：仅其他配件使用。 */
-  name?: string;
   imei?: string;
   osVersion?: string;
-  /** 内测用途：仅手机使用。 */
+  /** 内测用途：四类资产共用。 */
   internalUse?: string;
 }
 
@@ -45,6 +43,7 @@ export interface LegacyAssetRecord {
   category?: AssetCategory;
   brand?: string;
   model?: string;
+  /** 旧版其他配件的名称字段；读取时折叠到 model。 */
   name?: string;
   imei?: string;
   osVersion?: string;
@@ -65,7 +64,6 @@ export interface CreateAssetInput {
   category?: AssetCategory;
   brand?: string;
   model?: string;
-  name?: string;
   imei?: string;
   osVersion?: string;
   internalUse?: string;
@@ -110,7 +108,6 @@ export interface PhoneLoanDeviceSnapshot {
   category: AssetCategory;
   brand?: string;
   model?: string;
-  name?: string;
   imei?: string;
   userId?: string;
   userName?: string;
