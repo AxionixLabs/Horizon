@@ -22,9 +22,41 @@ function header(headers: ApiRequest["headers"], name: string): string | undefine
   return trimmed || undefined;
 }
 
-/** 400/403 没有响应体，原因写进服务端日志，便于联调。 */
+/** 拒绝原因写入服务端日志，便于联调。 */
 function logRejected(path: string, status: number, reason: string): void {
   console.warn(JSON.stringify({ event: "device-assets.rejected", path, status, reason }));
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  serial: "序列号", brand: "品牌", model: "型号", osVersion: "系统版本", internalUse: "内测用途", version: "版本号",
+};
+
+const ERROR_MESSAGES: Record<string, string> = {
+  "body is not a JSON object": "请求内容必须是 JSON 对象",
+  "version is not a positive integer": "版本号必须是大于 0 的整数",
+  "serial has invalid characters or length": "序列号需为 4–64 位，只能包含字母、数字及 . _ : -",
+  "category is not phone": "设备资产接口仅支持手机类别",
+  "imei already exists": "该 IMEI 对应的设备已存在，请勿重复上报",
+  "serial already exists": "该序列号对应的设备已存在，请勿重复上报",
+  "limit is not an integer between 1 and 50": "查询数量 limit 必须是 1–50 的整数",
+  "imei and model are both missing": "请提供 IMEI 或型号作为查询条件",
+  "asset not found": "资产不存在",
+  "asset is not borrowed": "该设备当前未处于借出状态，无法归还",
+  "version mismatch": "设备信息已变化，请重新查询最新版本后再试",
+};
+
+/** 把内部校验原因映射为前端可直接展示的业务文案，不把英文原始错误暴露给调用方。 */
+function businessErrorMessage(reason: string, status: number): string {
+  const fixed = ERROR_MESSAGES[reason];
+  if (fixed) return fixed;
+  const notString = /^([A-Za-z0-9_]+) is not a string$/.exec(reason);
+  if (notString) return `${FIELD_LABELS[notString[1]!] ?? "字段"}格式不正确`;
+  const tooLong = /^([A-Za-z0-9_]+) exceeds (\d+) characters$/.exec(reason);
+  if (tooLong) return `${FIELD_LABELS[tooLong[1]!] ?? "字段"}不能超过 ${tooLong[2]} 个字符`;
+  if (status === 404) return "资产不存在";
+  if (status === 409) return "设备状态冲突，请刷新后重试";
+  if (status === 412) return "设备信息已变化，请重新查询后重试";
+  return "请求参数有误，请检查后重试";
 }
 
 export function createDeviceAssetsModule(service: DeviceAssetService, config: DeviceAssetClientConfig): RelayModule {
@@ -34,13 +66,18 @@ export function createDeviceAssetsModule(service: DeviceAssetService, config: De
 
   const actorOf = (headers: ApiRequest["headers"]): string => `iris:${accountOf(headers)}`;
 
+  const errorResponse = (path: string, status: 400 | 403, message: string, logReason = message): ApiResponse => {
+    logRejected(path, status, logReason);
+    return { status, body: { error: message }, headers: { ...CORS, "cache-control": "no-store" } };
+  };
+
   const respond = async (path: string, work: () => Promise<unknown>, status = 200): Promise<ApiResponse> => {
     try {
       return { status, body: await work(), headers: { ...CORS, "cache-control": "no-store" } };
     } catch (error) {
       if (error instanceof DeviceAssetRequestError) {
         logRejected(path, error.status, error.reason);
-        return { status: error.status, body: undefined, headers: { ...CORS, "cache-control": "no-store" } };
+        return { status: error.status, body: { error: businessErrorMessage(error.reason, error.status) }, headers: { ...CORS, "cache-control": "no-store" } };
       }
       throw error;
     }
@@ -56,15 +93,15 @@ export function createDeviceAssetsModule(service: DeviceAssetService, config: De
         http.register({ id: "device-assets.report", method: "POST", match: exactPath(REPORT_PATH),
           handle: request => {
             const account = accountOf(request.headers);
-            if (!account) { logRejected(REPORT_PATH, 400, "missing x-client-account"); return { status: 400, body: undefined, headers: CORS }; }
-            if (!accounts.has(account)) { logRejected(REPORT_PATH, 403, `account ${account} is not allowed`); return { status: 403, body: undefined, headers: CORS }; }
+            if (!account) return errorResponse(REPORT_PATH, 400, "缺少客户端账号标识", "missing x-client-account");
+            if (!accounts.has(account)) return errorResponse(REPORT_PATH, 403, "客户端账号未授权", `account ${account} is not allowed`);
             return respond(REPORT_PATH, () => service.report(request.body, actorOf(request.headers)), 201);
           } }),
         http.register({ id: "device-assets.lookup", method: "GET", match: exactPath(LOOKUP_PATH),
           handle: request => {
             const account = accountOf(request.headers);
-            if (!account) { logRejected(LOOKUP_PATH, 400, "missing x-client-account"); return { status: 400, body: undefined, headers: CORS }; }
-            if (!accounts.has(account)) { logRejected(LOOKUP_PATH, 403, `account ${account} is not allowed`); return { status: 403, body: undefined, headers: CORS }; }
+            if (!account) return errorResponse(LOOKUP_PATH, 400, "缺少客户端账号标识", "missing x-client-account");
+            if (!accounts.has(account)) return errorResponse(LOOKUP_PATH, 403, "客户端账号未授权", `account ${account} is not allowed`);
             return respond(LOOKUP_PATH, () => service.lookup(request.url.searchParams));
           } }),
         http.register({ id: "device-assets.return", method: "POST", match(pathname) {
@@ -73,8 +110,8 @@ export function createDeviceAssetsModule(service: DeviceAssetService, config: De
         }, handle: (request, params) => {
           const path = request.url.pathname;
           const account = accountOf(request.headers);
-          if (!account) { logRejected(path, 400, "missing x-client-account"); return { status: 400, body: undefined, headers: CORS }; }
-          if (!accounts.has(account)) { logRejected(path, 403, `account ${account} is not allowed`); return { status: 403, body: undefined, headers: CORS }; }
+          if (!account) return errorResponse(path, 400, "缺少客户端账号标识", "missing x-client-account");
+          if (!accounts.has(account)) return errorResponse(path, 403, "客户端账号未授权", `account ${account} is not allowed`);
           return respond(path, () => service.returnAsset(params.id!, request.body, actorOf(request.headers)));
         } }),
       ];

@@ -144,3 +144,57 @@ test("multi-IMEI phones match either number for lookup and duplicate checks", as
     await runtime.dispose();
   }
 });
+
+test("business errors return their message directly in the response body", async () => {
+  const { runtime, loans, call } = setup();
+  try {
+    const missingAccount = await call("POST", "/device-assets/report", {}, {});
+    assert.equal(missingAccount.status, 400);
+    assert.deepEqual(missingAccount.body, { error: "缺少客户端账号标识" });
+
+    const unknownAccount = await call("POST", "/device-assets/report", {}, { "x-client-account": "nobody" });
+    assert.equal(unknownAccount.status, 403);
+    assert.deepEqual(unknownAccount.body, { error: "客户端账号未授权" });
+
+    const badSerial = await call("POST", "/device-assets/report", { serial: "a" });
+    assert.equal(badSerial.status, 400);
+    assert.deepEqual(badSerial.body, { error: "序列号需为 4–64 位，只能包含字母、数字及 . _ : -" });
+
+    const badCategory = await call("POST", "/device-assets/report", { category: "tablet" });
+    assert.equal(badCategory.status, 400);
+    assert.deepEqual(badCategory.body, { error: "设备资产接口仅支持手机类别" });
+
+    const badBrand = await call("POST", "/device-assets/report", { brand: 123 });
+    assert.equal(badBrand.status, 400);
+    assert.deepEqual(badBrand.body, { error: "品牌格式不正确" });
+
+    const longModel = await call("POST", "/device-assets/report", { model: "x".repeat(201) });
+    assert.equal(longModel.status, 400);
+    assert.deepEqual(longModel.body, { error: "型号不能超过 200 个字符" });
+
+    const missingQuery = await call("GET", "/device-assets/lookup");
+    assert.equal(missingQuery.status, 400);
+    assert.deepEqual(missingQuery.body, { error: "请提供 IMEI 或型号作为查询条件" });
+
+    const created = await call("POST", "/device-assets/report", { model: "25019PNF3C", imei: "356938035643809" });
+    const duplicate = await call("POST", "/device-assets/report", { imei: "356938035643809" });
+    assert.equal(duplicate.status, 409);
+    assert.deepEqual(duplicate.body, { error: "该 IMEI 对应的设备已存在，请勿重复上报" });
+
+    const notFound = await call("POST", "/device-assets/not-exist/return", { version: 1 });
+    assert.equal(notFound.status, 404);
+    assert.deepEqual(notFound.body, { error: "资产不存在" });
+
+    const asset = created.body as { id: string };
+    const notBorrowed = await call("POST", `/device-assets/${asset.id}/return`, { version: 1 });
+    assert.equal(notBorrowed.status, 409);
+    assert.deepEqual(notBorrowed.body, { error: "该设备当前未处于借出状态，无法归还" });
+
+    await loans.borrow(asset.id, { version: 1, borrowType: "internal", userId: "lisi" }, "admin");
+    const staleVersion = await call("POST", `/device-assets/${asset.id}/return`, { version: 1 });
+    assert.equal(staleVersion.status, 412);
+    assert.deepEqual(staleVersion.body, { error: "设备信息已变化，请重新查询最新版本后再试" });
+  } finally {
+    await runtime.dispose();
+  }
+});

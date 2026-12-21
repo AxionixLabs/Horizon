@@ -24,7 +24,7 @@ http://<内网IP>:8000
 X-Client-Account: zhangsan
 ```
 
-账号须在 `DEVICE_ASSET_CLIENT_ACCOUNTS` 名单内（逗号分隔，忽略大小写）。未带或不在名单返回 400 / 403，响应无 body。
+账号须在 `DEVICE_ASSET_CLIENT_ACCOUNTS` 名单内（逗号分隔，忽略大小写）。未带或不在名单返回 400 / 403，响应体为 `{"error":"..."}`。
 
 ### 2.2 三个接口
 
@@ -46,9 +46,9 @@ X-Client-Account: zhangsan
 
 查重：先 IMEI（数字部分精确），再 serial（映射表）。命中返回 409，不更新已有资产。
 
-### 2.3 错误只用状态码
+### 2.3 错误响应直接返回业务信息
 
-错误响应**没有 body**，直接看 HTTP 状态码：
+失败响应统一为 JSON `{"error":"..."}`，前端直接展示 `error` 文案，不需要按状态码映射；HTTP 状态码继续保留：
 
 | 码 | 含义 |
 |---|---|
@@ -60,7 +60,7 @@ X-Client-Account: zhangsan
 | 413 | 请求体过大 |
 | 500 | 服务端异常 |
 
-例外：请求体不是合法 JSON 时，由服务端在路由前拦截，返回 `400 {"error":"invalid JSON"}`。
+请求体不是合法 JSON 时同样返回 JSON 错误：`400 {"error":"invalid JSON"}`。
 
 ## 3. 后端实现
 
@@ -92,7 +92,7 @@ X-Client-Account: zhangsan
 - **账号校验**：`X-Client-Account` 去空格转小写后比对白名单；不通过直接返回 400/403。
 - **操作人**：写入台账审计时记为 `iris:<account>`，不是平台账号。
 - **CORS**：`Access-Control-Allow-Origin: *`，允许 `content-type, x-client-account`，`OPTIONS` 预检返回 204。仅用于内网调试，生产应改为白名单 Origin。
-- **拒绝日志**：400/403 时输出 `{"event":"device-assets.rejected","path":...,"status":...,"reason":...}`，原因写日志不返回客户端。
+- **拒绝日志**：400/403 时输出 `{"event":"device-assets.rejected","path":...,"status":...,"reason":...}`，同时响应体返回 `{"error":"..."}` 给调用方。
 - **请求日志**：`/device-assets/*` 每次请求和响应各一条，含 method、path、account、content-type、状态码。
 
 ## 4. 本地运行
@@ -132,8 +132,8 @@ npm run typecheck
 | 请求 | 结果 |
 |---|---|
 | `lookup?imei=...` + 账号头 | 200 |
-| `lookup` 不带参数 | 400（空 body） |
-| 不带账号头 | 400（空 body） |
+| `lookup` 不带参数 | 400 `{"error":"请提供 IMEI 或型号作为查询条件"}` |
+| 不带账号头 | 400 `{"error":"缺少客户端账号标识"}` |
 | `report` + JSON | 201 |
 | `report` + `FormData` | 400 `{"error":"invalid JSON"}` |
 | `report` + 非法 JSON | 400 `{"error":"invalid JSON"}` |
