@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { isWorkday } from "../integrations/work-calendar.js";
 import { PhoneLoanError } from "./errors.js";
 import type { PhoneLoanRepository } from "./repository.js";
@@ -13,7 +13,8 @@ import {
 export { PhoneLoanError } from "./errors.js";
 
 const DAY_MS = 86_400_000;
-const PAGE_SIZE = 20;
+const PAGE_SIZES = [20, 50, 100] as const;
+const DEFAULT_PAGE_SIZE = 20;
 const shanghaiDate = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
 });
@@ -99,18 +100,15 @@ function queryValues(value: string | readonly string[] | undefined): string[] {
   return raw.flatMap(item => item.split(",")).map(item => item.trim()).filter(Boolean);
 }
 
-/** 按类别使用固定字段，其他字段统一忽略，空值保留为空。 */
+/** 四类资产使用同一组资料字段；全部选填，空值保留为空。 */
 function assetDetails(input: CreateAssetInput | UpdateAssetInput, assetCategory: AssetCategory): AssetDetails {
-  const brand = text(input.brand, "品牌");
-  const model = assetCategory === "accessory" ? undefined : text(input.model, "型号");
-  const name = assetCategory === "accessory" ? text(input.name, "配件名称") : undefined;
-  const imei = assetCategory === "phone" || assetCategory === "tablet" ? text(input.imei, "IMEI") : undefined;
-  const osVersion = assetCategory === "accessory" ? undefined : text(input.osVersion, "系统版本");
-  const internalUse = assetCategory === "phone" ? text(input.internalUse, "内测用途") : undefined;
   return {
     category: assetCategory,
-    brand,
-    model, name, imei, osVersion, internalUse,
+    brand: text(input.brand, "品牌"),
+    model: text(input.model, "型号"),
+    imei: text(input.imei, "IMEI"),
+    osVersion: text(input.osVersion, "系统版本"),
+    internalUse: text(input.internalUse, "内测用途"),
   };
 }
 
@@ -153,7 +151,7 @@ function normalize(record: StoredAssetRecord): AssetRecord {
     version: value.version,
     createdAt: value.createdAt ?? new Date(0).toISOString(),
     category: value.category ?? "phone",
-    brand: value.brand, model: value.model, name: value.name, imei: value.imei,
+    brand: value.brand, model: value.model?.trim() ? value.model : value.name, imei: value.imei,
     osVersion: value.osVersion, internalUse: value.internalUse ?? value.purpose,
     currentLoan,
   };
@@ -185,7 +183,7 @@ function present(record: AssetRecord, date: string): AssetView {
   const days = overdueDays(loan, date);
   return {
     id: record.id, systemAssetId: record.systemAssetId, version: record.version,
-    category: record.category, brand: record.brand, model: record.model, name: record.name,
+    category: record.category, brand: record.brand, model: record.model,
     imei: record.imei, osVersion: record.osVersion, internalUse: record.internalUse,
     createdAt: record.createdAt,
     ...(loan ? { userId: loan.userId, borrowType: loan.borrowType, dueDate: loan.dueDate, note: loan.note,
@@ -198,7 +196,7 @@ function deviceSnapshot(record: AssetRecord, days?: number): PhoneLoanDeviceSnap
   const loan = record.currentLoan;
   return {
     id: record.id, systemAssetId: record.systemAssetId, category: record.category,
-    brand: record.brand, model: record.model, name: record.name, imei: record.imei,
+    brand: record.brand, model: record.model, imei: record.imei,
     userId: loan?.userId, dueDate: loan?.dueDate, overdueDays: days,
   };
 }
@@ -253,30 +251,16 @@ function overdueEvents(records: readonly AssetRecord[], date: string, frequency:
   workday: (date: string) => boolean, titleTemplate: string, bodyTemplate: string,
   groupEnabled: boolean): PhoneLoanEvent[] {
   const devices: PhoneLoanDeviceSnapshot[] = [];
-  const byUser = new Map<string, PhoneLoanDeviceSnapshot[]>();
   for (const record of records) {
     const loan = record.currentLoan;
     if (!loan || loan.borrowType !== "external" || !loan.dueDate) continue;
     if (!matchesOverdueFrequency(loan.dueDate, date, frequency, workday)) continue;
-    const device = deviceSnapshot(record, overdueDays(loan, date));
-    devices.push(device);
-    const owned = byUser.get(loan.userId) ?? [];
-    owned.push(device);
-    byUser.set(loan.userId, owned);
+    devices.push(deviceSnapshot(record, overdueDays(loan, date)));
   }
-  if (devices.length === 0) return [];
-  const notification = { titleTemplate, bodyTemplate };
-  const events: PhoneLoanEvent[] = [];
-  if (groupEnabled) {
-    events.push({ id: `phone-loan-overdue-group-${date}`, kind: "overdue-group", date,
-      recipientIds: [], devices, notification });
-  }
-  for (const [userId, owned] of byUser) {
-    const hash = createHash("sha256").update(userId).digest("hex");
-    events.push({ id: `phone-loan-overdue-personal-${date}-${hash}`, kind: "overdue-personal", date,
-      recipientIds: [userId], devices: owned, notification });
-  }
-  return events;
+  if (devices.length === 0 || !groupEnabled) return [];
+  const recipientIds = [...new Set(devices.map(device => device.userId).filter((value): value is string => Boolean(value)))];
+  return [{ id: `phone-loan-overdue-group-${date}`, kind: "overdue-group", date,
+    recipientIds, devices, notification: { titleTemplate, bodyTemplate } }];
 }
 
 export class PhoneLoanService {
@@ -289,6 +273,10 @@ export class PhoneLoanService {
     const date = phoneLoanDate(this.clock());
     const page = query.page ?? 1;
     if (!Number.isSafeInteger(page) || page < 1) throw invalid("页码无效");
+    const pageSize = query.pageSize ?? DEFAULT_PAGE_SIZE;
+    if (!(PAGE_SIZES as readonly number[]).includes(pageSize)) {
+      throw invalid("每页条数只能是 20、50 或 100");
+    }
     const filterCategories = new Set(queryValues(query.category).map(category));
     const filterStatuses = new Set(queryValues(query.status).map(assetStatus));
     const filterBorrowTypes = new Set(queryValues(query.borrowType).map(borrowType));
@@ -311,15 +299,21 @@ export class PhoneLoanService {
       if (filterBorrowTypes.size && (!asset.borrowType || !filterBorrowTypes.has(asset.borrowType))) return false;
       if (filterUserIds.size && (!asset.userId || !filterUserIds.has(asset.userId))) return false;
       if (keyword) {
-        const haystack = [asset.brand, asset.name, asset.model, asset.imei, asset.systemAssetId, asset.userName]
+        const haystack = [asset.brand, asset.model, asset.imei, asset.systemAssetId, asset.userName]
           .filter(Boolean).join(" ").toLowerCase();
         if (!haystack.includes(keyword)) return false;
       }
       return true;
     });
     filtered.sort((left, right) => right.createdAt.localeCompare(left.createdAt) || left.id.localeCompare(right.id));
-    const start = (page - 1) * PAGE_SIZE;
-    return { items: filtered.slice(start, start + PAGE_SIZE), total: filtered.length, page, pageSize: PAGE_SIZE };
+    const start = (page - 1) * pageSize;
+    return { items: filtered.slice(start, start + pageSize), total: filtered.length, page, pageSize };
+  }
+
+  /** 只读视图，供设备资产接口判断状态，不改变任何数据。 */
+  async find(id: string): Promise<AssetView | undefined> {
+    const record = await this.repository.read(id);
+    return record ? present(normalize(record), phoneLoanDate(this.clock())) : undefined;
   }
 
   async create(input: CreateAssetInput, actorId: string): Promise<AssetView> {

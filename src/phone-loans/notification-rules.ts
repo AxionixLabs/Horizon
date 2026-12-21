@@ -1,6 +1,6 @@
 import type { DomainEvent } from "../events/types.js";
 import type { NotificationRule, RenderedMessage } from "../notifications/types.js";
-import { PHONE_LOAN_DIRECT_CHANNEL, PHONE_LOAN_GROUP_CHANNEL, type PhoneLoanNotificationConfig } from "./config.js";
+import { PHONE_LOAN_GROUP_CHANNEL, type PhoneLoanNotificationConfig } from "./config.js";
 import { defaultNotificationTemplate, escapeMarkdown, renderNotificationText } from "./templates.js";
 import type { PhoneLoanDeviceSnapshot, PhoneLoanEvent } from "./types.js";
 
@@ -11,7 +11,8 @@ function phoneEvent(event: DomainEvent): PhoneLoanEvent {
 }
 
 function displayName(device: PhoneLoanDeviceSnapshot): string {
-  const primary = device.category === "accessory" ? device.name : device.model;
+  // 兼容旧版队列中其他配件的 name 快照；新快照统一使用 model。
+  const primary = device.model ?? (device as PhoneLoanDeviceSnapshot & { name?: string }).name;
   return primary?.trim() || device.systemAssetId;
 }
 
@@ -22,7 +23,7 @@ function overdueLine(device: PhoneLoanDeviceSnapshot): string {
 }
 
 function render(event: PhoneLoanEvent, link: string): RenderedMessage {
-  const overdue = event.kind === "overdue-group" || event.kind === "overdue-personal";
+  const overdue = event.kind === "overdue-group";
   const snapshot = event.notification;
   const fallback = defaultNotificationTemplate(overdue ? "overdue" : "loan");
   const titleTemplate = snapshot?.titleTemplate ?? fallback.title;
@@ -31,6 +32,7 @@ function render(event: PhoneLoanEvent, link: string): RenderedMessage {
   const values: Record<string, string> = {
     "品牌": escapeMarkdown(device?.brand ?? "—"),
     "型号": escapeMarkdown(device ? displayName(device) : "—"),
+    "使用人": escapeMarkdown(device?.userName ?? device?.userId ?? "—"),
     "登记日期": event.date,
     "预计归还日期": device?.dueDate ?? "—",
     "提醒日期": event.date,
@@ -42,26 +44,17 @@ function render(event: PhoneLoanEvent, link: string): RenderedMessage {
     title,
     markdown: `${title}\n\n${body}`,
     actions: [{ title: "查看资产台账", url: link, openIn: "browser" }],
-    data: { userIds: event.recipientIds },
+    atUserIds: [...new Set(event.recipientIds)],
     ...(overdue ? { expiresAt: new Date(Date.parse(`${event.date}T00:00:00+08:00`) + 86_400_000).toISOString() } : {}),
   };
 }
 
+/** 单聊通道已降级：所有资产事件统一发群，并在群消息里 @ 使用人。 */
 export function phoneLoanNotificationRules(config?: PhoneLoanNotificationConfig): NotificationRule[] {
   if (!config?.enabled) return [];
-  const rules: NotificationRule[] = [{
-    id: "phone-loan-direct", name: "资产借出与超期提醒",
-    eventTypes: ["phone_loan"], sources: ["api"], channels: [PHONE_LOAN_DIRECT_CHANNEL],
-    matches: event => phoneEvent(event).kind !== "overdue-group" && phoneEvent(event).recipientIds.length > 0,
+  return [{
+    id: "phone-loan-group", name: "资产借出与超期提醒",
+    eventTypes: ["phone_loan"], sources: ["api"], channels: [PHONE_LOAN_GROUP_CHANNEL],
     render: event => render(phoneEvent(event), config.link),
   }];
-  if (config.group) {
-    rules.push({
-      id: "phone-loan-group", name: "资产超期群汇总",
-      eventTypes: ["phone_loan"], sources: ["api"], channels: [PHONE_LOAN_GROUP_CHANNEL],
-      matches: event => phoneEvent(event).kind === "overdue-group",
-      render: event => render(phoneEvent(event), config.link),
-    });
-  }
-  return rules;
 }

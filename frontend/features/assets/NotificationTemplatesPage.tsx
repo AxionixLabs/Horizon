@@ -1,4 +1,3 @@
-import { PLATFORM_BRAND } from "../../../src/branding.js";
 import { useEffect, useRef, useState } from "react";
 import { useFeedback } from "../../shared/FeedbackProvider.js";
 import { useBeforeUnload } from "../../shared/useBeforeUnload.js";
@@ -12,16 +11,11 @@ import { UnsavedDialog } from "./UnsavedDialog.js";
 import "./notification-templates.css";
 
 const TEMPLATE_META: Record<TemplateKey, { name: string; tags: string[] }> = {
-  loan: { name: "借出", tags: ["单聊"] },
-  overdue: { name: "超期", tags: ["单聊", "群聊"] },
+  loan: { name: "借出", tags: ["群聊"] },
+  overdue: { name: "超期", tags: ["群聊"] },
 };
 
 const SAMPLE = { brand: "小米", model: "小米 14 Pro", date: "2026-12-01", due: "2026-12-05", reminder: "2026-12-01" };
-
-const SAMPLE_PERSONAL = [
-  { who: "成员甲", name: "小米 14 Pro", due: "2026-11-29", late: 2 },
-  { who: "成员甲", name: "测试手机 A", due: "2026-11-30", late: 1 },
-];
 
 const SAMPLE_GROUP = [
   { who: "成员甲", name: "小米 14 Pro", due: "2026-11-29", late: 2 },
@@ -56,7 +50,6 @@ export function NotificationTemplatesPage() {
   const [drafts, setDrafts] = useState<Drafts>();
   const [frequency, setFrequency] = useState<{ mode: ReminderFrequencyMode; n: number }>();
   const [selected, setSelected] = useState<TemplateKey>("loan");
-  const [preview, setPreview] = useState<"single" | "group">("single");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -146,7 +139,7 @@ export function NotificationTemplatesPage() {
 
   function switchTemplate(key: TemplateKey) {
     if (key === selected) return;
-    guard(() => { setSelected(key); setPreview("single"); setErrors({}); });
+    guard(() => { setSelected(key); setErrors({}); });
   }
 
   function goBack() {
@@ -247,9 +240,9 @@ export function NotificationTemplatesPage() {
         </div>
       </div>
 
-      {isOverdue && !groupReady && <div className="tpl-banner" role="status">
+      {!groupReady && <div className="tpl-banner" role="status">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01" /><circle cx="12" cy="12" r="9" /></svg>
-        <div><b>群消息渠道待接入。</b>单聊提醒照常发送；群超期汇总在群通道接入后自动启用，当前配置会保留并继续生效。</div>
+        <div><b>群消息通道未配置。</b>接入后按当前模板发送；当前配置会保留。本版没有单聊回退通道。</div>
       </div>}
 
       {error && <p className="tpl-status tpl-status-error" role="alert">{error}</p>}
@@ -266,7 +259,7 @@ export function NotificationTemplatesPage() {
               <span className="tpl-card-tags">{meta.tags.map(tag => <span className="tpl-tag" key={tag}>{tag}</span>)}<span className="tpl-tag">{isDefault ? "默认" : "自定义"}</span></span>
             </button>;
           })}
-          <p className="tpl-left-note">归还流程不发送通知；超期提醒同时发送单聊与群消息。</p>
+          <p className="tpl-left-note">归还流程不发送通知；借出与超期都发送到资产管理群：借出 @ 使用人，超期 @ 所有超期使用人。借用信息全群可见。</p>
         </aside>
 
         <section className="tpl-mid" aria-label="模板编辑">
@@ -274,10 +267,8 @@ export function NotificationTemplatesPage() {
             <div className="tpl-rule"><span className="tpl-rule-key">触发时机</span><span className="tpl-rule-value">{isOverdue
               ? "工作日 17:00 定时检查，命中提醒频率时发送"
               : "登记借出成功（组内协调与组外借用均触发）"}</span></div>
-            <div className="tpl-rule"><span className="tpl-rule-key">渠道</span><span className="tpl-rule-value">{isOverdue
-              ? "单聊：企业应用机器人 · 群聊：群消息通道"
-              : "企业应用机器人 → 钉钉单聊"}</span></div>
-            <div className="tpl-rule"><span className="tpl-rule-key">收件人</span><span className="tpl-rule-value">{isOverdue ? "使用人 / 资产管理群" : "使用人"}</span></div>
+            <div className="tpl-rule"><span className="tpl-rule-key">渠道</span><span className="tpl-rule-value">钉钉群机器人 → 资产管理群</span></div>
+            <div className="tpl-rule"><span className="tpl-rule-key">收件人</span><span className="tpl-rule-value">{isOverdue ? "群内 @ 所有超期使用人" : "群内 @ 使用人"}</span></div>
             {isOverdue
               ? <div className="tpl-rule"><span className="tpl-rule-key">提醒频率</span>
                 <div className="tpl-rule-value">
@@ -340,14 +331,8 @@ export function NotificationTemplatesPage() {
         </section>
 
         <aside className="tpl-right" aria-label="消息预览">
-          <p className="tpl-sample"><b>示例数据</b>{isOverdue
-            ? (preview === "single" ? "成员甲 · 2 台超期设备 · 2026-12-01" : "3 位使用人 · 5 台超期设备 · 2026-12-01")
-            : "小米 14 Pro · 成员甲 · 2026-12-01"}</p>
-          {isOverdue && <div className="tpl-preview-tabs" role="tablist" aria-label="预览渠道">
-            <button type="button" role="tab" aria-selected={preview === "single"} onClick={() => setPreview("single")}>单聊</button>
-            <button type="button" role="tab" aria-selected={preview === "group"} onClick={() => setPreview("group")}>群聊</button>
-          </div>}
-          <PreviewPanel template={selected} title={content.title} body={content.body} channel={preview} groupReady={groupReady} />
+          <p className="tpl-sample"><b>示例数据</b>{isOverdue ? "4 位使用人 · 5 台超期设备 · 2026-12-01" : "小米 14 Pro · 成员甲 · 2026-12-01"}</p>
+          <PreviewPanel template={selected} title={content.title} body={content.body} />
         </aside>
       </div>
     </div>
@@ -357,14 +342,11 @@ export function NotificationTemplatesPage() {
   </section>;
 }
 
-function PreviewPanel({ template, title, body, channel, groupReady }: {
+function PreviewPanel({ template, title, body }: {
   template: TemplateKey;
   title: string;
   body: string;
-  channel: "single" | "group";
-  groupReady: boolean;
 }) {
-  const single = channel === "single";
   const values: Record<string, string> = {
     品牌: SAMPLE.brand, 型号: SAMPLE.model, 登记日期: SAMPLE.date, 预计归还日期: SAMPLE.due, 提醒日期: SAMPLE.reminder,
   };
@@ -374,34 +356,31 @@ function PreviewPanel({ template, title, body, channel, groupReady }: {
   const parts = includeList ? body.split(listVariable) : [body];
   const before = parts[0] ?? "";
   const after = parts[1] ?? "";
-  const devices = single ? SAMPLE_PERSONAL : SAMPLE_GROUP;
+  const atUsers = [...new Set(SAMPLE_GROUP.map(device => device.who))];
   return <>
     <div className="tpl-dt">
       <div className="tpl-dt-head">
-        <span className="tpl-dt-avatar">{single ? "资" : "群"}</span>
-        <span className="tpl-dt-who"><b>{single ? `${PLATFORM_BRAND.name} 资产助手` : "资产管理群"}</b><span>{single ? "企业应用机器人" : "群消息通道"}</span></span>
+        <span className="tpl-dt-avatar">群</span>
+        <span className="tpl-dt-who"><b>资产管理群</b><span>群机器人</span></span>
         <span className="tpl-dt-time">{template === "overdue" ? "17:00" : "18:24"}</span>
       </div>
       <div className="tpl-bubble">
+        <div className="tpl-bubble-at">{template === "overdue" ? atUsers.map(user => `@${user}`).join(" ") : "@成员甲"}</div>
         <div className="tpl-bubble-title">{renderedTitle || "（标题为空）"}</div>
         <div className="tpl-bubble-text">{substitute(before, values).trim()}</div>
         {includeList && <div className="tpl-device-list">
-          {devices.map(device => <div className="tpl-device" key={`${device.who}-${device.name}`}>
-            {!single && <span className="tpl-device-who">{device.who}</span>}
+          {SAMPLE_GROUP.map(device => <div className="tpl-device" key={`${device.who}-${device.name}`}>
+            <span className="tpl-device-who">{device.who}</span>
             <span className="tpl-device-name">{device.name}</span>
             <span className="tpl-device-due">{device.due}</span>
             <span className="tpl-device-late">超期 {device.late} 天</span>
           </div>)}
         </div>}
         {substitute(after, values).trim() && <div className="tpl-bubble-text">{substitute(after, values).trim()}</div>}
-        {single
-          ? <div className="tpl-link-row"><span>查看资产台账</span>
-            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6" /></svg></div>
-          : <div className="tpl-card-button">查看资产台账</div>}
+        <div className="tpl-card-button">查看资产台账</div>
       </div>
     </div>
-    <p className={`tpl-preview-note${template === "overdue" && !single && !groupReady ? " warn" : ""}`}>{template === "overdue"
-      ? (single ? "只展示该使用人名下的超期设备，每人一份。" : groupReady ? "群内展示当次全部超期设备。" : "群消息渠道待接入，接入后按当前模板自动发送；群内展示当次全部超期设备。")
-      : "预览使用虚构的设备与人员，仅渲染画面，不代表实际送达结果。"}</p>
+    <p className="tpl-privacy">借用信息全群可见；本版仅群机器人，暂不支持单聊。</p>
+    <p className="tpl-preview-note">预览使用虚构的设备与人员；@ 由群机器人按使用人发送，仅渲染画面，不代表实际送达结果。</p>
   </>;
 }

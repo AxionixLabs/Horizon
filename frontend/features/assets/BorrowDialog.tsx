@@ -82,7 +82,7 @@ export function BorrowDialog({ device, personnel, onClose, onSaved, onRecheck }:
         <header className="asset-modal-head">
           <div>
             <h2 id="asset-borrow-title">登记借出</h2>
-            <p>保存后设备变为「已借出」，并向使用人发送一条钉钉单聊。</p>
+            <p>保存后设备变为「已借出」，并向资产管理群发送一条群消息、@ 使用人。</p>
           </div>
           <button type="button" className="asset-icon-btn" aria-label="关闭" disabled={busy} onClick={attemptClose}><Icon name="close" /></button>
         </header>

@@ -29,7 +29,7 @@ function setup(personnel: TestPersonnel[] = []) {
   return { templates, runtime, call };
 }
 
-test("POST supports all asset categories and keeps category-specific fields", async () => {
+test("POST supports all asset categories with the same optional fields", async () => {
   const { call, runtime } = setup();
   try {
     const created = await call("POST", "/api/v1/management/phone-loans", { brand: "Apple", model: "iPhone" });
@@ -38,14 +38,16 @@ test("POST supports all asset categories and keeps category-specific fields", as
     assert.equal(asset.category, "phone");
     assert.match(asset.systemAssetId, /^AST-\d{6}$/);
 
-    for (const body of [
-      { category: "tablet", model: "iPad", osVersion: "iPadOS", imei: "serial" },
-      { category: "laptop", model: "MacBook", osVersion: "macOS" },
-      { category: "accessory", name: "数据线", brand: "绿联" },
-    ]) {
+    const details = { brand: "Apple", model: "iPhone", imei: "356938035643809",
+      osVersion: "18.0", internalUse: "兼容性测试" };
+    for (const category of ["phone", "tablet", "laptop", "accessory"] as const) {
+      const body = { category, ...details };
       const response = await call("POST", "/api/v1/management/phone-loans", body);
       assert.equal(response.status, 201, JSON.stringify(body));
-      assert.equal((response.body as { category: string }).category, body.category);
+      const created = response.body as Record<string, unknown>;
+      assert.equal(created.category, category);
+      for (const [field, value] of Object.entries(details)) assert.equal(created[field], value, `${category}.${field}`);
+      assert.equal("name" in created, false);
     }
     assert.equal((await call("POST", "/api/v1/management/phone-loans", { brand: "X" }, member)).status, 201);
   } finally {
@@ -53,19 +55,26 @@ test("POST supports all asset categories and keeps category-specific fields", as
   }
 });
 
-test("PATCH keeps category read-only and ignores fields outside the category", async () => {
+test("PATCH keeps category read-only and updates the shared optional fields", async () => {
   const { call, runtime } = setup();
   try {
     const created = (await call("POST", "/api/v1/management/phone-loans",
       { brand: "Apple", model: "iPhone" })).body as { id: string };
     const path = `/api/v1/management/phone-loans/${created.id}`;
     assert.equal((await call("PATCH", path, { version: 1, category: "tablet" })).status, 400);
-    const ignored = await call("PATCH", path, { version: 1, brand: "Apple", model: "iPhone", name: "不属于手机的字段" });
-    assert.equal(ignored.status, 200);
-    assert.equal((ignored.body as { name?: string }).name, undefined);
-    const updated = await call("PATCH", path, { version: 1, brand: "Apple Inc." });
+    const details = { brand: "Apple Inc.", model: "iPhone 16", imei: "356938035643810",
+      osVersion: "iOS 19", internalUse: "回归测试" };
+    const updated = await call("PATCH", path, { version: 1, ...details });
     assert.equal(updated.status, 200);
-    assert.equal((updated.body as { brand: string }).brand, "Apple Inc.");
+    const updatedBody = updated.body as Record<string, unknown>;
+    for (const [field, value] of Object.entries(details)) assert.equal(updatedBody[field], value, `updated.${field}`);
+    assert.equal(updatedBody.version, 2);
+
+    const cleared = await call("PATCH", path, { version: 2 });
+    assert.equal(cleared.status, 200);
+    const clearedBody = cleared.body as Record<string, unknown>;
+    for (const field of ["brand", "model", "imei", "osVersion", "internalUse"]) assert.equal(clearedBody[field], undefined, `cleared.${field}`);
+    assert.equal(clearedBody.version, 3);
   } finally {
     await runtime.dispose();
   }
@@ -86,18 +95,30 @@ test("members can delete selected assets and deleted records leave the list", as
   }
 });
 
-test("GET keeps the four-category filter while page size stays fixed at 20", async () => {
+test("GET keeps the four-category filter and honors pageSize 20/50/100", async () => {
   const { call, runtime } = setup();
   try {
     for (let index = 0; index < 22; index += 1) {
       assert.equal((await call("POST", "/api/v1/management/phone-loans", { model: `M${index}` })).status, 201);
     }
-    const page = await call("GET", "/api/v1/management/phone-loans?page=1&pageSize=100&category=phone");
+    const page = await call("GET", "/api/v1/management/phone-loans?page=1&category=phone");
     assert.equal(page.status, 200);
     const first = page.body as { devices: unknown[]; total: number; pageSize: number };
     assert.equal(first.total, 22);
     assert.equal(first.devices.length, 20);
     assert.equal(first.pageSize, 20);
+    const fifty = await call("GET", "/api/v1/management/phone-loans?pageSize=50&category=phone");
+    assert.equal((fifty.body as { pageSize: number }).pageSize, 50);
+    assert.equal((fifty.body as { devices: unknown[] }).devices.length, 22);
+    const hundred = await call("GET", "/api/v1/management/phone-loans?pageSize=100&category=phone");
+    assert.equal((hundred.body as { pageSize: number }).pageSize, 100);
+    assert.equal((hundred.body as { devices: unknown[] }).devices.length, 22);
+    const combo = await call("GET", "/api/v1/management/phone-loans?page=2&pageSize=20&category=phone");
+    assert.equal((combo.body as { devices: unknown[] }).devices.length, 2);
+    const beyond = await call("GET", "/api/v1/management/phone-loans?page=2&pageSize=50&category=phone");
+    assert.equal((beyond.body as { devices: unknown[] }).devices.length, 0);
+    assert.equal((beyond.body as { total: number }).total, 22);
+    assert.equal((await call("GET", "/api/v1/management/phone-loans?pageSize=30")).status, 400);
     const review = await call("GET", "/api/v1/management/phone-loans?category=tablet");
     assert.equal((review.body as { total: number }).total, 0);
     const byStatus = await call("GET", "/api/v1/management/phone-loans?status=idle");

@@ -11,52 +11,35 @@ import {
 } from "./phone-loan-api.js";
 import { UnsavedDialog } from "./UnsavedDialog.js";
 
-type FieldKey = "brand" | "model" | "name" | "imei" | "osVersion" | "internalUse";
+type FieldKey = "brand" | "model" | "imei" | "osVersion" | "internalUse";
 type FieldValues = Record<FieldKey, string>;
 
 interface FieldDef { key: FieldKey; label: string; placeholder: string; wide?: boolean }
 
 const PLACEHOLDERS: Record<FieldKey, string> = {
   brand: "如 Apple、小米",
-  model: "如 iPhone 15",
-  name: "如 转接器 A",
+  model: "如 iPhone 15、折叠手机支架",
   imei: "人工填写，不校验不查重",
   osVersion: "如 iOS 18.2",
   internalUse: "选填，说明本轮内测用途",
 };
 
-const CATEGORY_FIELDS: Record<AssetCategory, readonly FieldDef[]> = {
-  phone: [
-    { key: "brand", label: "品牌", placeholder: PLACEHOLDERS.brand },
-    { key: "model", label: "型号", placeholder: PLACEHOLDERS.model },
-    { key: "imei", label: "IMEI", placeholder: PLACEHOLDERS.imei },
-    { key: "osVersion", label: "系统版本", placeholder: PLACEHOLDERS.osVersion },
-    { key: "internalUse", label: "内测用途", placeholder: PLACEHOLDERS.internalUse, wide: true },
-  ],
-  tablet: [
-    { key: "brand", label: "品牌", placeholder: PLACEHOLDERS.brand },
-    { key: "model", label: "型号", placeholder: PLACEHOLDERS.model },
-    { key: "imei", label: "IMEI", placeholder: PLACEHOLDERS.imei },
-    { key: "osVersion", label: "系统版本", placeholder: PLACEHOLDERS.osVersion },
-  ],
-  laptop: [
-    { key: "brand", label: "品牌", placeholder: PLACEHOLDERS.brand },
-    { key: "model", label: "型号", placeholder: PLACEHOLDERS.model },
-    { key: "osVersion", label: "系统版本", placeholder: PLACEHOLDERS.osVersion },
-  ],
-  accessory: [
-    { key: "name", label: "配件名称", placeholder: PLACEHOLDERS.name },
-    { key: "brand", label: "品牌", placeholder: PLACEHOLDERS.brand },
-  ],
-};
+/** 四类资产共用同一套资料字段。 */
+const ASSET_FIELDS: readonly FieldDef[] = [
+  { key: "brand", label: "品牌", placeholder: PLACEHOLDERS.brand },
+  { key: "model", label: "型号", placeholder: PLACEHOLDERS.model },
+  { key: "imei", label: "IMEI", placeholder: PLACEHOLDERS.imei },
+  { key: "osVersion", label: "系统版本", placeholder: PLACEHOLDERS.osVersion },
+  { key: "internalUse", label: "内测用途", placeholder: PLACEHOLDERS.internalUse, wide: true },
+];
 
-const ALL_FIELDS: readonly FieldKey[] = ["brand", "model", "name", "imei", "osVersion", "internalUse"];
+const ALL_FIELDS: readonly FieldKey[] = ASSET_FIELDS.map(field => field.key);
 
 function text(value: string): string | undefined {
   return value.trim() || undefined;
 }
 
-/** M01 新增资产 / M02 编辑资料：只录设备资料，全部选填，类别决定字段。 */
+/** M01 新增资产 / M02 编辑资料：只录设备资料，四类共用字段，全部选填。 */
 export function AssetFormDialog({ mode, device, onClose, onSaved, onRecheck }: {
   mode: "create" | "edit";
   device?: AssetView;
@@ -66,7 +49,7 @@ export function AssetFormDialog({ mode, device, onClose, onSaved, onRecheck }: {
 }) {
   const initialCategory = device?.category ?? "phone";
   const initialValues = useMemo<FieldValues>(() => ({
-    brand: device?.brand ?? "", model: device?.model ?? "", name: device?.name ?? "",
+    brand: device?.brand ?? "", model: device?.model ?? "",
     imei: device?.imei ?? "", osVersion: device?.osVersion ?? "", internalUse: device?.internalUse ?? "",
   }), [device]);
   const [category, setCategory] = useState<AssetCategory>(initialCategory);
@@ -79,7 +62,7 @@ export function AssetFormDialog({ mode, device, onClose, onSaved, onRecheck }: {
   const locked = useRef(false);
   const firstField = useRef<HTMLInputElement>(null);
 
-  const fields = CATEGORY_FIELDS[category];
+  const fields = ASSET_FIELDS;
   const dirty = category !== initialCategory || ALL_FIELDS.some(key => values[key] !== initialValues[key]);
 
   function attemptClose() {
@@ -92,27 +75,19 @@ export function AssetFormDialog({ mode, device, onClose, onSaved, onRecheck }: {
     setValues(current => ({ ...current, [key]: value }));
   }
 
-  function changeCategory(value: AssetCategory) {
-    const available = new Set(CATEGORY_FIELDS[value].map(field => field.key));
-    setCategory(value);
-    setValues(current => Object.fromEntries(ALL_FIELDS.map(key => [key, available.has(key) ? current[key] : ""])) as FieldValues);
-  }
-
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (locked.current || busy || uncertain || conflict) return;
     locked.current = true;
     setBusy(true);
     setError("");
-    const allowed = new Set(fields.map(field => field.key));
     const draft: AssetDraft = {
       category,
-      brand: allowed.has("brand") ? text(values.brand) : undefined,
-      model: allowed.has("model") ? text(values.model) : undefined,
-      name: allowed.has("name") ? text(values.name) : undefined,
-      imei: allowed.has("imei") ? text(values.imei) : undefined,
-      osVersion: allowed.has("osVersion") ? text(values.osVersion) : undefined,
-      internalUse: allowed.has("internalUse") ? text(values.internalUse) : undefined,
+      brand: text(values.brand),
+      model: text(values.model),
+      imei: text(values.imei),
+      osVersion: text(values.osVersion),
+      internalUse: text(values.internalUse),
     };
     try {
       if (mode === "create") {
@@ -156,8 +131,8 @@ export function AssetFormDialog({ mode, device, onClose, onSaved, onRecheck }: {
                   value: option.value,
                   label: option.label,
                 }))}
-                onChange={value => changeCategory(value as AssetCategory)} />
-              <p className="asset-hint">不同类别展示对应字段，未填写内容会保持为空。</p>
+                onChange={value => setCategory(value as AssetCategory)} />
+              <p className="asset-hint">四类资产使用同一组资料字段，未填写内容会保持为空。</p>
             </div>
             : <div className="asset-form-grid" style={{ marginBottom: 16 }}>
               <div className="asset-field">

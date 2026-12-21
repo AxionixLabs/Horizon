@@ -51,4 +51,5 @@ npm run dev
 - [AI 工作框架分阶段验收清单](AI_WORK_FRAMEWORK_CHECKLIST.md)
 - [AI 工作框架契约、运行与恢复](docs/AI_WORK_FRAMEWORK.md)
 - [禅道缺陷分析确认流程（客户端接入）](docs/zentao-bugs-events-client.md)
+- [设备资产接口（Iris 客户端接入）](docs/HORIZON_DEVICE_ASSET_API.md)
 - [QA 日报回顾（内网）](http://192.168.2.82/reports/qa?profile=web)

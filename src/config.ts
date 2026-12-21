@@ -16,6 +16,7 @@ import { loadDeskflowUpdateConfig, type DeskflowUpdateConfig } from "./deskflow-
 import { loadDingTalkMcpSessionConfig, type DingTalkMcpSessionConfig } from "./dingtalk-mcp/config.js";
 import { loadReleaseTestingConfig, type ReleaseTestingConfig } from "./release-testing/config.js";
 import { loadPhoneLoanNotificationConfig, type PhoneLoanNotificationConfig } from "./phone-loans/config.js";
+import { loadDeviceAssetClientConfig, type DeviceAssetClientConfig } from "./device-assets/config.js";
 import { PLATFORM_NAMESPACE } from "./branding.js";
 import { loadTestReportSigningConfig, type TestReportSigningConfig } from "./test-reports/signing.js";
 
@@ -62,6 +63,7 @@ export interface Config {
   dingTalkMcpSession?: DingTalkMcpSessionConfig;
   releaseTesting?: ReleaseTestingConfig;
   phoneLoanNotifications?: PhoneLoanNotificationConfig;
+  deviceAssets?: DeviceAssetClientConfig;
   testReportSigning?: TestReportSigningConfig;
   timeoutMs: number;
   notificationQueue: NotificationQueueConfig;
@@ -160,6 +162,7 @@ export function loadConfig(): Config {
   const dingTalkMcpSession = loadDingTalkMcpSessionConfig();
   const releaseTesting = loadReleaseTestingConfig();
   const phoneLoanNotifications = loadPhoneLoanNotificationConfig(process.env);
+  const deviceAssets = loadDeviceAssetClientConfig();
   const testReportSigning = loadTestReportSigningConfig();
   if (phoneLoanNotifications.enabled && (storage.driver !== "postgres" || notificationQueue.driver !== "redis")) {
     throw new Error("Enabled phone loan notifications require STORAGE_DRIVER=postgres and NOTIFICATION_QUEUE_DRIVER=redis");
@@ -225,6 +228,7 @@ export function loadConfig(): Config {
     ...(dingTalkMcpSession ? { dingTalkMcpSession } : {}),
     ...(releaseTesting.contactMcpUrl || releaseTesting.initialGalaxyProjectUrls ? { releaseTesting } : {}),
     ...(phoneLoanNotifications.enabled ? { phoneLoanNotifications } : {}),
+    ...(deviceAssets ? { deviceAssets } : {}),
     ...(testReportSigning ? { testReportSigning } : {}),
     timeoutMs,
     notificationQueue,

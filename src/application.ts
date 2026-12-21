@@ -61,6 +61,9 @@ import { createSecurityModule } from "./security/module.js";
 import { InMemorySecurityRepository, PostgresSecurityRepository } from "./security/repository.js";
 import { loadAuthConfig } from "./security/auth-config.js";
 import { createPhoneLoanModule } from "./phone-loans/module.js";
+import { createDeviceAssetsModule } from "./device-assets/module.js";
+import { DeviceAssetService } from "./device-assets/service.js";
+import { InMemoryDeviceSerialRepository, PostgresDeviceSerialRepository } from "./device-assets/repository.js";
 import { InMemoryPhoneLoanRepository, PostgresPhoneLoanRepository } from "./phone-loans/repository.js";
 import { PhoneLoanService } from "./phone-loans/service.js";
 import { InMemoryNotificationTemplateRepository, PostgresNotificationTemplateRepository } from "./phone-loans/template-repository.js";
@@ -69,9 +72,7 @@ import { PhoneLoanTemplateService } from "./phone-loans/template-service.js";
 export type RelayApplication = RelayRuntime;
 
 function phoneLoanGroupReady(config: Config): boolean {
-  const phoneLoans = config.phoneLoanNotifications;
-  if (!phoneLoans?.enabled) return false;
-  return Boolean(phoneLoans.group);
+  return config.phoneLoanNotifications?.enabled ?? false;
 }
 
 export function createRelayApplication(modules: Iterable<RelayModule> = []): RelayApplication {
@@ -134,6 +135,9 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createPlantModule(plantRepository),
     createPlantClimateModule(config.plantClimate),
     createPlantSuggestionModule(plantRepository, aiSettings, id => securityService.resolvePrincipal(id), config.ai),
+    ...(config.deviceAssets ? [createDeviceAssetsModule(
+      new DeviceAssetService(phoneLoanService, database ? new PostgresDeviceSerialRepository(database) : new InMemoryDeviceSerialRepository()),
+      config.deviceAssets)] : []),
     createOvertimeModule(database ? new PostgresOvertimeRepository(database) : new InMemoryOvertimeRepository(), config.ai ? {
       ai: config.ai, settings: aiSettings, repository: database ? new PostgresWorkflowRepository(database) : new InMemoryWorkflowRepository(),
       facts: new PersonalTaskFacts(releaseTestingRepository), resolvePrincipal: id => securityService.resolvePrincipal(id),

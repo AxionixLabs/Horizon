@@ -12,7 +12,7 @@ import { DeleteConfirmDialog } from "./DeleteConfirmDialog.js";
 import { BorrowDialog } from "./BorrowDialog.js";
 import { NotificationTemplatesPage } from "./NotificationTemplatesPage.js";
 import { ReturnDialog } from "./ReturnDialog.js";
-import { CATEGORY_LABELS, MODE_LABELS, PAGE_SIZE, displayName, dueOf, identifierOf, statusOf } from "./assets-model.js";
+import { CATEGORY_LABELS, MODE_LABELS, displayName, dueOf, statusOf } from "./assets-model.js";
 import {
   ASSET_CATEGORY_OPTIONS, inventoryQuery, loadInventory,
   deleteAssets, downloadInventoryXlsx, loadAllInventory,
@@ -44,11 +44,14 @@ export function AssetsPage({ personnel }: { personnel?: TestPersonnel[] }) {
 
 type LedgerAction = { type: "create" } | { type: "edit" | "borrow" | "return"; device: AssetView };
 
+/** 首次进入资产台账：默认只看手机，每页 100 条。 */
+const initialAssetQuery = (): InventoryQuery => inventoryQuery({ categories: ["phone"], pageSize: 100 });
+
 function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
   const { notify } = useFeedback();
   const [inventory, setInventory] = useState<InventoryView>();
-  const [query, setQuery] = useState<InventoryQuery>(() => inventoryQuery());
-  const [drafts, setDrafts] = useState<InventoryQuery>(() => inventoryQuery());
+  const [query, setQuery] = useState<InventoryQuery>(initialAssetQuery);
+  const [drafts, setDrafts] = useState<InventoryQuery>(initialAssetQuery);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -102,7 +105,7 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
 
   const devices = inventory?.devices ?? [];
   const total = inventory?.total ?? 0;
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(total / Math.max(1, query.pageSize)));
   const canManage = inventory?.canManage ?? false;
   const hasFilters = Boolean(query.keyword.trim() || query.categories.length || query.statuses.length
     || query.borrowTypes.length || query.userIds.length);
@@ -123,12 +126,19 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
     setQuery(current => sameFilters(current, target) ? current : target);
   }
   function resetFilters() {
-    const empty = inventoryQuery();
+    const empty: InventoryQuery = { ...inventoryQuery(), pageSize: query.pageSize };
     setSelectedIds(new Set());
     setDrafts(empty);
     setQuery(current => current.page === 1 && sameFilters(current, empty) ? current : empty);
   }
   function changePage(page: number) { setSelectedIds(new Set()); setQuery(current => ({ ...current, page })); }
+  function changePageSize(value: string) {
+    const pageSize = Number(value);
+    if (pageSize !== 20 && pageSize !== 50 && pageSize !== 100) return;
+    setSelectedIds(new Set());
+    setDrafts(current => ({ ...current, pageSize }));
+    setQuery(current => current.pageSize === pageSize && current.page === 1 ? current : { ...current, pageSize, page: 1 });
+  }
   function onSaved(message: string) {
     setAction(undefined);
     setSelectedIds(new Set());
@@ -210,7 +220,7 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
         </div>
         <div className="assets-filter assets-filter-keyword">
           <label htmlFor="asset-filter-keyword">关键词</label>
-          <input id="asset-filter-keyword" type="search" placeholder="品牌、名称或型号、IMEI" maxLength={120}
+          <input id="asset-filter-keyword" type="search" placeholder="品牌、型号、IMEI" maxLength={120}
             value={drafts.keyword} onChange={event => setDrafts(current => ({ ...current, keyword: event.target.value }))}
             onBlur={event => applyDrafts({ ...drafts, keyword: event.target.value })}
             onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); applyDrafts({ ...drafts, keyword: event.currentTarget.value }); } }} />
@@ -273,7 +283,7 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
                         checked={devices.length > 0 && devices.every(device => selectedIds.has(device.id))}
                         onChange={event => togglePageSelected(event.target.checked)} /></th>}
                       <th scope="col">资产类别</th>
-                      <th scope="col">品牌与名称／型号</th>
+                      <th scope="col">品牌与型号</th>
                       <th scope="col">IMEI</th>
                       <th scope="col">系统版本</th>
                       <th scope="col">设备状态</th>
@@ -293,10 +303,9 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
                           <button type="button" className="assets-cell-name" title={displayName(device)} onClick={() => setDetail(device)}><span className="assets-cell-title">{displayName(device)}</span></button>
                           {device.brand && <div className="assets-cell-sub">{device.brand}</div>}
                         </td>
-                        <td>
-                          <span className="assets-mono">{identifierOf(device)}</span>
-                          {!device.imei && <div className="assets-cell-sub">系统标识</div>}
-                        </td>
+                        <td>{device.imei
+                          ? <span className="assets-mono">{device.imei}</span>
+                          : <span className="assets-empty-text">—</span>}</td>
                         <td>{device.osVersion || <span className="assets-empty-text">—</span>}</td>
                         <td><span className="asset-chip" data-tone={status.key}>{status.label}</span></td>
                         <td>{device.borrowType ? MODE_LABELS[device.borrowType] : <span className="assets-empty-text">—</span>}</td>
@@ -320,7 +329,12 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
                 </div>
                 <div className="assets-table-foot">
                   <span>共 {total} 件资产</span>
-                  {total > PAGE_SIZE && <span>每页 {PAGE_SIZE} 条</span>}
+                  <label className="assets-page-size">
+                    <span>每页</span>
+                    <select aria-label="每页条数" value={query.pageSize} disabled={refreshing} onChange={event => changePageSize(event.target.value)}>
+                      {[20, 50, 100].map(size => <option key={size} value={size}>{size} 条</option>)}
+                    </select>
+                  </label>
                   <div className="assets-pager">
                     <button type="button" disabled={query.page <= 1 || refreshing} onClick={() => changePage(query.page - 1)}>上一页</button>
                     <span className="assets-pager-current" aria-label={`第 ${query.page} 页，共 ${pages} 页`}>{query.page}</span>

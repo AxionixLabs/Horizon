@@ -43,35 +43,61 @@ async function seed(repository: InMemoryPhoneLoanRepository,
   const record: AssetRecord = {
     id: randomUUID(), systemAssetId: `AST-9${String(seedSequence).padStart(5, "0")}`,
     version: 1, createdAt: "2026-11-01T00:00:00.000Z", category: input.category,
-    brand: input.brand, model: input.model, name: input.name, currentLoan: input.currentLoan ?? null,
+    brand: input.brand, model: input.model, ...(input.name === undefined ? {} : { name: input.name }),
+    currentLoan: input.currentLoan ?? null,
   };
   await repository.create(record, { kind: "create", actorId: admin, date: "2026-11-01" });
   return record;
 }
 
-test("creates phone assets with readable system IDs and rejects the delayed categories", async () => {
+test("all asset categories share the same optional fields and incremental system IDs", async () => {
   const { service } = setup();
-  const phone = await service.create({}, admin);
-  assert.equal(phone.category, "phone");
-  assert.equal(phone.systemAssetId, "AST-000001");
-  assert.ok(phone.createdAt);
-  assert.equal(phone.userId, undefined);
-  assert.equal(phone.overdueDays, undefined);
+  const empty = await service.create({}, admin);
+  assert.equal(empty.category, "phone");
+  assert.equal(empty.systemAssetId, "AST-000001");
+  assert.ok(empty.createdAt);
+  assert.equal(empty.userId, undefined);
+  assert.equal(empty.overdueDays, undefined);
+  for (const field of ["brand", "model", "imei", "osVersion", "internalUse"] as const) assert.equal(empty[field], undefined, `empty.${field}`);
 
-  const detailed = await service.create({ brand: "Apple", model: "iPhone", imei: "123", osVersion: "18.0",
-    internalUse: "兼容性测试" }, admin);
-  assert.equal(detailed.internalUse, "兼容性测试");
-  assert.equal(detailed.systemAssetId, "AST-000002");
-
-  for (const input of [
-    { category: "tablet" as const },
-    { category: "laptop" as const },
-    { category: "accessory" as const, name: "数据线" },
-    { category: "phone" as const, name: "错误字段" },
-    { category: "unknown" as never },
-  ]) {
-    await assert.rejects(service.create(input, admin), { code: "invalid" });
+  const details = { brand: "Apple", model: "iPhone", imei: "123", osVersion: "18.0", internalUse: "兼容性测试" };
+  let expectedId = 2;
+  for (const category of ["phone", "tablet", "laptop", "accessory"] as const) {
+    const asset = await service.create({ category, ...details }, admin);
+    assert.equal(asset.category, category);
+    for (const field of Object.keys(details) as (keyof typeof details)[]) assert.equal(asset[field], details[field], `${category}.${field}`);
+    assert.equal(asset.systemAssetId, `AST-${String(expectedId).padStart(6, "0")}`);
+    assert.equal("name" in asset, false);
+    expectedId += 1;
   }
+
+  await assert.rejects(service.create({ category: "unknown" as never }, admin), { code: "invalid" });
+});
+
+test("asset fields are optional for every category and can be cleared on edit", async () => {
+  const { service } = setup();
+  for (const category of ["phone", "tablet", "laptop", "accessory"] as const) {
+    const asset = await service.create({ category }, admin);
+    for (const field of ["brand", "model", "imei", "osVersion", "internalUse"] as const) {
+      assert.equal(asset[field], undefined, `${category}.${field}`);
+    }
+  }
+
+  const filled = await service.create({ category: "accessory", brand: "绿联", model: "数据线", imei: "123",
+    osVersion: "18.0", internalUse: "兼容性测试" }, admin);
+  const cleared = await service.update(filled.id, { version: filled.version, brand: "", model: " ",
+    imei: "", osVersion: "", internalUse: "" }, admin);
+  assert.equal(cleared.version, filled.version + 1);
+  for (const field of ["brand", "model", "imei", "osVersion", "internalUse"] as const) assert.equal(cleared[field], undefined, `cleared.${field}`);
+});
+
+test("legacy accessory name records are read as model", async () => {
+  const { service, repository } = setup();
+  await seed(repository, { category: "accessory", brand: "绿联", name: "数据线" });
+  const listed = await service.list();
+  assert.equal(listed.total, 1);
+  assert.equal(listed.items[0]?.model, "数据线");
+  assert.equal("name" in listed.items[0]!, false);
 });
 
 test("borrows with a single user and borrow type; external requires the due date and internal forbids it", async () => {
@@ -140,6 +166,17 @@ test("lists by server pagination, five filters and creation time descending", as
   assert.equal(first.items[0]?.systemAssetId, created.at(-1)?.systemAssetId);
   const second = await service.list({ page: 2 });
   assert.equal(second.items.length, 5);
+  const fifty = await service.list({ page: 1, pageSize: 50 });
+  assert.equal(fifty.pageSize, 50);
+  assert.equal(fifty.items.length, 25);
+  const hundred = await service.list({ page: 1, pageSize: 100 });
+  assert.equal(hundred.pageSize, 100);
+  assert.equal(hundred.items.length, 25);
+  const beyond = await service.list({ page: 3, pageSize: 20 });
+  assert.equal(beyond.items.length, 0);
+  assert.equal(beyond.total, 25);
+  await assert.rejects(service.list({ pageSize: 30 }), { code: "invalid" });
+  assert.equal((await service.list({ keyword: "apple", pageSize: 50 })).total, 12);
   assert.equal((await service.list({ keyword: "apple" })).total, 12);
   assert.equal((await service.list({ category: "phone" })).total, 25);
 
@@ -171,7 +208,7 @@ test("filters accept repeated or comma values, AND across fields, and fuzzy user
   assert.ok(internalLoan && externalLoan);
   await seed(repository, { category: "tablet", brand: "Huawei", model: "MatePad" });
   await seed(repository, { category: "laptop", brand: "Lenovo", model: "ThinkPad" });
-  await seed(repository, { category: "accessory", brand: "Anker", name: "数据线" });
+  await seed(repository, { category: "accessory", brand: "Anker", model: "数据线" });
 
   assert.equal((await service.list({ category: ["phone", "tablet"] })).total, 3);
   assert.equal((await service.list({ category: "phone,tablet" })).total, 3);
@@ -205,6 +242,10 @@ test("filters accept repeated or comma values, AND across fields, and fuzzy user
   assert.equal(firstPage.total, 28);
   assert.equal(firstPage.items.length, 20);
   assert.equal((await service.list({ category: ["phone", "tablet"], page: 2 })).items.length, 8);
+  assert.equal((await service.list({ category: ["phone", "tablet"], pageSize: 50 })).items.length, 28);
+  assert.equal((await service.list({ category: ["phone", "tablet"], pageSize: 100 })).items.length, 28);
+  assert.equal((await service.list({ category: ["phone", "tablet"], page: 2, pageSize: 50 })).items.length, 0);
+  await assert.rejects(service.list({ pageSize: 10 }), { code: "invalid" });
 });
 
 test("overdue frequencies follow workdays, the due date + 1 start, and the biweekly Monday anchor", () => {
@@ -228,7 +269,7 @@ test("overdue frequencies follow workdays, the due date + 1 start, and the biwee
   assert.equal(matchesOverdueFrequency("2026-11-25", "2026-11-25", { mode: "off", n: 3 }, weekday), false);
 });
 
-test("overdue scans send one group summary plus one personal list per user, and skip the group when not configured", async () => {
+test("overdue scans send one group summary with every overdue user and skip when no group channel", async () => {
   const { service, templates } = setup();
   await setFrequency(templates, { mode: "every_n", n: 1 });
   const one = await service.create({ brand: "甲", model: "型号一" }, admin);
@@ -237,14 +278,14 @@ test("overdue scans send one group summary plus one personal list per user, and 
   await service.borrow(two.id, { version: two.version, borrowType: "external", userId: "u2", dueDate: "2026-11-29" }, admin);
   await flush(service);
 
-  assert.equal(await service.scheduleReminders("2026-12-01", weekday), 3);
+  assert.equal(await service.scheduleReminders("2026-12-01", weekday), 1);
   const events = await service.pending();
-  const group = events.find(event => event.kind === "overdue-group")!;
+  assert.equal(events.length, 1);
+  const group = events[0]!;
+  assert.equal(group.kind, "overdue-group");
+  assert.deepEqual(group.recipientIds, ["u1", "u2"]);
   assert.deepEqual(group.devices.map(device => device.model), ["型号一", "型号二"]);
   assert.equal(group.notification?.titleTemplate, "超期提醒 · {{提醒日期}}");
-  const personal = events.filter(event => event.kind === "overdue-personal");
-  assert.deepEqual(personal.map(event => event.recipientIds), [["u1"], ["u2"]]);
-  assert.deepEqual(personal.map(event => event.devices.map(device => device.model)), [["型号一"], ["型号二"]]);
 
   const quiet = setup({ group: false });
   await setFrequency(quiet.templates, { mode: "every_n", n: 1 });
@@ -252,8 +293,8 @@ test("overdue scans send one group summary plus one personal list per user, and 
   await quiet.service.borrow(only.id,
     { version: only.version, borrowType: "external", userId: "u1", dueDate: "2026-11-29" }, admin);
   await flush(quiet.service);
-  assert.equal(await quiet.service.scheduleReminders("2026-12-01", weekday), 1);
-  assert.equal((await quiet.service.pending()).some(event => event.kind === "overdue-group"), false);
+  assert.equal(await quiet.service.scheduleReminders("2026-12-01", weekday), 0);
+  assert.deepEqual(await quiet.service.pending(), []);
 });
 
 test("overdue scans are frozen per date, closed frequency sends nothing, and repeat scans reuse the saved result", async () => {
@@ -263,9 +304,9 @@ test("overdue scans are frozen per date, closed frequency sends nothing, and rep
   await service.borrow(asset.id, { version: asset.version, borrowType: "external", userId: "u1", dueDate: "2026-11-29" }, admin);
   await flush(service);
   assert.equal(await service.scheduleReminders("2026-11-30", weekday), 0);
-  assert.equal(await service.scheduleReminders("2026-12-01", weekday), 2);
-  assert.equal(await service.scheduleReminders("2026-12-01", weekday), 2);
-  assert.equal((await service.pending()).length, 2);
+  assert.equal(await service.scheduleReminders("2026-12-01", weekday), 1);
+  assert.equal(await service.scheduleReminders("2026-12-01", weekday), 1);
+  assert.equal((await service.pending()).length, 1);
 
   await setFrequency(templates, { mode: "off", n: 2 });
   assert.equal(await service.scheduleReminders("2026-12-02", weekday), 0);
