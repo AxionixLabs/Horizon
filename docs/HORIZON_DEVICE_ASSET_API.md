@@ -88,7 +88,7 @@
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| imei | string | 条件 | ≤32 字符，精确匹配；与 model 至少传一个 |
+| imei | string | 条件 | ≤32 字符，按台账中任一 IMEI 精确匹配（同一字段可存多个号码）；与 model 至少传一个 |
 | model | string | 条件 | ≤200 字符，模糊匹配 |
 | brand | string | 否 | 配合 model 缩小范围 |
 | limit | integer | 否 | 1–50，默认 10 |

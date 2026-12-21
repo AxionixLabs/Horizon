@@ -35,10 +35,10 @@ function imeiDigits(value: unknown): string | undefined {
   return digits.length >= 14 && digits.length <= 16 ? digits : undefined;
 }
 
-function digitsOf(value: string | undefined): string | undefined {
-  if (!value) return undefined;
-  const digits = value.replace(/\D/g, "");
-  return digits.length >= 14 && digits.length <= 16 ? digits : undefined;
+/** 台账里可能保存多个 IMEI（如双卡机以空格分隔）；返回其中每一个合法号码。 */
+function storedImeiTokens(value: string | undefined): string[] {
+  if (!value) return [];
+  return value.split(/\D+/).filter(token => token.length >= 14 && token.length <= 16);
 }
 
 function versionOf(value: unknown): number {
@@ -91,7 +91,7 @@ export class DeviceAssetService {
     const keyword = imei ?? model!;
     const page = await this.loans.list({ keyword, pageSize: PAGE_SIZE });
     let matches = page.items;
-    if (imei) matches = matches.filter(item => digitsOf(item.imei) === imei);
+    if (imei) matches = matches.filter(item => storedImeiTokens(item.imei).includes(imei));
     else matches = matches.filter(item => item.model?.toLowerCase().includes(model!) === true);
     if (brand) matches = matches.filter(item => item.brand?.toLowerCase().includes(brand) === true);
     return { count: matches.length, matches: matches.slice(0, limit) };
@@ -116,6 +116,6 @@ export class DeviceAssetService {
 
   private async byImei(imei: string): Promise<AssetView | undefined> {
     const page = await this.loans.list({ keyword: imei, pageSize: PAGE_SIZE });
-    return page.items.find(item => digitsOf(item.imei) === imei);
+    return page.items.find(item => storedImeiTokens(item.imei).includes(imei));
   }
 }

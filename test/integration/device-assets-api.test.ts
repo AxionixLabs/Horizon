@@ -124,3 +124,23 @@ test("CORS 与预检", async () => {
     await runtime.dispose();
   }
 });
+
+test("multi-IMEI phones match either number for lookup and duplicate checks", async () => {
+  const { runtime, loans, call } = setup();
+  try {
+    const existing = await loans.create({ category: "phone", brand: "华为", model: "Mate 20 X",
+      imei: "865129040420714 865129040438971" }, "admin");
+
+    for (const imei of ["865129040420714", "865129040438971"]) {
+      const found = await call("GET", `/device-assets/lookup?imei=${imei}`);
+      assert.equal(found.status, 200);
+      assert.equal((found.body as { count: number }).count, 1);
+      assert.equal((found.body as { matches: { id: string }[] }).matches[0]?.id, existing.id);
+
+      const duplicated = await call("POST", "/device-assets/report", { imei });
+      assert.equal(duplicated.status, 409);
+    }
+  } finally {
+    await runtime.dispose();
+  }
+});
