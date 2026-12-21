@@ -69,11 +69,11 @@ test("DOCX uses a vertical two-column report header", async () => {
   const metadata = tables[0]!;
   assert.ok(metadata);
   // One row per metadata field: label cell on the left, value cell on the right.
-  assert.equal((metadata.match(/<w:tr>/g) ?? []).length, 4);
-  assert.equal((metadata.match(/<w:tc>/g) ?? []).length, 8);
-  for (const label of ["任务类型", "关联需求", "任务主责", "生成时间"]) assert.match(metadata, new RegExp(label));
+  assert.equal((metadata.match(/<w:tr>/g) ?? []).length, 5);
+  assert.equal((metadata.match(/<w:tc>/g) ?? []).length, 10);
+  for (const label of ["任务类型", "关联需求", "任务主责", "相关人员", "生成时间"]) assert.match(metadata, new RegExp(label));
   assert.match(metadata, /2 个/);
-  assert.doesNotMatch(metadata, /需求甲|需求乙|提测版本|任务名称|所属项目|任务支撑|相关人员|签发状态/);
+  assert.doesNotMatch(metadata, /需求甲|需求乙|提测版本|任务名称|所属项目|任务支撑|签发状态/);
 });
 
 test("DOCX retains defect order and safe links, repeating table headers and long records without truncation", async () => {

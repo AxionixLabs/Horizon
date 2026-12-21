@@ -154,8 +154,8 @@ export function reportContent(report: TestReport): ReportContent {
     ...people,
   ];
   // The download view reuses the original metadata values and labels. It only
-  // selects four fields; it must not reformat or rebuild their contents.
-  const compactLabels = new Set(["任务类型", "关联需求", "任务主责", "生成时间"]);
+  // selects a compact subset; it must not reformat or rebuild their contents.
+  const compactLabels = new Set(["任务类型", "关联需求", "任务主责", "相关人员", "生成时间"]);
   const compactMetadata = metadata.filter(field => compactLabels.has(field.label));
   return {
     metadata,
