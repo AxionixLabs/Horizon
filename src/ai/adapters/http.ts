@@ -68,23 +68,52 @@ function providerError(value: unknown, status?: number): AiError {
   return new AiError("upstream_error", status);
 }
 
-export async function postJson(config: AiConfig, endpoint: string, body: Record<string, unknown>,
-  signal: AbortSignal, request: typeof fetch): Promise<Record<string, unknown>> {
+const providerCodes = new Set([
+  "invalid_request_error", "invalid_parameter", "invalid_image", "invalid_image_url", "invalid_image_format",
+  "image_too_large", "context_length_exceeded", "model_not_found", "unsupported_parameter", "content_filter",
+  "data_inspection_failed", "server_error", "internal_error", "service_unavailable", "invalid_api_key",
+  "rate_limit_exceeded", "insufficient_quota", "invalidparameter", "datainspectionfailed",
+]);
+const networkCodes = new Set([
+  "ENOTFOUND", "EAI_AGAIN", "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH",
+  "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT", "UND_ERR_SOCKET",
+  "CERT_HAS_EXPIRED", "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "ERR_TLS_CERT_ALTNAME_INVALID",
+]);
+
+function networkCode(error: unknown): string | undefined {
+  const cause = error instanceof Error ? error.cause ?? error : error;
+  if (!cause || typeof cause !== "object" || !("code" in cause)) return undefined;
+  return typeof cause.code === "string" && networkCodes.has(cause.code) ? cause.code : undefined;
+}
+
+export async function postJson<T>(config: AiConfig, endpoint: string, body: Record<string, unknown>,
+  signal: AbortSignal, request: typeof fetch, parse: (data: Record<string, unknown>) => T): Promise<T> {
+  let response: Response | undefined;
+  let payload: unknown;
   try {
     signal.throwIfAborted();
-    const response = await request(`${config.baseUrl}${endpoint}`, {
+    response = await request(`${config.baseUrl}${endpoint}`, {
       method: "POST", redirect: "error", signal,
       headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Bearer ${config.apiKey}` },
       body: JSON.stringify(body),
     });
-    if (!response.ok) throw providerError(await readJson(response).catch(() => undefined), response.status);
-    const data = object(await readJson(response));
+    payload = response.ok ? await readJson(response) : await readJson(response).catch(() => undefined);
+    if (!response.ok) throw providerError(payload, response.status);
+    const data = object(payload);
     signal.throwIfAborted();
     if (data.error) throw providerError(data);
-    return data;
+    return parse(data);
   } catch (error) {
     if (signal.aborted) throw new AiError("cancelled");
-    if (error instanceof AiError) throw error;
-    throw new AiError("upstream_error");
+    const id = response?.headers.get("x-request-id") ?? response?.headers.get("request-id");
+    const code = providerErrorCode(payload);
+    const network = networkCode(error) ?? (!response ? "NO_RESPONSE" : undefined);
+    const details = {
+      ...(id && /^(?:req[-_])?(?:[a-f0-9]{16,64}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(id)
+        && id !== config.apiKey ? { requestId: id } : {}),
+      ...(code && providerCodes.has(code) ? { providerCode: code } : {}),
+      ...(network ? { networkCode: network } : {}),
+    };
+    throw new AiError(error instanceof AiError ? error.code : "upstream_error", response?.status, details);
   }
 }

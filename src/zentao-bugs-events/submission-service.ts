@@ -144,7 +144,7 @@ function submissionHash(attachments: LogSubmissionRecord["attachments"], prompt?
   return hash.digest("hex");
 }
 
-function analysisInput(record: LogSubmissionRecord): { content: string; fileName: string } {
+export function analysisInput(record: LogSubmissionRecord): { content: string; fileName: string } {
   const logs = record.attachments.filter(attachment => attachment.category === "log");
   const content = logs.length === 1 ? Buffer.from(logs[0]!.contentBase64, "base64").toString("utf8")
     : logs.map(attachment => `===== ${attachment.fileName} =====\n${Buffer.from(attachment.contentBase64, "base64").toString("utf8")}`)
@@ -152,7 +152,7 @@ function analysisInput(record: LogSubmissionRecord): { content: string; fileName
   return { content, fileName: logs.map(attachment => attachment.fileName).join(", ") };
 }
 
-function analysisContext(record: LogSubmissionRecord, userRemark?: string, previousAnalysis?: LogAnalysisSnapshot) {
+export function analysisContext(record: LogSubmissionRecord, userRemark?: string, previousAnalysis?: LogAnalysisSnapshot) {
   const submissionSource = record.source.submissionSource ?? "manual_review";
   const referenceImages: NonNullable<Parameters<LogAnalyzer["analyze"]>[2]["referenceImages"]> = [];
   const referenceImageWarnings: string[] = [];

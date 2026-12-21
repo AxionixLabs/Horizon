@@ -19,9 +19,17 @@ const messages = {
 
 export type AiErrorCode = keyof typeof messages;
 
+export interface AiDiagnostics {
+  httpStatus?: number;
+  requestId?: string;
+  providerCode?: string;
+  networkCode?: string;
+}
+
 // Never attach upstream bodies, URLs, prompts, credentials or raw error causes.
 export class AiError extends Error {
-  constructor(readonly code: AiErrorCode, readonly httpStatus?: number) {
+  constructor(readonly code: AiErrorCode, readonly httpStatus?: number,
+    readonly diagnostics?: Omit<AiDiagnostics, "httpStatus">) {
     super(messages[code]);
     this.name = "AiError";
   }

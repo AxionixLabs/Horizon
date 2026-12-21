@@ -10,6 +10,8 @@ import { InMemoryWorkflowRepository, PostgresWorkflowRepository } from "./workfl
 import { PersonalTaskFacts } from "./work-facts/task-activity.js";
 import { createAiSettingsModule } from "./ai-settings/module.js";
 import { IrisSettingsService } from "./ai-settings/iris-service.js";
+import { IrisLab } from "./ai-settings/iris-lab.js";
+import { IrisKey } from "./ai-settings/iris-key.js";
 import { MemoryIrisRepository, PostgresIrisRepository } from "./ai-settings/iris-repository.js";
 import { loadAiConfig } from "./ai/config.js";
 import { AiSettingsService } from "./ai-settings/service.js";
@@ -96,26 +98,30 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     [overtimeDraftCapability(() => Boolean(config.ai?.enabled)), plantSuggestionCapability(() => Boolean(config.ai?.enabled && config.ai.apiKey))]);
   const modules: RelayModule[] = [];
   const aiModule = createAiModule(config);
+  const submissions = database ? new PostgresLogSubmissionRepository(database) : new InMemoryLogSubmissionRepository();
+  const aiConfig = config.ai ?? loadAiConfig({});
   const iris = new IrisSettingsService(database ? new PostgresIrisRepository(database) : new MemoryIrisRepository(),
-    config.ai ?? loadAiConfig({}), () => releaseTestingRepository.listProjects());
+    aiConfig, () => releaseTestingRepository.listProjects(),
+    config.zentaoBugsEvents?.submissionKey ? new IrisKey(config.zentaoBugsEvents.submissionKey) : undefined);
   if (database) modules.push(createStorageModule(database));
   modules.push(
     createSecurityModule(securityService),
     createEventHistoryModule(eventRepository),
     createApplicationNotificationModule(config, notificationRepository, releaseTestingRepository),
     aiModule,
-    createAiSettingsModule(aiSettings, iris),
+    createAiSettingsModule(aiSettings, iris, new IrisLab(iris, aiModule.service, aiConfig, submissions)),
     createWorkflowFrameworkModule(Boolean(config.ai)),
   );
   if (config.zentaoBugsEvents) {
     if (database && !config.zentaoBugsEvents.submissionKey) throw new Error("ZENTAO_BUGS_SUBMISSION_KEY is required for persistent submission tasks");
     modules.push(createZentaoBugsEventsModule(config.zentaoBugsEvents,
       new HttpZentaoBugsClient(config.zentaoBugsEvents),
-      database ? new PostgresLogSubmissionRepository(database) : new InMemoryLogSubmissionRepository(),
+      submissions,
       config.ai, async product => {
         const settings = await iris.resolve(product, productKeys);
         if (!settings) return undefined;
         return { prompt: settings.prompt, instructions: settings.instructions,
+          manualGenerate: (input, signal) => aiModule.service.generate(input, signal, settings.manualProfile),
           generate: (input, signal) => aiModule.service.generate(input, signal, settings.profile) };
       }, () => releaseTestingRepository.listProjects()));
   }

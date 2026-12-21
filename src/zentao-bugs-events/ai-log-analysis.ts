@@ -29,7 +29,8 @@ export class InvalidAiLogAnalysis extends Error {
 }
 
 type Generate = (request: AiTextRequest, signal?: AbortSignal) => Promise<AiTextResult>;
-export type AnalysisSettings = (product?: string) => Promise<{ prompt?: string; instructions?: IrisPrompts; generate: Generate } | undefined>;
+export type AnalysisSettings = (product?: string) => Promise<{ prompt?: string; instructions?: IrisPrompts;
+  generate: Generate; manualGenerate?: Generate } | undefined>;
 
 export interface AiLogAnalysisDiagnostic {
   event: "zentao-bugs-events.ai-output-invalid";
@@ -419,8 +420,7 @@ export class AiLogAnalyzer implements LogAnalyzer {
     private readonly maxOutputTokens = 2_048, private readonly diagnosticSink: DiagnosticSink = () => undefined,
     private readonly analysisSettings?: AnalysisSettings) {}
 
-  async analyze(content: string, fileName: string, context: LogAnalysisContext,
-    signal?: AbortSignal): Promise<LogAnalysisDraft> {
+  async prepare(content: string, fileName: string, context: LogAnalysisContext) {
     const sanitized = sanitizeLogContent(content);
     const lines = sanitized.content ? sanitized.content.replace(/\r\n?/g, "\n").split("\n") : [];
     const identity = applicationIdentity(lines);
@@ -453,9 +453,22 @@ export class AiLogAnalyzer implements LogAnalyzer {
     const input = `文件名：${fileName}\n缺陷时间节点：${identity.defectTime ?? "未提供"}\n指定应用包名：${identity.packageName ?? "未提供"}\n指定应用进程PID：${identity.observedPids.join(",") || "未提供"}${promptInput}${userRemarkInput}${assignedToInput}${previousInput}${referenceImageInput}${referenceImageWarningInput}\n原始行数：${lines.length}\n以下是按原始行号标记的脱敏日志摘录：\n${selection.excerpt}`;
     const images = referenceImages?.map(image => ({ mediaType: image.mediaType,
       contentBase64: image.contentBase64 }));
-    const generate = oneClick && settings ? settings.generate : this.generate;
-    const result = await generate({ input: supplement ? supplement.trimStart() + "\n" + input : input, instructions, maxOutputTokens: this.maxOutputTokens,
-      ...(images?.length ? { images } : {}) }, signal);
+    const generate = (oneClick ? settings?.generate : settings?.manualGenerate) ?? this.generate;
+    const request = { input: supplement ? supplement.trimStart() + "\n" + input : input, instructions,
+      maxOutputTokens: this.maxOutputTokens, ...(images?.length ? { images } : {}) };
+    return { request, generate, lines, selection, identity, redacted, oneClick, referenceImageWarnings, projectPrompt, supplement };
+  }
+
+  async analyze(content: string, fileName: string, context: LogAnalysisContext,
+    signal?: AbortSignal): Promise<LogAnalysisDraft> {
+    return this.analyzePrepared(await this.prepare(content, fileName, context), context, signal);
+  }
+
+  async analyzePrepared(prepared: Awaited<ReturnType<AiLogAnalyzer["prepare"]>>, context: LogAnalysisContext,
+    signal?: AbortSignal): Promise<LogAnalysisDraft> {
+    const { request, generate, lines, selection, identity, redacted, oneClick, referenceImageWarnings,
+      projectPrompt, supplement } = prepared;
+    const result = await generate(request, signal);
     let parsed: LogAnalysisDraft;
     try {
       parsed = parseModelOutput(result, lines, selection.selected, identity, operationEvidence(lines, selection.selected),

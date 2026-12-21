@@ -1,9 +1,10 @@
-import { exactPath, type ApiResponse } from "../core/http-routes.js";
+import { exactPath, ApiRequestBodyError, type ApiResponse } from "../core/http-routes.js";
+import type { IrisLab } from "./iris-lab.js";
 import type { RelayModule } from "../core/module.js";
 import { AiSettingsError, type AiSettingsService } from "./service.js";
 import type { IrisSettingsService } from "./iris-service.js";
 
-export function createAiSettingsModule(service: AiSettingsService, iris?: IrisSettingsService): RelayModule {
+export function createAiSettingsModule(service: AiSettingsService, iris?: IrisSettingsService, lab?: IrisLab): RelayModule {
   return { name: "ai-settings", register({ http }) {
     const respond = async (operation: () => Promise<unknown>): Promise<ApiResponse> => {
       try { return { status: 200, body: await operation(), headers: { "cache-control": "no-store" } }; }
@@ -27,6 +28,16 @@ export function createAiSettingsModule(service: AiSettingsService, iris?: IrisSe
           handle: request => respond(() => iris.update(request.body)) }),
       );
     }
+    if (lab) dispose.push(
+      http.register({ id: "iris.ai.history", method: "GET", access: "admin", match: exactPath("/api/v1/iris/submissions"),
+        handle: request => respond(() => lab.history(request.url.searchParams)) }),
+      http.register({ id: "iris.ai.lab", method: "POST", access: "admin", match: exactPath("/api/v1/iris/ai-lab"),
+        bodyParser: { maxBytes: 18 * 1024 * 1024, parse(bytes) {
+          try { return JSON.parse(bytes.toString("utf8")) as unknown; }
+          catch { throw new ApiRequestBodyError(400, "调试请求格式错误。"); }
+        } },
+        handle: request => respond(() => lab.run(request.body, request.signal)) }),
+    );
     return () => dispose.reverse().forEach(cleanup => cleanup());
   } };
 }

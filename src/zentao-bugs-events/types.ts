@@ -1,3 +1,5 @@
+import type { AiDiagnostics } from "../ai/errors.js";
+
 export const ZENTAO_BUG_TYPES = ["codeerror", "config", "install", "security", "performance", "standard",
   "automation", "designdefect", "others"] as const;
 
@@ -238,6 +240,7 @@ export type LogSubmissionFailureCode =
   | "outcome_unknown";
 
 export interface LogSubmissionFailure {
+  diagnostics?: AiDiagnostics;
   stage: LogSubmissionFailureStage;
   code: LogSubmissionFailureCode;
   message: string;

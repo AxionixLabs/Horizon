@@ -3,6 +3,11 @@ import { createAiSettingsModule } from "../src/ai-settings/module.js";
 import { AiSettingsService } from "../src/ai-settings/service.js";
 import { InMemoryAiSettingsRepository } from "../src/ai-settings/repository.js";
 import { IrisSettingsService } from "../src/ai-settings/iris-service.js";
+import { IrisKey } from "../src/ai-settings/iris-key.js";
+import { IrisLab } from "../src/ai-settings/iris-lab.js";
+import { InMemoryLogSubmissionRepository } from "../src/zentao-bugs-events/submission-repository.js";
+import { createAiModule } from "../src/ai/module.js";
+import { randomBytes } from "node:crypto";
 import { MemoryIrisRepository } from "../src/ai-settings/iris-repository.js";
 import { loadAiConfig } from "../src/ai/config.js";
 import { registerCatalog } from "../src/deskflow-update/catalog-routes.js";
@@ -33,9 +38,11 @@ if (snapshotPath) {
   await repository.savePersonnel(board.personnel || []);
 }
 const security = new SecurityService(loadAuthConfig(), undefined, () => repository.listPersonnel());
+const ai = loadAiConfig({});
+const iris = new IrisSettingsService(new MemoryIrisRepository(), ai, () => repository.listProjects(), new IrisKey(randomBytes(32)));
 const app = createRelayApplication([
-  createAiSettingsModule(new AiSettingsService(new InMemoryAiSettingsRepository(), []),
-    new IrisSettingsService(new MemoryIrisRepository(), loadAiConfig({}), () => repository.listProjects())),
+  createAiSettingsModule(new AiSettingsService(new InMemoryAiSettingsRepository(), []), iris,
+    new IrisLab(iris, createAiModule({ ai }).service, ai, new InMemoryLogSubmissionRepository())),
   createSecurityModule(security), createOvertimeModule(), createReleaseTestingModule(repository),
   createTaskNotificationModule(repository, new InMemoryNotificationTaskRepository(), { enabled: false }, new InMemoryTestReportRepository()),
   { name: "iris-preview", register: ({ http }) => registerCatalog(http, ".artifacts/iris-preview/releases", loadDeskflowUpdateConfig({}), true) },

@@ -23,7 +23,10 @@ const aiFailures: Record<AiError["code"], Omit<LogSubmissionFailure, "stage">> =
 };
 
 export function classifySubmissionFailure(error: unknown, stage: LogSubmissionFailureStage): LogSubmissionFailure {
-  if (stage === "analysis" && error instanceof AiError) return { stage, ...aiFailures[error.code] };
+  if (stage === "analysis" && error instanceof AiError) {
+    const diagnostics = { ...error.diagnostics, ...(error.httpStatus ? { httpStatus: error.httpStatus } : {}) };
+    return { stage, ...aiFailures[error.code], ...(Object.keys(diagnostics).length ? { diagnostics } : {}) };
+  }
   if (stage === "analysis" && error instanceof InvalidAiLogAnalysis) {
     return error.reason === "invalid_json"
       ? { stage, code: "ai_output_json_invalid", message: "AI model output is not valid JSON", retryable: true }

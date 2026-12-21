@@ -60,7 +60,7 @@ export class AiService {
 
   async generate(value: unknown, callerSignal?: AbortSignal, profile?: AiProfile): Promise<AiTextResult> {
     if (this.shutdown.signal.aborted) throw new AiError("stopped");
-    if (!this.config.enabled || !this.config.apiKey) throw new AiError("disabled");
+    if (!this.config.enabled || !(profile?.apiKey ?? this.config.apiKey)) throw new AiError("disabled");
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new AiError("invalid_input");
     const input = value as Record<string, unknown>;
     if (Object.keys(input).some(key => !["input", "instructions", "apiStyle", "maxOutputTokens", "images"].includes(key))

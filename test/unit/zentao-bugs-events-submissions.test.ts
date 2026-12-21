@@ -183,6 +183,7 @@ describe("ZenTao log submissions", () => {
       const failed = await until(service, "failed", submissionId);
       assert.equal(failed.error, message);
       assert.deepEqual(failed.failure, { stage: "analysis", code, message, retryable,
+        ...(code === "ai_billing_unavailable" ? { diagnostics: { httpStatus: 403 } } : {}),
         ...(field ? { field } : {}) });
       await service.close();
     }
