@@ -4,8 +4,6 @@ export interface AccessConfig {
   gitlabToken?: string;
   githubSecret?: string;
   releaseToken?: string;
-  releaseUploadToken?: string;
-  releaseReadToken?: string;
   trustedWebhookIps: string[];
 }
 
@@ -18,12 +16,7 @@ export function loadAccessConfig(env: NodeJS.ProcessEnv = process.env): AccessCo
   const trustedWebhookIps = (env.WEBHOOK_TRUSTED_IPS ?? "127.0.0.1,::1").split(",").map(value => value.trim()).filter(Boolean);
   if (trustedWebhookIps.some(value => !isIP(value))) throw new Error("WEBHOOK_TRUSTED_IPS must contain exact IPv4 or IPv6 addresses");
   const releaseToken = token("WEBHOOK_RELEASE_TOKEN");
-  // Release artifact access is deliberately scoped. The webhook token is only
-  // for inbound release notifications and must never grant upload/read access;
-  const releaseUploadToken = token("RELEASE_UPLOAD_TOKEN");
-  const releaseReadToken = token("RELEASE_READ_TOKEN");
   return { gitlabToken: token("WEBHOOK_GITLAB_TOKEN"),
     githubSecret: token("WEBHOOK_GITHUB_SECRET"), releaseToken,
-    ...(releaseUploadToken ? { releaseUploadToken } : {}),
-    ...(releaseReadToken ? { releaseReadToken } : {}), trustedWebhookIps };
+    trustedWebhookIps };
 }

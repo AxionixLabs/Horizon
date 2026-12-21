@@ -54,8 +54,6 @@ import { InMemoryReleaseTestingRepository, PostgresReleaseTestingRepository } fr
 import { observeReleaseRepository } from "./release-testing/observable-repository.js";
 import { createConfiguredTestReportsModule } from "./test-reports/module.js";
 import { InMemoryTestReportRepository, PostgresTestReportRepository } from "./test-reports/repository.js";
-import { createReleaseArtifactModule } from "./release-artifacts/module.js";
-import { InMemoryReleaseArtifactRepository, PostgresReleaseArtifactRepository } from "./release-artifacts/repository.js";
 
 import { createManagementUiModule } from "./management-ui/module.js";
 import { SecurityService } from "./security/service.js";
@@ -148,9 +146,6 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createAssignmentNotificationModule(releaseTestingRepository, notificationRepository, config.releaseTesting?.assignmentNotifications),
     createTaskNotificationModule(releaseTestingRepository, notificationRepository, config.releaseTesting?.notifications ?? { enabled: false }, testReportRepository),
     createConfiguredTestReportsModule(config, { repository: testReportRepository, releaseRepository: releaseTestingRepository }),
-    createReleaseArtifactModule(config,
-      database ? new PostgresReleaseArtifactRepository(database) : new InMemoryReleaseArtifactRepository(),
-      process.env.RELEASE_ARTIFACTS_DIR?.trim() || ".artifacts/releases"),
     createPublicationReviewModule(config),
     createQaReportModule(config, undefined, database ? new PostgresQaReportRepository(database) : new InMemoryQaReportRepository()),
     createWebTaskSyncModule(config, database ? new PostgresWebTaskSyncRepository(database) : new InMemoryWebTaskSyncRepository()),

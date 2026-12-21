@@ -35,7 +35,6 @@ npm run dev
 - [开发与 Agent 协作约定](AGENTS.md)
 - [环境变量示例](.env.example)
 - [Iris 内网发布与运营平台规划](docs/IRIS_OPERATIONS.md)
-- [发布制品 API（APK/IPA）](docs/RELEASE_ARTIFACTS_API.md)
 - [任务进度通知与预览](docs/TASK_NOTIFICATIONS.md)
 - [资产管理产品需求与 UI 出图说明](docs/ASSET_MANAGEMENT_UI_REQUIREMENTS.md)
 - [测试手机借还迁移需求](docs/PHONE_LOAN_REQUIREMENTS.md)
