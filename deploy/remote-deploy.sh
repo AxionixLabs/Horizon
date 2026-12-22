@@ -169,6 +169,7 @@ done
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/phone-loans.sql"
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/phone-loans-unified-fields.sql"
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/device-assets.sql"
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/device-asset-clients.sql"
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/ai-workflows.sql"
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/ai-capability-settings.sql"
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/ai-capability-prompts.sql"

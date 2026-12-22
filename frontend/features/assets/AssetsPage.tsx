@@ -9,6 +9,7 @@ import { AssetDetailDrawer } from "./AssetDetailDrawer.js";
 import { AssetExportDialog } from "./AssetExportDialog.js";
 import { AssetFormDialog } from "./AssetFormDialog.js";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog.js";
+import { DeviceAssetClientsDialog } from "./DeviceAssetClientsDialog.js";
 import { BorrowDialog } from "./BorrowDialog.js";
 import { NotificationTemplatesPage } from "./NotificationTemplatesPage.js";
 import { ReturnDialog } from "./ReturnDialog.js";
@@ -59,6 +60,7 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
   const [detail, setDetail] = useState<AssetView>();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [exportOpen, setExportOpen] = useState(false);
+  const [clientsOpen, setClientsOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const controller = useRef<AbortController | undefined>(undefined);
@@ -206,6 +208,7 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
         </div>
         <div className="assets-head-actions">
           <button type="button" className="btn" disabled={loading || Boolean(error && !inventory)} onClick={() => setExportOpen(true)}>导出</button>
+          <button type="button" className="btn" onClick={() => setClientsOpen(true)}>接口白名单</button>
           <button type="button" className="btn" onClick={() => { location.hash = NOTIFICATIONS_HASH; }}>配置通知消息</button>
           <button type="button" className="btn primary" disabled={loading || Boolean(error && !inventory)} onClick={() => setAction({ type: "create" })}>新增资产</button>
         </div>
@@ -355,6 +358,7 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
     {action?.type === "borrow" && <BorrowDialog device={action.device} personnel={personnel} onClose={() => setAction(undefined)} onSaved={onSaved} onRecheck={onRecheck} />}
     {action?.type === "return" && <ReturnDialog device={action.device} onClose={() => setAction(undefined)} onSaved={onSaved} onRecheck={onRecheck} />}
     {exportOpen && <AssetExportDialog onClose={() => setExportOpen(false)} onExport={exportSelected} />}
+    {clientsOpen && <DeviceAssetClientsDialog onClose={() => setClientsOpen(false)} />}
     {deleteOpen && <DeleteConfirmDialog count={selectedIds.size} busy={deleteBusy}
       onClose={() => setDeleteOpen(false)} onConfirm={() => void confirmDeleteSelected()} />}
   </section>;

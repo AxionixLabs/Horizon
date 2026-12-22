@@ -4,6 +4,7 @@ import { strToU8, zipSync } from "fflate";
 /** 资产管理接口层：字段与查询参数以 V2.2 与 PM 契约裁定为准，组件不直接拼请求体。 */
 export const PHONE_LOANS_PATH = "/api/v1/management/phone-loans";
 export const NOTIFICATION_TEMPLATES_PATH = "/api/v1/management/asset-notification-templates";
+export const DEVICE_ASSET_CLIENTS_PATH = "/api/v1/management/device-asset-clients";
 
 export type AssetCategory = "phone" | "tablet" | "laptop" | "accessory";
 export type BorrowMode = "internal" | "external";
@@ -73,6 +74,13 @@ export interface InventoryView {
   page: number;
   pageSize: number;
   canManage: boolean;
+}
+
+export interface DeviceAssetClientSettings {
+  accounts: string[];
+  revision: number;
+  updatedAt?: string;
+  updatedBy?: string;
 }
 
 export interface AssetDraft {
@@ -404,4 +412,30 @@ export function missingVariables(key: TemplateKey, body: string): string[] {
 /** 标题只允许单值变量；返回命中的设备清单类变量。 */
 export function titleListVariables(title: string): string[] {
   return LIST_VARIABLES.filter(variable => title.includes(variable));
+}
+
+function readDeviceAssetClientSettings(value: unknown): DeviceAssetClientSettings | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  if (!Array.isArray(record.accounts) || record.accounts.some(account => typeof account !== "string")) return undefined;
+  if (typeof record.revision !== "number" || !Number.isSafeInteger(record.revision) || record.revision < 0) return undefined;
+  return { accounts: record.accounts as string[], revision: record.revision,
+    ...(typeof record.updatedAt === "string" ? { updatedAt: record.updatedAt } : {}),
+    ...(typeof record.updatedBy === "string" ? { updatedBy: record.updatedBy } : {}) };
+}
+
+export async function loadDeviceAssetClients(signal?: AbortSignal): Promise<DeviceAssetClientSettings> {
+  const payload = await requestJson<unknown>(DEVICE_ASSET_CLIENTS_PATH, { signal });
+  const settings = readDeviceAssetClientSettings(payload);
+  if (!settings) throw new Error("接口白名单结果格式异常，请刷新核对");
+  return settings;
+}
+
+export async function saveDeviceAssetClients(accounts: readonly string[], revision: number): Promise<DeviceAssetClientSettings> {
+  const payload = await requestJson<unknown>(DEVICE_ASSET_CLIENTS_PATH, {
+    method: "PUT", body: JSON.stringify({ accounts, revision }),
+  });
+  const settings = readDeviceAssetClientSettings(payload);
+  if (!settings) throw new Error("接口白名单保存结果格式异常，请刷新核对");
+  return settings;
 }

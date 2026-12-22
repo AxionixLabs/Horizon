@@ -24,7 +24,7 @@ http://<内网IP>:8000
 X-Client-Account: zhangsan
 ```
 
-账号须在 `DEVICE_ASSET_CLIENT_ACCOUNTS` 名单内（逗号分隔，忽略大小写）。未带或不在名单返回 400 / 403，响应体为 `{"error":"..."}`。
+账号须在资产管理「接口白名单」内（`GET/PUT /api/v1/management/device-asset-clients` 维护，登录账号需 `management:read`）。未带或不在名单返回 400 / 403，响应体为 `{"error":"..."}`。旧 `DEVICE_ASSET_CLIENT_ACCOUNTS` 仅在数据库尚无白名单时作为兼容初始值，不再控制模块是否注册。
 
 ### 2.2 三个接口
 
@@ -68,7 +68,9 @@ X-Client-Account: zhangsan
 
 | 文件 | 行数 | 职责 |
 |---|---|---|
-| `src/device-assets/config.ts` | 11 | 解析 `DEVICE_ASSET_CLIENT_ACCOUNTS` |
+| `src/device-assets/config.ts` | 解析兼容初始值 `DEVICE_ASSET_CLIENT_ACCOUNTS` |
+| `src/device-assets/client-service.ts` / `client-repository.ts` | 白名单持久化（内存 / Postgres）、乐观锁保存、请求时实时校验 |
+| `deploy/sql/device-asset-clients.sql` | `device_asset_client_settings` 表 |
 | `src/device-assets/repository.ts` | 28 | 序列号 → 资产 id 映射，内存 / Postgres 两套 |
 | `src/device-assets/service.ts` | 102 | 上报查重、查询过滤、归还判断 |
 | `src/device-assets/module.ts` | 76 | 路由、账号校验、CORS、预检、拒绝日志 |
@@ -82,14 +84,14 @@ X-Client-Account: zhangsan
 |---|---|
 | `src/phone-loans/service.ts` | 新增只读 `find(id)`，归还前判断状态用 |
 | `src/config.ts` | 新增可选配置 `deviceAssets` |
-| `src/application.ts` | 配置存在时注册 `device-assets` 模块，复用 `PhoneLoanService` |
+| `src/application.ts` | 始终注册 `device-assets` 模块，复用 `PhoneLoanService`；白名单由 `DeviceAssetClientService` 读取 |
 | `src/server.ts` | `/device-assets/*` 的请求/响应日志；路由前错误也补 CORS 头 |
 | `package.json` | 新增 `seed:devices` 脚本 |
-| `.env.example` | 新增 `DEVICE_ASSET_CLIENT_ACCOUNTS` |
+| `.env.example` | `DEVICE_ASSET_CLIENT_ACCOUNTS` 改为兼容初始值 |
 
 ### 3.3 关键行为
 
-- **账号校验**：`X-Client-Account` 去空格转小写后比对白名单；不通过直接返回 400/403。
+- **账号校验**：`X-Client-Account` 去空格转小写后比对实时白名单；不通过直接返回 400/403。保存白名单后下一个请求立即生效。
 - **操作人**：写入台账审计时记为 `iris:<account>`，不是平台账号。
 - **CORS**：`Access-Control-Allow-Origin: *`，允许 `content-type, x-client-account`，`OPTIONS` 预检返回 204。仅用于内网调试，生产应改为白名单 Origin。
 - **拒绝日志**：400/403 时输出 `{"event":"device-assets.rejected","path":...,"status":...,"reason":...}`，同时响应体返回 `{"error":"..."}` 给调用方。
@@ -98,7 +100,7 @@ X-Client-Account: zhangsan
 ## 4. 本地运行
 
 ```powershell
-$env:DEVICE_ASSET_CLIENT_ACCOUNTS="zhangsan"
+$env:DEVICE_ASSET_CLIENT_ACCOUNTS="zhangsan"  # 只是兼容初始值；也可以启动后在资产管理 → 接口白名单里设置
 $env:AUTH_BOOTSTRAP_USERNAME="admin"
 $env:AUTH_BOOTSTRAP_PASSWORD="Admin@123456"   # 至少 12 位
 $env:ASTRA_QA_ACCESS_TOKEN="test-token"       # 启动必需，此处占位
@@ -121,7 +123,7 @@ npm run seed:devices
 ### 测试
 
 ```powershell
-npx tsx --test test/integration/device-assets-api.test.ts   # 4 个用例
+npx tsx --test test/integration/device-assets-api.test.ts
 npm run typecheck
 ```
 
@@ -175,8 +177,7 @@ fetch("http://<IP>:8000/device-assets/report", {
 
 ## 8. 当前仓库状态
 
-- 分支 `main`，领先 `origin/main` 13 个提交，本次改动**尚未提交**。
-- 未提交内容：`src/device-assets/`、`test/integration/device-assets-api.test.ts`、`scripts/seed-device-assets.mjs`、`deploy/sql/device-assets.sql`、三份文档，以及 `src/{application,config,server,phone-loans/service}.ts`、`package.json`、`.env.example` 的修改。
+- 以 `main` 最新提交为准；设备资产接口及白名单管理的改动均已提交。
 - 运行环境：Node 24、npm 11；仓库无 `.env`。
 
 ## 9. 相关文档

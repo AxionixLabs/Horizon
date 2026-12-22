@@ -203,6 +203,11 @@
 .assets-status { margin: 0; padding: 22px 24px; color: var(--muted); }
 .assets-status[role="alert"] { color: var(--bad); }
 
+.asset-clients-dialog .asset-field textarea { min-height: 220px; }
+.asset-clients-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 14px; color: var(--quiet); font-size: 11.5px; line-height: 1.5; }
+.asset-clients-error { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.asset-clients-error .assets-status { margin: 0; padding: 0; }
+
 @media (max-width: 980px) {
   .assets-filter-keyword { width: 100%; }
   .assets-filter-buttons { margin-left: 0; }

@@ -1,10 +1,11 @@
 import { exactPath, type ApiRequest, type ApiResponse } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
-import type { DeviceAssetClientConfig } from "./config.js";
+import { DeviceAssetClientSettingsError, type DeviceAssetClientService } from "./client-service.js";
 import { DeviceAssetRequestError, type DeviceAssetService } from "./service.js";
 
 const REPORT_PATH = "/device-assets/report";
 const LOOKUP_PATH = "/device-assets/lookup";
+const CLIENTS_PATH = "/api/v1/management/device-asset-clients";
 const RETURN_PATH = /^\/device-assets\/([A-Za-z0-9-]{1,128})\/return$/;
 
 /** 允许浏览器跨域调试；接口不依赖 Cookie，所以放开 Origin。 */
@@ -59,8 +60,7 @@ function businessErrorMessage(reason: string, status: number): string {
   return "请求参数有误，请检查后重试";
 }
 
-export function createDeviceAssetsModule(service: DeviceAssetService, config: DeviceAssetClientConfig): RelayModule {
-  const accounts = new Set(config.accounts);
+export function createDeviceAssetsModule(service: DeviceAssetService, clients: DeviceAssetClientService): RelayModule {
   const accountOf = (headers: ApiRequest["headers"]): string | undefined =>
     header(headers, "x-client-account")?.toLowerCase();
 
@@ -83,6 +83,27 @@ export function createDeviceAssetsModule(service: DeviceAssetService, config: De
     }
   };
 
+  /** 每次请求读取最新白名单；资产管理员保存后立即生效，不需要重启。 */
+  const authorizeClient = async (path: string, headers: ApiRequest["headers"]): Promise<ApiResponse | undefined> => {
+    const account = accountOf(headers);
+    if (!account) return errorResponse(path, 400, "缺少客户端账号标识", "missing x-client-account");
+    if (!(await clients.isAllowed(account))) {
+      return errorResponse(path, 403, "客户端账号未授权", `account ${account} is not allowed`);
+    }
+    return undefined;
+  };
+
+  const respondClients = async (work: () => Promise<unknown>): Promise<ApiResponse> => {
+    try {
+      return { status: 200, body: await work(), headers: { "cache-control": "no-store" } };
+    } catch (error) {
+      if (error instanceof DeviceAssetClientSettingsError) {
+        return { status: error.status, body: { error: error.message }, headers: { "cache-control": "no-store" } };
+      }
+      throw error;
+    }
+  };
+
   return {
     name: "device-assets",
     register({ http }) {
@@ -91,29 +112,33 @@ export function createDeviceAssetsModule(service: DeviceAssetService, config: De
           match: pathname => pathname === REPORT_PATH || pathname === LOOKUP_PATH || RETURN_PATH.test(pathname) ? {} : undefined,
           handle: () => ({ status: 204, body: undefined, headers: { ...CORS, "cache-control": "no-store" } }) }),
         http.register({ id: "device-assets.report", method: "POST", match: exactPath(REPORT_PATH),
-          handle: request => {
-            const account = accountOf(request.headers);
-            if (!account) return errorResponse(REPORT_PATH, 400, "缺少客户端账号标识", "missing x-client-account");
-            if (!accounts.has(account)) return errorResponse(REPORT_PATH, 403, "客户端账号未授权", `account ${account} is not allowed`);
+          handle: async request => {
+            const rejected = await authorizeClient(REPORT_PATH, request.headers);
+            if (rejected) return rejected;
             return respond(REPORT_PATH, () => service.report(request.body, actorOf(request.headers)), 201);
           } }),
         http.register({ id: "device-assets.lookup", method: "GET", match: exactPath(LOOKUP_PATH),
-          handle: request => {
-            const account = accountOf(request.headers);
-            if (!account) return errorResponse(LOOKUP_PATH, 400, "缺少客户端账号标识", "missing x-client-account");
-            if (!accounts.has(account)) return errorResponse(LOOKUP_PATH, 403, "客户端账号未授权", `account ${account} is not allowed`);
+          handle: async request => {
+            const rejected = await authorizeClient(LOOKUP_PATH, request.headers);
+            if (rejected) return rejected;
             return respond(LOOKUP_PATH, () => service.lookup(request.url.searchParams));
           } }),
         http.register({ id: "device-assets.return", method: "POST", match(pathname) {
           const match = RETURN_PATH.exec(pathname);
           return match?.[1] ? { id: match[1] } : undefined;
-        }, handle: (request, params) => {
+        }, handle: async (request, params) => {
           const path = request.url.pathname;
-          const account = accountOf(request.headers);
-          if (!account) return errorResponse(path, 400, "缺少客户端账号标识", "missing x-client-account");
-          if (!accounts.has(account)) return errorResponse(path, 403, "客户端账号未授权", `account ${account} is not allowed`);
+          const rejected = await authorizeClient(path, request.headers);
+          if (rejected) return rejected;
           return respond(path, () => service.returnAsset(params.id!, request.body, actorOf(request.headers)));
         } }),
+        http.register({ id: "device-assets.clients.read", method: "GET", access: "authenticated",
+          requiredPermissions: ["management:read"], match: exactPath(CLIENTS_PATH),
+          handle: () => respondClients(() => clients.read()) }),
+        http.register({ id: "device-assets.clients.update", method: "PUT", access: "authenticated",
+          requiredPermissions: ["management:read"], match: exactPath(CLIENTS_PATH),
+          handle: request => respondClients(() => clients.update(request.body,
+            request.principal?.username ?? request.principal?.id ?? "unknown")) }),
       ];
       return () => { for (const cleanup of cleanups.reverse()) cleanup(); };
     },

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RelayRuntime } from "../../src/core/runtime.js";
+import type { ApiPrincipal } from "../../src/core/http-routes.js";
+import { DeviceAssetClientService } from "../../src/device-assets/client-service.js";
+import { InMemoryDeviceAssetClientSettingsRepository } from "../../src/device-assets/client-repository.js";
 import { createDeviceAssetsModule } from "../../src/device-assets/module.js";
 import { InMemoryDeviceSerialRepository } from "../../src/device-assets/repository.js";
 import { DeviceAssetService } from "../../src/device-assets/service.js";
@@ -20,18 +23,19 @@ function setup(accounts = ["zhangsan"]) {
     { notificationsEnabled: false },
   );
   const runtime = new RelayRuntime();
+  const clients = new DeviceAssetClientService(new InMemoryDeviceAssetClientSettingsRepository(), accounts);
   runtime.register(createDeviceAssetsModule(
     new DeviceAssetService(loans, new InMemoryDeviceSerialRepository()),
-    { accounts },
+    clients,
   ));
   const call = async (method: string, path: string, body?: unknown,
-    headers: Record<string, string> = OK) => {
+    headers: Record<string, string> = OK, principal?: ApiPrincipal) => {
     const url = new URL(`http://relay.test${path}`);
     const route = runtime.http.resolve(method, url.pathname);
     assert.ok(route, `missing route ${method} ${url.pathname}`);
     const rejected = route.authorize?.(headers);
     if (rejected) return rejected;
-    return route.handle({ method, url, headers, body });
+    return route.handle({ method, url, headers, body, ...(principal ? { principal } : {}) });
   };
   return { runtime, loans, call };
 }
@@ -197,6 +201,54 @@ test("business errors return their message directly in the response body", async
     const staleVersion = await call("POST", `/device-assets/${asset.id}/return`, { version: 1 });
     assert.equal(staleVersion.status, 412);
     assert.deepEqual(staleVersion.body, { error: "设备信息已变化，请重新查询最新版本后再试" });
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test("资产管理员可维护设备资产接口白名单并立即生效", async () => {
+  const { runtime, call } = setup(["zhangsan"]);
+  const path = "/api/v1/management/device-asset-clients";
+  const principal: ApiPrincipal = { kind: "user", id: "user-admin", username: "asset-admin",
+    roles: ["member"], groups: [], permissions: ["management:read"] };
+  try {
+    for (const method of ["GET", "PUT"]) {
+      const route = runtime.http.resolve(method, path);
+      assert.equal(route?.access, "authenticated");
+      assert.deepEqual(route?.requiredPermissions, ["management:read"]);
+    }
+    const before = await call("GET", path, undefined, {}, principal);
+    assert.equal(before.status, 200);
+    assert.deepEqual(before.body, { accounts: ["zhangsan"], revision: 0 });
+    assert.equal((await call("GET", "/device-assets/lookup?imei=356938035643809", undefined,
+      { "x-client-account": "lisi" })).status, 403);
+
+    const saved = await call("PUT", path, { accounts: ["lisi", " LISI ", "ZhangSan"], revision: 0 }, {}, principal);
+    assert.equal(saved.status, 200);
+    const savedBody = saved.body as { accounts: string[]; revision: number; updatedAt: string; updatedBy: string };
+    assert.deepEqual(savedBody.accounts, ["lisi", "zhangsan"]);
+    assert.equal(savedBody.revision, 1);
+    assert.equal(savedBody.updatedBy, "asset-admin");
+    assert.equal(Number.isNaN(Date.parse(savedBody.updatedAt)), false);
+
+    const lisi = await call("GET", "/device-assets/lookup?imei=356938035643809", undefined, { "x-client-account": "lisi" });
+    assert.equal(lisi.status, 404);
+    assert.deepEqual(lisi.body, { error: "未找到该 IMEI 对应的资产" });
+    assert.equal((await call("GET", "/device-assets/lookup?imei=356938035643809", undefined,
+      { "x-client-account": "wangwu" })).status, 403);
+
+    const stale = await call("PUT", path, { accounts: ["only"], revision: 0 }, {}, principal);
+    assert.equal(stale.status, 409);
+    assert.deepEqual(stale.body, { error: "白名单已被其他人修改，请刷新后重新编辑" });
+    const invalid = await call("PUT", path, { accounts: "lisi", revision: 1 }, {}, principal);
+    assert.equal(invalid.status, 400);
+    assert.deepEqual(invalid.body, { error: "客户端账号列表格式无效" });
+
+    const cleared = await call("PUT", path, { accounts: [], revision: 1 }, {}, principal);
+    assert.equal(cleared.status, 200);
+    assert.deepEqual((cleared.body as { accounts: string[] }).accounts, []);
+    assert.equal((await call("GET", "/device-assets/lookup?imei=356938035643809", undefined,
+      { "x-client-account": "lisi" })).status, 403);
   } finally {
     await runtime.dispose();
   }

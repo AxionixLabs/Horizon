@@ -3,13 +3,14 @@
 ## 启动
 
 ```powershell
-$env:DEVICE_ASSET_CLIENT_ACCOUNTS="zhangsan"
 npm run dev
 ```
 
 监听 `0.0.0.0:8000`，局域网直接访问：`http://<内网IP>:8000`。
 
-本地是内存存储，重启数据清空。
+启动后登录资产管理页面，点「接口白名单」维护允许调用的客户端账号（拥有 `management:read` 的账号即可维护）；保存后立即生效，不需要重启。**接口始终注册，不再需要 `DEVICE_ASSET_CLIENT_ACCOUNTS`**。该环境变量只在数据库还没有白名单记录时作为兼容初始值。
+
+本地是内存存储：设备数据和白名单重启都会清空。
 
 ## 请求头
 
@@ -20,7 +21,7 @@ X-Client-Account: zhangsan
 Content-Type: application/json   （仅 POST）
 ```
 
-账号必须在服务端配置的名单里，否则 403。
+账号必须在资产管理「接口白名单」里，否则 403。
 
 ## 三个接口
 

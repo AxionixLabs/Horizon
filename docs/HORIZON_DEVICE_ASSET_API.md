@@ -2,7 +2,17 @@
 
 地址：`http://192.168.2.82`（局域网调试可用 `http://<内网IP>:8000`；接口支持 CORS 与 OPTIONS 预检）
 
-请求头：`X-Client-Account`（必带，账号须在 `DEVICE_ASSET_CLIENT_ACCOUNTS` 内）
+请求头：`X-Client-Account`（必带，账号须在设备资产接口白名单内）
+
+## 调用账号白名单
+
+设备资产接口始终注册，不再依赖部署环境变量开关；白名单由资产管理自己维护。登录拥有 `management:read` 权限的账号后：
+
+- 页面入口：`资产管理 → 接口白名单`（每行一个客户端账号，保存后立即生效，无需重启）
+- 管理接口：`GET /api/v1/management/device-asset-clients` 读取 `{ accounts, revision, updatedAt?, updatedBy? }`
+- 保存：`PUT /api/v1/management/device-asset-clients`，body `{ "revision": <上一次读取的版本>, "accounts": ["iris-client"] }`；版本过期返回 `409`，重新读取后再保存
+
+账号匹配 `X-Client-Account` 请求头，忽略首尾空格和大小写。保存后新请求立即使用新名单。旧 `DEVICE_ASSET_CLIENT_ACCOUNTS` 环境变量仅兼容作为数据库尚无白名单记录时的初始值；页面保存后以页面名单为准（清空后不再回退到环境变量）。`device-assets` 模块不再因未配置该变量而拒绝注册。
 
 ## 状态码
 

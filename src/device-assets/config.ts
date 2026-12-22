@@ -3,7 +3,7 @@ export interface DeviceAssetClientConfig {
   accounts: readonly string[];
 }
 
-/** DEVICE_ASSET_CLIENT_ACCOUNTS 未配置时接口不注册。 */
+/** 兼容旧部署的可选初始白名单；正式名单由资产管理的接口白名单维护，不控制模块是否注册。 */
 export function loadDeviceAssetClientConfig(env: NodeJS.ProcessEnv = process.env): DeviceAssetClientConfig | undefined {
   const raw = env.DEVICE_ASSET_CLIENT_ACCOUNTS?.trim();
   if (!raw) return undefined;

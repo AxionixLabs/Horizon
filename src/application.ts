@@ -63,6 +63,8 @@ import { loadAuthConfig } from "./security/auth-config.js";
 import { createPhoneLoanModule } from "./phone-loans/module.js";
 import { createDeviceAssetsModule } from "./device-assets/module.js";
 import { DeviceAssetService } from "./device-assets/service.js";
+import { DeviceAssetClientService } from "./device-assets/client-service.js";
+import { InMemoryDeviceAssetClientSettingsRepository, PostgresDeviceAssetClientSettingsRepository } from "./device-assets/client-repository.js";
 import { InMemoryDeviceSerialRepository, PostgresDeviceSerialRepository } from "./device-assets/repository.js";
 import { InMemoryPhoneLoanRepository, PostgresPhoneLoanRepository } from "./phone-loans/repository.js";
 import { PhoneLoanService } from "./phone-loans/service.js";
@@ -128,6 +130,9 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     phoneLoanTemplates, undefined,
     { notificationsEnabled: config.phoneLoanNotifications?.enabled ?? false,
       groupChannelAvailable: phoneLoanGroupReady(config) });
+  const deviceAssetClients = new DeviceAssetClientService(
+    database ? new PostgresDeviceAssetClientSettingsRepository(database) : new InMemoryDeviceAssetClientSettingsRepository(),
+    config.deviceAssets?.accounts ?? []);
   modules.push(
     createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
     createManagementUiModule(),
@@ -135,9 +140,9 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createPlantModule(plantRepository),
     createPlantClimateModule(config.plantClimate),
     createPlantSuggestionModule(plantRepository, aiSettings, id => securityService.resolvePrincipal(id), config.ai),
-    ...(config.deviceAssets ? [createDeviceAssetsModule(
+    createDeviceAssetsModule(
       new DeviceAssetService(phoneLoanService, database ? new PostgresDeviceSerialRepository(database) : new InMemoryDeviceSerialRepository()),
-      config.deviceAssets)] : []),
+      deviceAssetClients),
     createOvertimeModule(database ? new PostgresOvertimeRepository(database) : new InMemoryOvertimeRepository(), config.ai ? {
       ai: config.ai, settings: aiSettings, repository: database ? new PostgresWorkflowRepository(database) : new InMemoryWorkflowRepository(),
       facts: new PersonalTaskFacts(releaseTestingRepository), resolvePrincipal: id => securityService.resolvePrincipal(id),
