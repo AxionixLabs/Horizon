@@ -1,27 +1,42 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Dialog } from "../../shared/Dialog.js";
 import { useFeedback } from "../../shared/FeedbackProvider.js";
 import { Icon } from "../../shared/Icon.js";
 import { formatSavedAt } from "./assets-model.js";
 import {
-  loadDeviceAssetClients, saveDeviceAssetClients, type DeviceAssetClientSettings,
+  loadDeviceAssetClients, loadZentaoUserChoices, saveDeviceAssetClients,
+  type DeviceAssetClientSettings, type ZentaoUserChoice,
 } from "./phone-loan-api.js";
 
-function parseAccounts(value: string): string[] {
-  return value.split(/\r?\n/).map(account => account.trim()).filter(Boolean);
+function normalizeAccount(account: string): string {
+  return account.trim().toLowerCase();
 }
 
-/** 资产管理自己维护设备资产接口的客户端账号白名单；保存后下一次请求立即生效。 */
+function normalizeDirectory(users: readonly ZentaoUserChoice[]): ZentaoUserChoice[] {
+  const result = new Map<string, ZentaoUserChoice>();
+  for (const user of users) {
+    const account = normalizeAccount(user.account);
+    const realname = user.realname.trim();
+    if (account && !result.has(account)) result.set(account, { account, realname });
+  }
+  return [...result.values()].sort((left, right) => left.account.localeCompare(right.account));
+}
+
+/** 资产管理页面里的接口白名单：从禅道用户列表勾选，按账号授权、中文名展示。 */
 export function DeviceAssetClientsDialog({ onClose }: { onClose: () => void }) {
   const { notify } = useFeedback();
   const [settings, setSettings] = useState<DeviceAssetClientSettings>();
-  const [draft, setDraft] = useState("");
+  const [directory, setDirectory] = useState<ZentaoUserChoice[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const [directoryLoading, setDirectoryLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [directoryError, setDirectoryError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -31,7 +46,7 @@ export function DeviceAssetClientsDialog({ onClose }: { onClose: () => void }) {
     loadDeviceAssetClients(abort.signal).then(result => {
       if (!active) return;
       setSettings(result);
-      setDraft(result.accounts.join("\n"));
+      setSelected(new Set(result.accounts.map(normalizeAccount)));
     }).catch(cause => {
       if (!active || abort.signal.aborted) return;
       setError(cause instanceof Error ? cause.message : "无法读取接口白名单");
@@ -39,15 +54,71 @@ export function DeviceAssetClientsDialog({ onClose }: { onClose: () => void }) {
     return () => { active = false; abort.abort(); };
   }, [reloadKey]);
 
+  useEffect(() => {
+    const abort = new AbortController();
+    let active = true;
+    setDirectoryLoading(true);
+    setDirectoryError("");
+    loadZentaoUserChoices(abort.signal).then(users => {
+      if (!active) return;
+      setDirectory(normalizeDirectory(users));
+    }).catch(cause => {
+      if (!active || abort.signal.aborted) return;
+      setDirectoryError(cause instanceof Error ? cause.message : "无法读取禅道用户列表");
+    }).finally(() => { if (active) setDirectoryLoading(false); });
+    return () => { active = false; abort.abort(); };
+  }, [reloadKey]);
+
+  const names = useMemo(() => {
+    const result = new Map<string, string>();
+    for (const [account, name] of Object.entries(settings?.realnames ?? {})) {
+      if (name.trim()) result.set(normalizeAccount(account), name.trim());
+    }
+    for (const user of directory) if (user.realname) result.set(user.account, user.realname);
+    return result;
+  }, [directory, settings?.realnames]);
+
+  const selectedAccounts = useMemo(() => [...selected].sort((left, right) => {
+    const leftName = names.get(left) ?? left;
+    const rightName = names.get(right) ?? right;
+    return leftName.localeCompare(rightName, "zh-CN") || left.localeCompare(right);
+  }), [names, selected]);
+
+  const filtered = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase("zh-CN");
+    if (!query) return directory;
+    return directory.filter(user => user.realname.toLocaleLowerCase("zh-CN").includes(query)
+      || user.account.includes(query));
+  }, [directory, search]);
+
+  function toggle(account: string) {
+    setSelected(current => {
+      const next = new Set(current);
+      if (next.has(account)) next.delete(account); else next.add(account);
+      return next;
+    });
+  }
+
+  function reload() {
+    setSearch("");
+    setReloadKey(key => key + 1);
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!settings || saving) return;
     setSaving(true);
     setError("");
+    const accounts = selectedAccounts;
+    const realnames: Record<string, string> = {};
+    for (const account of accounts) {
+      const realname = names.get(account);
+      if (realname) realnames[account] = realname;
+    }
     try {
-      const next = await saveDeviceAssetClients(parseAccounts(draft), settings.revision);
+      const next = await saveDeviceAssetClients(accounts, realnames, settings.revision);
       setSettings(next);
-      setDraft(next.accounts.join("\n"));
+      setSelected(new Set(next.accounts));
       notify("接口白名单已保存，立即生效");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "保存接口白名单失败，请重试");
@@ -57,48 +128,99 @@ export function DeviceAssetClientsDialog({ onClose }: { onClose: () => void }) {
   }
 
   const savedAt = formatSavedAt(settings?.updatedAt);
+  const empty = selectedAccounts.length === 0;
 
   return createPortal(<Dialog id="device-asset-clients" titleId="device-asset-clients-title"
     descriptionId="device-asset-clients-description" className="asset-modal asset-clients-dialog"
-    backdropClassName="asset-backdrop" initialFocus={inputRef} onClose={() => { if (!saving) onClose(); }}>
+    backdropClassName="asset-backdrop" initialFocus={searchRef} onClose={() => { if (!saving) onClose(); }}>
     <form className="asset-form" onSubmit={event => void submit(event)}>
-      <header className="asset-modal-head">
+      <header className="asset-modal-head asset-clients-head">
         <div>
           <h2 id="device-asset-clients-title">接口白名单</h2>
-          <p id="device-asset-clients-description">只有名单内的客户端可以调用设备资产接口。填写调用方请求头 X-Client-Account 的值，不是 Horizon 登录账号。</p>
+          <p id="device-asset-clients-description">只有名单内的账号可以调用设备资产接口。授权按禅道账号匹配，中文名仅用于展示。</p>
         </div>
         <button type="button" className="asset-icon-btn" aria-label="关闭" disabled={saving} onClick={onClose}><Icon name="close" /></button>
       </header>
-      <div className="asset-modal-body">
-        {loading
-          ? <p className="asset-hint" role="status">正在读取接口白名单…</p>
+      <div className="asset-modal-body asset-clients-body">
+        {loading && !settings
+          ? <p className="asset-clients-loading" role="status">正在读取接口白名单…</p>
           : !settings
-            ? <div className="asset-clients-error" role="alert">
+            ? <div className="asset-clients-state" role="alert">
               <p className="assets-status">{error || "接口白名单读取失败"}</p>
-              <button type="button" className="btn" onClick={() => setReloadKey(key => key + 1)}>重试</button>
+              <button type="button" className="btn" onClick={reload}>重试</button>
             </div>
             : <>
-              <div className="asset-field">
-                <label htmlFor="device-asset-clients-accounts">X-Client-Account 值（每行一个）</label>
-                <textarea id="device-asset-clients-accounts" ref={inputRef} rows={10} maxLength={7000}
-                  value={draft} disabled={saving} placeholder={"例如：\nzhangsan"}
-                  onChange={event => setDraft(event.target.value)} aria-describedby="device-asset-clients-hint" />
-                <p id="device-asset-clients-hint" className="asset-hint">必须与调用方实际发送的 X-Client-Account 完全一致，不区分大小写；每行一个，空行和重复账号会被忽略。保存后立即生效，无需重启；清空名单会拒绝所有客户端。</p>
+              <div className="asset-clients-summary">
+                <div className="asset-clients-count"><strong>{selected.size}</strong><span>个账号已选</span></div>
+                <div className="asset-clients-meta">
+                  <span>{savedAt ? `上次保存 ${savedAt}${settings.updatedBy ? ` · ${settings.updatedBy}` : ""}` : "尚未保存过白名单"}</span>
+                  <span>保存后立即生效，无需重启</span>
+                </div>
               </div>
-              <div className="asset-clients-meta">
-                <span>当前共 {parseAccounts(draft).length} 个账号</span>
-                <span>{savedAt ? `上次保存 ${savedAt}${settings.updatedBy ? ` · ${settings.updatedBy}` : ""}` : "尚未保存过白名单"}</span>
-              </div>
-              {settings.revision === 0 && <p className="asset-hint">当前名单还没有保存过；填写后点击「保存白名单」即可。</p>}
-              {error && <div className="asset-clients-error" role="alert">
-                <p className="assets-status">{error}</p>
-                <button type="button" className="btn" onClick={() => setReloadKey(key => key + 1)}>重新加载</button>
+              {(error || directoryError) && <div className="asset-clients-error" role="alert">
+                <p className="assets-status">{error || directoryError}</p>
+                <button type="button" className="btn" onClick={reload}>重新加载</button>
               </div>}
+              <div className="asset-clients-layout">
+                <section className="asset-clients-pick" aria-labelledby="asset-clients-pick-title">
+                  <div className="asset-clients-section-head">
+                    <div>
+                      <h3 id="asset-clients-pick-title">禅道用户</h3>
+                      <p>勾选后按禅道账号授权</p>
+                    </div>
+                  </div>
+                  <label className="asset-clients-search">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                    <input ref={searchRef} type="search" value={search} disabled={directoryLoading || Boolean(directoryError)}
+                      placeholder="搜索中文名或禅道账号" aria-label="搜索中文名或禅道账号" maxLength={100}
+                      onChange={event => setSearch(event.target.value)} />
+                  </label>
+                  {directoryLoading
+                    ? <p className="asset-clients-loading" role="status">正在读取禅道用户…</p>
+                    : directoryError
+                      ? <p className="asset-clients-empty">禅道用户列表暂时不可用，已有名单仍可移除或保留。</p>
+                      : filtered.length > 0
+                        ? <div className="asset-clients-list" role="group" aria-label="禅道用户列表">
+                          {filtered.map(user => {
+                            const checked = selected.has(user.account);
+                            return <label className={`asset-clients-option${checked ? " is-selected" : ""}`} key={user.account}>
+                              <input type="checkbox" checked={checked} onChange={() => toggle(user.account)} />
+                              <span className="asset-clients-option-text">
+                                <strong>{user.realname || user.account}</strong>
+                                <span>{user.realname ? user.account : "禅道账号"}</span>
+                              </span>
+                            </label>;
+                          })}
+                        </div>
+                        : <p className="asset-clients-empty">{search.trim() ? "没有匹配的禅道用户" : "禅道用户列表为空"}</p>}
+                </section>
+                <section className="asset-clients-chosen" aria-labelledby="asset-clients-chosen-title">
+                  <div className="asset-clients-section-head">
+                    <div>
+                      <h3 id="asset-clients-chosen-title">已选白名单</h3>
+                      <p>{selected.size} 个账号</p>
+                    </div>
+                  </div>
+                  {empty
+                    ? <p className="asset-clients-empty asset-clients-empty-warning">尚未选择账号。保存空名单后，所有客户端请求都会被拒绝。</p>
+                    : <ul className="asset-clients-selected">
+                      {selectedAccounts.map(account => <li key={account} className="asset-clients-selected-item">
+                        <span className="asset-clients-option-text">
+                          <strong>{names.get(account) ?? account}</strong>
+                          <span>{names.get(account) ? account : "未匹配禅道用户"}</span>
+                        </span>
+                        <button type="button" className="asset-clients-remove" aria-label={`移除 ${names.get(account) ?? account}`}
+                          onClick={() => toggle(account)}>移除</button>
+                      </li>)}
+                    </ul>}
+                </section>
+              </div>
             </>}
       </div>
-      <footer className="asset-modal-foot">
+      <footer className="asset-modal-foot asset-clients-foot">
+        <span className="asset-clients-foot-note">按禅道账号匹配 X-Client-Account，不区分大小写</span>
         <button type="button" className="btn" disabled={saving} onClick={onClose}>关闭</button>
-        <button type="submit" className="btn primary" disabled={saving || loading || !settings}
+        <button type="submit" className="btn primary" disabled={saving || loading || directoryLoading || !settings}
           aria-busy={saving || undefined}>{saving ? "保存中…" : "保存白名单"}</button>
       </footer>
     </form>

@@ -115,4 +115,24 @@ describe("ZenTao connector", () => {
       return true;
     });
   });
+
+  it("lists ZenTao users with account and realname for the asset whitelist picker", async () => {
+    const client = new ZentaoClient(settings, async (input, init) => {
+      const url = new URL(String(input));
+      assert.equal(url.pathname, "/zentao/api.php/v2/users");
+      assert.equal(new Headers(init?.headers).get("token"), settings.token);
+      return response({ status: "success", users: [
+        { id: 1, account: "Zhang", realname: "张三" },
+        { id: 2, account: "zhang", realname: "张三重复项" },
+        { id: 3, account: "lisi", realname: "李四" },
+        { id: 4, account: "", realname: "无账号" },
+        { id: 5, account: "wang", realname: "" },
+        { id: 6, account: "gone", realname: "已删除", deleted: "1" },
+      ] });
+    });
+    assert.deepEqual(await client.users(), [
+      { account: "lisi", realname: "李四" },
+      { account: "zhang", realname: "张三" },
+    ]);
+  });
 });

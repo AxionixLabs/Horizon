@@ -52,6 +52,8 @@ case "$1 $2" in
           echo device-assets >> "$DEPLOY_TEST_STATE/migrations" ;;
         *'CREATE TABLE IF NOT EXISTS device_asset_client_settings'*)
           echo device-asset-clients >> "$DEPLOY_TEST_STATE/migrations" ;;
+        *'ALTER TABLE device_asset_client_settings'*)
+          echo device-asset-client-realnames >> "$DEPLOY_TEST_STATE/migrations" ;;
         *'CREATE TABLE IF NOT EXISTS workflow_runs'*)
           echo workflows >> "$DEPLOY_TEST_STATE/migrations"
           if [ "$DEPLOY_TEST_MODE" = workflow-migration-failure ]; then echo 'Workflow migration rejected by the test database.' >&2; exit 1; fi ;;
@@ -136,7 +138,7 @@ printf 400
       assert.equal(await readFile(join(live, ".env"), "utf8"), "SETTING=new\n");
       const manifest = JSON.parse(await readFile(join(live, ".deployments/current.json"), "utf8"));
       assert.equal(manifest.releaseId, "test-success");
-      assert.equal(await readFile(join(state, "migrations"), "utf8"), "phone-loans\nasset-fields\ndevice-assets\ndevice-asset-clients\nworkflows\nai-settings\nai-prompts\nai-presets\niris-ai-settings\npersonal-facts\nplants\n");
+      assert.equal(await readFile(join(state, "migrations"), "utf8"), "phone-loans\nasset-fields\ndevice-assets\ndevice-asset-clients\ndevice-asset-client-realnames\nworkflows\nai-settings\nai-prompts\nai-presets\niris-ai-settings\npersonal-facts\nplants\n");
       assert.match(manifest.configurationSha256, /^[a-f0-9]{64}$/);
       assert.match(await readFile(join(nginxDirectory, "notification.conf"), "utf8"), /client_max_body_size 220m;/);
     } else {

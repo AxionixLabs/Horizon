@@ -1,11 +1,13 @@
 import { exactPath, type ApiRequest, type ApiResponse } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
+import type { ZentaoUser } from "../reporting/zentao.js";
 import { DeviceAssetClientSettingsError, type DeviceAssetClientService } from "./client-service.js";
 import { DeviceAssetRequestError, type DeviceAssetService } from "./service.js";
 
 const REPORT_PATH = "/device-assets/report";
 const LOOKUP_PATH = "/device-assets/lookup";
 const CLIENTS_PATH = "/api/v1/management/device-asset-clients";
+const ZENTAO_USERS_PATH = `${CLIENTS_PATH}/zentao-users`;
 const RETURN_PATH = /^\/device-assets\/([A-Za-z0-9-]{1,128})\/return$/;
 
 /** 允许浏览器跨域调试；接口不依赖 Cookie，所以放开 Origin。 */
@@ -60,7 +62,8 @@ function businessErrorMessage(reason: string, status: number): string {
   return "请求参数有误，请检查后重试";
 }
 
-export function createDeviceAssetsModule(service: DeviceAssetService, clients: DeviceAssetClientService): RelayModule {
+export function createDeviceAssetsModule(service: DeviceAssetService, clients: DeviceAssetClientService,
+  zentaoUsers?: () => Promise<readonly ZentaoUser[]>): RelayModule {
   const accountOf = (headers: ApiRequest["headers"]): string | undefined =>
     header(headers, "x-client-account")?.toLowerCase();
 
@@ -139,6 +142,21 @@ export function createDeviceAssetsModule(service: DeviceAssetService, clients: D
           requiredPermissions: ["management:read"], match: exactPath(CLIENTS_PATH),
           handle: request => respondClients(() => clients.update(request.body,
             request.principal?.username ?? request.principal?.id ?? "unknown")) }),
+        http.register({ id: "device-assets.clients.zentao-users", method: "GET", access: "authenticated",
+          requiredPermissions: ["management:read"], match: exactPath(ZENTAO_USERS_PATH),
+          handle: async () => {
+            if (!zentaoUsers) {
+              return { status: 503, body: { error: "未配置禅道用户目录，暂时无法选择禅道用户" },
+                headers: { "cache-control": "no-store" } };
+            }
+            try {
+              return { status: 200, body: { users: await zentaoUsers() }, headers: { "cache-control": "no-store" } };
+            } catch {
+              console.error(JSON.stringify({ event: "device-assets.zentao-users.unavailable" }));
+              return { status: 503, body: { error: "暂时无法读取禅道用户列表，请稍后重试" },
+                headers: { "cache-control": "no-store" } };
+            }
+          } }),
       ];
       return () => { for (const cleanup of cleanups.reverse()) cleanup(); };
     },

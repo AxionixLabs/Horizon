@@ -6,18 +6,21 @@ import { DeviceAssetClientService, DeviceAssetClientSettingsError } from "../../
 test("白名单先兼容旧初始值，保存后以页面名单为准", async () => {
   const repository = new InMemoryDeviceAssetClientSettingsRepository();
   const initial = new DeviceAssetClientService(repository, [" ZhangSan ", "zhangsan", "IRIS"]);
-  assert.deepEqual(await initial.read(), { accounts: ["iris", "zhangsan"], revision: 0 });
+  assert.deepEqual(await initial.read(), { accounts: ["iris", "zhangsan"], realnames: {}, revision: 0 });
 
-  const saved = await initial.update({ accounts: ["zhangsan"], revision: 0 }, "asset-admin");
+  const saved = await initial.update({ accounts: ["zhangsan"], realnames: { zhangsan: "张三" }, revision: 0 }, "asset-admin");
   assert.equal(saved.revision, 1);
   assert.equal(saved.updatedBy, "asset-admin");
+  assert.deepEqual(saved.realnames, { zhangsan: "张三" });
   assert.equal(await initial.isAllowed("ZHANGSAN"), true);
 
   const restarted = new DeviceAssetClientService(repository, ["legacy-account"]);
   assert.deepEqual((await restarted.read()).accounts, ["zhangsan"]);
+  assert.deepEqual((await restarted.read()).realnames, { zhangsan: "张三" });
   assert.equal(await restarted.isAllowed("legacy-account"), false);
   await restarted.update({ accounts: [], revision: 1 }, "asset-admin");
   assert.deepEqual((await restarted.read()).accounts, []);
+  assert.deepEqual((await restarted.read()).realnames, {});
 });
 
 test("白名单拒绝非法账号和无效版本", async () => {
@@ -36,7 +39,7 @@ test("白名单拒绝非法账号和无效版本", async () => {
   await rejects({ accounts: ["a".repeat(65)], revision: 0 }, /不能超过 64 个字符/);
   await rejects({ accounts: ["a,b"], revision: 0 }, /不能包含逗号/);
   await rejects({ accounts: Array.from({ length: 101 }, (_, index) => `account-${index}`), revision: 0 }, /最多 100 个/);
-  assert.deepEqual(await service.read(), { accounts: [], revision: 0 });
+  assert.deepEqual(await service.read(), { accounts: [], realnames: {}, revision: 0 });
 });
 
 test("白名单保存使用版本号防止覆盖他人的修改", async () => {

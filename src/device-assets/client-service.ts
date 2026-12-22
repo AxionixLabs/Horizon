@@ -2,6 +2,8 @@ import type { DeviceAssetClientSettingsRepository, DeviceAssetClientSettingRow }
 
 export interface DeviceAssetClientSnapshot {
   accounts: string[];
+  /** 禅道 account -> 中文名；仅用于展示和搜索，授权匹配只看 accounts。 */
+  realnames: Record<string, string>;
   revision: number;
   updatedAt?: string;
   updatedBy?: string;
@@ -16,6 +18,7 @@ export class DeviceAssetClientSettingsError extends Error {
 
 const MAX_ACCOUNTS = 100;
 const MAX_ACCOUNT_LENGTH = 64;
+const MAX_REALNAME_LENGTH = 100;
 
 function normalizeAccounts(value: unknown): string[] {
   if (!Array.isArray(value)) throw new DeviceAssetClientSettingsError("客户端账号列表格式无效");
@@ -37,8 +40,35 @@ function normalizeAccounts(value: unknown): string[] {
 }
 
 function snapshot(row: DeviceAssetClientSettingRow): DeviceAssetClientSnapshot {
-  return { accounts: [...row.accounts], revision: row.revision, updatedAt: row.updatedAt,
+  return { accounts: [...row.accounts], realnames: { ...row.realnames }, revision: row.revision, updatedAt: row.updatedAt,
     ...(row.updatedBy ? { updatedBy: row.updatedBy } : {}) };
+}
+
+function normalizeRealnames(value: unknown, accounts: readonly string[]): Record<string, string> {
+  if (value === undefined || value === null) return {};
+  if (typeof value !== "object" || Array.isArray(value)) {
+    throw new DeviceAssetClientSettingsError("禅道中文名列表格式无效");
+  }
+  const allowed = new Set(accounts);
+  const names = new Map<string, string>();
+  for (const [rawAccount, rawName] of Object.entries(value as Record<string, unknown>)) {
+    const account = rawAccount.trim().toLowerCase();
+    if (!allowed.has(account)) continue;
+    if (typeof rawName !== "string") throw new DeviceAssetClientSettingsError("禅道中文名必须是文本");
+    const name = rawName.trim();
+    if (!name) continue;
+    if ([...name].length > MAX_REALNAME_LENGTH) {
+      throw new DeviceAssetClientSettingsError(`单个禅道中文名不能超过 ${MAX_REALNAME_LENGTH} 个字符`);
+    }
+    if (/[\u0000-\u001f\u007f]/.test(name)) throw new DeviceAssetClientSettingsError("禅道中文名不能包含控制字符");
+    names.set(account, name);
+  }
+  const normalized: Record<string, string> = {};
+  for (const account of accounts) {
+    const name = names.get(account);
+    if (name) normalized[account] = name;
+  }
+  return normalized;
 }
 
 /**
@@ -54,7 +84,7 @@ export class DeviceAssetClientService {
 
   async read(): Promise<DeviceAssetClientSnapshot> {
     const row = await this.repository.read();
-    return row ? snapshot(row) : { accounts: [...this.legacyAccounts], revision: 0 };
+    return row ? snapshot(row) : { accounts: [...this.legacyAccounts], realnames: {}, revision: 0 };
   }
 
   async isAllowed(account: string): Promise<boolean> {
@@ -71,7 +101,8 @@ export class DeviceAssetClientService {
       throw new DeviceAssetClientSettingsError("白名单版本无效，请刷新后重试");
     }
     const accounts = normalizeAccounts(value.accounts);
-    const saved = await this.repository.save(value.revision, accounts, updatedBy.trim() || "unknown");
+    const realnames = normalizeRealnames(value.realnames, accounts);
+    const saved = await this.repository.save(value.revision, accounts, realnames, updatedBy.trim() || "unknown");
     if (!saved) throw new DeviceAssetClientSettingsError("白名单已被其他人修改，请刷新后重新编辑", 409);
     return snapshot(saved);
   }

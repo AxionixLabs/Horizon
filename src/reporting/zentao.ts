@@ -2,6 +2,7 @@ import type { QaReportConfig } from "./config.js";
 
 type Json = Record<string, unknown>;
 export interface ZentaoProduct { id: number; name: string }
+export interface ZentaoUser { account: string; realname: string }
 export interface ZentaoBugEnvironment { os: string; browser: string; hardware: string; openedBuild: string }
 export interface ZentaoBug {
   id: number;
@@ -151,6 +152,19 @@ export class ZentaoClient {
 
   async bugs(productId: number): Promise<ZentaoBug[]> {
     return (await this.pages(`products/${productId}/bugs`, "bugs")).map((item) => bug(item, productId));
+  }
+
+  /** 用于资产管理接口白名单选择：返回未删除禅道用户的 account 和中文名。 */
+  async users(): Promise<ZentaoUser[]> {
+    const users = new Map<string, ZentaoUser>();
+    for (const person of await this.pages("users", "users")) {
+      const account = text(person.account).toLocaleLowerCase("en-US");
+      const realname = text(person.realname);
+      if (!account || !realname || [...account].length > 100 || [...realname].length > 100) continue;
+      if (/[\r\n\u0000]/.test(account) || /[\r\n\u0000]/.test(realname)) continue;
+      if (!users.has(account)) users.set(account, { account, realname });
+    }
+    return [...users.values()].sort((left, right) => left.account.localeCompare(right.account));
   }
 
   async bugDetail(bugId: number): Promise<{ bug: ZentaoBug; openedBy: string; openedByAccount: string; steps: string;

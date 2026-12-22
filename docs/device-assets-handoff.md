@@ -24,7 +24,7 @@ http://<内网IP>:8000
 X-Client-Account: zhangsan
 ```
 
-账号须在资产管理「接口白名单」内（`GET/PUT /api/v1/management/device-asset-clients` 维护，登录账号需 `management:read`）。未带或不在名单返回 400 / 403，响应体为 `{"error":"..."}`。旧 `DEVICE_ASSET_CLIENT_ACCOUNTS` 仅在数据库尚无白名单时作为兼容初始值，不再控制模块是否注册。
+账号须在资产管理「接口白名单」内（`GET/PUT /api/v1/management/device-asset-clients` 维护，登录账号需 `management:read`）。页面从禅道用户目录（`GET .../zentao-users`）勾选，保存 `account` 和 `realname`；请求头 `X-Client-Account` 传禅道账号并按它匹配，中文名仅用于展示。未带或不在名单返回 400 / 403，响应体为 `{"error":"..."}`。旧 `DEVICE_ASSET_CLIENT_ACCOUNTS` 仅在数据库尚无白名单时作为兼容初始值，不再控制模块是否注册。
 
 ### 2.2 三个接口
 

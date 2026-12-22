@@ -31,6 +31,7 @@ import { createTestManagementModule } from "./testing/module.js";
 import { InMemoryTestRunRepository, PostgresTestRunRepository } from "./testing/repository.js";
 import { createQaReportModule } from "./reporting/module.js";
 import { InMemoryQaReportRepository, PostgresQaReportRepository } from "./reporting/repository.js";
+import { ZentaoClient } from "./reporting/zentao.js";
 import { createWebTaskSyncModule } from "./task-sync/module.js";
 import { InMemoryWebTaskSyncRepository, PostgresWebTaskSyncRepository } from "./task-sync/repository.js";
 
@@ -139,6 +140,12 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
   const deviceAssetClients = new DeviceAssetClientService(
     database ? new PostgresDeviceAssetClientSettingsRepository(database) : new InMemoryDeviceAssetClientSettingsRepository(),
     config.deviceAssets?.accounts ?? []);
+  const zentaoDirectoryConfig = config.qaReport ?? config.webQaReport;
+  const zentaoUsers = zentaoDirectoryConfig ? async () => {
+    const client = new ZentaoClient(zentaoDirectoryConfig);
+    await client.authenticate();
+    return client.users();
+  } : undefined;
   modules.push(
     createPipelineEvidenceModule(config, database ? new PostgresPipelineRepository(database) : new InMemoryPipelineRepository()),
     createManagementUiModule(),
@@ -148,7 +155,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createPlantSuggestionModule(plantRepository, aiSettings, id => securityService.resolvePrincipal(id), config.ai),
     createDeviceAssetsModule(
       new DeviceAssetService(phoneLoanService, database ? new PostgresDeviceSerialRepository(database) : new InMemoryDeviceSerialRepository()),
-      deviceAssetClients),
+      deviceAssetClients, zentaoUsers),
     createOvertimeModule(database ? new PostgresOvertimeRepository(database) : new InMemoryOvertimeRepository(), config.ai ? {
       ai: config.ai, settings: aiSettings, repository: database ? new PostgresWorkflowRepository(database) : new InMemoryWorkflowRepository(),
       facts: new PersonalTaskFacts(releaseTestingRepository), resolvePrincipal: id => securityService.resolvePrincipal(id),

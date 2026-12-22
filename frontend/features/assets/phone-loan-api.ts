@@ -78,9 +78,15 @@ export interface InventoryView {
 
 export interface DeviceAssetClientSettings {
   accounts: string[];
+  realnames: Record<string, string>;
   revision: number;
   updatedAt?: string;
   updatedBy?: string;
+}
+
+export interface ZentaoUserChoice {
+  account: string;
+  realname: string;
 }
 
 export interface AssetDraft {
@@ -419,7 +425,12 @@ function readDeviceAssetClientSettings(value: unknown): DeviceAssetClientSetting
   const record = value as Record<string, unknown>;
   if (!Array.isArray(record.accounts) || record.accounts.some(account => typeof account !== "string")) return undefined;
   if (typeof record.revision !== "number" || !Number.isSafeInteger(record.revision) || record.revision < 0) return undefined;
-  return { accounts: record.accounts as string[], revision: record.revision,
+  const rawNames = record.realnames;
+  if (rawNames !== undefined && (!rawNames || typeof rawNames !== "object" || Array.isArray(rawNames)
+    || Object.values(rawNames).some(name => typeof name !== "string"))) return undefined;
+  const realnames = Object.fromEntries(Object.entries((rawNames ?? {}) as Record<string, string>)
+    .map(([account, name]) => [account, name]));
+  return { accounts: record.accounts as string[], realnames, revision: record.revision,
     ...(typeof record.updatedAt === "string" ? { updatedAt: record.updatedAt } : {}),
     ...(typeof record.updatedBy === "string" ? { updatedBy: record.updatedBy } : {}) };
 }
@@ -431,11 +442,24 @@ export async function loadDeviceAssetClients(signal?: AbortSignal): Promise<Devi
   return settings;
 }
 
-export async function saveDeviceAssetClients(accounts: readonly string[], revision: number): Promise<DeviceAssetClientSettings> {
+export async function saveDeviceAssetClients(accounts: readonly string[], realnames: Readonly<Record<string, string>>,
+  revision: number): Promise<DeviceAssetClientSettings> {
   const payload = await requestJson<unknown>(DEVICE_ASSET_CLIENTS_PATH, {
-    method: "PUT", body: JSON.stringify({ accounts, revision }),
+    method: "PUT", body: JSON.stringify({ accounts, realnames, revision }),
   });
   const settings = readDeviceAssetClientSettings(payload);
   if (!settings) throw new Error("接口白名单保存结果格式异常，请刷新核对");
   return settings;
+}
+
+export async function loadZentaoUserChoices(signal?: AbortSignal): Promise<ZentaoUserChoice[]> {
+  const payload = await requestJson<unknown>(`${DEVICE_ASSET_CLIENTS_PATH}/zentao-users`, { signal });
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("禅道用户列表格式异常");
+  const users = (payload as { users?: unknown }).users;
+  if (!Array.isArray(users) || users.some(user => !user || typeof user !== "object" || Array.isArray(user)
+    || typeof (user as Record<string, unknown>).account !== "string"
+    || typeof (user as Record<string, unknown>).realname !== "string")) {
+    throw new Error("禅道用户列表格式异常");
+  }
+  return users as ZentaoUserChoice[];
 }

@@ -15,7 +15,7 @@ import { PhoneLoanTemplateService } from "../../src/phone-loans/template-service
 const now = new Date("2026-12-12T02:00:00.000Z");
 const OK = { "x-client-account": "zhangsan" };
 
-function setup(accounts = ["zhangsan"]) {
+function setup(accounts = ["zhangsan"], zentaoUsers?: () => Promise<readonly { account: string; realname: string }[]>) {
   const loans = new PhoneLoanService(
     new InMemoryPhoneLoanRepository(),
     new PhoneLoanTemplateService(new InMemoryNotificationTemplateRepository(), () => now),
@@ -26,7 +26,7 @@ function setup(accounts = ["zhangsan"]) {
   const clients = new DeviceAssetClientService(new InMemoryDeviceAssetClientSettingsRepository(), accounts);
   runtime.register(createDeviceAssetsModule(
     new DeviceAssetService(loans, new InMemoryDeviceSerialRepository()),
-    clients,
+    clients, zentaoUsers,
   ));
   const call = async (method: string, path: string, body?: unknown,
     headers: Record<string, string> = OK, principal?: ApiPrincipal) => {
@@ -219,14 +219,17 @@ test("资产管理员可维护设备资产接口白名单并立即生效", async
     }
     const before = await call("GET", path, undefined, {}, principal);
     assert.equal(before.status, 200);
-    assert.deepEqual(before.body, { accounts: ["zhangsan"], revision: 0 });
+    assert.deepEqual(before.body, { accounts: ["zhangsan"], realnames: {}, revision: 0 });
     assert.equal((await call("GET", "/device-assets/lookup?imei=356938035643809", undefined,
       { "x-client-account": "lisi" })).status, 403);
 
-    const saved = await call("PUT", path, { accounts: ["lisi", " LISI ", "ZhangSan"], revision: 0 }, {}, principal);
+    const saved = await call("PUT", path, { accounts: ["lisi", " LISI ", "ZhangSan"],
+      realnames: { lisi: "李四", zhangsan: "张三" }, revision: 0 }, {}, principal);
     assert.equal(saved.status, 200);
-    const savedBody = saved.body as { accounts: string[]; revision: number; updatedAt: string; updatedBy: string };
+    const savedBody = saved.body as { accounts: string[]; realnames: Record<string, string>;
+      revision: number; updatedAt: string; updatedBy: string };
     assert.deepEqual(savedBody.accounts, ["lisi", "zhangsan"]);
+    assert.deepEqual(savedBody.realnames, { lisi: "李四", zhangsan: "张三" });
     assert.equal(savedBody.revision, 1);
     assert.equal(savedBody.updatedBy, "asset-admin");
     assert.equal(Number.isNaN(Date.parse(savedBody.updatedAt)), false);
@@ -249,6 +252,38 @@ test("资产管理员可维护设备资产接口白名单并立即生效", async
     assert.deepEqual((cleared.body as { accounts: string[] }).accounts, []);
     assert.equal((await call("GET", "/device-assets/lookup?imei=356938035643809", undefined,
       { "x-client-account": "lisi" })).status, 403);
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test("接口白名单可以读取禅道用户账号和中文名", async () => {
+  const users = [{ account: "lisi", realname: "李四" }, { account: "zhangsan", realname: "张三" }];
+  const { runtime, call } = setup([], async () => users);
+  const path = "/api/v1/management/device-asset-clients/zentao-users";
+  const principal: ApiPrincipal = { kind: "user", id: "user-admin", username: "asset-admin",
+    roles: ["member"], groups: [], permissions: ["management:read"] };
+  try {
+    const route = runtime.http.resolve("GET", path);
+    assert.equal(route?.access, "authenticated");
+    assert.deepEqual(route?.requiredPermissions, ["management:read"]);
+    const result = await call("GET", path, undefined, {}, principal);
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.body, { users });
+
+    const unconfigured = setup();
+    assert.equal(unconfigured.runtime.http.resolve("GET", path)?.access, "authenticated");
+    const unavailable = await unconfigured.call("GET", path, undefined, {}, principal);
+    assert.equal(unavailable.status, 503);
+    assert.deepEqual(unavailable.body, { error: "未配置禅道用户目录，暂时无法选择禅道用户" });
+    await unconfigured.runtime.dispose();
+
+    const failing = setup([], async () => { throw new Error("secret upstream detail"); });
+    const failed = await failing.call("GET", path, undefined, {}, principal);
+    assert.equal(failed.status, 503);
+    assert.deepEqual(failed.body, { error: "暂时无法读取禅道用户列表，请稍后重试" });
+    assert.equal(JSON.stringify(failed.body).includes("secret"), false);
+    await failing.runtime.dispose();
   } finally {
     await runtime.dispose();
   }

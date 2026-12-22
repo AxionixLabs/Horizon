@@ -3,7 +3,7 @@
   "info": {
     "title": "Horizon 设备资产接口",
     "version": "1.0.0",
-    "description": "Horizon 服务端接口。请求头 X-Client-Account 必带，账号须在资产管理「接口白名单」内（GET/PUT /api/v1/management/device-asset-clients，保存后立即生效）。失败响应统一为 {\"error\":\"...\"}，前端直接展示 error；HTTP 状态码保留。"
+    "description": "Horizon 服务端接口。请求头 X-Client-Account 必带，值为禅道账号（account），须在资产管理「接口白名单」内（GET/PUT /api/v1/management/device-asset-clients，保存后立即生效）。失败响应统一为 {\"error\":\"...\"}，前端直接展示 error；HTTP 状态码保留。"
   },
   "servers": [{ "url": "http://192.168.2.82" }],
   "components": {
