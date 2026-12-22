@@ -62,8 +62,9 @@ it("previews masked inputs without generation, runs an isolated comparison, and 
   await assert.rejects(lab.run({ ...sample, images: [{ mediaType: "image/png", contentBase64: "abcd" }], action: "run" }), /截图/);
   const result = await lab.run({ ...sample, action: "compare" });
   assert.equal(calls.length, 2);
-  assert.equal(calls[0]?.instructions, saved.ai_system_prompts.ai_one_click);
-  assert.equal(calls[1]?.instructions, "草稿指令");
+  assert.ok(calls[0]?.instructions?.startsWith(saved.ai_system_prompts.ai_one_click));
+  assert.ok(calls[1]?.instructions?.startsWith("草稿指令"));
+  for (const call of calls) assert.match(call.instructions ?? "", /assignedTo 输出约束/);
   assert.equal(calls[0]?.input, calls[1]?.input);
   assert.match(calls[0]!.input, /原始项目配置/);
   assert.equal(calls[0]?.images?.length, 1);

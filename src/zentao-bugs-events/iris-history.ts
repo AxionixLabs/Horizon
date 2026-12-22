@@ -7,7 +7,8 @@ export function mask(text: string) {
     .replace(/\b1[3-9]\d{9}\b/g, "[手机号]")
     .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "[IP]")
     .replace(/(https?:\/\/[^\s?]+)\?[^\s]+/gi, "$1?[已脱敏]")
-    .replace(/((?:开发(?:负责人|人员)?|指派人|负责人|姓名|账号|assignedTo|realname)["']?\s*(?:为|[:：=])\s*["']?)[\w.\-\u4e00-\u9fff]+/gi, "$1[已脱敏]")
+    .replace(/((?:开发(?:负责人|人员|工程师)?|指派人|指派给|负责人|姓名|账号|assignedTo|realname)["']?\s*(?:为|是|[:：=])\s*["']?)[\w.\-\u4e00-\u9fff]+/gi, "$1[已脱敏]")
+    .replace(/((?:(?:Android|安卓|iOS|苹果|Windows|PC)\s*开发|指派给)[ \t]*)\p{Script=Han}{2,4}(?=[ \t]*(?:[;；。]|$))/gimu, "$1[已脱敏]")
     .replace(/\bBearer\s+[^\s,;]+/gi, "Bearer [已脱敏]");
   return sanitizeLogContent(scrubbed).content;
 }

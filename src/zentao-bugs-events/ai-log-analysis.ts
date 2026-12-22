@@ -1,4 +1,4 @@
-import { defaultIrisPrompts, type IrisPrompts } from "../ai-settings/iris-prompts.js";
+import { defaultIrisPrompts, irisAnalysisInstructions, type IrisPrompts } from "../ai-settings/iris-prompts.js";
 import { createHash } from "node:crypto";
 import { promptAssignee } from "./prompt-assignee.js";
 import type { AiTextRequest, AiTextResult } from "../ai/types.js";
@@ -99,24 +99,60 @@ function optionalText(value: unknown, field: string, maximumLength: number): str
   return normalized || undefined;
 }
 
+function ticketTitle(title: string, context: LogAnalysisContext): string {
+  const tags = /^(?:(?:【[^】]+】|\[[^\]]+\])\s*)+/u.exec(title)?.[0] ?? "";
+  const body = title.slice(tags.length);
+  const names = [context.projectName, context.prompt?.targetApplication]
+    .map(name => name?.trim() ?? "").filter(Boolean).sort((a, b) => b.length - a.length);
+  for (const name of names) {
+    if (body.slice(0, name.length).toLowerCase() !== name.toLowerCase()) continue;
+    const tail = body.slice(name.length);
+    // Keep longer identifiers (StudioX) and references inside the description.
+    if (/^[a-z0-9_]/i.test(tail)) continue;
+    const description = tail.replace(/^[\s:：|｜—-]+/u, "");
+    if (description) return tags.trimEnd() + description;
+  }
+  return title;
+}
+
+// Only consume standalone headings or heading punctuation, never words in a sentence.
+function fieldHeading(label: string): RegExp {
+  return new RegExp("^(?:【" + label + "】|\\[" + label + "\\]|" + label + "(?=\\s*[:：]|$))\\s*[:：]?\\s*", "u");
+}
+
+const stepHeading = fieldHeading("操作步骤");
+const actualHeading = fieldHeading("实际结果");
+const expectedHeading = fieldHeading("(?:预期|期望)结果");
+
+function expectedResult(value: unknown): string {
+  const result = text(value, "expectedResult", 800).split(/\r?\n/)
+    .map(line => line.trim().replace(expectedHeading, "")).filter(Boolean).join("\n");
+  return !result || /^需要人工补充(?:预期|期望)结果[。.]?$/.test(result) ? "需要人工补充。" : result;
+}
+
 function unnumberedStep(value: string): string {
   let normalized = value.trim();
   const prefix = /^\s*(?:(?:步骤\s*)?(?:\d{1,2}|[一二三四五六七八九十]+)\s*[.、:：)）-]|[（(]\s*(?:\d{1,2}|[一二三四五六七八九十]+)\s*[)）])\s*/u;
-  while (prefix.test(normalized)) normalized = normalized.replace(prefix, "").trim();
+  while (prefix.test(normalized) || stepHeading.test(normalized)) {
+    normalized = normalized.replace(stepHeading, "").replace(prefix, "").trim();
+  }
   return normalized;
 }
 
 function numberedActualResult(value: unknown, stepCount: number): string {
   const normalized = text(value, "actualResult", 800);
   const fallbackStep = Math.max(1, stepCount);
-  return normalized.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(trimmed => {
+  const result = normalized.split(/\r?\n/).map(line => line.trim().replace(actualHeading, "")).filter(Boolean).map(trimmed => {
     const match = /^(?:步骤\s*)?(\d{1,2})\s*[.、:：)）-]\s*(.+)$/u.exec(trimmed)
       ?? /^[（(]\s*(\d{1,2})\s*[)）]\s*(.+)$/u.exec(trimmed);
     if (!match) return `${fallbackStep}. ${trimmed}`;
     const requestedStep = Number(match[1]);
     const referencedStep = requestedStep >= 1 && requestedStep <= stepCount ? requestedStep : fallbackStep;
-    return `${referencedStep}. ${match[2]!.trim()}`;
-  }).join("\n");
+    const content = match[2]!.trim().replace(actualHeading, "");
+    return content ? `${referencedStep}. ${content}` : "";
+  }).filter(Boolean).join("\n");
+  if (!result) throw new InvalidAiLogAnalysis("actualResult");
+  return result;
 }
 
 function probability(value: unknown, field: string): number {
@@ -276,7 +312,8 @@ function operationEvidence(lines: readonly string[], selected: ReadonlySet<numbe
 
 function parseModelOutput(result: AiTextResult, lines: readonly string[], selected: ReadonlySet<number>, identity: ApplicationIdentity,
   operations: readonly OperationEvidence[], redacted: boolean, truncated: boolean,
-  requireAssignedTo: boolean, promptContent?: string, requestedAssignee?: string): LogAnalysisDraft {
+  requireAssignedTo: boolean, context: LogAnalysisContext): LogAnalysisDraft {
+  const promptContent = context.prompt?.content;
   const value = parseJson(result.text);
   const allowed = new Set(["title", "pri", "severity", "summary", "steps", "actualResult", "expectedResult", "suspectedCause", "confidence",
     "evidenceLineNumbers", "applicationProbability", "applicationAttributionReason", "attributionEvidenceLineNumbers",
@@ -294,7 +331,7 @@ function parseModelOutput(result: AiTextResult, lines: readonly string[], select
     "attributionEvidenceLineNumbers", lines, selected);
   const directTicket = manualReview || applicationProbability >= 0.9;
   const suggestion = optionalText(value.assignedTo, "assignedTo", 100);
-  const assignedTo = requestedAssignee ?? promptAssignee(promptContent ?? "", suggestion);
+  const assignedTo = context.assignedTo ?? promptAssignee(promptContent ?? "", suggestion);
   const warnings = optionalTextList(value.warnings, "warnings", 8, 300);
   if (missingManualAttributionEvidence) {
     warnings.push("模型未返回应用归因证据行号，人工提单已按空数组处理。");
@@ -317,13 +354,13 @@ function parseModelOutput(result: AiTextResult, lines: readonly string[], select
   const rawTitle = text(value.title, "title", 80);
   return {
     analysisType: "ai",
-    title: rawTitle,
+    title: ticketTitle(rawTitle, context),
     pri,
     severity: 3,
     summary: text(value.summary, "summary", 500),
     steps,
     actualResult: numberedActualResult(value.actualResult, steps.length),
-    expectedResult: text(value.expectedResult, "expectedResult", 800),
+    expectedResult: expectedResult(value.expectedResult),
     suspectedCause: text(value.suspectedCause, "suspectedCause", 800),
     ...(assignedTo ? { assignedTo } : {}),
     confidence,
@@ -430,7 +467,8 @@ export class AiLogAnalyzer implements LogAnalyzer {
     const referenceImageWarnings = context.referenceImageWarnings;
     const useProject = oneClick || Boolean(context.projectName);
     const settings = await this.analysisSettings?.(useProject ? context.prompt?.targetApplication : undefined);
-    const instructions = (settings?.instructions ?? defaultIrisPrompts)[context.submissionSource];
+    const systemPrompt = (settings?.instructions ?? defaultIrisPrompts)[context.submissionSource];
+    const instructions = irisAnalysisInstructions(systemPrompt);
     const promptLabel = oneClick ? "首次提单提示词" : "本次人工补充提示词";
     const target = useProject && context.prompt?.targetApplication ? `\n目标应用：${context.prompt.targetApplication}` : "";
     const promptInput = context.prompt ? `${target}\n${promptLabel}：\n${context.prompt.content}\n影响版本：trunk\n` : "";
@@ -472,7 +510,7 @@ export class AiLogAnalyzer implements LogAnalyzer {
     let parsed: LogAnalysisDraft;
     try {
       parsed = parseModelOutput(result, lines, selection.selected, identity, operationEvidence(lines, selection.selected),
-        redacted, selection.truncated, oneClick, context.prompt?.content, context.assignedTo);
+        redacted, selection.truncated, oneClick, context);
     } catch (error) {
       if (error instanceof InvalidAiLogAnalysis) {
         this.diagnosticSink({ event: "zentao-bugs-events.ai-output-invalid",
