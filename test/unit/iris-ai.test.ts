@@ -4,6 +4,7 @@ import { IrisSettingsService } from "../../src/ai-settings/iris-service.js";
 import { MemoryIrisRepository } from "../../src/ai-settings/iris-repository.js";
 import { defaultIrisPrompts } from "../../src/ai-settings/iris-prompts.js";
 import { promptAssignee } from "../../src/zentao-bugs-events/prompt-assignee.js";
+import { mask } from "../../src/zentao-bugs-events/iris-history.js";
 import { productKeys } from "../../src/zentao-bugs-events/client.js";
 import { AiLogAnalyzer } from "../../src/zentao-bugs-events/ai-log-analysis.js";
 import { ChatCompletionsAdapter } from "../../src/ai/adapters/chat-completions.js";
@@ -22,6 +23,20 @@ it("reads built-in prompts from old settings and rejects empty replacements", as
   assert.deepEqual(view.ai_system_prompts, defaultIrisPrompts);
   await assert.rejects(iris.update({ ...view, ai_system_prompts: { ...defaultIrisPrompts, manual_review: " " } }), /不能为空/);
   assert.equal((await iris.read()).revision, 1);
+});
+
+it("resolves and masks compact Iris settings independently of model output", () => {
+  for (const line of ["2、android开发张三", "2、指派给张三"]) {
+    const prompt = `平台：Android\n${line}\n补充说明：页面空白`;
+    assert.equal(promptAssignee(prompt), "张三");
+    assert.equal(promptAssignee(prompt, "李四"), "张三");
+    assert.doesNotMatch(mask(prompt), /张三/);
+  }
+  assert.equal(promptAssignee("平台：iOS\n2、android开发张三", "张三"), undefined);
+  assert.equal(promptAssignee("2、android开发人员"), undefined);
+  assert.equal(promptAssignee("2、指派给待定"), undefined);
+  assert.equal(promptAssignee("补充说明：\n2、指派给张三"), undefined);
+  assert.equal(promptAssignee("平台：Desktop\n2、android开发张三\n3、iOS开发李四"), undefined);
 });
 
 it("uses unambiguous client developer settings even when screenshots report Desktop", () => {
@@ -43,7 +58,7 @@ it("resolves one active product and uses the correct system prompt for each anal
   assert.equal(await iris.resolve("Studio", productKeys), undefined);
   const update = {
     ...defaults,
-    ai_system_prompts: { ai_one_click: "自动规则测试", manual_review: "人工规则测试" },
+    ai_system_prompts: { ai_one_click: "自动规则测试", manual_review: "人工规则测试 N. 实际结果 N. 对应操作发生的实际结果" },
     ai_service: { ...defaults.ai_service, AI_MODEL: "iris-model", AI_API_STYLE: "chat-completions",
       AI_REASONING_EFFORT: "medium", AI_API_KEY: "never-store" },
     ai_project_prompt_templates: { studio: [
@@ -83,6 +98,14 @@ it("resolves one active product and uses the correct system prompt for each anal
   assert.equal(calls.length, 2);
   assert.match(calls[0]!.body, /自动规则测试/);
   assert.match(calls[1]!.body, /人工规则测试/);
+  for (const call of calls) {
+    assert.doesNotMatch(call.body, /N\. (?:对应操作发生的)?实际结果/);
+    assert.match(call.body, /禁止自动拼入标题/);
+    assert.match(call.body, /1\. 点击保存后页面无响应/);
+    assert.match(call.body, /只能填写一个纯姓名或原样的禅道账号/);
+    assert.match(call.body, /「android开发李四」和「指派给李四」都只返回「李四」/);
+    assert.match(call.body, /无法唯一确定时返回空字符串/);
+  }
   assert.equal(calls[0]!.url, "https://ai.example/v1/chat/completions");
   assert.match(calls[0]!.body, /记录项目现场/);
   assert.match(calls[0]!.body, /目标应用：Studio/);

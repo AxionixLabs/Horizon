@@ -82,5 +82,8 @@ export interface IrisConfig {
   ai_service: AiService;
   ai_project_prompt_templates: ProjectTemplates;
 }
-export interface IrisSnapshot extends IrisConfig { revision: number }
+export interface IrisSnapshot extends IrisConfig {
+  revision: number;
+  keySource?: "deployment" | "custom" | "missing";
+}
 export interface IrisView extends IrisSnapshot { writable: boolean }

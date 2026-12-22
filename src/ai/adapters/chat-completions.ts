@@ -15,7 +15,7 @@ export class ChatCompletionsAdapter implements AiTextAdapter {
         image_url: { url: `data:${image.mediaType};base64,${image.contentBase64}` } })),
     ] : input.input;
     const config = input.profile ? { ...this.config, ...input.profile, reasoningEffort: input.profile.reasoningEffort } : this.config;
-    const data = await postJson(config, "/chat/completions", {
+    return postJson(config, "/chat/completions", {
       model: config.model,
       messages: [
         ...(input.instructions ? [{ role: "system", content: input.instructions }] : []),
@@ -23,7 +23,10 @@ export class ChatCompletionsAdapter implements AiTextAdapter {
       ],
       stream: false, store: false, max_completion_tokens: input.maxOutputTokens,
       ...(config.reasoningEffort ? { reasoning_effort: config.reasoningEffort } : {}),
-    }, signal, this.request);
+    }, signal, this.request, data => this.parse(data));
+  }
+
+  private parse(data: Record<string, unknown>): AiTextResult {
     if (!Array.isArray(data.choices) || data.choices.length !== 1) throw new AiError("invalid_response");
     const choice = object(data.choices[0]);
     const message = object(choice.message);

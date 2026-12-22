@@ -1,0 +1,101 @@
+.iris-config [hidden] { display: none !important; }
+.ir-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 36px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+.ir-heading h1 { font-size: 24px; padding-bottom: 8px; }
+.ir-heading nav { border: none; margin: 0; gap: 0 18px; }
+.ir-heading nav button, .ir-switch button, .ir-link, .ir-ai h2 { display: inline-flex; align-items: center; gap: 7px; }
+.ir-heading nav button { padding: 12px 4px 18px; }
+.iris-config :is(.ir-heading, .ir-ai) .platform-icon-line { width: 17px; height: 17px; flex-shrink: 0; }
+.ir-heading nav button:hover, .ir-switch button:hover { color: var(--blue); }
+.ir-tools { justify-content: space-between; margin: 0 0 16px; }
+.ir-switch { display: flex; background: color-mix(in srgb, var(--line) 40%, transparent); padding: 4px; border-radius: 11px; gap: 3px; }
+.ir-switch button { background: transparent; color: var(--muted); border: 0; font: inherit; border-radius: 8px; padding: 7px 15px; transition: background .16s, color .16s; }
+.ir-switch button[aria-pressed=true] { background: var(--panel); color: var(--blue); box-shadow: 0 1px 5px #10284818; font-weight: 600; }
+.ir-tools .ir-sync { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12px; }
+.ir-sync::before { content: ""; background: #36a47f; border-radius: 50%; width: 7px; height: 7px; }
+.ir-sync[data-dirty=true]::before { background: #e5a537; }
+.iris-config .ir-surface, .ir-template-columns > section {
+  background: var(--panel); padding: clamp(16px, 1.65vw, 26px);
+  border: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
+  border-radius: 16px; box-shadow: 0 3px 12px #12234a06;
+}
+.ir-ai h2 { gap: 10px; font-size: 16px; }
+.iris-config .ir-ai h2 .platform-icon-line { box-sizing: content-box; padding: 8px; border-radius: 10px; background: color-mix(in srgb,currentColor 10%,transparent); color: var(--blue); width: 19px; height: 19px; }
+.iris-config .ir-project h2 .platform-icon-line { color: color-mix(in srgb,#0e9786 75%,var(--ink)); }
+.iris-config .ir-ai :is(select, input:not([type=file],[type=checkbox])) { height: 39px; padding: 7px 10px; text-overflow: ellipsis; }
+.ir-ai label { color: var(--muted); gap: 5px; }
+.ir-ai :is(select, textarea, input):hover { border-color: color-mix(in srgb, var(--blue) 40%, var(--line)); }
+.ir-ai :is(select, textarea, input):focus-visible { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb,var(--blue) 12%,transparent); }
+.ir-ai .ir-access { display: flex; margin: 22px 0 16px; padding-top: 22px; border-top: 1px solid var(--line); }
+.iris-config .ir-surface > p:last-child { margin-bottom: 0; }
+.ir-template-columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px 18px; }
+.ir-template-columns > section { min-width: 0; display: grid; grid-template-rows: subgrid; grid-row: span 4; }
+.ir-template-columns .ir-grid { margin: 0; gap: 10px; }
+.ir-template-columns .ir-grid label:only-child { grid-column: 1/-1; }
+.ir-link { border: 0; background: transparent; font: inherit; font-size: 13px; padding: 4px 0; color: var(--blue); gap: 5px; }
+.ir-link:not(:disabled):hover { text-decoration: underline; text-underline-offset: 4px; }
+.ir-link i { font-size: 18px; font-style: normal; }
+.ir-writing { min-width: 0; display: flex; flex-direction: column; }
+.ir-writing > .ir-row { margin-bottom: 6px; font-size: 13px; }
+.ir-writing span { font-size: 12px; font-variant-numeric: tabular-nums; }
+.ir-ai .ir-writing textarea { flex: 1 0 auto; height: clamp(220px, 100dvh - 590px, 540px); padding: 14px; margin: 0; font-size: 14px; line-height: 1.8; background: color-mix(in srgb,var(--mist) 26%,var(--panel)); }
+.ir-writing dialog { width: min(880px,92vw); border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 16px; padding: 22px; }
+.ir-writing dialog::backdrop { background: #0e193d66; backdrop-filter: blur(4px); }
+.ir-ai .ir-writing dialog textarea { height: 62dvh; margin-top: 14px; resize: none; font-size: 15px; }
+.ir-writing dialog p, .ir-template-columns .ir-prompt-note { margin: 0; align-self: center; }
+.ir-template-actions label { flex: 1 1 150px; display: flex; align-items: center; white-space: nowrap; }
+.ir-template-actions .ir-remove { color: color-mix(in srgb,#ed5959 82%,var(--ink)); }
+.iris-config .ir-ai + footer { position: static; padding: 0; border: none; box-shadow: none; background: transparent; }
+.ir-ai + footer .platform-primary { min-width: 112px; }
+.ir-files label { position: relative; display: flex; flex-direction: column; align-items: center; padding: 16px; border: 1px dashed var(--line); border-radius: 12px; background: color-mix(in srgb,var(--mist) 40%,transparent); }
+.ir-files label:is(:hover,:focus-within) { border-color: var(--blue); }
+.ir-files input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.ir-files strong, .ir-files svg { color: var(--blue); }
+.ir-ai article { scroll-margin-top: 16px; }
+.ir-ai .ir-surface > fieldset > .ir-grid:first-child { margin-top: 0; }
+.ir-ai .ir-surface > fieldset > label textarea { margin-bottom: 0; }
+.ir-run { justify-content: flex-end; }
+.ir-run + p { text-align: end; }
+.ir-reasons .platform-button { padding: 4px 10px; font-size: 12px; }
+.ir-entry:hover { background: color-mix(in srgb,var(--mist) 40%,transparent); }
+.ir-stats > div:nth-child(2) strong { color: color-mix(in srgb,#0ca688 80%,var(--ink)); }
+.ir-stats > div:nth-child(3) strong { color: color-mix(in srgb,#dc7443 80%,var(--ink)); }
+.iris-config .ir-key { align-items: end; }
+.iris-config .ir-entry p { margin: 3px 0; }
+.iris-config .ir-failure { background: #ed72331c; color: color-mix(in srgb,#e66a36 70%,var(--ink)); }
+.ir-key label:first-child { flex: 1; min-width: 200px; }
+.ir-preview { min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-top: 12px; }
+.ir-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--mist); font: inherit; font-size: 13px; padding: 12px; max-height: 360px; overflow: auto; }
+.iris-config summary { color: var(--blue); padding: 10px 0; }
+.ir-analysis dt { color: var(--muted); margin-top: 10px; font-size: 13px; }
+.ir-analysis dd { margin: 0; white-space: pre-wrap; }
+.ir-stats, .ir-filters { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; margin: 14px 0; }
+.ir-filters { grid-template-columns: minmax(180px,2fr) repeat(3,minmax(105px,1fr)); }
+.ir-stats div { background: var(--mist); padding: 12px 16px; border-radius: 10px; }
+.ir-stats strong { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.ir-list { margin: 18px 0; }
+.ir-entry { display: grid; grid-template-columns: 1fr minmax(100px,20%) auto; gap: 14px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.ir-entry small { color: var(--muted); }
+.ir-diagnostics { font-size: 13px; }
+.ir-diagnostics > div { background: var(--mist); border-radius: 8px; padding: 10px 12px; margin-bottom: 6px; }
+.ir-diagnostics small { font-size: 12px; user-select: all; }
+.iris-config [role=alert] { color: #c24135; }
+@media(max-width: 1010px) {
+  .ir-template-columns > section { grid-row: auto; grid-template-rows: auto; gap: 14px; }
+  .ir-heading nav { gap: 8px; }
+
+  .ir-template-columns { grid-template-columns: minmax(0,1fr); gap: 16px; }
+  .ir-stats, .ir-filters, .ir-entry { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .ir-entry > :first-child { grid-column: 1/-1; }
+  .ir-switch button { padding: 6px 10px; }
+}
+@media(max-width: 680px) {
+  .ir-switch { width: 100%; }
+  .ir-switch button { flex: auto; justify-content: center; padding: 7px 2px; font-size: 13px; }
+  .ir-heading nav svg, .ir-switch button svg { display: none; }
+  .ir-heading nav { width: 100%; justify-content: space-between; gap: 0; }
+  .ir-heading nav button { padding: 6px 0 10px; font-size: 13px; }
+  .ir-ai + footer .platform-primary { width: 100%; }
+  .ir-ai .ir-writing textarea { height: 260px; }
+  .ir-run button { width: 100%; justify-content: center; }
+  .iris-config .ir-grid { grid-template-columns: 1fr; }
+}

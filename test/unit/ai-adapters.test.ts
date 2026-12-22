@@ -9,6 +9,28 @@ const request = { input: "你好", instructions: "简短回答", maxOutputTokens
 const signal = () => new AbortController().signal;
 
 describe("AI protocol adapters", () => {
+  it("keeps safe upstream diagnostics without arbitrary header, body or network text", async () => {
+    const id = "req_0123456789abcdef0123456789abcdef";
+    const adapter = new ChatCompletionsAdapter(aiConfig, async () => Response.json(
+      { error: { code: "invalid_image", message: "private body" } }, { status: 400, headers: { "x-request-id": id } }));
+    await assert.rejects(adapter.generate(request, signal()), (error: unknown) => {
+      assert.ok(error instanceof AiError);
+      assert.equal(error.httpStatus, 400);
+      assert.deepEqual(error.diagnostics, { requestId: id, providerCode: "invalid_image" });
+      assert.doesNotMatch(JSON.stringify(error), /private/);
+      return true;
+    });
+    const unsafe = new ResponsesAdapter(aiConfig, async () => Response.json(
+      { error: { code: "private-text" } }, { headers: { "request-id": "private-header" } }));
+    await assert.rejects(unsafe.generate(request, signal()), { httpStatus: 200, diagnostics: {} });
+    const disconnected = new ResponsesAdapter(aiConfig, async () => {
+      throw new TypeError("private", { cause: { code: "ECONNRESET", address: "private" } });
+    });
+    await assert.rejects(disconnected.generate(request, signal()), { diagnostics: { networkCode: "ECONNRESET" } });
+    const unknown = new ResponsesAdapter(aiConfig, async () => { throw new Error("private details"); });
+    await assert.rejects(unknown.generate(request, signal()), { diagnostics: { networkCode: "NO_RESPONSE" } });
+  });
+
   for (const Adapter of [ResponsesAdapter, ChatCompletionsAdapter]) {
     const apiStyle = new Adapter(aiConfig).apiStyle;
 

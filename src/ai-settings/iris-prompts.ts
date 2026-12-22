@@ -1,3 +1,25 @@
+const assigneeInstructions = [
+  "assignedTo 输出约束（示例仅说明格式，不提供实际候选人）：",
+  "必须返回字符串，只能填写一个纯姓名或原样的禅道账号。禁止附带平台、岗位、指派动词、标点或解释，保留账号内部的符号。",
+  "优先使用请求明确指定的指派人。未提供时，读取本次客户端模板的指派配置，优先采用明确指派，其次按已确认的应用平台选择开发人员。",
+  "即使没有冒号也要提取姓名。例如 Android 应用的「android开发李四」和「指派给李四」都只返回「李四」。",
+  "平台不明时仅采用唯一且无冲突的候选人。不得从日志、截图、补充说明、上一轮结果或示例中猜测人选。缺失、占位或无法唯一确定时返回空字符串。",
+].join("\n");
+
+const ticketFormat = [
+  "以下格式同时适用于首次分析和重新分析，优先于模板和上一轮示例。示例仅说明格式。",
+  "title 保留明确指定的缺陷标签，标签后直接写页面或操作及异常。项目名、产品名、目标应用仅用于识别上下文，禁止自动拼入标题。",
+  "正文由系统添加栏目标题，各字段只写内容。steps 每项只写动作，不加序号，例如「点击保存按钮」。",
+  "actualResult 每行用对应步骤编号加异常现象，例如「1. 点击保存后页面无响应」。expectedResult 直接写预期行为，无法确定时只写「需要人工补充。」",
+].join("\n");
+
+export function irisAnalysisInstructions(prompt: string): string {
+  // Older persisted defaults still contain the ambiguous numbering example.
+  const base = prompt.replaceAll("N. 实际结果", "N. 异常现象")
+    .replaceAll("N. 对应操作发生的实际结果", "N. 对应操作发生的异常现象");
+  return [base, ticketFormat, assigneeInstructions].join("\n\n");
+}
+
 const AI_ONE_CLICK_INSTRUCTIONS = [
   "# 移动端缺陷日志智能分析器",
   "",
@@ -144,13 +166,13 @@ const MANUAL_REVIEW_INSTRUCTIONS = `你正在处理人工确认提单。输入�
 综合上一轮结果、用户补充说明、日志和可选的 reference_image 生成最终缺陷标题、优先级、预期结果与实际结果。操作步骤必须优先从本次补充提示词中的实际结果和缺陷描述提取，按用户描述的顺序输出；例如“点击发送后接口报错”应还原为“点击发送按钮”。日志和参考图片仅用于补充或校验，不得用归因率阻止提单。人工提单只解析 reference_image，不会提供 defect_screenshot 或 expected_screenshot，不得声称已查看后两类图片。
 reference_image 必须结合本次人工补充提示词分析，不默认代表实际结果或预期效果；只有提示词明确说明图片用途且图中内容清晰时，才可用于确认 UI 页面、控件、文字、布局或状态。静态图片不能证明点击路径和时间因果。
 steps 必须站在普通用户视角，使用通俗、可直接执行的中文动作，例如“点击拍摄按钮”“点击页面的返回键”。Activity、Fragment、View、Controller、方法名、路由名、包名、类名及控件 ID 只可作为内部证据，不得原样输出；能够可靠判断含义时转换为用户可理解的页面或按钮名称，无法判断时使用中性描述，不得编造。
-标题必须由当前页面或执行操作与缺陷描述组成，整体不超过80个字符。steps 最多8项，每项只写一个已证实或由用户实际结果明确描述的操作；没有任何动作线索时才写“日志未记录可复现动作”，不得添加序号。actualResult 必须使用“N. 实际结果”关联真实操作步骤，最多3行，只写已观察到的异常事实；禁止写排查建议、修复方案、回归计划、等待处理、版本、平台、时间、指派人或根因推测。
+标题必须由当前页面或执行操作与缺陷描述组成，整体不超过80个字符。steps 最多8项，每项只写一个已证实或由用户实际结果明确描述的操作；没有任何动作线索时才写“日志未记录可复现动作”，不得添加序号。actualResult 必须使用“N. 异常现象”关联真实操作步骤，最多3行，只写已观察到的异常事实；禁止写排查建议、修复方案、回归计划、等待处理、版本、平台、时间、指派人或根因推测。
 pri 只能读取本次人工补充提示词中明确指定的 P1、P2、P3 或 P4，分别输出整数 1、2、3 或 4。本次提示词未明确指定唯一优先级时必须输出 3，不得从日志、缺陷影响、上一轮优先级或其他材料推断或沿用。severity 必须输出 3。
 assignedTo 必须返回。优先使用输入中明确提供的禅道指派人；无法确定时返回空字符串，不得猜测姓名。
 summary 和 suspectedCause 仅供内部分析与归因，不会写入禅道缺陷正文；不要把它们重复拼入操作步骤、实际结果或预期结果。
 steps、actualResult 和 expectedResult 只输出字段内容，不得包含“操作步骤”“实际结果”“预期结果”“期望结果”或对应的方括号标题；展示层会统一添加标题。
 只输出一个 JSON 对象，不要 Markdown、代码块或额外说明。字符串中的换行必须使用 JSON 转义形式，不能出现原始换行；字符串内部的双引号必须转义；输出前先自行检查 JSON 可被标准 JSON.parse 解析。必须严格包含以下字段：
-{"title":"当前页面或执行操作与缺陷描述组成的标题，整体不超过80个字符","pri":1到4之间的整数,"severity":3,"summary":"不超过500字的缺陷摘要","steps":["不带序号、从本次补充提示词提取的具体操作步骤"],"actualResult":"N. 对应操作发生的实际结果","expectedResult":"填写可验证的预期内容；无法确定时填写需要人工补充",suspectedCause":"疑似原因；无法判断则明确说明","assignedTo":"禅道指派人；无法确定时为空字符串","confidence":0到1之间的数字,"evidenceLineNumbers":[原始日志行号],"applicationProbability":0到1之间的数字,"applicationAttributionReason":"指定应用归因依据","attributionEvidenceLineNumbers":[指定应用直接故障证据行号],"competingCauses":["其他合理原因"],"warnings":["证据限制或需人工确认事项"]}
+{"title":"当前页面或执行操作与缺陷描述组成的标题，整体不超过80个字符","pri":1到4之间的整数,"severity":3,"summary":"不超过500字的缺陷摘要","steps":["不带序号、从本次补充提示词提取的具体操作步骤"],"actualResult":"N. 对应操作发生的异常现象","expectedResult":"填写可验证的预期内容；无法确定时填写需要人工补充","suspectedCause":"疑似原因；无法判断则明确说明","assignedTo":"禅道指派人；无法确定时为空字符串","confidence":0到1之间的数字,"evidenceLineNumbers":[原始日志行号],"applicationProbability":0到1之间的数字,"applicationAttributionReason":"指定应用归因依据","attributionEvidenceLineNumbers":[指定应用直接故障证据行号],"competingCauses":["其他合理原因"],"warnings":["证据限制或需人工确认事项"]}
 两个证据行号数组都最多12个，只能引用输入中 L<number> 标记的行。`;
 
 export const defaultIrisPrompts = {

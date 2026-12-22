@@ -14,11 +14,17 @@ export function promptAssignee(content: string, suggestion?: string): string | u
   const entries: { platform: string; name: string; explicit: boolean }[] = [];
   for (const line of config.split(/[\r\n;。]+/)) {
     const match = /^\s*(?:\d+[、.]\s*)?(Android|安卓|iOS|苹果|Windows|PC)?\s*(?:端\s*)?(指派人|指派给|负责人|开发(?:人员|负责人|工程师)?)\s*(?:为|是|:|=)\s*(.*?)\s*$/i.exec(line);
-    if (!match) continue;
-    const name = match[3]!;
+    // Iris also emits compact numbered settings such as “2、android开发张三”.
+    const compact = match ? undefined
+      : /^\s*\d+[、.]\s*(?:(Android|安卓|iOS|苹果|Windows|PC)\s*开发|指派给)\s*(\p{Script=Han}{2,4})\s*$/iu.exec(line);
+    if (!match && !compact) continue;
+    const name = match?.[3] ?? compact![2]!;
     const valid = /^(?:\p{Script=Han}{2,6}|[a-z][a-z0-9._-]{1,63})$/iu.test(name)
       && !/^(?:x+|none|null|unknown|todo|待定|未指定|未指派|待确认|暂无|未知|未提供|未配置|不确定)$/i.test(name);
-    entries.push({ platform: platform(match[1]), name: valid ? name : "", explicit: match[2]!.startsWith("指派") });
+    const label = match?.[1] ?? compact?.[1];
+    const missing = compact && /^(人员|负责人|工程师|同事|处理|跟进|测试|开发)$/.test(name);
+    entries.push({ platform: platform(label), name: valid && !missing ? name : "",
+      explicit: match ? match[2]!.startsWith("指派") : !label });
   }
   if (!entries.length) return suggestion;
   const explicit = entries.filter(item => item.explicit && !item.platform);

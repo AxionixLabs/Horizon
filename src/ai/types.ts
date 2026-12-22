@@ -20,6 +20,7 @@ export interface AiTextRequest {
 }
 
 export interface AiProfile {
+  apiKey?: string;
   baseUrl: string;
   model: string;
   apiStyle: AiApiStyle;

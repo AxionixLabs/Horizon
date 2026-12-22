@@ -183,6 +183,7 @@ describe("ZenTao log submissions", () => {
       const failed = await until(service, "failed", submissionId);
       assert.equal(failed.error, message);
       assert.deepEqual(failed.failure, { stage: "analysis", code, message, retryable,
+        ...(code === "ai_billing_unavailable" ? { diagnostics: { httpStatus: 403 } } : {}),
         ...(field ? { field } : {}) });
       await service.close();
     }
@@ -810,6 +811,44 @@ describe("DingTalk log routing webhook", () => {
 });
 
 describe("ZenTao source-specific log analysis", () => {
+  it("removes generated headings and project prefixes without changing labels or in-sentence names", async () => {
+    const draft = {
+      title: "【AS100C-2】Neewer Studio CCT模式默认值错误", pri: 3, severity: 3, summary: "默认值错误",
+      steps: ["[操作步骤]", "操作步骤：1. 进入控制页", "2. 【操作步骤】点击保存"],
+      actualResult: "1. 实际结果：默认值错误\n[实际结果] 2. 点击保存后页面无响应",
+      expectedResult: "【期望结果】\n预期结果：保存成功", suspectedCause: "待确认", assignedTo: "",
+      confidence: 0.9, evidenceLineNumbers: [1], applicationProbability: 0.95,
+      applicationAttributionReason: "页面异常", attributionEvidenceLineNumbers: [1], competingCauses: [], warnings: [],
+    };
+    const analyzer = new AiLogAnalyzer(async () => ({
+      id: "analysis", model: "test", apiStyle: "responses", text: JSON.stringify(draft),
+    }));
+    const prompt = { content: "缺陷标题前缀：【AS100C-2】", targetApplication: "NEEWER Studio",
+      openedBuild: ["trunk"] as ["trunk"], sha256: "hash" };
+    for (const submissionSource of ["manual_review", "ai_one_click"] as const) {
+      const result = await analyzer.analyze("error", "phone.log", { submissionSource, prompt });
+      assert.equal(result.title, "【AS100C-2】CCT模式默认值错误");
+      assert.deepEqual(result.steps, ["进入控制页", "点击保存"]);
+      assert.equal(result.actualResult, "1. 默认值错误\n2. 点击保存后页面无响应");
+      assert.equal(result.expectedResult, "保存成功");
+    }
+    const analyze = () => analyzer.analyze("error", "phone.log", { submissionSource: "manual_review", projectName: "ERPQ7", prompt });
+    draft.title = "ERPQ7：导出失败";
+    draft.expectedResult = "需要人工补充预期结果。";
+    const result = await analyze();
+    assert.equal(result.title, "导出失败");
+    assert.equal(result.expectedResult, "需要人工补充。");
+    draft.title = "【ERPQ7】【导出】点击 NEEWER Studio 链接无响应";
+    draft.actualResult = "1. 实际结果截图无法上传";
+    draft.expectedResult = "预期结果列表正常加载";
+    const preserved = await analyze();
+    assert.equal(preserved.title, draft.title);
+    assert.equal(preserved.actualResult, draft.actualResult);
+    assert.equal(preserved.expectedResult, draft.expectedResult);
+    draft.actualResult = "1. 实际结果：";
+    await assert.rejects(analyze(), { field: "actualResult" });
+  });
+
   it("uses the one-click prompt as bounded context without changing the fixed output contract", async () => {
     const requests: AiTextRequest[] = [];
     const analyzer = new AiLogAnalyzer(async request => {
@@ -885,7 +924,7 @@ describe("ZenTao source-specific log analysis", () => {
     assert.match(requests[1]!.instructions ?? "", /人工提单只解析 reference_image/);
     assert.match(requests[1]!.instructions ?? "", /不会提供 defect_screenshot 或 expected_screenshot/);
     assert.match(requests[1]!.instructions ?? "", /整体不超过80个字符/);
-    assert.match(requests[1]!.instructions ?? "", /actualResult 必须使用“N\. 实际结果”/);
+    assert.match(requests[1]!.instructions ?? "", /actualResult 必须使用“N\. 异常现象”/);
     assert.match(requests[1]!.instructions ?? "", /不得包含“操作步骤”“实际结果”“预期结果”“期望结果”/);
   });
 
