@@ -88,7 +88,7 @@ IMEI 是唯一标识，成功 200 直接返回单个资产对象，不再包 `{ 
 ## curl 速查
 
 ```powershell
-$base = "http://10.0.80.123:8000"
+$base = "http://192.168.2.82"   # 本地调试时改成 http://<本机局域网IP>:8000
 
 curl.exe -s -X POST "$base/device-assets/report" `
   -H "Content-Type: application/json" -H "X-Client-Account: zhangsan" `
