@@ -65,7 +65,7 @@ export function DeviceAssetClientsDialog({ onClose }: { onClose: () => void }) {
       <header className="asset-modal-head">
         <div>
           <h2 id="device-asset-clients-title">接口白名单</h2>
-          <p id="device-asset-clients-description">管理哪些客户端账号可以调用设备资产接口（/device-assets/*）。</p>
+          <p id="device-asset-clients-description">只有名单内的客户端可以调用设备资产接口。填写调用方请求头 X-Client-Account 的值，不是 Horizon 登录账号。</p>
         </div>
         <button type="button" className="asset-icon-btn" aria-label="关闭" disabled={saving} onClick={onClose}><Icon name="close" /></button>
       </header>
@@ -79,17 +79,17 @@ export function DeviceAssetClientsDialog({ onClose }: { onClose: () => void }) {
             </div>
             : <>
               <div className="asset-field">
-                <label htmlFor="device-asset-clients-accounts">客户端账号（每行一个）</label>
+                <label htmlFor="device-asset-clients-accounts">X-Client-Account 值（每行一个）</label>
                 <textarea id="device-asset-clients-accounts" ref={inputRef} rows={10} maxLength={7000}
-                  value={draft} disabled={saving} placeholder={"例如：\niris-client"}
+                  value={draft} disabled={saving} placeholder={"例如：\nzhangsan"}
                   onChange={event => setDraft(event.target.value)} aria-describedby="device-asset-clients-hint" />
-                <p id="device-asset-clients-hint" className="asset-hint">匹配请求头 X-Client-Account，不区分大小写；空行和重复账号会被忽略。保存后立即生效，无需重启或修改部署配置；清空后所有客户端账号都将被拒绝。</p>
+                <p id="device-asset-clients-hint" className="asset-hint">必须与调用方实际发送的 X-Client-Account 完全一致，不区分大小写；每行一个，空行和重复账号会被忽略。保存后立即生效，无需重启；清空名单会拒绝所有客户端。</p>
               </div>
               <div className="asset-clients-meta">
                 <span>当前共 {parseAccounts(draft).length} 个账号</span>
                 <span>{savedAt ? `上次保存 ${savedAt}${settings.updatedBy ? ` · ${settings.updatedBy}` : ""}` : "尚未保存过白名单"}</span>
               </div>
-              {settings.revision === 0 && <p className="asset-hint">当前尚未保存过白名单；如旧部署配置了初始值，保存后将改由本页维护。</p>}
+              {settings.revision === 0 && <p className="asset-hint">当前名单还没有保存过；填写后点击「保存白名单」即可。</p>}
               {error && <div className="asset-clients-error" role="alert">
                 <p className="assets-status">{error}</p>
                 <button type="button" className="btn" onClick={() => setReloadKey(key => key + 1)}>重新加载</button>
