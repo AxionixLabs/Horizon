@@ -23,6 +23,35 @@ function normalizeDirectory(users: readonly ZentaoUserChoice[]): ZentaoUserChoic
   return [...result.values()].sort((left, right) => left.account.localeCompare(right.account));
 }
 
+function SkeletonRows({ count = 5 }: { count?: number }) {
+  return <>{Array.from({ length: count }, (_, index) => <div className="asset-clients-skeleton-row" aria-hidden="true" key={index}>
+    <span className="asset-clients-skeleton-box" />
+    <span className="asset-clients-skeleton-copy">
+      <span className="asset-clients-skeleton-line" /><span className="asset-clients-skeleton-line short" />
+    </span>
+  </div>)}</>;
+}
+
+function ClientsSkeleton() {
+  return <div className="asset-clients-skeleton" role="status" aria-label="正在读取接口白名单">
+    <div className="asset-clients-summary">
+      <div className="asset-clients-count"><strong>—</strong><span>个账号已选</span></div>
+      <div className="asset-clients-meta"><span>正在读取接口白名单…</span><span>请稍候</span></div>
+    </div>
+    <div className="asset-clients-layout">
+      <section className="asset-clients-pick" aria-hidden="true">
+        <div className="asset-clients-section-head"><div><h3>禅道用户</h3><p>勾选后按禅道账号授权</p></div></div>
+        <div className="asset-clients-search asset-clients-search-placeholder" />
+        <div className="asset-clients-list"><SkeletonRows /></div>
+      </section>
+      <section className="asset-clients-chosen" aria-hidden="true">
+        <div className="asset-clients-section-head"><div><h3>已选白名单</h3><p>正在读取…</p></div></div>
+        <div className="asset-clients-selected"><SkeletonRows count={2} /></div>
+      </section>
+    </div>
+  </div>;
+}
+
 /** 资产管理页面里的接口白名单：从禅道用户列表勾选，按账号授权、中文名展示。 */
 export function DeviceAssetClientsDialog({ onClose }: { onClose: () => void }) {
   const { notify } = useFeedback();
@@ -143,7 +172,7 @@ export function DeviceAssetClientsDialog({ onClose }: { onClose: () => void }) {
       </header>
       <div className="asset-modal-body asset-clients-body">
         {loading && !settings
-          ? <p className="asset-clients-loading" role="status">正在读取接口白名单…</p>
+          ? <ClientsSkeleton />
           : !settings
             ? <div className="asset-clients-state" role="alert">
               <p className="assets-status">{error || "接口白名单读取失败"}</p>
@@ -176,7 +205,10 @@ export function DeviceAssetClientsDialog({ onClose }: { onClose: () => void }) {
                       onChange={event => setSearch(event.target.value)} />
                   </label>
                   {directoryLoading
-                    ? <p className="asset-clients-loading" role="status">正在读取禅道用户…</p>
+                    ? <div className="asset-clients-list" role="status">
+                      <p className="asset-clients-loading">正在读取禅道用户…</p>
+                      <SkeletonRows />
+                    </div>
                     : directoryError
                       ? <p className="asset-clients-empty">禅道用户列表暂时不可用，已有名单仍可移除或保留。</p>
                       : filtered.length > 0
