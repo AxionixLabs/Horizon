@@ -10,7 +10,7 @@ const CLIENTS_PATH = "/api/v1/management/device-asset-clients";
 const ZENTAO_USERS_PATH = `${CLIENTS_PATH}/zentao-users`;
 const RETURN_PATH = /^\/device-assets\/([A-Za-z0-9-]{1,128})\/return$/;
 
-/** 允许浏览器跨域调试；接口不依赖 Cookie，所以放开 Origin。 */
+/** 允许浏览器跨域访问；接口不依赖 Cookie，所以放开 Origin。 */
 const CORS: Readonly<Record<string, string>> = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",
@@ -31,7 +31,7 @@ function logRejected(path: string, status: number, reason: string): void {
 }
 
 const FIELD_LABELS: Record<string, string> = {
-  serial: "序列号", brand: "品牌", model: "型号", osVersion: "系统版本", version: "版本号",
+  serial: "序列号", brand: "品牌", model: "型号", osVersion: "系统版本",
 };
 
 const ERROR_MESSAGES: Record<string, string> = {

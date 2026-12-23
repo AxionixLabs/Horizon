@@ -1,7 +1,5 @@
 import type { AssetCategory, AssetView, BorrowMode } from "./phone-loan-api.js";
 
-export const PAGE_SIZE = 20;
-
 export const CATEGORY_LABELS: Record<AssetCategory, string> = {
   phone: "手机", tablet: "平板", laptop: "笔记本电脑", accessory: "其他配件",
 };
@@ -54,9 +52,4 @@ export function formatSavedAt(value: string | undefined): string | undefined {
   }).formatToParts(date);
   const get = (type: string) => parts.find(part => part.type === type)?.value ?? "00";
   return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
-}
-
-/** 只有组外借用会出现超期；组内协调不设归还日期。 */
-export function dueDateOf(device: AssetView): string | undefined {
-  return device.borrowType === "external" ? device.dueDate : undefined;
 }

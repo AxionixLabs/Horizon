@@ -138,8 +138,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     { notificationsEnabled: config.phoneLoanNotifications?.enabled ?? false,
       groupChannelAvailable: phoneLoanGroupReady(config) });
   const deviceAssetClients = new DeviceAssetClientService(
-    database ? new PostgresDeviceAssetClientSettingsRepository(database) : new InMemoryDeviceAssetClientSettingsRepository(),
-    config.deviceAssets?.accounts ?? []);
+    database ? new PostgresDeviceAssetClientSettingsRepository(database) : new InMemoryDeviceAssetClientSettingsRepository());
   const zentaoDirectoryConfig = config.qaReport ?? config.webQaReport;
   const zentaoUsers = zentaoDirectoryConfig ? async () => {
     const client = new ZentaoClient(zentaoDirectoryConfig);

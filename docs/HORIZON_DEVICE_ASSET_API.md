@@ -13,7 +13,7 @@
 - 管理接口：`GET /api/v1/management/device-asset-clients` 读取 `{ accounts, realnames, revision, updatedAt?, updatedBy? }`
 - 保存：`PUT /api/v1/management/device-asset-clients`，body `{ "revision": <上一次读取的版本>, "accounts": ["zhangsan"], "realnames": { "zhangsan": "张三" } }`；版本过期返回 `409`，重新读取后再保存
 
-**授权匹配只看禅道 `account`**（即 `X-Client-Account` 请求头的值），忽略首尾空格和大小写；`realname` 中文名只用于页面展示和搜索，不参与校验。保存后新请求立即使用新名单。旧 `DEVICE_ASSET_CLIENT_ACCOUNTS` 环境变量仅兼容作为数据库尚无白名单记录时的初始值（没有中文名）；页面保存后以页面名单为准（清空后不再回退到环境变量）。`device-assets` 模块不再因未配置该变量而拒绝注册。
+**授权匹配只看禅道 `account`**（即 `X-Client-Account` 请求头的值），忽略首尾空格和大小写；`realname` 中文名只用于页面展示和搜索，不参与校验。保存后新请求立即使用新名单。白名单只保存在数据库，由资产管理页面维护，不读取环境变量。
 
 ## 状态码
 

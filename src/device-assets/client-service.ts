@@ -71,20 +71,13 @@ function normalizeRealnames(value: unknown, accounts: readonly string[]): Record
   return normalized;
 }
 
-/**
- * 设备资产接口的客户端账号白名单。
- * 正式名单保存在数据库；仅在数据库还没有配置时，兼容使用旧环境变量作为初始值。
- */
+/** 设备资产接口的客户端账号白名单，保存在数据库。 */
 export class DeviceAssetClientService {
-  private readonly legacyAccounts: readonly string[];
-
-  constructor(private readonly repository: DeviceAssetClientSettingsRepository, legacyAccounts: readonly string[] = []) {
-    this.legacyAccounts = [...new Set(legacyAccounts.map(value => value.trim().toLowerCase()).filter(Boolean))].sort();
-  }
+  constructor(private readonly repository: DeviceAssetClientSettingsRepository) {}
 
   async read(): Promise<DeviceAssetClientSnapshot> {
     const row = await this.repository.read();
-    return row ? snapshot(row) : { accounts: [...this.legacyAccounts], realnames: {}, revision: 0 };
+    return row ? snapshot(row) : { accounts: [], realnames: {}, revision: 0 };
   }
 
   async isAllowed(account: string): Promise<boolean> {

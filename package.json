@@ -26,7 +26,6 @@
     "typecheck:frontend": "tsc -p tsconfig.frontend.json",
     "dev:management": "node --import tsx scripts/dev-management.ts",
     "import:device": "tsx scripts/import-device.ts",
-    "seed:devices": "node scripts/seed-device-assets.mjs",
     "pretest": "npm run build:frontend",
     "pretest:integration": "npm run build:frontend"
   },

@@ -26,7 +26,6 @@ interface Draft {
   model?: string;
   osVersion?: string;
   imei?: string;
-  internalUse?: string;
 }
 
 interface AssetListItem {
@@ -194,8 +193,7 @@ async function promptFields(prompt: Prompter, props: AndroidProps & { imei?: str
     throw new Error(`类别无效，可选：${ASSET_CATEGORIES.join(" / ")}`);
   }
   const category = categoryInput as AssetCategory;
-  const internalUse = category === "phone" ? await ask(prompt, "内测用途（可选）") : undefined;
-  return { category, brand, model, osVersion, imei, internalUse };
+  return { category, brand, model, osVersion, imei };
 }
 
 function printDraft(draft: Draft): void {
@@ -205,7 +203,6 @@ function printDraft(draft: Draft): void {
   console.log(`  型号：${draft.model ?? "—"}`);
   console.log(`  系统版本：${draft.osVersion ?? "—"}`);
   console.log(`  IMEI：${draft.imei ?? "—"}`);
-  console.log(`  内测用途：${draft.internalUse ?? "—"}`);
 }
 
 async function promptHidden(label: string): Promise<string> {
@@ -304,7 +301,7 @@ async function confirm(question: string): Promise<boolean> {
 
 function payload(draft: Draft): Record<string, string> {
   const body: Record<string, string> = { category: draft.category };
-  for (const key of ["brand", "model", "osVersion", "imei", "internalUse"] as const) {
+  for (const key of ["brand", "model", "osVersion", "imei"] as const) {
     const value = draft[key];
     if (value) body[key] = value;
   }

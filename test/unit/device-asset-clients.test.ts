@@ -3,21 +3,22 @@ import { test } from "node:test";
 import { InMemoryDeviceAssetClientSettingsRepository } from "../../src/device-assets/client-repository.js";
 import { DeviceAssetClientService, DeviceAssetClientSettingsError } from "../../src/device-assets/client-service.js";
 
-test("白名单先兼容旧初始值，保存后以页面名单为准", async () => {
+test("白名单保存后立即生效，重新读取或重启仍保留中文名", async () => {
   const repository = new InMemoryDeviceAssetClientSettingsRepository();
-  const initial = new DeviceAssetClientService(repository, [" ZhangSan ", "zhangsan", "IRIS"]);
-  assert.deepEqual(await initial.read(), { accounts: ["iris", "zhangsan"], realnames: {}, revision: 0 });
+  const initial = new DeviceAssetClientService(repository);
+  assert.deepEqual(await initial.read(), { accounts: [], realnames: {}, revision: 0 });
 
-  const saved = await initial.update({ accounts: ["zhangsan"], realnames: { zhangsan: "张三" }, revision: 0 }, "asset-admin");
+  const saved = await initial.update({ accounts: [" ZhangSan ", "zhangsan", "IRIS"], realnames: { zhangsan: "张三" }, revision: 0 }, "asset-admin");
   assert.equal(saved.revision, 1);
   assert.equal(saved.updatedBy, "asset-admin");
+  assert.deepEqual(saved.accounts, ["iris", "zhangsan"]);
   assert.deepEqual(saved.realnames, { zhangsan: "张三" });
   assert.equal(await initial.isAllowed("ZHANGSAN"), true);
 
-  const restarted = new DeviceAssetClientService(repository, ["legacy-account"]);
-  assert.deepEqual((await restarted.read()).accounts, ["zhangsan"]);
+  const restarted = new DeviceAssetClientService(repository);
+  assert.deepEqual((await restarted.read()).accounts, ["iris", "zhangsan"]);
   assert.deepEqual((await restarted.read()).realnames, { zhangsan: "张三" });
-  assert.equal(await restarted.isAllowed("legacy-account"), false);
+  assert.equal(await restarted.isAllowed("not-allowed"), false);
   await restarted.update({ accounts: [], revision: 1 }, "asset-admin");
   assert.deepEqual((await restarted.read()).accounts, []);
   assert.deepEqual((await restarted.read()).realnames, {});

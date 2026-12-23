@@ -15,7 +15,7 @@ import { PhoneLoanTemplateService } from "../../src/phone-loans/template-service
 const now = new Date("2026-12-12T02:00:00.000Z");
 const OK = { "x-client-account": "zhangsan" };
 
-function setup(accounts = ["zhangsan"], zentaoUsers?: () => Promise<readonly { account: string; realname: string }[]>,
+async function setup(accounts = ["zhangsan"], zentaoUsers?: () => Promise<readonly { account: string; realname: string }[]>,
   personnel: readonly { userId: string; name: string }[] = []) {
   const loans = new PhoneLoanService(
     new InMemoryPhoneLoanRepository(),
@@ -24,7 +24,8 @@ function setup(accounts = ["zhangsan"], zentaoUsers?: () => Promise<readonly { a
     { notificationsEnabled: false },
   );
   const runtime = new RelayRuntime();
-  const clients = new DeviceAssetClientService(new InMemoryDeviceAssetClientSettingsRepository(), accounts);
+  const clients = new DeviceAssetClientService(new InMemoryDeviceAssetClientSettingsRepository());
+  if (accounts.length) await clients.update({ accounts, revision: 0 }, "test-setup");
   runtime.register(createDeviceAssetsModule(
     new DeviceAssetService(loans, new InMemoryDeviceSerialRepository(), async () => personnel),
     clients, zentaoUsers,
@@ -42,7 +43,7 @@ function setup(accounts = ["zhangsan"], zentaoUsers?: () => Promise<readonly { a
 }
 
 test("report 创建资产，IMEI 与序列号命中时返回 409", async () => {
-  const { runtime, call } = setup();
+  const { runtime, call } = await setup();
   try {
     const created = await call("POST", "/device-assets/report", {
       serial: "a50a63e5", brand: "Xiaomi", model: "25019PNF3C",
@@ -72,7 +73,7 @@ test("report 创建资产，IMEI 与序列号命中时返回 409", async () => {
 });
 
 test("report 参数与账号校验", async () => {
-  const { runtime, call } = setup();
+  const { runtime, call } = await setup();
   try {
     assert.equal((await call("POST", "/device-assets/report", {}, {})).status, 400);
     assert.equal((await call("POST", "/device-assets/report", {}, { "x-client-account": "nobody" })).status, 403);
@@ -87,7 +88,7 @@ test("report 参数与账号校验", async () => {
 });
 
 test("return 按 404 / 409 / 412 / 200 返回", async () => {
-  const { runtime, loans, call } = setup();
+  const { runtime, loans, call } = await setup();
   try {
     assert.equal((await call("POST", "/device-assets/not-exist/return", { version: 1 })).status, 404);
 
@@ -117,7 +118,7 @@ test("return 按 404 / 409 / 412 / 200 返回", async () => {
 });
 
 test("CORS 与预检", async () => {
-  const { runtime, call } = setup();
+  const { runtime, call } = await setup();
   try {
     const preflight = await call("OPTIONS", "/device-assets/report", undefined, { origin: "http://10.0.80.5:5173" });
     assert.equal(preflight.status, 204);
@@ -135,7 +136,7 @@ test("CORS 与预检", async () => {
 });
 
 test("multi-IMEI phones match either number for lookup and duplicate checks", async () => {
-  const { runtime, loans, call } = setup();
+  const { runtime, loans, call } = await setup();
   try {
     const existing = await loans.create({ category: "phone", brand: "华为", model: "Mate 20 X",
       imei: "865129040420714 865129040438971" }, "admin");
@@ -154,7 +155,7 @@ test("multi-IMEI phones match either number for lookup and duplicate checks", as
 });
 
 test("lookup resolves the borrower userId to the personnel name and drops retired internalUse", async () => {
-  const { runtime, loans, call } = setup(["zhangsan"], undefined, [
+  const { runtime, loans, call } = await setup(["zhangsan"], undefined, [
     { userId: "110517211537620058", name: "陈仕奇" },
     { userId: "u-other", name: "其他用户" },
   ]);
@@ -180,7 +181,7 @@ test("lookup resolves the borrower userId to the personnel name and drops retire
 });
 
 test("business errors return their message directly in the response body", async () => {
-  const { runtime, loans, call } = setup();
+  const { runtime, loans, call } = await setup();
   try {
     const missingAccount = await call("POST", "/device-assets/report", {}, {});
     assert.equal(missingAccount.status, 400);
@@ -234,7 +235,7 @@ test("business errors return their message directly in the response body", async
 });
 
 test("资产管理员可维护设备资产接口白名单并立即生效", async () => {
-  const { runtime, call } = setup(["zhangsan"]);
+  const { runtime, call } = await setup(["zhangsan"]);
   const path = "/api/v1/management/device-asset-clients";
   const principal: ApiPrincipal = { kind: "user", id: "user-admin", username: "asset-admin",
     roles: ["member"], groups: [], permissions: ["management:read"] };
@@ -246,18 +247,23 @@ test("资产管理员可维护设备资产接口白名单并立即生效", async
     }
     const before = await call("GET", path, undefined, {}, principal);
     assert.equal(before.status, 200);
-    assert.deepEqual(before.body, { accounts: ["zhangsan"], realnames: {}, revision: 0 });
+    const beforeBody = before.body as { accounts: string[]; realnames: Record<string, string>;
+      revision: number; updatedBy: string };
+    assert.deepEqual(beforeBody.accounts, ["zhangsan"]);
+    assert.deepEqual(beforeBody.realnames, {});
+    assert.equal(beforeBody.revision, 1);
+    assert.equal(beforeBody.updatedBy, "test-setup");
     assert.equal((await call("GET", "/device-assets/lookup?imei=356938035643809", undefined,
       { "x-client-account": "lisi" })).status, 403);
 
     const saved = await call("PUT", path, { accounts: ["lisi", " LISI ", "ZhangSan"],
-      realnames: { lisi: "李四", zhangsan: "张三" }, revision: 0 }, {}, principal);
+      realnames: { lisi: "李四", zhangsan: "张三" }, revision: 1 }, {}, principal);
     assert.equal(saved.status, 200);
     const savedBody = saved.body as { accounts: string[]; realnames: Record<string, string>;
       revision: number; updatedAt: string; updatedBy: string };
     assert.deepEqual(savedBody.accounts, ["lisi", "zhangsan"]);
     assert.deepEqual(savedBody.realnames, { lisi: "李四", zhangsan: "张三" });
-    assert.equal(savedBody.revision, 1);
+    assert.equal(savedBody.revision, 2);
     assert.equal(savedBody.updatedBy, "asset-admin");
     assert.equal(Number.isNaN(Date.parse(savedBody.updatedAt)), false);
 
@@ -267,14 +273,14 @@ test("资产管理员可维护设备资产接口白名单并立即生效", async
     assert.equal((await call("GET", "/device-assets/lookup?imei=356938035643809", undefined,
       { "x-client-account": "wangwu" })).status, 403);
 
-    const stale = await call("PUT", path, { accounts: ["only"], revision: 0 }, {}, principal);
+    const stale = await call("PUT", path, { accounts: ["only"], revision: 1 }, {}, principal);
     assert.equal(stale.status, 409);
     assert.deepEqual(stale.body, { error: "白名单已被其他人修改，请刷新后重新编辑" });
-    const invalid = await call("PUT", path, { accounts: "lisi", revision: 1 }, {}, principal);
+    const invalid = await call("PUT", path, { accounts: "lisi", revision: 2 }, {}, principal);
     assert.equal(invalid.status, 400);
     assert.deepEqual(invalid.body, { error: "客户端账号列表格式无效" });
 
-    const cleared = await call("PUT", path, { accounts: [], revision: 1 }, {}, principal);
+    const cleared = await call("PUT", path, { accounts: [], revision: 2 }, {}, principal);
     assert.equal(cleared.status, 200);
     assert.deepEqual((cleared.body as { accounts: string[] }).accounts, []);
     assert.equal((await call("GET", "/device-assets/lookup?imei=356938035643809", undefined,
@@ -286,7 +292,7 @@ test("资产管理员可维护设备资产接口白名单并立即生效", async
 
 test("接口白名单可以读取禅道用户账号和中文名", async () => {
   const users = [{ account: "lisi", realname: "李四" }, { account: "zhangsan", realname: "张三" }];
-  const { runtime, call } = setup([], async () => users);
+  const { runtime, call } = await setup([], async () => users);
   const path = "/api/v1/management/device-asset-clients/zentao-users";
   const principal: ApiPrincipal = { kind: "user", id: "user-admin", username: "asset-admin",
     roles: ["member"], groups: [], permissions: ["management:read"] };
@@ -298,14 +304,14 @@ test("接口白名单可以读取禅道用户账号和中文名", async () => {
     assert.equal(result.status, 200);
     assert.deepEqual(result.body, { users });
 
-    const unconfigured = setup();
+    const unconfigured = await setup();
     assert.equal(unconfigured.runtime.http.resolve("GET", path)?.access, "authenticated");
     const unavailable = await unconfigured.call("GET", path, undefined, {}, principal);
     assert.equal(unavailable.status, 503);
     assert.deepEqual(unavailable.body, { error: "未配置禅道用户目录，暂时无法选择禅道用户" });
     await unconfigured.runtime.dispose();
 
-    const failing = setup([], async () => { throw new Error("secret upstream detail"); });
+    const failing = await setup([], async () => { throw new Error("secret upstream detail"); });
     const failed = await failing.call("GET", path, undefined, {}, principal);
     assert.equal(failed.status, 503);
     assert.deepEqual(failed.body, { error: "暂时无法读取禅道用户列表，请稍后重试" });
