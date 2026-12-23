@@ -11,6 +11,7 @@ import { submissionBugRequest } from "../../src/zentao-bugs-events/submission-bu
 import { InMemoryLogSubmissionRepository } from "../../src/zentao-bugs-events/submission-repository.js";
 import type { ZentaoBugsClient } from "../../src/zentao-bugs-events/types.js";
 import { AiError } from "../../src/ai/errors.js";
+import { ZentaoProductResolutionError } from "../../src/zentao-bugs-events/client.js";
 
 
 const config: Config = {
@@ -116,6 +117,208 @@ describe("ZenTao BUG intake on the main API", () => {
       assert.doesNotMatch(JSON.stringify(completed), /payload|new-token/);
     } finally {
       await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+      await app.dispose();
+    }
+  });
+
+  it("matches Iris local names exactly, respects PC products and freezes both hits and misses", async () => {
+    const repository = new InMemoryLogSubmissionRepository();
+    const template = { id: "light", name: "Studio A", platform: "Android", productID: 77, productName: "Studio",
+      assignedTo: "qa.owner", pri: 1, titlePrefix: "【灯光】", prompt: "独立模板正文", enabled: true };
+    let templates = [template, { ...template, id: "hidden", productID: 99, name: "Hidden" },
+      { ...template, id: "off", enabled: false, name: "Off" },
+      { ...template, id: "a", name: "Duplicate" }, { ...template, id: "b", productID: 18, name: "Duplicate" }];
+    let lookups = 0;
+    let timeout = false;
+    const app = createRelayApplication([aiModule, createZentaoBugsEventsModule(
+      { url: "https://zentao.example/api.php/v2/bugs" }, {
+        ...client,
+        async listProducts(token) {
+          if (token === "expired") throw new ZentaoProductResolutionError("unauthorized");
+          if (token === "offline") throw new ZentaoProductResolutionError("unavailable");
+          return [{ id: 77, name: "Studio" }, { id: 18, name: "Home" }];
+        },
+        async resolveProduct(prompt) {
+          assert.equal(prompt, "本地说明 Home");
+          return { id: 18, name: "Home" };
+        },
+      }, repository, undefined, async product => ({ prompt: product ? "旧项目模板" : undefined,
+        generate: async request => {
+          if (timeout) throw new AiError("timeout");
+          aiRequests.push(request);
+          return resultFor(request);
+        },
+        instructions: { ai_one_click: "全局自动", manual_review: "全局人工" } }),
+      async () => [{ name: "Home", id: "home", status: "active" }],
+      async () => { lookups++; return templates; })]);
+    await app.initialize();
+    const server = createRelayServer(config, app);
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    const base = "http://127.0.0.1:" + (server.address() as AddressInfo).port + "/submissions";
+    const input = { token: "caller", submissionSource: "ai_one_click", prompt: "本地说明 Home" };
+    const post = (body: unknown, path = "") => fetch(base + path, { method: "POST", ...(body instanceof FormData
+      ? { body } : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) });
+    async function check(id: string, body: Record<string, string>, hit: boolean, multipart = false) {
+      const payload = { ...input, submissionId: id, ...body };
+      const form = new FormData();
+      for (const [key, value] of Object.entries(payload)) form.append(key, value);
+      const response = await post(multipart ? form : payload);
+      assert.equal(response.status, 202, await response.text());
+      for (let i = 0; i < 150; i++) {
+        const record = await repository.read(id);
+        if (record?.status !== "analyzed") {
+          await new Promise(resolve => setTimeout(resolve, 10));
+          continue;
+        }
+        assert.equal(record.source.productID, hit ? 77 : 18);
+        assert.equal(record.analysis?.projectTemplateApplied, hit);
+        assert.equal(record.analysis?.pri, hit ? 1 : 3);
+        assert.equal(record.analysis?.assignedTo, hit ? "qa.owner" : undefined);
+        assert.equal(record.analysis?.title, hit ? "【灯光】连接失败" : "【待确认】连接失败");
+        const request = aiRequests.at(-1)!;
+        assert.match(request.instructions ?? "", /全局/);
+        assert.match(request.input, /本地说明 Home/);
+        assert.doesNotMatch(request.input, /旧项目模板/);
+        assert.equal(request.input.split("独立模板正文").length - 1, hit ? 1 : 0);
+        return;
+      }
+      assert.fail("Analysis did not complete for " + id);
+    }
+    try {
+      for (const templateName of ["", " ", "a\nb", "a\rb", "a\0b", "a".repeat(81), 1, null, ["Studio A"]]) {
+        assert.equal((await post({ ...input, templateName })).status, 400);
+      }
+      for (const conflict of [{ templateId: "light" }, { previousSubmissionId: "original", submissionSource: "manual_review" }]) {
+        assert.equal((await post({ ...input, templateName: "Studio A", ...conflict })).status, 400);
+      }
+      const form = new FormData();
+      for (const [key, value] of Object.entries(input)) form.append(key, value);
+      form.set("templateName", "");
+      assert.equal((await post(form)).status, 400);
+      form.set("templateName", "Studio A");
+      form.append("templateName", "Studio A");
+      assert.equal((await post(form)).status, 400);
+      assert.equal((await post({ ...input, templateName: "Studio A", projectName: "missing" })).status, 400);
+      assert.equal((await post({ ...input, templateName: "Studio A", token: "expired" })).status, 401);
+      assert.equal((await post({ ...input, templateName: "Studio A", token: "offline" })).status, 502);
+      await check("exact", { templateName: " Studio A " }, true, true);
+      for (const [n, templateName] of ["studio A", "Studio  A", "Studio-A", "NEEWER Studio A", "Hidden", "Off", "Duplicate"].entries()) {
+        await check("miss-" + n, { templateName }, false);
+      }
+      const pc = { submissionSource: "manual_review", projectName: "Home" };
+      await check("pc", { ...pc, templateName: "Studio A" }, false, true);
+      await check("pc-duplicate", { ...pc, templateName: "Duplicate" }, false);
+      await check("manual", { submissionSource: "manual_review", templateName: "Studio A" }, true);
+      timeout = true;
+      assert.equal((await post({ ...input, submissionId: "name-retry", templateName: "studio A" })).status, 202);
+      for (let i = 0; i < 100 && (await repository.read("name-retry"))?.status !== "failed"; i++)
+        await new Promise(resolve => setTimeout(resolve, 10));
+      assert.equal((await repository.read("name-retry"))?.failure?.code, "ai_timeout");
+      timeout = false;
+      templates = [{ ...template, name: "studio A" }];
+      const before = lookups;
+      assert.ok((await post({ requestId: "retry", token: "caller" }, "/name-retry/retry")).ok);
+      for (let i = 0; i < 100 && (await repository.read("name-retry"))?.status !== "analyzed"; i++)
+        await new Promise(resolve => setTimeout(resolve, 10));
+      assert.equal((await repository.read("name-retry"))?.analysis?.projectTemplateApplied, false);
+      assert.equal((await post({ ...input, submissionId: "exact", templateName: "studio A" })).status, 409);
+      assert.equal((await post({ ...input, submissionId: "miss-0" })).status, 409);
+      assert.ok((await post({ ...input, submissionId: "miss-0", templateName: "studio A" })).ok);
+      for (const [id, hit] of [["exact", true], ["miss-0", false]] as const) {
+        assert.ok((await post({ action: "reanalyze", requestId: "again", analysisRevision: 1, remark: "再次检查" },
+          "/" + id + "/confirm")).ok);
+        assert.equal((await repository.read(id))?.analysis?.projectTemplateApplied, hit);
+        const linked = { submissionSource: "manual_review", previousSubmissionId: id };
+        await check("linked-" + id, linked, hit);
+        assert.ok((await post({ ...input, ...linked, submissionId: "linked-" + id })).ok);
+      }
+      assert.equal(lookups, before);
+      await check("new", { templateName: "studio A" }, true);
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+      await app.dispose();
+    }
+  });
+
+  it("selects a visible independent template by ID and freezes it across reanalysis", async () => {
+    const repository = new InMemoryLogSubmissionRepository();
+    const template = { id: "studio-a", name: "灯光", platform: "Android", productID: 77, productName: "旧名称",
+      assignedTo: "qa.owner", pri: 1, titlePrefix: "【灯光】", prompt: "仅分析控制面板", enabled: true };
+    let createdFor: string | undefined;
+    const app = createRelayApplication([aiModule, createZentaoBugsEventsModule(
+      { url: "https://zentao.example/api.php/v2/bugs" }, {
+        ...client,
+        async listProducts(token) { return token === "caller" ? [{ id: 77, name: "新产品" }] : []; },
+        async resolveProduct() { throw Error("unexpected text lookup"); },
+        async createBugWithFiles(input, attachments, token) {
+          createdFor = input.assignedTo;
+          return client.createBugWithFiles(input, attachments, token);
+        },
+        async resolveAssignee(name) { return name === "qa.owner" ? { account: name, name: "测试员" } : undefined; },
+      }, repository, undefined, undefined, async () => { throw Error("unexpected project lookup"); },
+      async () => [template, { ...template, id: "disabled", enabled: false }, { ...template, id: "hidden", productID: 78 }])]);
+    await app.initialize();
+    const server = createRelayServer(config, app);
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    const base = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
+    const headers = { "X-Zentao-Token": "caller" };
+    const send = (path: string, body: unknown) => fetch(base + "/submissions" + path, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+    const input = { submissionId: "independent", submissionSource: "manual_review", token: "caller",
+      templateId: template.id, remark: "保存后报错 P4" };
+    async function waitForAnalysis(revision: number) {
+      for (let attempt = 0; attempt < 150; attempt++) {
+        const record = await repository.read(input.submissionId);
+        if (record?.status === "analyzed" && record.analysisRevision === revision) return record;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      throw Error("Analysis did not complete");
+    }
+    try {
+      const root = base + "/api/v1/iris/";
+      assert.equal((await fetch(root + "templates")).status, 401);
+      assert.deepEqual(await (await fetch(root + "products", { headers })).json(), { items: [{ id: 77, name: "新产品" }] });
+      const directory = await fetch(root + "templates", { headers });
+      assert.equal(directory.headers.get("cache-control"), "no-store");
+      assert.deepEqual(await directory.json(), { items: [{ id: "studio-a", name: "灯光", platform: "Android",
+        productID: 77, productName: "新产品", titlePrefix: "【灯光】", pri: 1 }] });
+      for (const change of [{ templateId: "disabled" }, { templateId: "hidden" }, { token: "other" },
+        { projectName: "Home" }, { productID: 77 }, { prompt: "冲突" }]) {
+        assert.equal((await send("", { ...input, ...change })).status, 400);
+      }
+      const form = new FormData();
+      for (const [key, value] of Object.entries(input)) form.set(key, value);
+      assert.equal((await fetch(base + "/submissions", { method: "POST", body: form })).status, 202);
+      const first = await waitForAnalysis(1);
+      assert.equal(first.source.productID, 77);
+      assert.equal(first.source.productName, "新产品");
+      assert.equal(first.analysis?.title, "【灯光】连接失败");
+      assert.equal(first.analysis?.assignedTo, "qa.owner");
+      assert.equal(first.analysis?.pri, 1);
+      assert.equal(first.analysis?.projectTemplateApplied, true);
+      assert.match(aiRequests.at(-1)!.input, /仅分析控制面板/);
+      assert.doesNotMatch(await (await fetch(base + "/submissions/independent")).text(), /仅分析控制面板/);
+      template.enabled = false;
+      template.titlePrefix = "【新标签】";
+      template.prompt = "新模板";
+      assert.ok((await send("", input)).ok);
+      assert.equal((await send("", { ...input, templateId: "different" })).status, 409);
+      assert.equal((await send("", { ...input, submissionId: "new" })).status, 400);
+      assert.ok((await send("/independent/confirm", { requestId: "remark", action: "reanalyze",
+        analysisRevision: 1, remark: "重新检查" })).ok);
+      const second = await waitForAnalysis(2);
+      assert.equal(second.analysis?.title, first.analysis?.title);
+      assert.match(aiRequests.at(-1)!.input, /仅分析控制面板/);
+      assert.equal((await submissionBugRequest(second, "caller", {
+        async resolveAssignee(account) { return { name: "测试员", account }; },
+      })).assignedTo, "qa.owner");
+      assert.ok((await send("/independent/confirm", { requestId: "confirm", action: "create_bug",
+        analysisRevision: 2, token: "caller", assignedTo: "other.owner" })).ok);
+      assert.equal(createdFor, "other.owner");
+      assert.equal((await repository.read("independent"))?.ticketTemplate?.assignedTo, "qa.owner");
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
       await app.dispose();
     }
   });

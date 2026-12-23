@@ -60,6 +60,7 @@ export function IrisLab({ id, clear, projects, draft, revision, dirty }: {
   id: string; clear: () => void; projects?: readonly DeliveryProject[]; draft: Draft; revision: number; dirty: boolean;
 }) {
   const [mode, setMode] = useState("ai_one_click");
+  const [templateId, setTemplateId] = useState("");
   const [project, setProject] = useState("");
   const [prompt, setPrompt] = useState("");
   const [log, setLog] = useState<File>();
@@ -90,7 +91,7 @@ export function IrisLab({ id, clear, projects, draft, revision, dirty }: {
       if (log && log.size > 2_000_000) throw Error("日志不能超过 2 MB。");
       if (images.length > 4 || images.reduce((sum, file) => sum + file.size, 0) > 6 * 1024 * 1024)
         throw Error("最多 4 张截图，合计不超过 6 MiB。");
-      const sample = id ? { id } : { mode, project, prompt, log: await log?.text(), images: await Promise.all(images.map(encode)) };
+      const sample = id ? { id } : { mode, ...(templateId ? { templateId } : { project }), prompt, log: await log?.text(), images: await Promise.all(images.map(encode)) };
       setResult(await requestJson<Result>(endpoint, { method: "POST",
         body: JSON.stringify({ ...sample, action, revision, draft }) }, 620000));
     } catch (e) { setError(e instanceof Error ? e.message : "调试失败"); }
@@ -106,11 +107,15 @@ export function IrisLab({ id, clear, projects, draft, revision, dirty }: {
           <label>分析方式<select value={mode} onChange={e => setMode(e.target.value)}>
             <option value="ai_one_click">AI 一键提单</option><option value="manual_review">人工分析</option>
           </select></label>
-          <label>项目<select value={project} onChange={e => setProject(e.target.value)}>
+          <label>独立模板<select value={templateId} onChange={e => setTemplateId(e.target.value)}>
+            <option value="">不使用独立模板</option>
+            {draft.ticketTemplates?.map(t => <option key={t.id} value={t.id}>{t.name} · {t.platform} · {t.productName}</option>)}
+          </select></label>
+          {!templateId && <label>项目<select value={project} onChange={e => setProject(e.target.value)}>
             <option value="">仅使用系统提示词</option>
             {projects?.filter(item => item.status === "active").map(item =>
               <option key={item.id} value={item.name}>{item.name}{draft.ai_project_prompt_templates[item.id]?.length ? " · 有模板" : ""}</option>)}
-          </select></label>
+          </select></label>}
         </div>
         <label>缺陷描述<textarea value={prompt} rows={4} maxLength={16000} placeholder="说明复现操作、实际结果及截图用途…"
           onChange={e => setPrompt(e.target.value)} /></label>

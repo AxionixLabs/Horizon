@@ -1,3 +1,4 @@
+import type { IrisTicketTemplate } from "../ai-settings/iris-config.js";
 import type { AiDiagnostics } from "../ai/errors.js";
 
 export const ZENTAO_BUG_TYPES = ["codeerror", "config", "install", "security", "performance", "standard",
@@ -107,6 +108,8 @@ export interface ZentaoBugCreateRequest {
 }
 
 export interface ZentaoBugSourceContext {
+  templateId?: string;
+  templateName?: string;
   projectName?: string;
   productID?: number;
   productName?: string;
@@ -249,6 +252,7 @@ export interface LogSubmissionFailure {
 }
 
 export interface LogSubmissionRecord {
+  ticketTemplate?: IrisTicketTemplate;
   version?: number;
   attempts?: SubmissionAttempt[];
   creationKey?: string;
@@ -271,6 +275,7 @@ export interface LogSubmissionRecord {
   analysisRevision?: number;
   analysisExpiresAt?: string;
   lastDecisionRequestId?: string;
+  editedAssignedTo?: string;
   editedSteps?: string[];
   editedActualResult?: string;
   editedExpectedResult?: string;
@@ -294,11 +299,14 @@ export interface LogSubmissionResult {
   decisionStatus?: LogSubmissionDecisionStatus;
   analysisRevision?: number;
   analysisExpiresAt?: string;
+  editedAssignedTo?: string;
   editedSteps?: string[];
   editedActualResult?: string;
   editedExpectedResult?: string;
   duplicate: boolean;
   sha256: string;
+  templateId?: string;
+  templateName?: string;
   prompt?: Omit<AiOneClickPrompt, "content">;
   product?: { id: number; name: string };
   attachments: Array<{

@@ -39,3 +39,7 @@
 .ir-editor fieldset { margin-top: 20px; }
 .ir-editor .ir-file { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .ir-editor .ir-actions { justify-content: flex-end; margin-top: 20px; }
+.ir-ticket-picker { flex: 1 1 240px; }
+.ir-ticket > .ir-row { align-items: end; }
+.ir-ticket article > .ir-row { margin-bottom: 14px; }
+.ir-ticket code { user-select: all; }

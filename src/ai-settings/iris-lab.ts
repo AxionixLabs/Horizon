@@ -1,7 +1,7 @@
 import type { AiService } from "../ai/service.js";
 import type { AiConfig } from "../ai/config.js";
 import { MAX_AI_IMAGES, MAX_AI_IMAGE_BYTES, type AiTextRequest } from "../ai/types.js";
-import { AiLogAnalyzer } from "../zentao-bugs-events/ai-log-analysis.js";
+import { AiLogAnalyzer, InvalidAiLogAnalysis } from "../zentao-bugs-events/ai-log-analysis.js";
 import { productKeys } from "../zentao-bugs-events/client.js";
 import { analysisContext, analysisInput } from "../zentao-bugs-events/submission-service.js";
 import { classifySubmissionFailure } from "../zentao-bugs-events/submission-failure.js";
@@ -85,13 +85,16 @@ export class IrisLab {
     }
     const id = field(body.id, 128);
     const source = action === "test" ? undefined : id ? await this.original(id) : sample(body);
-    const product = source?.context.prompt?.targetApplication;
+    const templateId = id || !source ? "" : field(body.templateId, 64);
+    const product = templateId || source?.context.templateName || source?.context.ticketTemplate ? undefined : source?.context.prompt?.targetApplication;
     const inputs = action === "compare" ? [undefined, body.draft] : [body.draft];
     const plans = await Promise.all(inputs.map(async draft => {
       const settings = await this.iris.resolve(product, productKeys, draft, true);
       if (!settings) throw new AiSettingsError("无法读取配置。");
       if (body.revision !== settings.revision) throw new AiSettingsError("配置已更新，请核对最新版本。", 409);
-      return settings;
+      const template = templateId ? settings.ticketTemplates?.find(item => item.id === templateId) : undefined;
+      if (templateId && !template) throw new AiSettingsError("找不到独立模板。新增模板请先使用预览，保存后再对比。");
+      return { ...settings, template };
     }));
     const results = [];
     for (const settings of plans) {
@@ -108,8 +111,16 @@ export class IrisLab {
       }
       const analyzer = new AiLogAnalyzer(generate, this.config.maxInputChars, Math.min(2048, this.config.maxOutputTokens),
         undefined, async () => ({ prompt: settings.prompt, instructions: settings.instructions, generate }));
-      const { content, fileName, context } = source;
-      const prepared = await analyzer.prepare(content, fileName, context);
+      const { content, fileName } = source;
+      const context = settings.template && source.context.prompt
+        ? { ...source.context, ticketTemplate: settings.template,
+          prompt: { ...source.context.prompt, targetApplication: settings.template.productName } }
+        : source.context;
+      const prepared = await analyzer.prepare(content, fileName, context).catch((error: unknown) => {
+        if (error instanceof InvalidAiLogAnalysis && error.field === "template")
+          throw new AiSettingsError("独立模板与材料超过模型输入上限，请缩短提示词。");
+        throw error;
+      });
       const preview = { ...info, instructions: mask(prepared.request.instructions), input: mask(prepared.request.input),
         images: prepared.request.images?.length ?? 0, template: Boolean(prepared.supplement),
         omitted: Boolean(prepared.projectPrompt && !prepared.supplement) };

@@ -28,6 +28,8 @@ export function classifySubmissionFailure(error: unknown, stage: LogSubmissionFa
     return { stage, ...aiFailures[error.code], ...(Object.keys(diagnostics).length ? { diagnostics } : {}) };
   }
   if (stage === "analysis" && error instanceof InvalidAiLogAnalysis) {
+    if (error.field === "template") return { stage, code: "ai_invalid_input", field: "template",
+      message: "Template and request exceed the AI input limit", retryable: false };
     return error.reason === "invalid_json"
       ? { stage, code: "ai_output_json_invalid", message: "AI model output is not valid JSON", retryable: true }
       : { stage, code: "ai_output_schema_invalid",

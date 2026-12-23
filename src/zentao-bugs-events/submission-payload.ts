@@ -19,6 +19,7 @@ export type LogSubmissionDecision = {
   analysisRevision: number;
   token?: string;
   remark?: string;
+  assignedTo?: string;
   editedSteps?: string[];
   editedActualResult?: string;
   editedExpectedResult?: string;
@@ -190,7 +191,7 @@ function attachments(value: Record<string, unknown>): ZentaoBugAttachment[] {
 
 export function parseLogSubmission(input: unknown): LogSubmissionInput {
   const value = object(input);
-  const allowed = new Set(["submissionId", "previousSubmissionId", "submissionSource", "projectName", "echo", "productID", "assignedTo",
+  const allowed = new Set(["submissionId", "previousSubmissionId", "submissionSource", "projectName", "templateId", "templateName", "remark", "echo", "productID", "assignedTo",
     "severity", "pri", "token", "prompt", "attachments", "fileName", "content", "log"]);
   const unknownField = Object.keys(value).find(key => !allowed.has(key));
   if (unknownField) throw new InvalidLogSubmission(`body.${unknownField}`);
@@ -207,9 +208,22 @@ export function parseLogSubmission(input: unknown): LogSubmissionInput {
   if (value.projectName !== undefined) {
     sourceContext.projectName = singleLineText(value.projectName, "projectName", 128, true);
   }
+  if (value.templateName !== undefined) {
+    if (value.templateId !== undefined || previousSubmissionId || typeof value.templateName !== "string"
+      || value.templateName.length > 80) throw new InvalidLogSubmission("templateName");
+    sourceContext.templateName = singleLineText(value.templateName, "templateName", 80, true);
+  }
+  if (value.templateId !== undefined) {
+    const id = singleLineText(value.templateId, "templateId", 64, true);
+    if (!id || !/^[A-Za-z0-9._-]+$/.test(id) || sourceContext.projectName || sourceContext.productID || previousSubmissionId)
+      throw new InvalidLogSubmission("templateId");
+    sourceContext.templateId = id;
+  }
+  if (value.remark !== undefined && (!sourceContext.templateId || value.prompt !== undefined))
+    throw new InvalidLogSubmission("remark");
   const parsedAttachments = attachments(value);
   if (sourceContext.submissionSource === "manual_review") {
-    if (!previousSubmissionId && !sourceContext.projectName && value.prompt === undefined) {
+    if (!previousSubmissionId && !sourceContext.projectName && !sourceContext.templateId && !sourceContext.templateName && value.prompt === undefined) {
       if (sourceContext.productID === undefined) throw new InvalidLogSubmission("productID");
       return { ...sourceContext, token, echo, attachments: parsedAttachments, ...(submissionId ? { submissionId } : {}) };
     }
@@ -217,14 +231,16 @@ export function parseLogSubmission(input: unknown): LogSubmissionInput {
     if (previousSubmissionId) throw new InvalidLogSubmission("previousSubmissionId");
     if (sourceContext.productID !== undefined) throw new InvalidLogSubmission("productID");
   }
-  const prompt = aiOneClickPrompt(value.prompt);
+  const content = value.remark === undefined ? value.prompt : value.remark;
+  const prompt = aiOneClickPrompt(sourceContext.templateId && content === undefined && parsedAttachments.length
+    ? "请根据所附材料分析缺陷。" : content);
   return { ...sourceContext, ...(previousSubmissionId ? { previousSubmissionId } : {}), prompt, token, echo, attachments: parsedAttachments,
     ...(submissionId ? { submissionId } : {}) };
 }
 
 export function parseLogSubmissionDecision(input: unknown): LogSubmissionDecision {
   const value = object(input);
-  const allowed = new Set(["action", "requestId", "analysisRevision", "token", "remark", "editedSteps", "editedActualResult", "editedExpectedResult"]);
+  const allowed = new Set(["action", "requestId", "analysisRevision", "token", "remark", "assignedTo", "editedSteps", "editedActualResult", "editedExpectedResult"]);
   const unknownField = Object.keys(value).find(key => !allowed.has(key));
   if (unknownField) throw new InvalidLogSubmission(`body.${unknownField}`);
   if (value.action !== "create_bug" && value.action !== "reanalyze") throw new InvalidLogSubmission("action");
@@ -234,6 +250,8 @@ export function parseLogSubmissionDecision(input: unknown): LogSubmissionDecisio
   const token = value.token === undefined ? undefined : singleLineText(value.token, "token", 8_192, true);
   if (token && /[\r\n]/.test(token)) throw new InvalidLogSubmission("token");
   const remark = value.remark === undefined ? undefined : freeText(value.remark, "remark", MAX_PROMPT_CHARACTERS, true);
+  if (value.assignedTo !== undefined && value.action !== "create_bug") throw new InvalidLogSubmission("assignedTo");
+  const assignedTo = value.assignedTo === undefined ? undefined : singleLineText(value.assignedTo, "assignedTo", 100, true);
   let editedSteps: string[] | undefined;
   if (value.editedSteps !== undefined) {
     if (value.action !== "create_bug" || !Array.isArray(value.editedSteps)
@@ -255,6 +273,6 @@ export function parseLogSubmissionDecision(input: unknown): LogSubmissionDecisio
   if (value.action === "create_bug" && !token) throw new InvalidLogSubmission("token");
   if (value.action === "reanalyze" && !remark) throw new InvalidLogSubmission("remark");
   return { action: value.action, requestId, analysisRevision, ...(token ? { token } : {}), ...(remark ? { remark } : {}),
-    ...(editedSteps ? { editedSteps } : {}), ...(editedActualResult ? { editedActualResult } : {}),
+    ...(assignedTo ? { assignedTo } : {}), ...(editedSteps ? { editedSteps } : {}), ...(editedActualResult ? { editedActualResult } : {}),
     ...(editedExpectedResult ? { editedExpectedResult } : {}) };
 }

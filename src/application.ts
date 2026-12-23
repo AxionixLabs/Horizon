@@ -126,7 +126,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
         return { prompt: settings.prompt, instructions: settings.instructions,
           manualGenerate: (input, signal) => aiModule.service.generate(input, signal, settings.manualProfile),
           generate: (input, signal) => aiModule.service.generate(input, signal, settings.profile) };
-      }, () => releaseTestingRepository.listProjects()));
+      }, () => releaseTestingRepository.listProjects(), async () => (await iris.read()).ticketTemplates ?? []));
   }
   if (config.deskflowUpdate) modules.push(createDeskflowUpdateModule(config.deskflowUpdate, "data/iris-update"));
   if (config.dingTalkMcpSession) modules.push(createDingTalkMcpSessionModule(config.dingTalkMcpSession));

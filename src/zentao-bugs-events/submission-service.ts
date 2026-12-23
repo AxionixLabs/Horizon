@@ -1,3 +1,4 @@
+import type { IrisTicketTemplate } from "../ai-settings/iris-config.js";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { ProjectDirectory } from "./projects.js";
@@ -46,6 +47,8 @@ function sourceFrom(parsed: ReturnType<typeof parseLogSubmission>, product?: { i
     ...(product ? { productID: product.id, productName: product.name }
       : parsed.productID === undefined ? {} : { productID: parsed.productID }),
     submissionSource: parsed.submissionSource,
+    ...(parsed.templateName ? { templateName: parsed.templateName } : {}),
+    ...(parsed.templateId ? { templateId: parsed.templateId } : {}),
     ...(parsed.projectName ? { projectName: parsed.projectName } : {}),
     ...(parsed.assignedTo ? { assignedTo: parsed.assignedTo } : {}),
     severity: parsed.severity,
@@ -101,11 +104,14 @@ function result(value: LogSubmissionRecord, duplicate: boolean): LogSubmissionRe
     ...(record.decisionStatus ? { decisionStatus: record.decisionStatus } : {}),
     ...(record.analysisRevision !== undefined ? { analysisRevision: record.analysisRevision } : {}),
     ...(record.analysisExpiresAt ? { analysisExpiresAt: record.analysisExpiresAt } : {}),
+    ...(record.editedAssignedTo ? { editedAssignedTo: record.editedAssignedTo } : {}),
     ...(record.editedSteps ? { editedSteps: record.editedSteps } : {}),
     ...(record.editedActualResult ? { editedActualResult: record.editedActualResult } : {}),
     ...(record.editedExpectedResult ? { editedExpectedResult: record.editedExpectedResult } : {}),
     duplicate,
     sha256: record.sha256,
+    ...(record.source.templateName ? { templateName: record.source.templateName }
+      : record.ticketTemplate ? { templateId: record.ticketTemplate.id } : {}),
     ...(record.prompt ? { prompt: { targetApplication: record.prompt.targetApplication,
       openedBuild: record.prompt.openedBuild, sha256: record.prompt.sha256 } } : {}),
     ...(record.source.productID && record.source.productName
@@ -177,6 +183,8 @@ export function analysisContext(record: LogSubmissionRecord, userRemark?: string
       contentBase64: attachment.contentBase64 });
   }
   return { submissionId: record.submissionId, submissionSource,
+    ...(record.source.templateName ? { templateName: record.source.templateName } : {}),
+    ...(record.ticketTemplate ? { ticketTemplate: record.ticketTemplate } : {}),
     ...(record.source.projectName ? { projectName: record.source.projectName } : {}),
     ...(record.source.assignedTo ? { assignedTo: record.source.assignedTo } : {}),
     ...(record.prompt ? { prompt: record.prompt } : {}),
@@ -210,6 +218,8 @@ function sameInput(record: LogSubmissionRecord, sha256: string, source: ZentaoBu
     const { type: _type, project: _project, execution: _execution, story: _story, ...supportedSource } = value;
     if (!productIsDerived) return supportedSource;
     const { productID: _productID, productName: _productName, ...inputSource } = supportedSource;
+    // Linked submissions inherit the original selection; it was not sent by the caller.
+    if (record.previousSubmissionId) delete inputSource.templateName;
     return inputSource;
   };
   return record.sha256 === sha256 && isDeepStrictEqual(submittedSource(record.source), submittedSource(source));
@@ -222,10 +232,11 @@ export class ZentaoBugSubmissionService {
   constructor(private readonly repository: LogSubmissionRepository = new InMemoryLogSubmissionRepository(),
     private readonly analyzer: LogAnalyzer = new DeterministicLogAnalyzer(),
     private readonly workflowClient?: Pick<ZentaoBugsClient, "bugViewUrl" | "resolveCurrentUser" | "resolveProduct"
-      | "resolveAssignee" | "createBugWithFiles" | "findCreatedBug">,
+      | "listProducts" | "resolveAssignee" | "createBugWithFiles" | "findCreatedBug">,
     private readonly notifier?: LogSubmissionNotifier,
     private readonly userDirectory?: LogSubmissionUserDirectory,
-    options: SubmissionTaskOptions = {}, private readonly directory?: ProjectDirectory) {
+    options: SubmissionTaskOptions = {}, private readonly directory?: ProjectDirectory,
+    private readonly templates?: (token: string, signal?: AbortSignal) => Promise<readonly IrisTicketTemplate[]>) {
     this.tasks = new SubmissionTasks(repository, context => this.execute(context), options);
   }
 
@@ -248,10 +259,25 @@ export class ZentaoBugSubmissionService {
       return result(normalized, true);
     }
     const lookupSignal = signal ? AbortSignal.any([signal, this.shutdown.signal]) : this.shutdown.signal;
-    const selected = parsed.projectName
+    let ticketTemplate: LogSubmissionRecord["ticketTemplate"];
+    let selected = parsed.projectName
       ? (await this.directory?.(parsed.token, lookupSignal))?.find(item => item.name === parsed.projectName)?.product
       : undefined;
     if (parsed.projectName && !selected) throw new InvalidLogSubmission("projectName");
+    if (parsed.templateId || parsed.templateName) {
+      if (!this.templates) throw new Error("Template directory unavailable");
+      const visible = await this.templates(parsed.token, lookupSignal);
+      if (parsed.templateId) {
+        ticketTemplate = visible.find(item => item.enabled && item.id === parsed.templateId);
+        if (!ticketTemplate) throw new InvalidLogSubmission("templateId");
+      } else {
+        // Check uniqueness across all visible products before checking the PC selection.
+        const matches = visible.filter(item => item.enabled && item.name === parsed.templateName);
+        const candidate = matches.length === 1 ? matches[0] : undefined;
+        if (candidate && (!selected || selected.id === candidate.productID)) ticketTemplate = candidate;
+      }
+      if (ticketTemplate) selected ??= { id: ticketTemplate.productID, name: ticketTemplate.productName };
+    }
     if (parsed.previousSubmissionId) {
       const storedPrevious = await this.repository.read(parsed.previousSubmissionId!);
       if (!storedPrevious) throw new LogSubmissionPrerequisiteError("not_found");
@@ -267,6 +293,16 @@ export class ZentaoBugSubmissionService {
       if (selected && selected.id !== previous.source.productID) throw new InvalidLogSubmission("projectName");
       source = sourceFrom(parsed, { id: previous.source.productID, name: previous.source.productName });
       resolvedPrompt = { ...parsed.prompt, targetApplication: previous.source.productName };
+      if (previous.source.templateName) {
+        if (parsed.projectName) throw new InvalidLogSubmission("projectName");
+        source.templateName = previous.source.templateName;
+      }
+      if (previous.ticketTemplate) {
+        if (parsed.projectName) throw new InvalidLogSubmission("projectName");
+        const visible = await this.workflowClient?.listProducts?.(parsed.token, lookupSignal);
+        if (!visible?.some(product => product.id === previous.source.productID)) throw new InvalidLogSubmission("templateId");
+        ticketTemplate = previous.ticketTemplate;
+      }
       previousAnalysis = analysisSnapshot(previous.analysis);
     } else if (parsed.prompt) {
       if (!this.workflowClient) throw new Error("ZenTao product resolver unavailable");
@@ -281,6 +317,7 @@ export class ZentaoBugSubmissionService {
       receivedAt: new Date().toISOString(),
       sha256,
       source,
+      ...(ticketTemplate ? { ticketTemplate } : {}),
       ...(resolvedPrompt ? { prompt: resolvedPrompt } : {}),
       ...(previousAnalysis ? { previousAnalysis } : {}),
       attachments,
@@ -348,6 +385,7 @@ export class ZentaoBugSubmissionService {
     }
     const next = this.tasks.prepare({ ...record, lastDecisionRequestId: decision.requestId,
       ...(decision.action === "reanalyze" ? { decisionStatus: "reanalyzing" as const } : {}),
+      ...(decision.assignedTo ? { editedAssignedTo: decision.assignedTo } : {}),
       ...(decision.editedSteps ? { editedSteps: decision.editedSteps } : {}),
       ...(decision.editedActualResult ? { editedActualResult: decision.editedActualResult } : {}),
       ...(decision.editedExpectedResult ? { editedExpectedResult: decision.editedExpectedResult } : {}) },
@@ -389,7 +427,7 @@ export class ZentaoBugSubmissionService {
       if (assignmentRecovery && assignedTo === undefined) throw new InvalidLogSubmission("assignedTo");
       const operation = assignmentRecovery ? "reanalyze"
         : record.creationKey ? "reconcile" : currentAttempt(record)?.operation ?? "analyze";
-      const recovered = assignmentRecovery ? { ...record, source: { ...record.source, assignedTo } } : record;
+      const recovered = assignmentRecovery ? { ...record, editedAssignedTo: undefined, source: { ...record.source, assignedTo } } : record;
       const next = this.tasks.prepare({ ...recovered, retryCount: (record.retryCount ?? 0) + 1 }, operation,
         this.tasks.retryPayload(record, value.token), value.requestId, "retry");
       if (await this.repository.compareAndSwap(next, record.version ?? 0)) {

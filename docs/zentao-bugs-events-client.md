@@ -2,7 +2,64 @@
 
 `POST /submissions` 接收分析资料，`GET /submissions/{submissionId}` 查询同一任务。`queued`、`analyzing`、`creating_bug` 表示尚未结束，HTTP 202 只代表服务端已接收；`analyzed` 沿用现有成功状态，`failed` 沿用现有失败状态。`echo=true` 的分析成功后仍需通过 `POST /submissions/{id}/confirm` 确认建单。
 
-## Iris 一键提单选择项目
+## Iris 独立提单模板
+
+管理员在「Iris 配置 → AI 一键提单 → 独立模板」新增、复制、编辑、停用或删除模板，点击「保存配置」后生效。复制的模板默认停用。可填写禅道产品 ID 和名称，也可用临时禅道令牌读取产品。产品以 ID 为准，实际提交时重新读取该账号可见的产品名称。无需创建 Horizon 项目。同一产品可有多套启用模板，建议为不同平台使用不同名称。平台字段不会参与名称匹配。
+
+管理员通过原有 `GET /api/v1/iris/ai-settings` 和 `PUT /api/v1/iris/ai-settings` 管理 `ticketTemplates`，沿用配置版本检查。旧管理端省略此字段时保留已有独立模板，清空须显式提交空数组。独立模板和提交快照沿用现有 JSON 存储。在线调试可以预览未保存的独立模板，历史记录使用当次独立模板和当前全局系统提示词。
+
+### Iris 本地模板名称匹配
+
+先发布支持 `templateName` 的服务端，再启用新版客户端。Iris 只维护本地模板名和提示词，不查询模板目录或保存服务端 ID。`POST /submissions` 的 JSON 和 multipart 均支持以下字段，截图和手机日志通常省略 `projectName`，PC 日志可同时传入用户选定的项目。
+
+```json
+{
+  "submissionId": "example-name-001",
+  "submissionSource": "manual_review",
+  "templateName": "Studio 回归",
+  "projectName": "Neewer Studio",
+  "prompt": "本地提示词、设备信息和用户补充说明",
+  "token": "<当前用户的禅道令牌>",
+  "echo": true
+}
+```
+
+- `ai_one_click` 和 `manual_review` 都可传一个 1 至 80 字符的单行 `templateName`。首尾空白去除后不能为空。大小写、内部空格、品牌前缀和标点须完全一致。不能同时传 `templateId` 或 `previousSubmissionId`。非法输入返回 400。更换名称需更换提交 ID，否则返回 409。
+- 只在当前账号可见且已启用的独立模板中查找。恰好一条同名记录时才可使用其产品与配置。若同时指定项目，先按原有规则校验项目，模板绑定的产品必须与所选产品一致。不会按产品或平台从多条同名记录中挑选。
+- 无匹配、重名、停用、删除、不可见或产品冲突时仍保留全局指令、本地 `prompt` 和附件，不应用任何服务端业务模板。产品沿用所选项目，未选时按原有提示词识别，不使用模板名识别产品。令牌错误、目录故障、无效项目或无法识别产品仍返回相应错误。
+- 查询结果中 `templateName` 为本地名称，`analysis.projectTemplateApplied` 表示是否实际应用。未命中时为 false，不回退到旧项目模板。首次接收即保存命中快照或未命中状态。重试、重新分析、关联人工分析均沿用该结果。关联时只传 `previousSubmissionId` 和本次上下文，省略模板名、模板 ID 和项目名。
+
+### 兼容按 ID 选用模板的客户端
+
+以下查询均通过请求头 `X-Zentao-Token` 传入当前用户的禅道令牌。切换账号后清空选择并重新加载。不得记录令牌或将其放入 URL。
+
+- `GET /api/v1/iris/products` 返回当前用户可见的禅道产品，格式为 `{"items":[{"id":19,"name":"NEEWER Studio"}]}`。
+- `GET /api/v1/iris/templates` 只返回对应可见产品的启用模板，不返回提示词正文和默认指派人。缺少或被拒绝的令牌返回 401，目录查询失败返回 502。
+
+```json
+{"items":[{"id":"studio-a","name":"灯光控制","productID":19,"productName":"NEEWER Studio","platform":"Android","titlePrefix":"【灯光】","pri":2}]}
+```
+
+客户端按名称、平台和产品展示选项，将选中项的 `id` 作为 `templateId` 发送至 `POST /submissions`。支持 JSON 和 multipart，适用于 `ai_one_click` 与 `manual_review`。
+
+```json
+{
+  "submissionId": "example-001",
+  "submissionSource": "manual_review",
+  "token": "<当前用户的禅道令牌>",
+  "templateId": "studio-a",
+  "remark": "切换灯光颜色后控制页仍显示旧颜色。",
+  "echo": true
+}
+```
+
+可用 `prompt` 代替 `remark`，两者只能传一个，有附件时可同时省略。不得同时传入 `projectName`、`productID` 或 `previousSubmissionId`。模板不可见、停用或不存在时返回 400，请刷新目录并重新选择。切换模板需使用新提交 ID。
+
+服务端在首次接收时保存独立模板快照。重试、重新分析、关联原单的人工分析沿用该快照，不叠加旧项目模板。全局模型和系统提示词仍按分析时配置读取。模板超过输入预算时分析失败，错误字段为 `template`。分析成功后可查看 `templateId` 和 `analysis.projectTemplateApplied`。
+
+服务端按模板设置标题前缀和优先级。指派人依次使用确认建单时的 `assignedTo`、提交时的 `assignedTo`、模板默认值。均为空时不从模型猜测，需在建单前指定。确认建单时可通过 `POST /submissions/{id}/confirm` 的 `create_bug` 操作传入新指派人，无需重新分析。
+
+## 兼容旧客户端的项目选择
 
 客户端请求 `GET /api/v1/iris/projects`，通过 `X-Zentao-Token` 请求头传入当前用户的禅道令牌。不要把令牌放入 URL、日志或客户端共享缓存。切换账号时清空选择并重新查询。
 

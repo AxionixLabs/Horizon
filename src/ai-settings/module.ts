@@ -22,8 +22,11 @@ export function createAiSettingsModule(service: AiSettingsService, iris?: IrisSe
       const match = exactPath("/api/v1/iris/ai-settings");
       dispose.push(
         http.register({ id: "iris.ai.read", method: "GET", access: "authenticated", match,
-          handle: request => respond(async () => ({ ...await iris.read(),
-            writable: request.principal?.roles.some(role => role === "admin" || role === "super_admin") })) }),
+          handle: request => respond(async () => {
+            const writable = request.principal?.roles.some(role => role === "admin" || role === "super_admin") ?? false;
+            const { ticketTemplates, ...view } = await iris.read();
+            return { ...view, writable, ...(writable ? { ticketTemplates } : {}) };
+          }) }),
         http.register({ id: "iris.ai.save", method: "PUT", access: "admin", match,
           handle: request => respond(() => iris.update(request.body)) }),
       );

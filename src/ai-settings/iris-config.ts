@@ -77,7 +77,43 @@ export function readSystemPrompts(value: unknown): IrisPrompts {
   return result;
 }
 
+export interface IrisTicketTemplate extends PromptTemplate {
+  productID: number;
+  productName: string;
+  platform: string;
+  titlePrefix: string;
+  assignedTo: string;
+  pri: number;
+  enabled: boolean;
+}
+
+export function readTicketTemplates(input: unknown = []): IrisTicketTemplate[] {
+  if (!Array.isArray(input) || input.length > 200) throw Error("独立模板最多 200 条。");
+  const ids = new Set<string>();
+  return input.map((item: unknown) => {
+    const raw = record(item);
+    const line = (key: string, limit: number, optional = false) => {
+      const value = raw[key];
+      if (typeof value !== "string" || (!optional && !value.trim()) || /[\r\n\0]/.test(value) || value.length > limit)
+        throw Error("请检查独立模板的名称、产品、平台、标题前缀和指派人。");
+      return value.trim();
+    };
+    const id = line("id", 64);
+    const { productID, pri, prompt, enabled } = raw;
+    if (!/^[A-Za-z0-9._-]+$/.test(id) || ids.has(id.toLowerCase())) throw Error("独立模板 ID 无效或重复。");
+    ids.add(id.toLowerCase());
+    if (typeof productID !== "number" || !Number.isSafeInteger(productID) || productID < 1
+      || typeof pri !== "number" || !Number.isInteger(pri) || pri < 1 || pri > 4
+      || typeof enabled !== "boolean" || typeof prompt !== "string" || prompt.length > 12000 || prompt.includes("\0"))
+      throw Error("请检查独立模板的禅道产品 ID、优先级、启用状态及提示词。");
+    return { id, productID, productName: line("productName", 255), name: line("name", 80),
+      platform: line("platform", 32), assignedTo: line("assignedTo", 100, true),
+      titlePrefix: line("titlePrefix", 40, true), pri, enabled, prompt: prompt.trim() };
+  });
+}
+
 export interface IrisConfig {
+  ticketTemplates?: IrisTicketTemplate[];
   ai_system_prompts: IrisPrompts;
   ai_service: AiService;
   ai_project_prompt_templates: ProjectTemplates;

@@ -1,6 +1,7 @@
+import { isDeepStrictEqual } from "node:util";
 import { loadAiConfig, type AiConfig } from "../ai/config.js";
 import type { AiProfile } from "../ai/types.js";
-import { readAiService, readProjectTemplates, readSystemPrompts, type IrisConfig, type IrisSnapshot } from "./iris-config.js";
+import { readAiService, readTicketTemplates, readProjectTemplates, readSystemPrompts, type IrisConfig, type IrisSnapshot } from "./iris-config.js";
 import { defaultIrisPrompts } from "./iris-prompts.js";
 import type { IrisRepository } from "./iris-repository.js";
 import { AiSettingsError } from "./service.js";
@@ -43,17 +44,18 @@ export class IrisSettingsService {
       const service = readAiService(raw.ai_service, defaults);
       const prompts = stored && raw.ai_system_prompts === undefined ? { ...defaultIrisPrompts }
         : readSystemPrompts(raw.ai_system_prompts);
+      const ticketTemplates = readTicketTemplates(raw.ticketTemplates);
       const templates = readProjectTemplates(raw.ai_project_prompt_templates);
       const address = new URL(service.AI_BASE_URL);
       if (address.origin !== new URL(defaults.AI_BASE_URL).origin) {
         if (!stored) throw new Error("服务地址必须与部署密钥所属的服务同源。");
         // A deployment changed providers. Keep project templates but use the new provider's defaults.
-        return { ai_service: defaults, ai_system_prompts: prompts, ai_project_prompt_templates: templates };
+        return { ai_service: defaults, ai_system_prompts: prompts, ai_project_prompt_templates: templates, ticketTemplates };
       }
       service.AI_BASE_URL = address.href.replace(/\/+$/, "");
       service.AI_ENABLED = defaults.AI_ENABLED;
       service.AI_PROVIDER = defaults.AI_PROVIDER;
-      return { ai_service: service, ai_system_prompts: prompts, ai_project_prompt_templates: templates };
+      return { ai_service: service, ai_system_prompts: prompts, ai_project_prompt_templates: templates, ticketTemplates };
     } catch (error) {
       throw new AiSettingsError(error instanceof Error ? error.message : "配置格式错误。");
     }
@@ -71,14 +73,20 @@ export class IrisSettingsService {
     const revision = raw.revision;
     if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0) throw new AiSettingsError("配置版本无效。");
     const current = await this.repository.read();
-    const settings = this.parse({ ...raw, ai_system_prompts: raw.ai_system_prompts === undefined
-      ? current?.settings.ai_system_prompts ?? defaultIrisPrompts : raw.ai_system_prompts });
+    const settings = this.parse({ ...raw,
+      ticketTemplates: raw.ticketTemplates === undefined ? current?.settings.ticketTemplates : raw.ticketTemplates,
+      ai_system_prompts: raw.ai_system_prompts === undefined
+        ? current?.settings.ai_system_prompts ?? defaultIrisPrompts : raw.ai_system_prompts });
     const encryptedKey = this.inputKey(raw.apiKey, this.currentKey(current?.settings));
-    const projects = await this.projects();
-    const allowed = new Set(projects.map(project => project.id));
+    let allowed: Set<string> | undefined;
     for (const [id, templates] of Object.entries(settings.ai_project_prompt_templates)) {
-      if (!templates.length) delete settings.ai_project_prompt_templates[id];
-      else if (!allowed.has(id)) throw new AiSettingsError("模板对应的项目不存在，请刷新后重试。");
+      if (!templates.length) {
+        delete settings.ai_project_prompt_templates[id];
+        continue;
+      }
+      if (isDeepStrictEqual(templates, current?.settings.ai_project_prompt_templates[id])) continue;
+      allowed ??= new Set((await this.projects()).map(project => project.id));
+      if (!allowed.has(id)) throw new AiSettingsError("模板对应的项目不存在，请刷新后重试。");
     }
     const row = await this.repository.save(revision, { ...settings, ...(encryptedKey ? { encryptedKey } : {}) });
     if (!row) throw new AiSettingsError("其他人已修改配置，请刷新后重新编辑。", 409);
@@ -103,6 +111,6 @@ export class IrisSettingsService {
         && [...keys(project.name)].some(name => names.has(name)));
       if (matches.length === 1) prompt = snapshot.ai_project_prompt_templates[matches[0]!.id]?.[0]?.prompt;
     }
-    return { profile, manualProfile, prompt, instructions: snapshot.ai_system_prompts, revision: row?.revision ?? 0 };
+    return { profile, manualProfile, ticketTemplates: snapshot.ticketTemplates, prompt, instructions: snapshot.ai_system_prompts, revision: row?.revision ?? 0 };
   }
 }

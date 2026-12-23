@@ -1,3 +1,4 @@
+import type { IrisTicketTemplate } from "../ai-settings/iris-config.js";
 import { AiError } from "../ai/errors.js";
 import { setTimeout as delay } from "node:timers/promises";
 import type { AiTextResult } from "../ai/types.js";
@@ -47,7 +48,19 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
   client: ZentaoBugsClient = new HttpZentaoBugsClient(config),
   submissionRepository: LogSubmissionRepository = new InMemoryLogSubmissionRepository(),
   aiLimits?: { maxInputChars: number; maxOutputTokens: number }, analysisSettings?: AnalysisSettings,
-  listProjects?: () => Promise<readonly SubmissionProject[]>): RelayModule {
+  listProjects?: () => Promise<readonly SubmissionProject[]>,
+  listTemplates: () => Promise<readonly IrisTicketTemplate[]> = async () => []): RelayModule {
+  const productsFor = async (token: string, signal?: AbortSignal) => {
+    if (!client.listProducts) throw new ZentaoProductResolutionError("unavailable");
+    return client.listProducts(token, signal);
+  };
+  const templatesFor = async (token: string, signal?: AbortSignal) => {
+    const products = new Map((await productsFor(token, signal)).map(item => [item.id, item.name]));
+    return (await listTemplates()).flatMap(template => {
+      const productName = products.get(template.productID);
+      return template.enabled && productName ? [{ ...template, productName }] : [];
+    });
+  };
   const directory = async (token: string, signal?: AbortSignal) => {
     if (!listProjects || !client.listProducts) throw new ZentaoProductResolutionError("unavailable");
     const products = await client.listProducts(token, signal);
@@ -79,7 +92,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
       const userDirectory = config.contactMcpUrl ? new DingTalkLogSubmissionUserDirectory(config.contactMcpUrl) : undefined;
       const submissions = new ZentaoBugSubmissionService(submissionRepository, analyzer, client, notifier, userDirectory,
         { key: config.submissionKey, queueTimeoutMs: config.submissionQueueTimeoutMs,
-          executionTimeoutMs: config.submissionExecutionTimeoutMs, autoStart: false }, directory);
+          executionTimeoutMs: config.submissionExecutionTimeoutMs, autoStart: false }, directory, templatesFor);
       submissions.tasks.start();
       // Import historical snapshots without replaying uncertain work or requiring users to resubmit evidence.
       const migration = (async () => {
@@ -160,6 +173,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
             requestId: { type: "string", pattern: "^[A-Za-z0-9._:-]+$", maxLength: 128 },
             analysisRevision: { type: "integer", minimum: 1 }, token: { type: "string", minLength: 1, maxLength: 8192 },
             remark: { type: "string", minLength: 1, maxLength: 16000 },
+            assignedTo: { type: "string", minLength: 1, maxLength: 100 },
             editedSteps: { type: "array", maxItems: MAX_EDITED_STEPS,
               items: { type: "string", minLength: 1, maxLength: MAX_EDITED_STEP_CHARACTERS } },
             editedActualResult: { type: "string", minLength: 1, maxLength: MAX_EDITED_ACTUAL_RESULT_CHARACTERS },
@@ -185,6 +199,9 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
               submissionId: { type: "string", pattern: "^[A-Za-z0-9._:-]+$", maxLength: 128 },
               previousSubmissionId: { type: "string", pattern: "^[A-Za-z0-9._:-]+$", maxLength: 128 },
               submissionSource: { type: "string", enum: ["manual_review", "ai_one_click"] },
+              templateName: { type: "string", minLength: 1, maxLength: 80, pattern: "^[^\\r\\n\\u0000]+$" },
+              templateId: { type: "string", minLength: 1, maxLength: 64 },
+              remark: { type: "string", minLength: 1, maxLength: 16000 },
               projectName: { type: "string", minLength: 1, maxLength: 128 },
               echo: { type: "boolean", default: true, description: "true: return analysis for client confirmation; false: use the normal automatic outcome flow" },
               prompt: { type: "string", minLength: 1, maxLength: 16000 },
@@ -239,6 +256,25 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
                   ? `Invalid ZenTao BUG request field: ${error.field}` : "ZenTao BUG creation unavailable" } };
             }
           } }),
+        ...(["products", "templates"] as const).map(kind => http.register({
+          id: "iris.submission." + kind, method: "GET", match: exactPath("/api/v1/iris/" + kind),
+          async handle(request) {
+            const headers = { "cache-control": "no-store" };
+            const token = request.headers["x-zentao-token"];
+            if (typeof token !== "string" || !token.trim() || token.length > 8192)
+              return { status: 401, headers, body: { error: "ZenTao token required" } };
+            try {
+              const items = kind === "products" ? await track(productsFor(token, abort.signal))
+                : (await track(templatesFor(token, abort.signal))).map(({ id, name, productID, productName, platform, titlePrefix, pri }) =>
+                  ({ id, name, productID, productName, platform, titlePrefix, pri }));
+              return { status: 200, headers, body: { items } };
+            } catch (error) {
+              const denied = error instanceof ZentaoProductResolutionError && error.code === "unauthorized";
+              return { status: denied ? 401 : 502, headers,
+                body: { error: denied ? "ZenTao request token rejected" : "Iris directory unavailable" } };
+            }
+          },
+        })),
         http.register({ id: "iris.submission.projects", method: "GET", match: exactPath("/api/v1/iris/projects"),
           async handle(request) {
             const headers = { "cache-control": "no-store" };

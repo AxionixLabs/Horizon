@@ -29,6 +29,25 @@ function setup() {
   return { repository, service, lab, history, calls };
 }
 
+it("preserves independent templates on legacy saves and previews the selected draft without generating", async () => {
+  const { service, lab, calls } = setup();
+  const template = { id: "light", name: "灯光", productID: 88, productName: "全新产品", platform: "iOS",
+    titlePrefix: "【灯光】", pri: 2, assignedTo: "owner", enabled: true, prompt: "检查灯光状态" };
+  const saved = await service.update({ ...await service.read(), ticketTemplates: [template] });
+  for (const invalid of [[template, template], [{ ...template, productID: 0 }], [{ ...template, pri: 5 }]]) {
+    await assert.rejects(service.update({ ...saved, ticketTemplates: invalid }), /独立模板/);
+  }
+  const legacy = await service.update({ ...saved, ticketTemplates: undefined });
+  assert.deepEqual(legacy.ticketTemplates, [template]);
+  const body = { action: "preview", revision: legacy.revision, mode: "manual_review", templateId: "light", prompt: "控制失败" };
+  const result = await lab.run({ ...body, draft: { ...legacy, ticketTemplates: [{ ...template, prompt: "检查连接状态" }] } });
+  assert.match(JSON.stringify(result), /检查连接状态/);
+  assert.doesNotMatch(JSON.stringify(result), /检查灯光状态/);
+  assert.equal(calls.length, 0);
+  await service.update({ ...legacy, ticketTemplates: [] });
+  assert.deepEqual((await service.read()).ticketTemplates, []);
+});
+
 it("keeps the key encrypted and write-only, preserving both it and custom instructions on older saves", async () => {
   const { repository, service } = setup();
   const key = randomBytes(24).toString("hex");

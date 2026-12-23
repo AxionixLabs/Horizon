@@ -1,3 +1,4 @@
+import type { IrisTicketTemplate } from "../ai-settings/iris-config.js";
 import { createHash } from "node:crypto";
 import type { AiImageMediaType } from "../ai/types.js";
 import type { AiOneClickPrompt, LogAnalysisDraft, LogAnalysisEvidence, LogAnalysisSnapshot,
@@ -66,6 +67,8 @@ export interface LogAnalyzer {
 }
 
 export interface LogAnalysisContext {
+  ticketTemplate?: IrisTicketTemplate;
+  templateName?: string;
   projectName?: string;
   submissionId?: string;
   submissionSource: ZentaoSubmissionSource;

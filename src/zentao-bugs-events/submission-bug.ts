@@ -11,7 +11,7 @@ export async function submissionBugRequest(record: LogSubmissionRecord, token: s
   if (record.status !== "analyzed" || !record.analysis) throw new Error("analysis unavailable");
   if (!record.source.productID) throw new Error("product unavailable");
   const analysis = record.analysis;
-  const explicit = record.source.assignedTo?.trim();
+  const explicit = record.editedAssignedTo ?? record.source.assignedTo?.trim();
   const candidate = explicit ?? analysis.assignedTo;
   const assignedTo = explicit && !/\p{Script=Han}/u.test(explicit) ? explicit
     : candidate ? (await resolver.resolveAssignee(candidate, token))?.account : undefined;

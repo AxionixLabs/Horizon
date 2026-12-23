@@ -322,7 +322,7 @@ function parseModelOutput(result: AiTextResult, lines: readonly string[], select
   const confidence = probability(value.confidence, "confidence");
   priority(value.pri);
   priority(value.severity);
-  const pri = promptPriority(promptContent);
+  const pri = context.ticketTemplate?.pri ?? promptPriority(promptContent);
   const manualReview = !requireAssignedTo;
   const applicationProbability = probability(value.applicationProbability, "applicationProbability");
   const analysisEvidence = evidence(value.evidenceLineNumbers, "evidenceLineNumbers", lines, selected);
@@ -331,7 +331,8 @@ function parseModelOutput(result: AiTextResult, lines: readonly string[], select
     "attributionEvidenceLineNumbers", lines, selected);
   const directTicket = manualReview || applicationProbability >= 0.9;
   const suggestion = optionalText(value.assignedTo, "assignedTo", 100);
-  const assignedTo = context.assignedTo ?? promptAssignee(promptContent ?? "", suggestion);
+  const assignedTo = context.assignedTo ?? (context.ticketTemplate
+    ? context.ticketTemplate.assignedTo || undefined : promptAssignee(promptContent ?? "", suggestion));
   const warnings = optionalTextList(value.warnings, "warnings", 8, 300);
   if (missingManualAttributionEvidence) {
     warnings.push("模型未返回应用归因证据行号，人工提单已按空数组处理。");
@@ -352,9 +353,17 @@ function parseModelOutput(result: AiTextResult, lines: readonly string[], select
     if (mergedEvidence.length >= MAX_EVIDENCE) break;
   }
   const rawTitle = text(value.title, "title", 80);
+  const prefix = context.ticketTemplate?.titlePrefix;
+  let title = ticketTitle(rawTitle, context);
+  if (prefix !== undefined) {
+    const bare = title.replace(/^(?:(?:【[^】]+】|\[[^\]]+\])\s*)+/u, "");
+    const description = (bare.startsWith(prefix) ? bare.slice(prefix.length) : bare).trim();
+    if (!description) throw new InvalidAiLogAnalysis("title");
+    title = Array.from(prefix + description).slice(0, 80).join("");
+  }
   return {
     analysisType: "ai",
-    title: ticketTitle(rawTitle, context),
+    title,
     pri,
     severity: 3,
     summary: text(value.summary, "summary", 500),
@@ -465,12 +474,13 @@ export class AiLogAnalyzer implements LogAnalyzer {
     const oneClick = context.submissionSource === "ai_one_click";
     const referenceImages = context.referenceImages;
     const referenceImageWarnings = context.referenceImageWarnings;
-    const useProject = oneClick || Boolean(context.projectName);
+    const template = context.ticketTemplate;
+    const useProject = !context.templateName && !template && (oneClick || Boolean(context.projectName));
     const settings = await this.analysisSettings?.(useProject ? context.prompt?.targetApplication : undefined);
     const systemPrompt = (settings?.instructions ?? defaultIrisPrompts)[context.submissionSource];
     const instructions = irisAnalysisInstructions(systemPrompt);
     const promptLabel = oneClick ? "首次提单提示词" : "本次人工补充提示词";
-    const target = useProject && context.prompt?.targetApplication ? `\n目标应用：${context.prompt.targetApplication}` : "";
+    const target = (template || useProject) && context.prompt?.targetApplication ? `\n目标应用：${context.prompt.targetApplication}` : "";
     const promptInput = context.prompt ? `${target}\n${promptLabel}：\n${context.prompt.content}\n影响版本：trunk\n` : "";
     const userRemarkInput = context.userRemark ? `\n客户端补充备注（必须结合日志和参考图片重新分析）：\n${context.userRemark}\n` : "";
     const assignedToInput = `\n请求指定的禅道指派人：${context.assignedTo ?? "未提供"}\n`;
@@ -484,8 +494,11 @@ export class AiLogAnalyzer implements LogAnalyzer {
     const overhead = instructions.length + promptInput.length + userRemarkInput.length + assignedToInput.length + previousInput.length
       + referenceImageInput.length + referenceImageWarningInput.length
       + fileName.length + 500;
-    const projectPrompt = useProject && settings?.prompt ? "\n项目模板（仅补充分析要求，须遵守系统规则和输出格式）：\n" + settings.prompt : "";
+    const projectPrompt = template
+      ? "\n独立提单模板（标题前缀、优先级、指派人由服务端处理，标题只写描述）：\n适用平台：" + template.platform + "\n" + template.prompt + "\n"
+      : useProject && settings?.prompt ? "\n项目模板（仅补充分析要求，须遵守系统规则和输出格式）：\n" + settings.prompt : "";
     const supplement = overhead + projectPrompt.length + 1000 <= this.maxInputCharacters ? projectPrompt : "";
+    if (template && !supplement) throw new InvalidAiLogAnalysis("template");
     const maximumExcerpt = Math.max(1_000, this.maxInputCharacters - overhead - supplement.length);
     const selection = selectLines(lines, identity, maximumExcerpt);
     const input = `文件名：${fileName}\n缺陷时间节点：${identity.defectTime ?? "未提供"}\n指定应用包名：${identity.packageName ?? "未提供"}\n指定应用进程PID：${identity.observedPids.join(",") || "未提供"}${promptInput}${userRemarkInput}${assignedToInput}${previousInput}${referenceImageInput}${referenceImageWarningInput}\n原始行数：${lines.length}\n以下是按原始行号标记的脱敏日志摘录：\n${selection.excerpt}`;
