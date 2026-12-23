@@ -1,7 +1,6 @@
-import type { IrisTicketTemplate } from "../ai-settings/iris-config.js";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import type { ProjectDirectory } from "./projects.js";
+import { productByTemplateName, type ProjectDirectory, type TemplateDirectory } from "./projects.js";
 import { AI_IMAGE_MEDIA_TYPES, MAX_AI_IMAGE_BYTES, MAX_AI_IMAGES, type AiImageMediaType } from "../ai/types.js";
 import { DeterministicLogAnalyzer, sanitizeLogContent, type LogAnalyzer } from "./log-analysis.js";
 import { parseZentaoBugCreateInput } from "./payload.js";
@@ -236,7 +235,7 @@ export class ZentaoBugSubmissionService {
     private readonly notifier?: LogSubmissionNotifier,
     private readonly userDirectory?: LogSubmissionUserDirectory,
     options: SubmissionTaskOptions = {}, private readonly directory?: ProjectDirectory,
-    private readonly templates?: (token: string, signal?: AbortSignal) => Promise<readonly IrisTicketTemplate[]>) {
+    private readonly templates?: TemplateDirectory) {
     this.tasks = new SubmissionTasks(repository, context => this.execute(context), options);
   }
 
@@ -266,7 +265,7 @@ export class ZentaoBugSubmissionService {
     if (parsed.projectName && !selected) throw new InvalidLogSubmission("projectName");
     if (parsed.templateId || parsed.templateName) {
       if (!this.templates) throw new Error("Template directory unavailable");
-      const visible = await this.templates(parsed.token, lookupSignal);
+      const { templates: visible, products } = await this.templates(parsed.token, lookupSignal);
       if (parsed.templateId) {
         ticketTemplate = visible.find(item => item.enabled && item.id === parsed.templateId);
         if (!ticketTemplate) throw new InvalidLogSubmission("templateId");
@@ -277,6 +276,7 @@ export class ZentaoBugSubmissionService {
         if (candidate && (!selected || selected.id === candidate.productID)) ticketTemplate = candidate;
       }
       if (ticketTemplate) selected ??= { id: ticketTemplate.productID, name: ticketTemplate.productName };
+      if (!selected && parsed.templateName) selected = productByTemplateName(products, parsed.templateName);
     }
     if (parsed.previousSubmissionId) {
       const storedPrevious = await this.repository.read(parsed.previousSubmissionId!);

@@ -136,7 +136,9 @@ describe("ZenTao BUG intake on the main API", () => {
         async listProducts(token) {
           if (token === "expired") throw new ZentaoProductResolutionError("unauthorized");
           if (token === "offline") throw new ZentaoProductResolutionError("unavailable");
-          return [{ id: 77, name: "Studio" }, { id: 18, name: "Home" }];
+          return [{ id: 77, name: "Studio" }, { id: 18, name: "Home" },
+            { id: 88, name: "NEEWER Home AI" }, { id: 89, name: "Studio A" },
+            { id: 90, name: "Demo" }, { id: 91, name: "DEMO" }];
         },
         async resolveProduct(prompt) {
           assert.equal(prompt, "本地说明 Home");
@@ -158,7 +160,7 @@ describe("ZenTao BUG intake on the main API", () => {
     const input = { token: "caller", submissionSource: "ai_one_click", prompt: "本地说明 Home" };
     const post = (body: unknown, path = "") => fetch(base + path, { method: "POST", ...(body instanceof FormData
       ? { body } : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) });
-    async function check(id: string, body: Record<string, string>, hit: boolean, multipart = false) {
+    async function check(id: string, body: Record<string, string>, hit: boolean, multipart = false, productID = hit ? 77 : 18) {
       const payload = { ...input, submissionId: id, ...body };
       const form = new FormData();
       for (const [key, value] of Object.entries(payload)) form.append(key, value);
@@ -170,14 +172,14 @@ describe("ZenTao BUG intake on the main API", () => {
           await new Promise(resolve => setTimeout(resolve, 10));
           continue;
         }
-        assert.equal(record.source.productID, hit ? 77 : 18);
+        assert.equal(record.source.productID, productID);
         assert.equal(record.analysis?.projectTemplateApplied, hit);
         assert.equal(record.analysis?.pri, hit ? 1 : 3);
         assert.equal(record.analysis?.assignedTo, hit ? "qa.owner" : undefined);
         assert.equal(record.analysis?.title, hit ? "【灯光】连接失败" : "【待确认】连接失败");
         const request = aiRequests.at(-1)!;
         assert.match(request.instructions ?? "", /全局/);
-        assert.match(request.input, /本地说明 Home/);
+        assert.ok(request.input.replaceAll("\r\n", "\n").includes(body.prompt ?? input.prompt));
         assert.doesNotMatch(request.input, /旧项目模板/);
         assert.equal(request.input.split("独立模板正文").length - 1, hit ? 1 : 0);
         return;
@@ -202,10 +204,16 @@ describe("ZenTao BUG intake on the main API", () => {
       assert.equal((await post({ ...input, templateName: "Studio A", token: "expired" })).status, 401);
       assert.equal((await post({ ...input, templateName: "Studio A", token: "offline" })).status, 502);
       await check("exact", { templateName: " Studio A " }, true, true);
-      for (const [n, templateName] of ["studio A", "Studio  A", "Studio-A", "NEEWER Studio A", "Hidden", "Off", "Duplicate"].entries()) {
-        await check("miss-" + n, { templateName }, false);
+      await check("screenshot", { submissionSource: "manual_review", templateName: "Neewer Home AI",
+        prompt: "平台：Desktop\n补充说明：点击发送后页面无响应" }, false, true, 88);
+      await check("product-priority", { templateName: "NEEWER Home AI" }, false, false, 88);
+      await check("miss-0", { templateName: "studio A" }, false, false, 89);
+      for (const [n, templateName] of ["Studio  A", "Studio-A", "NEEWER Studio A", "Hidden", "Off", "Duplicate",
+        "Demo", "Home AI", "NEEWER Home AI 回归"].entries()) {
+        await check("fallback-" + n, { templateName }, false);
       }
       const pc = { submissionSource: "manual_review", projectName: "Home" };
+      await check("pc-product", { ...pc, templateName: "Neewer Home AI" }, false, true);
       await check("pc", { ...pc, templateName: "Studio A" }, false, true);
       await check("pc-duplicate", { ...pc, templateName: "Duplicate" }, false);
       await check("manual", { submissionSource: "manual_review", templateName: "Studio A" }, true);
@@ -229,7 +237,7 @@ describe("ZenTao BUG intake on the main API", () => {
           "/" + id + "/confirm")).ok);
         assert.equal((await repository.read(id))?.analysis?.projectTemplateApplied, hit);
         const linked = { submissionSource: "manual_review", previousSubmissionId: id };
-        await check("linked-" + id, linked, hit);
+        await check("linked-" + id, linked, hit, false, hit ? 77 : 89);
         assert.ok((await post({ ...input, ...linked, submissionId: "linked-" + id })).ok);
       }
       assert.equal(lookups, before);

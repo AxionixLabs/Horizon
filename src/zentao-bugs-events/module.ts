@@ -55,11 +55,13 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
     return client.listProducts(token, signal);
   };
   const templatesFor = async (token: string, signal?: AbortSignal) => {
-    const products = new Map((await productsFor(token, signal)).map(item => [item.id, item.name]));
-    return (await listTemplates()).flatMap(template => {
-      const productName = products.get(template.productID);
+    const products = await productsFor(token, signal);
+    const names = new Map(products.map(item => [item.id, item.name]));
+    const templates = (await listTemplates()).flatMap(template => {
+      const productName = names.get(template.productID);
       return template.enabled && productName ? [{ ...template, productName }] : [];
     });
+    return { products, templates };
   };
   const directory = async (token: string, signal?: AbortSignal) => {
     if (!listProjects || !client.listProducts) throw new ZentaoProductResolutionError("unavailable");
@@ -265,7 +267,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
               return { status: 401, headers, body: { error: "ZenTao token required" } };
             try {
               const items = kind === "products" ? await track(productsFor(token, abort.signal))
-                : (await track(templatesFor(token, abort.signal))).map(({ id, name, productID, productName, platform, titlePrefix, pri }) =>
+                : (await track(templatesFor(token, abort.signal))).templates.map(({ id, name, productID, productName, platform, titlePrefix, pri }) =>
                   ({ id, name, productID, productName, platform, titlePrefix, pri }));
               return { status: 200, headers, body: { items } };
             } catch (error) {

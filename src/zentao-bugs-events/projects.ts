@@ -1,8 +1,19 @@
+import type { IrisTicketTemplate } from "../ai-settings/iris-config.js";
 import { productKeys } from "./client.js";
 
 export interface SubmissionProject { id: string; name: string; status: string }
 type Product = { id: number; name: string };
 export type ProjectDirectory = (token: string, signal?: AbortSignal) => Promise<ReturnType<typeof matchProjects>>;
+export type TemplateDirectory = (token: string, signal?: AbortSignal) => Promise<{
+  products: readonly Product[];
+  templates: readonly IrisTicketTemplate[];
+}>;
+
+export function productByTemplateName(products: readonly Product[], name: string): Product | undefined {
+  const key = name.trim().toLowerCase();
+  const matches = products.filter(product => product.name.trim().toLowerCase() === key);
+  return matches.length === 1 ? matches[0] : undefined;
+}
 
 export function matchProjects(projects: readonly SubmissionProject[], products: readonly Product[]) {
   const active = projects.filter(project => project.status === "active")
