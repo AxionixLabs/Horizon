@@ -94,10 +94,12 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
 
   useEffect(() => {
     if (!inventory) return;
+    // 只对“当前查询已经返回的结果”纠正页码；切页请求还在路上时不能用上一页的数据把用户弹回第 1 页。
+    if (inventory.page !== query.page || inventory.pageSize !== query.pageSize) return;
     const last = Math.max(1, Math.ceil(inventory.total / Math.max(1, inventory.pageSize)));
     const target = Math.min(Math.max(1, inventory.page), last);
     if (query.page !== target) setQuery(current => current.page === target ? current : { ...current, page: target });
-  }, [inventory, query.page]);
+  }, [inventory, query.page, query.pageSize]);
 
   useEffect(() => {
     if (!detail || !inventory) return;
@@ -107,7 +109,7 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
 
   const devices = inventory?.devices ?? [];
   const total = inventory?.total ?? 0;
-  const pages = Math.max(1, Math.ceil(total / Math.max(1, query.pageSize)));
+  const pages = Math.max(1, Math.ceil(total / Math.max(1, inventory?.pageSize ?? query.pageSize)));
   const canManage = inventory?.canManage ?? false;
   const hasFilters = Boolean(query.keyword.trim() || query.categories.length || query.statuses.length
     || query.borrowTypes.length || query.userIds.length);
@@ -340,7 +342,7 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
                   </label>
                   <div className="assets-pager">
                     <button type="button" disabled={query.page <= 1 || refreshing} onClick={() => changePage(query.page - 1)}>上一页</button>
-                    <span className="assets-pager-current" aria-label={`第 ${query.page} 页，共 ${pages} 页`}>{query.page}</span>
+                    <span className="assets-pager-current" aria-label={`第 ${query.page} 页，共 ${pages} 页`}>第 {query.page} / {pages} 页</span>
                     <button type="button" disabled={query.page >= pages || refreshing} onClick={() => changePage(query.page + 1)}>下一页</button>
                   </div>
                 </div>
