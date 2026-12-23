@@ -24,7 +24,7 @@ export async function submissionBugRequest(record: LogSubmissionRecord, token: s
   // An explicit null clears the original versions for this creation attempt.
   const versions = record.editedPrecondition === undefined ? record.precondition : record.editedPrecondition;
   const steps = [
-    ...(versions ? [`<p>【前置条件】<br />测试版本：${richText(versions.testVersion)}<br />系统版本：${richText(versions.osVersion)}</p>`] : []),
+    ...(versions ? [`<p><strong>【前置条件】</strong><br />测试版本：${richText(versions.testVersion)}<br />系统版本：${richText(versions.osVersion)}</p>`] : []),
     `<p><strong>[操作步骤]</strong></p><ol>${operationSteps.map(step => `<li>${richText(step)}</li>`).join("")}</ol>`,
     `<p><strong>[实际结果]</strong></p><p>${richText(actualResult)}</p>`,
     `<p><strong>[期望结果]</strong></p><p>${richText(expectedResult)}</p>`,

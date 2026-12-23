@@ -363,7 +363,7 @@ describe("ZenTao log submissions", () => {
     });
     assert.equal(created, true);
     assert.deepEqual(confirmed?.precondition, versions);
-    assert.ok(receivedSteps.replace(/^<!--[^>]*-->/, "").startsWith("<p>【前置条件】<br />测试版本：&lt;4&gt;<br />系统版本：A&amp;B</p>"));
+    assert.ok(receivedSteps.replace(/^<!--[^>]*-->/, "").startsWith("<p><strong>【前置条件】</strong><br />测试版本：&lt;4&gt;<br />系统版本：A&amp;B</p>"));
     assert.equal(confirmed?.editedSteps?.length, 2);
     assert.deepEqual(confirmed?.editedSteps, ["查看结果", "新增复现动作"]);
     assert.equal(confirmed?.editedActualResult, "2. 新增复现动作后页面报错");
@@ -383,7 +383,7 @@ describe("ZenTao log submissions", () => {
       async resolveAssignee() { return undefined; },
       async createBug() { return { created: true, bugId: 1 }; },
       async createBugWithFiles(bug) {
-        assert.ok(String(bug.steps).replace(/^<!--[^>]*-->/, "").startsWith("<p>【前置条件】<br />测试版本：3.4.2<br />系统版本：Android 15</p>"));
+        assert.ok(String(bug.steps).replace(/^<!--[^>]*-->/, "").startsWith("<p><strong>【前置条件】</strong><br />测试版本：3.4.2<br />系统版本：Android 15</p>"));
         created = true;
         return { created: true, bugId: 4588, attachments: [] };
       },
@@ -487,7 +487,7 @@ describe("ZenTao log submissions", () => {
       "<p><strong>[实际结果]</strong></p><p>failed</p>",
       "<p><strong>[期望结果]</strong></p><p>passed</p>",
     ].join("<p><br /></p>");
-    assert.equal(await render(record), "<p>【前置条件】<br />测试版本：3.4.2<br />系统版本：Android 15</p><p><br /></p>" + legacy);
+    assert.equal(await render(record), "<p><strong>【前置条件】</strong><br />测试版本：3.4.2<br />系统版本：Android 15</p><p><br /></p>" + legacy);
     assert.equal(await render({ ...record, precondition: undefined }), legacy);
     assert.equal(await render({ ...record, editedPrecondition: null }), legacy);
     assert.equal(second?.analysis?.title, "备注后的缺陷");
