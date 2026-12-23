@@ -43,9 +43,8 @@
 | model | string | 型号 |
 | imei | string | IMEI，可为空 |
 | osVersion | string | 系统版本 |
-| internalUse | string | 内测用途 |
 | userId | string | 当前使用人账号，空闲为空 |
-| userName | string | 使用人姓名，空闲为空 |
+| userName | string | 使用人姓名（按 userId 从人员目录匹配），空闲为空 |
 | borrowType | string | internal / external |
 | dueDate | string | 预计归还日期，仅组外 |
 | borrowedAt | string | 借出日期 |
@@ -53,6 +52,8 @@
 | overdueDays | integer | 逾期天数，仅组外 |
 | isOverdue | boolean | 是否逾期，仅组外 |
 | createdAt | string | 入库时间 |
+
+原 `internalUse`（内测用途）只是选填展示字段，不参与查询、借还、权限或校验，现已从资产资料和上报接口中移除。旧台账里即使还保留该键，接口也不再返回；上报时若仍携带会被忽略。
 
 ## 1. 上报设备
 
@@ -68,10 +69,9 @@
 | model | string | 否 | ≤200 字符 |
 | imei | string | 否 | ≤32 字符；只识别 14–16 位数字 |
 | osVersion | string | 否 | ≤200 字符 |
-| internalUse | string | 否 | ≤100 字符 |
 
 ```json
-{ "serial": "a50a63e5", "brand": "Xiaomi", "model": "25019PNF3C", "imei": "356938035643809", "osVersion": "17", "internalUse": "自动化测试" }
+{ "serial": "a50a63e5", "brand": "Xiaomi", "model": "25019PNF3C", "imei": "356938035643809", "osVersion": "17" }
 ```
 
 ### 响应参数

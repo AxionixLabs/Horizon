@@ -9,8 +9,6 @@ export interface AssetDetails {
   model?: string;
   imei?: string;
   osVersion?: string;
-  /** 内测用途：四类资产共用。 */
-  internalUse?: string;
 }
 
 export interface CurrentLoan {
@@ -47,8 +45,6 @@ export interface LegacyAssetRecord {
   name?: string;
   imei?: string;
   osVersion?: string;
-  internalUse?: string;
-  purpose?: string;
   currentLoan?: CurrentLoan | null;
   userId?: string;
   borrowerId?: string;
@@ -66,7 +62,6 @@ export interface CreateAssetInput {
   model?: string;
   imei?: string;
   osVersion?: string;
-  internalUse?: string;
 }
 
 export interface UpdateAssetInput extends CreateAssetInput {

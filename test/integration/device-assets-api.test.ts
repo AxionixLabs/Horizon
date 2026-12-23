@@ -15,7 +15,8 @@ import { PhoneLoanTemplateService } from "../../src/phone-loans/template-service
 const now = new Date("2026-12-12T02:00:00.000Z");
 const OK = { "x-client-account": "zhangsan" };
 
-function setup(accounts = ["zhangsan"], zentaoUsers?: () => Promise<readonly { account: string; realname: string }[]>) {
+function setup(accounts = ["zhangsan"], zentaoUsers?: () => Promise<readonly { account: string; realname: string }[]>,
+  personnel: readonly { userId: string; name: string }[] = []) {
   const loans = new PhoneLoanService(
     new InMemoryPhoneLoanRepository(),
     new PhoneLoanTemplateService(new InMemoryNotificationTemplateRepository(), () => now),
@@ -25,7 +26,7 @@ function setup(accounts = ["zhangsan"], zentaoUsers?: () => Promise<readonly { a
   const runtime = new RelayRuntime();
   const clients = new DeviceAssetClientService(new InMemoryDeviceAssetClientSettingsRepository(), accounts);
   runtime.register(createDeviceAssetsModule(
-    new DeviceAssetService(loans, new InMemoryDeviceSerialRepository()),
+    new DeviceAssetService(loans, new InMemoryDeviceSerialRepository(), async () => personnel),
     clients, zentaoUsers,
   ));
   const call = async (method: string, path: string, body?: unknown,
@@ -147,6 +148,32 @@ test("multi-IMEI phones match either number for lookup and duplicate checks", as
       const duplicated = await call("POST", "/device-assets/report", { imei });
       assert.equal(duplicated.status, 409);
     }
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test("lookup resolves the borrower userId to the personnel name and drops retired internalUse", async () => {
+  const { runtime, loans, call } = setup(["zhangsan"], undefined, [
+    { userId: "110517211537620058", name: "陈仕奇" },
+    { userId: "u-other", name: "其他用户" },
+  ]);
+  try {
+    const created = await call("POST", "/device-assets/report", {
+      imei: "356938035643809", brand: "google", model: "Pixel 9", internalUse: "资产首次登记",
+    });
+    assert.equal(created.status, 201);
+    const asset = created.body as { id: string; version: number };
+    assert.equal("internalUse" in (created.body as object), false);
+
+    await loans.borrow(asset.id, { version: asset.version, borrowType: "internal", userId: "110517211537620058" }, "admin");
+    const found = await call("GET", "/device-assets/lookup?imei=356938035643809");
+    assert.equal(found.status, 200);
+    const body = found.body as { userId?: string; userName?: string; borrowType?: string; internalUse?: string };
+    assert.equal(body.userId, "110517211537620058");
+    assert.equal(body.userName, "陈仕奇");
+    assert.equal(body.borrowType, "internal");
+    assert.equal(body.internalUse, undefined);
   } finally {
     await runtime.dispose();
   }

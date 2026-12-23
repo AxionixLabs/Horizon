@@ -154,7 +154,8 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createPlantClimateModule(config.plantClimate),
     createPlantSuggestionModule(plantRepository, aiSettings, id => securityService.resolvePrincipal(id), config.ai),
     createDeviceAssetsModule(
-      new DeviceAssetService(phoneLoanService, database ? new PostgresDeviceSerialRepository(database) : new InMemoryDeviceSerialRepository()),
+      new DeviceAssetService(phoneLoanService, database ? new PostgresDeviceSerialRepository(database) : new InMemoryDeviceSerialRepository(),
+        () => releaseTestingRepository.listPersonnel()),
       deviceAssetClients, zentaoUsers),
     createOvertimeModule(database ? new PostgresOvertimeRepository(database) : new InMemoryOvertimeRepository(), config.ai ? {
       ai: config.ai, settings: aiSettings, repository: database ? new PostgresWorkflowRepository(database) : new InMemoryWorkflowRepository(),

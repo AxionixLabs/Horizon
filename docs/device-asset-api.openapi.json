@@ -22,7 +22,6 @@
           "model": { "type": "string" },
           "imei": { "type": "string", "nullable": true },
           "osVersion": { "type": "string" },
-          "internalUse": { "type": "string" },
           "userId": { "type": "string", "nullable": true },
           "userName": { "type": "string", "nullable": true },
           "borrowType": { "type": "string", "nullable": true, "enum": ["internal", "external"] },
@@ -42,8 +41,7 @@
           "brand": { "type": "string", "maxLength": 200 },
           "model": { "type": "string", "maxLength": 200 },
           "imei": { "type": "string", "maxLength": 32 },
-          "osVersion": { "type": "string", "maxLength": 200 },
-          "internalUse": { "type": "string", "maxLength": 100 }
+          "osVersion": { "type": "string", "maxLength": 200 }
         }
       },
       "ReturnRequest": {

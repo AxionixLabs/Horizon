@@ -39,8 +39,6 @@ export interface AssetView {
   model?: string;
   imei?: string;
   osVersion?: string;
-  /** 内测用途：四类资产共用。 */
-  internalUse?: string;
   borrowType?: BorrowMode;
   userId?: string;
   userName?: string;
@@ -95,7 +93,6 @@ export interface AssetDraft {
   model?: string;
   imei?: string;
   osVersion?: string;
-  internalUse?: string;
 }
 
 export interface BorrowDraft {
@@ -141,7 +138,6 @@ export function readAsset(raw: unknown): AssetView | undefined {
     model: readText(record.model) ?? readText(record.name),
     imei: readText(record.imei),
     osVersion: readText(record.osVersion),
-    internalUse: readText(record.internalUse),
     borrowType: status === "borrowed" ? borrowType ?? (dueDate ? "external" : "internal") : undefined,
     userId: readText(record.userId),
     userName: readText(record.userName),
@@ -195,7 +191,6 @@ function assetPayload(draft: AssetDraft): Record<string, unknown> {
     model: draft.model,
     imei: draft.imei,
     osVersion: draft.osVersion,
-    internalUse: draft.internalUse,
   };
 }
 
@@ -246,7 +241,6 @@ export const ASSET_EXPORT_FIELDS: readonly AssetExportField[] = [
   { key: "model", label: "型号", value: asset => asset.model ?? "" },
   { key: "imei", label: "IMEI", value: asset => asset.imei ?? "" },
   { key: "osVersion", label: "系统版本", value: asset => asset.osVersion ?? "" },
-  { key: "internalUse", label: "内测用途", value: asset => asset.internalUse ?? "" },
   { key: "status", label: "设备状态", value: asset => asset.status === "available" ? "空闲" : asset.isOverdue ? "已超期" : "已借出" },
   { key: "borrowType", label: "借用方式", value: asset => asset.borrowType ? ({ internal: "组内协调", external: "组外借用" }[asset.borrowType]) : "" },
   { key: "user", label: "使用人", value: asset => asset.userName ?? asset.userId ?? "" },

@@ -58,9 +58,9 @@ test("all asset categories share the same optional fields and incremental system
   assert.ok(empty.createdAt);
   assert.equal(empty.userId, undefined);
   assert.equal(empty.overdueDays, undefined);
-  for (const field of ["brand", "model", "imei", "osVersion", "internalUse"] as const) assert.equal(empty[field], undefined, `empty.${field}`);
+  for (const field of ["brand", "model", "imei", "osVersion"] as const) assert.equal(empty[field], undefined, `empty.${field}`);
 
-  const details = { brand: "Apple", model: "iPhone", imei: "123", osVersion: "18.0", internalUse: "兼容性测试" };
+  const details = { brand: "Apple", model: "iPhone", imei: "123", osVersion: "18.0" };
   let expectedId = 2;
   for (const category of ["phone", "tablet", "laptop", "accessory"] as const) {
     const asset = await service.create({ category, ...details }, admin);
@@ -78,17 +78,17 @@ test("asset fields are optional for every category and can be cleared on edit", 
   const { service } = setup();
   for (const category of ["phone", "tablet", "laptop", "accessory"] as const) {
     const asset = await service.create({ category }, admin);
-    for (const field of ["brand", "model", "imei", "osVersion", "internalUse"] as const) {
+    for (const field of ["brand", "model", "imei", "osVersion"] as const) {
       assert.equal(asset[field], undefined, `${category}.${field}`);
     }
   }
 
   const filled = await service.create({ category: "accessory", brand: "绿联", model: "数据线", imei: "123",
-    osVersion: "18.0", internalUse: "兼容性测试" }, admin);
+    osVersion: "18.0" }, admin);
   const cleared = await service.update(filled.id, { version: filled.version, brand: "", model: " ",
-    imei: "", osVersion: "", internalUse: "" }, admin);
+    imei: "", osVersion: "" }, admin);
   assert.equal(cleared.version, filled.version + 1);
-  for (const field of ["brand", "model", "imei", "osVersion", "internalUse"] as const) assert.equal(cleared[field], undefined, `cleared.${field}`);
+  for (const field of ["brand", "model", "imei", "osVersion"] as const) assert.equal(cleared[field], undefined, `cleared.${field}`);
 });
 
 test("legacy accessory name records are read as model", async () => {

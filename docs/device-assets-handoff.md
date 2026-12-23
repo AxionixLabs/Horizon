@@ -42,7 +42,6 @@ X-Client-Account: zhangsan
 | `category` | 固定 `phone` |
 | `brand` / `model` / `osVersion` | ≤200 字符 |
 | `imei` | ≤32 字符，只识别 14–16 位连续数字，识别不到按未提供 |
-| `internalUse` | ≤100 字符 |
 
 查重：先 IMEI（数字部分精确），再 serial（映射表）。命中返回 409，不更新已有资产。
 

@@ -11,7 +11,7 @@ import {
 } from "./phone-loan-api.js";
 import { UnsavedDialog } from "./UnsavedDialog.js";
 
-type FieldKey = "brand" | "model" | "imei" | "osVersion" | "internalUse";
+type FieldKey = "brand" | "model" | "imei" | "osVersion";
 type FieldValues = Record<FieldKey, string>;
 
 interface FieldDef { key: FieldKey; label: string; placeholder: string; wide?: boolean }
@@ -21,7 +21,6 @@ const PLACEHOLDERS: Record<FieldKey, string> = {
   model: "如 iPhone 15、折叠手机支架",
   imei: "人工填写，不校验不查重",
   osVersion: "如 iOS 18.2",
-  internalUse: "选填，说明本轮内测用途",
 };
 
 /** 四类资产共用同一套资料字段。 */
@@ -30,7 +29,6 @@ const ASSET_FIELDS: readonly FieldDef[] = [
   { key: "model", label: "型号", placeholder: PLACEHOLDERS.model },
   { key: "imei", label: "IMEI", placeholder: PLACEHOLDERS.imei },
   { key: "osVersion", label: "系统版本", placeholder: PLACEHOLDERS.osVersion },
-  { key: "internalUse", label: "内测用途", placeholder: PLACEHOLDERS.internalUse, wide: true },
 ];
 
 const ALL_FIELDS: readonly FieldKey[] = ASSET_FIELDS.map(field => field.key);
@@ -50,7 +48,7 @@ export function AssetFormDialog({ mode, device, onClose, onSaved, onRecheck }: {
   const initialCategory = device?.category ?? "phone";
   const initialValues = useMemo<FieldValues>(() => ({
     brand: device?.brand ?? "", model: device?.model ?? "",
-    imei: device?.imei ?? "", osVersion: device?.osVersion ?? "", internalUse: device?.internalUse ?? "",
+    imei: device?.imei ?? "", osVersion: device?.osVersion ?? "",
   }), [device]);
   const [category, setCategory] = useState<AssetCategory>(initialCategory);
   const [values, setValues] = useState<FieldValues>(initialValues);
@@ -87,7 +85,6 @@ export function AssetFormDialog({ mode, device, onClose, onSaved, onRecheck }: {
       model: text(values.model),
       imei: text(values.imei),
       osVersion: text(values.osVersion),
-      internalUse: text(values.internalUse),
     };
     try {
       if (mode === "create") {

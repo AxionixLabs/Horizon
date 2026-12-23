@@ -31,7 +31,7 @@ function logRejected(path: string, status: number, reason: string): void {
 }
 
 const FIELD_LABELS: Record<string, string> = {
-  serial: "序列号", brand: "品牌", model: "型号", osVersion: "系统版本", internalUse: "内测用途", version: "版本号",
+  serial: "序列号", brand: "品牌", model: "型号", osVersion: "系统版本", version: "版本号",
 };
 
 const ERROR_MESSAGES: Record<string, string> = {

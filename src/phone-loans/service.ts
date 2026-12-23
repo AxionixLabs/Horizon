@@ -108,7 +108,6 @@ function assetDetails(input: CreateAssetInput | UpdateAssetInput, assetCategory:
     model: text(input.model, "型号"),
     imei: text(input.imei, "IMEI"),
     osVersion: text(input.osVersion, "系统版本"),
-    internalUse: text(input.internalUse, "内测用途"),
   };
 }
 
@@ -130,7 +129,7 @@ function normalizeLoan(raw: Record<string, unknown> | null): CurrentLoan | null 
     ...(borrowedAt ? { borrowedAt } : {}) };
 }
 
-/** 兼容 WIP 旧记录：status/borrowerId/loanType/purpose 一次性转成 V2.2 模型。 */
+/** 兼容 WIP 旧记录：status/borrowerId/loanType 一次性转成 V2.2 模型。 */
 function normalize(record: StoredAssetRecord): AssetRecord {
   const value = record as LegacyAssetRecordView;
   let currentLoan: CurrentLoan | null;
@@ -152,7 +151,7 @@ function normalize(record: StoredAssetRecord): AssetRecord {
     createdAt: value.createdAt ?? new Date(0).toISOString(),
     category: value.category ?? "phone",
     brand: value.brand, model: value.model?.trim() ? value.model : value.name, imei: value.imei,
-    osVersion: value.osVersion, internalUse: value.internalUse ?? value.purpose,
+    osVersion: value.osVersion,
     currentLoan,
   };
 }
@@ -168,8 +167,6 @@ interface LegacyAssetRecordView {
   name?: string;
   imei?: string;
   osVersion?: string;
-  internalUse?: string;
-  purpose?: string;
   currentLoan?: unknown;
   userId?: string;
   borrowerId?: string;
@@ -184,7 +181,7 @@ function present(record: AssetRecord, date: string): AssetView {
   return {
     id: record.id, systemAssetId: record.systemAssetId, version: record.version,
     category: record.category, brand: record.brand, model: record.model,
-    imei: record.imei, osVersion: record.osVersion, internalUse: record.internalUse,
+    imei: record.imei, osVersion: record.osVersion,
     createdAt: record.createdAt,
     ...(loan ? { userId: loan.userId, borrowType: loan.borrowType, dueDate: loan.dueDate, note: loan.note,
       borrowedAt: loan.borrowedAt } : {}),

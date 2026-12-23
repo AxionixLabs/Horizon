@@ -49,7 +49,8 @@ function versionOf(value: unknown): number {
 }
 
 export class DeviceAssetService {
-  constructor(private readonly loans: PhoneLoanService, private readonly serials: DeviceSerialRepository) {}
+  constructor(private readonly loans: PhoneLoanService, private readonly serials: DeviceSerialRepository,
+    private readonly listPersonnel?: () => Promise<readonly { userId: string; name: string }[]>) {}
 
   /** 上报：IMEI / 序列号命中已有资产返回 409，否则新建并记录序列号。 */
   async report(input: unknown, actor: string): Promise<AssetView> {
@@ -63,7 +64,6 @@ export class DeviceAssetService {
     const brand = text(value.brand, "brand", 200);
     const model = text(value.model, "model", 200);
     const osVersion = text(value.osVersion, "osVersion", 200);
-    const internalUse = text(value.internalUse, "internalUse", 100);
     const imei = imeiDigits(value.imei);
 
     if (imei && await this.byImei(imei)) throw new DeviceAssetRequestError(409, "imei already exists");
@@ -71,7 +71,7 @@ export class DeviceAssetService {
 
     const details: CreateAssetInput = { category: "phone",
       ...(brand ? { brand } : {}), ...(model ? { model } : {}),
-      ...(imei ? { imei } : {}), ...(osVersion ? { osVersion } : {}), ...(internalUse ? { internalUse } : {}) };
+      ...(imei ? { imei } : {}), ...(osVersion ? { osVersion } : {}) };
     const asset = await this.loans.create(details, actor);
     if (serial) await this.serials.save(serial, asset.id);
     return asset;
@@ -81,7 +81,10 @@ export class DeviceAssetService {
   async lookup(query: URLSearchParams): Promise<AssetView> {
     const imei = imeiDigits(query.get("imei"));
     if (!imei) throw new DeviceAssetRequestError(400, "imei is missing or invalid");
-    const asset = await this.byImei(imei);
+    const userNames = this.listPersonnel
+      ? new Map((await this.listPersonnel()).map(person => [person.userId, person.name]))
+      : undefined;
+    const asset = await this.byImei(imei, userNames);
     if (!asset) throw new DeviceAssetRequestError(404, "asset not found for imei");
     return asset;
   }
@@ -103,8 +106,8 @@ export class DeviceAssetService {
     }
   }
 
-  private async byImei(imei: string): Promise<AssetView | undefined> {
-    const page = await this.loans.list({ keyword: imei, pageSize: PAGE_SIZE });
+  private async byImei(imei: string, userNames?: ReadonlyMap<string, string>): Promise<AssetView | undefined> {
+    const page = await this.loans.list({ keyword: imei, pageSize: PAGE_SIZE }, userNames);
     return page.items.find(item => storedImeiTokens(item.imei).includes(imei));
   }
 }

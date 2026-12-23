@@ -34,7 +34,7 @@ Content-Type: application/json   （仅 POST）
 ### 上报
 
 ```json
-{ "serial": "a50a63e5", "brand": "Xiaomi", "model": "25019PNF3C", "imei": "356938035643809", "osVersion": "17", "internalUse": "自动化测试" }
+{ "serial": "a50a63e5", "brand": "Xiaomi", "model": "25019PNF3C", "imei": "356938035643809", "osVersion": "17" }
 ```
 
 成功返回资产对象：

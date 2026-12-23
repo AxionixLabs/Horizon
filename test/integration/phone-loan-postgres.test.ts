@@ -54,7 +54,7 @@ test("transactions preserve loan state, audit, templates and reminders across Po
       assert.equal(loaded.templates.find(template => template.key === "overdue")?.updatedAt !== undefined, true);
 
       const device = { brand: "Apple", model: "iPhone", imei: "000123456789012",
-        internalUse: "兼容性测试", osVersion: "18.0" };
+        osVersion: "18.0" };
       const asset = await service.create(device, "admin");
       assert.equal(asset.systemAssetId, "AST-000001");
       const borrow = { version: asset.version, borrowType: "external" as const, userId: "u1",
@@ -114,7 +114,8 @@ test("transactions preserve loan state, audit, templates and reminders across Po
           dueDate: "2026-11-20", purpose: "旧内测用途", brand: "旧机", model: "Legacy" }]);
       const legacyView = (await service.list({ userId: "u9" })).items[0]!;
       assert.equal(legacyView.borrowType, "external");
-      assert.equal(legacyView.internalUse, "旧内测用途");
+      assert.equal("internalUse" in legacyView, false);
+      assert.equal("purpose" in legacyView, false);
 
       const rollback = await service.create(device, "admin");
       await database.query("INSERT INTO phone_loan_outbox (id, event) VALUES ($1, $2)",

@@ -39,7 +39,7 @@ test("POST supports all asset categories with the same optional fields", async (
     assert.match(asset.systemAssetId, /^AST-\d{6}$/);
 
     const details = { brand: "Apple", model: "iPhone", imei: "356938035643809",
-      osVersion: "18.0", internalUse: "兼容性测试" };
+      osVersion: "18.0" };
     for (const category of ["phone", "tablet", "laptop", "accessory"] as const) {
       const body = { category, ...details };
       const response = await call("POST", "/api/v1/management/phone-loans", body);
@@ -63,7 +63,7 @@ test("PATCH keeps category read-only and updates the shared optional fields", as
     const path = `/api/v1/management/phone-loans/${created.id}`;
     assert.equal((await call("PATCH", path, { version: 1, category: "tablet" })).status, 400);
     const details = { brand: "Apple Inc.", model: "iPhone 16", imei: "356938035643810",
-      osVersion: "iOS 19", internalUse: "回归测试" };
+      osVersion: "iOS 19" };
     const updated = await call("PATCH", path, { version: 1, ...details });
     assert.equal(updated.status, 200);
     const updatedBody = updated.body as Record<string, unknown>;
@@ -73,7 +73,7 @@ test("PATCH keeps category read-only and updates the shared optional fields", as
     const cleared = await call("PATCH", path, { version: 2 });
     assert.equal(cleared.status, 200);
     const clearedBody = cleared.body as Record<string, unknown>;
-    for (const field of ["brand", "model", "imei", "osVersion", "internalUse"]) assert.equal(clearedBody[field], undefined, `cleared.${field}`);
+    for (const field of ["brand", "model", "imei", "osVersion"]) assert.equal(clearedBody[field], undefined, `cleared.${field}`);
     assert.equal(clearedBody.version, 3);
   } finally {
     await runtime.dispose();
