@@ -429,6 +429,9 @@ describe("ZenTao BUG intake on the main API", () => {
     try {
       const form = new FormData();
       form.append("submissionId", "main-api-multipart");
+      const versions = { testVersion: "3.4.2", osVersion: "Android 15" };
+      form.set("testVersion", " 3.4.2 ");
+      form.set("osVersion", versions.osVersion);
       form.append("submissionSource", "manual_review");
       form.append("echo", "true");
       form.append("token", "request-zentao-token");
@@ -451,14 +454,20 @@ describe("ZenTao BUG intake on the main API", () => {
         { type: "image/png" }), "reference.png");
       form.append("categories[]", "screenshot");
       form.append("attachmentRoles[]", "reference_image");
+      for (const invalid of ["bad\n", "x".repeat(65)]) {
+        form.set("osVersion", invalid);
+        assert.equal((await fetch(base + "/submissions", { method: "POST", body: form })).status, 400);
+      }
+      form.set("osVersion", versions.osVersion);
       const accepted = await fetch(base + "/submissions", { method: "POST", body: form });
       assert.equal(accepted.status, 202);
-      const receipt = await accepted.json() as { submissionId: string; attachments: Array<{ role?: string }> };
+      const receipt = await accepted.json() as { submissionId: string; precondition?: unknown; attachments: Array<{ role?: string }> };
       assert.equal(receipt.submissionId, "main-api-multipart");
+      assert.deepEqual(receipt.precondition, versions);
       assert.deepEqual(receipt.attachments.map(attachment => attachment.role),
         ["source_log", "defect_recording", "defect_screenshot", "expected_screenshot", "reference_image"]);
 
-      let result: { status?: string; decisionStatus?: string; analysisRevision?: number; analysis?: { applicationAttribution?: { probability?: number };
+      let result: { precondition?: unknown; status?: string; decisionStatus?: string; analysisRevision?: number; analysis?: { applicationAttribution?: { probability?: number };
         routing?: { action?: string; reason?: string } }; outcome?: { action?: string; bugUrl?: string;
           attachments?: Array<{ role?: string }>; richText?: { embedded?: boolean; screenshotFileIds?: number[] } } } = {};
       for (let attempt = 0; attempt < 50; attempt++) {
@@ -469,6 +478,7 @@ describe("ZenTao BUG intake on the main API", () => {
         await new Promise(resolve => setTimeout(resolve, 2));
       }
       assert.equal(result.status, "analyzed");
+      assert.deepEqual(result.precondition, versions);
       assert.equal(result.analysis?.applicationAttribution?.probability, 0.25);
       assert.equal(result.analysis?.routing?.action, "create_bug");
       assert.equal(result.decisionStatus, "awaiting_confirmation");
@@ -486,6 +496,7 @@ describe("ZenTao BUG intake on the main API", () => {
       });
       assert.equal(confirmedResponse.status, 200);
       const confirmed = await confirmedResponse.json() as typeof result;
+      assert.deepEqual(confirmed.precondition, versions);
       assert.equal(confirmed.outcome?.action, "create_bug");
       assert.equal(confirmed.outcome?.bugUrl, "https://zentao.example/bug-view-42.html");
       assert.deepEqual(confirmed.outcome?.attachments?.map(attachment => attachment.role),

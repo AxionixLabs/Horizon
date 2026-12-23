@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { ZENTAO_ATTACHMENT_CATEGORIES, ZENTAO_ATTACHMENT_ROLES, ZENTAO_SUBMISSION_SOURCES,
-  type AiOneClickPromptInput, type LogSubmissionInput, type ZentaoAttachmentCategory, type ZentaoAttachmentRole,
+  type AiOneClickPromptInput, type LogSubmissionInput, type SubmissionPrecondition, type ZentaoAttachmentCategory, type ZentaoAttachmentRole,
   type ZentaoBugAttachment, type ZentaoBugSourceContext, type ZentaoSubmissionSource } from "./types.js";
 
 export const MAX_LOG_BYTES = 10 * 1024 * 1024;
@@ -20,6 +20,7 @@ export type LogSubmissionDecision = {
   token?: string;
   remark?: string;
   assignedTo?: string;
+  editedPrecondition?: SubmissionPrecondition | null;
   editedSteps?: string[];
   editedActualResult?: string;
   editedExpectedResult?: string;
@@ -49,6 +50,12 @@ function singleLineText(value: unknown, field: string, maximum: number, required
   const normalized = value.trim();
   if ((required && !normalized) || Array.from(normalized).length > maximum) throw new InvalidLogSubmission(field);
   return normalized || undefined;
+}
+
+function parsePrecondition(value: Record<string, unknown>): SubmissionPrecondition | null {
+  const testVersion = singleLineText(value.testVersion, "testVersion", 64);
+  const osVersion = singleLineText(value.osVersion, "osVersion", 64);
+  return testVersion && osVersion ? { testVersion, osVersion } : null;
 }
 
 function freeText(value: unknown, field: string, maximum: number, required = false): string | undefined {
@@ -191,7 +198,7 @@ function attachments(value: Record<string, unknown>): ZentaoBugAttachment[] {
 
 export function parseLogSubmission(input: unknown): LogSubmissionInput {
   const value = object(input);
-  const allowed = new Set(["submissionId", "previousSubmissionId", "submissionSource", "projectName", "templateId", "templateName", "remark", "echo", "productID", "assignedTo",
+  const allowed = new Set(["submissionId", "previousSubmissionId", "submissionSource", "projectName", "testVersion", "osVersion", "templateId", "templateName", "remark", "echo", "productID", "assignedTo",
     "severity", "pri", "token", "prompt", "attachments", "fileName", "content", "log"]);
   const unknownField = Object.keys(value).find(key => !allowed.has(key));
   if (unknownField) throw new InvalidLogSubmission(`body.${unknownField}`);
@@ -204,7 +211,7 @@ export function parseLogSubmission(input: unknown): LogSubmissionInput {
   if (submissionId && previousSubmissionId === submissionId) throw new InvalidLogSubmission("previousSubmissionId");
   const token = singleLineText(value.token, "token", 8_192, true)!;
   const echo = booleanValue(value.echo, "echo", true);
-  const sourceContext = source(value);
+  const sourceContext = { ...source(value), precondition: parsePrecondition(value) };
   if (value.projectName !== undefined) {
     sourceContext.projectName = singleLineText(value.projectName, "projectName", 128, true);
   }
@@ -240,7 +247,7 @@ export function parseLogSubmission(input: unknown): LogSubmissionInput {
 
 export function parseLogSubmissionDecision(input: unknown): LogSubmissionDecision {
   const value = object(input);
-  const allowed = new Set(["action", "requestId", "analysisRevision", "token", "remark", "assignedTo", "editedSteps", "editedActualResult", "editedExpectedResult"]);
+  const allowed = new Set(["action", "requestId", "analysisRevision", "token", "remark", "assignedTo", "editedPrecondition", "editedSteps", "editedActualResult", "editedExpectedResult"]);
   const unknownField = Object.keys(value).find(key => !allowed.has(key));
   if (unknownField) throw new InvalidLogSubmission(`body.${unknownField}`);
   if (value.action !== "create_bug" && value.action !== "reanalyze") throw new InvalidLogSubmission("action");
@@ -252,6 +259,14 @@ export function parseLogSubmissionDecision(input: unknown): LogSubmissionDecisio
   const remark = value.remark === undefined ? undefined : freeText(value.remark, "remark", MAX_PROMPT_CHARACTERS, true);
   if (value.assignedTo !== undefined && value.action !== "create_bug") throw new InvalidLogSubmission("assignedTo");
   const assignedTo = value.assignedTo === undefined ? undefined : singleLineText(value.assignedTo, "assignedTo", 100, true);
+  let editedPrecondition: SubmissionPrecondition | null | undefined;
+  if (value.editedPrecondition !== undefined) {
+    const edited = object(value.editedPrecondition);
+    if (value.action !== "create_bug" || Object.keys(edited).some(key => key !== "testVersion" && key !== "osVersion")) {
+      throw new InvalidLogSubmission("editedPrecondition");
+    }
+    editedPrecondition = parsePrecondition(edited);
+  }
   let editedSteps: string[] | undefined;
   if (value.editedSteps !== undefined) {
     if (value.action !== "create_bug" || !Array.isArray(value.editedSteps)
@@ -274,5 +289,6 @@ export function parseLogSubmissionDecision(input: unknown): LogSubmissionDecisio
   if (value.action === "reanalyze" && !remark) throw new InvalidLogSubmission("remark");
   return { action: value.action, requestId, analysisRevision, ...(token ? { token } : {}), ...(remark ? { remark } : {}),
     ...(assignedTo ? { assignedTo } : {}), ...(editedSteps ? { editedSteps } : {}), ...(editedActualResult ? { editedActualResult } : {}),
+    ...(editedPrecondition !== undefined ? { editedPrecondition } : {}),
     ...(editedExpectedResult ? { editedExpectedResult } : {}) };
 }

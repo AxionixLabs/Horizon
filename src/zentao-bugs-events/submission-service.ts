@@ -100,6 +100,7 @@ function result(value: LogSubmissionRecord, duplicate: boolean): LogSubmissionRe
     ...(record.source.submissionSource ? { submissionSource: record.source.submissionSource } : {}),
     status: record.status,
     echo: record.echo !== false,
+    ...(record.precondition ? { precondition: record.precondition } : {}),
     ...(record.decisionStatus ? { decisionStatus: record.decisionStatus } : {}),
     ...(record.analysisRevision !== undefined ? { analysisRevision: record.analysisRevision } : {}),
     ...(record.analysisExpiresAt ? { analysisExpiresAt: record.analysisExpiresAt } : {}),
@@ -210,7 +211,8 @@ function analysisSnapshot(analysis: LogAnalysisDraft): LogAnalysisSnapshot {
     competingCauses: analysis.applicationAttribution.competingCauses, warnings: analysis.warnings };
 }
 
-function sameInput(record: LogSubmissionRecord, sha256: string, source: ZentaoBugSourceContext): boolean {
+function sameInput(record: LogSubmissionRecord, sha256: string, source: ZentaoBugSourceContext,
+  precondition: LogSubmissionRecord["precondition"]): boolean {
   const productIsDerived = record.source.submissionSource === "ai_one_click" || Boolean(record.previousSubmissionId)
     || Boolean(record.prompt);
   const submittedSource = (value: ZentaoBugSourceContext) => {
@@ -221,7 +223,8 @@ function sameInput(record: LogSubmissionRecord, sha256: string, source: ZentaoBu
     if (record.previousSubmissionId) delete inputSource.templateName;
     return inputSource;
   };
-  return record.sha256 === sha256 && isDeepStrictEqual(submittedSource(record.source), submittedSource(source));
+  return record.sha256 === sha256 && isDeepStrictEqual(record.precondition ?? null, precondition ?? null)
+    && isDeepStrictEqual(submittedSource(record.source), submittedSource(source));
 }
 
 export class ZentaoBugSubmissionService {
@@ -252,7 +255,7 @@ export class ZentaoBugSubmissionService {
     const existing = await this.repository.read(submissionId);
     if (existing) {
       const normalized = normalize(existing);
-      if (!sameInput(normalized, sha256, source) || normalized.echo !== parsed.echo) {
+      if (!sameInput(normalized, sha256, source, parsed.precondition) || normalized.echo !== parsed.echo) {
         throw new LogSubmissionConflict(submissionId);
       }
       return result(normalized, true);
@@ -322,11 +325,12 @@ export class ZentaoBugSubmissionService {
       ...(previousAnalysis ? { previousAnalysis } : {}),
       attachments,
       echo: parsed.echo,
+      precondition: parsed.precondition ?? null,
       status: "queued",
     }, "analyze", { token: parsed.token });
     if (!await this.repository.save(record)) {
       const concurrent = await this.repository.read(submissionId);
-      if (!concurrent || !sameInput(concurrent, sha256, source) || normalize(concurrent).echo !== parsed.echo) {
+      if (!concurrent || !sameInput(concurrent, sha256, source, parsed.precondition) || normalize(concurrent).echo !== parsed.echo) {
         throw new LogSubmissionConflict(submissionId);
       }
       const normalized = normalize(concurrent);
@@ -386,6 +390,7 @@ export class ZentaoBugSubmissionService {
     const next = this.tasks.prepare({ ...record, lastDecisionRequestId: decision.requestId,
       ...(decision.action === "reanalyze" ? { decisionStatus: "reanalyzing" as const } : {}),
       ...(decision.assignedTo ? { editedAssignedTo: decision.assignedTo } : {}),
+      editedPrecondition: decision.editedPrecondition,
       ...(decision.editedSteps ? { editedSteps: decision.editedSteps } : {}),
       ...(decision.editedActualResult ? { editedActualResult: decision.editedActualResult } : {}),
       ...(decision.editedExpectedResult ? { editedExpectedResult: decision.editedExpectedResult } : {}) },

@@ -172,11 +172,17 @@ export interface LogAnalysisDraft {
   model?: LogAnalysisModel;
 }
 
+export interface SubmissionPrecondition {
+  testVersion: string;
+  osVersion: string;
+}
+
 export interface LogSubmissionInput extends Omit<ZentaoBugSourceContext, "type" | "project" | "execution" | "story"> {
   submissionId?: string;
   previousSubmissionId?: string;
   submissionSource: ZentaoSubmissionSource;
   echo: boolean;
+  precondition?: SubmissionPrecondition | null;
   prompt?: AiOneClickPromptInput;
   token: string;
   attachments: ZentaoBugAttachment[];
@@ -271,6 +277,8 @@ export interface LogSubmissionRecord {
   attachments: Array<ZentaoBugAttachment & { size: number; sha256: string }>;
   status: LogSubmissionStatus;
   echo?: boolean;
+  precondition?: SubmissionPrecondition | null;
+  editedPrecondition?: SubmissionPrecondition | null;
   decisionStatus?: LogSubmissionDecisionStatus;
   analysisRevision?: number;
   analysisExpiresAt?: string;
@@ -296,6 +304,7 @@ export interface LogSubmissionResult {
   submissionSource?: ZentaoSubmissionSource;
   status: LogSubmissionStatus;
   echo: boolean;
+  precondition?: SubmissionPrecondition | null;
   decisionStatus?: LogSubmissionDecisionStatus;
   analysisRevision?: number;
   analysisExpiresAt?: string;

@@ -8,7 +8,7 @@ import { DingTalkLogSubmissionNotifier, DingTalkLogSubmissionUserDirectory }
   from "../../src/zentao-bugs-events/dingtalk-webhook.js";
 import type { LogAnalyzer } from "../../src/zentao-bugs-events/log-analysis.js";
 import { ZentaoBugsEventsService } from "../../src/zentao-bugs-events/service.js";
-import { MAX_LOG_BYTES, parseLogSubmission } from "../../src/zentao-bugs-events/submission-payload.js";
+import { MAX_LOG_BYTES, parseLogSubmission, parseLogSubmissionDecision } from "../../src/zentao-bugs-events/submission-payload.js";
 import { InMemoryLogSubmissionRepository } from "../../src/zentao-bugs-events/submission-repository.js";
 import { submissionBugRequest } from "../../src/zentao-bugs-events/submission-bug.js";
 import { LogSubmissionConflict, LogSubmissionExpiredError, ZentaoBugSubmissionService } from "../../src/zentao-bugs-events/submission-service.js";
@@ -64,6 +64,22 @@ async function until(service: ZentaoBugSubmissionService, status: string, submis
 }
 
 describe("ZenTao log submissions", () => {
+  it("validates both versions independently and treats incomplete pairs as absent", () => {
+    const decision = { action: "create_bug", requestId: "versions", analysisRevision: 1, token: "token" };
+    for (const field of ["testVersion", "osVersion"]) {
+      for (const invalid of ["x".repeat(65), "x\r", "\nx", "a\0b", 123]) {
+        assert.throws(() => parseLogSubmission({ ...input, [field]: invalid }), { field });
+        assert.throws(() => parseLogSubmissionDecision({ ...decision, editedPrecondition: { [field]: invalid } }), { field });
+      }
+    }
+    const testVersion = "📱".repeat(64);
+    assert.deepEqual(parseLogSubmission({ ...input, testVersion, osVersion: " Android " }).precondition,
+      { testVersion, osVersion: "Android" });
+    assert.equal(parseLogSubmission({ ...input, testVersion }).precondition, null);
+    assert.equal(parseLogSubmissionDecision({ ...decision, editedPrecondition: { testVersion, osVersion: " " } }).editedPrecondition, null);
+    assert.throws(() => parseLogSubmissionDecision({ ...decision, action: "reanalyze", editedPrecondition: {} }));
+  });
+
   it("validates a maximum-size Base64 log without overflowing the regular expression stack", () => {
     const contentBase64 = Buffer.alloc(MAX_LOG_BYTES, 0x61).toString("base64");
 
@@ -333,15 +349,21 @@ describe("ZenTao log submissions", () => {
     const service = new ZentaoBugSubmissionService(new InMemoryLogSubmissionRepository(),
       { analyze: async () => ({ ...analysis, steps: ["打开页面", "点击连接", "查看结果"], actualResult: "2. 点击连接后页面报错" }) }, client);
 
-    await service.submit({ ...input, submissionId: "edited-step-count" });
+    const versions = { testVersion: "3.4.2", osVersion: "Android 15" };
+    const request = { ...input, ...versions, submissionId: "edited-step-count" };
+    await service.submit(request);
+    await assert.rejects(service.submit({ ...request, testVersion: "other" }), LogSubmissionConflict);
     const completed = await until(service, "analyzed", "edited-step-count");
     const confirmed = await service.confirm("edited-step-count", {
       action: "create_bug", requestId: "edited-step-count-confirm", analysisRevision: completed.analysisRevision,
       token: "token", editedSteps: ["查看结果", "新增复现动作"],
+      editedPrecondition: { testVersion: " <4> ", osVersion: "A&B" },
       editedActualResult: "2. 新增复现动作后页面报错",
       editedExpectedResult: "页面应显示新增复现动作后的正常结果",
     });
     assert.equal(created, true);
+    assert.deepEqual(confirmed?.precondition, versions);
+    assert.ok(receivedSteps.replace(/^<!--[^>]*-->/, "").startsWith("<p>【前置条件】<br />测试版本：&lt;4&gt;<br />系统版本：A&amp;B</p>"));
     assert.equal(confirmed?.editedSteps?.length, 2);
     assert.deepEqual(confirmed?.editedSteps, ["查看结果", "新增复现动作"]);
     assert.equal(confirmed?.editedActualResult, "2. 新增复现动作后页面报错");
@@ -360,12 +382,16 @@ describe("ZenTao log submissions", () => {
       async resolveProduct() { return { id: 1, name: "Product" }; },
       async resolveAssignee() { return undefined; },
       async createBug() { return { created: true, bugId: 1 }; },
-      async createBugWithFiles() { created = true; return { created: true, bugId: 4588, attachments: [] }; },
+      async createBugWithFiles(bug) {
+        assert.ok(String(bug.steps).replace(/^<!--[^>]*-->/, "").startsWith("<p>【前置条件】<br />测试版本：3.4.2<br />系统版本：Android 15</p>"));
+        created = true;
+        return { created: true, bugId: 4588, attachments: [] };
+      },
       async attachFiles() { return []; },
     };
     const service = new ZentaoBugSubmissionService(new InMemoryLogSubmissionRepository(),
       { analyze: async () => analysis }, client);
-    const accepted = await service.submit({ submissionId: "normal-auto-flow", submissionSource: "ai_one_click",
+    const accepted = await service.submit({ submissionId: "normal-auto-flow", testVersion: "3.4.2", osVersion: "Android 15", submissionSource: "ai_one_click",
       echo: false, token: "token", assignedTo: "tester", prompt: oneClickPrompt,
       attachments: [attachment("log", "phone.log", "failed"),
         attachment("screen_recording", "recording.mp4", "video"),
@@ -442,7 +468,8 @@ describe("ZenTao log submissions", () => {
     } };
     const service = new ZentaoBugSubmissionService(repository, analyzer);
 
-    await service.submit({ ...input, submissionId: "remark-reanalysis" });
+    const versions = { testVersion: "3.4.2", osVersion: "Android 15" };
+    await service.submit({ ...input, ...versions, submissionId: "remark-reanalysis" });
     const first = await until(service, "analyzed", "remark-reanalysis");
     const second = await service.confirm("remark-reanalysis", {
       action: "reanalyze", requestId: "remark-001", analysisRevision: first.analysisRevision,
@@ -451,6 +478,18 @@ describe("ZenTao log submissions", () => {
 
     assert.equal(second?.decisionStatus, "awaiting_confirmation");
     assert.equal(second?.analysisRevision, 2);
+    assert.deepEqual(second?.precondition, versions);
+    const record = (await repository.read("remark-reanalysis"))!;
+    const render = async (value: LogSubmissionRecord) =>
+      (await submissionBugRequest(value, "token", { async resolveAssignee() { return undefined; } })).steps;
+    const legacy = [
+      "<p><strong>[操作步骤]</strong></p><ol><li>点击连接</li></ol>",
+      "<p><strong>[实际结果]</strong></p><p>failed</p>",
+      "<p><strong>[期望结果]</strong></p><p>passed</p>",
+    ].join("<p><br /></p>");
+    assert.equal(await render(record), "<p>【前置条件】<br />测试版本：3.4.2<br />系统版本：Android 15</p><p><br /></p>" + legacy);
+    assert.equal(await render({ ...record, precondition: undefined }), legacy);
+    assert.equal(await render({ ...record, editedPrecondition: null }), legacy);
     assert.equal(second?.analysis?.title, "备注后的缺陷");
     assert.equal(contexts[1]?.userRemark, "用户补充：点击连接后设备立即断开。");
     assert.equal(contexts[1]?.previousAnalysis?.title, analysis.title);

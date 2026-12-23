@@ -566,7 +566,7 @@ export class HttpZentaoBugsClient implements ZentaoBugsClient {
 
   async findCreatedBug(productId: number, creationKey: string, token: string,
     signal?: AbortSignal): Promise<ZentaoBugCreateWithAttachmentResult | undefined> {
-    if (!Number.isSafeInteger(productId) || productId < 1 || !new RegExp(`^${PLATFORM_SUBMISSION_PREFIX}[a-f0-9]{64}$`).test(creationKey)) throw new Error("Invalid creation lookup");
+    if (!Number.isSafeInteger(productId) || productId < 1 || !new RegExp(`^(?:${PLATFORM_SUBMISSION_PREFIX}|horizon-)[a-f0-9]{64}$`).test(creationKey)) throw new Error("Invalid creation lookup");
     const requestToken = credential(token);
     const requestSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs);
     const seen = new Set<number>();
