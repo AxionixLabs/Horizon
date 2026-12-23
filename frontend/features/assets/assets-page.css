@@ -201,8 +201,8 @@
 .assets-status { margin: 0; padding: 22px 24px; color: var(--muted); }
 .assets-status[role="alert"] { color: var(--bad); }
 
-.asset-clients-dialog { width: min(780px, 100%); }
-.asset-clients-dialog.asset-modal { width: min(780px, 100%); }
+/* 固定宽高，加载态和就绪态使用同一尺寸，避免数据返回后弹窗重新居中跳动。 */
+.asset-clients-dialog { width: min(780px, 100%); height: min(686px, calc(100dvh - 64px)); }
 .asset-clients-head { gap: 16px; }
 .asset-clients-head > div { min-width: 0; }
 .asset-clients-body { padding-top: 18px; }
