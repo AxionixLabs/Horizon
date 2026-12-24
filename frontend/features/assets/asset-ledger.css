@@ -106,18 +106,14 @@
 .assets-check-cell input, .asset-export-modal input[type="checkbox"] {
   display: block; margin: 0; padding: 0; width: 15px; height: 15px; min-height: 0; accent-color: var(--asset-accent); cursor: pointer;
 }
-.assets-device { width: 30%; }
-.assets-number { width: 22%; }
-.assets-state { width: 12%; text-align: center; }
-.assets-person { width: 15%; }
-.assets-date { width: 10%; }
-.assets-table .assets-actions { width: 11%; min-width: 0; padding-right: var(--ledger-inset); text-align: center; }
-.assets-table[data-can-manage="true"] .assets-device { width: 27%; }
-.assets-table[data-can-manage="true"] .assets-number { width: 20%; }
-.assets-table[data-can-manage="true"] .assets-state { width: 11%; }
-.assets-table[data-can-manage="true"] .assets-person { width: 15%; }
-.assets-table[data-can-manage="true"] .assets-date { width: 10%; }
-.assets-table[data-can-manage="true"] .assets-actions { width: 14%; }
+.assets-device { width: 24%; }
+.assets-table[data-can-manage="true"] .assets-device { width: 21%; }
+.assets-number { width: 16%; }
+.assets-os { width: 12%; }
+.assets-state { width: 10%; text-align: center; }
+.assets-person { width: 13%; }
+.assets-date { width: 11%; }
+.assets-table .assets-actions { width: 14%; min-width: 0; padding-right: var(--ledger-inset); text-align: center; }
 .assets-device-info { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .assets-device-info > div { min-width: 0; }
 .assets-type-icon {
@@ -137,10 +133,10 @@
 .assets-cell-sub, .assets-user-name { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .assets-user-name { font-weight: 500; }
 .assets-cell-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
-.assets-os-inline { display: block; }
-.assets-number .assets-mono { display: grid; font-size: 12.5px; line-height: 1.5; }
+.assets-os-inline { display: none; }
+.assets-number .assets-mono { display: grid; font-size: 13px; line-height: 1.5; }
 .assets-date, .assets-os { color: var(--secondary); font-variant-numeric: tabular-nums; font-size: 13px; }
-.assets-due { display: grid; gap: 3px; white-space: nowrap; }
+.assets-due { display: grid; gap: 2px; white-space: nowrap; }
 .assets-overdue-days { font-size: 12px; color: var(--asset-danger); }
 .assets-table .assets-empty-text { color: color-mix(in srgb, var(--quiet) 62%, var(--panel)); }
 .assets-row-ops { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: nowrap; }
@@ -179,7 +175,7 @@
 .assets-skeleton { overflow: clip; }
 
 @container asset-area (min-width: 1150px) {
-  .assets-table .assets-actions { width: 11%; }
+  .assets-table .assets-actions { width: 14%; }
   .assets-edit { width: auto; gap: 5px; padding: 0 9px; }
   .assets-edit span { display: inline; }
   .assets-table tbody td { height: 68px; }
@@ -189,7 +185,7 @@
   .assets-table .assets-check-cell { min-width: 34px; padding-left: 14px; }
   .assets-table .assets-actions { width: 15%; padding-right: 12px; }
   .assets-device-info { gap: 7px; }
-  .assets-number { width: 170px; }
+  .assets-number { width: 148px; }
   .assets-number .assets-mono { font-size: 12px; }
   .assets-date { width: 100px; }
   .assets-state { width: 83px; }
@@ -199,7 +195,8 @@
   .assets-filters { grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 15%)) auto; gap: 8px; }
 }
 @container asset-area (min-width: 691px) and (max-width: 916px) {
-  .assets-number .assets-os-inline { display: block; }
+  .assets-table .assets-os { display: none; }
+  .assets-number .assets-os-inline { display: inline; }
   .assets-number .assets-cell-sub { display: block; }
 }
 @container asset-area (max-width: 875px) {

@@ -38,7 +38,8 @@ export function AssetTable({ devices, canManage, canBorrow, canReturn, selectedI
         {canManage && <th scope="col" className="assets-check-cell"><input type="checkbox" ref={selectAll}
           aria-label="选择当前页全部资产" checked={allSelected} onChange={event => togglePage(event.target.checked)} /></th>}
         <th scope="col" className="assets-device">设备信息</th>
-        <th scope="col" className="assets-number">识别信息</th>
+        <th scope="col" className="assets-number">IMEI<span className="assets-os-inline"> / 系统</span></th>
+        <th scope="col" className="assets-os">系统版本</th>
         <th scope="col" className="assets-state">设备状态</th>
         <th scope="col" className="assets-person">使用人</th>
         <th scope="col" className="assets-date">预计归还</th>
@@ -62,9 +63,10 @@ export function AssetTable({ devices, canManage, canBorrow, canReturn, selectedI
               </div>
             </div>
           </td>
-          <td className="assets-number" data-label="识别信息">{device.imei
+          <td className="assets-number" data-label="IMEI">{device.imei
             ? <Imei value={device.imei} /> : <span className="assets-empty-text">—</span>}
             {device.osVersion && <span className="assets-os-inline assets-cell-sub">{device.osVersion}</span>}</td>
+          <td className="assets-os" data-label="系统版本">{device.osVersion || <span className="assets-empty-text">—</span>}</td>
           <td className="assets-state"><span className="asset-chip" data-tone={status.key}>{status.label}</span></td>
           <td className="assets-person" data-label="使用人">{user
             ? <div><span className="assets-user-name" title={user}>{user}</span>
