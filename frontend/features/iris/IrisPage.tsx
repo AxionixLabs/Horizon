@@ -133,7 +133,7 @@ export default function IrisPage({ account, projects }: { account: string; proje
       {tab === 3 && <div className="ir-empty">开发中</div>}
     </div>
     {tab === 0 && (section === "配置" || section === "提示词模板" || section === "独立模板") && saved && <footer className="ir-row">
-      <span role="status">{message || (dirty ? "保存后，服务配置和提示词的修改将一起生效。" : "Iris 按本地模板名称匹配独立模板，旧客户端仍可使用项目模板。")}</span>
+      <span role="status">{message || (dirty ? "保存后，服务配置和提示词的修改将一起生效。" : "优先使用独立模板，名称未命中时按产品匹配项目提示词。")}</span>
       {saved.writable && <button className="platform-primary" disabled={!dirty || busy} onClick={() => void commit()}>{busy ? "保存中…" : "保存配置"}</button>}
     </footer>}
   </section>;

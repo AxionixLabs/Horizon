@@ -1,7 +1,7 @@
 import type { AiService } from "../ai/service.js";
 import type { AiConfig } from "../ai/config.js";
 import { MAX_AI_IMAGES, MAX_AI_IMAGE_BYTES, type AiTextRequest } from "../ai/types.js";
-import { AiLogAnalyzer, InvalidAiLogAnalysis } from "../zentao-bugs-events/ai-log-analysis.js";
+import { AiLogAnalyzer, InvalidAiLogAnalysis, projectTemplateTarget } from "../zentao-bugs-events/ai-log-analysis.js";
 import { productKeys } from "../zentao-bugs-events/client.js";
 import { analysisContext, analysisInput } from "../zentao-bugs-events/submission-service.js";
 import { classifySubmissionFailure } from "../zentao-bugs-events/submission-failure.js";
@@ -99,7 +99,7 @@ export class IrisLab {
     const id = field(body.id, 128);
     const source = action === "test" ? undefined : id ? await this.original(id) : sample(body);
     const templateId = id || !source ? "" : field(body.templateId, 64);
-    const product = templateId || source?.context.templateName || source?.context.ticketTemplate ? undefined : source?.context.prompt?.targetApplication;
+    const product = templateId || !source ? undefined : projectTemplateTarget(source.context);
     const inputs = action === "compare" ? [undefined, body.draft] : [body.draft];
     const plans = await Promise.all(inputs.map(async draft => {
       const settings = await this.iris.resolve(product, productKeys, draft, true);

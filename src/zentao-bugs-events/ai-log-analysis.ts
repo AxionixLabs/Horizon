@@ -461,6 +461,13 @@ function selectLines(lines: readonly string[], identity: ApplicationIdentity,
   return { selected, excerpt, truncated: selected.size < lines.filter(line => line.trim()).length };
 }
 
+export function projectTemplateTarget(context: LogAnalysisContext): string | undefined {
+  if (context.ticketTemplate) return undefined;
+  // Legacy manual submissions without a selected project or template use only the global prompt.
+  if (context.submissionSource === "manual_review" && !context.projectName && !context.templateName) return undefined;
+  return context.prompt?.targetApplication;
+}
+
 export class AiLogAnalyzer implements LogAnalyzer {
   constructor(private readonly generate: Generate, private readonly maxInputCharacters = 30_000,
     private readonly maxOutputTokens = 2_048, private readonly diagnosticSink: DiagnosticSink = () => undefined,
@@ -475,12 +482,12 @@ export class AiLogAnalyzer implements LogAnalyzer {
     const referenceImages = context.referenceImages;
     const referenceImageWarnings = context.referenceImageWarnings;
     const template = context.ticketTemplate;
-    const useProject = !context.templateName && !template && (oneClick || Boolean(context.projectName));
-    const settings = await this.analysisSettings?.(useProject ? context.prompt?.targetApplication : undefined);
+    const project = projectTemplateTarget(context);
+    const settings = await this.analysisSettings?.(project);
     const systemPrompt = (settings?.instructions ?? defaultIrisPrompts)[context.submissionSource];
     const instructions = irisAnalysisInstructions(systemPrompt);
     const promptLabel = oneClick ? "首次提单提示词" : "本次人工补充提示词";
-    const target = (template || useProject) && context.prompt?.targetApplication ? `\n目标应用：${context.prompt.targetApplication}` : "";
+    const target = (template || project) && context.prompt?.targetApplication ? `\n目标应用：${context.prompt.targetApplication}` : "";
     const promptInput = context.prompt ? `${target}\n${promptLabel}：\n${context.prompt.content}\n影响版本：trunk\n` : "";
     const userRemarkInput = context.userRemark ? `\n客户端补充备注（必须结合日志和参考图片重新分析）：\n${context.userRemark}\n` : "";
     const assignedToInput = `\n请求指定的禅道指派人：${context.assignedTo ?? "未提供"}\n`;
@@ -496,7 +503,7 @@ export class AiLogAnalyzer implements LogAnalyzer {
       + fileName.length + 500;
     const projectPrompt = template
       ? "\n独立提单模板（标题前缀、优先级、指派人由服务端处理，标题只写描述）：\n适用平台：" + template.platform + "\n" + template.prompt + "\n"
-      : useProject && settings?.prompt ? "\n项目模板（仅补充分析要求，须遵守系统规则和输出格式）：\n" + settings.prompt : "";
+      : project && settings?.prompt ? "\n项目模板（仅补充分析要求，须遵守系统规则和输出格式）：\n" + settings.prompt : "";
     const supplement = overhead + projectPrompt.length + 1000 <= this.maxInputCharacters ? projectPrompt : "";
     if (template && !supplement) throw new InvalidAiLogAnalysis("template");
     const maximumExcerpt = Math.max(1_000, this.maxInputCharacters - overhead - supplement.length);

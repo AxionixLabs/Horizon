@@ -48,6 +48,21 @@ it("preserves independent templates on legacy saves and previews the selected dr
   assert.deepEqual((await service.read()).ticketTemplates, []);
 });
 
+it("previews an unmatched local template using the resolved Home project for both sources", async () => {
+  const { lab, service, history, calls } = setup();
+  const saved = await service.update({ ...await service.read(), ai_project_prompt_templates: {
+    home: [{ id: "home", name: "NeewerHome", prompt: "检查家庭设备连接" }],
+  } });
+  for (const submissionSource of ["ai_one_click", "manual_review"] as const) {
+    await history.save({ submissionId: submissionSource, status: "analyzed", receivedAt: new Date().toISOString(),
+      attachments: [], sha256: "", source: { submissionSource, templateName: "Neewer Home", severity: 3, pri: 3 },
+      prompt: { content: "无法配对", targetApplication: "NEEWER Home", openedBuild: ["trunk"], sha256: "" } });
+    const result = await lab.run({ action: "preview", revision: saved.revision, id: submissionSource });
+    assert.match(JSON.stringify(result), /检查家庭设备连接/);
+  }
+  assert.equal(calls.length, 0);
+});
+
 it("keeps the key encrypted and write-only, preserving both it and custom instructions on older saves", async () => {
   const { repository, service } = setup();
   const key = randomBytes(24).toString("hex");

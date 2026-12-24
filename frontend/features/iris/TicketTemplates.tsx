@@ -54,7 +54,7 @@ export function TicketTemplates({ items, update }: {
         }}>删除</button>
       </div>
       {current.enabled && items.some(t => t !== current && t.enabled && t.name.trim() === current.name.trim()) &&
-        <p role="status">存在同名启用模板。能同时看到这些模板的用户将只使用本地提示词和全局指令。</p>}
+        <p role="status">存在同名启用模板。若用户可见多个同名模板，将按产品匹配项目提示词。未匹配时仅使用全局指令和提交材料。</p>}
       <p>兼容旧客户端的模板 ID　<code>{current.id}</code></p>
       <div className="ir-grid">
         <label>模板名称<input value={current.name} maxLength={80} onChange={e => edit({ name: e.target.value })} /></label>

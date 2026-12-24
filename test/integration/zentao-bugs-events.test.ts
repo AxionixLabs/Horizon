@@ -144,7 +144,7 @@ describe("ZenTao BUG intake on the main API", () => {
           assert.equal(prompt, "本地说明 Home");
           return { id: 18, name: "Home" };
         },
-      }, repository, undefined, async product => ({ prompt: product ? "旧项目模板" : undefined,
+      }, repository, undefined, async product => ({ prompt: product === "Home" ? "Home 项目规则" : product === "Studio" ? "Studio 项目规则" : undefined,
         generate: async request => {
           if (timeout) throw new AiError("timeout");
           aiRequests.push(request);
@@ -173,14 +173,16 @@ describe("ZenTao BUG intake on the main API", () => {
           continue;
         }
         assert.equal(record.source.productID, productID);
-        assert.equal(record.analysis?.projectTemplateApplied, hit);
+        const usesProject = !hit && productID === 18;
+        assert.equal(record.analysis?.projectTemplateApplied, hit || usesProject);
         assert.equal(record.analysis?.pri, hit ? 1 : 3);
         assert.equal(record.analysis?.assignedTo, hit ? "qa.owner" : undefined);
         assert.equal(record.analysis?.title, hit ? "【灯光】连接失败" : "【待确认】连接失败");
         const request = aiRequests.at(-1)!;
         assert.match(request.instructions ?? "", /全局/);
         assert.ok(request.input.replaceAll("\r\n", "\n").includes(body.prompt ?? input.prompt));
-        assert.doesNotMatch(request.input, /旧项目模板/);
+        assert.equal(request.input.split("Home 项目规则").length - 1, usesProject ? 1 : 0);
+        assert.doesNotMatch(request.input, /Studio 项目规则/);
         assert.equal(request.input.split("独立模板正文").length - 1, hit ? 1 : 0);
         return;
       }
@@ -206,6 +208,8 @@ describe("ZenTao BUG intake on the main API", () => {
       await check("exact", { templateName: " Studio A " }, true, true);
       await check("screenshot", { submissionSource: "manual_review", templateName: "Neewer Home AI",
         prompt: "平台：Desktop\n补充说明：点击发送后页面无响应" }, false, true, 88);
+      await check("home-ios", { templateName: "Neewer Home", os: "ios" }, false, true);
+      await check("home-manual", { templateName: "Neewer Home", submissionSource: "manual_review" }, false, true);
       await check("product-priority", { templateName: "NEEWER Home AI" }, false, false, 88);
       await check("miss-0", { templateName: "studio A" }, false, false, 89);
       for (const [n, templateName] of ["Studio  A", "Studio-A", "NEEWER Studio A", "Hidden", "Off", "Duplicate",
