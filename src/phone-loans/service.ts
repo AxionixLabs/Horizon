@@ -422,6 +422,30 @@ export class PhoneLoanService {
     throw this.conflict();
   }
 
+  /** 延长组外借用的预计归还日期，不改变使用人和借用备注。 */
+  async extend(id: string, version: number, dueDate: string, actorId: string): Promise<AssetView> {
+    requireVersion(version);
+    const date = phoneLoanDate(this.clock());
+    const current = normalize(await this.requireAsset(id));
+    if (current.version !== version) throw this.conflict();
+    const loan = current.currentLoan;
+    if (!loan || loan.borrowType !== "external" || !loan.dueDate) {
+      throw invalid("只有组外借用的已借出或已超期设备可以延期归还");
+    }
+    const nextDueDate = text(dueDate, "预计归还日期", 10);
+    if (!nextDueDate || !isPhoneLoanDate(nextDueDate)) throw invalid("预计归还日期无效");
+    if (nextDueDate <= loan.dueDate) throw invalid("延期日期必须晚于当前预计归还日期");
+    const extended: AssetRecord = {
+      ...current,
+      currentLoan: { ...loan, dueDate: nextDueDate },
+      version: current.version + 1,
+    };
+    const saved = await this.repository.compareAndSwap(extended, current,
+      { kind: "extend", date, actorId, snapshot: extended });
+    if (!saved) throw this.conflict();
+    return present(extended, date);
+  }
+
   async remove(ids: readonly string[]): Promise<string[]> {
     const uniqueIds = [...new Set(ids.map(id => id.trim()).filter(Boolean))];
     if (uniqueIds.length === 0) throw invalid("请选择要删除的资产");

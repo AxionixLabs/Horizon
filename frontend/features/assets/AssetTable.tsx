@@ -3,7 +3,7 @@ import { AssetIcon } from "./AssetIcon.js";
 import { CATEGORY_LABELS, MODE_LABELS, displayName, dueOf, statusOf } from "./assets-model.js";
 import type { AssetView } from "./phone-loan-api.js";
 
-export type LedgerAction = { type: "create" } | { type: "edit" | "borrow" | "return"; device: AssetView };
+export type LedgerAction = { type: "create" } | { type: "edit" | "borrow" | "return" | "extend"; device: AssetView };
 
 interface TableProps {
   devices: AssetView[];
@@ -81,6 +81,8 @@ export function AssetTable({ devices, canManage, canBorrow, canReturn, selectedI
               onClick={() => onAction({ type: device.status === "available" ? "borrow" : "return", device })}>
               {device.status === "available" ? "借出" : "归还"}
             </button>}
+            {canReturn && device.borrowType === "external" && device.dueDate && <button type="button" className="assets-op assets-op-secondary" data-action="extend"
+              onClick={() => onAction({ type: "extend", device })}>延期</button>}
             {canManage && <button type="button" className="assets-edit" aria-label={`编辑资料：${name}`} title="编辑资料"
               onClick={() => onAction({ type: "edit", device })}><AssetIcon name="edit" /><span>编辑</span></button>
             }

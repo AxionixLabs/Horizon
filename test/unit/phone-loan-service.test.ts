@@ -128,6 +128,27 @@ test("borrows with a single user and borrow type; external requires the due date
   assert.equal(external.note, "外借");
 });
 
+test("extends only external loans and keeps the original borrower details", async () => {
+  const { service } = setup();
+  const asset = await service.create({ brand: "Apple", model: "iPhone" }, admin);
+  const borrowed = await service.borrow(asset.id,
+    { version: asset.version, borrowType: "external", userId: "u1", dueDate: "2026-11-29", note: "联调" }, admin);
+  await flush(service);
+
+  const extended = await service.extend(asset.id, borrowed.version, "2026-12-05", admin);
+  assert.equal(extended.version, borrowed.version + 1);
+  assert.equal(extended.dueDate, "2026-12-05");
+  assert.equal(extended.userId, "u1");
+  assert.equal(extended.borrowType, "external");
+  assert.equal(extended.note, "联调");
+  assert.deepEqual(await service.pending(), []);
+
+  await assert.rejects(service.extend(asset.id, extended.version, "2026-12-05", admin), { code: "invalid" });
+  await assert.rejects(service.extend(asset.id, extended.version, "2026-12-04", admin), { code: "invalid" });
+  const returned = await service.return(asset.id, extended.version, admin);
+  await assert.rejects(service.extend(asset.id, returned.version, "2026-12-10", admin), { code: "invalid" });
+});
+
 test("concurrent borrows keep one loan; returns are idempotent and never enqueue a notice", async () => {
   const { service } = setup();
   const asset = await service.create({ brand: "Apple", model: "iPhone" }, admin);

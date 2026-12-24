@@ -11,6 +11,7 @@ import { AssetFormDialog } from "./AssetFormDialog.js";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog.js";
 import { DeviceAssetClientsDialog } from "./DeviceAssetClientsDialog.js";
 import { BorrowDialog } from "./BorrowDialog.js";
+import { ExtendDialog } from "./ExtendDialog.js";
 import { NotificationTemplatesPage } from "./NotificationTemplatesPage.js";
 import { useAuth } from "../../app/auth.js";
 import { ReturnDialog } from "./ReturnDialog.js";
@@ -320,12 +321,14 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
     {detail && <AssetDetailDrawer device={detail} canManage={canManage} canBorrow={canBorrow} canReturn={canReturn} onClose={() => setDetail(undefined)}
       onEdit={() => setAction({ type: "edit", device: detail })}
       onBorrow={() => setAction({ type: "borrow", device: detail })}
-      onReturn={() => setAction({ type: "return", device: detail })} />}
+      onReturn={() => setAction({ type: "return", device: detail })}
+      onExtend={() => setAction({ type: "extend", device: detail })} />}
 
     {canManage && action?.type === "create" && <AssetFormDialog mode="create" onClose={() => setAction(undefined)} onSaved={onSaved} onRecheck={onRecheck} />}
     {canManage && action?.type === "edit" && <AssetFormDialog mode="edit" device={action.device} onClose={() => setAction(undefined)} onSaved={onSaved} onRecheck={onRecheck} />}
     {canBorrow && action?.type === "borrow" && <BorrowDialog device={action.device} personnel={availablePersonnel} onClose={() => setAction(undefined)} onSaved={onSaved} onRecheck={onRecheck} />}
     {canReturn && action?.type === "return" && <ReturnDialog device={action.device} onClose={() => setAction(undefined)} onSaved={onSaved} onRecheck={onRecheck} />}
+    {canReturn && action?.type === "extend" && <ExtendDialog device={action.device} onClose={() => setAction(undefined)} onSaved={onSaved} onRecheck={onRecheck} />}
     {canExport && exportOpen && <AssetExportDialog onClose={() => setExportOpen(false)} onExport={exportSelected} />}
     {canManage && clientsOpen && <DeviceAssetClientsDialog onClose={() => setClientsOpen(false)} />}
     {canManage && deleteOpen && <DeleteConfirmDialog count={selectedIds.size} busy={deleteBusy}

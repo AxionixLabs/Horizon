@@ -6,7 +6,7 @@ import { CATEGORY_LABELS, MODE_LABELS, displayName, overdueDaysOf, statusOf } fr
 import type { AssetView } from "./phone-loan-api.js";
 
 /** D01 资产详情：右侧滑出，关闭后保留来源页筛选与页码。 */
-export function AssetDetailDrawer({ device, canManage, canBorrow, canReturn, onClose, onEdit, onBorrow, onReturn }: {
+export function AssetDetailDrawer({ device, canManage, canBorrow, canReturn, onClose, onEdit, onBorrow, onReturn, onExtend }: {
   device: AssetView;
   canManage: boolean;
   canBorrow: boolean;
@@ -15,6 +15,7 @@ export function AssetDetailDrawer({ device, canManage, canBorrow, canReturn, onC
   onEdit: () => void;
   onBorrow: () => void;
   onReturn: () => void;
+  onExtend: () => void;
 }) {
   const status = statusOf(device);
   const overdue = overdueDaysOf(device);
@@ -67,6 +68,7 @@ export function AssetDetailDrawer({ device, canManage, canBorrow, canReturn, onC
       {canAct
         ? <>{canManage && <button type="button" className="btn" onClick={onEdit}>编辑资料</button>}
             {device.status === "available" && canBorrow && <button type="button" className="btn primary" onClick={onBorrow}>登记借出</button>}
+            {device.status !== "available" && canReturn && device.borrowType === "external" && device.dueDate && <button type="button" className="btn" onClick={onExtend}>延期归还</button>}
             {device.status !== "available" && canReturn && <button type="button" className="btn primary" onClick={onReturn}>登记归还</button>}</>
         : <button type="button" className="btn" onClick={onClose}>关闭</button>}
     </footer>

@@ -143,6 +143,7 @@
 }
 .assets-op { padding: 0 13px; background: var(--asset-tint); color: var(--asset-accent); }
 .assets-op[data-action=return] { background: var(--surface-alt); color: var(--secondary); }
+.assets-op[data-action=extend] { background: var(--surface-alt); color: var(--asset-accent); }
 .assets-op:hover, .assets-op:focus-visible { background: var(--asset-accent); color: var(--action-ink); }
 .assets-edit { width: 31px; padding: 0; color: var(--muted); background: transparent; }
 .assets-edit span { display: none; }
