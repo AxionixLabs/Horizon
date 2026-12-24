@@ -203,6 +203,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
             properties: {
               submissionId: { type: "string", pattern: "^[A-Za-z0-9._:-]+$", maxLength: 128 },
               previousSubmissionId: { type: "string", pattern: "^[A-Za-z0-9._:-]+$", maxLength: 128 },
+              submitterName: { type: "string" }, submitterAccount: { type: "string" },
               submissionSource: { type: "string", enum: ["manual_review", "ai_one_click"] },
               templateName: { type: "string", minLength: 1, maxLength: 80, pattern: "^[^\\r\\n\\u0000]+$" },
               templateId: { type: "string", minLength: 1, maxLength: 64 },

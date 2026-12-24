@@ -68,7 +68,20 @@ export class IrisLab {
   async history(query: URLSearchParams) {
     const days = Number(query.get("days") ?? 30);
     if (![0, 1, 7, 30, 90].includes(days)) throw new AiSettingsError("查询范围无效。");
-    return summary(await this.submissions.history(days ? new Date(Date.now() - days * 86400000).toISOString() : ""), query);
+    const day = (field: string) => {
+      const value = query.get(field);
+      if (value === null) return undefined;
+      const date = new Date(value + "T00:00:00Z");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(date.getTime()) || !date.toISOString().startsWith(value)) {
+        throw new AiSettingsError("日期须为有效的 YYYY-MM-DD。");
+      }
+      return date.getTime() - 8 * 3600000;
+    };
+    const start = day("from"), end = day("to");
+    if (start !== undefined && end !== undefined && start > end) throw new AiSettingsError("开始日期不能晚于结束日期。");
+    const since = start ?? (end === undefined && days ? Date.now() - days * 86400000 : undefined);
+    const rows = await this.submissions.history(since === undefined ? "" : new Date(since).toISOString());
+    return summary(end === undefined ? rows : rows.filter(row => Date.parse(row.time) < end + 86400000), query);
   }
 
   private async original(id: string) {

@@ -127,11 +127,25 @@ describe("ZenTao log submissions", () => {
       async resolveAssignee() { return { account: "tester", name: "测试员" }; },
       async createBugWithFiles() { return { created: true as const, bugId: 1, attachments: [] }; },
     };
-    const service = new ZentaoBugSubmissionService(new InMemoryLogSubmissionRepository(), analyzer, workflowClient);
-    const accepted = await service.submit({ submissionId: "prompt-only", submissionSource: "ai_one_click",
-      token: "token", prompt: oneClickPrompt });
+    const repository = new InMemoryLogSubmissionRepository();
+    const service = new ZentaoBugSubmissionService(repository, analyzer, workflowClient);
+    const request = { submissionId: "prompt-only", submissionSource: "ai_one_click",
+      token: "token", prompt: oneClickPrompt, submitterName: " 张三 ", submitterAccount: " zhangsan " };
+    const accepted = await service.submit(request);
     assert.deepEqual(accepted.attachments, []);
     await until(service, "analyzed", "prompt-only");
+    assert.equal((await service.submit({ ...request, submitterAccount: "other" })).duplicate, true);
+    const reanalysis = { action: "reanalyze", requestId: "again", analysisRevision: 1, remark: "补充步骤" };
+    await service.confirm(request.submissionId, reanalysis);
+    await service.confirm(request.submissionId, reanalysis);
+    await service.confirm(request.submissionId, { action: "create_bug", requestId: "create", analysisRevision: 2,
+      assignedTo: "tester", token: "token" });
+    const rows = await repository.history("");
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]?.submitterAccount, "zhangsan");
+    assert.equal(rows[0]?.submitterName, "张三");
+    assert.equal(rows[0]?.reanalysisCount, 1);
+    assert.equal(rows[0]?.creationMode, "confirmed");
     assert.equal(receivedContent, "");
     assert.equal(receivedFileName, "");
     await service.close();

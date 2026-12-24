@@ -118,3 +118,34 @@ it("separates pending reviews and analysis failures from creation success, and n
   assert.match(calls[0]!.input, /调整亮度/);
   assert.deepEqual(await history.read("old"), record);
 });
+
+it("groups usage before pagination and excludes retry attempts and anonymous identities from the relevant counts", async () => {
+  const { lab, history } = setup();
+  const receivedAt = "2026-12-23T16:00:00.000Z";
+  const record: LogSubmissionRecord = { submissionId: "one", receivedAt, sha256: "", attachments: [],
+    source: { submissionSource: "ai_one_click", productName: "Studio", severity: 3, pri: 3 },
+    submitter: { account: "a", name: "张三" }, status: "analyzed", echo: true,
+    outcome: { action: "create_bug", bugId: 42, title: "test", bugUrl: "", attachments: [] },
+    attempts: ["manual1", "retry", "manual2"].map((requestHash, number) => ({
+      id: String(number), number, operation: "reanalyze", status: "succeeded", requestHash,
+      queuedAt: receivedAt, queueDeadlineAt: receivedAt, payload: "private" })) };
+  await history.save(record);
+  const other = { ...record, attempts: undefined, echo: false };
+  await history.save({ ...other, submissionId: "two", submitter: { account: "b", name: "张三" } });
+  await history.save({ ...other, submissionId: "three", submitter: { name: "张三" } });
+  for (let i = 0; i < 15; i++) await history.save({ ...other, submissionId: "old" + i, submitter: undefined,
+    outcome: undefined, decisionStatus: "awaiting_confirmation" });
+  await history.save({ ...other, submissionId: "late", receivedAt: "2026-12-24T16:00:00.000Z" });
+  await history.save({ ...other, submissionId: "early", receivedAt: "2026-12-23T15:59:59.999Z" });
+  const range = "from=2026-12-24&to=2026-12-24&mode=ai_one_click";
+  const page = await lab.history(new URLSearchParams(range + "&page=2"));
+  assert.deepEqual([page.total, page.userCount, page.users.length, page.items.length], [18, 3, 4, 3]);
+  assert.deepEqual([page.confirmed, page.automatic, page.pending, page.reanalysisCount], [1, 2, 15, 2]);
+  assert.equal(page.conversionRate, 3 / 18);
+  assert.equal(page.users.find(user => user.key === "account:a")?.reanalysisCount, 2);
+  assert.equal(page.users.find(user => user.key === "unknown")?.pending, 15);
+  const match = await lab.history(new URLSearchParams(range + "&submitter=account:a&creationMode=confirmed&project=Studio"));
+  assert.deepEqual(match.items.map(row => row.bugId), [42]);
+  assert.doesNotMatch(JSON.stringify(match), /private|manual1/);
+  await assert.rejects(lab.history(new URLSearchParams("from=2026-02-29")));
+});

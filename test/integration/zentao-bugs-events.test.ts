@@ -429,6 +429,8 @@ describe("ZenTao BUG intake on the main API", () => {
     try {
       const form = new FormData();
       form.append("submissionId", "main-api-multipart");
+      form.set("submitterName", "统计测试员");
+      form.set("submitterAccount", "iris-stats-test");
       const versions = { testVersion: "3.4.2", osVersion: "Android 15" };
       form.set("testVersion", " 3.4.2 ");
       form.set("osVersion", versions.osVersion);
@@ -497,6 +499,7 @@ describe("ZenTao BUG intake on the main API", () => {
       assert.equal(confirmedResponse.status, 200);
       const confirmed = await confirmedResponse.json() as typeof result;
       assert.deepEqual(confirmed.precondition, versions);
+      assert.doesNotMatch(JSON.stringify([receipt, result, confirmed, aiRequests]), /统计测试员|iris-stats-test/);
       assert.equal(confirmed.outcome?.action, "create_bug");
       assert.equal(confirmed.outcome?.bugUrl, "https://zentao.example/bug-view-42.html");
       assert.deepEqual(confirmed.outcome?.attachments?.map(attachment => attachment.role),
