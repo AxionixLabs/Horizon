@@ -33,7 +33,7 @@ export function AssetTable({ devices, canManage, canBorrow, canReturn, selectedI
   }, [allSelected, selectedIds, canManage]);
 
   return <div className="assets-table-wrap" role="region" aria-label="资产列表" tabIndex={0}>
-    <table className="assets-table">
+    <table className="assets-table" data-can-manage={canManage ? "true" : "false"}>
       <thead><tr>
         {canManage && <th scope="col" className="assets-check-cell"><input type="checkbox" ref={selectAll}
           aria-label="选择当前页全部资产" checked={allSelected} onChange={event => togglePage(event.target.checked)} /></th>}
