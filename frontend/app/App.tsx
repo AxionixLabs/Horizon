@@ -44,13 +44,14 @@ function OvertimeView({ active }: { active: boolean }) {
 function PlatformApp() {
   const { notify } = useFeedback();
   const auth = useAuth();
+  const assetOnly = isAssetOnlyPermissions(auth.permissions);
   const [linkedTaskId, setLinkedTaskId] = useState(() => initialTaskLink(location, (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type));
   const consumeLinkedTask = useCallback(() => setLinkedTaskId(""), []);
   useLayoutEffect(consumeTaskLink, []);
-  const initialPage = isAssetOnlyPermissions(auth.permissions) ? "assets" : resolvePage(location);
+  const initialPage = assetOnly ? "assets" : resolvePage(location);
   const [page, setPage] = useState(() => initialPage);
   const [modulePaths, setModulePaths] = useState<Record<string, string>>(() => ({
-    [initialPage]: isAssetOnlyPermissions(auth.permissions) ? (location.hash.startsWith("#assets") ? location.hash : "#assets") : location.hash,
+    [initialPage]: assetOnly ? (location.hash.startsWith("#assets") ? location.hash : "#assets") : location.hash,
   }));
   const [collapsed, setCollapsed] = useState(false);
   const [visited, setVisited] = useState(() => new Set([initialPage]));
@@ -67,13 +68,16 @@ function PlatformApp() {
     catch (error) { notify(error instanceof Error ? error.message : "刷新失败，请重试。", true); }
   };
   useEffect(() => {
-    const change = () => { const next = resolvePage(location); setPage(next); setModulePaths(current => current[next] === location.hash ? current : { ...current, [next]: location.hash }); setVisited(current => current.has(next) ? current : new Set([...current, next])); };
+    const change = () => {
+      if (assetOnly && !location.hash.startsWith("#assets")) { location.hash = "#assets"; return; }
+      const next = resolvePage(location); setPage(next); setModulePaths(current => current[next] === location.hash ? current : { ...current, [next]: location.hash }); setVisited(current => current.has(next) ? current : new Set([...current, next]));
+    };
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
-  }, []);
+  }, [assetOnly]);
   useEffect(() => {
-    if (isAssetOnlyPermissions(auth.permissions) && !location.hash.startsWith("#assets")) location.hash = "#assets";
-  }, [auth.permissions]);
+    if (assetOnly && !location.hash.startsWith("#assets")) location.hash = "#assets";
+  }, [assetOnly]);
   // AuthGate remounts this workspace when the account changes. Refreshing the
   // same user's permissions must not clear the active store subscriptions.
   useEffect(() => () => store.dispose(), [store]);
@@ -99,7 +103,7 @@ function PlatformApp() {
             <button className="btn" id="refresh" disabled={loading} data-loading={loading || undefined} aria-busy={loading || undefined} aria-label={loading ? "正在刷新任务列表" : "刷新任务列表"} title={loading ? "正在刷新任务列表" : "刷新任务列表"} onClick={() => void refresh()}>刷新</button>
             {canCreateTask && <button className="btn primary" id="new-candidate" onClick={() => { if (!board?.projects.length) notify("需要新建项目。", true); else setNewTaskOpen(true); }}>新建任务</button>}
           </div>
-          <div className="platform-personal-actions">{!isAssetOnlyPermissions(auth.permissions) && <><SignoffInbox board={board} /><ThemePicker /></>}<AccountMenu onChangePassword={() => setPasswordOpen(true)} /></div>
+          <div className="platform-personal-actions">{!assetOnly && <><SignoffInbox board={board} /><ThemePicker /></>}<AccountMenu onChangePassword={() => setPasswordOpen(true)} /></div>
         </div>
       </header>
       {["home", "tasks", "settings"].includes(page) && <>{error && !board && <div className="platform-error" role="alert"><h1>暂时无法读取工作空间</h1><p>{error}</p><button className="platform-button" onClick={() => void store.refresh().catch(() => {})}>重试</button></div>}{!board && !error && <div className="platform-loading" role="status">正在读取业务数据…</div>}</>}
