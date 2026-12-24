@@ -10,6 +10,7 @@ import type { LogAnalyzer } from "../../src/zentao-bugs-events/log-analysis.js";
 import { ZentaoBugsEventsService } from "../../src/zentao-bugs-events/service.js";
 import { MAX_LOG_BYTES, parseLogSubmission, parseLogSubmissionDecision } from "../../src/zentao-bugs-events/submission-payload.js";
 import { InMemoryLogSubmissionRepository } from "../../src/zentao-bugs-events/submission-repository.js";
+import { parseZentaoBugCreateInput } from "../../src/zentao-bugs-events/payload.js";
 import { submissionBugRequest } from "../../src/zentao-bugs-events/submission-bug.js";
 import { LogSubmissionConflict, LogSubmissionExpiredError, ZentaoBugSubmissionService } from "../../src/zentao-bugs-events/submission-service.js";
 import type { LogAnalysisDraft, LogSubmissionRecord, ZentaoAttachmentCategory, ZentaoAttachmentRole, ZentaoBugAttachment,
@@ -64,6 +65,22 @@ async function until(service: ZentaoBugSubmissionService, status: string, submis
 }
 
 describe("ZenTao log submissions", () => {
+  it("maps client OS values independently of version text and rejects invalid values", () => {
+    const create = { token: "test", productID: 1, title: "test", openedBuild: ["trunk"] };
+    for (const [os, expected] of Object.entries({ android: "android", ios: "ios", windows: "windows",
+      macos: "osx", linux: "linux", other: "others" })) {
+      const parsed = parseLogSubmission({ ...input, os: " " + os.toUpperCase() + " " });
+      assert.equal(parsed.os, os);
+      assert.equal(parseZentaoBugCreateInput({ ...create, os: parsed.os }).bug.os, expected);
+    }
+    assert.equal(parseLogSubmission({ ...input, os: " ", osVersion: "Android 15", testVersion: "2" }).os, undefined);
+    assert.equal("os" in parseZentaoBugCreateInput(create).bug, false);
+    for (const os of ["android\n", "constructor", "Android 15", 42, null]) {
+      assert.throws(() => parseLogSubmission({ ...input, os }), { field: "os" });
+      assert.throws(() => parseZentaoBugCreateInput({ ...create, os }), { field: "os" });
+    }
+  });
+
   it("validates both versions independently and treats incomplete pairs as absent", () => {
     const decision = { action: "create_bug", requestId: "versions", analysisRevision: 1, token: "token" };
     for (const field of ["testVersion", "osVersion"]) {
@@ -125,15 +142,20 @@ describe("ZenTao log submissions", () => {
       async resolveCurrentUser() { return { account: "tester", name: "测试员" }; },
       async resolveProduct() { return { id: 1, name: "NEEWER Studio" }; },
       async resolveAssignee() { return { account: "tester", name: "测试员" }; },
-      async createBugWithFiles() { return { created: true as const, bugId: 1, attachments: [] }; },
+      async createBugWithFiles(bug: { os?: string; steps?: string }) {
+        assert.equal(bug.os, "osx");
+        assert.doesNotMatch(bug.steps!, /前置条件/);
+        return { created: true as const, bugId: 1, attachments: [] };
+      },
     };
     const repository = new InMemoryLogSubmissionRepository();
     const service = new ZentaoBugSubmissionService(repository, analyzer, workflowClient);
-    const request = { submissionId: "prompt-only", submissionSource: "ai_one_click",
+    const request = { submissionId: "prompt-only", os: "macos", submissionSource: "ai_one_click",
       token: "token", prompt: oneClickPrompt, submitterName: " 张三 ", submitterAccount: " zhangsan " };
     const accepted = await service.submit(request);
     assert.deepEqual(accepted.attachments, []);
-    await until(service, "analyzed", "prompt-only");
+    assert.equal((await until(service, "analyzed", "prompt-only")).os, "macos");
+    await assert.rejects(service.submit({ ...request, os: "ios" }), LogSubmissionConflict);
     assert.equal((await service.submit({ ...request, submitterAccount: "other" })).duplicate, true);
     const reanalysis = { action: "reanalyze", requestId: "again", analysisRevision: 1, remark: "补充步骤" };
     await service.confirm(request.submissionId, reanalysis);
@@ -397,6 +419,7 @@ describe("ZenTao log submissions", () => {
       async resolveAssignee() { return undefined; },
       async createBug() { return { created: true, bugId: 1 }; },
       async createBugWithFiles(bug) {
+        assert.equal(bug.os, "android");
         assert.ok(String(bug.steps).replace(/^<!--[^>]*-->/, "").startsWith("<p><strong>【前置条件】</strong><br />测试版本：3.4.2<br />系统版本：Android 15</p>"));
         created = true;
         return { created: true, bugId: 4588, attachments: [] };
@@ -405,7 +428,7 @@ describe("ZenTao log submissions", () => {
     };
     const service = new ZentaoBugSubmissionService(new InMemoryLogSubmissionRepository(),
       { analyze: async () => analysis }, client);
-    const accepted = await service.submit({ submissionId: "normal-auto-flow", testVersion: "3.4.2", osVersion: "Android 15", submissionSource: "ai_one_click",
+    const accepted = await service.submit({ submissionId: "normal-auto-flow", os: "android", testVersion: "3.4.2", osVersion: "Android 15", submissionSource: "ai_one_click",
       echo: false, token: "token", assignedTo: "tester", prompt: oneClickPrompt,
       attachments: [attachment("log", "phone.log", "failed"),
         attachment("screen_recording", "recording.mp4", "video"),
@@ -1221,7 +1244,8 @@ describe("ZenTao request credentials", () => {
     };
     const client = new HttpZentaoBugsClient({ url: "https://zentao.example/api.php/v2/bugs" }, request);
 
-    await client.createBug(bug, "first-caller-token");
+    await client.createBug({ ...bug, os: "ios" }, "first-caller-token");
+    assert.equal(JSON.parse(requests[0]!.body).os, "ios");
     await client.createBug(bug, "second-caller-token");
 
     assert.deepEqual(requests.map(item => item.headers.get("token")), ["first-caller-token", "second-caller-token"]);
@@ -1330,7 +1354,7 @@ describe("ZenTao request credentials", () => {
     const client = new HttpZentaoBugsClient({
       url: "http://192.168.2.246/zentao/api.php/v1/products/",
     }, request);
-    const sectionedBug = { ...bug, steps: [
+    const sectionedBug = { ...bug, os: "windows" as const, steps: [
       "<p><strong>[操作步骤]</strong></p><ol><li>打开页面</li></ol>",
       "<p><strong>[实际结果]</strong></p><p>页面显示异常</p>",
       "<p><strong>[期望结果]</strong></p><p>页面正常显示</p>",
@@ -1349,6 +1373,8 @@ describe("ZenTao request credentials", () => {
     assert.equal(requests.filter(item => item.url.includes("file-ajaxUpload-")).length, 2);
     assert.ok(requests.filter(item => item.url.includes("file-ajaxUpload-")).every(item =>
       /-bug-4582-editor-imgFile-true\.json$/.test(item.url)));
+    assert.equal((requests[0]!.init?.body as FormData).get("os"), "windows");
+    assert.equal((requests[3]!.init?.body as FormData).get("os"), "windows");
     const updateSteps = String((requests[3]!.init?.body as FormData).get("steps"));
     const actualResult = updateSteps.indexOf("页面显示异常");
     const defectScreenshot = updateSteps.indexOf("file-read-8901.png");

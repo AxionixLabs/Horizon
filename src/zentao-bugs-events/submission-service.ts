@@ -46,6 +46,7 @@ function sourceFrom(parsed: ReturnType<typeof parseLogSubmission>, product?: { i
     ...(product ? { productID: product.id, productName: product.name }
       : parsed.productID === undefined ? {} : { productID: parsed.productID }),
     submissionSource: parsed.submissionSource,
+    ...(parsed.os ? { os: parsed.os } : {}),
     ...(parsed.templateName ? { templateName: parsed.templateName } : {}),
     ...(parsed.templateId ? { templateId: parsed.templateId } : {}),
     ...(parsed.projectName ? { projectName: parsed.projectName } : {}),
@@ -100,6 +101,7 @@ function result(value: LogSubmissionRecord, duplicate: boolean): LogSubmissionRe
     ...(record.source.submissionSource ? { submissionSource: record.source.submissionSource } : {}),
     status: record.status,
     echo: record.echo !== false,
+    ...(record.source.os ? { os: record.source.os } : {}),
     ...(record.precondition ? { precondition: record.precondition } : {}),
     ...(record.decisionStatus ? { decisionStatus: record.decisionStatus } : {}),
     ...(record.analysisRevision !== undefined ? { analysisRevision: record.analysisRevision } : {}),

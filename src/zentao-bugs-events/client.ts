@@ -261,7 +261,7 @@ function bugForm(input: ZentaoBugCreateInput, attachments: ZentaoBugAttachment[]
   for (const field of ["project", "execution", "severity", "pri", "story"] as const) {
     if (input[field] !== undefined) form.append(field, String(input[field]));
   }
-  for (const field of ["type", "steps", "assignedTo"] as const) {
+  for (const field of ["type", "os", "steps", "assignedTo"] as const) {
     if (input[field] !== undefined) form.append(field, input[field]);
   }
   for (const attachment of attachments) {
@@ -324,7 +324,7 @@ function editForm(input: ZentaoBugCreateInput, steps: string): FormData {
   for (const field of ["project", "execution", "severity", "pri", "story"] as const) {
     if (input[field] !== undefined) form.append(field, String(input[field]));
   }
-  for (const field of ["type", "assignedTo"] as const) {
+  for (const field of ["type", "os", "assignedTo"] as const) {
     if (input[field] !== undefined) form.append(field, input[field]);
   }
   form.append("steps", steps);

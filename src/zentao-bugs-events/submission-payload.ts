@@ -1,3 +1,4 @@
+import { parseSubmissionOs } from "./payload.js";
 import { createHash } from "node:crypto";
 import { ZENTAO_ATTACHMENT_CATEGORIES, ZENTAO_ATTACHMENT_ROLES, ZENTAO_SUBMISSION_SOURCES,
   type AiOneClickPromptInput, type LogSubmissionInput, type SubmissionPrecondition, type ZentaoAttachmentCategory, type ZentaoAttachmentRole,
@@ -87,11 +88,13 @@ function source(value: Record<string, unknown>): Omit<ZentaoBugSourceContext, "t
     throw new InvalidLogSubmission("submissionSource");
   }
   const assignedTo = singleLineText(value.assignedTo, "assignedTo", 100);
+  const os = parseSubmissionOs(value.os, () => new InvalidLogSubmission("os"));
   const productID = value.productID === undefined || value.productID === ""
     ? undefined : integer(value.productID, "productID", 1);
   return {
     ...(productID === undefined ? {} : { productID }),
     submissionSource: value.submissionSource as ZentaoSubmissionSource,
+    ...(os ? { os } : {}),
     ...(assignedTo ? { assignedTo } : {}),
     severity: value.severity === undefined || value.severity === "" ? 3 : integer(value.severity, "severity", 1, 4),
     pri: value.pri === undefined || value.pri === "" ? 3 : integer(value.pri, "pri", 1, 4),
@@ -199,7 +202,7 @@ function attachments(value: Record<string, unknown>): ZentaoBugAttachment[] {
 export function parseLogSubmission(input: unknown): LogSubmissionInput {
   const value = object(input);
   const allowed = new Set(["submissionId", "previousSubmissionId", "submissionSource", "submitterName", "submitterAccount",
-    "projectName", "testVersion", "osVersion", "templateId", "templateName", "remark", "echo", "productID", "assignedTo",
+    "projectName", "os", "testVersion", "osVersion", "templateId", "templateName", "remark", "echo", "productID", "assignedTo",
     "severity", "pri", "token", "prompt", "attachments", "fileName", "content", "log"]);
   const unknownField = Object.keys(value).find(key => !allowed.has(key));
   if (unknownField) throw new InvalidLogSubmission(`body.${unknownField}`);

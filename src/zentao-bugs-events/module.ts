@@ -19,7 +19,7 @@ import { FileLogSubmissionRepository, InMemoryLogSubmissionRepository, InvalidLo
   type LogSubmissionRepository } from "./submission-repository.js";
 import { LogSubmissionConflict, LogSubmissionDecisionConflict, LogSubmissionExpiredError, LogSubmissionPrerequisiteError,
   ZentaoBugSubmissionService } from "./submission-service.js";
-import { ZENTAO_ATTACHMENT_CATEGORIES, ZENTAO_ATTACHMENT_ROLES, type ZentaoBugsClient,
+import { ZENTAO_OS, ZENTAO_ATTACHMENT_CATEGORIES, ZENTAO_ATTACHMENT_ROLES, type ZentaoBugsClient,
   type ZentaoBugsEventsConfig } from "./types.js";
 import { SubmissionRequestConflict, taskFailure } from "./submission-tasks.js";
 import { unknownOutcomeFailure } from "./submission-failure.js";
@@ -154,6 +154,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
               execution: { type: "integer", minimum: 0 },
               severity: { type: "integer", minimum: 1, maximum: 4, default: 3 },
               pri: { type: "integer", minimum: 1, maximum: 4, default: 3 },
+              os: { type: "string", enum: Object.keys(ZENTAO_OS) },
               type: { type: "string", enum: ["codeerror", "config", "install", "security", "performance", "standard",
                 "automation", "designdefect", "others"] },
               steps: { type: "string" },
@@ -203,6 +204,7 @@ export function createZentaoBugsEventsModule(config: ZentaoBugsEventsConfig,
             properties: {
               submissionId: { type: "string", pattern: "^[A-Za-z0-9._:-]+$", maxLength: 128 },
               previousSubmissionId: { type: "string", pattern: "^[A-Za-z0-9._:-]+$", maxLength: 128 },
+              os: { type: "string", enum: Object.keys(ZENTAO_OS) },
               submitterName: { type: "string" }, submitterAccount: { type: "string" },
               submissionSource: { type: "string", enum: ["manual_review", "ai_one_click"] },
               templateName: { type: "string", minLength: 1, maxLength: 80, pattern: "^[^\\r\\n\\u0000]+$" },

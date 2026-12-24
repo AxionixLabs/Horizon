@@ -429,6 +429,7 @@ describe("ZenTao BUG intake on the main API", () => {
     try {
       const form = new FormData();
       form.append("submissionId", "main-api-multipart");
+      form.set("os", "android");
       form.set("submitterName", "统计测试员");
       form.set("submitterAccount", "iris-stats-test");
       const versions = { testVersion: "3.4.2", osVersion: "Android 15" };
@@ -463,13 +464,13 @@ describe("ZenTao BUG intake on the main API", () => {
       form.set("osVersion", versions.osVersion);
       const accepted = await fetch(base + "/submissions", { method: "POST", body: form });
       assert.equal(accepted.status, 202);
-      const receipt = await accepted.json() as { submissionId: string; precondition?: unknown; attachments: Array<{ role?: string }> };
+      const receipt = await accepted.json() as { submissionId: string; os?: string; precondition?: unknown; attachments: Array<{ role?: string }> };
       assert.equal(receipt.submissionId, "main-api-multipart");
       assert.deepEqual(receipt.precondition, versions);
       assert.deepEqual(receipt.attachments.map(attachment => attachment.role),
         ["source_log", "defect_recording", "defect_screenshot", "expected_screenshot", "reference_image"]);
 
-      let result: { precondition?: unknown; status?: string; decisionStatus?: string; analysisRevision?: number; analysis?: { applicationAttribution?: { probability?: number };
+      let result: { os?: string; precondition?: unknown; status?: string; decisionStatus?: string; analysisRevision?: number; analysis?: { applicationAttribution?: { probability?: number };
         routing?: { action?: string; reason?: string } }; outcome?: { action?: string; bugUrl?: string;
           attachments?: Array<{ role?: string }>; richText?: { embedded?: boolean; screenshotFileIds?: number[] } } } = {};
       for (let attempt = 0; attempt < 50; attempt++) {
@@ -499,6 +500,7 @@ describe("ZenTao BUG intake on the main API", () => {
       assert.equal(confirmedResponse.status, 200);
       const confirmed = await confirmedResponse.json() as typeof result;
       assert.deepEqual(confirmed.precondition, versions);
+      assert.deepEqual([receipt.os, result.os, confirmed.os], ["android", "android", "android"]);
       assert.doesNotMatch(JSON.stringify([receipt, result, confirmed, aiRequests]), /统计测试员|iris-stats-test/);
       assert.equal(confirmed.outcome?.action, "create_bug");
       assert.equal(confirmed.outcome?.bugUrl, "https://zentao.example/bug-view-42.html");

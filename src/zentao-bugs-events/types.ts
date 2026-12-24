@@ -7,6 +7,11 @@ export const ZENTAO_BUG_TYPES = ["codeerror", "config", "install", "security", "
 export const ZENTAO_ATTACHMENT_CATEGORIES = ["log", "screen_recording", "screenshot", "other"] as const;
 export const ZENTAO_ATTACHMENT_ROLES = ["source_log", "defect_recording", "defect_screenshot", "expected_screenshot",
   "reference_image", "other"] as const;
+export const ZENTAO_OS = {
+  android: "android", ios: "ios", windows: "windows", macos: "osx", linux: "linux", other: "others",
+} as const;
+export type SubmissionOs = keyof typeof ZENTAO_OS;
+
 export const ZENTAO_SUBMISSION_SOURCES = ["manual_review", "ai_one_click"] as const;
 
 export type ZentaoBugType = typeof ZENTAO_BUG_TYPES[number];
@@ -28,6 +33,7 @@ export interface ZentaoBugCreateInput {
   productID: number;
   title: string;
   openedBuild: string[];
+  os?: typeof ZENTAO_OS[SubmissionOs];
   project?: number;
   execution?: number;
   severity: number;
@@ -108,6 +114,7 @@ export interface ZentaoBugCreateRequest {
 }
 
 export interface ZentaoBugSourceContext {
+  os?: SubmissionOs;
   templateId?: string;
   templateName?: string;
   projectName?: string;
@@ -301,6 +308,7 @@ export interface LogSubmissionRecord {
 }
 
 export interface LogSubmissionResult {
+  os?: SubmissionOs;
   serverNow?: string;
   queueDeadlineAt?: string;
   executionDeadlineAt?: string;

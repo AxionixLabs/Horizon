@@ -1,5 +1,14 @@
-import { ZENTAO_BUG_TYPES, type ZentaoBugCreateInput, type ZentaoBugCreateRequest,
+import { ZENTAO_BUG_TYPES, ZENTAO_OS, type SubmissionOs, type ZentaoBugCreateInput, type ZentaoBugCreateRequest,
   type ZentaoBugType } from "./types.js";
+
+export function parseSubmissionOs(value: unknown, invalid: () => Error): SubmissionOs | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || /[\r\n\0]/.test(value)) throw invalid();
+  const os = value.trim().toLowerCase();
+  if (!os) return undefined;
+  if (!Object.hasOwn(ZENTAO_OS, os)) throw invalid();
+  return os as SubmissionOs;
+}
 
 export class InvalidZentaoBugInput extends Error {
   constructor(readonly field: string) {
@@ -45,7 +54,7 @@ function openedBuild(value: unknown): string[] {
 export function parseZentaoBugCreateInput(input: unknown): ZentaoBugCreateRequest {
   const value = object(input);
   const allowed = new Set(["token", "productID", "title", "openedBuild", "project", "execution", "severity", "pri",
-    "type", "steps", "story", "assignedTo"]);
+    "type", "os", "steps", "story", "assignedTo"]);
   if (Object.keys(value).some(key => !allowed.has(key))) throw new InvalidZentaoBugInput("body");
   const token = boundedText(value.token, "token", 8_192, true)!;
   if (/\r|\n/.test(token)) throw new InvalidZentaoBugInput("token");
@@ -62,6 +71,7 @@ export function parseZentaoBugCreateInput(input: unknown): ZentaoBugCreateReques
   }
   const project = optionalInteger(value.project, "project");
   const execution = optionalInteger(value.execution, "execution");
+  const os = parseSubmissionOs(value.os, () => new InvalidZentaoBugInput("os"));
   const steps = boundedText(value.steps, "steps", 100_000);
   const story = optionalInteger(value.story, "story");
   const assignedTo = boundedText(value.assignedTo, "assignedTo", 100);
@@ -74,6 +84,7 @@ export function parseZentaoBugCreateInput(input: unknown): ZentaoBugCreateReques
     severity,
     pri,
     ...(type ? { type } : {}),
+    ...(os ? { os: ZENTAO_OS[os] } : {}),
     ...(steps === undefined ? {} : { steps }),
     ...(story === undefined ? {} : { story }),
     ...(assignedTo === undefined ? {} : { assignedTo }),

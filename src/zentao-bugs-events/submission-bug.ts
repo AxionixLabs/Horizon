@@ -32,6 +32,7 @@ export async function submissionBugRequest(record: LogSubmissionRecord, token: s
   return {
     token,
     productID: record.source.productID,
+    ...(record.source.os ? { os: record.source.os } : {}),
     title: analysis.title,
     openedBuild: record.prompt?.openedBuild ?? ["trunk"],
     severity: analysis.severity,
