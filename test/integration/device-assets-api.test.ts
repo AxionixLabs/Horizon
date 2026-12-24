@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RelayRuntime } from "../../src/core/runtime.js";
 import type { ApiPrincipal } from "../../src/core/http-routes.js";
+import { loadAuthConfig } from "../../src/security/auth-config.js";
+import { SecurityService } from "../../src/security/service.js";
+import { rolePermissions } from "../../src/security/types.js";
 import { DeviceAssetClientService } from "../../src/device-assets/client-service.js";
 import { InMemoryDeviceAssetClientSettingsRepository } from "../../src/device-assets/client-repository.js";
 import { createDeviceAssetsModule } from "../../src/device-assets/module.js";
@@ -14,6 +17,10 @@ import { PhoneLoanTemplateService } from "../../src/phone-loans/template-service
 
 const now = new Date("2026-12-12T02:00:00.000Z");
 const OK = { "x-client-account": "zhangsan" };
+const security = new SecurityService(loadAuthConfig({}));
+const member: ApiPrincipal = { kind: "user", id: "member", roles: ["member"], groups: [], permissions: rolePermissions(["member"]) };
+const assetManager: ApiPrincipal = { ...member, id: "user-admin", username: "asset-admin",
+  groups: ["asset-admin"], permissions: [...member.permissions, "assets:manage"] };
 
 async function setup(accounts = ["zhangsan"], zentaoUsers?: () => Promise<readonly { account: string; realname: string }[]>,
   personnel: readonly { userId: string; name: string }[] = []) {
@@ -37,7 +44,7 @@ async function setup(accounts = ["zhangsan"], zentaoUsers?: () => Promise<readon
     const url = new URL(`http://relay.test${path}`);
     const route = runtime.http.resolve(method, url.pathname);
     assert.ok(route, `missing route ${method} ${url.pathname}`);
-    const rejected = route.authorize?.(headers);
+    const rejected = security.authorize(principal, route) ?? route.authorize?.(headers);
     if (rejected) return rejected;
     return route.handle({ method, url, headers, body, ...(principal ? { principal } : {}) });
   };
@@ -279,13 +286,13 @@ test("business errors return their message directly in the response body", async
 test("资产管理员可维护设备资产接口白名单并立即生效", async () => {
   const { runtime, call } = await setup(["zhangsan"]);
   const path = "/api/v1/management/device-asset-clients";
-  const principal: ApiPrincipal = { kind: "user", id: "user-admin", username: "asset-admin",
-    roles: ["member"], groups: [], permissions: ["management:read"] };
+  const principal = assetManager;
   try {
     for (const method of ["GET", "PUT"]) {
       const route = runtime.http.resolve(method, path);
       assert.equal(route?.access, "authenticated");
-      assert.deepEqual(route?.requiredPermissions, ["management:read"]);
+      assert.deepEqual(route?.requiredPermissions, ["assets:manage"]);
+      assert.equal((await call(method, path, { accounts: [], revision: 1 }, {}, member)).status, 403);
     }
     const before = await call("GET", path, undefined, {}, principal);
     assert.equal(before.status, 200);
@@ -336,12 +343,12 @@ test("接口白名单可以读取禅道用户账号和中文名", async () => {
   const users = [{ account: "lisi", realname: "李四" }, { account: "zhangsan", realname: "张三" }];
   const { runtime, call } = await setup([], async () => users);
   const path = "/api/v1/management/device-asset-clients/zentao-users";
-  const principal: ApiPrincipal = { kind: "user", id: "user-admin", username: "asset-admin",
-    roles: ["member"], groups: [], permissions: ["management:read"] };
+  const principal = assetManager;
   try {
     const route = runtime.http.resolve("GET", path);
     assert.equal(route?.access, "authenticated");
-    assert.deepEqual(route?.requiredPermissions, ["management:read"]);
+    assert.deepEqual(route?.requiredPermissions, ["assets:manage"]);
+    assert.equal((await call("GET", path, undefined, {}, member)).status, 403);
     const result = await call("GET", path, undefined, {}, principal);
     assert.equal(result.status, 200);
     assert.deepEqual(result.body, { users });

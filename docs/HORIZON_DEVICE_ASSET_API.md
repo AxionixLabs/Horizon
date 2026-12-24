@@ -6,7 +6,7 @@
 
 ## 调用账号白名单
 
-设备资产接口始终注册，不再依赖部署环境变量开关；白名单由资产管理自己维护。登录拥有 `management:read` 权限的账号后：
+设备资产接口始终注册。以下白名单管理操作和禅道用户目录查询均要求 Horizon 账号拥有 `assets:manage` 权限。客户端调用 `/device-assets/*` 时单独校验白名单。
 
 - 页面入口：`资产管理 → 接口白名单`，从禅道用户列表搜索并勾选（显示中文名和禅道账号，保存后立即生效，无需重启）
 - 禅道用户目录：`GET /api/v1/management/device-asset-clients/zentao-users` 返回 `{ "users": [{ "account": "zhangsan", "realname": "张三" }] }`（使用 QA 报表的禅道连接）

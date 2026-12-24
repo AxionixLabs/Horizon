@@ -23,7 +23,7 @@ export async function startGuestFixture() {
   const now = new Date().toISOString();
   await directory.savePersonnel([{ id: "tester", name: "资产测试员", userId: "test-user", enabled: true,
     jobNumber: "private", department: "private", createdAt: now, updatedAt: now }]);
-  const security = new SecurityService(loadAuthConfig({ AUTH_COOKIE_NAME: "asset_guest_test" }));
+  const security = new SecurityService(loadAuthConfig({ AUTH_COOKIE_NAME: "asset_guest_test" }), undefined, () => directory.listPersonnel());
   const templates = new PhoneLoanTemplateService(new InMemoryNotificationTemplateRepository());
   const serials = new InMemoryDeviceSerialRepository();
   const loans = new PhoneLoanService(new InMemoryPhoneLoanRepository(), templates, undefined, { notificationsEnabled: false }, serials);
@@ -34,12 +34,13 @@ export async function startGuestFixture() {
     createSecurityModule(security), createManagementUiModule(), createReleaseTestingModule(directory),
     createPhoneLoanModule(loans, templates, directory),
     createDeviceAssetsModule(new DeviceAssetService(loans, serials, () => directory.listPersonnel()),
-      new DeviceAssetClientService(new InMemoryDeviceAssetClientSettingsRepository())),
+      new DeviceAssetClientService(new InMemoryDeviceAssetClientSettingsRepository()),
+      async () => [{ account: "asset-client", realname: "白名单测试员" }]),
   ]).setAuthenticator(security);
   await app.initialize();
   const server = createRelayHttpServer({ notificationQueue: { driver: "inline" } }, app);
   const base = await listenForBrowser(server);
-  return { base, available, async close() {
+  return { base, available, security, async close() {
     server.closeAllConnections();
     await new Promise<void>(resolve => server.close(() => resolve()));
     await app.dispose();

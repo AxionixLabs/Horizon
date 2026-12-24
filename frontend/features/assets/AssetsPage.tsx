@@ -34,10 +34,15 @@ function readRoute(): "ledger" | "notifications" {
 
 export function AssetsPage({ personnel }: { personnel?: TestPersonnel[] }) {
   const auth = useAuth();
-  const canManage = auth.permissions.includes("management:read");
-  const [route, setRoute] = useState<"ledger" | "notifications">(() => canManage ? readRoute() : "ledger");
+  const canManage = auth.permissions.includes("assets:manage");
+  const [requestedRoute, setRequestedRoute] = useState(readRoute);
+  const route = canManage ? requestedRoute : "ledger";
   useEffect(() => {
-    const update = () => setRoute(canManage ? readRoute() : "ledger");
+    const update = () => {
+      if (!canManage && readRoute() === "notifications") history.replaceState(history.state, "", "#assets");
+      setRequestedRoute(readRoute());
+    };
+    update();
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
   }, [canManage]);
@@ -45,8 +50,8 @@ export function AssetsPage({ personnel }: { personnel?: TestPersonnel[] }) {
     document.title = `${route === "notifications" ? "通知设置" : "资产管理"} · ${PLATFORM_BRAND.name}`;
   }, [route]);
   return <div className="assets-module">
-    <div hidden={route !== "ledger"}><AssetLedger personnel={personnel} /></div>
-    {route === "notifications" && canManage && <NotificationTemplatesPage />}
+    <div hidden={route !== "ledger"}><AssetLedger key={JSON.stringify([canManage, auth.permissions.includes("assets:return")])} personnel={personnel} /></div>
+    {route === "notifications" && <NotificationTemplatesPage />}
   </div>;
 }
 
@@ -116,7 +121,7 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
   const devices = inventory?.devices ?? [];
   const total = inventory?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / Math.max(1, inventory?.pageSize ?? query.pageSize)));
-  const canManage = permissions.includes("management:read") && inventory?.canManage === true;
+  const canManage = permissions.includes("assets:manage") && inventory?.canManage === true;
   const canBorrow = permissions.includes("assets:borrow") && inventory?.canBorrow === true;
   const canReturn = permissions.includes("assets:return") && inventory?.canReturn === true;
   const canExport = permissions.includes("assets:export") && inventory?.canExport === true;

@@ -14,7 +14,7 @@ import type { AssetView, BorrowAssetInput, CreateAssetInput, UpdateAssetInput } 
 const PATH = "/api/v1/management/phone-loans";
 const TEMPLATES_PATH = "/api/v1/management/asset-notification-templates";
 const INTERVAL_MS = 15_000;
-const READ_PERMISSION = ["management:read"];
+const MANAGE_PERMISSION = ["assets:manage"];
 const ASSET_READ_PERMISSION = ["assets:read"];
 const ASSET_BORROW_PERMISSION = ["assets:borrow"];
 const ASSET_RETURN_PERMISSION = ["assets:return"];
@@ -72,7 +72,7 @@ function view(asset: AssetView, personnel: TestPersonnel[]): AssetView {
 }
 
 function canManage(principal: ApiPrincipal | undefined): boolean {
-  return principal?.kind === "user" && hasPermission(principal, "management:read");
+  return principal?.kind === "user" && hasPermission(principal, "assets:manage");
 }
 
 function canBorrow(principal: ApiPrincipal | undefined): boolean {
@@ -205,7 +205,7 @@ export function createPhoneLoanModule(service: PhoneLoanService, templates: Phon
                 personnel: personnel.filter(person => person.enabled).map(({ id, name, userId, enabled }) => ({ id, name, userId, enabled })) };
             });
           } }),
-        http.register({ id: "phone-loans.create", method: "POST", access: "authenticated", requiredPermissions: READ_PERMISSION,
+        http.register({ id: "phone-loans.create", method: "POST", access: "authenticated", requiredPermissions: MANAGE_PERMISSION,
           match: exactPath(PATH), handle: request => {
             if (!canManage(request.principal)) return { status: 403, body: { error: "权限不足" } };
             return respond(async () => {
@@ -214,12 +214,12 @@ export function createPhoneLoanModule(service: PhoneLoanService, templates: Phon
               return view(asset, personnel);
             }, 201);
           } }),
-        http.register({ id: "phone-loans.delete", method: "DELETE", access: "authenticated", requiredPermissions: READ_PERMISSION,
+        http.register({ id: "phone-loans.delete", method: "DELETE", access: "authenticated", requiredPermissions: MANAGE_PERMISSION,
           match: exactPath(PATH), handle: request => {
             if (!canManage(request.principal)) return { status: 403, body: { error: "权限不足" } };
             return respond(async () => ({ deletedIds: await service.remove(bodyIds(request.body)) }));
           } }),
-        http.register({ id: "phone-loans.update", method: "PATCH", access: "authenticated", requiredPermissions: READ_PERMISSION,
+        http.register({ id: "phone-loans.update", method: "PATCH", access: "authenticated", requiredPermissions: MANAGE_PERMISSION,
           match(path) {
             const match = /^\/api\/v1\/management\/phone-loans\/([a-zA-Z0-9-]+)$/.exec(path);
             return match?.[1] ? { id: match[1] } : undefined;
@@ -244,7 +244,7 @@ export function createPhoneLoanModule(service: PhoneLoanService, templates: Phon
               const expected = version(value.version);
               const personnel = await directory.listPersonnel();
               const actor = request.principal!.id;
-              if (action === "borrow" && request.principal!.roles.includes("guest")
+              if (action === "borrow" && !canManage(request.principal)
                 && !personnel.some(person => person.enabled && person.userId === value.userId)) {
                 throw new PhoneLoanError("invalid", "请选择有效的使用人");
               }
@@ -256,7 +256,7 @@ export function createPhoneLoanModule(service: PhoneLoanService, templates: Phon
             });
           } })),
         http.register({ id: "phone-loans.templates.list", method: "GET", access: "authenticated",
-          requiredPermissions: READ_PERMISSION, match: exactPath(TEMPLATES_PATH), handle: request => {
+          requiredPermissions: MANAGE_PERMISSION, match: exactPath(TEMPLATES_PATH), handle: request => {
             if (!canManage(request.principal)) return { status: 403, body: { error: "权限不足" } };
             return respond(async () => {
               const page = await templates.page();
@@ -264,7 +264,7 @@ export function createPhoneLoanModule(service: PhoneLoanService, templates: Phon
             });
           } }),
         http.register({ id: "phone-loans.templates.save", method: "PUT", access: "authenticated",
-          requiredPermissions: READ_PERMISSION, match(path) {
+          requiredPermissions: MANAGE_PERMISSION, match(path) {
             const match = /^\/api\/v1\/management\/asset-notification-templates\/(loan|overdue)$/.exec(path);
             return match?.[1] ? { key: match[1] } : undefined;
           }, handle(request, params) {

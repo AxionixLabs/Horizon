@@ -9,7 +9,7 @@ export const PERMISSION_KEYS = [
   "settings:read", "settings:write", "report:read", "report:generate", "report:sign", "report:delete", "report:rules:write",
   "identity:manage", "group:manage", "audit:read",
   "notification:manage", "plants:read", "plants:care", "plants:manage", "overtime:read",
-  "assets:read", "assets:borrow", "assets:return", "assets:export",
+  "assets:read", "assets:borrow", "assets:return", "assets:export", "assets:manage",
 ] as const;
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
 
@@ -23,9 +23,9 @@ export const RESTRICTED_ROLE_PERMISSIONS = new Set<PermissionKey>([
 ]);
 
 const guestPermissions: readonly PermissionKey[] = ["assets:read", "assets:borrow", "assets:export"];
-const memberPermissions: readonly PermissionKey[] = ["management:read", "report:read", "task:status:write", ...guestPermissions, "assets:return"];
+const memberPermissions: readonly PermissionKey[] = ["management:read", "report:read", "task:status:write", ...guestPermissions];
 const adminPermissions: readonly PermissionKey[] = [
-  ...memberPermissions, "task:create", "task:progress:write", "task:assignees:write", "task:reorder", "task:content:write", "task:evidence:upload",
+  ...memberPermissions, "assets:return", "assets:manage", "task:create", "task:progress:write", "task:assignees:write", "task:reorder", "task:content:write", "task:evidence:upload",
   "report:generate", "report:sign", "notification:manage",
 ];
 
@@ -48,7 +48,7 @@ export function hasPermission(principal: ApiPrincipal | undefined, permission: s
 }
 
 /** Independent additions only; role and task-ownership rules cannot be reconfigured by groups. */
-export const GROUP_PERMISSION_KEYS: readonly PermissionKey[] = ["plants:read", "plants:care", "plants:manage", "overtime:read", "task:reorder", "audit:read"];
+export const GROUP_PERMISSION_KEYS: readonly PermissionKey[] = ["plants:read", "plants:care", "plants:manage", "overtime:read", "task:reorder", "audit:read", "assets:return", "assets:manage"];
 
 export function isRole(value: unknown): value is RoleKey {
   return typeof value === "string" && (ROLE_KEYS as readonly string[]).includes(value);

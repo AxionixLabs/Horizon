@@ -14,6 +14,8 @@ import { startGuestFixture } from "../helpers/asset-guest.js";
 const now = new Date("2026-11-30T16:02:00.000Z");
 const admin: ApiPrincipal = { kind: "user", id: "admin", roles: ["admin"], groups: [], permissions: rolePermissions(["admin"]) };
 const member: ApiPrincipal = { kind: "user", id: "member", roles: ["member"], groups: [], permissions: rolePermissions(["member"]) };
+const assetManager: ApiPrincipal = { kind: "user", id: "asset-manager", roles: ["member"], groups: ["asset-admin"],
+  permissions: [...rolePermissions(["member"]), "assets:return", "assets:manage"] };
 const guest: ApiPrincipal = { kind: "user", id: "guest", roles: ["guest"], groups: [], permissions: rolePermissions(["guest"]) };
 
 function setup(personnel: TestPersonnel[] = []) {
@@ -50,7 +52,7 @@ test("POST supports all asset categories with the same optional fields", async (
       for (const [field, value] of Object.entries(details)) assert.equal(created[field], value, `${category}.${field}`);
       assert.equal("name" in created, false);
     }
-    assert.equal((await call("POST", "/api/v1/management/phone-loans", { brand: "X" }, member)).status, 201);
+    assert.equal((await call("POST", "/api/v1/management/phone-loans", { brand: "X" }, member)).status, 403);
   } finally {
     await runtime.dispose();
   }
@@ -106,15 +108,40 @@ test("PATCH keeps category read-only and updates the shared optional fields", as
   }
 });
 
-test("members can delete selected assets and deleted records leave the list", async () => {
-  const { call, runtime } = setup();
+test("普通成员可查询、借用和导出，资产管理员另可增删改及归还", async () => {
+  const { call, runtime } = setup([{ id: "p1", userId: "u1", name: "测试员", enabled: true,
+    createdAt: now.toISOString(), updatedAt: now.toISOString() }]);
+  const path = "/api/v1/management/phone-loans";
   try {
-    const first = (await call("POST", "/api/v1/management/phone-loans", { model: "One" }, member)).body as { id: string };
-    const second = (await call("POST", "/api/v1/management/phone-loans", { model: "Two" }, member)).body as { id: string };
-    const deleted = await call("DELETE", "/api/v1/management/phone-loans", { ids: [first.id, second.id] }, member);
+    const created = await call("POST", path, { model: "One" }, assetManager);
+    assert.equal(created.status, 201);
+    const first = created.body as { id: string };
+    const second = (await call("POST", path, { model: "Two" }, assetManager)).body as { id: string };
+    const item = path + "/" + first.id;
+    for (const [method, endpoint] of [["POST", path], ["PATCH", item], ["DELETE", path]] as const) {
+      assert.deepEqual(runtime.http.resolve(method, endpoint)?.requiredPermissions, ["assets:manage"]);
+    }
+    for (const actor of [member, assetManager]) {
+      const result = await call("GET", path + "?export=1", undefined, actor);
+      assert.equal(result.status, 200);
+      const flags = result.body as { canBorrow: boolean; canExport: boolean; canReturn: boolean; canManage: boolean };
+      assert.equal(flags.canBorrow, true);
+      assert.equal(flags.canExport, true);
+      assert.equal(flags.canReturn, actor === assetManager);
+      assert.equal(flags.canManage, actor === assetManager);
+    }
+    const edit = { version: 1, model: "Updated" };
+    assert.equal((await call("PATCH", item, edit, member)).status, 403);
+    assert.equal((await call("PATCH", item, edit, assetManager)).status, 200);
+    assert.equal((await call("POST", item + "/borrow", { version: 2, borrowType: "internal", userId: "unknown" }, member)).status, 400);
+    assert.equal((await call("POST", item + "/borrow", { version: 2, borrowType: "internal", userId: "u1" }, member)).status, 200);
+    assert.equal((await call("POST", item + "/return", { version: 3 }, member)).status, 403);
+    assert.equal((await call("POST", item + "/return", { version: 3 }, assetManager)).status, 200);
+    assert.equal((await call("DELETE", path, { ids: [first.id] }, member)).status, 403);
+    const deleted = await call("DELETE", path, { ids: [first.id, second.id] }, assetManager);
     assert.equal(deleted.status, 200);
     assert.deepEqual((deleted.body as { deletedIds: string[] }).deletedIds.sort(), [first.id, second.id].sort());
-    const listed = await call("GET", "/api/v1/management/phone-loans", undefined, member);
+    const listed = await call("GET", path, undefined, member);
     assert.equal((listed.body as { total: number }).total, 0);
   } finally {
     await runtime.dispose();
@@ -246,7 +273,7 @@ test("visitor accounts can list and borrow assets, export data, and cannot retur
     assert.equal(borrowRoute?.guestAllowed, true);
     assert.deepEqual(returnRoute?.requiredPermissions, ["assets:return"]);
     assert.equal(returnRoute?.guestAllowed, false);
-    assert.deepEqual(createRoute?.requiredPermissions, ["management:read"]);
+    assert.deepEqual(createRoute?.requiredPermissions, ["assets:manage"]);
 
     const listed = await call("GET", "/api/v1/management/phone-loans", undefined, guest);
     assert.equal(listed.status, 200);
@@ -264,7 +291,7 @@ test("visitor accounts can list and borrow assets, export data, and cannot retur
     assert.equal((await call("GET", "/api/v1/management/phone-loans?export=1", undefined, guest)).status, 200);
     assert.equal((await call("GET", "/api/v1/management/phone-loans?export=1", undefined,
       { ...guest, permissions: ["assets:read"] })).status, 403);
-    assert.equal((await call("POST", `/api/v1/management/phone-loans/${created.id}/return`, { version: 2 }, member)).status, 200);
+    assert.equal((await call("POST", `/api/v1/management/phone-loans/${created.id}/return`, { version: 2 }, member)).status, 403);
     assert.equal((await call("POST", "/api/v1/management/phone-loans", { model: "denied" }, guest)).status, 403);
   } finally {
     await runtime.dispose();
@@ -312,29 +339,33 @@ test("anonymous asset sessions enforce the permission boundary over HTTP and exp
   assert.equal((await request(path)).status, 401);
 });
 
-test("members can read and save both asset notification templates", async () => {
+test("资产管理员可以读取和保存资产通知模板，普通成员没有权限", async () => {
   const { call, runtime } = setup();
   const path = "/api/v1/management/asset-notification-templates";
   try {
     for (const [method, endpoint] of [["GET", path], ["PUT", path + "/loan"]] as const) {
       const route = runtime.http.resolve(method, endpoint);
       assert.equal(route?.access, "authenticated");
-      assert.deepEqual(route.requiredPermissions, ["management:read"]);
-      const service: ApiPrincipal = { ...member, kind: "service" };
+      assert.deepEqual(route.requiredPermissions, ["assets:manage"]);
+      const service: ApiPrincipal = { ...assetManager, kind: "service" };
       assert.equal((await call(method, endpoint, {}, service)).status, 403);
     }
-    const page = await call("GET", path, undefined, member);
+    assert.equal((await call("GET", path, undefined, member)).status, 403);
+    const page = await call("GET", path, undefined, assetManager);
     assert.equal(page.status, 200);
     const settings = page.body as { canManage: boolean; templates: Array<{ key: string; body: string }> };
     assert.equal(settings.canManage, true);
     assert.deepEqual(settings.templates.map(t => t.key), ["loan", "overdue"]);
     for (const template of settings.templates) {
-      const saved = await call("PUT", path + "/" + template.key, { title: "成员录入", body: template.body }, member);
+      const changes = { title: "资产管理员录入", body: template.body };
+      assert.equal((await call("PUT", path + "/" + template.key, changes, member)).status, 403);
+      const saved = await call("PUT", path + "/" + template.key, changes, assetManager);
       assert.equal(saved.status, 200);
     }
-    const refreshed = await call("GET", path, undefined, member);
+    const refreshed = await call("GET", path, undefined, assetManager);
+    assert.equal(refreshed.status, 200);
     const updated = refreshed.body as { templates: Array<{ title: string }> };
-    assert.deepEqual(updated.templates.map(t => t.title), ["成员录入", "成员录入"]);
+    assert.deepEqual(updated.templates.map(t => t.title), ["资产管理员录入", "资产管理员录入"]);
   } finally {
     await runtime.dispose();
   }

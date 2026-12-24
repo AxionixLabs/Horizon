@@ -61,6 +61,8 @@ export interface SecurityRepository {
   findGroup(id: string): Promise<AuthGroup | undefined>;
   saveGroup(group: AuthGroup): Promise<void>;
   deleteGroup(id: string): Promise<void>;
+  /** Only persistent deployments can have one-time grants waiting for a new account. */
+  takePendingGroup?(seedKey: string, personnelUserId: string): Promise<string | undefined>;
 }
 
 export class InMemorySecurityRepository implements SecurityRepository {
@@ -161,6 +163,15 @@ export class PostgresSecurityRepository implements SecurityRepository {
     for (const userId of group.memberIds) await this.database.query("INSERT INTO auth_group_members (group_id, user_id) VALUES ($1,$2)", [group.id, userId]);
   }
   async deleteGroup(id: string) { await this.database.query("DELETE FROM auth_groups WHERE id = $1", [id]); }
+  async takePendingGroup(seedKey: string, personnelUserId: string) {
+    // An existing installation with only auth.sql must still be able to create accounts.
+    const schema = await this.database.query<{ ready: boolean }>("SELECT to_regclass('auth_group_seeds') IS NOT NULL AS ready");
+    if (!schema.rows[0]?.ready) return undefined;
+    const result = await this.database.query<{ group_id: string | null }>(
+      `UPDATE auth_group_seeds SET pending_personnel_ids = array_remove(pending_personnel_ids, $2)
+       WHERE seed_key = $1 AND $2 = ANY(pending_personnel_ids) RETURNING group_id`, [seedKey, personnelUserId]);
+    return result.rows[0]?.group_id ?? undefined;
+  }
 }
 
 export function newAuthUser(input: Omit<AuthUser, "id" | "createdAt" | "updatedAt" | "passwordChangeRequired" | "passwordVersion">): AuthUser { const now = new Date().toISOString(); return { ...input, passwordChangeRequired: false, passwordVersion: 0, id: randomUUID(), createdAt: now, updatedAt: now }; }

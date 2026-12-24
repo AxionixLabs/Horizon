@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { loadAuthConfig } from "../../src/security/auth-config.js";
-import { GROUP_PERMISSION_KEYS, hasPermission } from "../../src/security/types.js";
+import { GROUP_PERMISSION_KEYS, hasPermission, rolePermissions } from "../../src/security/types.js";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SecurityService } from "../../src/security/service.js";
@@ -31,6 +31,30 @@ it("clears obsolete stored group grants on startup without changing members, rol
 });
 
 describe("security roles and groups", () => {
+  it("keeps member and guest asset permissions equal, and limits additional grants to assets", async () => {
+    const base = ["assets:borrow", "assets:export", "assets:read"];
+    const full = [...base, "assets:manage", "assets:return"].sort();
+    for (const role of ["member", "guest", "admin", "super_admin"]) {
+      const grants = rolePermissions([role]).filter(permission => permission.startsWith("assets:")).sort();
+      assert.deepEqual(grants, role === "member" || role === "guest" ? base : full, role);
+    }
+    const repository = new InMemorySecurityRepository();
+    const service = new SecurityService(config, repository);
+    const member = newAuthUser({ username: "member", displayName: "成员", passwordHash: hashPassword("member-password"), roles: ["member"], active: true });
+    const guest = newAuthUser({ ...member, username: "guest", roles: ["guest"] });
+    await repository.saveUser(member);
+    await repository.saveUser(guest);
+    const group = await service.createGroup("资产管理员", "", ["assets:return", "assets:manage"]);
+    await service.updateGroup(group.id, { memberIds: [member.id, guest.id] });
+    assert.deepEqual((await service.resolvePrincipal(guest.id))?.permissions, rolePermissions(["guest"]));
+    const principal = await service.resolvePrincipal(member.id);
+    assert.deepEqual(principal?.roles, ["member"]);
+    assert.deepEqual(principal?.permissions, [...rolePermissions(["member"]), "assets:return", "assets:manage"]);
+    await service.updateGroup(group.id, { memberIds: [] });
+    await service.initialize();
+    assert.deepEqual((await service.resolvePrincipal(member.id))?.permissions, rolePermissions(["member"]));
+  });
+
   it("gives visitor accounts only asset permissions and confines protected routes", async () => {
     const repository = new InMemorySecurityRepository();
     const service = new SecurityService({ ...config, guestUsername: "guest", guestPassword: "guest-password-123" }, repository);

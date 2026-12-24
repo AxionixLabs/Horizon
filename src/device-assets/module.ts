@@ -136,14 +136,14 @@ export function createDeviceAssetsModule(service: DeviceAssetService, clients: D
           return respond(path, () => service.returnAsset(params.id!, request.body, actorOf(request.headers)));
         } }),
         http.register({ id: "device-assets.clients.read", method: "GET", access: "authenticated",
-          requiredPermissions: ["management:read"], match: exactPath(CLIENTS_PATH),
+          requiredPermissions: ["assets:manage"], match: exactPath(CLIENTS_PATH),
           handle: () => respondClients(() => clients.read()) }),
         http.register({ id: "device-assets.clients.update", method: "PUT", access: "authenticated",
-          requiredPermissions: ["management:read"], match: exactPath(CLIENTS_PATH),
+          requiredPermissions: ["assets:manage"], match: exactPath(CLIENTS_PATH),
           handle: request => respondClients(() => clients.update(request.body,
             request.principal?.username ?? request.principal?.id ?? "unknown")) }),
         http.register({ id: "device-assets.clients.zentao-users", method: "GET", access: "authenticated",
-          requiredPermissions: ["management:read"], match: exactPath(ZENTAO_USERS_PATH),
+          requiredPermissions: ["assets:manage"], match: exactPath(ZENTAO_USERS_PATH),
           handle: async () => {
             if (!zentaoUsers) {
               return { status: 503, body: { error: "未配置禅道用户目录，暂时无法选择禅道用户" },

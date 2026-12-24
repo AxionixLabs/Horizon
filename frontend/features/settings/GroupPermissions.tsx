@@ -6,6 +6,8 @@ export const extraGroupPermissions = [
   { value: "overtime:read", label: "访问加班清单", description: "查看、填写和修改本人记录；管理员可查看全部记录" },
   { value: "task:reorder", label: "调整任务排序", description: "拖动任务卡排序，不含项目排序或内容修改" },
   { value: "audit:read", label: "查询事件记录", description: "通过审计接口查询事件，不可修改或删除" },
+  { value: "assets:return", label: "资产归还", description: "登记已借出资产归还，不包含资产资料修改" },
+  { value: "assets:manage", label: "资产资料管理", description: "新增、编辑、删除资产，管理接口白名单和通知模板" },
 ] as const;
 
 export function GroupPermissions({ id, value, options, disabled, onChange }: {

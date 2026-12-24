@@ -236,6 +236,16 @@ export class SecurityService implements RequestAuthenticator {
     if (!/^[\p{Script=Han}A-Za-z0-9_.@·-]+$/u.test(name)) throw new SecurityValidationError("账号支持中文姓名、字母、数字及 . _ @ · -，不能包含空格");
     return name;
   }
+  private async assignPendingAssetAdministrator(repository: SecurityRepository, user: AuthUser): Promise<void> {
+    if (user.roles.includes("guest")) return;
+    const groupId = await repository.takePendingGroup?.("asset-administrators-v1", user.personnelUserId ?? "");
+    if (!groupId) return;
+    const group = await repository.findGroup(groupId);
+    if (group?.name !== "资产管理员" || group.permissions.length !== 2
+      || !group.permissions.includes("assets:manage") || !group.permissions.includes("assets:return")) return;
+    if (group.memberIds.includes(user.id)) return;
+    await repository.saveGroup({ ...group, memberIds: [...group.memberIds, user.id], updatedAt: new Date().toISOString() });
+  }
   async createUser(input: { personnelId: string; roles: unknown[] }) {
     const assignedRoles = roles(input.roles);
     return this.repository.withLock(async repository => {
@@ -250,6 +260,8 @@ export class SecurityService implements RequestAuthenticator {
       const user = newAuthUser({ username, displayName: cleanText(person.name, "姓名", 80), personnelUserId: person.userId,
         passwordHash: hashPassword(initialPassword), roles: assignedRoles, active: true });
       await repository.saveUser(user);
+      // Consume only the personnel ID pinned by the deployment, never match a new account by name.
+      await this.assignPendingAssetAdministrator(repository, user);
       return { ...publicUser(user), initialPassword };
     });
   }
@@ -264,6 +276,7 @@ export class SecurityService implements RequestAuthenticator {
       }
       const updated = { ...user, roles: validated, updatedAt: new Date().toISOString() };
       await repository.saveUser(updated);
+      await this.assignPendingAssetAdministrator(repository, updated);
       return publicUser(updated);
     });
   }
