@@ -198,7 +198,8 @@ function attachments(value: Record<string, unknown>): ZentaoBugAttachment[] {
 
 export function parseLogSubmission(input: unknown): LogSubmissionInput {
   const value = object(input);
-  const allowed = new Set(["submissionId", "previousSubmissionId", "submissionSource", "projectName", "testVersion", "osVersion", "templateId", "templateName", "remark", "echo", "productID", "assignedTo",
+  const allowed = new Set(["submissionId", "previousSubmissionId", "submissionSource", "submitterName", "submitterAccount",
+    "projectName", "testVersion", "osVersion", "templateId", "templateName", "remark", "echo", "productID", "assignedTo",
     "severity", "pri", "token", "prompt", "attachments", "fileName", "content", "log"]);
   const unknownField = Object.keys(value).find(key => !allowed.has(key));
   if (unknownField) throw new InvalidLogSubmission(`body.${unknownField}`);
@@ -211,7 +212,10 @@ export function parseLogSubmission(input: unknown): LogSubmissionInput {
   if (submissionId && previousSubmissionId === submissionId) throw new InvalidLogSubmission("previousSubmissionId");
   const token = singleLineText(value.token, "token", 8_192, true)!;
   const echo = booleanValue(value.echo, "echo", true);
-  const sourceContext = { ...source(value), precondition: parsePrecondition(value) };
+  const name = singleLineText(value.submitterName, "submitterName", 100);
+  const account = singleLineText(value.submitterAccount, "submitterAccount", 100);
+  const sourceContext = { ...source(value), precondition: parsePrecondition(value),
+    ...(name || account ? { submitter: { ...(name ? { name } : {}), ...(account ? { account } : {}) } } : {}) };
   if (value.projectName !== undefined) {
     sourceContext.projectName = singleLineText(value.projectName, "projectName", 128, true);
   }

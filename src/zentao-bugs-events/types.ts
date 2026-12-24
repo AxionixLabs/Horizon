@@ -177,8 +177,14 @@ export interface SubmissionPrecondition {
   osVersion: string;
 }
 
+export interface SubmissionSubmitter {
+  name?: string;
+  account?: string;
+}
+
 export interface LogSubmissionInput extends Omit<ZentaoBugSourceContext, "type" | "project" | "execution" | "story"> {
   submissionId?: string;
+  submitter?: SubmissionSubmitter;
   previousSubmissionId?: string;
   submissionSource: ZentaoSubmissionSource;
   echo: boolean;
@@ -258,6 +264,7 @@ export interface LogSubmissionFailure {
 }
 
 export interface LogSubmissionRecord {
+  submitter?: SubmissionSubmitter;
   ticketTemplate?: IrisTicketTemplate;
   version?: number;
   attempts?: SubmissionAttempt[];

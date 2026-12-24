@@ -13,7 +13,17 @@ export function mask(text: string) {
   return sanitizeLogContent(scrubbed).content;
 }
 
-export function historyItem(record: LogSubmissionRecord) {
+function bugLink(outcome: LogSubmissionRecord["outcome"]) {
+  if (outcome?.action !== "create_bug" || !outcome.bugId || !URL.canParse(outcome.bugUrl)) return;
+  const url = new URL(outcome.bugUrl);
+  if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password
+    && url.pathname.endsWith("/bug-view-" + outcome.bugId + ".html")) return url.origin + url.pathname;
+}
+
+export function historyItem(record: LogSubmissionRecord, reanalysisCount = record.attempts?.filter(
+  attempt => attempt.operation === "reanalyze" && attempt.requestHash !== "retry").length ?? 0) {
+  const { account, name } = record.submitter ?? {};
+  const submitterKey = account ? "account:" + account : name ? "name:" + name : "unknown";
   const created = record.outcome?.action === "create_bug" && !!record.outcome.bugId;
   const failed = record.status === "failed";
   const expired = record.decisionStatus === "expired" || (record.decisionStatus === "awaiting_confirmation"
@@ -24,6 +34,8 @@ export function historyItem(record: LogSubmissionRecord) {
       ? [{ attempt: number, code: failure.code, ...failure.diagnostics }] : []);
   return {
     ...(diagnostics.length ? { diagnostics } : {}),
+    submitterKey, submitterName: name, submitterAccount: account, reanalysisCount,
+    creationMode: created ? (record.echo === false ? "automatic" : "confirmed") : null,
     id: record.submissionId, time: record.receivedAt, mode: record.source.submissionSource ?? "manual_review",
     project: record.source.projectName || record.source.productName || "未识别项目",
     title: mask(record.analysis?.title ?? "").slice(0, 120),
@@ -34,33 +46,67 @@ export function historyItem(record: LogSubmissionRecord) {
     failure: failed ? record.failure?.code ?? "unknown" : null,
     creationFailed: failed && record.failure?.stage === "creation" && !["outcome_unknown", "CREATION_OUTCOME_UNKNOWN"].includes(record.failure.code),
     template: record.analysis?.projectTemplateApplied,
+    bugUrl: bugLink(record.outcome),
     bugId: record.outcome?.action === "create_bug" ? record.outcome.bugId : undefined,
   };
 }
 
 export type HistoryItem = ReturnType<typeof historyItem>;
+function usage() {
+  return { total: 0, reanalysisCount: 0, confirmed: 0, automatic: 0, pending: 0, expired: 0, failed: 0 };
+}
+
+function addUsage(counts: ReturnType<typeof usage>, row: HistoryItem) {
+  counts.total++;
+  counts.reanalysisCount += row.reanalysisCount;
+  if (row.creationMode === "confirmed") counts.confirmed++;
+  if (row.creationMode === "automatic") counts.automatic++;
+  if (row.status === "待确认") counts.pending++;
+  if (row.status === "已过期") counts.expired++;
+  if (row.status === "失败") counts.failed++;
+}
+
+function withRate<T extends ReturnType<typeof usage>>(counts: T) {
+  return { ...counts, conversionRate: counts.total ? (counts.confirmed + counts.automatic) / counts.total : null };
+}
+
 export function summary(rows: HistoryItem[], query: URLSearchParams) {
   const search = query.get("q")?.trim().toLowerCase();
   const mode = query.get("mode");
   const status = query.get("status");
+  const submitter = query.get("submitter");
+  const creationMode = query.get("creationMode");
+  const project = query.get("project");
   const filtered = rows.filter(row => (!mode || row.mode === mode) && (!status || row.status === status)
-    && (!search || [row.project, row.title, row.id, row.failure, String(row.bugId ?? ""),
+    && (!submitter || row.submitterKey === submitter) && (!creationMode || row.creationMode === creationMode)
+    && (!project || row.project === project)
+    && (!search || [row.submitterName, row.submitterAccount, row.project, row.title, row.id, row.failure, String(row.bugId ?? ""),
       ...row.diagnostics?.flatMap(item => [item.requestId, item.networkCode, item.providerCode, String(item.httpStatus ?? "")]) ?? []]
       .some(v => v?.toLowerCase().includes(search))))
     .sort((a, b) => b.time.localeCompare(a.time) || a.id.localeCompare(b.id));
   const failures = new Map<string, number>();
-  let created = 0, creationFailed = 0, failed = 0, ms = 0, measured = 0;
+  const totals = usage();
+  const people = new Map<string, ReturnType<typeof usage> & { key: string; name: string; account?: string }>();
+  let creationFailed = 0, ms = 0, measured = 0;
   for (const row of filtered) {
-    if (row.status === "已建单") created++;
+    const key = row.submitterKey;
+    const person = people.get(key) ?? { ...usage(), key, account: row.submitterAccount,
+      name: row.submitterName || row.submitterAccount || "未知用户" };
+    people.set(key, person);
+    addUsage(person, row);
+    addUsage(totals, row);
     if (row.creationFailed) creationFailed++;
     if (row.failure) {
       failures.set(row.failure, (failures.get(row.failure) ?? 0) + 1);
-      failed++;
     }
     if (row.duration !== null) { ms += row.duration; measured++; }
   }
   const page = Math.max(1, Math.min(Math.ceil(filtered.length / 15), Math.floor(Number(query.get("page"))) || 1));
-  return { total: filtered.length, created, creationFailed, failed, averageMs: measured ? Math.round(ms / measured) : null,
+  return { ...withRate(totals), created: totals.confirmed + totals.automatic, creationFailed,
+    projects: [...new Set(rows.filter(row => !mode || row.mode === mode).map(row => row.project))].sort(),
+    userCount: people.size - Number(people.has("unknown")),
+    users: [...people.values()].sort((a, b) => b.total - a.total || a.key.localeCompare(b.key)).map(withRate),
+    averageMs: measured ? Math.round(ms / measured) : null,
     failures: [...failures].sort((a, b) => b[1] - a[1]), page, items: filtered.slice((page - 1) * 15, page * 15) };
 }
 

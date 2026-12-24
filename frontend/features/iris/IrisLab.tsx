@@ -1,3 +1,4 @@
+import { UsageOverview } from "./UsageOverview.js";
 import { Icon } from "../../shared/Icon.js";
 import { useEffect, useRef, useState } from "react";
 import type { IrisConfig } from "../../../src/ai-settings/iris-config.js";
@@ -160,45 +161,77 @@ export function IrisLab({ id, clear, projects, draft, revision, dirty }: {
   </>;
 }
 
-export function IrisHistory({ open }: { open: (id: string) => void }) {
-  const [filter, change] = useState({ q: "", mode: "", status: "", days: "30", page: "1" });
+export function IrisHistory({ open, statistics }: { open: (id: string) => void; statistics: boolean }) {
+  const initial = { q: "", mode: statistics ? "ai_one_click" : "", status: "", days: "30", page: "1",
+    from: "", to: "", creationMode: "", submitter: "", project: "" };
+  const [filter, change] = useState(initial);
+  const [loading, setLoading] = useState(true);
   const [data, set] = useState<HistoryPage>();
   const [error, report] = useState("");
   const search = (patch: Partial<typeof filter>) => change(current => ({ ...current, page: "1", ...patch }));
   useEffect(() => {
     const controller = new AbortController();
+    const params = new URLSearchParams(filter);
+    for (const key of ["from", "to"]) if (!params.get(key)) params.delete(key);
+    if (filter.days === "custom") params.delete("days");
+    setLoading(true);
     const timer = setTimeout(() => {
       report("");
-      requestJson<HistoryPage>("/api/v1/iris/submissions?" + new URLSearchParams(filter), { signal: controller.signal }, 30000)
+      requestJson<HistoryPage>("/api/v1/iris/submissions?" + params, { signal: controller.signal }, 30000)
         .then(page => { if (!controller.signal.aborted) set(page); })
-        .catch(e => { if (!controller.signal.aborted) { set(undefined); report(e.message); } });
+        .catch(e => { if (!controller.signal.aborted) { set(undefined); report(e.message); } })
+        .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }, 240);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [filter]);
   const attempts = data ? data.created + data.creationFailed : 0;
   return <>
-    <div className="ir-row"><h2><Icon name="tasks" />提单记录</h2><button className="platform-button" onClick={() => search({})}>刷新</button></div>
+    <div className="ir-row"><h2><Icon name={statistics ? "user" : "tasks"} />{statistics ? "提单统计" : "提单记录"}</h2>
+      {statistics && <button className="ir-link" onClick={() => change(initial)}>重置筛选</button>}
+      <button className="platform-button" disabled={loading} onClick={() => search({ page: filter.page })}>{loading ? "读取中…" : "刷新"}</button></div>
     <div className="ir-filters">
-      <input aria-label="搜索记录" type="search" placeholder="搜索项目、标题、编号或上游请求 ID" value={filter.q}
+      <input aria-label="搜索记录" type="search" placeholder="搜索姓名、账号、标题或编号" value={filter.q}
         onChange={e => search({ q: e.target.value })} />
-      <select aria-label="统计时间" value={filter.days} onChange={e => search({ days: e.target.value })}>
-        {[1, 7, 30, 90, 0].map(n => <option key={n} value={n}>{n ? "最近 " + n + " 天" : "全部时间"}</option>)}</select>
-      <select aria-label="分析方式" value={filter.mode} onChange={e => search({ mode: e.target.value })}>
+      <select aria-label="统计时间" value={filter.days} onChange={e => search({ days: e.target.value, from: "", to: "" })}>
+        {[1, 7, 30, 90, 0].map(n => <option key={n} value={n}>{n ? "最近 " + n + " 天" : "全部时间"}</option>)}
+        {statistics && <option value="custom">自定义日期</option>}</select>
+      <select aria-label="分析方式" value={filter.mode} onChange={e => search({ mode: e.target.value, project: "" })}>
         <option value="">全部方式</option><option value="ai_one_click">一键提单</option><option value="manual_review">人工分析</option></select>
-      <select aria-label="提单状态" value={filter.status} onChange={e => search({ status: e.target.value })}>
+      <select aria-label="提单状态" value={filter.status} onChange={e => search({ status: e.target.value, creationMode: "" })}>
         <option value="">全部状态</option>{["已建单","待确认","已分析","已过期","转通知","处理中","失败"].map(s => <option key={s}>{s}</option>)}</select>
     </div>
-    {!data ? <p role="status">{error || "正在读取记录…"}</p> : <>
+    {statistics && <div className="ir-usage-filters">
+      <select aria-label="项目" value={filter.project} onChange={e => search({ project: e.target.value })}>
+        <option value="">全部项目</option>
+        {[...new Set([...(data?.projects ?? []), filter.project])].filter(Boolean).map(project => <option key={project}>{project}</option>)}
+      </select>
+      <select aria-label="建单方式" value={filter.creationMode} onChange={e => search({ creationMode: e.target.value, status: "" })}>
+        <option value="">全部建单方式</option><option value="confirmed">确认建单</option><option value="automatic">自动建单</option>
+      </select>
+      {filter.days === "custom" && <>
+        <label>起始日期（北京时间）<input type="date" value={filter.from} max={filter.to} onChange={e => search({ from: e.target.value })} /></label>
+        <label>结束日期（含当天）<input type="date" value={filter.to} min={filter.from} onChange={e => search({ to: e.target.value })} /></label>
+      </>}
+    </div>}
+    {filter.submitter && <button className="ir-link ir-selected" onClick={() => search({ submitter: "" })}>
+      {filter.submitter === "unknown" ? "未知用户" : filter.submitter.slice(filter.submitter.indexOf(":") + 1)} · 清除人员筛选<Icon name="close" />
+    </button>}
+    {!data ? <p role="status">{error || "正在读取记录…"}</p> : <div aria-busy={loading}>
+      {statistics ? <UsageOverview data={data} selected={filter.submitter} select={submitter => search({ submitter })} /> : <>
       <div className="ir-stats">{[["提交总数", data.total], ["建单成功率", attempts ? (data.created * 100 / attempts).toFixed(1) + "%" : "—"],
         ["失败记录", data.failed], ["平均处理耗时", seconds(data.averageMs)]].map(([title, value]) =>
           <div key={title}><span>{title}</span><strong>{value}</strong></div>)}</div>
       <p>按筛选结果统计。建单成功 {data.created} 次，明确建单失败 {data.creationFailed} 次，其余状态不计入成功率。耗时按已完成任务最近一次执行计算。</p>
       {!!data.failures.length && <div className="ir-row ir-reasons"><strong>失败原因</strong>{data.failures.map(([reason, count]) =>
         <button className="platform-button" key={reason} title={reason} onClick={() => search({ q: reason })}>{failureLabels[reason] ?? reason} · {count}</button>)}</div>}
+      </>}
       <div className="ir-list">{data.items.map(row => <div className="ir-entry" key={row.id}>
         <div><strong>{row.title || row.project}</strong>
-          <p>{row.project} · {modeName(row.mode)} · {new Date(row.time).toLocaleString("zh-CN", { hour12: false })}</p>
-          <small>{row.id}{row.bugId ? " · BUG #" + row.bugId : ""}</small>
+          <p>{row.project} · {modeName(row.mode)} · {new Date(row.time).toLocaleString("zh-CN", { hour12: false, timeZone: "Asia/Shanghai" })}</p>
+          <p>{row.submitterName || row.submitterAccount || "未知用户"}{row.submitterName && row.submitterAccount && " (" + row.submitterAccount + ")"} · 重新分析 {row.reanalysisCount} 次</p>
+          <small>{row.id}{row.bugId && <> · {row.bugUrl
+            ? <a className="ir-link" href={row.bugUrl} target="_blank" rel="noopener noreferrer">BUG #{row.bugId} ↗</a>
+            : "BUG #" + row.bugId}</>}</small>
           {row.diagnostics?.length && <details className="ir-diagnostics">
             <summary>模型请求诊断 · {row.diagnostics.length} 次失败</summary>
             {row.diagnostics.map(item => <div key={item.attempt}>
@@ -209,7 +242,7 @@ export function IrisHistory({ open }: { open: (id: string) => void }) {
             </div>)}
           </details>}
         </div>
-        <div><b className={row.failure ? "ir-failure" : ""}>{row.status}</b><p>{row.failure ? failureLabels[row.failure] ?? row.failure : seconds(row.duration)}</p></div>
+        <div><b className={row.failure ? "ir-failure" : ""}>{row.creationMode === "confirmed" ? "确认建单" : row.creationMode === "automatic" ? "自动建单" : row.status}</b><p>{row.failure ? failureLabels[row.failure] ?? row.failure : seconds(row.duration)}</p></div>
         <button className="ir-link" onClick={() => open(row.id)}>查看与重分析<Icon name="chevron" /></button>
       </div>)}</div>
       {!data.total && <p>当前条件下没有提单记录。</p>}
@@ -217,6 +250,6 @@ export function IrisHistory({ open }: { open: (id: string) => void }) {
         <button disabled={data.page === 1} className="platform-button" onClick={() => search({ page: String(data.page - 1) })}>上一页</button>
         <button disabled={data.page * 15 >= data.total} className="platform-button" onClick={() => search({ page: String(data.page + 1) })}>下一页</button>
       </div>
-    </>}
+    </div>}
   </>;
 }

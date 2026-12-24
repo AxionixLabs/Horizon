@@ -326,6 +326,7 @@ export class ZentaoBugSubmissionService {
       attachments,
       echo: parsed.echo,
       precondition: parsed.precondition ?? null,
+      ...(parsed.submitter ? { submitter: parsed.submitter } : {}),
       status: "queued",
     }, "analyze", { token: parsed.token });
     if (!await this.repository.save(record)) {

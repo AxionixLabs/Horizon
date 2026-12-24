@@ -39,7 +39,7 @@ export class InMemoryLogSubmissionRepository implements LogSubmissionRepository 
   async count() { return this.records.size; }
 
   async history(since: string) {
-    return [...this.records.values()].filter(row => row.receivedAt >= since).map(historyItem);
+    return [...this.records.values()].filter(row => row.receivedAt >= since).map(row => historyItem(row));
   }
 
   async compareAndSwap(record: LogSubmissionRecord, expectedVersion: number): Promise<boolean> {
@@ -208,15 +208,19 @@ export class PostgresLogSubmissionRepository implements LogSubmissionRepository 
 
   async history(since: string) {
     // Exclude logs, images, prompts and task payloads from the list query.
-    const result = await this.database.query<{ record: LogSubmissionRecord }>(`SELECT jsonb_build_object(
+    const result = await this.database.query<{ record: LogSubmissionRecord & { reanalysisCount: number } }>(`SELECT jsonb_build_object(
       'submissionId', id, 'source', record->'source', 'receivedAt', record->'receivedAt',
+      'submitter', record->'submitter', 'echo', record->'echo',
+      'reanalysisCount', (SELECT count(*) FROM jsonb_array_elements(NULLIF(record->'attempts', 'null'::jsonb)) AS attempt
+        WHERE attempt->>'operation' = 'reanalyze' AND attempt->>'requestHash' IS DISTINCT FROM 'retry'),
       'startedAt', record->'startedAt', 'completedAt', record->'completedAt', 'status', record->'status',
       'decisionStatus', record->'decisionStatus', 'analysisExpiresAt', record->'analysisExpiresAt',
       'failure', jsonb_build_object('stage',record#>'{failure,stage}','code',record#>'{failure,code}'),
-      'outcome', jsonb_build_object('action',record#>'{outcome,action}','bugId',record#>'{outcome,bugId}'),
+      'outcome', jsonb_build_object('action',record#>'{outcome,action}','bugId',record#>'{outcome,bugId}',
+        'bugUrl',record#>'{outcome,bugUrl}'),
       'analysis', jsonb_build_object('title',record#>'{analysis,title}','projectTemplateApplied',record#>'{analysis,projectTemplateApplied}')
       ) AS record FROM zentao_log_submissions WHERE record->>'receivedAt' >= $1`, [since]);
-    return result.rows.map(row => historyItem(row.record));
+    return result.rows.map(row => historyItem(row.record, row.record.reanalysisCount));
   }
 
   async save(record: LogSubmissionRecord): Promise<boolean> {

@@ -15,7 +15,7 @@ import "./lab.css";
 const tabs = ["AI 一键提单", "主题管理", "更新包管理", "程序配置"];
 
 const categories = ["supernova", "theme", "devices", "settings"] as const;
-const tools = ["settings", "report", "supernova", "black-hole", "tasks"] as const;
+const tools = ["settings", "report", "supernova", "black-hole", "tasks", "user"] as const;
 
 const endpoint = "/api/v1/iris/ai-settings";
 
@@ -89,7 +89,7 @@ export default function IrisPage({ account, projects }: { account: string; proje
       <div hidden={tab !== 0}>
         {saved && current && payload ? <>
           <div className="ir-row ir-tools">
-            <div className="ir-switch">{["配置", "提示词模板", ...(saved.writable ? ["独立模板", "在线调试", "提单记录"] : [])].map((name, i) =>
+            <div className="ir-switch">{["配置", "提示词模板", ...(saved.writable ? ["独立模板", "在线调试", "提单记录", "提单统计"] : [])].map((name, i) =>
               <button key={name} aria-pressed={section === name} onClick={() => show(name)}><Icon name={tools[i]!} />{name}</button>)}</div>
             <span className="ir-sync" data-dirty={dirty}>{!saved.writable ? "只读" : dirty ? "草稿未保存" : "已保存"} · 版本 {saved.revision}</span>
           </div>
@@ -123,7 +123,8 @@ export default function IrisPage({ account, projects }: { account: string; proje
             </fieldset>
             <div className="ir-surface" hidden={section !== "在线调试"}><IrisLab key={historyId} id={historyId} clear={() => selectRecord("")}
               projects={projects} draft={payload} revision={saved.revision} dirty={dirty} /></div>
-            {section === "提单记录" && tab === 0 && <div className="ir-surface"><IrisHistory open={id => { selectRecord(id); show("在线调试"); }} /></div>}
+            {(section === "提单记录" || section === "提单统计") && tab === 0 && <div className="ir-surface">
+              <IrisHistory key={section} statistics={section === "提单统计"} open={id => { selectRecord(id); show("在线调试"); }} /></div>}
           </>}
         </> : <p role="status">{error || "正在读取提单配置…"}</p>}
       </div>

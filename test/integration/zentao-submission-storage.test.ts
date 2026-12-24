@@ -42,6 +42,13 @@ it("persists queued attempts and arbitrates claims and fencing with PostgreSQL a
       assert.equal(ended?.status, "failed"); assert.equal(ended?.failure?.code, "CANCELLED");
       assert.equal(await repository.compareAndSwap({ ...prepared, status: "analyzed" }, 0), false);
       assert.equal((await repository.pending()).length, 0);
+      const attempt = prepared.attempts![0]!;
+      await repository.replace({ ...original, status: "analyzed", submitter: { account: "test-user" },
+        attempts: [{ ...attempt, operation: "reanalyze" }, { ...attempt, operation: "reanalyze", requestHash: "retry" }] });
+      const [item] = await otherRepository.history("");
+      assert.equal(item?.submitterAccount, "test-user");
+      assert.equal(item?.reanalysisCount, 1);
+      assert.doesNotMatch(JSON.stringify(item), /payload|secret-test-token/);
     } finally {
       complete({ status: "analyzed" }); await first.close(); await second.close();
       await database.close(); await otherDatabase.close();
