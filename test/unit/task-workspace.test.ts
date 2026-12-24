@@ -102,6 +102,11 @@ it("resolves registered navigation by current permissions and rejects external o
     assert.equal(moduleDestination("assets", permissions, { assets: "#assets?view=overview" }), "#assets?view=overview");
     assert.equal(moduleDestination("assets", permissions, { assets: "#settings" }), "#assets");
   }
+  const guest = rolePermissions(["guest"]);
+  assert.deepEqual(visibleModules(guest).map(module => module.id), ["assets"]);
+  assert.equal(moduleDestination("assets", guest), "#assets");
+  assert.equal(moduleDestination("tasks", guest), undefined);
+  assert.equal(moduleDestination("settings", guest), undefined);
   assert.equal(moduleDestination("assets", []), undefined);
   assert.equal(moduleDestination("weekly", admin), undefined);
   for (const path of ["https://example.org/", "javascript:alert(1)", "#settings", "//example.org/"]) {
