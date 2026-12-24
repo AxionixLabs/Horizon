@@ -140,17 +140,17 @@
 .assets-overdue-days { font-size: 12px; color: var(--asset-danger); }
 .assets-table .assets-empty-text { color: color-mix(in srgb, var(--quiet) 62%, var(--panel)); }
 .assets-row-ops {
-  --asset-action-primary-width: 56px;
   --asset-action-extend-width: 56px;
+  --asset-action-primary-width: 56px;
   --asset-action-edit-width: 64px;
   display: grid;
-  grid-template-columns: var(--asset-action-primary-width) var(--asset-action-extend-width) var(--asset-action-edit-width);
+  grid-template-columns: var(--asset-action-extend-width) var(--asset-action-primary-width) var(--asset-action-edit-width);
   align-items: center;
   justify-content: end;
   gap: 4px;
   width: 100%;
 }
-.assets-row-ops[data-has-edit="false"] { grid-template-columns: var(--asset-action-primary-width) var(--asset-action-extend-width); }
+.assets-row-ops[data-has-edit="false"] { grid-template-columns: var(--asset-action-extend-width) var(--asset-action-primary-width); }
 .assets-action-slot { display: flex; align-items: center; justify-content: center; min-width: 0; width: 100%; }
 .assets-row-ops button {
   display: inline-flex; align-items: center; justify-content: center; min-width: 0; height: 31px;
@@ -205,11 +205,6 @@
   .assets-category .asset-category-art { width: 39%; right: 2%; }
   .assets-filter .react-select .custom-select-trigger { padding-left: 10px; padding-right: 28px; }
   .assets-filters { grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 15%)) auto; gap: 8px; }
-}
-@container asset-area (min-width: 691px) and (max-width: 916px) {
-  .assets-table .assets-os { display: none; }
-  .assets-number .assets-os-inline { display: inline; }
-  .assets-number .assets-cell-sub { display: block; }
 }
 @container asset-area (max-width: 875px) {
   .assets-type-icon { display: none; }

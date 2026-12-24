@@ -77,15 +77,15 @@ export function AssetTable({ devices, canManage, canBorrow, canReturn, selectedI
               {due.overdue !== undefined && <span className="assets-overdue-days">超期 {due.overdue} 天</span>}</div>
             : <span className="assets-empty-text">—</span>}</td>
           {(canBorrow || canReturn) && <td className="assets-actions"><div className="assets-row-ops" data-has-edit={canManage ? "true" : "false"}>
+            <span className="assets-action-slot assets-action-extend">
+              {canReturn && device.borrowType === "external" && device.dueDate && <button type="button" className="assets-op assets-op-secondary" data-action="extend"
+                onClick={() => onAction({ type: "extend", device })}>延期</button>}
+            </span>
             <span className="assets-action-slot assets-action-primary">
               {((device.status === "available" && canBorrow) || (device.status !== "available" && canReturn)) && <button type="button" className="assets-op" data-action={device.status === "available" ? "borrow" : "return"}
                 onClick={() => onAction({ type: device.status === "available" ? "borrow" : "return", device })}>
                 {device.status === "available" ? "借出" : "归还"}
               </button>}
-            </span>
-            <span className="assets-action-slot assets-action-extend">
-              {canReturn && device.borrowType === "external" && device.dueDate && <button type="button" className="assets-op assets-op-secondary" data-action="extend"
-                onClick={() => onAction({ type: "extend", device })}>延期</button>}
             </span>
             <span className="assets-action-slot assets-action-edit">
               {canManage && <button type="button" className="assets-edit" aria-label={`编辑资料：${name}`} title="编辑资料"
