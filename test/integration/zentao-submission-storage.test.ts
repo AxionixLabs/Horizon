@@ -33,6 +33,12 @@ it("persists queued attempts and arbitrates claims and fencing with PostgreSQL a
       assert.equal(saved.filter(Boolean).length, 1);
       assert.equal(await otherRepository.count(), 1);
       assert.doesNotMatch(JSON.stringify(await otherRepository.read(original.submissionId)), /secret-test-token/);
+      const stats = await readFile("deploy/sql/zentao-submission-stats.sql", "utf8");
+      await database.query(stats);
+      await database.query(stats);
+      const initial = await otherRepository.historyPage("", undefined, new URLSearchParams());
+      assert.equal(initial.total, 1);
+      assert.equal(initial.items[0]?.status, "处理中");
       await Promise.all([first.pump(), second.pump()]);
       for (let i = 0; i < 100 && !executions; i++) await new Promise(resolve => setTimeout(resolve, 5));
       assert.equal(executions, 1);
@@ -49,6 +55,11 @@ it("persists queued attempts and arbitrates claims and fencing with PostgreSQL a
       assert.equal(item?.submitterAccount, "test-user");
       assert.equal(item?.reanalysisCount, 1);
       assert.doesNotMatch(JSON.stringify(item), /payload|secret-test-token/);
+      const page = await repository.historyPage("", undefined, new URLSearchParams("submitter=account:test-user"));
+      assert.equal(page.users[0]?.reanalysisCount, 1);
+      assert.equal(page.items[0]?.status, "已分析");
+      await database.query("DELETE FROM zentao_log_submissions WHERE id = $1", [original.submissionId]);
+      assert.equal((await repository.historyPage("", undefined, new URLSearchParams())).total, 0);
     } finally {
       complete({ status: "analyzed" }); await first.close(); await second.close();
       await database.close(); await otherDatabase.close();

@@ -123,8 +123,9 @@ export default function IrisPage({ account, projects }: { account: string; proje
             </fieldset>
             <div className="ir-surface" hidden={section !== "在线调试"}><IrisLab key={historyId} id={historyId} clear={() => selectRecord("")}
               projects={projects} draft={payload} revision={saved.revision} dirty={dirty} /></div>
-            {(section === "提单记录" || section === "提单统计") && tab === 0 && <div className="ir-surface">
-              <IrisHistory key={section} statistics={section === "提单统计"} open={id => { selectRecord(id); show("在线调试"); }} /></div>}
+            {["提单记录", "提单统计"].map(name => <IrisHistory key={account + ":" + name}
+              active={section === name && tab === 0} statistics={name === "提单统计"}
+              open={id => { selectRecord(id); show("在线调试"); }} />)}
           </>}
         </> : <p role="status">{error || "正在读取提单配置…"}</p>}
       </div>

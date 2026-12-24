@@ -13,11 +13,11 @@ export function mask(text: string) {
   return sanitizeLogContent(scrubbed).content;
 }
 
-function bugLink(outcome: LogSubmissionRecord["outcome"]) {
-  if (outcome?.action !== "create_bug" || !outcome.bugId || !URL.canParse(outcome.bugUrl)) return;
-  const url = new URL(outcome.bugUrl);
+export function bugLink(id?: number, link?: string) {
+  if (!id || !link || !URL.canParse(link)) return;
+  const url = new URL(link);
   if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password
-    && url.pathname.endsWith("/bug-view-" + outcome.bugId + ".html")) return url.origin + url.pathname;
+    && url.pathname.endsWith("/bug-view-" + id + ".html")) return url.origin + url.pathname;
 }
 
 export function historyItem(record: LogSubmissionRecord, reanalysisCount = record.attempts?.filter(
@@ -46,7 +46,7 @@ export function historyItem(record: LogSubmissionRecord, reanalysisCount = recor
     failure: failed ? record.failure?.code ?? "unknown" : null,
     creationFailed: failed && record.failure?.stage === "creation" && !["outcome_unknown", "CREATION_OUTCOME_UNKNOWN"].includes(record.failure.code),
     template: record.analysis?.projectTemplateApplied,
-    bugUrl: bugLink(record.outcome),
+    bugUrl: record.outcome?.action === "create_bug" ? bugLink(record.outcome.bugId, record.outcome.bugUrl) : undefined,
     bugId: record.outcome?.action === "create_bug" ? record.outcome.bugId : undefined,
   };
 }
@@ -66,7 +66,7 @@ function addUsage(counts: ReturnType<typeof usage>, row: HistoryItem) {
   if (row.status === "失败") counts.failed++;
 }
 
-function withRate<T extends ReturnType<typeof usage>>(counts: T) {
+export function withRate<T extends ReturnType<typeof usage>>(counts: T) {
   return { ...counts, conversionRate: counts.total ? (counts.confirmed + counts.automatic) / counts.total : null };
 }
 

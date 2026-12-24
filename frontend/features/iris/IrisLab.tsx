@@ -161,8 +161,8 @@ export function IrisLab({ id, clear, projects, draft, revision, dirty }: {
   </>;
 }
 
-export function IrisHistory({ open, statistics }: { open: (id: string) => void; statistics: boolean }) {
-  const initial = { q: "", mode: statistics ? "ai_one_click" : "", status: "", days: "30", page: "1",
+export function IrisHistory({ open, statistics, active }: { open: (id: string) => void; statistics: boolean; active: boolean }) {
+  const initial = { q: "", mode: "", status: "", days: "30", page: "1",
     from: "", to: "", creationMode: "", submitter: "", project: "" };
   const [filter, change] = useState(initial);
   const [loading, setLoading] = useState(true);
@@ -170,25 +170,27 @@ export function IrisHistory({ open, statistics }: { open: (id: string) => void; 
   const [error, report] = useState("");
   const search = (patch: Partial<typeof filter>) => change(current => ({ ...current, page: "1", ...patch }));
   useEffect(() => {
+    if (!active) return;
     const controller = new AbortController();
     const params = new URLSearchParams(filter);
     for (const key of ["from", "to"]) if (!params.get(key)) params.delete(key);
     if (filter.days === "custom") params.delete("days");
     setLoading(true);
+    report("");
     const timer = setTimeout(() => {
-      report("");
       requestJson<HistoryPage>("/api/v1/iris/submissions?" + params, { signal: controller.signal }, 30000)
         .then(page => { if (!controller.signal.aborted) set(page); })
         .catch(e => { if (!controller.signal.aborted) { set(undefined); report(e.message); } })
         .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    }, 240);
+    }, filter.q ? 240 : 0);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [filter]);
+  }, [active, filter]);
+  if (!active) return null;
   const attempts = data ? data.created + data.creationFailed : 0;
-  return <>
+  return <div className="ir-surface">
     <div className="ir-row"><h2><Icon name={statistics ? "user" : "tasks"} />{statistics ? "提单统计" : "提单记录"}</h2>
       {statistics && <button className="ir-link" onClick={() => change(initial)}>重置筛选</button>}
-      <button className="platform-button" disabled={loading} onClick={() => search({ page: filter.page })}>{loading ? "读取中…" : "刷新"}</button></div>
+      <button className="platform-button" disabled={loading} onClick={() => search({ page: filter.page })}>{loading ? "读取中…" : error ? "重试" : "刷新"}</button></div>
     <div className="ir-filters">
       <input aria-label="搜索记录" type="search" placeholder="搜索姓名、账号、标题或编号" value={filter.q}
         onChange={e => search({ q: e.target.value })} />
@@ -216,7 +218,13 @@ export function IrisHistory({ open, statistics }: { open: (id: string) => void; 
     {filter.submitter && <button className="ir-link ir-selected" onClick={() => search({ submitter: "" })}>
       {filter.submitter === "unknown" ? "未知用户" : filter.submitter.slice(filter.submitter.indexOf(":") + 1)} · 清除人员筛选<Icon name="close" />
     </button>}
-    {!data ? <p role="status">{error || "正在读取记录…"}</p> : <div aria-busy={loading}>
+    {error && <p role="alert">{error}</p>}
+    {!data && loading && <div role="status" className="ir-loading">
+      <p>正在读取提单数据…</p>
+      <div className="ir-stats" aria-hidden="true"><div /><div /><div /><div /></div>
+      <div aria-hidden="true" /><div aria-hidden="true" /><div aria-hidden="true" />
+    </div>}
+    {data && <div aria-busy={loading} className="ir-history-results">
       {statistics ? <UsageOverview data={data} selected={filter.submitter} select={submitter => search({ submitter })} /> : <>
       <div className="ir-stats">{[["提交总数", data.total], ["建单成功率", attempts ? (data.created * 100 / attempts).toFixed(1) + "%" : "—"],
         ["失败记录", data.failed], ["平均处理耗时", seconds(data.averageMs)]].map(([title, value]) =>
@@ -251,5 +259,5 @@ export function IrisHistory({ open, statistics }: { open: (id: string) => void; 
         <button disabled={data.page * 15 >= data.total} className="platform-button" onClick={() => search({ page: String(data.page + 1) })}>下一页</button>
       </div>
     </div>}
-  </>;
+  </div>;
 }

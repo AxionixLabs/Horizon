@@ -169,7 +169,11 @@ Content-Type: application/json
 
 排队中的持久任务可在重启后继续领取；正在执行的任务在超时或租约失效后进入 failed，由调用方显式选择有限重试。分析、通知或建单结果不确定时不自动重放外部操作。
 
-上线前先由数据库管理员执行 [迁移 14](../deploy/sql/zentao-submissions.sql)，应用启动不自动执行 DDL。配置见 [.env.example](../.env.example)：
+部署脚本依次执行 [迁移 14](../deploy/sql/zentao-submissions.sql) 和 [迁移 19](../deploy/sql/zentao-submission-stats.sql)。手动部署也须按此顺序执行，应用启动不执行 DDL。迁移 19 安装写入触发器，再回填缺失的历史统计，不重放任务。以后任务写入和统计更新在同一事务中完成，删除任务时级联移除统计。
+
+管理员的提单记录和提单统计默认展示近 30 天的全部提单方式。列表从 `zentao_submission_stats` 读取，数据库按筛选条件聚合并按每页 15 条分页。关键词搜索在时间和方式筛选后，对轻量记录进行脱敏匹配。统计表不含附件、原始日志、提示词或执行参数。查看与重分析仍按任务 ID 读取原记录。
+
+配置见 [.env.example](../.env.example)：
 
 - `ZENTAO_BUGS_SUBMISSION_KEY`：32 字节 base64 的 AES-256-GCM 密钥。生产 PostgreSQL 模式必填，重启与多副本使用相同值。令牌及补充说明只在执行参数中加密保存，不返回给客户端，也不放进日志。
 - `ZENTAO_BUGS_QUEUE_TIMEOUT_MS`：默认 `180000`，排队 3 分钟。

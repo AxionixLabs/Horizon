@@ -7,13 +7,13 @@ import { analysisContext, analysisInput } from "../zentao-bugs-events/submission
 import { classifySubmissionFailure } from "../zentao-bugs-events/submission-failure.js";
 import type { LogAnalysisContext } from "../zentao-bugs-events/log-analysis.js";
 import type { LogAnalysisDraft, LogSubmissionRecord } from "../zentao-bugs-events/types.js";
-import { mask, summary, type HistoryItem } from "../zentao-bugs-events/iris-history.js";
+import { mask, type HistoryPage } from "../zentao-bugs-events/iris-history.js";
 import type { IrisSettingsService } from "./iris-service.js";
 import { AiSettingsError } from "./service.js";
 
 interface History {
   read(id: string): Promise<LogSubmissionRecord | undefined>;
-  history(since: string): Promise<HistoryItem[]>;
+  historyPage(since: string, until: string | undefined, query: URLSearchParams): Promise<HistoryPage>;
 }
 
 function object(value: unknown) {
@@ -80,8 +80,8 @@ export class IrisLab {
     const start = day("from"), end = day("to");
     if (start !== undefined && end !== undefined && start > end) throw new AiSettingsError("开始日期不能晚于结束日期。");
     const since = start ?? (end === undefined && days ? Date.now() - days * 86400000 : undefined);
-    const rows = await this.submissions.history(since === undefined ? "" : new Date(since).toISOString());
-    return summary(end === undefined ? rows : rows.filter(row => Date.parse(row.time) < end + 86400000), query);
+    return this.submissions.historyPage(since === undefined ? "" : new Date(since).toISOString(),
+      end === undefined ? undefined : new Date(end + 86400000).toISOString(), query);
   }
 
   private async original(id: string) {

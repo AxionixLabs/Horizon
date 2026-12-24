@@ -125,3 +125,12 @@
   .ir-stats.ir-usage-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .ir-usage-metrics > div { padding: 10px; }
 }
+
+.ir-loading > div:not(.ir-stats), .ir-loading .ir-stats div {
+  background: var(--mist); border-radius: 10px; min-height: 68px; margin-bottom: 10px;
+}
+.ir-history-results[aria-busy=true] { opacity: .65; }
+@media (prefers-reduced-motion: no-preference) {
+  .ir-loading > div { animation: ir-loading 1s ease-in-out infinite alternate; }
+  @keyframes ir-loading { to { opacity: .45; } }
+}
