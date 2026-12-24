@@ -37,11 +37,11 @@ describe("security roles and groups", () => {
     await service.initialize();
     const login = await service.login("guest", "guest-password-123");
     assert.deepEqual(login.user.roles, ["guest"]);
-    assert.deepEqual(login.principal.permissions.sort(), ["assets:operate", "assets:read"]);
+    assert.deepEqual(login.principal.permissions.sort(), ["assets:borrow", "assets:export", "assets:read"]);
     assert.equal(service.authorize(login.principal, { access: "authenticated", guestAllowed: true, requiredPermissions: ["assets:read"] }), undefined);
     assert.equal(service.authorize(login.principal, { access: "authenticated", requiredPermissions: ["management:read"] })?.status, 403);
     assert.equal(service.authorize(login.principal, { access: "authenticated" })?.status, 403);
-    assert.equal(service.authorize(login.principal, { access: "authenticated", guestAllowed: true, requiredPermissions: ["assets:operate"] }), undefined);
+    assert.equal(service.authorize(login.principal, { access: "authenticated", guestAllowed: true, requiredPermissions: ["assets:borrow"] }), undefined);
   });
 
   it("creates a restricted visitor session without requiring credentials", async () => {
@@ -49,7 +49,7 @@ describe("security roles and groups", () => {
     const service = new SecurityService(config, repository);
     const login = await service.guestLogin();
     assert.deepEqual(login.user.roles, ["guest"]);
-    assert.deepEqual(login.principal.permissions.sort(), ["assets:operate", "assets:read"]);
+    assert.deepEqual(login.principal.permissions.sort(), ["assets:borrow", "assets:export", "assets:read"]);
     const principal = await service.authenticate({ method: "GET", url: new URL("http://localhost"), headers: { cookie: login.cookie.split(";", 1)[0] } });
     assert.equal(principal?.roles[0], "guest");
   });

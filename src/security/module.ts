@@ -57,10 +57,12 @@ export function createSecurityModule(service: SecurityService): RelayModule {
         } }),
         http.register({ id: "auth.guest", method: "POST", match: exactPath("/api/v1/auth/guest"), handle: async _request => {
           try {
-            const result = await service.guestLogin();
+            const result = await service.guestLogin(_request.remoteAddress);
             return { status: 200, headers: { ...noCache, "set-cookie": result.cookie }, body: { user: result.user, permissions: result.principal.permissions, groups: result.principal.groups } };
           } catch (error) {
-            return error instanceof SecurityOperationError
+            return error instanceof LoginRejectedError
+              ? { status: 429, headers: noCache, body: { error: error.message, code: "RATE_LIMITED" } }
+              : error instanceof SecurityOperationError
               ? { status: error.status, headers: noCache, body: { error: error.message, code: error.code } }
               : { status: 503, headers: noCache, body: { error: "访客入口暂不可用，请稍后重试" } };
           }

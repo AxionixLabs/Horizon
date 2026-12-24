@@ -140,7 +140,8 @@ export class SecurityService implements RequestAuthenticator {
   }
 
   /** Creates the deliberately limited visitor session used by the public entry button. */
-  async guestLogin() {
+  async guestLogin(remoteAddress = "unknown") {
+    this.recordAttempt([`ip:guest:${remoteAddress}`]);
     return this.repository.withLock(async repository => {
       const username = this.username(this.config.guestUsername ?? "guest");
       let user = await repository.findUserByUsername(username);
