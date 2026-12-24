@@ -26,7 +26,7 @@ function setup(personnel: TestPersonnel[] = []) {
     assert.ok(route, `missing route ${method} ${url.pathname}`);
     return route.handle({ method, url, headers: {}, body, principal });
   };
-  return { templates, runtime, call };
+  return { templates, runtime, call, service };
 }
 
 test("POST supports all asset categories with the same optional fields", async () => {
@@ -38,9 +38,8 @@ test("POST supports all asset categories with the same optional fields", async (
     assert.equal(asset.category, "phone");
     assert.match(asset.systemAssetId, /^AST-\d{6}$/);
 
-    const details = { brand: "Apple", model: "iPhone", imei: "356938035643809",
-      osVersion: "18.0" };
-    for (const category of ["phone", "tablet", "laptop", "accessory"] as const) {
+    for (const [index, category] of ["phone", "tablet", "laptop", "accessory"].entries()) {
+      const details = { brand: "Apple", model: "iPhone", imei: `35693803564380${index}`, osVersion: "18.0" };
       const body = { category, ...details };
       const response = await call("POST", "/api/v1/management/phone-loans", body);
       assert.equal(response.status, 201, JSON.stringify(body));
@@ -50,6 +49,31 @@ test("POST supports all asset categories with the same optional fields", async (
       assert.equal("name" in created, false);
     }
     assert.equal((await call("POST", "/api/v1/management/phone-loans", { brand: "X" }, member)).status, 201);
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test("管理端拒绝部分重合的双卡 IMEI，保留原设备资料、版本和号码归属", async () => {
+  const { call, runtime, service } = setup();
+  const path = "/api/v1/management/phone-loans";
+  try {
+    const first = "12345678901234", second = "1234567890123456", other = "987654321012345";
+    const owner = (await call("POST", path, { imei: `${first} ${second}` })).body as { id: string };
+    const target = (await call("POST", path, { imei: other, model: "B" })).body as { id: string };
+    const before = (await call("GET", path)).body;
+    const duplicate = await call("POST", path, { imei: first });
+    const edit = await call("PATCH", `${path}/${target.id}`, { version: 1, model: "C", imei: `${other},${second}` });
+    for (const response of [duplicate, edit]) {
+      assert.equal(response.status, 409);
+      assert.equal((response.body as { field: string }).field, "imei");
+    }
+    assert.deepEqual((await call("GET", path)).body, before);
+    for (const imei of [first, second]) assert.equal((await service.findByImei(imei))?.id, owner.id);
+    assert.equal((await service.findByImei(other))?.id, target.id);
+
+    assert.equal((await call("POST", path, { imei: "123" })).status, 201);
+    assert.equal((await call("PATCH", `${path}/${target.id}`, { version: 1, imei: "123" })).status, 200);
   } finally {
     await runtime.dispose();
   }

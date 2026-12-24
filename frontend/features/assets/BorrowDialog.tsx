@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { TestPersonnel } from "../../../src/release-testing/types.js";
 import { ApiError } from "../../shared/api.js";
 import { Dialog } from "../../shared/Dialog.js";
+import { CategoryArt } from "./CategoryArt.js";
 import { Icon } from "../../shared/Icon.js";
 import { PersonSelect } from "../../shared/PersonSelect.js";
 import { taskPersonnelOptions } from "../testing/task-personnel.js";
@@ -15,7 +16,7 @@ export function BorrowDialog({ device, personnel, onClose, onSaved, onRecheck }:
   device: AssetView;
   personnel?: TestPersonnel[];
   onClose: () => void;
-  onSaved: (message: string) => void;
+  onSaved: (message: string, saved?: AssetView) => void;
   onRecheck: (cause?: ApiError) => void;
 }) {
   const [mode, setMode] = useState<BorrowMode>("external");
@@ -58,10 +59,10 @@ export function BorrowDialog({ device, personnel, onClose, onSaved, onRecheck }:
     setBusy(true);
     setError("");
     try {
-      await borrowAsset(device.id, device.version, {
+      const saved = await borrowAsset(device.id, device.version, {
         mode, userId: person.userId, dueDate: mode === "external" ? dueDate : undefined, note: note.trim() || undefined,
       });
-      onSaved("已登记借出");
+      onSaved("已登记借出", saved);
     } catch (cause) {
       if (cause instanceof ApiError && (cause.status === 404 || cause.status === 409)) {
         setConflict(cause.message);
@@ -82,17 +83,13 @@ export function BorrowDialog({ device, personnel, onClose, onSaved, onRecheck }:
         <header className="asset-modal-head">
           <div>
             <h2 id="asset-borrow-title">登记借出</h2>
-            <p>保存后设备变为「已借出」，并向资产管理群发送一条群消息、@ 使用人。</p>
+            <p>启用借出通知后，借用信息将在资产管理群内可见。</p>
           </div>
           <button type="button" className="asset-icon-btn" aria-label="关闭" disabled={busy} onClick={attemptClose}><Icon name="close" /></button>
         </header>
         <div className="asset-modal-body">
           <div className="asset-context">
-            <span className="asset-context-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="7" y="2" width="10" height="20" rx="2.4" /><path d="M11 18.5h2" />
-              </svg>
-            </span>
+            <CategoryArt category={device.category} />
             <div><b>{displayName(device)}</b><span>{CATEGORY_LABELS[device.category]} · {identifierOf(device)}</span></div>
             <span className="asset-chip" data-tone="available">空闲</span>
           </div>
@@ -103,8 +100,8 @@ export function BorrowDialog({ device, personnel, onClose, onSaved, onRecheck }:
               <button type="button" aria-pressed={mode === "external"} disabled={busy} onClick={() => changeMode("external")}>组外借用</button>
             </div>
             <p className="asset-hint">{mode === "external"
-              ? "组外借用需要预计归还日期，到期后按全局提醒频率催还。"
-              : "组内协调只在组内流转，不设归还日期，不发生超期提醒。"}</p>
+              ? "请填写预计归还日期，超期后按提醒设置通知。"
+              : "组内协调无需填写归还日期。"}</p>
           </div>
           {!personnel && <p className="asset-hint" role="status" style={{ marginBottom: 12 }}>正在等待人员目录…</p>}
           <div className="asset-form-grid">

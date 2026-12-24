@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { ApiError } from "../../shared/api.js";
 import { Dialog } from "../../shared/Dialog.js";
+import { CategoryArt } from "./CategoryArt.js";
 import { Icon } from "../../shared/Icon.js";
 import { CATEGORY_LABELS, MODE_LABELS, displayName, identifierOf, isOverdue, overdueDaysOf } from "./assets-model.js";
 import { returnAsset, type AssetView } from "./phone-loan-api.js";
@@ -10,7 +11,7 @@ import { returnAsset, type AssetView } from "./phone-loan-api.js";
 export function ReturnDialog({ device, onClose, onSaved, onRecheck }: {
   device: AssetView;
   onClose: () => void;
-  onSaved: (message: string) => void;
+  onSaved: (message: string, saved?: AssetView) => void;
   onRecheck: (cause?: ApiError) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -29,8 +30,8 @@ export function ReturnDialog({ device, onClose, onSaved, onRecheck }: {
     setBusy(true);
     setError("");
     try {
-      await returnAsset(device.id, device.version);
-      onSaved("已登记归还，设备恢复空闲");
+      const saved = await returnAsset(device.id, device.version);
+      onSaved("已登记归还，设备恢复空闲", saved);
     } catch (cause) {
       if (cause instanceof ApiError && (cause.status === 404 || cause.status === 409)) {
         setConflict(cause.message);
@@ -50,17 +51,13 @@ export function ReturnDialog({ device, onClose, onSaved, onRecheck }: {
       <header className="asset-modal-head">
         <div>
           <h2 id="asset-return-title">登记归还</h2>
-          <p>确认后设备恢复空闲，并清空借用方式、使用人、日期与备注。</p>
+          <p>请核对设备和使用人，归还后设备将恢复空闲。</p>
         </div>
         <button type="button" className="asset-icon-btn" aria-label="关闭" disabled={busy} onClick={() => { if (!busy) onClose(); }}><Icon name="close" /></button>
       </header>
       <div className="asset-modal-body">
         <div className="asset-context">
-          <span className="asset-context-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="7" y="2" width="10" height="20" rx="2.4" /><path d="M11 18.5h2" />
-            </svg>
-          </span>
+          <CategoryArt category={device.category} />
           <div><b>{displayName(device)}</b><span>{CATEGORY_LABELS[device.category]} · {identifierOf(device)}</span></div>
           <span className="asset-chip" data-tone={overdue ? "overdue" : "borrowed"}>{overdue ? `已超期 ${Math.max(1, days ?? 1)} 天` : "已借出"}</span>
         </div>
@@ -72,7 +69,7 @@ export function ReturnDialog({ device, onClose, onSaved, onRecheck }: {
             <dt>备注</dt><dd>{device.note || <span className="assets-empty-text">未填写</span>}</dd>
           </dl>
         </div>
-        <p className="asset-hint" style={{ marginTop: 14 }}>归还只清空本次借用信息；同一笔归还重复提交只记一次。</p>
+        <p className="asset-hint" style={{ marginTop: 14 }}>归还后将清空本次借用信息，保留设备资料。</p>
         {conflict && <p className="assets-status" role="alert" style={{ padding: "12px 0 0" }}>{conflict}</p>}
         {error && <p className="assets-status" role="alert" style={{ padding: "12px 0 0" }}>{error}</p>}
       </div>

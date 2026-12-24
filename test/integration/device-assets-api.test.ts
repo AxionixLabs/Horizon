@@ -17,17 +17,19 @@ const OK = { "x-client-account": "zhangsan" };
 
 async function setup(accounts = ["zhangsan"], zentaoUsers?: () => Promise<readonly { account: string; realname: string }[]>,
   personnel: readonly { userId: string; name: string }[] = []) {
+  const serials = new InMemoryDeviceSerialRepository();
   const loans = new PhoneLoanService(
     new InMemoryPhoneLoanRepository(),
     new PhoneLoanTemplateService(new InMemoryNotificationTemplateRepository(), () => now),
     () => now,
     { notificationsEnabled: false },
+    serials,
   );
   const runtime = new RelayRuntime();
   const clients = new DeviceAssetClientService(new InMemoryDeviceAssetClientSettingsRepository());
   if (accounts.length) await clients.update({ accounts, revision: 0 }, "test-setup");
   runtime.register(createDeviceAssetsModule(
-    new DeviceAssetService(loans, new InMemoryDeviceSerialRepository(), async () => personnel),
+    new DeviceAssetService(loans, serials, async () => personnel),
     clients, zentaoUsers,
   ));
   const call = async (method: string, path: string, body?: unknown,
@@ -39,7 +41,7 @@ async function setup(accounts = ["zhangsan"], zentaoUsers?: () => Promise<readon
     if (rejected) return rejected;
     return route.handle({ method, url, headers, body, ...(principal ? { principal } : {}) });
   };
-  return { runtime, loans, call };
+  return { runtime, loans, serials, call };
 }
 
 test("report 创建资产，IMEI 与序列号命中时返回 409", async () => {
@@ -67,6 +69,46 @@ test("report 创建资产，IMEI 与序列号命中时返回 409", async () => {
     const missing = await call("GET", "/device-assets/lookup?imei=999999999999999");
     assert.equal(missing.status, 404);
     assert.deepEqual(missing.body, { error: "未找到该 IMEI 对应的资产" });
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test("并发上报同一 IMEI 只创建一条资产，另一次返回 409", async () => {
+  const { runtime, call, loans } = await setup();
+  try {
+    const imei = "356938035643809";
+    const responses = await Promise.all(["A", "B"].map(model => call("POST", "/device-assets/report", { model, imei })));
+    assert.deepEqual(responses.map(response => response.status).sort(), [201, 409]);
+    const created = responses.find(response => response.status === 201)!.body as { id: string };
+    assert.equal((await loans.list()).total, 1);
+    const found = await call("GET", `/device-assets/lookup?imei=${imei}`);
+    assert.equal(found.status, 200);
+    assert.equal((found.body as { id: string }).id, created.id);
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test("删除资产后释放序列号映射，同一序列号可以重新上报", async () => {
+  const { runtime, call, loans, serials } = await setup();
+  const serial = "delete-serial-001";
+  try {
+    const created = await call("POST", "/device-assets/report", {
+      serial, brand: "Xiaomi", model: "25019PNF3C",
+    });
+    assert.equal(created.status, 201);
+    const asset = created.body as { id: string };
+    assert.equal(await serials.find(serial), asset.id);
+
+    await loans.remove([asset.id]);
+    assert.equal(await serials.find(serial), undefined);
+
+    const recreated = await call("POST", "/device-assets/report", {
+      serial, brand: "Xiaomi", model: "25019PNF3C",
+    });
+    assert.equal(recreated.status, 201);
+    assert.notEqual((recreated.body as { id: string }).id, asset.id);
   } finally {
     await runtime.dispose();
   }

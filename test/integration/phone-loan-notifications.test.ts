@@ -87,6 +87,8 @@ it("checks at Shanghai 17:00 on working dates and sends one overdue group summar
       assert.equal(group.channel, PHONE_LOAN_GROUP_CHANNEL);
       assert.deepEqual(group.message.atUserIds, ["user-one", "user-two"]);
       assert.match(group.message.markdown, /型号一[\s\S]*型号二/);
+      assert.match(group.message.markdown, /@user-one/);
+      assert.match(group.message.markdown, /@user-two/);
       assert.match(group.message.markdown, /超期提醒/);
       assert.equal(group.message.actions?.[0]?.url, config.link);
       assert.equal(group.message.actions?.[0]?.title, "查看资产台账");
@@ -112,13 +114,16 @@ it("sends borrow notices to the group and @s the borrower", async () => {
   assert.deepEqual(tasks[0]?.message.atUserIds, ["user-one"]);
   assert.match(tasks[0]!.message.markdown, /型号一/);
   assert.match(tasks[0]!.message.markdown, /使用人：user-one/);
+  assert.match(tasks[0]!.message.markdown, /@user-one/);
   assert.equal(tasks[0]?.message.actions?.[0]?.title, "查看资产台账");
 
   const named = evaluate({ ...event!, devices: [{ ...event!.devices[0]!, userName: "张三" }] });
   assert.match(named[0]!.message.markdown, /使用人：张三/);
   const anonymous = evaluate({ ...event!,
+    recipientIds: [],
     devices: [{ ...event!.devices[0]!, userName: undefined, userId: undefined }] });
   assert.match(anonymous[0]!.message.markdown, /使用人：—/);
+  assert.doesNotMatch(anonymous[0]!.message.markdown, /@/);
 });
 
 it("enriches borrow events with the person name before dispatch", async () => {
@@ -177,4 +182,40 @@ it("returning clears the loan without creating an outbox event", async () => {
   const repeated = await service.return(asset.id, borrowed.version, "admin");
   assert.deepEqual(repeated, returned);
   assert.deepEqual(await service.pending(), []);
+});
+
+it("deleting a borrowed asset cancels its pending borrow event", async () => {
+  const now = new Date("2026-11-30T16:02:00.000Z");
+  const { service } = await setupService(() => now);
+  const asset = await service.create({ brand: "甲", model: "型号一" }, "admin");
+  await service.borrow(asset.id,
+    { version: asset.version, borrowType: "external", userId: "user-one", dueDate: "2026-12-02" }, "admin");
+
+  assert.equal((await service.pending()).length, 1);
+  await service.remove([asset.id]);
+  assert.deepEqual(await service.pending(), []);
+});
+
+it("deleting one asset removes it from a pending overdue group event", async () => {
+  const now = new Date("2026-12-08T09:00:00.000Z");
+  const { service } = await setupService(() => now);
+  const first = await service.create({ brand: "甲", model: "型号一" }, "admin");
+  const second = await service.create({ brand: "乙", model: "型号二" }, "admin");
+  await service.borrow(first.id,
+    { version: first.version, borrowType: "external", userId: "user-one", dueDate: "2026-12-01" }, "admin");
+  await service.borrow(second.id,
+    { version: second.version, borrowType: "external", userId: "user-two", dueDate: "2026-12-01" }, "admin");
+  await service.scheduleReminders("2026-12-08");
+
+  const group = (await service.pending()).find(event => event.kind === "overdue-group");
+  assert.ok(group);
+  assert.equal(group!.devices.length, 2);
+
+  await service.remove([first.id]);
+  const remaining = await service.pending();
+  const updatedGroup = remaining.find(event => event.kind === "overdue-group");
+  assert.ok(updatedGroup);
+  assert.deepEqual(updatedGroup!.devices.map(device => device.id), [second.id]);
+  assert.deepEqual(updatedGroup!.recipientIds, ["user-two"]);
+  assert.equal(remaining.some(event => event.devices.some(device => device.id === first.id)), false);
 });

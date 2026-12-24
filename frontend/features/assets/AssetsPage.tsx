@@ -13,13 +13,17 @@ import { DeviceAssetClientsDialog } from "./DeviceAssetClientsDialog.js";
 import { BorrowDialog } from "./BorrowDialog.js";
 import { NotificationTemplatesPage } from "./NotificationTemplatesPage.js";
 import { ReturnDialog } from "./ReturnDialog.js";
-import { CATEGORY_LABELS, MODE_LABELS, displayName, dueOf, statusOf } from "./assets-model.js";
+import { MODE_LABELS } from "./assets-model.js";
+import { AssetCategories } from "./AssetCategories.js";
+import { AssetIcon } from "./AssetIcon.js";
+import { AssetTable, type LedgerAction } from "./AssetTable.js";
 import {
-  ASSET_CATEGORY_OPTIONS, inventoryQuery, loadInventory,
+  inventoryQuery, loadInventory,
   deleteAssets, downloadInventoryXlsx, loadAllInventory,
   type AssetExportField, type AssetView, type InventoryQuery, type InventoryView,
 } from "./phone-loan-api.js";
 import "./assets-page.css";
+import "./asset-ledger.css";
 
 const NOTIFICATIONS_HASH = "#assets/notifications";
 
@@ -35,15 +39,13 @@ export function AssetsPage({ personnel }: { personnel?: TestPersonnel[] }) {
     return () => window.removeEventListener("hashchange", update);
   }, []);
   useEffect(() => {
-    document.title = `${route === "notifications" ? "配置通知消息" : "资产管理"} · ${PLATFORM_BRAND.name}`;
+    document.title = `${route === "notifications" ? "通知设置" : "资产管理"} · ${PLATFORM_BRAND.name}`;
   }, [route]);
   return <div className="assets-module">
     <div hidden={route !== "ledger"}><AssetLedger personnel={personnel} /></div>
     {route === "notifications" && <NotificationTemplatesPage />}
   </div>;
 }
-
-type LedgerAction = { type: "create" } | { type: "edit" | "borrow" | "return"; device: AssetView };
 
 /** 首次进入资产台账：默认只看手机，每页 100 条。 */
 const initialAssetQuery = (): InventoryQuery => inventoryQuery({ categories: ["phone"], pageSize: 100 });
@@ -104,7 +106,7 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
   useEffect(() => {
     if (!detail || !inventory) return;
     const next = inventory.devices.find(device => device.id === detail.id);
-    if (next && next !== detail) setDetail(next);
+    if (next && next.version >= detail.version && next !== detail) setDetail(next);
   }, [inventory, detail]);
 
   const devices = inventory?.devices ?? [];
@@ -143,7 +145,8 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
     setDrafts(current => ({ ...current, pageSize }));
     setQuery(current => current.pageSize === pageSize && current.page === 1 ? current : { ...current, pageSize, page: 1 });
   }
-  function onSaved(message: string) {
+  function onSaved(message: string, saved?: AssetView) {
+    if (saved && detail?.id === saved.id) setDetail(saved);
     setAction(undefined);
     setSelectedIds(new Set());
     notify(message);
@@ -202,52 +205,50 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
     .map(person => ({ value: person.userId, label: person.name }));
 
   return <section className="assets-ledger" aria-labelledby="assets-title">
-    <div className="assets-card">
-      <header className="assets-card-head">
-        <div>
-          <h1 className="assets-title" id="assets-title">资产管理</h1>
-          <p className="assets-sub">维护测试组设备资料与借还登记</p>
-        </div>
-        <div className="assets-head-actions">
-          <button type="button" className="btn" disabled={loading || Boolean(error && !inventory)} onClick={() => setExportOpen(true)}>导出</button>
-          <button type="button" className="btn" onClick={() => setClientsOpen(true)}>接口白名单</button>
-          <button type="button" className="btn" onClick={() => { location.hash = NOTIFICATIONS_HASH; }}>配置通知消息</button>
-          <button type="button" className="btn primary" disabled={loading || Boolean(error && !inventory)} onClick={() => setAction({ type: "create" })}>新增资产</button>
-        </div>
-      </header>
+    <header className="assets-card-head">
+      <h1 className="assets-title" id="assets-title">资产台账
+        {inventory && <span aria-live="polite">{total} 件</span>}
+      </h1>
+      <div className="assets-head-actions">
+        <button type="button" className="btn" onClick={() => setClientsOpen(true)}>
+          <AssetIcon name="shield" />接口白名单</button>
+        <button type="button" className="btn" onClick={() => { location.hash = NOTIFICATIONS_HASH; }}>
+          <AssetIcon name="bell" />通知设置</button>
+        <button type="button" className="btn" disabled={!inventory || !total || refreshing} onClick={() => setExportOpen(true)}>
+          <AssetIcon name="download" />导出</button>
+        {canManage && <button type="button" className="btn primary" onClick={() => setAction({ type: "create" })}>
+          <AssetIcon name="plus" />新增资产</button>}
+      </div>
+    </header>
 
+    <AssetCategories selected={drafts.categories} onChange={categories => applyDrafts({ ...drafts, categories })} />
+    <div className="assets-card">
       <div className="assets-filters" role="search" aria-label="资产筛选">
-        <div className="assets-filter assets-filter-category">
-          <Select id="asset-filter-category" label="资产类别" multiple removableTags addLabel="添加类别" value={drafts.categories}
-            options={[...ASSET_CATEGORY_OPTIONS]}
-            placeholder="全部类别"
-            onChange={value => applyDrafts({ ...drafts, categories: value as InventoryQuery["categories"] })} />
-        </div>
         <div className="assets-filter assets-filter-keyword">
-          <label htmlFor="asset-filter-keyword">关键词</label>
-          <input id="asset-filter-keyword" type="search" placeholder="品牌、型号、IMEI" maxLength={120}
+          <AssetIcon name="search" />
+          <input id="asset-filter-keyword" type="search" aria-label="搜索资产" placeholder="搜索型号、品牌、IMEI 或使用人" maxLength={120}
             value={drafts.keyword} onChange={event => setDrafts(current => ({ ...current, keyword: event.target.value }))}
             onBlur={event => applyDrafts({ ...drafts, keyword: event.target.value })}
-            onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); applyDrafts({ ...drafts, keyword: event.currentTarget.value }); } }} />
+            onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); applyDrafts({ ...drafts, keyword: event.currentTarget.value }); } }} />
         </div>
         <div className="assets-filter assets-filter-status">
-          <Select id="asset-filter-status" label="设备状态" multiple removableTags addLabel="添加状态" value={drafts.statuses}
+          <Select id="asset-filter-status" label="设备状态" multiple value={drafts.statuses}
             placeholder="全部状态" options={statusOptions}
             onChange={value => applyDrafts({ ...drafts, statuses: value as InventoryQuery["statuses"] })} />
         </div>
         <div className="assets-filter assets-filter-mode">
-          <Select id="asset-filter-mode" label="借用方式" multiple removableTags addLabel="添加借用方式" value={drafts.borrowTypes}
-            placeholder="全部方式"
+          <Select id="asset-filter-mode" label="借用方式" multiple value={drafts.borrowTypes}
+            placeholder="借用方式"
             options={[{ value: "internal", label: MODE_LABELS.internal }, { value: "external", label: MODE_LABELS.external }]}
             onChange={value => applyDrafts({ ...drafts, borrowTypes: value as InventoryQuery["borrowTypes"] })} />
         </div>
         <div className="assets-filter assets-filter-user">
-          <PersonSelect id="asset-filter-user" label="使用人" multiple removableTags value={drafts.userIds}
-            placeholder="全部使用人" options={userOptions}
+          <PersonSelect id="asset-filter-user" label="使用人" multiple value={drafts.userIds}
+            placeholder="使用人" options={userOptions}
             onChange={value => applyDrafts({ ...drafts, userIds: value })} />
         </div>
         <div className="assets-filter-buttons">
-          <button type="button" className="btn" onClick={resetFilters}>重置</button>
+          <button type="button" className="btn" onClick={resetFilters}><AssetIcon name="reset" />重置</button>
         </div>
       </div>
 
@@ -277,63 +278,16 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
                   action={canManage ? <button type="button" className="btn primary" onClick={() => setAction({ type: "create" })}>新增资产</button> : undefined} />
               : <>
                 {selectedIds.size > 0 && <div className="assets-selection-bar">
-                  <span>已勾选 {selectedIds.size} 条</span>
+                  <span>已选 {selectedIds.size} 件</span>
                   <button type="button" className="btn danger" onClick={() => setDeleteOpen(true)}>删除所选</button>
                   <button type="button" className="btn" onClick={() => setSelectedIds(new Set())}>取消选择</button>
                 </div>}
-                <div className="assets-table-wrap" role="region" aria-label="资产列表" tabIndex={0}>
-                  <table className="assets-table">
-                    <thead><tr>
-                      {canManage && <th scope="col" className="assets-check-cell"><input type="checkbox" aria-label="选择当前页全部资产"
-                        checked={devices.length > 0 && devices.every(device => selectedIds.has(device.id))}
-                        onChange={event => togglePageSelected(event.target.checked)} /></th>}
-                      <th scope="col">资产类别</th>
-                      <th scope="col">品牌与型号</th>
-                      <th scope="col">IMEI</th>
-                      <th scope="col">系统版本</th>
-                      <th scope="col">设备状态</th>
-                      <th scope="col">借用方式</th>
-                      <th scope="col">使用人</th>
-                      <th scope="col">预计归还</th>
-                      {canManage && <th scope="col">操作</th>}
-                    </tr></thead>
-                    <tbody>{devices.map(device => {
-                      const status = statusOf(device);
-                      const due = dueOf(device);
-                      return <tr key={device.id}>
-                        {canManage && <td className="assets-check-cell"><input type="checkbox" aria-label={`选择${displayName(device)}`}
-                          checked={selectedIds.has(device.id)} onChange={() => toggleSelected(device.id)} /></td>}
-                        <td>{CATEGORY_LABELS[device.category]}</td>
-                        <td>
-                          <button type="button" className="assets-cell-name" title={displayName(device)} onClick={() => setDetail(device)}><span className="assets-cell-title">{displayName(device)}</span></button>
-                          {device.brand && <div className="assets-cell-sub">{device.brand}</div>}
-                        </td>
-                        <td>{device.imei
-                          ? <span className="assets-mono">{device.imei}</span>
-                          : <span className="assets-empty-text">—</span>}</td>
-                        <td>{device.osVersion || <span className="assets-empty-text">—</span>}</td>
-                        <td><span className="asset-chip" data-tone={status.key}>{status.label}</span></td>
-                        <td>{device.borrowType ? MODE_LABELS[device.borrowType] : <span className="assets-empty-text">—</span>}</td>
-                        <td>{device.status === "borrowed" ? (device.userName || device.userId || <span className="assets-empty-text">—</span>) : <span className="assets-empty-text">—</span>}</td>
-                        <td>{due
-                          ? <div className="assets-due">
-                            <span className="assets-due-date">{due.date}</span>
-                            {due.overdue && <span className="asset-chip" data-tone="overdue">已超期 {due.overdue} 天</span>}
-                          </div>
-                          : <span className="assets-empty-text">—</span>}</td>
-                        {canManage && <td><div className="assets-row-ops">
-                          <button type="button" className="assets-op strong"
-                            onClick={() => setAction({ type: device.status === "available" ? "borrow" : "return", device })}>
-                            {device.status === "available" ? "借出" : "归还"}
-                          </button>
-                          <button type="button" className="assets-op" onClick={() => setAction({ type: "edit", device })}>编辑资料</button>
-                        </div></td>}
-                      </tr>;
-                    })}</tbody>
-                  </table>
-                </div>
+                <AssetTable devices={devices} canManage={canManage} selectedIds={selectedIds}
+                  toggleSelected={toggleSelected} togglePage={togglePageSelected} openDetail={setDetail} onAction={setAction} />
                 <div className="assets-table-foot">
-                  <span>共 {total} 件资产</span>
+                  <span className="assets-range" aria-live="polite">
+                    {(inventory.page - 1) * inventory.pageSize + 1}–{(inventory.page - 1) * inventory.pageSize + devices.length} / {total} 件
+                  </span>
                   <label className="assets-page-size">
                     <span>每页</span>
                     <select aria-label="每页条数" value={query.pageSize} disabled={refreshing} onChange={event => changePageSize(event.target.value)}>
@@ -341,9 +295,9 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
                     </select>
                   </label>
                   <div className="assets-pager">
-                    <button type="button" disabled={query.page <= 1 || refreshing} onClick={() => changePage(query.page - 1)}>上一页</button>
-                    <span className="assets-pager-current" aria-label={`第 ${query.page} 页，共 ${pages} 页`}>第 {query.page} / {pages} 页</span>
-                    <button type="button" disabled={query.page >= pages || refreshing} onClick={() => changePage(query.page + 1)}>下一页</button>
+                    <button type="button" disabled={query.page <= 1 || refreshing} onClick={() => changePage(query.page - 1)} aria-label="上一页"><AssetIcon name="chevron-left" /></button>
+                    <span className="assets-pager-current" aria-label={`第 ${query.page} 页，共 ${pages} 页`}>{query.page} / {pages}</span>
+                    <button type="button" disabled={query.page >= pages || refreshing} onClick={() => changePage(query.page + 1)} aria-label="下一页"><AssetIcon name="chevron-right" /></button>
                   </div>
                 </div>
               </>}

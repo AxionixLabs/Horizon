@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Dialog } from "../../shared/Dialog.js";
 import { useFeedback } from "../../shared/FeedbackProvider.js";
-import { Icon } from "../../shared/Icon.js";
+import { AssetIcon } from "./AssetIcon.js";
+import "./asset-clients.css";
 import { formatSavedAt } from "./assets-model.js";
 import {
   loadDeviceAssetClients, loadZentaoUserChoices, saveDeviceAssetClients,
@@ -32,24 +33,15 @@ function SkeletonRows({ count = 5 }: { count?: number }) {
   </div>)}</>;
 }
 
-function ClientsSkeleton() {
-  return <div className="asset-clients-skeleton" role="status" aria-label="正在读取接口白名单">
-    <div className="asset-clients-summary">
-      <div className="asset-clients-count"><strong>—</strong><span>个账号已选</span></div>
-      <div className="asset-clients-meta"><span>正在读取接口白名单…</span><span>请稍候</span></div>
-    </div>
-    <div className="asset-clients-layout">
-      <section className="asset-clients-pick" aria-hidden="true">
-        <div className="asset-clients-section-head"><div><h3>禅道用户</h3><p>勾选后按禅道账号授权</p></div></div>
-        <div className="asset-clients-search asset-clients-search-placeholder" />
-        <div className="asset-clients-list"><SkeletonRows /></div>
-      </section>
-      <section className="asset-clients-chosen" aria-hidden="true">
-        <div className="asset-clients-section-head"><div><h3>已选白名单</h3><p>正在读取…</p></div></div>
-        <div className="asset-clients-selected"><SkeletonRows count={2} /></div>
-      </section>
-    </div>
-  </div>;
+function AccountLabel({ account, realname }: { account: string; realname?: string }) {
+  const name = realname || account;
+  return <>
+    <span className="asset-clients-avatar" aria-hidden="true">{Array.from(name)[0]?.toUpperCase()}</span>
+    <span className="asset-clients-option-text">
+      <strong title={name}>{name}</strong>
+      <span title={account}>{realname ? account : "禅道账号"}</span>
+    </span>
+  </>;
 }
 
 /** 资产管理页面里的接口白名单：从禅道用户列表勾选，按账号授权、中文名展示。 */
@@ -135,7 +127,7 @@ export function DeviceAssetClientsDialog({ onClose }: { onClose: () => void }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!settings || saving) return;
+    if (!settings || saving || loading || directoryLoading) return;
     setSaving(true);
     setError("");
     const accounts = selectedAccounts;
@@ -157,102 +149,102 @@ export function DeviceAssetClientsDialog({ onClose }: { onClose: () => void }) {
   }
 
   const savedAt = formatSavedAt(settings?.updatedAt);
-  const empty = selectedAccounts.length === 0;
+  const locked = loading || saving;
+  const modified = settings && (selected.size !== settings.accounts.length
+    || settings.accounts.some(account => !selected.has(normalizeAccount(account))));
 
   return createPortal(<Dialog id="device-asset-clients" titleId="device-asset-clients-title"
     descriptionId="device-asset-clients-description" className="asset-modal asset-clients-dialog"
     backdropClassName="asset-backdrop" initialFocus={searchRef} onClose={() => { if (!saving) onClose(); }}>
     <form className="asset-form" onSubmit={event => void submit(event)}>
       <header className="asset-modal-head asset-clients-head">
+        <span className="asset-clients-emblem"><AssetIcon name="shield" /></span>
         <div>
           <h2 id="device-asset-clients-title">接口白名单</h2>
-          <p id="device-asset-clients-description">只有名单内的账号可以调用设备资产接口。授权按禅道账号匹配，中文名仅用于展示。</p>
+          <p id="device-asset-clients-description">仅授权的禅道账号可以调用设备资产接口，保存后立即生效。</p>
         </div>
-        <button type="button" className="asset-icon-btn" aria-label="关闭" disabled={saving} onClick={onClose}><Icon name="close" /></button>
+        <button type="button" className="asset-icon-btn" aria-label="关闭" disabled={saving} onClick={onClose}>
+          <AssetIcon name="close" />
+        </button>
       </header>
-      <div className="asset-modal-body asset-clients-body">
-        {loading && !settings
-          ? <ClientsSkeleton />
-          : !settings
-            ? <div className="asset-clients-state" role="alert">
-              <p className="assets-status">{error || "接口白名单读取失败"}</p>
-              <button type="button" className="btn" onClick={reload}>重试</button>
-            </div>
-            : <>
-              <div className="asset-clients-summary">
-                <div className="asset-clients-count"><strong>{selected.size}</strong><span>个账号已选</span></div>
-                <div className="asset-clients-meta">
-                  <span>{savedAt ? `上次保存 ${savedAt}${settings.updatedBy ? ` · ${settings.updatedBy}` : ""}` : "尚未保存过白名单"}</span>
-                  <span>保存后立即生效，无需重启</span>
+      <div className="asset-modal-body asset-clients-body" aria-busy={loading}>
+        {!settings && !loading
+          ? <div className="asset-clients-state" role="alert">
+            <p>{error || "接口白名单读取失败"}</p>
+            <button type="button" className="btn" onClick={reload}>重试</button>
+          </div>
+          : <>
+            {(error || directoryError) && <div className="asset-clients-error" role="alert">
+              <span>{error || directoryError}</span>
+              <button type="button" className="btn" onClick={reload} disabled={locked}>重新加载</button>
+            </div>}
+            <div className="asset-clients-layout">
+              <section className="asset-clients-pick" aria-labelledby="asset-clients-pick-title">
+                <div className="asset-clients-section-head">
+                  <h3 id="asset-clients-pick-title">禅道用户</h3>
+                  {!directoryLoading && !directoryError && <span className="asset-clients-count" role="status">
+                    {search.trim() ? `找到 ${filtered.length} 人` : `${directory.length} 人`}
+                  </span>}
                 </div>
-              </div>
-              {(error || directoryError) && <div className="asset-clients-error" role="alert">
-                <p className="assets-status">{error || directoryError}</p>
-                <button type="button" className="btn" onClick={reload}>重新加载</button>
-              </div>}
-              <div className="asset-clients-layout">
-                <section className="asset-clients-pick" aria-labelledby="asset-clients-pick-title">
-                  <div className="asset-clients-section-head">
-                    <div>
-                      <h3 id="asset-clients-pick-title">禅道用户</h3>
-                      <p>勾选后按禅道账号授权</p>
+                <label className="asset-clients-search">
+                  <AssetIcon name="search" />
+                  <input ref={searchRef} type="search" value={search} disabled={Boolean(directoryError)}
+                    placeholder="搜索中文名或禅道账号" aria-label="搜索中文名或禅道账号" maxLength={100}
+                    onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }}
+                    onChange={event => setSearch(event.target.value)} />
+                </label>
+                {directoryLoading || loading
+                  ? <div className="asset-clients-list" role="status" aria-label="正在读取禅道用户"><SkeletonRows /></div>
+                  : directoryError
+                    ? <p className="asset-clients-empty">暂时无法读取用户。已有账号仍可保留或移除。</p>
+                    : filtered.length > 0
+                      ? <div className="asset-clients-list" role="group" aria-label="禅道用户列表">
+                        {filtered.map(user => {
+                          const checked = selected.has(user.account);
+                          return <label className={`asset-clients-option${checked ? " is-selected" : ""}`} key={user.account}>
+                            <AccountLabel account={user.account} realname={user.realname} />
+                            <input type="checkbox" disabled={locked} checked={checked} onChange={() => toggle(user.account)} />
+                          </label>;
+                        })}
+                      </div>
+                      : <div className="asset-clients-empty">
+                        <AssetIcon name="search" />
+                        <span>{search.trim() ? "没有匹配的禅道用户" : "禅道用户列表为空"}</span>
+                        {search.trim() && <button type="button" onClick={() => { setSearch(""); searchRef.current?.focus(); }}>清空搜索</button>}
+                      </div>}
+              </section>
+              <section className="asset-clients-chosen" aria-labelledby="asset-clients-chosen-title">
+                <div className="asset-clients-section-head">
+                  <h3 id="asset-clients-chosen-title">已选白名单</h3>
+                  <span className="asset-clients-count" role="status">{loading ? "读取中…" : `${selectedAccounts.length} 个账号`}</span>
+                </div>
+                {loading
+                  ? <div className="asset-clients-selected" role="status" aria-label="正在读取接口白名单"><SkeletonRows count={2} /></div>
+                  : selectedAccounts.length === 0
+                    ? <div className="asset-clients-empty">
+                      <span className="asset-clients-empty-icon"><AssetIcon name="shield" /></span>
+                      <strong>尚未选择账号</strong>
+                      <span>保存空名单后，所有客户端请求都会被拒绝。</span>
                     </div>
-                  </div>
-                  <label className="asset-clients-search">
-                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-                    <input ref={searchRef} type="search" value={search} disabled={directoryLoading || Boolean(directoryError)}
-                      placeholder="搜索中文名或禅道账号" aria-label="搜索中文名或禅道账号" maxLength={100}
-                      onChange={event => setSearch(event.target.value)} />
-                  </label>
-                  {directoryLoading
-                    ? <div className="asset-clients-list" role="status">
-                      <p className="asset-clients-loading">正在读取禅道用户…</p>
-                      <SkeletonRows />
-                    </div>
-                    : directoryError
-                      ? <p className="asset-clients-empty">禅道用户列表暂时不可用，已有名单仍可移除或保留。</p>
-                      : filtered.length > 0
-                        ? <div className="asset-clients-list" role="group" aria-label="禅道用户列表">
-                          {filtered.map(user => {
-                            const checked = selected.has(user.account);
-                            return <label className={`asset-clients-option${checked ? " is-selected" : ""}`} key={user.account}>
-                              <input type="checkbox" checked={checked} onChange={() => toggle(user.account)} />
-                              <span className="asset-clients-option-text">
-                                <strong>{user.realname || user.account}</strong>
-                                <span>{user.realname ? user.account : "禅道账号"}</span>
-                              </span>
-                            </label>;
-                          })}
-                        </div>
-                        : <p className="asset-clients-empty">{search.trim() ? "没有匹配的禅道用户" : "禅道用户列表为空"}</p>}
-                </section>
-                <section className="asset-clients-chosen" aria-labelledby="asset-clients-chosen-title">
-                  <div className="asset-clients-section-head">
-                    <div>
-                      <h3 id="asset-clients-chosen-title">已选白名单</h3>
-                      <p>{selected.size} 个账号</p>
-                    </div>
-                  </div>
-                  {empty
-                    ? <p className="asset-clients-empty asset-clients-empty-warning">尚未选择账号。保存空名单后，所有客户端请求都会被拒绝。</p>
                     : <ul className="asset-clients-selected">
                       {selectedAccounts.map(account => <li key={account} className="asset-clients-selected-item">
-                        <span className="asset-clients-option-text">
-                          <strong>{names.get(account) ?? account}</strong>
-                          <span>{names.get(account) ? account : "未匹配禅道用户"}</span>
-                        </span>
+                        <AccountLabel account={account} realname={names.get(account)} />
                         <button type="button" className="asset-clients-remove" aria-label={`移除 ${names.get(account) ?? account}`}
-                          onClick={() => toggle(account)}>移除</button>
+                          title={`移除 ${account}`} disabled={locked} onClick={() => toggle(account)}><AssetIcon name="close" /></button>
                       </li>)}
                     </ul>}
-                </section>
-              </div>
-            </>}
+              </section>
+            </div>
+          </>}
       </div>
       <footer className="asset-modal-foot asset-clients-foot">
-        <span className="asset-clients-foot-note">按禅道账号匹配 X-Client-Account，不区分大小写</span>
+        <span className="asset-clients-foot-note" role="status">
+          {modified ? <span>有未保存的修改</span> : savedAt
+            ? `上次保存 ${savedAt}${settings?.updatedBy ? ` · ${settings.updatedBy}` : ""}`
+            : "账号不区分大小写"}
+        </span>
         <button type="button" className="btn" disabled={saving} onClick={onClose}>关闭</button>
-        <button type="submit" className="btn primary" disabled={saving || loading || directoryLoading || !settings}
+        <button type="submit" className="btn primary" disabled={locked || directoryLoading || !settings}
           aria-busy={saving || undefined}>{saving ? "保存中…" : "保存白名单"}</button>
       </footer>
     </form>

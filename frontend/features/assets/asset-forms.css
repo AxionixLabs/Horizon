@@ -1,0 +1,70 @@
+/* 资产资料与字段导出使用同一套弹窗框架。 */
+.asset-modal.asset-profile-form { width: min(620px, 100%); }
+.asset-modal.asset-export-modal { width: min(540px, 100%); }
+:is(.asset-profile-form, .asset-export-modal) .asset-modal-head > div { min-width: 0; }
+:is(.asset-profile-form, .asset-export-modal) .asset-modal-foot { align-items: center; flex-wrap: wrap; }
+.asset-profile-form .asset-modal-head .asset-category-art { width: 64px; height: auto; flex: none; }
+.asset-profile-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.asset-profile-meta .assets-mono { border-left: 1px solid var(--line); padding-left: 8px; line-height: 1.1; }
+.asset-profile-note { margin-right: auto; color: var(--muted); font-size: 12px; }
+.asset-profile-category { min-width: 0; margin: 0 0 21px; }
+.asset-profile-category legend { display: flex; gap: 10px; align-items: baseline; padding: 0; margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.asset-profile-category legend span { color: var(--muted); font-size: 12px; font-weight: 400; }
+.asset-profile-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.asset-profile-options label {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 4px 10px;
+  border: 1px solid var(--asset-line); border-radius: 12px; background: color-mix(in srgb, var(--surface-alt) 38%, var(--panel));
+  color: var(--secondary); font-size: 13px; font-weight: 500; cursor: pointer;
+}
+.asset-profile-options label:hover { border-color: var(--control-line); }
+.asset-profile-options label:has(:checked) {
+  border-color: var(--asset-accent); box-shadow: inset 0 0 0 .5px var(--asset-accent); background: var(--asset-tint);
+  color: var(--asset-accent); font-weight: 650;
+}
+.asset-profile-options label:has(:focus-visible) { outline: 2px solid var(--asset-accent); outline-offset: 2px; }
+.asset-profile-options label:has(:disabled) { cursor: wait; opacity: .7; }
+.asset-profile-options input { position: absolute; inset: 0; margin: 0; height: 100%; width: 100%; opacity: 0; cursor: inherit; }
+.asset-profile-options .asset-category-art { height: 54px; width: 100%; }
+.asset-profile-options .asset-icon {
+  position: absolute; top: 7px; right: 7px; border-radius: 50%; padding: 2px; stroke-width: 2.5;
+  color: var(--panel); background: var(--asset-accent); pointer-events: none;
+}
+.asset-profile-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px 12px; }
+.asset-profile-fields .asset-field input { min-width: 0; font-size: 13px; }
+.asset-profile-fields .asset-field input:focus-visible { outline: 2px solid var(--asset-accent); outline-offset: 1px; }
+.asset-profile-fields .asset-field.full input:not(:placeholder-shown) { font-family: "Cascadia Mono", Consolas, monospace; }
+.asset-profile-alert { padding-top: 12px; margin: 0; color: var(--asset-danger); font-size: 13px; }
+
+/* 导出列 */
+.asset-sheet-icon { flex: none; width: 41px; height: 46px; color: var(--asset-positive); }
+.asset-column-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+.asset-column-summary span { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.asset-column-summary strong { color: var(--asset-accent); }
+.asset-column-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.asset-column-groups fieldset { border: 1px solid var(--asset-line); border-radius: 12px; padding: 0 7px 7px; min-width: 0; }
+.asset-column-groups legend {
+  float: left; width: calc(100% + 14px); padding: 10px 12px; margin: 0 -7px 5px; border-radius: 11px 11px 0 0;
+  background: color-mix(in srgb, var(--surface-alt) 62%, var(--panel)); font-weight: 600; font-size: 13px; color: var(--ink);
+}
+.asset-export-modal .asset-column-choice {
+  clear: both; display: flex; align-items: center; gap: 10px; min-height: 34px; border-radius: 7px;
+  color: var(--ink); font-size: 13px; font-weight: 450; cursor: pointer;
+}
+.asset-column-summary .asset-column-choice { min-height: 26px; font-weight: 600; }
+.asset-column-groups .asset-column-choice { padding: 3px 6px; }
+.asset-column-groups .asset-column-choice:hover { background: var(--asset-tint); }
+.asset-column-choice input[type="checkbox"] { flex: none; width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; accent-color: var(--asset-accent); cursor: inherit; }
+.asset-export-modal .btn.primary { display: inline-flex; align-items: center; gap: 7px; }
+
+@media (max-width: 560px) {
+  .asset-profile-options { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .asset-profile-options label { flex-direction: row; padding: 9px 4px; gap: 3px; font-size: 12px; }
+  .asset-profile-options .asset-category-art { width: 42px; height: 36px; }
+  .asset-profile-options .asset-icon { width: 13px; height: 13px; top: 3px; right: 3px; }
+  .asset-profile-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); }
+  .asset-profile-fields .asset-field:nth-child(3) { grid-column: 1 / -1; }
+  .asset-profile-note { flex-basis: 100%; }
+  .asset-column-groups { gap: 8px; }
+  .asset-export-modal .asset-column-choice { font-size: 12px; gap: 7px; }
+  .asset-column-groups .asset-column-choice { min-height: 39px; padding: 3px; }
+}

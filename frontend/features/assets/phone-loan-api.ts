@@ -198,27 +198,27 @@ export async function createAsset(draft: AssetDraft): Promise<void> {
   await requestJson(PHONE_LOANS_PATH, { method: "POST", body: JSON.stringify(assetPayload(draft)) });
 }
 
-export async function updateAsset(id: string, draft: AssetDraft, version: number): Promise<void> {
-  await requestJson(`${PHONE_LOANS_PATH}/${encodeURIComponent(id)}`, {
+export async function updateAsset(id: string, draft: AssetDraft, version: number): Promise<AssetView | undefined> {
+  return readAsset(await requestJson(`${PHONE_LOANS_PATH}/${encodeURIComponent(id)}`, {
     method: "PATCH", body: JSON.stringify({ ...assetPayload(draft), version }),
-  });
+  }));
 }
 
-export async function borrowAsset(id: string, version: number, draft: BorrowDraft): Promise<void> {
-  await requestJson(`${PHONE_LOANS_PATH}/${encodeURIComponent(id)}/borrow`, {
+export async function borrowAsset(id: string, version: number, draft: BorrowDraft): Promise<AssetView | undefined> {
+  return readAsset(await requestJson(`${PHONE_LOANS_PATH}/${encodeURIComponent(id)}/borrow`, {
     method: "POST",
     body: JSON.stringify({
       version, borrowType: draft.mode, userId: draft.userId,
       dueDate: draft.mode === "external" ? draft.dueDate : undefined,
       note: draft.note,
     }),
-  });
+  }));
 }
 
-export async function returnAsset(id: string, version: number): Promise<void> {
-  await requestJson(`${PHONE_LOANS_PATH}/${encodeURIComponent(id)}/return`, {
+export async function returnAsset(id: string, version: number): Promise<AssetView | undefined> {
+  return readAsset(await requestJson(`${PHONE_LOANS_PATH}/${encodeURIComponent(id)}/return`, {
     method: "POST", body: JSON.stringify({ version }),
-  });
+  }));
 }
 
 export async function deleteAssets(ids: readonly string[]): Promise<string[]> {
@@ -253,11 +253,23 @@ function xml(value: string): string {
     .replaceAll('"', "&quot;").replaceAll("'", "&apos;");
 }
 
+/** 0-based 列序号转 Excel 列名，支持 Z 之后的 AA、AB 等多字母列。 */
+export function excelColumnLetter(columnIndex: number): string {
+  let number = columnIndex + 1;
+  let result = "";
+  while (number > 0) {
+    const remainder = (number - 1) % 26;
+    result = String.fromCharCode(65 + remainder) + result;
+    number = Math.floor((number - 1) / 26);
+  }
+  return result;
+}
+
 export function downloadInventoryXlsx(assets: readonly AssetView[], fields: readonly AssetExportField[]): void {
   const headers = fields.map(field => field.label);
   const rows = [headers, ...assets.map(asset => fields.map(field => field.value(asset)))];
   const cells = rows.map((row, rowIndex) => `<row r="${rowIndex + 1}">${row.map((value, columnIndex) => {
-    const ref = `${String.fromCharCode(65 + columnIndex)}${rowIndex + 1}`;
+    const ref = `${excelColumnLetter(columnIndex)}${rowIndex + 1}`;
     return `<c r="${ref}" t="inlineStr"><is><t>${xml(value)}</t></is></c>`;
   }).join("")}</row>`).join("");
   const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${cells}</sheetData></worksheet>`;
@@ -299,7 +311,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
     loan: {
       key: "loan",
       title: "设备借出 · {{品牌}} {{型号}}",
-      body: "已于 {{登记日期}} 登记借出 {{品牌}} {{型号}}，预计归还日期：{{预计归还日期}}。",
+      body: "已于 {{登记日期}} 登记借出 {{品牌}} {{型号}}，使用人：{{使用人}}，预计归还日期：{{预计归还日期}}。",
     },
     overdue: {
       key: "overdue",
@@ -313,7 +325,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
 };
 
 export const TEMPLATE_VARIABLES: Record<TemplateKey, ReadonlyArray<string>> = {
-  loan: ["{{品牌}}", "{{型号}}", "{{登记日期}}", "{{预计归还日期}}"],
+  loan: ["{{品牌}}", "{{型号}}", "{{使用人}}", "{{登记日期}}", "{{预计归还日期}}"],
   overdue: ["{{提醒日期}}", "{{超期设备清单}}"],
 };
 

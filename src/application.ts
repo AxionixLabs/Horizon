@@ -132,11 +132,14 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
   if (config.dingTalkMcpSession) modules.push(createDingTalkMcpSessionModule(config.dingTalkMcpSession));
   const phoneLoanTemplates = new PhoneLoanTemplateService(database
     ? new PostgresNotificationTemplateRepository(database) : new InMemoryNotificationTemplateRepository());
+  const deviceSerialRepository = database
+    ? new PostgresDeviceSerialRepository(database) : new InMemoryDeviceSerialRepository();
   const phoneLoanService = new PhoneLoanService(
     database ? new PostgresPhoneLoanRepository(database) : new InMemoryPhoneLoanRepository(),
     phoneLoanTemplates, undefined,
     { notificationsEnabled: config.phoneLoanNotifications?.enabled ?? false,
-      groupChannelAvailable: phoneLoanGroupReady(config) });
+      groupChannelAvailable: phoneLoanGroupReady(config) },
+    deviceSerialRepository);
   const deviceAssetClients = new DeviceAssetClientService(
     database ? new PostgresDeviceAssetClientSettingsRepository(database) : new InMemoryDeviceAssetClientSettingsRepository());
   const zentaoDirectoryConfig = config.qaReport ?? config.webQaReport;
@@ -153,7 +156,7 @@ export function createDefaultRelayApplication(config: Config): RelayApplication 
     createPlantClimateModule(config.plantClimate),
     createPlantSuggestionModule(plantRepository, aiSettings, id => securityService.resolvePrincipal(id), config.ai),
     createDeviceAssetsModule(
-      new DeviceAssetService(phoneLoanService, database ? new PostgresDeviceSerialRepository(database) : new InMemoryDeviceSerialRepository(),
+      new DeviceAssetService(phoneLoanService, deviceSerialRepository,
         () => releaseTestingRepository.listPersonnel()),
       deviceAssetClients, zentaoUsers),
     createOvertimeModule(database ? new PostgresOvertimeRepository(database) : new InMemoryOvertimeRepository(), config.ai ? {

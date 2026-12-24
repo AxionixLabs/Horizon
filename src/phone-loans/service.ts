@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isWorkday } from "../integrations/work-calendar.js";
-import { PhoneLoanError } from "./errors.js";
-import type { PhoneLoanRepository } from "./repository.js";
+import { isUniqueViolation, PhoneLoanError } from "./errors.js";
+import type { PhoneLoanPageQuery, PhoneLoanRepository } from "./repository.js";
 import type { PhoneLoanTemplateService } from "./template-service.js";
 import type { OverdueFrequency } from "./templates.js";
 import {
@@ -39,6 +39,11 @@ export interface AssetListResult {
 export interface PhoneLoanServiceOptions {
   notificationsEnabled?: boolean;
   groupChannelAvailable?: boolean;
+}
+
+/** 删除资产后同步清理序列号查重映射；PostgreSQL 外键级联会在数据库事务内完成同样的清理。 */
+export interface AssetSerialCleaner {
+  deleteByAssetIds(assetIds: readonly string[]): Promise<void>;
 }
 
 export function phoneLoanDate(now: Date): string {
@@ -264,7 +269,8 @@ export class PhoneLoanService {
   constructor(private readonly repository: PhoneLoanRepository,
     private readonly templates: PhoneLoanTemplateService,
     private readonly clock: () => Date = () => new Date(),
-    private readonly options: PhoneLoanServiceOptions = {}) {}
+    private readonly options: PhoneLoanServiceOptions = {},
+    private readonly serialCleaner?: AssetSerialCleaner) {}
 
   async list(query: AssetListQuery = {}, userNames?: ReadonlyMap<string, string>): Promise<AssetListResult> {
     const date = phoneLoanDate(this.clock());
@@ -279,12 +285,37 @@ export class PhoneLoanService {
     const filterBorrowTypes = new Set(queryValues(query.borrowType).map(borrowType));
     const filterUserIds = new Set(queryValues(query.userId));
     const keyword = query.keyword?.trim().toLowerCase() || undefined;
+    const keywordUserIds = keyword && userNames
+      ? [...userNames.entries()]
+        .filter(([, name]) => name.toLowerCase().includes(keyword))
+        .map(([userId]) => userId)
+      : [];
+
+    const enrichUserName = (asset: AssetView): AssetView => {
+      const userName = asset.userId ? userNames?.get(asset.userId)?.trim() || undefined : undefined;
+      return userName ? { ...asset, userName } : asset;
+    };
+
+    if (this.repository.queryPage) {
+      const pageResult = await this.repository.queryPage({
+        date, page, pageSize,
+        categories: [...filterCategories],
+        statuses: [...filterStatuses],
+        borrowTypes: [...filterBorrowTypes],
+        userIds: [...filterUserIds],
+        keyword,
+        keywordUserIds,
+      } satisfies PhoneLoanPageQuery);
+      return {
+        items: pageResult.items.map(record => enrichUserName(present(normalize(record), date))),
+        total: pageResult.total,
+        page,
+        pageSize,
+      };
+    }
 
     const assets = (await this.repository.list()).map(record => present(normalize(record), date))
-      .map(asset => {
-        const userName = asset.userId ? userNames?.get(asset.userId)?.trim() || undefined : undefined;
-        return userName ? { ...asset, userName } : asset;
-      });
+      .map(enrichUserName);
     const filtered = assets.filter(asset => {
       if (filterCategories.size && !filterCategories.has(asset.category)) return false;
       if (filterStatuses.size) {
@@ -313,13 +344,27 @@ export class PhoneLoanService {
     return record ? present(normalize(record), phoneLoanDate(this.clock())) : undefined;
   }
 
+  /** 按 IMEI token 精确查询，避免关键词分页和全表内存匹配造成漏查。 */
+  async findByImei(imei: string, userNames?: ReadonlyMap<string, string>): Promise<AssetView | undefined> {
+    const stored = await this.repository.findByImei(imei);
+    if (!stored) return undefined;
+    const asset = present(normalize(stored), phoneLoanDate(this.clock()));
+    const userName = asset.userId ? userNames?.get(asset.userId)?.trim() || undefined : undefined;
+    return userName ? { ...asset, userName } : asset;
+  }
+
   async create(input: CreateAssetInput, actorId: string): Promise<AssetView> {
     const date = phoneLoanDate(this.clock());
     const record: AssetRecord = {
       id: randomUUID(), systemAssetId: await this.repository.nextSystemAssetId(), version: 1,
       createdAt: this.clock().toISOString(), ...assetDetails(input, category(input.category)), currentLoan: null,
     };
-    await this.repository.create(record, { kind: "create", date, actorId });
+    try {
+      await this.repository.create(record, { kind: "create", date, actorId });
+    } catch (error) {
+      if (isUniqueViolation(error)) throw this.conflict();
+      throw error;
+    }
     return present(record, date);
   }
 
@@ -333,7 +378,7 @@ export class PhoneLoanService {
     const fields = Object.keys(details) as (keyof AssetDetails)[];
     if (fields.every(key => current[key] === details[key])) return present(current, date);
     const updated: AssetRecord = { ...current, ...details, version: current.version + 1 };
-    const saved = await this.repository.compareAndSwap(updated, input.version,
+    const saved = await this.repository.compareAndSwap(updated, current,
       { kind: "edit", date, actorId, snapshot: updated });
     if (!saved) throw this.conflict();
     return present(updated, date);
@@ -356,7 +401,7 @@ export class PhoneLoanService {
       ...(note ? { note } : {}), borrowedAt: date };
     const borrowed: AssetRecord = { ...current, currentLoan: loan, version: current.version + 1 };
     const event = await this.borrowEvent(borrowed, date);
-    const saved = await this.repository.compareAndSwap(borrowed, input.version,
+    const saved = await this.repository.compareAndSwap(borrowed, current,
       { kind: "borrow", date, actorId, snapshot: borrowed }, event);
     if (!saved) throw this.conflict();
     return present(borrowed, date);
@@ -369,7 +414,7 @@ export class PhoneLoanService {
     if (await this.isRepeatedReturn(current, version)) return present(current, date);
     if (!current.currentLoan || current.version !== version) throw this.conflict();
     const returned: AssetRecord = { ...current, currentLoan: null, version: current.version + 1 };
-    const saved = await this.repository.compareAndSwap(returned, version,
+    const saved = await this.repository.compareAndSwap(returned, current,
       { kind: "return", date, actorId, snapshot: current });
     if (saved) return present(returned, date);
     const previous = normalize(await this.requireAsset(id));
@@ -381,13 +426,17 @@ export class PhoneLoanService {
     const uniqueIds = [...new Set(ids.map(id => id.trim()).filter(Boolean))];
     if (uniqueIds.length === 0) throw invalid("请选择要删除的资产");
     if (uniqueIds.length > 200) throw invalid("单次最多删除 200 条资产");
-    const records: AssetRecord[] = [];
-    for (const id of uniqueIds) {
-      const stored = await this.repository.read(id);
-      if (stored) records.push(normalize(stored));
-    }
-    if (records.length === 0) return [];
-    return this.repository.removeMany(records);
+    const deletedIds = await this.repository.removeMany(uniqueIds);
+    // 内存仓储没有外键级联，这里显式释放序列号；PostgreSQL 由 ON DELETE CASCADE 兜底。
+    await this.serialCleaner?.deleteByAssetIds(deletedIds).catch(error => {
+      // 资产删除已经完成，序列号映射由 PostgreSQL 外键级联兜底。清理失败不应让
+      // 管理端把已删除的资产误报成失败，记录后由下一次维护任务处理残留映射。
+      console.warn("failed to clean device serial mappings after asset deletion", {
+        assetIds: deletedIds,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+    });
+    return deletedIds;
   }
 
   async scheduleReminders(date: string, workday: (value: string) => boolean = isWorkday): Promise<number> {

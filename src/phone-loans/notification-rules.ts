@@ -22,6 +22,18 @@ function overdueLine(device: PhoneLoanDeviceSnapshot): string {
     + `预计 ${device.dueDate ?? "—"} 归还，已超期 ${device.overdueDays ?? 0} 天`;
 }
 
+/**
+ * 钉钉 Markdown/ActionCard 仅传 atUserIds 时，正文仍需包含可解析的 @userId。
+ * 模板未显式写入 userId 时，在正文末尾补齐，避免群消息只展示姓名而不真正 @。
+ */
+function appendMentions(body: string, recipientIds: readonly string[]): string {
+  const mentions = [...new Set(recipientIds.map(id => id.trim()).filter(Boolean))]
+    .filter(id => !body.includes(`@${id}`))
+    .map(id => `@${id}`)
+    .join(" ");
+  return mentions ? `${body}\n${mentions}` : body;
+}
+
 function render(event: PhoneLoanEvent, link: string): RenderedMessage {
   const overdue = event.kind === "overdue-group";
   const snapshot = event.notification;
@@ -39,7 +51,8 @@ function render(event: PhoneLoanEvent, link: string): RenderedMessage {
   };
   const title = renderNotificationText(titleTemplate, values);
   const list = event.devices.map(overdueLine).join("\n");
-  const body = renderNotificationText(bodyTemplate.replace(LIST_PATTERN, () => list), values);
+  const renderedBody = renderNotificationText(bodyTemplate.replace(LIST_PATTERN, () => list), values);
+  const body = appendMentions(renderedBody, event.recipientIds);
   return {
     title,
     markdown: `${title}\n\n${body}`,

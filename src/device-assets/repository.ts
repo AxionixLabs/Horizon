@@ -4,6 +4,7 @@ import type { PostgresDatabase } from "../storage/database.js";
 export interface DeviceSerialRepository {
   find(serial: string): Promise<string | undefined>;
   save(serial: string, assetId: string): Promise<void>;
+  deleteByAssetIds(assetIds: readonly string[]): Promise<void>;
 }
 
 export class InMemoryDeviceSerialRepository implements DeviceSerialRepository {
@@ -14,7 +15,19 @@ export class InMemoryDeviceSerialRepository implements DeviceSerialRepository {
   }
 
   async save(serial: string, assetId: string): Promise<void> {
-    if (!this.serials.has(serial)) this.serials.set(serial, assetId);
+    if (this.serials.has(serial)) {
+      const error = new Error("device serial already exists") as Error & { code?: string };
+      error.code = "23505";
+      throw error;
+    }
+    this.serials.set(serial, assetId);
+  }
+
+  async deleteByAssetIds(assetIds: readonly string[]): Promise<void> {
+    const deletedAssetIds = new Set(assetIds);
+    for (const [serial, assetId] of this.serials) {
+      if (deletedAssetIds.has(assetId)) this.serials.delete(serial);
+    }
   }
 }
 
@@ -28,8 +41,16 @@ export class PostgresDeviceSerialRepository implements DeviceSerialRepository {
   }
 
   async save(serial: string, assetId: string): Promise<void> {
+    // 不使用 ON CONFLICT DO NOTHING：并发上报时必须让唯一约束报错，由业务层转换为 409。
     await this.database.query(
-      "INSERT INTO device_asset_serials (serial, asset_id) VALUES ($1, $2) ON CONFLICT (serial) DO NOTHING",
+      "INSERT INTO device_asset_serials (serial, asset_id) VALUES ($1, $2)",
       [serial, assetId]);
+  }
+
+  async deleteByAssetIds(assetIds: readonly string[]): Promise<void> {
+    if (assetIds.length === 0) return;
+    await this.database.query(
+      "DELETE FROM device_asset_serials WHERE asset_id = ANY($1::text[])",
+      [assetIds]);
   }
 }

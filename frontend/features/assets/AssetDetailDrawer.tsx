@@ -1,7 +1,8 @@
 import { createPortal } from "react-dom";
 import { Dialog } from "../../shared/Dialog.js";
+import { CategoryArt } from "./CategoryArt.js";
 import { Icon } from "../../shared/Icon.js";
-import { CATEGORY_LABELS, MODE_LABELS, displayName, identifierOf, overdueDaysOf, statusOf } from "./assets-model.js";
+import { CATEGORY_LABELS, MODE_LABELS, displayName, overdueDaysOf, statusOf } from "./assets-model.js";
 import type { AssetView } from "./phone-loan-api.js";
 
 /** D01 资产详情：右侧滑出，关闭后保留来源页筛选与页码。 */
@@ -19,11 +20,11 @@ export function AssetDetailDrawer({ device, canManage, onClose, onEdit, onBorrow
     backdropClassName="asset-drawer-backdrop" onClose={onClose}>
     <header className="asset-drawer-head">
       <div className="asset-drawer-top">
+        <CategoryArt category={device.category} />
         <div>
           <h2 className="asset-drawer-title" id="asset-detail-title">{displayName(device)}</h2>
           <div className="asset-drawer-meta">
-            <span>{CATEGORY_LABELS[device.category]}</span><span aria-hidden="true">·</span>
-            <span className="assets-mono">{identifierOf(device)}</span>
+            <span>{[device.brand, CATEGORY_LABELS[device.category]].filter(Boolean).join(" · ")}</span>
             <span className="asset-chip" data-tone={status.key}>{status.label}</span>
           </div>
         </div>
@@ -39,7 +40,7 @@ export function AssetDetailDrawer({ device, canManage, onClose, onEdit, onBorrow
           <dt>型号</dt><dd>{device.model || <span className="assets-empty-text">未填写</span>}</dd>
           <dt>IMEI</dt><dd>{device.imei ? <span className="assets-mono">{device.imei}</span> : <span className="assets-empty-text">未填写</span>}</dd>
           <dt>系统版本</dt><dd>{device.osVersion || <span className="assets-empty-text">未填写</span>}</dd>
-          <dt>系统资产 ID</dt><dd><span className="assets-mono">{device.systemAssetId}</span></dd>
+          <dt>系统资产 ID</dt><dd className="assets-mono">{device.systemAssetId}</dd>
         </dl>
       </section>
       <section className="asset-section" aria-labelledby="asset-detail-borrow">
@@ -57,10 +58,6 @@ export function AssetDetailDrawer({ device, canManage, onClose, onEdit, onBorrow
               <dt>备注</dt><dd>{device.note || <span className="assets-empty-text">未填写</span>}</dd>
             </dl>
           </div>}
-      </section>
-      <section className="asset-section">
-        <h3>说明</h3>
-        <p className="asset-drawer-note">本版暂不提供操作记录；关闭抽屉后保留台账的筛选条件与页码。</p>
       </section>
     </div>
     <footer className="asset-drawer-foot">

@@ -3,6 +3,7 @@ import type { RelayModule } from "../core/module.js";
 import { isWorkday, shanghaiDateTime, type WorkCalendar } from "../integrations/work-calendar.js";
 import type { ReleaseTestingRepository, TestPersonnel } from "../release-testing/types.js";
 import { CalendarProvider } from "../reporting/calendar-provider.js";
+import { ImeiConflictError } from "./errors.js";
 import { PhoneLoanError, type AssetListQuery, type PhoneLoanService } from "./service.js";
 import type { PhoneLoanNotificationConfig } from "./config.js";
 import type { PhoneLoanTemplateService } from "./template-service.js";
@@ -80,7 +81,7 @@ async function respond(run: () => Promise<unknown>, status = 200): Promise<ApiRe
   } catch (error) {
     if (!(error instanceof PhoneLoanError)) throw error;
     return { status: error.code === "not_found" ? 404 : error.code === "conflict" ? 409 : 400,
-      body: { error: error.message } };
+      body: { error: error.message, ...(error instanceof ImeiConflictError ? { field: "imei" } : {}) } };
   }
 }
 

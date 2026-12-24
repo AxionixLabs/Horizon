@@ -1,6 +1,6 @@
 import type { AssetView, CreateAssetInput } from "../phone-loans/types.js";
 import type { PhoneLoanService } from "../phone-loans/service.js";
-import { PhoneLoanError } from "../phone-loans/errors.js";
+import { ImeiConflictError, isUniqueViolation, PhoneLoanError } from "../phone-loans/errors.js";
 import type { DeviceSerialRepository } from "./repository.js";
 
 /** 直接映射成 HTTP 状态码；reason 只写服务端日志，不返回给客户端。 */
@@ -12,7 +12,6 @@ export class DeviceAssetRequestError extends Error {
 }
 
 const SERIAL_PATTERN = /^[A-Za-z0-9._:-]{4,64}$/;
-const PAGE_SIZE = 100;
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new DeviceAssetRequestError(400, "body is not a JSON object");
@@ -33,12 +32,6 @@ function imeiDigits(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const digits = value.replace(/\D/g, "");
   return digits.length >= 14 && digits.length <= 16 ? digits : undefined;
-}
-
-/** 台账里可能保存多个 IMEI（如双卡机以空格分隔）；返回其中每一个合法号码。 */
-function storedImeiTokens(value: string | undefined): string[] {
-  if (!value) return [];
-  return value.split(/\D+/).filter(token => token.length >= 14 && token.length <= 16);
 }
 
 function versionOf(value: unknown): number {
@@ -72,9 +65,29 @@ export class DeviceAssetService {
     const details: CreateAssetInput = { category: "phone",
       ...(brand ? { brand } : {}), ...(model ? { model } : {}),
       ...(imei ? { imei } : {}), ...(osVersion ? { osVersion } : {}) };
-    const asset = await this.loans.create(details, actor);
-    if (serial) await this.serials.save(serial, asset.id);
-    return asset;
+
+    let createdId: string | undefined;
+    try {
+      const asset = await this.loans.create(details, actor);
+      createdId = asset.id;
+      if (serial) await this.serials.save(serial, asset.id);
+      return asset;
+    } catch (error) {
+      if (error instanceof ImeiConflictError) throw new DeviceAssetRequestError(409, "imei already exists");
+      // 预检之外的并发冲突：序列号映射写入失败时补偿删除已建资产，避免留下无序列号的孤儿台账。
+      if (isUniqueViolation(error) && createdId) {
+        await this.loans.remove([createdId]).catch(removeError => {
+          console.warn("failed to roll back device asset after serial conflict", {
+            assetId: createdId,
+            reason: removeError instanceof Error ? removeError.message : String(removeError),
+          });
+        });
+      }
+      if (isUniqueViolation(error)) {
+        throw new DeviceAssetRequestError(409, "serial already exists");
+      }
+      throw error;
+    }
   }
 
   /** 按唯一 IMEI 精确查询，直接返回资产对象；查不到返回 404。 */
@@ -107,7 +120,6 @@ export class DeviceAssetService {
   }
 
   private async byImei(imei: string, userNames?: ReadonlyMap<string, string>): Promise<AssetView | undefined> {
-    const page = await this.loans.list({ keyword: imei, pageSize: PAGE_SIZE }, userNames);
-    return page.items.find(item => storedImeiTokens(item.imei).includes(imei));
+    return this.loans.findByImei(imei, userNames);
   }
 }
