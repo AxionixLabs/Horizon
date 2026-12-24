@@ -47,7 +47,7 @@ export class SecurityService implements RequestAuthenticator {
     private readonly listPersonnel: () => Promise<readonly AccountPerson[]> = async () => []) {}
 
   async initialize(): Promise<void> {
-    const { bootstrapUsername, bootstrapPassword } = this.config;
+    const { bootstrapUsername, bootstrapPassword, guestUsername, guestPassword } = this.config;
     await this.repository.withLock(async repository => {
       for (const group of await repository.listGroups()) {
         const remaining = group.permissions.filter(permission => GROUP_PERMISSION_KEYS.includes(permission));
@@ -55,11 +55,15 @@ export class SecurityService implements RequestAuthenticator {
           await repository.saveGroup({ ...group, permissions: remaining, updatedAt: new Date().toISOString() });
         }
       }
-      if (!bootstrapUsername || !bootstrapPassword) return;
       // Bootstrap only an empty installation. Changing environment values cannot add administrators.
-      if ((await repository.listUsers()).length) return;
-      await repository.saveUser(newAuthUser({ username: this.username(bootstrapUsername), displayName: bootstrapUsername,
-        passwordHash: hashPassword(bootstrapPassword), roles: ["super_admin"], active: true }));
+      if (bootstrapUsername && bootstrapPassword && !(await repository.listUsers()).length) {
+        await repository.saveUser(newAuthUser({ username: this.username(bootstrapUsername), displayName: bootstrapUsername,
+          passwordHash: hashPassword(bootstrapPassword), roles: ["super_admin"], active: true }));
+      }
+      if (guestUsername && guestPassword && !(await repository.findUserByUsername(this.username(guestUsername)))) {
+        await repository.saveUser(newAuthUser({ username: this.username(guestUsername), displayName: "访客",
+          passwordHash: hashPassword(guestPassword), roles: ["guest"], active: true }));
+      }
     });
   }
 
@@ -78,10 +82,16 @@ export class SecurityService implements RequestAuthenticator {
     return this.principal(user, (await this.repository.listGroups()).filter(group => group.memberIds.includes(user.id)));
   }
 
-  authorize(principal: ApiPrincipal | undefined, route: Pick<ResolvedApiRoute, "access" | "requiredPermissions" | "allowPasswordChangeRequired">): ApiResponse | undefined {
+  authorize(principal: ApiPrincipal | undefined, route: Pick<ResolvedApiRoute, "access" | "requiredPermissions" | "allowPasswordChangeRequired" | "guestAllowed">): ApiResponse | undefined {
     if (!route.access && !route.requiredPermissions?.length) return undefined;
     if (!principal) return { status: 401, body: { error: "请先登录", code: "AUTH_REQUIRED" } };
     if (principal.passwordChangeRequired && !route.allowPasswordChangeRequired) return { status: 403, body: { error: "请先设置新密码", code: "PASSWORD_CHANGE_REQUIRED" } };
+    // Visitor accounts are deliberately confined to the asset inventory
+    // routes.  Keeping this check in the central authenticator prevents a
+    // newly added protected route from accidentally exposing another module.
+    if (principal.roles.includes("guest") && route.guestAllowed !== true) {
+      return { status: 403, body: { error: "访客账号仅可访问资产管理", code: "GUEST_RESTRICTED" } };
+    }
     if ((route.access === "admin" && !principal.roles.some(role => role === "admin" || role === "super_admin"))
       || (route.requiredPermissions ?? []).some(permission => !hasPermission(principal, permission))) {
       return { status: 403, body: { error: "权限不足", code: "FORBIDDEN" } };
@@ -91,12 +101,13 @@ export class SecurityService implements RequestAuthenticator {
 
   private principal(user: AuthUser, groups: AuthGroup[]): ApiPrincipal {
     const granted = new Set<string>(rolePermissions(user.roles));
-    for (const group of groups) for (const permission of group.permissions) {
+    const effectiveGroups = user.roles.includes("guest") ? [] : groups;
+    for (const group of effectiveGroups) for (const permission of group.permissions) {
       if (!GROUP_PERMISSION_KEYS.includes(permission)) continue;
       granted.add(permission);
     }
     return { kind: "user", id: user.id, username: user.username, displayName: user.displayName, ...(user.personnelUserId ? { personnelUserId: user.personnelUserId } : {}),
-      roles: user.roles, groups: groups.map(group => group.id), permissions: user.passwordChangeRequired ? [] : [...granted], passwordChangeRequired: user.passwordChangeRequired };
+      roles: user.roles, groups: effectiveGroups.map(group => group.id), permissions: user.passwordChangeRequired ? [] : [...granted], passwordChangeRequired: user.passwordChangeRequired };
   }
 
   private recordAttempt(keys: string[]): void {

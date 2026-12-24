@@ -52,8 +52,8 @@ export function AccountMenu({ onChangePassword }: { onChangePassword: () => void
     <div className="platform-account-menu" id="platform-account-menu" ref={menu} popover="manual" role="menu" aria-label="账号操作" aria-hidden={!open} inert={!open} onKeyDown={keyDown}>
       <div className="platform-account-summary" role="presentation"><span>登录账号</span><strong>{user.username}</strong></div>
       <div className="platform-account-options" role="presentation">
-        <button type="button" role="menuitem" tabIndex={-1} disabled={busy} onClick={() => { close(true); onChangePassword(); }}><Icon name="lock" /><span>修改密码</span></button>
-        <div className="platform-account-divider" role="separator" />
+        {!user.roles.includes("guest") && <><button type="button" role="menuitem" tabIndex={-1} disabled={busy} onClick={() => { close(true); onChangePassword(); }}><Icon name="lock" /><span>修改密码</span></button>
+        <div className="platform-account-divider" role="separator" /></>}
         <button type="button" role="menuitem" tabIndex={-1} disabled={busy} onClick={() => void signOut()}><Icon name="logout" /><span>{busy ? "正在退出…" : "退出登录"}</span></button>
       </div>
     </div>

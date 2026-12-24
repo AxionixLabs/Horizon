@@ -1,5 +1,6 @@
 import { ApiError, requestJson } from "../../shared/api.js";
 import { strToU8, zipSync } from "fflate";
+import type { TestPersonnel } from "../../../src/release-testing/types.js";
 
 /** 资产管理接口层：字段与查询参数以 V2.2 与 PM 契约裁定为准，组件不直接拼请求体。 */
 export const PHONE_LOANS_PATH = "/api/v1/management/phone-loans";
@@ -72,6 +73,10 @@ export interface InventoryView {
   page: number;
   pageSize: number;
   canManage: boolean;
+  /** Borrow/return is available to managers and visitor accounts. */
+  canBorrow: boolean;
+  /** Asset-only personnel directory returned with the inventory response. */
+  personnel?: TestPersonnel[];
 }
 
 export interface DeviceAssetClientSettings {
@@ -159,6 +164,13 @@ function readInventory(payload: unknown): InventoryView {
     page: readNumber(record.page) ?? 1,
     pageSize: readNumber(record.pageSize) ?? 20,
     canManage: record.canManage === true,
+    canBorrow: record.canBorrow === true,
+    personnel: Array.isArray(record.personnel) ? record.personnel.filter(value => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+      const person = value as Record<string, unknown>;
+      return typeof person.id === "string" && typeof person.name === "string"
+        && typeof person.userId === "string" && typeof person.enabled === "boolean";
+    }) as TestPersonnel[] : undefined,
   };
 }
 

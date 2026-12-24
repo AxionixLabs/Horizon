@@ -31,6 +31,19 @@ it("clears obsolete stored group grants on startup without changing members, rol
 });
 
 describe("security roles and groups", () => {
+  it("gives visitor accounts only asset permissions and confines protected routes", async () => {
+    const repository = new InMemorySecurityRepository();
+    const service = new SecurityService({ ...config, guestUsername: "guest", guestPassword: "guest-password-123" }, repository);
+    await service.initialize();
+    const login = await service.login("guest", "guest-password-123");
+    assert.deepEqual(login.user.roles, ["guest"]);
+    assert.deepEqual(login.principal.permissions.sort(), ["assets:operate", "assets:read"]);
+    assert.equal(service.authorize(login.principal, { access: "authenticated", guestAllowed: true, requiredPermissions: ["assets:read"] }), undefined);
+    assert.equal(service.authorize(login.principal, { access: "authenticated", requiredPermissions: ["management:read"] })?.status, 403);
+    assert.equal(service.authorize(login.principal, { access: "authenticated" })?.status, 403);
+    assert.equal(service.authorize(login.principal, { access: "authenticated", guestAllowed: true, requiredPermissions: ["assets:operate"] }), undefined);
+  });
+
   it("reserves all settings permissions for super administrators, including persisted and injected grants", async () => {
     const repository = new InMemorySecurityRepository();
     const service = new SecurityService(config, repository);
@@ -105,6 +118,8 @@ it("validates authentication settings without a disabled-mode escape hatch", () 
   assert.deepEqual(loadAuthConfig({ AUTH_ENABLED: "false", ADMIN_API_TOKEN: "old-token" }), { sessionTtlMs: 43200000, cookieName: "platform_session", secureCookie: false });
   for (const env of [{ AUTH_SESSION_TTL_MS: "1" }, { AUTH_SESSION_TTL_MS: "99999999999999999" }, { AUTH_SESSION_TTL_MS: "NaN" }, { AUTH_COOKIE_NAME: "bad;cookie" }, { AUTH_BOOTSTRAP_USERNAME: "root" }, { AUTH_BOOTSTRAP_USERNAME: "root", AUTH_BOOTSTRAP_PASSWORD: "short" }]) assert.throws(() => loadAuthConfig(env));
   assert.equal(loadAuthConfig({ AUTH_SECURE_COOKIE: "true" }).secureCookie, true);
+  assert.deepEqual(loadAuthConfig({ AUTH_GUEST_USERNAME: "guest", AUTH_GUEST_PASSWORD: "guest-password-123" }).guestUsername, "guest");
+  for (const env of [{ AUTH_GUEST_USERNAME: "guest" }, { AUTH_GUEST_USERNAME: "guest", AUTH_GUEST_PASSWORD: "short" }]) assert.throws(() => loadAuthConfig(env));
 });
 
 it("does not create additional bootstrap administrators and serializes last-super-admin changes", async () => {

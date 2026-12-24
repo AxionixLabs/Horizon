@@ -48,6 +48,8 @@ export interface ApiBodyParser {
 
 export interface ApiRoute {
   allowPasswordChangeRequired?: boolean;
+  /** Whether a visitor account may use this protected route. */
+  guestAllowed?: boolean;
   access?: "authenticated" | "admin";
   requiredPermissions?: readonly string[];
   authorize?: (headers: ApiRequest["headers"]) => ApiResponse | undefined;
@@ -60,6 +62,7 @@ export interface ApiRoute {
 
 export interface ResolvedApiRoute {
   allowPasswordChangeRequired?: boolean;
+  guestAllowed?: boolean;
   access?: "authenticated" | "admin";
   requiredPermissions?: readonly string[];
   authorize?: ApiRoute["authorize"];
@@ -69,7 +72,7 @@ export interface ResolvedApiRoute {
 
 export interface RequestAuthenticator {
   authenticate(request: Pick<ApiRequest, "method" | "url" | "headers" | "remoteAddress">): Promise<ApiPrincipal | undefined>;
-  authorize(principal: ApiPrincipal | undefined, route: Pick<ResolvedApiRoute, "access" | "requiredPermissions" | "allowPasswordChangeRequired">): ApiResponse | undefined;
+  authorize(principal: ApiPrincipal | undefined, route: Pick<ResolvedApiRoute, "access" | "requiredPermissions" | "allowPasswordChangeRequired" | "guestAllowed">): ApiResponse | undefined;
 }
 
 export class HttpRouteRegistry {
@@ -85,7 +88,7 @@ export class HttpRouteRegistry {
     for (const route of this.routes.values()) {
       if (route.method !== method) continue;
       const params = route.match(pathname);
-      if (params) return { access: route.access, requiredPermissions: route.requiredPermissions, allowPasswordChangeRequired: route.allowPasswordChangeRequired, authorize: route.authorize, bodyParser: route.bodyParser,
+      if (params) return { access: route.access, requiredPermissions: route.requiredPermissions, allowPasswordChangeRequired: route.allowPasswordChangeRequired, guestAllowed: route.guestAllowed, authorize: route.authorize, bodyParser: route.bodyParser,
         handle: async (request) => route.handle(request, params) };
     }
     return undefined;

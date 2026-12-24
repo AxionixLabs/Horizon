@@ -6,6 +6,8 @@ export interface AuthConfig {
   secureCookie: boolean;
   bootstrapUsername?: string;
   bootstrapPassword?: string;
+  guestUsername?: string;
+  guestPassword?: string;
 }
 
 export function loadAuthConfig(env: NodeJS.ProcessEnv = process.env): AuthConfig {
@@ -17,7 +19,12 @@ export function loadAuthConfig(env: NodeJS.ProcessEnv = process.env): AuthConfig
   const bootstrapPassword = env.AUTH_BOOTSTRAP_PASSWORD || undefined;
   if (Boolean(bootstrapUsername) !== Boolean(bootstrapPassword)) throw new Error("AUTH_BOOTSTRAP_USERNAME and AUTH_BOOTSTRAP_PASSWORD must be configured together");
   if (bootstrapPassword && (bootstrapPassword.length < 12 || bootstrapPassword.length > 512)) throw new Error("AUTH_BOOTSTRAP_PASSWORD must contain between 12 and 512 characters");
+  const guestUsername = env.AUTH_GUEST_USERNAME?.trim() || undefined;
+  const guestPassword = env.AUTH_GUEST_PASSWORD || undefined;
+  if (Boolean(guestUsername) !== Boolean(guestPassword)) throw new Error("AUTH_GUEST_USERNAME and AUTH_GUEST_PASSWORD must be configured together");
+  if (guestPassword && (guestPassword.length < 12 || guestPassword.length > 512)) throw new Error("AUTH_GUEST_PASSWORD must contain between 12 and 512 characters");
   return { sessionTtlMs: Number(rawTtl), cookieName,
     secureCookie: /^(1|true|yes)$/i.test(env.AUTH_SECURE_COOKIE?.trim() ?? "false"),
-    ...(bootstrapUsername && bootstrapPassword ? { bootstrapUsername, bootstrapPassword } : {}) };
+    ...(bootstrapUsername && bootstrapPassword ? { bootstrapUsername, bootstrapPassword } : {}),
+    ...(guestUsername && guestPassword ? { guestUsername, guestPassword } : {}) };
 }

@@ -3,6 +3,7 @@ import { PLATFORM_BRAND } from "../../src/branding.js";
 import neewerLogo from "../assets/neewer.png";
 import { Icon } from "../shared/Icon.js";
 import type { PageId } from "./modules.js";
+import { isAssetOnlyPermissions } from "./modules.js";
 import { moduleDestination, visibleModules } from "./module-navigation.js";
 import { useNavigationGlass } from "./useNavigationGlass.js";
 import "./platform-sidebar.css";
@@ -27,7 +28,7 @@ export function PlatformSidebar({ page, collapsed, onToggle, permissions, paths,
         <feDisplacementMap in="SourceGraphic" in2="edge" scale="9" xChannelSelector="R" yChannelSelector="G" />
       </filter>
     </defs></svg>
-    <a className="platform-brand" href="#home" aria-label={`${PLATFORM_BRAND.name} 平台总览`}><img src={PLATFORM_BRAND.logoUrl} alt="" /><div><strong>{PLATFORM_BRAND.name}</strong><span>{PLATFORM_BRAND.description}</span></div></a>
+    <a className="platform-brand" href={isAssetOnlyPermissions(permissions) ? "#assets" : "#home"} aria-label={`${PLATFORM_BRAND.name} 平台总览`}><img src={PLATFORM_BRAND.logoUrl} alt="" /><div><strong>{PLATFORM_BRAND.name}</strong><span>{PLATFORM_BRAND.description}</span></div></a>
     <div className="platform-sidebar-context"><img src={neewerLogo} alt="NEEWER" /></div>
     <button className="platform-sidebar-toggle" type="button" aria-label={collapsed ? "展开侧边栏" : "折叠侧边栏"} aria-expanded={!collapsed} onClick={onToggle}><Icon name="chevron" /></button>
     <nav ref={nav} aria-label="主导航">

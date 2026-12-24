@@ -1,6 +1,6 @@
 import type { ApiPrincipal } from "../core/http-routes.js";
 
-export const ROLE_KEYS = ["super_admin", "admin", "member"] as const;
+export const ROLE_KEYS = ["super_admin", "admin", "member", "guest"] as const;
 export type RoleKey = (typeof ROLE_KEYS)[number];
 
 export const PERMISSION_KEYS = [
@@ -9,6 +9,7 @@ export const PERMISSION_KEYS = [
   "settings:read", "settings:write", "report:read", "report:generate", "report:sign", "report:delete", "report:rules:write",
   "identity:manage", "group:manage", "audit:read",
   "notification:manage", "plants:read", "plants:care", "plants:manage", "overtime:read",
+  "assets:read", "assets:operate",
 ] as const;
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
 
@@ -21,7 +22,7 @@ export const RESTRICTED_ROLE_PERMISSIONS = new Set<PermissionKey>([
   "task:create", "task:progress:write", "task:assignees:write", "notification:manage", "report:sign",
 ]);
 
-const memberPermissions: readonly PermissionKey[] = ["management:read", "report:read", "task:status:write"];
+const memberPermissions: readonly PermissionKey[] = ["management:read", "report:read", "task:status:write", "assets:read", "assets:operate"];
 const adminPermissions: readonly PermissionKey[] = [
   ...memberPermissions, "task:create", "task:progress:write", "task:assignees:write", "task:reorder", "task:content:write", "task:evidence:upload",
   "report:generate", "report:sign", "notification:manage",
@@ -29,8 +30,10 @@ const adminPermissions: readonly PermissionKey[] = [
 
 export function rolePermissions(roles: readonly string[]): PermissionKey[] {
   const values = new Set<PermissionKey>();
-  const source = roles.includes("super_admin") ? PERMISSION_KEYS
-    : roles.includes("admin") ? adminPermissions : roles.includes("member") ? memberPermissions : [];
+  const guestPermissions: readonly PermissionKey[] = ["assets:read", "assets:operate"];
+  const source: readonly PermissionKey[] = roles.includes("super_admin") ? PERMISSION_KEYS
+    : roles.includes("admin") ? adminPermissions : roles.includes("member") ? memberPermissions
+      : roles.includes("guest") ? guestPermissions : [];
   for (const permission of source) values.add(permission);
   return [...values];
 }

@@ -11,6 +11,7 @@ export interface PlatformAccount {
 
 export const accountRoleOptions = [
   { value: "member", label: "成员", iconName: "user" },
+  { value: "guest", label: "访客", iconName: "eye" },
   { value: "admin", label: "管理员", iconName: "shield" },
   { value: "super_admin", label: "超级管理员", iconName: "crown" },
 ] as const;

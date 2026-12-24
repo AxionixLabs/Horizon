@@ -8,6 +8,7 @@ export type LedgerAction = { type: "create" } | { type: "edit" | "borrow" | "ret
 interface TableProps {
   devices: AssetView[];
   canManage: boolean;
+  canBorrow: boolean;
   selectedIds: ReadonlySet<string>;
   toggleSelected: (id: string) => void;
   togglePage: (checked: boolean) => void;
@@ -23,7 +24,7 @@ function Imei({ value }: { value: string }) {
   </span>;
 }
 
-export function AssetTable({ devices, canManage, selectedIds, toggleSelected, togglePage, openDetail, onAction }: TableProps) {
+export function AssetTable({ devices, canManage, canBorrow, selectedIds, toggleSelected, togglePage, openDetail, onAction }: TableProps) {
   const allSelected = devices.length > 0 && devices.every(device => selectedIds.has(device.id));
   const selectAll = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -41,7 +42,7 @@ export function AssetTable({ devices, canManage, selectedIds, toggleSelected, to
         <th scope="col" className="assets-state">设备状态</th>
         <th scope="col" className="assets-person">使用人</th>
         <th scope="col" className="assets-date">预计归还</th>
-        {canManage && <th scope="col" className="assets-actions">操作</th>}
+        {canBorrow && <th scope="col" className="assets-actions">操作</th>}
       </tr></thead>
       <tbody>{devices.map(device => {
         const status = statusOf(device);
@@ -74,13 +75,14 @@ export function AssetTable({ devices, canManage, selectedIds, toggleSelected, to
             ? <div className="assets-due"><span>{due.date}</span>
               {due.overdue !== undefined && <span className="assets-overdue-days">超期 {due.overdue} 天</span>}</div>
             : <span className="assets-empty-text">—</span>}</td>
-          {canManage && <td className="assets-actions"><div className="assets-row-ops">
+          {canBorrow && <td className="assets-actions"><div className="assets-row-ops">
             <button type="button" className="assets-op" data-action={device.status === "available" ? "borrow" : "return"}
               onClick={() => onAction({ type: device.status === "available" ? "borrow" : "return", device })}>
               {device.status === "available" ? "借出" : "归还"}
             </button>
-            <button type="button" className="assets-edit" aria-label={`编辑资料：${name}`} title="编辑资料"
+            {canManage && <button type="button" className="assets-edit" aria-label={`编辑资料：${name}`} title="编辑资料"
               onClick={() => onAction({ type: "edit", device })}><AssetIcon name="edit" /><span>编辑</span></button>
+            }
           </div></td>}
         </tr>;
       })}</tbody>

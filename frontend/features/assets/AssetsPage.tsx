@@ -12,6 +12,7 @@ import { DeleteConfirmDialog } from "./DeleteConfirmDialog.js";
 import { DeviceAssetClientsDialog } from "./DeviceAssetClientsDialog.js";
 import { BorrowDialog } from "./BorrowDialog.js";
 import { NotificationTemplatesPage } from "./NotificationTemplatesPage.js";
+import { useAuth } from "../../app/auth.js";
 import { ReturnDialog } from "./ReturnDialog.js";
 import { MODE_LABELS } from "./assets-model.js";
 import { AssetCategories } from "./AssetCategories.js";
@@ -32,18 +33,26 @@ function readRoute(): "ledger" | "notifications" {
 }
 
 export function AssetsPage({ personnel }: { personnel?: TestPersonnel[] }) {
-  const [route, setRoute] = useState(readRoute);
+  const auth = useAuth();
+  const canManage = auth.permissions.includes("management:read");
+  const [route, setRoute] = useState<"ledger" | "notifications">(() => canManage ? readRoute() : "ledger");
   useEffect(() => {
-    const update = () => setRoute(readRoute());
+    const update = () => setRoute(canManage ? readRoute() : "ledger");
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
-  }, []);
+  }, [canManage]);
+  useEffect(() => {
+    if (!canManage && route === "notifications") {
+      location.hash = "#assets";
+      setRoute("ledger");
+    }
+  }, [canManage, route]);
   useEffect(() => {
     document.title = `${route === "notifications" ? "通知设置" : "资产管理"} · ${PLATFORM_BRAND.name}`;
   }, [route]);
   return <div className="assets-module">
     <div hidden={route !== "ledger"}><AssetLedger personnel={personnel} /></div>
-    {route === "notifications" && <NotificationTemplatesPage />}
+    {route === "notifications" && canManage && <NotificationTemplatesPage />}
   </div>;
 }
 
@@ -113,6 +122,8 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
   const total = inventory?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / Math.max(1, inventory?.pageSize ?? query.pageSize)));
   const canManage = inventory?.canManage ?? false;
+  const canBorrow = inventory?.canBorrow ?? canManage;
+  const availablePersonnel = inventory?.personnel ?? personnel;
   const hasFilters = Boolean(query.keyword.trim() || query.categories.length || query.statuses.length
     || query.borrowTypes.length || query.userIds.length);
 
@@ -201,7 +212,7 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
   const statusOptions = [
     { value: "available", label: "空闲" }, { value: "borrowed", label: "已借出" }, { value: "overdue", label: "已超期" },
   ];
-  const userOptions = (personnel ?? []).filter(person => person.enabled)
+  const userOptions = (availablePersonnel ?? []).filter(person => person.enabled)
     .map(person => ({ value: person.userId, label: person.name }));
 
   return <section className="assets-ledger" aria-labelledby="assets-title">
@@ -210,12 +221,12 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
         {inventory && <span aria-live="polite">{total} 件</span>}
       </h1>
       <div className="assets-head-actions">
-        <button type="button" className="btn" onClick={() => setClientsOpen(true)}>
-          <AssetIcon name="shield" />接口白名单</button>
-        <button type="button" className="btn" onClick={() => { location.hash = NOTIFICATIONS_HASH; }}>
-          <AssetIcon name="bell" />通知设置</button>
-        <button type="button" className="btn" disabled={!inventory || !total || refreshing} onClick={() => setExportOpen(true)}>
-          <AssetIcon name="download" />导出</button>
+        {canManage && <button type="button" className="btn" onClick={() => setClientsOpen(true)}>
+          <AssetIcon name="shield" />接口白名单</button>}
+        {canManage && <button type="button" className="btn" onClick={() => { location.hash = NOTIFICATIONS_HASH; }}>
+          <AssetIcon name="bell" />通知设置</button>}
+        {canManage && <button type="button" className="btn" disabled={!inventory || !total || refreshing} onClick={() => setExportOpen(true)}>
+          <AssetIcon name="download" />导出</button>}
         {canManage && <button type="button" className="btn primary" onClick={() => setAction({ type: "create" })}>
           <AssetIcon name="plus" />新增资产</button>}
       </div>
@@ -282,7 +293,7 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
                   <button type="button" className="btn danger" onClick={() => setDeleteOpen(true)}>删除所选</button>
                   <button type="button" className="btn" onClick={() => setSelectedIds(new Set())}>取消选择</button>
                 </div>}
-                <AssetTable devices={devices} canManage={canManage} selectedIds={selectedIds}
+                <AssetTable devices={devices} canManage={canManage} canBorrow={canBorrow} selectedIds={selectedIds}
                   toggleSelected={toggleSelected} togglePage={togglePageSelected} openDetail={setDetail} onAction={setAction} />
                 <div className="assets-table-foot">
                   <span className="assets-range" aria-live="polite">
@@ -304,14 +315,14 @@ function AssetLedger({ personnel }: { personnel?: TestPersonnel[] }) {
       </div>
     </div>
 
-    {detail && <AssetDetailDrawer device={detail} canManage={canManage} onClose={() => setDetail(undefined)}
+    {detail && <AssetDetailDrawer device={detail} canManage={canManage} canBorrow={canBorrow} onClose={() => setDetail(undefined)}
       onEdit={() => setAction({ type: "edit", device: detail })}
       onBorrow={() => setAction({ type: "borrow", device: detail })}
       onReturn={() => setAction({ type: "return", device: detail })} />}
 
     {action?.type === "create" && <AssetFormDialog mode="create" onClose={() => setAction(undefined)} onSaved={onSaved} onRecheck={onRecheck} />}
     {action?.type === "edit" && <AssetFormDialog mode="edit" device={action.device} onClose={() => setAction(undefined)} onSaved={onSaved} onRecheck={onRecheck} />}
-    {action?.type === "borrow" && <BorrowDialog device={action.device} personnel={personnel} onClose={() => setAction(undefined)} onSaved={onSaved} onRecheck={onRecheck} />}
+    {action?.type === "borrow" && <BorrowDialog device={action.device} personnel={availablePersonnel} onClose={() => setAction(undefined)} onSaved={onSaved} onRecheck={onRecheck} />}
     {action?.type === "return" && <ReturnDialog device={action.device} onClose={() => setAction(undefined)} onSaved={onSaved} onRecheck={onRecheck} />}
     {exportOpen && <AssetExportDialog onClose={() => setExportOpen(false)} onExport={exportSelected} />}
     {clientsOpen && <DeviceAssetClientsDialog onClose={() => setClientsOpen(false)} />}
