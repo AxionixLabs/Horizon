@@ -55,6 +55,16 @@ export function createSecurityModule(service: SecurityService): RelayModule {
             return { status: error instanceof SecurityValidationError ? 400 : 503, headers: noCache, body: { error: error instanceof SecurityValidationError ? error.message : "认证服务暂不可用" } };
           }
         } }),
+        http.register({ id: "auth.guest", method: "POST", match: exactPath("/api/v1/auth/guest"), handle: async _request => {
+          try {
+            const result = await service.guestLogin();
+            return { status: 200, headers: { ...noCache, "set-cookie": result.cookie }, body: { user: result.user, permissions: result.principal.permissions, groups: result.principal.groups } };
+          } catch (error) {
+            return error instanceof SecurityOperationError
+              ? { status: error.status, headers: noCache, body: { error: error.message, code: error.code } }
+              : { status: 503, headers: noCache, body: { error: "访客入口暂不可用，请稍后重试" } };
+          }
+        } }),
         http.register({ id: "auth.logout", method: "POST", access: "authenticated", guestAllowed: true, allowPasswordChangeRequired: true, match: exactPath("/api/v1/auth/logout"), handle: async request => ({ status: 204, headers: { ...noCache, "set-cookie": await service.logout(request) }, body: undefined }) }),
         http.register({ id: "auth.password.change", method: "POST", access: "authenticated", allowPasswordChangeRequired: true, bodyParser: jsonParser, match: exactPath("/api/v1/auth/password"), handle: async request => {
           let cookie: string | undefined;

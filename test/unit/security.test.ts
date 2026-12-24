@@ -44,6 +44,16 @@ describe("security roles and groups", () => {
     assert.equal(service.authorize(login.principal, { access: "authenticated", guestAllowed: true, requiredPermissions: ["assets:operate"] }), undefined);
   });
 
+  it("creates a restricted visitor session without requiring credentials", async () => {
+    const repository = new InMemorySecurityRepository();
+    const service = new SecurityService(config, repository);
+    const login = await service.guestLogin();
+    assert.deepEqual(login.user.roles, ["guest"]);
+    assert.deepEqual(login.principal.permissions.sort(), ["assets:operate", "assets:read"]);
+    const principal = await service.authenticate({ method: "GET", url: new URL("http://localhost"), headers: { cookie: login.cookie.split(";", 1)[0] } });
+    assert.equal(principal?.roles[0], "guest");
+  });
+
   it("reserves all settings permissions for super administrators, including persisted and injected grants", async () => {
     const repository = new InMemorySecurityRepository();
     const service = new SecurityService(config, repository);

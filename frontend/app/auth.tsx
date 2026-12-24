@@ -12,6 +12,7 @@ export type { AuthUser } from "./auth-session.js";
 
 interface AuthContextValue extends AuthSnapshot {
   login(username: string, password: string): Promise<void>;
+  enterGuest(): Promise<void>;
   logout(): Promise<void>;
   changePassword(currentPassword: string, newPassword: string): Promise<void>;
   refresh(): Promise<void>;
@@ -56,6 +57,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session.accept(result);
       notifyAuthChanged();
     },
+    async enterGuest() {
+      session.cancel();
+      const result = await requestJson("/api/v1/auth/guest", { method: "POST" });
+      const next = parseAuthSnapshot(result);
+      if (!next.user) throw new Error("访客入口返回的数据无效");
+      session.accept(result);
+      notifyAuthChanged();
+    },
     async logout() {
       await requestJson("/api/v1/auth/logout", { method: "POST" });
       session.clear();
@@ -83,7 +92,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   return <Fragment key={auth.user.id}>{children}</Fragment>;
 }
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, enterGuest } = useAuth();
   const [username, setUsername] = useState(""), [password, setPassword] = useState(""), [showPassword, setShowPassword] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const page = useRef<HTMLElement>(null), locked = useRef(false), usernameInput = useRef<HTMLInputElement>(null), passwordInput = useRef<HTMLInputElement>(null);
   const reducedMotion = usePrefersReducedMotion();
@@ -102,6 +111,15 @@ export function LoginPage() {
     }
     // Successful login either unmounts this page or navigates to a report.
     // Keep it busy until then rather than briefly reverting to the idle form.
+  };
+  const guest = async () => {
+    if (locked.current) return;
+    locked.current = true; setBusy(true); setError("");
+    try { await enterGuest(); }
+    catch (error) {
+      setError(error instanceof Error ? error.message : "访客入口暂不可用，请重试");
+      locked.current = false; setBusy(false);
+    }
   };
   return <main ref={page} className="auth-page">
     <div className="auth-background" aria-hidden="true"><HorizonBackdrop variant="auth" reducedMotion={reducedMotion} interactiveTargetRef={page} /></div>
@@ -158,6 +176,7 @@ export function LoginPage() {
           </label>
           <div className="auth-feedback"><p className="auth-error" role="alert" aria-atomic="true">{error && <><span aria-hidden="true">!</span><span className="auth-error-message">{error}</span></>}</p></div>
           <button className="auth-submit" type="submit" disabled={busy} aria-busy={busy}><span>{busy ? "正在验证" : "登录"}</span></button>
+          <button className="auth-guest-submit" type="button" disabled={busy} onClick={() => void guest()}><span>访客访问资产</span></button>
         </form>
         <div className="auth-card-foot"><span>{PLATFORM_BRAND.description}</span><span>{PLATFORM_BRAND.name} · NEEWER</span></div>
       </section>

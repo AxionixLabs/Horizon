@@ -139,6 +139,26 @@ export class SecurityService implements RequestAuthenticator {
     });
   }
 
+  /** Creates the deliberately limited visitor session used by the public entry button. */
+  async guestLogin() {
+    return this.repository.withLock(async repository => {
+      const username = this.username(this.config.guestUsername ?? "guest");
+      let user = await repository.findUserByUsername(username);
+      if (user && (!user.active || !user.roles.includes("guest"))) {
+        throw new SecurityOperationError("访客入口暂不可用，请联系管理员", 403, "GUEST_UNAVAILABLE");
+      }
+      if (!user) {
+        user = newAuthUser({ username, displayName: "访客", passwordHash: hashPassword(randomBytes(32).toString("hex")), roles: ["guest"], active: true });
+        await repository.saveUser(user);
+      }
+      const timestamp = Date.now(), raw = randomBytes(32).toString("base64url");
+      await repository.saveSession({ id: randomUUID(), tokenHash: tokenHash(raw), userId: user.id,
+        expiresAt: new Date(timestamp + this.config.sessionTtlMs).toISOString(), lastSeenAt: new Date(timestamp).toISOString() });
+      const groups = (await repository.listGroups()).filter(group => group.memberIds.includes(user!.id));
+      return { user: publicUser(user), principal: this.principal(user, groups), cookie: this.cookie(raw, Math.floor(this.config.sessionTtlMs / 1000)) };
+    });
+  }
+
   async changePassword(userId: string, currentPassword: string, newPassword: string, remoteAddress = "unknown"): Promise<string> {
     if (!newPassword.trim() || newPassword.length < 12 || newPassword.length > 512) throw new SecurityValidationError("新密码长度须为 12 至 512 个字符，不能全为空格");
     if (newPassword === currentPassword) throw new SecurityValidationError("新密码不能与当前密码相同");
