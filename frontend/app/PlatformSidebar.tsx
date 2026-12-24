@@ -2,8 +2,7 @@ import { useId, useLayoutEffect, useRef } from "react";
 import { PLATFORM_BRAND } from "../../src/branding.js";
 import neewerLogo from "../assets/neewer.png";
 import { Icon } from "../shared/Icon.js";
-import type { PageId } from "./modules.js";
-import { isAssetOnlyPermissions } from "./modules.js";
+import { isAssetOnlyPermissions, type PageId } from "./modules.js";
 import { moduleDestination, visibleModules } from "./module-navigation.js";
 import { useNavigationGlass } from "./useNavigationGlass.js";
 import "./platform-sidebar.css";
@@ -15,6 +14,7 @@ export function PlatformSidebar({ page, collapsed, onToggle, permissions, paths,
   const root = useRef<HTMLElement>(null), nav = useRef<HTMLElement>(null), lens = useRef<HTMLDivElement>(null);
   const sheen = useRef<HTMLDivElement>(null);
   const entries = visibleModules(permissions);
+  const assetOnly = isAssetOnlyPermissions(permissions);
   useNavigationGlass(root, nav, lens, sheen, `${page}:${collapsed}:${entries.map(entry => entry.id).join(",")}`);
   const filterId = `nav-glass-${useId().replace(/:/g, "")}`;
   const filter = useRef<SVGFEImageElement>(null);
@@ -28,12 +28,12 @@ export function PlatformSidebar({ page, collapsed, onToggle, permissions, paths,
         <feDisplacementMap in="SourceGraphic" in2="edge" scale="9" xChannelSelector="R" yChannelSelector="G" />
       </filter>
     </defs></svg>
-    <a className="platform-brand" href={isAssetOnlyPermissions(permissions) ? "#assets" : "#home"} aria-label={`${PLATFORM_BRAND.name} 平台总览`}><img src={PLATFORM_BRAND.logoUrl} alt="" /><div><strong>{PLATFORM_BRAND.name}</strong><span>{PLATFORM_BRAND.description}</span></div></a>
+    <a className="platform-brand" href={assetOnly ? "#assets" : "#home"} aria-label={`${PLATFORM_BRAND.name} ${assetOnly ? "资产管理" : "平台总览"}`}><img src={PLATFORM_BRAND.logoUrl} alt="" /><div><strong>{PLATFORM_BRAND.name}</strong><span>{PLATFORM_BRAND.description}</span></div></a>
     <div className="platform-sidebar-context"><img src={neewerLogo} alt="NEEWER" /></div>
     <button className="platform-sidebar-toggle" type="button" aria-label={collapsed ? "展开侧边栏" : "折叠侧边栏"} aria-expanded={!collapsed} onClick={onToggle}><Icon name="chevron" /></button>
     <nav ref={nav} aria-label="主导航">
       <div ref={lens} className="platform-nav-lens" aria-hidden="true"><div className="platform-nav-lens-optics" style={{ backdropFilter: `url("#${filterId}") blur(2px)` }} /><div className="platform-nav-lens-surface" /></div>
-      {(["工作台", "数据与配置"] as const).map(group => <div className="platform-nav-group" key={group}><p>{group}</p>{entries.filter(module => module.group === group).map(module => {
+      {(["工作台", "数据与配置"] as const).filter(group => entries.some(item => item.group === group)).map(group => <div className="platform-nav-group" key={group}><p>{group}</p>{entries.filter(module => module.group === group).map(module => {
         const destination = moduleDestination(module.id, permissions, paths);
         const denied = module.page === "settings" ? "仅超级管理员可访问和修改设置。" : "当前账号没有访问此页面的权限。";
         return <a key={module.id} className={destination ? undefined : "is-locked"} href={destination || module.href} aria-label={module.title}

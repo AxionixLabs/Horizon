@@ -6,10 +6,11 @@ import { CATEGORY_LABELS, MODE_LABELS, displayName, overdueDaysOf, statusOf } fr
 import type { AssetView } from "./phone-loan-api.js";
 
 /** D01 资产详情：右侧滑出，关闭后保留来源页筛选与页码。 */
-export function AssetDetailDrawer({ device, canManage, canBorrow, onClose, onEdit, onBorrow, onReturn }: {
+export function AssetDetailDrawer({ device, canManage, canBorrow, canReturn, onClose, onEdit, onBorrow, onReturn }: {
   device: AssetView;
   canManage: boolean;
   canBorrow: boolean;
+  canReturn: boolean;
   onClose: () => void;
   onEdit: () => void;
   onBorrow: () => void;
@@ -17,6 +18,7 @@ export function AssetDetailDrawer({ device, canManage, canBorrow, onClose, onEdi
 }) {
   const status = statusOf(device);
   const overdue = overdueDaysOf(device);
+  const canAct = canManage || (device.status === "available" ? canBorrow : canReturn);
   return createPortal(<Dialog id="asset-detail" titleId="asset-detail-title" className="asset-drawer"
     backdropClassName="asset-drawer-backdrop" onClose={onClose}>
     <header className="asset-drawer-head">
@@ -62,11 +64,10 @@ export function AssetDetailDrawer({ device, canManage, canBorrow, onClose, onEdi
       </section>
     </div>
     <footer className="asset-drawer-foot">
-      {canManage || canBorrow
+      {canAct
         ? <>{canManage && <button type="button" className="btn" onClick={onEdit}>编辑资料</button>}
-            {canBorrow && (device.status === "available"
-              ? <button type="button" className="btn primary" onClick={onBorrow}>登记借出</button>
-              : <button type="button" className="btn primary" onClick={onReturn}>登记归还</button>)}</>
+            {device.status === "available" && canBorrow && <button type="button" className="btn primary" onClick={onBorrow}>登记借出</button>}
+            {device.status !== "available" && canReturn && <button type="button" className="btn primary" onClick={onReturn}>登记归还</button>}</>
         : <button type="button" className="btn" onClick={onClose}>关闭</button>}
     </footer>
   </Dialog>, document.body);

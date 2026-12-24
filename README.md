@@ -15,7 +15,7 @@ npm run dev
 
 按示例配置启动后访问 `http://127.0.0.1:8000/health`。管理平台统一要求登录；首次启动前填写 `AUTH_BOOTSTRAP_USERNAME`、`AUTH_BOOTSTRAP_PASSWORD`。生产建表见 [登录与权限](ARCHITECTURE.md#http-接口与能力入口)。本地默认使用内存存储和内联投递；真实发送前填写 `.env` 中的钉钉凭据。
 
-如需启用资产访客登录，可在 `.env` 中同时填写 `AUTH_GUEST_USERNAME` 和 `AUTH_GUEST_PASSWORD`。该账号只允许进入资产管理，并可查询、借用和归还资产。密码长度须为 12 至 512 个字符，账号不会覆盖已有同名用户。
+点击登录页的“访客访问资产”即可免密查询、借用和导出资产。访客无权归还或管理资产。任何能打开该页面的人都可以使用访客入口，请限制平台的网络访问范围。可选的 `AUTH_GUEST_USERNAME` 和 `AUTH_GUEST_PASSWORD` 仅用于另建密码登录账号，免密入口无需配置。
 
 管理前端隔离开发：`npm run dev:management`，访问 `http://127.0.0.1:8787/management`。同一进程提供热更新和内存 API，不读取 `.env`、不启动通知，登录初始账号通过进程环境变量配置；数据重启后清空。完整服务的管理页面由 `npm run build` 构建后交付。
 

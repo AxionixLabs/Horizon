@@ -73,8 +73,10 @@ export interface InventoryView {
   page: number;
   pageSize: number;
   canManage: boolean;
-  /** Borrow/return is available to managers and visitor accounts. */
+  /** Borrow, return, and export capabilities are returned by the server. */
   canBorrow: boolean;
+  canReturn: boolean;
+  canExport: boolean;
   /** Asset-only personnel directory returned with the inventory response. */
   personnel?: TestPersonnel[];
 }
@@ -165,6 +167,8 @@ function readInventory(payload: unknown): InventoryView {
     pageSize: readNumber(record.pageSize) ?? 20,
     canManage: record.canManage === true,
     canBorrow: record.canBorrow === true,
+    canReturn: record.canReturn === true,
+    canExport: record.canExport === true,
     personnel: Array.isArray(record.personnel) ? record.personnel.filter(value => {
       if (!value || typeof value !== "object" || Array.isArray(value)) return false;
       const person = value as Record<string, unknown>;
@@ -174,22 +178,23 @@ function readInventory(payload: unknown): InventoryView {
   };
 }
 
-export async function loadInventory(query: InventoryQuery, signal?: AbortSignal): Promise<InventoryView> {
+export async function loadInventory(query: InventoryQuery, signal?: AbortSignal, exporting = false): Promise<InventoryView> {
   const params = new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize) });
   if (query.keyword.trim()) params.set("keyword", query.keyword.trim());
   for (const value of query.categories) params.append("category", value);
   for (const value of query.statuses) params.append("status", value);
   for (const value of query.borrowTypes) params.append("borrowType", value);
   for (const value of query.userIds) params.append("userId", value);
+  if (exporting) params.set("export", "1");
   return readInventory(await requestJson<unknown>(`${PHONE_LOANS_PATH}?${params.toString()}`, { signal }));
 }
 
 export async function loadAllInventory(query: InventoryQuery, signal?: AbortSignal): Promise<AssetView[]> {
-  const first = await loadInventory({ ...query, page: 1 }, signal);
+  const first = await loadInventory({ ...query, page: 1 }, signal, true);
   const pages = Math.max(1, Math.ceil(first.total / first.pageSize));
   const all = [...first.devices];
   for (let page = 2; page <= pages; page += 1) {
-    const next = await loadInventory({ ...query, page }, signal);
+    const next = await loadInventory({ ...query, page }, signal, true);
     all.push(...next.devices);
   }
   return all;

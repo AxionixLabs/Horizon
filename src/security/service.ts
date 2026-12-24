@@ -1,11 +1,18 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { ApiPrincipal, ApiRequest, ApiResponse, RequestAuthenticator, ResolvedApiRoute } from "../core/http-routes.js";
 import type { AuthConfig } from "./auth-config.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { InMemorySecurityRepository, newAuthUser, type AuthGroup, type AuthUser, type SecurityRepository } from "./repository.js";
 import { GROUP_PERMISSION_KEYS, hasPermission, isPermission, isRole, rolePermissions, type PermissionKey, type RoleKey } from "./types.js";
 import { accountUsernameForPerson, type AccountUsernamePerson } from "./account-username.js";
-import { randomUUID } from "node:crypto";
+
+// Sessions have a foreign key to auth_users. Reserve an identity outside the
+// personnel username alphabet so anonymous access never uses a real account.
+const VISITOR_ID = "system:asset-guest";
+function isVisitor(user: AuthUser): boolean {
+  return user.id === VISITOR_ID && user.username === VISITOR_ID && !user.personnelUserId
+    && user.active && !user.passwordChangeRequired && user.roles.length === 1 && user.roles[0] === "guest";
+}
 
 export class SecurityValidationError extends Error {}
 export class SecurityOperationError extends Error {
@@ -56,7 +63,7 @@ export class SecurityService implements RequestAuthenticator {
         }
       }
       // Bootstrap only an empty installation. Changing environment values cannot add administrators.
-      if (bootstrapUsername && bootstrapPassword && !(await repository.listUsers()).length) {
+      if (bootstrapUsername && bootstrapPassword && !(await repository.listUsers()).some(user => user.id !== VISITOR_ID)) {
         await repository.saveUser(newAuthUser({ username: this.username(bootstrapUsername), displayName: bootstrapUsername,
           passwordHash: hashPassword(bootstrapPassword), roles: ["super_admin"], active: true }));
       }
@@ -79,6 +86,7 @@ export class SecurityService implements RequestAuthenticator {
   async resolvePrincipal(userId: string): Promise<ApiPrincipal | undefined> {
     const user = await this.repository.findUser(userId);
     if (!user?.active) return undefined;
+    if (userId === VISITOR_ID) return isVisitor(user) ? this.principal(user, []) : undefined;
     return this.principal(user, (await this.repository.listGroups()).filter(group => group.memberIds.includes(user.id)));
   }
 
@@ -129,34 +137,34 @@ export class SecurityService implements RequestAuthenticator {
     return this.repository.withLock(async repository => {
       const user = await repository.findUserByUsername(username.trim());
       const valid = verifyPassword(password, user?.passwordHash ?? this.dummyHash);
-      if (!valid || !user?.active) throw new LoginRejectedError();
+      if (!valid || !user?.active || user.id === VISITOR_ID) throw new LoginRejectedError();
       keys.forEach(key => this.attempts.delete(key));
-      const timestamp = Date.now(), raw = randomBytes(32).toString("base64url");
-      await repository.saveSession({ id: randomUUID(), tokenHash: tokenHash(raw), userId: user.id,
-        expiresAt: new Date(timestamp + this.config.sessionTtlMs).toISOString(), lastSeenAt: new Date(timestamp).toISOString() });
       const groups = (await repository.listGroups()).filter(group => group.memberIds.includes(user.id));
-      return { user: publicUser(user), principal: this.principal(user, groups), cookie: this.cookie(raw, Math.floor(this.config.sessionTtlMs / 1000)) };
+      return this.issueSession(repository, user, groups);
     });
+  }
+
+  private async issueSession(repository: SecurityRepository, user: AuthUser, groups: AuthGroup[]) {
+    const timestamp = Date.now(), raw = randomBytes(32).toString("base64url");
+    await repository.saveSession({ id: randomUUID(), tokenHash: tokenHash(raw), userId: user.id,
+      expiresAt: new Date(timestamp + this.config.sessionTtlMs).toISOString(), lastSeenAt: new Date(timestamp).toISOString() });
+    return { user: publicUser(user), principal: this.principal(user, groups), cookie: this.cookie(raw, Math.floor(this.config.sessionTtlMs / 1000)) };
   }
 
   /** Creates the deliberately limited visitor session used by the public entry button. */
   async guestLogin(remoteAddress = "unknown") {
     this.recordAttempt([`ip:guest:${remoteAddress}`]);
     return this.repository.withLock(async repository => {
-      const username = this.username(this.config.guestUsername ?? "guest");
-      let user = await repository.findUserByUsername(username);
-      if (user && (!user.active || !user.roles.includes("guest"))) {
+      let user = await repository.findUser(VISITOR_ID);
+      if (user && !isVisitor(user)) {
         throw new SecurityOperationError("访客入口暂不可用，请联系管理员", 403, "GUEST_UNAVAILABLE");
       }
       if (!user) {
-        user = newAuthUser({ username, displayName: "访客", passwordHash: hashPassword(randomBytes(32).toString("hex")), roles: ["guest"], active: true });
+        user = { ...newAuthUser({ username: VISITOR_ID, displayName: "访客", passwordHash: this.dummyHash,
+          roles: ["guest"], active: true }), id: VISITOR_ID };
         await repository.saveUser(user);
       }
-      const timestamp = Date.now(), raw = randomBytes(32).toString("base64url");
-      await repository.saveSession({ id: randomUUID(), tokenHash: tokenHash(raw), userId: user.id,
-        expiresAt: new Date(timestamp + this.config.sessionTtlMs).toISOString(), lastSeenAt: new Date(timestamp).toISOString() });
-      const groups = (await repository.listGroups()).filter(group => group.memberIds.includes(user!.id));
-      return { user: publicUser(user), principal: this.principal(user, groups), cookie: this.cookie(raw, Math.floor(this.config.sessionTtlMs / 1000)) };
+      return this.issueSession(repository, user, []);
     });
   }
 
@@ -189,7 +197,7 @@ export class SecurityService implements RequestAuthenticator {
   async listGroups() {
     return (await this.repository.listGroups()).map(group => ({ ...group, permissions: group.permissions.filter(value => GROUP_PERMISSION_KEYS.includes(value)) }));
   }
-  async listUsers() { return (await this.repository.listUsers()).map(publicUser); }
+  async listUsers() { return (await this.repository.listUsers()).filter(user => user.id !== VISITOR_ID).map(publicUser); }
   private async resetActor(repository: SecurityRepository, actorId: string) {
     const actor = await repository.findUser(actorId);
     if (!actor?.active || !actor.roles.includes("super_admin") || actor.passwordChangeRequired) throw new SecurityOperationError("仅超级管理员可以重置密码", 403, "FORBIDDEN");
@@ -201,7 +209,7 @@ export class SecurityService implements RequestAuthenticator {
       const actor = await this.resetActor(repository, actorId);
       if (actor.id === userId) throw new SecurityValidationError("请通过右上角的修改密码更新自己的密码");
       const user = await repository.findUser(userId);
-      if (!user) throw new SecurityValidationError("账号不存在");
+      if (!user || user.id === VISITOR_ID) throw new SecurityValidationError("账号不存在");
       if (await repository.findPasswordReset(input.operationId)) throw new SecurityOperationError("该重置操作已处理，请核对结果", 409, "RESET_ALREADY_APPLIED");
       if (user.passwordVersion !== input.expectedVersion) throw new SecurityOperationError("该账号密码已发生变化，请重新确认后操作", 409, "PASSWORD_VERSION_CONFLICT");
       const temporaryPassword = `Rh9!${randomBytes(15).toString("base64url")}`;
@@ -217,7 +225,7 @@ export class SecurityService implements RequestAuthenticator {
     return this.repository.withLock(async repository => {
       await this.resetActor(repository, actorId);
       const user = await repository.findUser(userId);
-      if (!user) throw new SecurityValidationError("账号不存在");
+      if (!user || user.id === VISITOR_ID) throw new SecurityValidationError("账号不存在");
       const record = await repository.findPasswordReset(operationId);
       if (record && (record.userId !== userId || record.actorId !== actorId)) throw new SecurityOperationError("无法读取该重置操作", 403, "FORBIDDEN");
       return { applied: Boolean(record), account: publicUser(user) };
@@ -249,7 +257,7 @@ export class SecurityService implements RequestAuthenticator {
     const validated = roles(values);
     return this.repository.withLock(async repository => {
       const user = await repository.findUser(id);
-      if (!user) throw new SecurityValidationError("用户不存在");
+      if (!user || user.id === VISITOR_ID) throw new SecurityValidationError("用户不存在");
       if (user.active && user.roles.includes("super_admin") && !validated.includes("super_admin")
         && !(await repository.listUsers()).some(item => item.active && item.roles.includes("super_admin") && item.id !== id)) {
         throw new SecurityValidationError("至少保留一名超级管理员");
@@ -280,7 +288,7 @@ export class SecurityService implements RequestAuthenticator {
         ...(input.memberIds === undefined ? {} : { memberIds: [...new Set(input.memberIds.map(value => cleanText(value, "成员 ID", 80)))] }),
         updatedAt: new Date().toISOString() };
       if ((await repository.listGroups()).some(item => item.id !== id && item.name === updated.name)) throw new SecurityValidationError("分组名称已存在");
-      for (const userId of updated.memberIds) if (!await repository.findUser(userId)) throw new SecurityValidationError("分组成员不存在");
+      for (const userId of updated.memberIds) if (userId === VISITOR_ID || !await repository.findUser(userId)) throw new SecurityValidationError("分组成员不存在");
       await repository.saveGroup(updated);
       return updated;
     });

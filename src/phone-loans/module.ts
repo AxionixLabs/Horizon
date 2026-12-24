@@ -1,5 +1,6 @@
 import { exactPath, type ApiPrincipal, type ApiResponse } from "../core/http-routes.js";
 import type { RelayModule } from "../core/module.js";
+import { hasPermission } from "../security/types.js";
 import { isWorkday, shanghaiDateTime, type WorkCalendar } from "../integrations/work-calendar.js";
 import type { ReleaseTestingRepository, TestPersonnel } from "../release-testing/types.js";
 import { CalendarProvider } from "../reporting/calendar-provider.js";
@@ -15,7 +16,8 @@ const TEMPLATES_PATH = "/api/v1/management/asset-notification-templates";
 const INTERVAL_MS = 15_000;
 const READ_PERMISSION = ["management:read"];
 const ASSET_READ_PERMISSION = ["assets:read"];
-const ASSET_OPERATE_PERMISSION = ["assets:operate"];
+const ASSET_BORROW_PERMISSION = ["assets:borrow"];
+const ASSET_RETURN_PERMISSION = ["assets:return"];
 
 function input(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new PhoneLoanError("invalid", "请求内容无效");
@@ -70,11 +72,19 @@ function view(asset: AssetView, personnel: TestPersonnel[]): AssetView {
 }
 
 function canManage(principal: ApiPrincipal | undefined): boolean {
-  return principal?.kind === "user" && !principal.roles.includes("guest") && principal.permissions.includes("management:read");
+  return principal?.kind === "user" && hasPermission(principal, "management:read");
 }
 
-function canBorrowOrReturn(principal: ApiPrincipal | undefined): boolean {
-  return principal?.kind === "user" && (principal.permissions.includes("management:read") || principal.permissions.includes("assets:operate"));
+function canBorrow(principal: ApiPrincipal | undefined): boolean {
+  return principal?.kind === "user" && hasPermission(principal, "assets:borrow");
+}
+
+function canReturn(principal: ApiPrincipal | undefined): boolean {
+  return principal?.kind === "user" && hasPermission(principal, "assets:return");
+}
+
+function canExport(principal: ApiPrincipal | undefined): boolean {
+  return principal?.kind === "user" && hasPermission(principal, "assets:export");
 }
 
 function channelAvailability(config?: PhoneLoanNotificationConfig): { groupReady: boolean } {
@@ -183,15 +193,18 @@ export function createPhoneLoanModule(service: PhoneLoanService, templates: Phon
               lastCheckedDate: lastDate, lastSuccessAt };
           }) }),
         http.register({ id: "phone-loans.list", method: "GET", access: "authenticated", guestAllowed: true, requiredPermissions: ASSET_READ_PERMISSION,
-          match: exactPath(PATH), handle: request => respond(async () => {
-            const personnel = await directory.listPersonnel();
-            const userNames = new Map(personnel.map(person => [person.userId, person.name]));
-            const devices = await service.list(listQuery(request.url.searchParams), userNames);
-            return { devices: devices.items.map(asset => view(asset, personnel)), total: devices.total,
-              page: devices.page, pageSize: devices.pageSize, canManage: canManage(request.principal),
-              canBorrow: canBorrowOrReturn(request.principal),
-              personnel: personnel.filter(person => person.enabled).map(person => ({ id: person.id, name: person.name, userId: person.userId, enabled: person.enabled })) };
-          }) }),
+          match: exactPath(PATH), handle: request => {
+            if (request.url.searchParams.get("export") === "1" && !canExport(request.principal)) return { status: 403, body: { error: "权限不足" } };
+            return respond(async () => {
+              const personnel = await directory.listPersonnel();
+              const userNames = new Map(personnel.map(person => [person.userId, person.name]));
+              const devices = await service.list(listQuery(request.url.searchParams), userNames);
+              return { devices: devices.items.map(asset => view(asset, personnel)), total: devices.total,
+                page: devices.page, pageSize: devices.pageSize, canManage: canManage(request.principal),
+                canBorrow: canBorrow(request.principal), canReturn: canReturn(request.principal), canExport: canExport(request.principal),
+                personnel: personnel.filter(person => person.enabled).map(({ id, name, userId, enabled }) => ({ id, name, userId, enabled })) };
+            });
+          } }),
         http.register({ id: "phone-loans.create", method: "POST", access: "authenticated", requiredPermissions: READ_PERMISSION,
           match: exactPath(PATH), handle: request => {
             if (!canManage(request.principal)) return { status: 403, body: { error: "权限不足" } };
@@ -221,16 +234,20 @@ export function createPhoneLoanModule(service: PhoneLoanService, templates: Phon
             });
           } }),
         ...(["borrow", "return"] as const).map(action => http.register({ id: `phone-loans.${action}`, method: "POST",
-          access: "authenticated", guestAllowed: true, requiredPermissions: ASSET_OPERATE_PERMISSION, match(path) {
+          access: "authenticated", guestAllowed: action === "borrow", requiredPermissions: action === "borrow" ? ASSET_BORROW_PERMISSION : ASSET_RETURN_PERMISSION, match(path) {
             const match = /^\/api\/v1\/management\/phone-loans\/([a-zA-Z0-9-]+)\/(borrow|return)$/.exec(path);
             return match?.[2] === action ? { id: match[1]! } : undefined;
           }, handle(request, params) {
-            if (!canBorrowOrReturn(request.principal)) return { status: 403, body: { error: "权限不足" } };
+            if (action === "borrow" ? !canBorrow(request.principal) : !canReturn(request.principal)) return { status: 403, body: { error: "权限不足" } };
             return respond(async () => {
               const value = input(request.body);
               const expected = version(value.version);
               const personnel = await directory.listPersonnel();
               const actor = request.principal!.id;
+              if (action === "borrow" && request.principal!.roles.includes("guest")
+                && !personnel.some(person => person.enabled && person.userId === value.userId)) {
+                throw new PhoneLoanError("invalid", "请选择有效的使用人");
+              }
               const asset = action === "borrow"
                 ? await service.borrow(params.id!, { ...value, version: expected } as BorrowAssetInput, actor)
                 : await service.return(params.id!, expected, actor);

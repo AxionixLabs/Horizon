@@ -55,9 +55,9 @@ export function createSecurityModule(service: SecurityService): RelayModule {
             return { status: error instanceof SecurityValidationError ? 400 : 503, headers: noCache, body: { error: error instanceof SecurityValidationError ? error.message : "认证服务暂不可用" } };
           }
         } }),
-        http.register({ id: "auth.guest", method: "POST", match: exactPath("/api/v1/auth/guest"), handle: async _request => {
+        http.register({ id: "auth.guest", method: "POST", match: exactPath("/api/v1/auth/guest"), handle: async request => {
           try {
-            const result = await service.guestLogin(_request.remoteAddress);
+            const result = await service.guestLogin(request.remoteAddress);
             return { status: 200, headers: { ...noCache, "set-cookie": result.cookie }, body: { user: result.user, permissions: result.principal.permissions, groups: result.principal.groups } };
           } catch (error) {
             return error instanceof LoginRejectedError

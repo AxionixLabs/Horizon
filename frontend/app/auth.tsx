@@ -48,7 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const next = parseAuthSnapshot(result);
       if (!next.user) throw new Error("认证服务返回的数据无效");
       const returnTo = new URLSearchParams(location.search).get("returnTo");
-      if (!next.user.passwordChangeRequired && returnTo && (returnTo.startsWith("/reports/qa") || /^\/api\/v1\/test-reports\/[A-Za-z0-9_-]{8,128}\/page$/.test(returnTo)) && !returnTo.startsWith("//")) {
+      if (!next.user.roles.includes("guest") && !next.user.passwordChangeRequired && returnTo && (returnTo.startsWith("/reports/qa") || /^\/api\/v1\/test-reports\/[A-Za-z0-9_-]{8,128}\/page$/.test(returnTo)) && !returnTo.startsWith("//")) {
         // Navigate before publishing the session so the workspace never flashes
         // between the login form and the report the user originally requested.
         window.location.replace(returnTo);
@@ -61,7 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session.cancel();
       const result = await requestJson("/api/v1/auth/guest", { method: "POST" });
       const next = parseAuthSnapshot(result);
-      if (!next.user) throw new Error("访客入口返回的数据无效");
+      if (!next.user?.roles.includes("guest") || !next.permissions.includes("assets:read")) throw new Error("访客入口返回的数据无效");
       session.accept(result);
       notifyAuthChanged();
     },
@@ -89,7 +89,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (auth.error) return <main className="auth-page"><section className="auth-card" role="alert"><h1>无法验证登录状态</h1><p>{auth.error}</p><button className="btn primary" onClick={() => void auth.refresh()}>重试</button></section></main>;
   if (!auth.user) return <LoginPage />;
   if (auth.user.passwordChangeRequired) return <main className="auth-page"><ChangePasswordDialog required onClose={() => {}} /></main>;
-  return <Fragment key={auth.user.id}>{children}</Fragment>;
+  return <Fragment key={JSON.stringify([auth.user.id, auth.user.roles.includes("guest")])}>{children}</Fragment>;
 }
 export function LoginPage() {
   const { login, enterGuest } = useAuth();

@@ -9,7 +9,7 @@ export const PERMISSION_KEYS = [
   "settings:read", "settings:write", "report:read", "report:generate", "report:sign", "report:delete", "report:rules:write",
   "identity:manage", "group:manage", "audit:read",
   "notification:manage", "plants:read", "plants:care", "plants:manage", "overtime:read",
-  "assets:read", "assets:operate",
+  "assets:read", "assets:borrow", "assets:return", "assets:export",
 ] as const;
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
 
@@ -22,7 +22,8 @@ export const RESTRICTED_ROLE_PERMISSIONS = new Set<PermissionKey>([
   "task:create", "task:progress:write", "task:assignees:write", "notification:manage", "report:sign",
 ]);
 
-const memberPermissions: readonly PermissionKey[] = ["management:read", "report:read", "task:status:write", "assets:read", "assets:operate"];
+const guestPermissions: readonly PermissionKey[] = ["assets:read", "assets:borrow", "assets:export"];
+const memberPermissions: readonly PermissionKey[] = ["management:read", "report:read", "task:status:write", ...guestPermissions, "assets:return"];
 const adminPermissions: readonly PermissionKey[] = [
   ...memberPermissions, "task:create", "task:progress:write", "task:assignees:write", "task:reorder", "task:content:write", "task:evidence:upload",
   "report:generate", "report:sign", "notification:manage",
@@ -30,16 +31,16 @@ const adminPermissions: readonly PermissionKey[] = [
 
 export function rolePermissions(roles: readonly string[]): PermissionKey[] {
   const values = new Set<PermissionKey>();
-  const guestPermissions: readonly PermissionKey[] = ["assets:read", "assets:operate"];
+  if (roles.includes("guest")) return [...guestPermissions];
   const source: readonly PermissionKey[] = roles.includes("super_admin") ? PERMISSION_KEYS
-    : roles.includes("admin") ? adminPermissions : roles.includes("member") ? memberPermissions
-      : roles.includes("guest") ? guestPermissions : [];
+    : roles.includes("admin") ? adminPermissions : roles.includes("member") ? memberPermissions : [];
   for (const permission of source) values.add(permission);
   return [...values];
 }
 
 export function hasPermission(principal: ApiPrincipal | undefined, permission: string): boolean {
   if (!principal) return false;
+  if (principal.roles.includes("guest") && !guestPermissions.includes(permission as PermissionKey)) return false;
   if (SUPER_ADMIN_PERMISSIONS.has(permission as PermissionKey) && !principal.roles.includes("super_admin")) return false;
   if (RESTRICTED_ROLE_PERMISSIONS.has(permission as PermissionKey)
     && !principal.roles.some(role => role === "admin" || role === "super_admin")) return false;

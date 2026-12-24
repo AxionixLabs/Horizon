@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ApiPrincipal } from "../../src/core/http-routes.js";
+import { rolePermissions } from "../../src/security/types.js";
 import { RelayRuntime } from "../../src/core/runtime.js";
 import { createPhoneLoanModule } from "../../src/phone-loans/module.js";
 import { InMemoryPhoneLoanRepository } from "../../src/phone-loans/repository.js";
@@ -8,12 +9,12 @@ import { PhoneLoanService } from "../../src/phone-loans/service.js";
 import { InMemoryNotificationTemplateRepository } from "../../src/phone-loans/template-repository.js";
 import { PhoneLoanTemplateService } from "../../src/phone-loans/template-service.js";
 import type { TestPersonnel } from "../../src/release-testing/types.js";
+import { startGuestFixture } from "../helpers/asset-guest.js";
 
 const now = new Date("2026-11-30T16:02:00.000Z");
-const admin: ApiPrincipal = { kind: "user", id: "admin", roles: ["admin"], groups: [],
-  permissions: ["management:read", "notification:manage"] };
-const member: ApiPrincipal = { kind: "user", id: "member", roles: ["member"], groups: [], permissions: ["management:read"] };
-const guest: ApiPrincipal = { kind: "user", id: "guest", roles: ["guest"], groups: [], permissions: ["assets:read", "assets:operate"] };
+const admin: ApiPrincipal = { kind: "user", id: "admin", roles: ["admin"], groups: [], permissions: rolePermissions(["admin"]) };
+const member: ApiPrincipal = { kind: "user", id: "member", roles: ["member"], groups: [], permissions: rolePermissions(["member"]) };
+const guest: ApiPrincipal = { kind: "user", id: "guest", roles: ["guest"], groups: [], permissions: rolePermissions(["guest"]) };
 
 function setup(personnel: TestPersonnel[] = []) {
   const templates = new PhoneLoanTemplateService(new InMemoryNotificationTemplateRepository(), () => now);
@@ -229,7 +230,7 @@ test("borrow/return and P02 template routes keep the agreed contract", async () 
   }
 });
 
-test("visitor accounts can list, borrow and return assets while management routes remain restricted", async () => {
+test("visitor accounts can list and borrow assets, export data, and cannot return or manage records", async () => {
   const people: TestPersonnel[] = [{ id: "p1", name: "访客测试人", userId: "u1", enabled: true,
     createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" }];
   const { call, runtime } = setup(people);
@@ -237,28 +238,78 @@ test("visitor accounts can list, borrow and return assets while management route
     const created = (await call("POST", "/api/v1/management/phone-loans", { model: "Visitor device" })).body as { id: string };
     const listRoute = runtime.http.resolve("GET", "/api/v1/management/phone-loans");
     const borrowRoute = runtime.http.resolve("POST", `/api/v1/management/phone-loans/${created.id}/borrow`);
+    const returnRoute = runtime.http.resolve("POST", `/api/v1/management/phone-loans/${created.id}/return`);
     const createRoute = runtime.http.resolve("POST", "/api/v1/management/phone-loans");
     assert.deepEqual(listRoute?.requiredPermissions, ["assets:read"]);
     assert.equal(listRoute?.guestAllowed, true);
-    assert.deepEqual(borrowRoute?.requiredPermissions, ["assets:operate"]);
+    assert.deepEqual(borrowRoute?.requiredPermissions, ["assets:borrow"]);
     assert.equal(borrowRoute?.guestAllowed, true);
+    assert.deepEqual(returnRoute?.requiredPermissions, ["assets:return"]);
+    assert.equal(returnRoute?.guestAllowed, false);
     assert.deepEqual(createRoute?.requiredPermissions, ["management:read"]);
 
     const listed = await call("GET", "/api/v1/management/phone-loans", undefined, guest);
     assert.equal(listed.status, 200);
     assert.equal((listed.body as { canManage: boolean; canBorrow: boolean }).canManage, false);
-    assert.equal((listed.body as { canBorrow: boolean }).canBorrow, true);
+    assert.equal((listed.body as { canBorrow: boolean; canReturn: boolean; canExport: boolean }).canBorrow, true);
+    assert.equal((listed.body as { canReturn: boolean }).canReturn, false);
+    assert.equal((listed.body as { canExport: boolean }).canExport, true);
     assert.deepEqual((listed.body as { personnel: Array<{ id: string; userId: string }> }).personnel, [{ id: "p1", name: "访客测试人", userId: "u1", enabled: true }]);
 
     const borrowed = await call("POST", `/api/v1/management/phone-loans/${created.id}/borrow`,
       { version: 1, borrowType: "internal", userId: "u1" }, guest);
     assert.equal(borrowed.status, 200);
     const returned = await call("POST", `/api/v1/management/phone-loans/${created.id}/return`, { version: 2 }, guest);
-    assert.equal(returned.status, 200);
+    assert.equal(returned.status, 403);
+    assert.equal((await call("GET", "/api/v1/management/phone-loans?export=1", undefined, guest)).status, 200);
+    assert.equal((await call("GET", "/api/v1/management/phone-loans?export=1", undefined,
+      { ...guest, permissions: ["assets:read"] })).status, 403);
+    assert.equal((await call("POST", `/api/v1/management/phone-loans/${created.id}/return`, { version: 2 }, member)).status, 200);
     assert.equal((await call("POST", "/api/v1/management/phone-loans", { model: "denied" }, guest)).status, 403);
   } finally {
     await runtime.dispose();
   }
+});
+
+test("anonymous asset sessions enforce the permission boundary over HTTP and expire on logout", async t => {
+  const { base, available, close } = await startGuestFixture();
+  t.after(close);
+  const path = "/api/v1/management/phone-loans";
+  const entry = base + "/api/v1/auth/guest";
+  assert.equal((await fetch(base + path)).status, 401);
+  assert.equal((await fetch(entry, { method: "POST", headers: { origin: "https://other.example" } })).status, 403);
+  const visit = await fetch(entry, { method: "POST" });
+  assert.equal(visit.status, 200);
+  const issued = visit.headers.get("set-cookie")!;
+  assert.match(issued, /HttpOnly; SameSite=Strict/);
+  const headers = { cookie: issued.split(";")[0]!, "content-type": "application/json" };
+  const request = (route: string, method = "GET", body?: unknown) =>
+    fetch(base + route, { method, headers, body: JSON.stringify(body) });
+  const me = await (await request("/api/v1/auth/me")).json();
+  assert.deepEqual(me.user.roles, ["guest"]);
+  assert.deepEqual(me.permissions.sort(), ["assets:borrow", "assets:export", "assets:read"]);
+  const item = path + "/" + available.id;
+  const input = { version: available.version, borrowType: "internal", userId: "test-user" };
+  assert.equal((await request(item + "/borrow", "POST", { ...input, userId: "unknown" })).status, 400);
+  const borrowed = await request(item + "/borrow", "POST", input);
+  assert.equal(borrowed.status, 200);
+  const saved = await borrowed.json();
+  assert.equal(saved.userId, input.userId);
+  assert.equal((await request(item + "/return", "POST", { version: saved.version })).status, 403);
+  for (const [method, route] of [
+    ["POST", path], ["DELETE", path], ["PATCH", item], ["GET", path + "/status"],
+    ["GET", "/api/v1/management/board"], ["GET", "/api/v1/management/device-asset-clients"],
+    ["PUT", "/api/v1/management/device-asset-clients"], ["GET", "/api/v1/management/asset-notification-templates"],
+    ["PUT", "/api/v1/management/asset-notification-templates/loan"], ["GET", "/api/v1/auth/users"],
+    ["GET", "/api/v1/auth/groups"], ["POST", "/api/v1/auth/password"],
+  ] as const) assert.equal((await request(route, method)).status, 403, method + " " + route);
+  const exportPage = await request(path + "?export=1&keyword=Guest%20Phone%20A");
+  assert.equal(exportPage.status, 200);
+  const result = await exportPage.json();
+  assert.deepEqual(result.devices, [saved]);
+  assert.deepEqual(result.personnel, [{ id: "tester", name: "资产测试员", userId: "test-user", enabled: true }]);
+  assert.equal((await request("/api/v1/auth/logout", "POST")).status, 204);
+  assert.equal((await request(path)).status, 401);
 });
 
 test("members can read and save both asset notification templates", async () => {

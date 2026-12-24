@@ -37,7 +37,7 @@ describe("security roles and groups", () => {
     await service.initialize();
     const login = await service.login("guest", "guest-password-123");
     assert.deepEqual(login.user.roles, ["guest"]);
-    assert.deepEqual(login.principal.permissions.sort(), ["assets:borrow", "assets:export", "assets:read"]);
+    assert.deepEqual([...login.principal.permissions].sort(), ["assets:borrow", "assets:export", "assets:read"]);
     assert.equal(service.authorize(login.principal, { access: "authenticated", guestAllowed: true, requiredPermissions: ["assets:read"] }), undefined);
     assert.equal(service.authorize(login.principal, { access: "authenticated", requiredPermissions: ["management:read"] })?.status, 403);
     assert.equal(service.authorize(login.principal, { access: "authenticated" })?.status, 403);
@@ -49,9 +49,25 @@ describe("security roles and groups", () => {
     const service = new SecurityService(config, repository);
     const login = await service.guestLogin();
     assert.deepEqual(login.user.roles, ["guest"]);
-    assert.deepEqual(login.principal.permissions.sort(), ["assets:borrow", "assets:export", "assets:read"]);
+    assert.deepEqual([...login.principal.permissions].sort(), ["assets:borrow", "assets:export", "assets:read"]);
     const principal = await service.authenticate({ method: "GET", url: new URL("http://localhost"), headers: { cookie: login.cookie.split(";", 1)[0] } });
     assert.equal(principal?.roles[0], "guest");
+    assert.equal(hasPermission({ ...login.principal, permissions: ["assets:return"] }, "assets:return"), false);
+    assert.deepEqual(await service.listUsers(), []);
+    await assert.rejects(service.updateUserRoles(login.user.id, ["admin"]));
+    const adminService = new SecurityService({ ...config, bootstrapUsername: "guest", bootstrapPassword: "root-password-123" }, repository);
+    await adminService.initialize();
+    const admin = await adminService.login("guest", "root-password-123");
+    assert.deepEqual(admin.user.roles, ["super_admin"]);
+    const visitor = await adminService.guestLogin();
+    assert.equal(visitor.user.id, login.user.id);
+    assert.notEqual(visitor.cookie, login.cookie);
+    await assert.rejects(adminService.resetPassword(admin.user.id, visitor.user.id, { operationId: randomUUID(), expectedVersion: 0 }));
+    const stored = await repository.findUser(visitor.user.id);
+    assert(stored);
+    await repository.saveUser({ ...stored, roles: ["admin"] });
+    assert.equal(await adminService.resolvePrincipal(stored.id), undefined);
+    await assert.rejects(adminService.guestLogin(), /访客入口暂不可用/);
   });
 
   it("reserves all settings permissions for super administrators, including persisted and injected grants", async () => {

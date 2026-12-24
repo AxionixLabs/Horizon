@@ -51,7 +51,7 @@ function PlatformApp() {
   const initialPage = assetOnly ? "assets" : resolvePage(location);
   const [page, setPage] = useState(() => initialPage);
   const [modulePaths, setModulePaths] = useState<Record<string, string>>(() => ({
-    [initialPage]: assetOnly ? (location.hash.startsWith("#assets") ? location.hash : "#assets") : location.hash,
+    [initialPage]: assetOnly ? "#assets" : location.hash,
   }));
   const [collapsed, setCollapsed] = useState(false);
   const [visited, setVisited] = useState(() => new Set([initialPage]));
@@ -67,16 +67,17 @@ function PlatformApp() {
     try { await Promise.all([auth.refresh(), store.refresh()]); notify("任务列表已刷新。"); }
     catch (error) { notify(error instanceof Error ? error.message : "刷新失败，请重试。", true); }
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     const change = () => {
-      if (assetOnly && !location.hash.startsWith("#assets")) { location.hash = "#assets"; return; }
+      if (assetOnly) {
+        if (location.hash !== "#assets" || location.search) history.replaceState(history.state, "", location.pathname + "#assets");
+        return;
+      }
       const next = resolvePage(location); setPage(next); setModulePaths(current => current[next] === location.hash ? current : { ...current, [next]: location.hash }); setVisited(current => current.has(next) ? current : new Set([...current, next]));
     };
+    if (assetOnly) change();
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
-  }, [assetOnly]);
-  useEffect(() => {
-    if (assetOnly && !location.hash.startsWith("#assets")) location.hash = "#assets";
   }, [assetOnly]);
   // AuthGate remounts this workspace when the account changes. Refreshing the
   // same user's permissions must not clear the active store subscriptions.
@@ -98,11 +99,11 @@ function PlatformApp() {
       <header className="platform-topbar">
         <div className="platform-breadcrumb"><span>{PLATFORM_BRAND.name}</span><span aria-hidden="true">/</span><strong>{current.title}</strong></div>
         <div className="platform-toolbar">
-          <button className="platform-sync-status" type="button" data-state={orderPending ? "order" : sync} disabled={!orderPending || loading} title={orderPending ? "任务列表有变化，点击更新当前页" : `${syncLabel}：自动同步保留当前页面和未保存内容`} aria-label={orderPending ? "应用列表更新" : syncLabel} onClick={() => void refresh()}><i aria-hidden="true" /><span>{orderPending ? "更新列表" : syncLabel}</span></button>
+          {!assetOnly && <><button className="platform-sync-status" type="button" data-state={orderPending ? "order" : sync} disabled={!orderPending || loading} title={orderPending ? "任务列表有变化，点击更新当前页" : `${syncLabel}：自动同步保留当前页面和未保存内容`} aria-label={orderPending ? "应用列表更新" : syncLabel} onClick={() => void refresh()}><i aria-hidden="true" /><span>{orderPending ? "更新列表" : syncLabel}</span></button>
           <div className="platform-task-actions" hidden={locked || !["tasks", "settings"].includes(page) || !board}>
             <button className="btn" id="refresh" disabled={loading} data-loading={loading || undefined} aria-busy={loading || undefined} aria-label={loading ? "正在刷新任务列表" : "刷新任务列表"} title={loading ? "正在刷新任务列表" : "刷新任务列表"} onClick={() => void refresh()}>刷新</button>
             {canCreateTask && <button className="btn primary" id="new-candidate" onClick={() => { if (!board?.projects.length) notify("需要新建项目。", true); else setNewTaskOpen(true); }}>新建任务</button>}
-          </div>
+          </div></>}
           <div className="platform-personal-actions">{!assetOnly && <><SignoffInbox board={board} /><ThemePicker /></>}<AccountMenu onChangePassword={() => setPasswordOpen(true)} /></div>
         </div>
       </header>
