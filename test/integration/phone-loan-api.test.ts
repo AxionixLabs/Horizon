@@ -231,6 +231,17 @@ test("borrow/return and P02 template routes keep the agreed contract", async () 
     assert.equal(returned.status, 200);
     assert.equal((returned.body as { userId?: string }).userId, undefined);
 
+    const second = (await call("POST", "/api/v1/management/phone-loans", { model: "iPhone 3" })).body as { id: string };
+    const borrowedSecond = await call("POST", `/api/v1/management/phone-loans/${second.id}/borrow`,
+      { version: 1, borrowType: "external", userId: "u1", dueDate: "2026-12-03" });
+    assert.equal(borrowedSecond.status, 200);
+    const secondBase = `/api/v1/management/phone-loans/${second.id}`;
+    assert.equal((await call("POST", `${secondBase}/extend`, { version: 2, dueDate: "2026-12-10" }, member)).status, 403);
+    const extended = await call("POST", `${secondBase}/extend`, { version: 2, dueDate: "2026-12-10" }, assetManager);
+    assert.equal(extended.status, 200);
+    assert.equal((extended.body as { dueDate?: string }).dueDate, "2026-12-10");
+    assert.equal((await call("POST", `${secondBase}/extend`, { version: 3, dueDate: "2026-12-09" }, assetManager)).status, 400);
+
     const templatesPath = "/api/v1/management/asset-notification-templates";
     const page = await call("GET", templatesPath);
     assert.equal(page.status, 200);

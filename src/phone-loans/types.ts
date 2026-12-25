@@ -127,7 +127,7 @@ export interface PhoneLoanEvent {
 }
 
 export interface PhoneLoanAction {
-  kind: "create" | "import" | "edit" | "borrow" | "return";
+  kind: "create" | "import" | "edit" | "borrow" | "return" | "extend";
   actorId: string;
   date: string;
   snapshot?: AssetRecord;

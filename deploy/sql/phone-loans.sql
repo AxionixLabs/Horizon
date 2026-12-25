@@ -22,6 +22,12 @@ CREATE TABLE IF NOT EXISTS phone_loan_actions (
   PRIMARY KEY (asset_id, version)
 );
 
+-- 允许延期操作写入资产审计记录，同时兼容已创建的旧表约束。
+ALTER TABLE phone_loan_actions DROP CONSTRAINT IF EXISTS phone_loan_actions_kind_check;
+ALTER TABLE phone_loan_actions
+  ADD CONSTRAINT phone_loan_actions_kind_check
+  CHECK (kind IN ('create', 'import', 'edit', 'borrow', 'return', 'extend'));
+
 ALTER TABLE phone_loan_actions ADD COLUMN IF NOT EXISTS snapshot jsonb;
 
 CREATE TABLE IF NOT EXISTS phone_loan_reminder_runs (

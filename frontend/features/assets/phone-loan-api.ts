@@ -238,6 +238,12 @@ export async function returnAsset(id: string, version: number): Promise<AssetVie
   }));
 }
 
+export async function extendAsset(id: string, version: number, dueDate: string): Promise<AssetView | undefined> {
+  return readAsset(await requestJson(`${PHONE_LOANS_PATH}/${encodeURIComponent(id)}/extend`, {
+    method: "POST", body: JSON.stringify({ version, dueDate }),
+  }));
+}
+
 export async function deleteAssets(ids: readonly string[]): Promise<string[]> {
   const response = await requestJson<{ deletedIds: string[] }>(PHONE_LOANS_PATH, {
     method: "DELETE", body: JSON.stringify({ ids }),

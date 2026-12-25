@@ -233,9 +233,9 @@ export function createPhoneLoanModule(service: PhoneLoanService, templates: Phon
               return view(asset, personnel);
             });
           } }),
-        ...(["borrow", "return"] as const).map(action => http.register({ id: `phone-loans.${action}`, method: "POST",
+        ...(["borrow", "return", "extend"] as const).map(action => http.register({ id: `phone-loans.${action}`, method: "POST",
           access: "authenticated", guestAllowed: action === "borrow", requiredPermissions: action === "borrow" ? ASSET_BORROW_PERMISSION : ASSET_RETURN_PERMISSION, match(path) {
-            const match = /^\/api\/v1\/management\/phone-loans\/([a-zA-Z0-9-]+)\/(borrow|return)$/.exec(path);
+            const match = /^\/api\/v1\/management\/phone-loans\/([a-zA-Z0-9-]+)\/(borrow|return|extend)$/.exec(path);
             return match?.[2] === action ? { id: match[1]! } : undefined;
           }, handle(request, params) {
             if (action === "borrow" ? !canBorrow(request.principal) : !canReturn(request.principal)) return { status: 403, body: { error: "权限不足" } };
@@ -250,7 +250,9 @@ export function createPhoneLoanModule(service: PhoneLoanService, templates: Phon
               }
               const asset = action === "borrow"
                 ? await service.borrow(params.id!, { ...value, version: expected } as BorrowAssetInput, actor)
-                : await service.return(params.id!, expected, actor);
+                : action === "return"
+                  ? await service.return(params.id!, expected, actor)
+                  : await service.extend(params.id!, expected, typeof value.dueDate === "string" ? value.dueDate : "", actor);
               if (action === "borrow") wake();
               return view(asset, personnel);
             });
