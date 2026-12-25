@@ -106,6 +106,10 @@ export interface PhoneLoanDeviceSnapshot {
   imei?: string;
   userId?: string;
   userName?: string;
+  /** 借出时冻结的业务字段，供群通知直接使用。 */
+  borrowType?: BorrowType;
+  note?: string;
+  borrowedAt?: string;
   dueDate?: string;
   overdueDays?: number;
 }

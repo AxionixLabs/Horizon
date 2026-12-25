@@ -114,11 +114,16 @@ it("sends borrow notices to the group and @s the borrower", async () => {
   assert.deepEqual(tasks[0]?.message.atUserIds, ["user-one"]);
   assert.match(tasks[0]!.message.markdown, /型号一/);
   assert.match(tasks[0]!.message.markdown, /使用人：user-one/);
+  assert.match(tasks[0]!.message.markdown, /借用方式：组外借用/);
+  assert.match(tasks[0]!.message.markdown, /备注：—/);
   assert.match(tasks[0]!.message.markdown, /@user-one/);
   assert.equal(tasks[0]?.message.actions?.[0]?.title, "查看资产台账");
 
   const named = evaluate({ ...event!, devices: [{ ...event!.devices[0]!, userName: "张三" }] });
   assert.match(named[0]!.message.markdown, /使用人：张三/);
+  const duplicatedBrand = evaluate({ ...event!, devices: [{ ...event!.devices[0]!, brand: "samsung", model: "三星 galaxy s25 ultra" }] });
+  assert.match(duplicatedBrand[0]!.message.markdown, /设备借出 · 三星 galaxy s25 ultra/);
+  assert.doesNotMatch(duplicatedBrand[0]!.message.markdown, /samsung 三星/);
   const anonymous = evaluate({ ...event!,
     recipientIds: [],
     devices: [{ ...event!.devices[0]!, userName: undefined, userId: undefined }] });

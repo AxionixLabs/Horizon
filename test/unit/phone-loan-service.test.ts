@@ -116,6 +116,8 @@ test("borrows with a single user and borrow type; external requires the due date
   const [event] = await service.pending();
   assert.equal(event?.kind, "internal-transfer");
   assert.deepEqual(event?.recipientIds, ["u1"]);
+  assert.equal(event?.devices[0]?.borrowType, "internal");
+  assert.equal(event?.devices[0]?.borrowedAt, "2026-12-01");
   assert.equal(event?.notification?.titleTemplate, "设备借出 · {{品牌}} {{型号}}");
 
   await flush(service);

@@ -16,6 +16,25 @@ function displayName(device: PhoneLoanDeviceSnapshot): string {
   return primary?.trim() || device.systemAssetId;
 }
 
+function notificationBrand(device: PhoneLoanDeviceSnapshot): string {
+  const brand = device.brand?.trim();
+  const model = device.model?.trim();
+  if (!brand || !model) return brand ?? "—";
+  const aliases: Record<string, string[]> = {
+    samsung: ["三星"],
+    apple: ["苹果"],
+    google: ["google"],
+    huawei: ["华为"],
+    xiaomi: ["小米"],
+  };
+  const candidates = [brand.toLowerCase(), ...(aliases[brand.toLowerCase()] ?? [])];
+  return candidates.some(candidate => model.toLowerCase().startsWith(candidate.toLowerCase())) ? "" : brand;
+}
+
+function compactTemplateSpacing(value: string): string {
+  return value.replace(/[ \t]{2,}/g, " ");
+}
+
 function overdueLine(device: PhoneLoanDeviceSnapshot): string {
   const owner = device.userName ?? device.userId ?? "—";
   return `- ${escapeMarkdown(displayName(device))}，使用人 ${escapeMarkdown(owner)}，`
@@ -42,17 +61,21 @@ function render(event: PhoneLoanEvent, link: string): RenderedMessage {
   const bodyTemplate = snapshot?.bodyTemplate ?? fallback.body;
   const device = event.devices[0];
   const values: Record<string, string> = {
-    "品牌": escapeMarkdown(device?.brand ?? "—"),
+    "品牌": escapeMarkdown(device ? notificationBrand(device) : "—"),
     "型号": escapeMarkdown(device ? displayName(device) : "—"),
     "使用人": escapeMarkdown(device?.userName ?? device?.userId ?? "—"),
     "登记日期": event.date,
     "预计归还日期": device?.dueDate ?? "—",
     "提醒日期": event.date,
   };
-  const title = renderNotificationText(titleTemplate, values);
+  const title = compactTemplateSpacing(renderNotificationText(titleTemplate, values));
   const list = event.devices.map(overdueLine).join("\n");
-  const renderedBody = renderNotificationText(bodyTemplate.replace(LIST_PATTERN, () => list), values);
-  const body = appendMentions(renderedBody, event.recipientIds);
+  const renderedBody = compactTemplateSpacing(renderNotificationText(bodyTemplate.replace(LIST_PATTERN, () => list), values));
+  const loanDetails = overdue ? "" : [
+    `借用方式：${(device?.borrowType ?? (event.kind === "internal-transfer" ? "internal" : "external")) === "internal" ? "组内协调" : "组外借用"}`,
+    `备注：${escapeMarkdown(device?.note ?? "—")}`,
+  ].join("\n");
+  const body = appendMentions([renderedBody, loanDetails].filter(Boolean).join("\n\n"), event.recipientIds);
   return {
     title,
     markdown: `${title}\n\n${body}`,

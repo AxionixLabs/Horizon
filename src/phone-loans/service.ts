@@ -199,7 +199,8 @@ function deviceSnapshot(record: AssetRecord, days?: number): PhoneLoanDeviceSnap
   return {
     id: record.id, systemAssetId: record.systemAssetId, category: record.category,
     brand: record.brand, model: record.model, imei: record.imei,
-    userId: loan?.userId, dueDate: loan?.dueDate, overdueDays: days,
+    userId: loan?.userId, borrowType: loan?.borrowType, note: loan?.note,
+    borrowedAt: loan?.borrowedAt, dueDate: loan?.dueDate, overdueDays: days,
   };
 }
 
