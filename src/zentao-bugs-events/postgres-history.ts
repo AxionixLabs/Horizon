@@ -3,6 +3,7 @@ import { bugLink, mask, summary, withRate, type HistoryItem, type HistoryPage } 
 
 // Evaluate expiration at read time, including tasks that have never been polled.
 const range = `SELECT submission_id, received_at,
+    jsonb_strip_nulls(jsonb_build_object('groupId', coalesce(group_id, submission_id), 'restartReason', restart_reason)) ||
     CASE WHEN expires_at <= now() AND detail->>'status' = '待确认'
       THEN detail || '{"status":"已过期"}'::jsonb ELSE detail END AS item
   FROM zentao_submission_stats
@@ -18,7 +19,8 @@ export async function readHistory(db: SqlExecutor, since: string, until?: string
   return result.rows.map(row => display(row.item));
 }
 
-type Counts = Pick<HistoryPage, "total" | "confirmed" | "automatic" | "pending" | "expired" | "failed" | "reanalysisCount">;
+type Counts = Pick<HistoryPage, "total" | "confirmed" | "automatic" | "pending" | "expired" | "failed" | "reanalysisCount"
+  | "independent" | "converted" | "restartedAfterFailure" | "restartedAfterExpiry">;
 interface PageRow {
   totals: Counts & Pick<HistoryPage, "averageMs" | "creationFailed">;
   users: (Counts & { key: string; name: string; account?: string })[] | null;
@@ -42,8 +44,13 @@ export async function readHistoryPage(db: SqlExecutor, since: string, until: str
         AND ($5::text IS NULL OR item->>'submitterKey' = $5)
         AND ($6::text IS NULL OR item->>'creationMode' = $6)
         AND ($7::text IS NULL OR item->>'project' = $7)
+        AND ($9::text IS NULL OR item->>'groupId' = $9)
     ), grouped AS (
       SELECT person, count(*) AS total,
+        count(DISTINCT item->>'groupId') AS independent,
+        count(DISTINCT item->>'groupId') FILTER (WHERE creation IS NOT NULL) AS converted,
+        count(*) FILTER (WHERE item->>'restartReason' = 'failed') AS "restartedAfterFailure",
+        count(*) FILTER (WHERE item->>'restartReason' = 'expired') AS "restartedAfterExpiry",
         coalesce(sum((item->>'reanalysisCount')::integer), 0) AS "reanalysisCount",
         count(*) FILTER (WHERE creation = 'confirmed') AS confirmed,
         count(*) FILTER (WHERE creation = 'automatic') AS automatic,
@@ -74,7 +81,7 @@ export async function readHistoryPage(db: SqlExecutor, since: string, until: str
         FROM (SELECT * FROM filtered ORDER BY received_at DESC, submission_id
           LIMIT 15 OFFSET (SELECT (page - 1)::bigint * 15 FROM bounds)) rows_page) AS items
     FROM bounds`, [since || "-infinity", until ?? "infinity", mode, query.get("status") || null,
-    query.get("submitter") || null, query.get("creationMode") || null, query.get("project") || null, requested]);
+    query.get("submitter") || null, query.get("creationMode") || null, query.get("project") || null, requested, query.get("groupId") || null]);
   const { totals, users, projects, failures, items, page } = result.rows[0]!;
   const people = (users ?? []).sort((a, b) => b.total - a.total || a.key.localeCompare(b.key));
   return { ...withRate(totals), created: totals.automatic + totals.confirmed, projects: (projects ?? []).sort(),

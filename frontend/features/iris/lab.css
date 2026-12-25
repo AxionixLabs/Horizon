@@ -101,16 +101,17 @@
 }
 
 .ir-usage-filters { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); align-items: end; gap: 12px; margin-bottom: 14px; }
-.ir-stats.ir-usage-metrics { grid-template-columns: repeat(6,minmax(0,1fr)); }
-.ir-usage-metrics > div:last-child strong { color: var(--blue); }
+.ir-stats.ir-usage-metrics { grid-template-columns: repeat(5,minmax(0,1fr)); }
+.ir-usage-metrics > div:nth-child(5) strong { color: var(--blue); }
 .ir-usage-table { max-height: 365px; overflow: auto; margin: 12px 0 24px; border: 1px solid var(--line); border-radius: 10px; }
 .ir-usage-table table { border-spacing: 0; width: 100%; font-variant-numeric: tabular-nums; font-size: 13px; }
 .ir-usage-table :is(td, th) { text-align: right; white-space: nowrap; padding: 9px 12px; border-bottom: 1px solid var(--line); }
 .ir-usage-table th { font-weight: 500; }
 .ir-usage-table th:first-child { text-align: left; }
+.ir-usage-table thead th:first-child { left: 0; z-index: 2; }
 .ir-usage-table thead th { position: sticky; top: 0; z-index: 1; background: var(--mist); color: var(--muted); }
 .ir-usage-table tbody tr:hover, .ir-selected { background: var(--mist); }
-.ir-usage-table tbody th { white-space: normal; min-width: 100px; max-width: 190px; }
+.ir-usage-table tbody th { position: sticky; left: 0; background: var(--panel); white-space: normal; min-width: 100px; max-width: 190px; }
 .ir-usage-table small { display: block; color: var(--muted); font-size: 12px; }
 .ir-usage-table button { text-align: left; padding: 0; }
 .ir-rate { display: flex; gap: 8px; align-items: center; justify-content: space-between; }

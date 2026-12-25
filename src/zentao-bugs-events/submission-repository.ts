@@ -3,7 +3,7 @@ import { link, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/p
 import { join } from "node:path";
 import type { LogSubmissionRecord } from "./types.js";
 import type { SqlExecutor } from "../storage/database.js";
-import { historyItem, summary } from "./iris-history.js";
+import { historyItem, submissionGroup, summary, type SubmissionGroup } from "./iris-history.js";
 import { readHistoryPage, readHistory } from "./postgres-history.js";
 
 export class InvalidLogSubmissionRecord extends Error {
@@ -21,9 +21,11 @@ export interface LogSubmissionRepository {
 
 export class InMemoryLogSubmissionRepository implements LogSubmissionRepository {
   private readonly records = new Map<string, LogSubmissionRecord>();
+  private readonly groups = new Map<string, SubmissionGroup>();
 
   async save(record: LogSubmissionRecord): Promise<boolean> {
     if (this.records.has(record.submissionId)) return false;
+    this.groups.set(record.submissionId, submissionGroup(record, this.records.values(), this.groups));
     this.records.set(record.submissionId, structuredClone(record));
     return true;
   }
@@ -45,7 +47,7 @@ export class InMemoryLogSubmissionRepository implements LogSubmissionRepository 
   }
 
   async history(since: string) {
-    return [...this.records.values()].filter(row => row.receivedAt >= since).map(row => historyItem(row));
+    return [...this.records.values()].filter(row => row.receivedAt >= since).map(row => historyItem(row, undefined, this.groups.get(row.submissionId)));
   }
 
   async compareAndSwap(record: LogSubmissionRecord, expectedVersion: number): Promise<boolean> {

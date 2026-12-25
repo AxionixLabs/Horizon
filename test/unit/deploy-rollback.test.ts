@@ -82,6 +82,8 @@ case "$1 $2" in
           if [ "$DEPLOY_TEST_MODE" = facts-migration-failure ]; then echo 'Personal facts migration rejected by the test database.' >&2; exit 1; fi ;;
         *'CREATE TABLE IF NOT EXISTS zentao_log_submissions'*)
           echo submissions >> "$DEPLOY_TEST_STATE/migrations" ;;
+        *'CREATE OR REPLACE FUNCTION zentao_assign_group'*)
+          echo submission-groups >> "$DEPLOY_TEST_STATE/migrations" ;;
         *'CREATE TABLE IF NOT EXISTS zentao_submission_stats'*)
           echo submission-stats >> "$DEPLOY_TEST_STATE/migrations"
           if [ "$DEPLOY_TEST_MODE" = stats-migration-failure ]; then echo "Iris statistics migration rejected" >&2; exit 1; fi ;;
@@ -152,7 +154,7 @@ printf 400
       assert.equal(await readFile(join(live, ".env"), "utf8"), "SETTING=new\n");
       const manifest = JSON.parse(await readFile(join(live, ".deployments/current.json"), "utf8"));
       assert.equal(manifest.releaseId, "test-success");
-      assert.equal(await readFile(join(state, "migrations"), "utf8"), "phone-loans\nasset-fields\ndevice-assets\ndevice-asset-serials-fk\ndevice-asset-imeis\nphone-loan-asset-indexes\ndevice-asset-clients\ndevice-asset-client-realnames\nasset-administrators\nworkflows\nai-settings\nai-prompts\nai-presets\niris-ai-settings\npersonal-facts\nplants\nsubmissions\nsubmission-stats\n");
+      assert.equal(await readFile(join(state, "migrations"), "utf8"), "phone-loans\nasset-fields\ndevice-assets\ndevice-asset-serials-fk\ndevice-asset-imeis\nphone-loan-asset-indexes\ndevice-asset-clients\ndevice-asset-client-realnames\nasset-administrators\nworkflows\nai-settings\nai-prompts\nai-presets\niris-ai-settings\npersonal-facts\nplants\nsubmissions\nsubmission-stats\nsubmission-groups\n");
       assert.match(manifest.configurationSha256, /^[a-f0-9]{64}$/);
       assert.match(await readFile(join(nginxDirectory, "notification.conf"), "utf8"), /client_max_body_size 220m;/);
     } else {

@@ -163,12 +163,17 @@ export function IrisLab({ id, clear, projects, draft, revision, dirty }: {
 
 export function IrisHistory({ open, statistics, active }: { open: (id: string) => void; statistics: boolean; active: boolean }) {
   const initial = { q: "", mode: "", status: "", days: "30", page: "1",
-    from: "", to: "", creationMode: "", submitter: "", project: "" };
+    from: "", to: "", groupId: "", creationMode: "", submitter: "", project: "" };
   const [filter, change] = useState(initial);
   const [loading, setLoading] = useState(true);
   const [data, set] = useState<HistoryPage>();
   const [error, report] = useState("");
   const search = (patch: Partial<typeof filter>) => change(current => ({ ...current, page: "1", ...patch }));
+  useEffect(() => {
+    if (statistics && !active) {
+      change(current => current.mode ? { ...current, mode: "", page: "1" } : current);
+    }
+  }, [active, statistics]);
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
@@ -215,6 +220,9 @@ export function IrisHistory({ open, statistics, active }: { open: (id: string) =
         <label>结束日期（含当天）<input type="date" value={filter.to} min={filter.from} onChange={e => search({ to: e.target.value })} /></label>
       </>}
     </div>}
+    {filter.groupId && <button className="ir-link ir-selected" onClick={() => search({ groupId: "" })}>
+      同组记录 · 清除分组筛选<Icon name="close" />
+    </button>}
     {filter.submitter && <button className="ir-link ir-selected" onClick={() => search({ submitter: "" })}>
       {filter.submitter === "unknown" ? "未知用户" : filter.submitter.slice(filter.submitter.indexOf(":") + 1)} · 清除人员筛选<Icon name="close" />
     </button>}
@@ -237,9 +245,11 @@ export function IrisHistory({ open, statistics, active }: { open: (id: string) =
         <div><strong>{row.title || row.project}</strong>
           <p>{row.project} · {modeName(row.mode)} · {new Date(row.time).toLocaleString("zh-CN", { hour12: false, timeZone: "Asia/Shanghai" })}</p>
           <p>{row.submitterName || row.submitterAccount || "未知用户"}{row.submitterName && row.submitterAccount && " (" + row.submitterAccount + ")"} · 重新分析 {row.reanalysisCount} 次</p>
-          <small>{row.id}{row.bugId && <> · {row.bugUrl
+          {row.restartReason && <button className="ir-link" title="查看该组全部任务"
+            onClick={() => change({ ...initial, days: "0", groupId: row.groupId })}>{row.restartReason === "failed" ? "失败后重发" : "过期后重发"} · 查看同组记录</button>}
+          <div><small>{row.id}{row.bugId && <> · {row.bugUrl
             ? <a className="ir-link" href={row.bugUrl} target="_blank" rel="noopener noreferrer">BUG #{row.bugId} ↗</a>
-            : "BUG #" + row.bugId}</>}</small>
+            : "BUG #" + row.bugId}</>}</small></div>
           {row.diagnostics?.length && <details className="ir-diagnostics">
             <summary>模型请求诊断 · {row.diagnostics.length} 次失败</summary>
             {row.diagnostics.map(item => <div key={item.attempt}>

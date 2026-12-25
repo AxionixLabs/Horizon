@@ -26,7 +26,7 @@ printf '%s\n' "$limit" | grep -Eq '^[1-9][0-9]*[mM]$' || { echo '[ERROR] Invalid
 [ "$(printf '%s\n' "$limit" | wc -l)" -eq 1 ] || exit 1
 nginx -t
 
-# Preserve the live webhook authentication directives. Only the body limit is managed here.
+# Preserve live authentication directives and update only known Iris download rules.
 target=""
 for candidate in "$CONFIG_DIR/platform.conf" "$CONFIG_DIR/notification.conf"; do
   [ -f "$candidate" ] || continue
@@ -62,10 +62,34 @@ trap cleanup EXIT
 if [ -f "$BACKUP_DIR/previous.conf" ]; then
   cp -p "$BACKUP_DIR/previous.conf" "$temporary"
   awk -v limit="$limit" '
-    /^[[:space:]]*server[[:space:]]*\{/ { print; print "    client_max_body_size " limit ";"; next }
-    /^[[:space:]]*client_max_body_size[[:space:]]/ { next }
-    { print }
-  ' "$BACKUP_DIR/previous.conf" > "$temporary"
+    NR == FNR {
+      if ($1 == "location" && $2 == "^~" && $3 == "/iris/") capture = 1
+      if (capture) {
+        block = block $0 ORS
+        if (index($0, "if ($uri !~ ^/iris/(")) rule = $0
+        if ($1 == "}") capture = 0
+      }
+      next
+    }
+    { lines[++n] = $0 }
+    $1 == "location" && index($0, "/iris/") { has_iris = 1 }
+    $1 == "location" && $2 == "^~" && $3 == "/iris/" { iris = 1 }
+    iris && $1 == "}" { iris = 0 }
+    iris && index($0, "if ($uri !~ ^/iris/(releases|themes|assets|configs)/) { return 404; }") {
+      lines[n] = rule
+    }
+    END {
+      if (!rule || capture) exit 1
+      for (i = 1; i <= n; i++) {
+        if (lines[i] ~ /^[[:space:]]*client_max_body_size[[:space:]]/) continue
+        print lines[i]
+        if (lines[i] ~ /^[[:space:]]*server[[:space:]]*\{/) {
+          print "    client_max_body_size " limit ";"
+          if (!has_iris) printf "%s", block
+        }
+      }
+    }
+  ' "$SOURCE_CONFIG" "$BACKUP_DIR/previous.conf" > "$temporary"
 else
   cp "$SOURCE_CONFIG" "$temporary"
 fi

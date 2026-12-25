@@ -20,8 +20,40 @@ export function bugLink(id?: number, link?: string) {
     && url.pathname.endsWith("/bug-view-" + id + ".html")) return url.origin + url.pathname;
 }
 
+type RestartReason = "failed" | "expired";
+export type SubmissionGroup = { groupId: string; restartReason?: RestartReason };
+
+export function submissionGroup(record: LogSubmissionRecord, records: Iterable<LogSubmissionRecord>,
+  groups: ReadonlyMap<string, SubmissionGroup>): SubmissionGroup {
+  const own = { groupId: record.submissionId };
+  const account = record.submitter?.account;
+  if (!account || !record.source.productID) return own;
+  const explicit = record.previousSubmissionId;
+  if (!explicit && !/^[a-f0-9]{64}$/.test(record.sha256)) return own;
+  let prior: LogSubmissionRecord | undefined;
+  for (const other of records) {
+    if (other.submitter?.account !== account || other.source.productID !== record.source.productID
+      || other.receivedAt >= record.receivedAt) continue;
+    if (explicit ? other.submissionId !== explicit : other.sha256 !== record.sha256
+      || other.source.os !== record.source.os || other.source.templateId !== record.source.templateId
+      || other.source.templateName !== record.source.templateName
+      || other.precondition?.testVersion !== record.precondition?.testVersion
+      || other.precondition?.osVersion !== record.precondition?.osVersion) continue;
+    if (!prior || other.receivedAt > prior.receivedAt
+      || (other.receivedAt === prior.receivedAt && other.submissionId > prior.submissionId)) prior = other;
+  }
+  if (!prior || prior.outcome?.action === "create_bug") return own;
+  const failed = prior.status === "failed";
+  if (!failed && (prior.outcome || !["awaiting_confirmation", "expired"].includes(prior.decisionStatus ?? ""))) return own;
+  const end = failed ? prior.completedAt : prior.analysisExpiresAt;
+  const delay = Date.parse(record.receivedAt) - Date.parse(end ?? "");
+  if (!Number.isFinite(delay) || delay < 0 || delay > 86400000) return own;
+  return { groupId: groups.get(prior.submissionId)?.groupId ?? prior.submissionId, restartReason: failed ? "failed" : "expired" };
+}
+
 export function historyItem(record: LogSubmissionRecord, reanalysisCount = record.attempts?.filter(
-  attempt => attempt.operation === "reanalyze" && attempt.requestHash !== "retry").length ?? 0) {
+  attempt => attempt.operation === "reanalyze" && attempt.requestHash !== "retry").length ?? 0,
+  group: SubmissionGroup = { groupId: record.submissionId }) {
   const { account, name } = record.submitter ?? {};
   const submitterKey = account ? "account:" + account : name ? "name:" + name : "unknown";
   const created = record.outcome?.action === "create_bug" && !!record.outcome.bugId;
@@ -33,6 +65,7 @@ export function historyItem(record: LogSubmissionRecord, reanalysisCount = recor
     .flatMap(({ number, failure }) => failure?.diagnostics
       ? [{ attempt: number, code: failure.code, ...failure.diagnostics }] : []);
   return {
+    ...group,
     ...(diagnostics.length ? { diagnostics } : {}),
     submitterKey, submitterName: name, submitterAccount: account, reanalysisCount,
     creationMode: created ? (record.echo === false ? "automatic" : "confirmed") : null,
@@ -53,10 +86,15 @@ export function historyItem(record: LogSubmissionRecord, reanalysisCount = recor
 
 export type HistoryItem = ReturnType<typeof historyItem>;
 function usage() {
-  return { total: 0, reanalysisCount: 0, confirmed: 0, automatic: 0, pending: 0, expired: 0, failed: 0 };
+  return { total: 0, independent: 0, converted: 0, restartedAfterFailure: 0, restartedAfterExpiry: 0,
+    reanalysisCount: 0, confirmed: 0, automatic: 0, pending: 0, expired: 0, failed: 0 };
 }
 
-function addUsage(counts: ReturnType<typeof usage>, row: HistoryItem) {
+function addUsage(counts: ReturnType<typeof usage>, row: HistoryItem, first: boolean, converted: boolean) {
+  if (first) counts.independent++;
+  if (converted) counts.converted++;
+  if (row.restartReason === "failed") counts.restartedAfterFailure++;
+  if (row.restartReason === "expired") counts.restartedAfterExpiry++;
   counts.total++;
   counts.reanalysisCount += row.reanalysisCount;
   if (row.creationMode === "confirmed") counts.confirmed++;
@@ -67,7 +105,7 @@ function addUsage(counts: ReturnType<typeof usage>, row: HistoryItem) {
 }
 
 export function withRate<T extends ReturnType<typeof usage>>(counts: T) {
-  return { ...counts, conversionRate: counts.total ? (counts.confirmed + counts.automatic) / counts.total : null };
+  return { ...counts, conversionRate: counts.independent ? counts.converted / counts.independent : null };
 }
 
 export function summary(rows: HistoryItem[], query: URLSearchParams) {
@@ -75,17 +113,19 @@ export function summary(rows: HistoryItem[], query: URLSearchParams) {
   const mode = query.get("mode");
   const status = query.get("status");
   const submitter = query.get("submitter");
+  const groupId = query.get("groupId");
   const creationMode = query.get("creationMode");
   const project = query.get("project");
   const filtered = rows.filter(row => (!mode || row.mode === mode) && (!status || row.status === status)
     && (!submitter || row.submitterKey === submitter) && (!creationMode || row.creationMode === creationMode)
-    && (!project || row.project === project)
-    && (!search || [row.submitterName, row.submitterAccount, row.project, row.title, row.id, row.failure, String(row.bugId ?? ""),
+    && (!project || row.project === project) && (!groupId || row.groupId === groupId)
+    && (!search || [row.submitterName, row.submitterAccount, row.project, row.title, row.id, row.groupId, row.failure, String(row.bugId ?? ""),
       ...row.diagnostics?.flatMap(item => [item.requestId, item.networkCode, item.providerCode, String(item.httpStatus ?? "")]) ?? []]
       .some(v => v?.toLowerCase().includes(search))))
     .sort((a, b) => b.time.localeCompare(a.time) || a.id.localeCompare(b.id));
   const failures = new Map<string, number>();
   const totals = usage();
+  const groups = new Set<string>(), successful = new Set<string>();
   const people = new Map<string, ReturnType<typeof usage> & { key: string; name: string; account?: string }>();
   let creationFailed = 0, ms = 0, measured = 0;
   for (const row of filtered) {
@@ -93,8 +133,12 @@ export function summary(rows: HistoryItem[], query: URLSearchParams) {
     const person = people.get(key) ?? { ...usage(), key, account: row.submitterAccount,
       name: row.submitterName || row.submitterAccount || "未知用户" };
     people.set(key, person);
-    addUsage(person, row);
-    addUsage(totals, row);
+    const first = !groups.has(row.groupId);
+    const converted = !!row.creationMode && !successful.has(row.groupId);
+    groups.add(row.groupId);
+    if (converted) successful.add(row.groupId);
+    addUsage(person, row, first, converted);
+    addUsage(totals, row, first, converted);
     if (row.creationFailed) creationFailed++;
     if (row.failure) {
       failures.set(row.failure, (failures.get(row.failure) ?? 0) + 1);

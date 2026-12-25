@@ -184,6 +184,7 @@ docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platfo
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/plants.sql"
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/zentao-submissions.sql"
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/zentao-submission-stats.sql"
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U platform -d platform < "$STAGE_DIR/deploy/sql/zentao-submission-groups.sql"
 phase_done
 phase_begin 05 READINESS
 docker compose up -d --no-deps --remove-orphans api worker

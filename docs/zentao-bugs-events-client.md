@@ -169,7 +169,11 @@ Content-Type: application/json
 
 排队中的持久任务可在重启后继续领取；正在执行的任务在超时或租约失效后进入 failed，由调用方显式选择有限重试。分析、通知或建单结果不确定时不自动重放外部操作。
 
-部署脚本依次执行 [迁移 14](../deploy/sql/zentao-submissions.sql) 和 [迁移 19](../deploy/sql/zentao-submission-stats.sql)。手动部署也须按此顺序执行，应用启动不执行 DDL。迁移 19 安装写入触发器，再回填缺失的历史统计，不重放任务。以后任务写入和统计更新在同一事务中完成，删除任务时级联移除统计。
+部署脚本依次执行 [迁移 14](../deploy/sql/zentao-submissions.sql)、[迁移 19](../deploy/sql/zentao-submission-stats.sql) 和 [迁移 20](../deploy/sql/zentao-submission-groups.sql)。手动部署也须按此顺序执行，应用启动不执行 DDL。迁移 19 安装写入触发器，再回填缺失的历史统计，不重放任务。以后任务写入和统计更新在同一事务中完成，删除任务时级联移除统计。
+
+迁移 20 在统计表中按首次接收顺序为已有任务归组，新任务在首次写入时归组。客户端不需要新增字段。归组仅用于统计，不改变提交去重、确认、重试和建单行为。必须有相同上报账号和禅道产品 ID。优先使用明确的 previousSubmissionId；未指定时取同账号、同产品、相同任务内容摘要（含提示词、附件顺序、文件名与内容）、操作系统、模板和前置条件的最近一条记录。仅当上条任务已失败或确认已过期，且新任务在失败或过期后 24 小时内发起时合并。缺少账号、产品、有效时间等证据时分别统计，历史记录仅按可用信息判断。相同材料用于不同问题可能误合并，修改材料后重发可能分开统计。
+
+在筛选范围内，total 按任务计数，independent 按组去重，converted 统计至少成功建单一次的组，conversionRate = converted / independent。restartedAfterFailure 和 restartedAfterExpiry 分别为失败后、过期后新建任务次数。原 ID 重试不新增任务，主动重新分析单列。明细 groupId 为首单编号，restartReason 为 failed 或 expired。
 
 管理员的提单记录和提单统计默认展示近 30 天的全部提单方式。列表从 `zentao_submission_stats` 读取，数据库按筛选条件聚合并按每页 15 条分页。关键词搜索在时间和方式筛选后，对轻量记录进行脱敏匹配。统计表不含附件、原始日志、提示词或执行参数。查看与重分析仍按任务 ID 读取原记录。
 

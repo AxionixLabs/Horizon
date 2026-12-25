@@ -164,3 +164,34 @@ it("groups usage before pagination and excludes retry attempts and anonymous ide
   assert.doesNotMatch(JSON.stringify(match), /private|manual1/);
   await assert.rejects(lab.history(new URLSearchParams("from=2026-02-29")));
 });
+
+it("counts a failed, expired and successful series as one converted submission without changing task counts", async () => {
+  const { history, lab } = setup();
+  const time = (hour: number) => new Date(Date.UTC(2026, 11, 24, hour)).toISOString();
+  const sample = (hour: number): LogSubmissionRecord => ({
+    submissionId: "task-" + hour, status: "analyzed", receivedAt: time(hour), completedAt: time(hour),
+    submitter: { account: "alice" }, sha256: "a".repeat(64), attachments: [],
+    source: { productID: 18, productName: "Home", severity: 3, pri: 3, submissionSource: "ai_one_click" },
+  });
+  await history.save({ ...sample(0), status: "failed" });
+  await history.save({ ...sample(1), decisionStatus: "awaiting_confirmation", analysisExpiresAt: time(2) });
+  const outcome = { action: "create_bug" as const, bugId: 42, title: "demo", bugUrl: "", attachments: [] };
+  await history.save({ ...sample(3), outcome });
+  const page = await lab.history(new URLSearchParams("days=0"));
+  assert.deepEqual([page.total, page.independent, page.converted, page.conversionRate], [3, 1, 1, 1]);
+  assert.deepEqual([page.restartedAfterFailure, page.restartedAfterExpiry, page.failed, page.expired], [1, 1, 1, 1]);
+  assert.equal(page.users[0]?.conversionRate, 1);
+  await history.save({ ...sample(4), status: "failed" });
+  await history.save({ ...sample(5), submitter: { account: "bob" } });
+  await history.save({ ...sample(6), submitter: undefined });
+  await history.save({ ...sample(7), source: { ...sample(7).source, productID: 20 } });
+  await history.save({ ...sample(8), sha256: "b".repeat(64) });
+  await history.save({ ...sample(9), previousSubmissionId: "task-1", sha256: "c".repeat(64), outcome });
+  await history.save(sample(30));
+  const all = await lab.history(new URLSearchParams("days=0"));
+  assert.deepEqual([all.total, all.independent, all.created, all.converted], [10, 7, 2, 1]);
+  const group = await lab.history(new URLSearchParams("days=0&groupId=task-0"));
+  assert.deepEqual(group.items.map(item => item.id), ["task-9", "task-3", "task-1", "task-0"]);
+  assert.equal(group.conversionRate, 1);
+  assert.equal((await lab.history(new URLSearchParams("from=2026-12-25&to=2026-12-25"))).independent, 1);
+});
